@@ -26,3 +26,4 @@
 | 首页发现 | 累计 6 个 Flutter 页面、14 项 Rust 逻辑。迁移发现列表、搜索、分组、单项展开、分类跳转与书源长按操作，Rust 拆分非 JSON 分类 | 新增 486 组分类字符串对照、展开与收起、登录菜单和首页三标签切换测试，待 Actions。完整验收 0/497 | 动态 JS、JSON 分类、缓存、书源管理和分类结果页保留 Android。自定义分类宽度、换行与伸缩尚未逐像素对照 |
 | 书架排序 | 累计 6 个 Flutter 页面、15 项 Rust 逻辑。两种书架样式、书架管理与缓存管理共用 Rust 稳定排序，保留只有标签式书架按作者排序的差异 | 新增 JNI 数值与无符号排序键测试、Android 系统中文排序与相同值顺序对照。发现页 Rust、Flutter 测试通过，完整验收 0/497 | 分组筛选、ICU 排序键和书架列表仍由 Android 提供，旧系统继续使用 Kotlin 排序 |
 | 书架 JNI 排版 | 6 页、15 项 Rust 逻辑 | [远端检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49143134877/job/151172457544) 要求为读取长整型数组的调用换行，按差异修正 | 依赖未变，完整验收 0/497 |
+| 升级夹具兼容 | 6 页、15 项 Rust 逻辑 | [首次对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49141324484) 已在 API 35 启动原版 100160，读书签时测试误用了新版新增的 DAO 方法。现改用两边都有的 all，升级检查和常规模拟器检查分开排队 | 尚未执行到覆盖安装，完整验收 0/497 |

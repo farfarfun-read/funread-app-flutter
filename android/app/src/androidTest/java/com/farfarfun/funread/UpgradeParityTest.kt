@@ -69,7 +69,7 @@ class UpgradeParityTest {
         for (record in records) {
             assertEquals(record.readTime, appDb.readRecordDao.getReadTime(record.deviceId, record.bookName))
         }
-        assertEquals(bookmark, appDb.bookmarkDao.findByTime(stamp))
+        assertEquals(bookmark, appDb.bookmarkDao.all.single { it.time == stamp })
         assertEquals(star, appDb.rssStarDao.get(star.origin, star.link))
         capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒")
         capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
