@@ -8,12 +8,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
@@ -136,6 +139,26 @@ class ReaderScreensTest {
             LocalConfig.privacyPolicyOk = privacy
             LocalConfig.versionCode = version
             if (password == null) LocalConfig.password = null
+        }
+    }
+
+    @Test
+    fun bookSortModesWithSystemCollation() {
+        val names = listOf("甲", "张三", "A", "阿", "😀", "A", "a", "乙", "", "é", "e\u0301")
+        val list = names.mapIndexed { i, name ->
+            Book(bookUrl = "local-$i", name = name, author = names[names.lastIndex - i],
+                order = i % 4, durChapterTime = i % 5L, latestChapterTime = i % 3L)
+        }
+        for (author in listOf(true, false)) for (mode in -1..6) {
+            val expected = when {
+                mode == 1 -> list.sortedByDescending { it.latestChapterTime }
+                mode == 2 -> list.sortedWith { a, b -> a.name.cnCompare(b.name) }
+                mode == 3 -> list.sortedBy { it.order }
+                mode == 4 -> list.sortedByDescending { maxOf(it.latestChapterTime, it.durChapterTime) }
+                mode == 5 && author -> list.sortedWith { a, b -> a.author.cnCompare(b.author) }
+                else -> list.sortedByDescending { it.durChapterTime }
+            }
+            org.junit.Assert.assertEquals(expected.map { it.bookUrl }, list.shelfOrder(mode, author).map { it.bookUrl })
         }
     }
 

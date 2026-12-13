@@ -27,7 +27,7 @@ import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.main.MainViewModel
-import com.farfarfun.funread.utils.cnCompare
+import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.setEdgeEffectColor
@@ -163,26 +163,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
         booksFlowJob?.cancel()
         booksFlowJob = viewLifecycleOwner.lifecycleScope.launch {
             appDb.bookDao.flowByGroup(groupId).map { list ->
-                //排序
-                when (bookSort) {
-                    1 -> list.sortedByDescending { it.latestChapterTime }
-                    2 -> list.sortedWith { o1, o2 ->
-                        o1.name.cnCompare(o2.name)
-                    }
-
-                    3 -> list.sortedBy { it.order }
-
-                    // 综合排序 issue #3192
-                    4 -> list.sortedByDescending {
-                        max(it.latestChapterTime, it.durChapterTime)
-                    }
-                    // 按作者排序
-                    5 -> list.sortedWith { o1, o2 ->
-                        o1.author.cnCompare(o2.author)
-                    }
-
-                    else -> list.sortedByDescending { it.durChapterTime }
-                }
+                list.shelfOrder(bookSort, allowAuthor = true)
             }.flowWithLifecycleAndDatabaseChangeFirst(
                 viewLifecycleOwner.lifecycle,
                 Lifecycle.State.RESUMED,

@@ -42,7 +42,7 @@ import com.farfarfun.funread.utils.applyNavigationBarPadding
 import com.farfarfun.funread.utils.applyOpenTint
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.checkWrite
-import com.farfarfun.funread.utils.cnCompare
+import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.utils.enableCustomExport
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.iconItemOnLongClick
@@ -63,7 +63,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
-import kotlin.math.max
 
 /**
  * cache/download 缓存界面
@@ -243,19 +242,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                 val booksDownload = books.filter {
                     !it.isAudio
                 }
-                when (AppConfig.getBookSortByGroupId(groupId)) {
-                    1 -> booksDownload.sortedByDescending { it.latestChapterTime }
-                    2 -> booksDownload.sortedWith { o1, o2 ->
-                        o1.name.cnCompare(o2.name)
-                    }
-
-                    3 -> booksDownload.sortedBy { it.order }
-                    4 -> booksDownload.sortedByDescending {
-                        max(it.latestChapterTime, it.durChapterTime)
-                    }
-
-                    else -> booksDownload.sortedByDescending { it.durChapterTime }
-                }
+                booksDownload.shelfOrder(AppConfig.getBookSortByGroupId(groupId))
             }.flowWithLifecycleAndDatabaseChange(
                 lifecycle, table = AppDatabase.BOOK_TABLE_NAME
             ).catch {
