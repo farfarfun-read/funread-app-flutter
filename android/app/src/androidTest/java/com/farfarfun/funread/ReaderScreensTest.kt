@@ -115,6 +115,11 @@ class ReaderScreensTest {
                 expectVisible("CI-Feed")
                 appDb.rssSourceDao.update(source.copy(sourceName = "CI-Edited"))
                 expectVisible("CI-Edited")
+                scenario.onActivity { it.findViewById<View>(R.id.menu_my_config).performClick() }
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                expectVisible(context.getString(R.string.book_source_manage), context.getString(R.string.theme_mode))
+                scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
+                expectVisible("CI-Edited")
             }
         } finally {
             appDb.rssSourceDao.delete(source)

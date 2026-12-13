@@ -7,12 +7,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.readerChannel
+import com.farfarfun.funread.base.ReaderTab
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.ui.main.MainFragmentInterface
 import com.farfarfun.funread.ui.rss.article.RssSortActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
@@ -21,48 +20,28 @@ import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.startActivity
-import io.flutter.embedding.android.FlutterFragment
-import io.flutter.embedding.android.RenderMode
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-class RssFragment() : FlutterFragment(), MainFragmentInterface {
+class RssFragment() : ReaderTab("rss") {
     constructor(position: Int) : this() {
         requireArguments().putInt("position", position)
-        requireArguments().putBoolean(ARG_SHOULD_AUTOMATICALLY_HANDLE_ON_BACK_PRESSED, true)
     }
-
-    override val position: Int? get() = arguments?.getInt("position")
-    override fun getInitialRoute() = "/rss"
-    override fun getRenderMode() = RenderMode.texture
 
     private val model by viewModels<RssViewModel>()
     private val query = MutableStateFlow("")
     private var sources = emptyMap<String, RssSource>()
-    private lateinit var channel: MethodChannel
-
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        val labels = mapOf(
-            "title" to R.string.rss, "group" to R.string.group, "favorites" to R.string.favorite,
-            "settings" to R.string.setting, "rules" to R.string.rule_subscription,
-            "top" to R.string.to_top, "edit" to R.string.edit, "disable" to R.string.disable_source,
-            "prompt" to R.string.draw, "confirm" to R.string.sure_del,
-            "yes" to R.string.yes, "no" to R.string.no
-        )
-        channel = requireContext().readerChannel(flutterEngine, lifecycleScope, "rss", labels, handle = ::handle)
-    }
-
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        channel.setMethodCallHandler(null)
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
+    override val labels = mapOf(
+        "title" to R.string.rss, "group" to R.string.group, "favorites" to R.string.favorite,
+        "settings" to R.string.setting, "rules" to R.string.rule_subscription,
+        "top" to R.string.to_top, "edit" to R.string.edit, "disable" to R.string.disable_source,
+        "prompt" to R.string.draw, "confirm" to R.string.sure_del,
+        "yes" to R.string.yes, "no" to R.string.no
+    )
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -95,7 +74,7 @@ class RssFragment() : FlutterFragment(), MainFragmentInterface {
         super.onPause()
     }
 
-    private suspend fun handle(call: MethodCall): Any? {
+    override suspend fun handle(call: MethodCall): Any? {
         when (call.method) {
             "query" -> query.value = call.arguments as String
             "rules" -> startActivity<RuleSubActivity>()

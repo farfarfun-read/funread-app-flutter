@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'bookmarks.dart';
 import 'favorites.dart';
+import 'my.dart';
 import 'records.dart';
 import 'rss.dart';
 
@@ -28,6 +29,7 @@ class FunRead extends StatelessWidget {
       "/bookmarks" => const BookmarksScreen(),
       "/favorites" => const FavoritesScreen(),
       "/rss" => const RssScreen(),
+      "/my" => const MyScreen(),
       _ => const RecordsScreen(),
     },
   );

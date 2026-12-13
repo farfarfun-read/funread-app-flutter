@@ -1,0 +1,36 @@
+package com.farfarfun.funread.base
+
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.ui.main.MainFragmentInterface
+import io.flutter.embedding.android.FlutterFragment
+import io.flutter.embedding.android.RenderMode
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+abstract class ReaderTab(private val page: String) : FlutterFragment(), MainFragmentInterface {
+    init {
+        requireArguments().putBoolean(ARG_SHOULD_AUTOMATICALLY_HANDLE_ON_BACK_PRESSED, true)
+    }
+
+    override val position: Int? get() = arguments?.getInt("position")
+    override fun getInitialRoute() = "/$page"
+    override fun getRenderMode() = RenderMode.texture
+
+    protected lateinit var channel: MethodChannel
+    protected abstract val labels: Map<String, Int>
+    protected open fun settings(): Map<String, Any> = emptyMap()
+    protected abstract suspend fun handle(call: MethodCall): Any?
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = requireContext().readerChannel(
+            flutterEngine, lifecycleScope, page, labels, ::settings, ::handle
+        )
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        channel.setMethodCallHandler(null)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}
