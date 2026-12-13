@@ -51,11 +51,10 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)
                     return@launch
                 }
-                val debugBean =
-                    GSON.fromJsonObject<Map<String, String>>(message.textPayload).getOrNull()
+                val debugBean = socketCommand(message.textPayload)
                 if (debugBean != null) {
-                    val tag = debugBean["tag"]
-                    val key = debugBean["key"]
+                    val tag = debugBean.tag
+                    val key = debugBean.key
                     if (tag.isNullOrBlank() || key.isNullOrBlank()) {
                         send(appCtx.getString(R.string.cannot_empty))
                         close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)

@@ -8,7 +8,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.webBook.SearchModel
 import com.farfarfun.funread.ui.book.search.SearchScope
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.isJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
@@ -57,10 +56,9 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     close(normalClosure, SEARCH_FINISH, false)
                     return@launch
                 }
-                val searchMap =
-                    GSON.fromJsonObject<Map<String, String>>(message.textPayload).getOrNull()
-                if (searchMap != null) {
-                    val key = searchMap["key"]
+                val command = socketCommand(message.textPayload)
+                if (command != null) {
+                    val key = command.key
                     if (key.isNullOrBlank()) {
                         send(appCtx.getString(R.string.cannot_empty))
                         close(normalClosure, SEARCH_FINISH, false)

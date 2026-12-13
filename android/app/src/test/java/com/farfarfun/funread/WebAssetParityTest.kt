@@ -1,6 +1,10 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.utils.fromJsonObject
+import com.farfarfun.funread.web.socket.SocketCommand
+import com.farfarfun.funread.web.socket.socketCommand
 import com.farfarfun.funread.web.HttpServer
 import com.farfarfun.funread.web.utils.WebAsset
 import org.junit.Assert.assertEquals
@@ -10,6 +14,22 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun socketCommandsMatchTheOriginalGsonMap() {
+        assumeTrue(NativeCore.available)
+        val fields = listOf("", " ", "{}", "::", "雪😀", "\u0000", "\"\\\n", "https://[::1]/?a=1")
+        for (tag in fields) for (key in fields) {
+            val payload = GSON.toJson(mapOf("tag" to tag, "key" to key))
+            assertEquals(listOf(tag, key), NativeCore.socketFields(payload.toByteArray())?.toList())
+            assertEquals(SocketCommand(tag, key), socketCommand(payload))
+        }
+        for (payload in listOf("{}", "[]", "{key:'雪'}", "{bad}", """{"key":5}""", """{"tag":null}""",
+            """{"key":true,"tag":"a","extra":42}""", """[["tag","url"]]""", """{"key":"a","key":"b"}""")) {
+            val original = GSON.fromJsonObject<Map<String, String>>(payload).getOrNull()
+            assertEquals(payload, original?.let { SocketCommand(it["tag"], it["key"]) }, socketCommand(payload))
+        }
+    }
+
     @Test
     fun httpAndWebSocketUseTheOriginalHostPolicy() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

@@ -1,7 +1,45 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jstring};
+use jni::sys::{jboolean, jcharArray, jobjectArray, jstring};
 use std::ptr;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SocketCommand {
+    tag: Option<String>,
+    key: Option<String>,
+}
+
+fn socket_command(payload: &str) -> Option<SocketCommand> {
+    // Serde accepts positional arrays for structs. Gson interprets those as map entries.
+    if !payload.trim_start().starts_with('{') {
+        return None;
+    }
+    serde_json::from_str(payload).ok()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_socketFields(
+    mut env: JNIEnv,
+    _object: JObject,
+    payload: JByteArray,
+) -> jobjectArray {
+    let result = (|| {
+        let bytes = env.convert_byte_array(payload).ok()?;
+        let command = socket_command(std::str::from_utf8(&bytes).ok()?)?;
+        let fields = env
+            .new_object_array(2, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, value) in [command.tag, command.key].into_iter().enumerate() {
+            if let Some(text) = value {
+                let field = env.new_string(text).ok()?;
+                env.set_object_array_element(&fields, i as i32, field).ok()?;
+            }
+        }
+        Some(fields.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn web_host_allowed(origin: &str, request: &[u8]) -> bool {
     if !origin.is_empty() && origin.as_bytes() == request {
@@ -115,6 +153,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn socket_commands_keep_empty_and_absent_fields_distinct() {
+        let command = socket_command(r#"{"key":"","tag":null}"#).unwrap();
+        assert_eq!(command.key.as_deref(), Some(""));
+        assert!(command.tag.is_none());
+        for input in [r#"["a","b"]"#, r#"{"tag":1}"#, r#"{"key":"a","key":"b"}"#] {
+            assert!(socket_command(input).is_none());
+        }
+    }
 
     #[test]
     fn requests_need_a_matching_host_or_a_known_local_address() {

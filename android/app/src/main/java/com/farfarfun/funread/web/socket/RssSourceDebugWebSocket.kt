@@ -51,10 +51,9 @@ class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)
                     return@launch
                 }
-                val debugBean =
-                    GSON.fromJsonObject<Map<String, String>>(message.textPayload).getOrNull()
+                val debugBean = socketCommand(message.textPayload)
                 if (debugBean != null) {
-                    val tag = debugBean["tag"]
+                    val tag = debugBean.tag
                     if (tag.isNullOrBlank()) {
                         send(appCtx.getString(R.string.cannot_empty))
                         close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)

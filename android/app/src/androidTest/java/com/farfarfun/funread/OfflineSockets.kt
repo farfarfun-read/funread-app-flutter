@@ -39,6 +39,9 @@ internal fun offlineSockets(): String = buildString {
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 close = "$code $reason"
                 webSocket.close(code, reason)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 done.countDown()
             }
 
@@ -53,14 +56,15 @@ internal fun offlineSockets(): String = buildString {
                 check(failed != null && !opened && messages.isEmpty()) { "Unexpected connection to $path" }
                 appendLine("WS $path rejected")
             } else {
-                if (close.isEmpty()) throw AssertionError("No close frame for $path", failed)
+                if (close.isEmpty()) throw AssertionError("No close frame for $path $payload after $messages", failed)
+                if (failed != null) throw AssertionError("Close handshake failed for $path $payload", failed)
                 assertEquals(listOf(expected), messages)
                 val reason = if (path == "searchBook") "Search finish" else "调试结束"
                 assertEquals("1000 $reason", close)
                 appendLine("WS $path $messages $close")
             }
         } finally {
-            socket.cancel()
+            if (done.count != 0L) socket.cancel()
         }
     }
 
