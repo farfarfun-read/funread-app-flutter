@@ -1,6 +1,6 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JFloatArray, JIntArray, JObject};
-use jni::sys::{jboolean, jfloat, jint, jintArray};
+use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
+use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
 fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
@@ -33,10 +33,59 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
         let mut units = vec![0; len as usize];
         let mut sizes = vec![0.0; len as usize];
         env.get_char_array_region(&text, 0, &mut units).ok()?;
-        env.get_float_array_region(&widths, start, &mut sizes).ok()?;
+        env.get_float_array_region(&widths, start, &mut sizes)
+            .ok()?;
         let ends = cluster_ends(&units, &sizes, split_joiners != 0);
         let output = env.new_int_array(ends.len().try_into().ok()?).ok()?;
         env.set_int_array_region(&output, 0, &ends).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+// First two slots hold extra word and letter spacing. The rest are right edges.
+fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec<f32> {
+    let count = spaces.iter().filter(|&&space| space != 0).count();
+    let mut edges = Vec::with_capacity(widths.len() + 2);
+    let by_word = count > 1;
+    let gap = if by_word {
+        residual / count as f32
+    } else if widths.len() > 1 {
+        residual / (widths.len() - 1) as f32
+    } else {
+        0.0
+    };
+    edges.extend(if by_word { [gap, 0.0] } else { [0.0, gap] });
+    for (i, width) in widths.iter().enumerate() {
+        x += width;
+        if i + 1 < widths.len() && (!by_word || spaces[i] != 0) {
+            x += gap;
+        }
+        edges.push(x);
+    }
+    edges
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
+    env: JNIEnv,
+    _object: JObject,
+    widths: JFloatArray,
+    spaces: JByteArray,
+    start: jfloat,
+    residual: jfloat,
+) -> jfloatArray {
+    let result = (|| {
+        let len = env.get_array_length(&widths).ok()?;
+        let spaces = env.convert_byte_array(spaces).ok()?;
+        if spaces.len() != len as usize {
+            return None;
+        }
+        let mut sizes = vec![0.0; len as usize];
+        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+        let edges = column_edges(&sizes, &spaces, start, residual);
+        let output = env.new_float_array(len.checked_add(2)?).ok()?;
+        env.set_float_array_region(&output, 0, &edges).ok()?;
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
@@ -162,6 +211,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trailing_space_counts_but_gets_no_extra_gap() {
+        let widths = [4.0, 2.0, 4.0, 2.0];
+        let result = column_edges(&widths, &[0, 1, 0, 1], 3.0, 8.0);
+        assert_eq!(result, [4.0, 0.0, 7.0, 13.0, 17.0, 19.0]);
+        let result = column_edges(&widths, &[0, 1, 0, 0], 0.0, -3.0);
+        assert_eq!(result, [0.0, -1.0, 3.0, 4.0, 7.0, 9.0]);
+    }
 
     #[test]
     fn joiners_split_only_in_async_layout() {

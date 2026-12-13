@@ -2,6 +2,30 @@ package com.farfarfun.funread.ui.book.read.page.provider
 
 import com.farfarfun.funread.model.NativeCore
 
+internal fun columnEdges(
+    words: List<String>, widths: List<Float>, start: Float, residual: Float = 0f
+): FloatArray {
+    if (NativeCore.available) {
+        val spaces = ByteArray(words.size) { if (words[it] == " ") 1 else 0 }
+        NativeCore.columnEdges(widths.toFloatArray(), spaces, start, residual)?.let { return it }
+    }
+    val count = words.count { it == " " }
+    val edges = FloatArray(words.size + 2)
+    val gap = when {
+        count > 1 -> residual / count
+        words.size > 1 -> residual / words.lastIndex
+        else -> 0f
+    }
+    edges[if (count > 1) 0 else 1] = gap
+    var x = start
+    for (i in words.indices) {
+        x += widths[i]
+        if (i != words.lastIndex && (count <= 1 || words[i] == " ")) x += gap
+        edges[i + 2] = x
+    }
+    return edges
+}
+
 internal fun measuredClusters(
     text: String, widths: FloatArray, start: Int, splitJoiners: Boolean
 ): Pair<ArrayList<String>, ArrayList<Float>> {

@@ -699,39 +699,12 @@ object ChapterProvider {
             )
             return
         }
-        val residualWidth = visibleWidth - desiredWidth
-        val spaceSize = words.count { it == " " }
-        if (spaceSize > 1) {
-            val d = residualWidth / spaceSize
-            var x = startX
-            for (index in words.indices) {
-                val char = words[index]
-                val cw = textWidths[index]
-                val x1 = if (char == " ") {
-                    if (index != words.lastIndex) (x + cw + d) else (x + cw)
-                } else {
-                    (x + cw)
-                }
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
-                )
-                x = x1
-            }
-        } else {
-            val gapCount: Int = words.lastIndex
-            val d = residualWidth / gapCount
-            var x = startX
-            for (index in words.indices) {
-                val char = words[index]
-                val cw = textWidths[index]
-                val x1 = if (index != words.lastIndex) (x + cw + d) else (x + cw)
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
-                )
-                x = x1
-            }
+        val edges = columnEdges(words, textWidths, startX, visibleWidth - desiredWidth)
+        var x = startX
+        for (i in words.indices) {
+            val end = edges[i + 2]
+            addCharToLine(book, absStartX, textLine, words[i], x, end, i == words.lastIndex, srcList)
+            x = end
         }
         exceed(absStartX, textLine, words)
     }
@@ -750,11 +723,11 @@ object ChapterProvider {
         srcList: LinkedList<String>?
     ) {
         val indentLength = ReadBookConfig.paragraphIndent.length
+        val edges = columnEdges(words, textWidths, startX)
         var x = startX
         for (index in words.indices) {
             val char = words[index]
-            val cw = textWidths[index]
-            val x1 = x + cw
+            val x1 = edges[index + 2]
             addCharToLine(book, absStartX, textLine, char, x, x1, index + 1 == words.size, srcList)
             x = x1
             if (hasIndent && index == indentLength - 1) {

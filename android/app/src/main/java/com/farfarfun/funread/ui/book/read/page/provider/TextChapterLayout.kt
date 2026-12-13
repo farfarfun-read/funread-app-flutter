@@ -624,43 +624,19 @@ class TextChapterLayout(
             )
             return
         }
-        val residualWidth = visibleWidth - desiredWidth
-        val spaceSize = words.count { it == " " }
+        val edges = columnEdges(words, textWidths, startX, visibleWidth - desiredWidth)
         textLine.startX = absStartX + startX
-        if (spaceSize > 1) {
-            val d = residualWidth / spaceSize
-            textLine.wordSpacing = d
-            var x = startX
-            for (index in words.indices) {
-                val char = words[index]
-                val cw = textWidths[index]
-                val x1 = if (char == " ") {
-                    if (index != words.lastIndex) (x + cw + d) else (x + cw)
-                } else {
-                    (x + cw)
-                }
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
-                )
-                x = x1
-            }
+        if (edges[0] != 0f || (edges[1] == 0f && words.count { it == " " } > 1)) {
+            textLine.wordSpacing = edges[0]
         } else {
-            val gapCount: Int = words.lastIndex
-            val d = if (gapCount > 0) residualWidth / gapCount else 0f
-            textLine.extraLetterSpacingOffsetX = -d / 2
-            textLine.extraLetterSpacing = d / textPaint.textSize
-            var x = startX
-            for (index in words.indices) {
-                val char = words[index]
-                val cw = textWidths[index]
-                val x1 = if (index != words.lastIndex) (x + cw + d) else (x + cw)
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
-                )
-                x = x1
-            }
+            textLine.extraLetterSpacingOffsetX = -edges[1] / 2
+            textLine.extraLetterSpacing = edges[1] / textPaint.textSize
+        }
+        var x = startX
+        for (i in words.indices) {
+            val end = edges[i + 2]
+            addCharToLine(book, absStartX, textLine, words[i], x, end, i == words.lastIndex, srcList)
+            x = end
         }
         exceed(absStartX, textLine, words)
     }
@@ -679,12 +655,12 @@ class TextChapterLayout(
         srcList: LinkedList<String>?
     ) {
         val indentLength = paragraphIndent.length
+        val edges = columnEdges(words, textWidths, startX)
         var x = startX
         textLine.startX = absStartX + startX
         for (index in words.indices) {
             val char = words[index]
-            val cw = textWidths[index]
-            val x1 = x + cw
+            val x1 = edges[index + 2]
             addCharToLine(book, absStartX, textLine, char, x, x1, index + 1 == words.size, srcList)
             x = x1
             if (hasIndent && index == indentLength - 1) {

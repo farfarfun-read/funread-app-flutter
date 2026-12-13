@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
+import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
 import com.farfarfun.funread.ui.book.read.page.provider.measuredClusters
 import com.farfarfun.funread.ui.book.read.page.provider.nativeZhLines
 import kotlin.random.Random
@@ -11,6 +12,39 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun naturalAndJustifiedRightEdgesAreBitExact() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(4096) {
+            val words = List(random.nextInt(48)) { if (random.nextInt(6) == 0) " " else "字" }
+            val widths = words.map { random.nextFloat() * 30f }
+            val start = random.nextFloat() * 100f
+            for (residual in listOf(0f, random.nextFloat() * 40f - 20f)) {
+                val spaces = words.count { it == " " }
+                val expected = FloatArray(words.size + 2)
+                var x = start
+                if (spaces > 1) {
+                    val d = residual / spaces
+                    expected[0] = d
+                    for (i in words.indices) {
+                        x = if (words[i] == " " && i != words.lastIndex) x + widths[i] + d else x + widths[i]
+                        expected[i + 2] = x
+                    }
+                } else {
+                    val d = if (words.lastIndex > 0) residual / words.lastIndex else 0f
+                    expected[1] = d
+                    for (i in words.indices) {
+                        x = if (i != words.lastIndex) x + widths[i] + d else x + widths[i]
+                        expected[i + 2] = x
+                    }
+                }
+                val actual = columnEdges(words, widths, start, residual)
+                assertEquals(expected.map { it.toRawBits() }, actual.map { it.toRawBits() })
+            }
+        }
+    }
+
     @Test
     fun measuredClustersRespectZeroWidthCharactersAndOffsets() {
         assumeTrue(NativeCore.available)
