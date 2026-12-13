@@ -1,0 +1,34 @@
+[
+  {
+    "themeName": "趣读蓝",
+    "isNightTheme": false,
+    "primaryColor": "#2435C8",
+    "accentColor": "#105FFA",
+    "backgroundColor": "#F6F7FB",
+    "bottomBackground": "#ECEFF8"
+  },
+  {
+    "themeName": "素雅棕",
+    "isNightTheme": false,
+    "primaryColor": "#795548",
+    "accentColor": "#E53935",
+    "backgroundColor": "#F5F5F5",
+    "bottomBackground": "#EEEEEE"
+  },
+  {
+    "themeName": "深邃夜",
+    "isNightTheme": true,
+    "primaryColor": "#1E2640",
+    "accentColor": "#5E8BFF",
+    "backgroundColor": "#161B29",
+    "bottomBackground": "#1C2233"
+  },
+  {
+    "themeName": "A屏黑",
+    "isNightTheme": true,
+    "primaryColor": "#000000",
+    "accentColor": "#5E8BFF",
+    "backgroundColor": "#000000",
+    "bottomBackground": "#000000"
+  }
+]

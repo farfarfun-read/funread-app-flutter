@@ -1,0 +1,91 @@
+package com.farfarfun.funread.help
+
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.utils.LogUtils
+
+object AppFreezeMonitor {
+
+    private const val TAG = "AppFreezeMonitor"
+
+    val handler by lazy {
+        Handler(HandlerThread("AppFreezeMonitor").apply { start() }.looper)
+    }
+
+    val screenStatusReceiver by lazy {
+        ScreenStatusReceiver()
+    }
+
+    private var registeredReceiver = false
+    private var monitorRunnable: Runnable? = null
+
+    fun init(context: Context) {
+        monitorRunnable?.let {
+            handler.removeCallbacks(it)
+            monitorRunnable = null
+        }
+        if (!AppConfig.recordLog) {
+            if (registeredReceiver) {
+                registeredReceiver = false
+                runCatching { context.unregisterReceiver(screenStatusReceiver) }
+            }
+            return
+        }
+
+        if (!registeredReceiver) {
+            registeredReceiver = true
+            ContextCompat.registerReceiver(
+                context,
+                screenStatusReceiver,
+                screenStatusReceiver.filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+
+        var previous = SystemClock.uptimeMillis()
+
+        val runnable = object : Runnable {
+            override fun run() {
+                val current = SystemClock.uptimeMillis()
+                val elapsed = current - previous
+                val extra = elapsed - 3000
+
+                if (extra > 300) {
+                    LogUtils.d(TAG, "检测到应用被系统冻结，时长：$extra 毫秒")
+                }
+
+                previous = current
+
+                if (AppConfig.recordLog && monitorRunnable === this) {
+                    handler.postDelayed(this, 3000)
+                }
+            }
+        }
+        monitorRunnable = runnable
+        handler.postDelayed(runnable, 3000)
+    }
+
+    class ScreenStatusReceiver : BroadcastReceiver() {
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> LogUtils.d(TAG, "SCREEN_ON")
+                Intent.ACTION_SCREEN_OFF -> LogUtils.d(TAG, "SCREEN_OFF")
+            }
+        }
+    }
+
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "sourceName": "FunRead 源中心",
+    "sourceUrl": "https://farfarfun-read.github.io/funread-cache/dist/entry.json",
+    "sourceIcon": "https://farfarfun-read.github.io/funread-cache/dist/assets/logo.svg",
+    "sourceGroup": "FunRead",
+    "customOrder": -999999999,
+    "enabled": true,
+    "enableJs": true,
+    "singleUrl": false,
+    "loadWithBaseUrl": true,
+    "sortUrl": "精选书源::https://farfarfun-read.github.io/funread-cache/dist/catalogs/book-verified.json\n精修锁定::https://farfarfun-read.github.io/funread-cache/dist/catalogs/book-locked.json\n发现书源::https://farfarfun-read.github.io/funread-cache/dist/catalogs/book-explore.json\n全量书源::https://farfarfun-read.github.io/funread-cache/dist/catalogs/book-all.json\n精选订阅::https://farfarfun-read.github.io/funread-cache/dist/catalogs/rss-verified.json\n全量订阅::https://farfarfun-read.github.io/funread-cache/dist/catalogs/rss-all.json\n更新与线路::https://farfarfun-read.github.io/funread-cache/dist/catalogs/meta.json",
+    "ruleArticles": "$.items[*]",
+    "ruleTitle": "$.title",
+    "rulePubDate": "$.updated_at",
+    "ruleImage": "$.cover",
+    "ruleLink": "$.page_url"
+  },
+  {
+    "customOrder": 1,
+    "enableJs": true,
+    "enabled": true,
+    "singleUrl": true,
+    "sourceGroup": "funread",
+    "sourceIcon": "",
+    "sourceName": "FunRead GitHub",
+    "sourceUrl": "https://github.com/farfarfun-read/funread-app"
+  }
+]

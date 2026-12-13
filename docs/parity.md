@@ -1,0 +1,608 @@
+# FunRead v1.3.1 前后端复现评估与验收清单
+
+复现基准为 `funread-app` 的 `2c7cffd`，范围含独立离线 Android 客户端、设备内业务和存储、局域网服务、随包发布的 Vue 网页及 Android 系统集成。对照项目为 `funread-client` 的 `841cf92` 和 `funread` 的 `1fffd10`。独立服务器 `funread-api` 与管理台 `funread-web` 不属于该 APK 的运行依赖。
+
+**结论**　可分步将设备内业务迁往 Rust，将界面迁往 Flutter。保留原版作为比较基准，在相同输入、设备和环境下逐项核对。现有证据不足以承诺任意设备、任意自定义脚本、所有历史数据和所有绘制帧均等价。下文所有复现项均待验证。保留旧实现时可验证产品表现，仍须单独记录尚未迁移的实现。
+
+## 影响决策的实证
+
+| 方面 | 原版与现有实现 | 决策 |
+|---|---|---|
+| 安装和升级 | 原版 `app/build.gradle` 声明 `minSdk 21`。Flutter 客户端用不同的包名，CI 锁定 3.47.7，该版默认和官方支持下限为 API 24 | 保持原包名、签名兼容和更高版本号，分别验证 arm64、armv7。若保留 API 21–23，需维护兼容版本或单独验证旧工具链。直接提高最低版本会缩小覆盖范围 |
+| 首页与阅读器 | 原版为书架、发现、订阅、我的，发现和订阅可隐藏。Flutter 客户端有主页并走 `AuthGate`，翻页选项缺仿真 | 仅复用经比对的图标、主题、控件。按原版录制导航、手势、文字排版和异常状态 |
+| 书源引擎 | `gradle/libs.versions.toml` 因破坏性变更固定 Jsoup 1.16.2。原版 `BaseSource.getLoginHeader()` 读缓存，Python 参考项目的 `quickjs_runtime.py` 中同名桥接函数固定返回 null | 以原版响应、状态变化和报错为准。先保留 Rhino、Jsoup 与登录行为，逐项做差异测试 |
+| 数据 | `AppDatabase.kt` 使用 Room 75。`PreferKey.kt` 有 182 个字符串常量，其中 40 个标识符和存储键不同 | 验证 SQLite、偏好、配置文件、缓存、URI 授权、历史备份。逐项检查真实存储键与默认值 |
+| 网络协作 | `WebService.kt` 默认 HTTP 端口 1122，WS 使用 HTTP 端口加 1。`api.md` 中的 1234 为示例 | 按实际代码和运行结果验证路由、端口配置、来源检查、响应和副作用。网页也要验收 |
+
+参考 [Flutter 3.47.7 的 Android 配置](https://github.com/flutter/flutter/blob/3.47.7/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt) 和 [Flutter 支持平台](https://docs.flutter.dev/reference/supported-platforms)。
+
+**脚本样本**　只读扫描 `funread-dat/hubs/cache` 下最大的 JSON 快照，SHA-256 前 12 位为 `63c9637f0e76`。8,134 条含非空字符串 `bookSourceUrl` 的对象按原始地址合并为 4,729 组。检查规则、搜索和发现地址、请求头、登录、JS 库、封面解码和书籍 URL 匹配字段。同一地址任一版本出现即计入。2,060 组含 `@js:` 或 `<js>`，788 组含 `java.方法名(`，343 组含 WebView 启用配置。各组可重叠。未执行书源，无法据此计算可用率或迁移失败率。
+
+## 验收方法
+
+1. 用同一份脱敏数据和录制响应分别驱动原版与新版。控制系统、屏幕、字体、语言、缩放、时钟、随机输入和 WebView 版本。对原版自身先重复采样，识别动态内容。无法复现的差异保持待核实。
+2. 每项保留基准版本、设备与输入、原版预期、新版实际、差异证据、是否仍走旧实现。每种状态、每类输入均需单独记录。仅在相应验证均通过后勾选。任何未覆盖、未解释或已知差异都不能标成 100%。
+3. 前端逐屏比较像素、文字、触控区域、无障碍树和状态变化，动画按相同手势轨迹及时间点比对。后端比较输出、错误、顺序和持久化副作用。加密数据分别验证随机性及相互解密。记录启动、翻页延迟、长章内存、耗电和后台存活情况。
+4. 守住离线能力与安全边界。保留沙箱和来源限制，使用隔离数据验证，避免重复提交真实写请求。保留原始数据副本及恢复路径，数据库同一时刻只有一个写入方。
+
+## 首轮优先验证的完整流程
+
+- [ ] 原版导入书源，执行登录、搜索、详情、翻页目录、正文与换源。固定响应后比较请求、变量、Cookie、缓存、并发、取消、错误、解析及净化结果。覆盖 CSS、XPath、JSONPath、Java 正则、Rhino、WebView 以及规则组合。
+- [ ] 同一章节分别用中文排版和系统排版，覆盖中英文标点、扩展汉字、表情、段落缩进、插图、横屏双页和自定义字体。逐行比较首尾字符和坐标，逐页比较选区、书签、朗读高亮和重启位置。覆盖仿真、覆盖、滑动、滚动、无动画以及取消翻页。
+- [ ] 直接覆盖升级带真实历史结构的测试安装，断网后开书。`durChapterPos` 分别按文本 UTF-16 位置及段落边界、漫画章内图片索引、音频毫秒核对。纯文本 `甲😀` 在 Kotlin 中长度为 3，在 Rust 中 UTF-8 长度为 7 字节，按 Unicode 标量计数为 2。
+- [ ] 新旧版双向恢复 ZIP，覆盖旧加密字段及 v2、错误密码、损坏文件和恢复中断。验证 WebDAV 的文件名、冲突处理及进度回写。不要以恢复 ZIP 代替原地升级测试。
+- [ ] 使用原版内嵌网页驱动新版服务，验证传书、编辑书源、调试、搜索、阅读及进度回写。迁移网页时反向验证。保留旧 Vue 页面须标注前端实现尚未全部替换。
+
+## 其他必测流程
+
+- [ ] 本地文件覆盖 TXT 多编码与目录规则、EPUB 资源、PDF 逐页图像、MOBI/AZW3、UMD、压缩包、失效 URI、重新授权、导入去重和断网缓存。
+- [ ] RSS 订阅、文章、排序、已读与收藏，规则订阅、字典、净化、书源管理和调试。比较重复标题处理、重新分段、简繁转换、替换顺序及超时后的规则状态。
+- [ ] 系统 TTS、HTTP TTS 和有声书，覆盖耳机按键、通知和锁屏控制、音频焦点、熄屏、临时断网、应用进程回收、恢复和停止。
+- [ ] 书架分组、筛选、排序、批量操作、阅读记录、多语言、深色主题、字体与背景、九宫格点击区、音量键、系统返回、分享、文件关联、二维码及外部导入的确认与拒绝。
+- [ ] 旧库迁移逐版本确认支持范围。原版 `AppDatabase.kt` 对 1–9 有破坏性迁移配置，不能据导出的 75 份 schema 推断所有历史数据库均可无损升级。使用副本测试失败恢复。
+- [ ] 运行现有规则与安全回归、迁移与 UMD 测试。补齐界面图像与操作回放、服务生命周期、协议录制和真实安装包升级验证。
+
+## 推荐迁移顺序
+
+先保留 Android 宿主，以 Flutter 嵌入页面，通过 FFI 调用进程内 Rust。网络、数据与解析逐项转换，系统能力通过 Android 接口接入，保留现有网页和旧引擎用于比对。先验证书源、排版、升级三条高风险路径，再批量迁移普通页面和业务。只有在对照通过后才撤掉对应旧路径。若要求全部界面均为 Flutter、全部业务均为 Rust，单独统计每个原生回退点并在验收前清零。
+
+以下从源码提取静态检查项。Activity 包含启动入口和权限组件，文件名可能对应基类。动态视图、对话框内部状态、第三方组件和条件分支需结合运行记录补齐。
+
+
+## Android Activity 声明（45）
+
+按应用 Manifest 列出显式属性。验证入口、返回栈、冷启动、授权拒绝、旋转和恢复。
+
+- [ ] `.ui.welcome.WelcomeActivity` `exported=true`
+- [ ] `.ui.welcome.Launcher1` `exported=true` `enabled=false`
+- [ ] `.ui.main.MainActivity` `exported=false` `launchMode=singleTask`
+- [ ] `.ui.book.read.ReadBookActivity` `exported=true` `launchMode=singleTask`
+- [ ] `.ui.book.manga.ReadMangaActivity` `exported=false` `launchMode=singleTask`
+- [ ] `.ui.book.info.BookInfoActivity` `launchMode=singleTop`
+- [ ] `.ui.book.info.edit.BookInfoEditActivity` `launchMode=singleTask`
+- [ ] `com.farfarfun.funread.ui.book.audio.AudioPlayActivity` `launchMode=singleTask`
+- [ ] `com.farfarfun.funread.lib.permission.PermissionActivity`
+- [ ] `.ui.qrcode.QrCodeActivity` `launchMode=singleTask`
+- [ ] `.ui.rss.subscription.RuleSubActivity` `launchMode=singleTask`
+- [ ] `.ui.book.source.edit.BookSourceEditActivity` `launchMode=singleTask`
+- [ ] `.ui.rss.source.edit.RssSourceEditActivity` `launchMode=singleTask`
+- [ ] `.ui.replace.edit.ReplaceEditActivity` `launchMode=singleTask`
+- [ ] `.ui.config.ConfigActivity` `launchMode=standard`
+- [ ] `.ui.book.search.SearchActivity` `launchMode=standard`
+- [ ] `.ui.about.AboutActivity` `launchMode=singleTask`
+- [ ] `.ui.book.source.manage.BookSourceActivity` `launchMode=singleTop`
+- [ ] `.ui.rss.source.manage.RssSourceActivity` `launchMode=singleTop`
+- [ ] `.ui.book.toc.rule.TxtTocRuleActivity` `launchMode=singleTop`
+- [ ] `.ui.replace.ReplaceRuleActivity` `launchMode=singleTop`
+- [ ] `.ui.book.manage.BookshelfManageActivity` `launchMode=singleTop`
+- [ ] `.ui.book.source.debug.BookSourceDebugActivity` `launchMode=singleTop`
+- [ ] `.ui.book.toc.TocActivity` `launchMode=singleTop`
+- [ ] `.ui.book.searchContent.SearchContentActivity` `launchMode=singleTop`
+- [ ] `.ui.rss.article.RssSortActivity` `launchMode=singleTop`
+- [ ] `.ui.rss.read.ReadRssActivity` `launchMode=singleTop`
+- [ ] `.ui.book.import.local.ImportBookActivity` `launchMode=singleTop`
+- [ ] `.ui.book.import.remote.RemoteBookActivity` `launchMode=singleTop`
+- [ ] `.ui.book.explore.ExploreShowActivity` `launchMode=singleTop`
+- [ ] `.ui.rss.source.debug.RssSourceDebugActivity` `launchMode=singleTop`
+- [ ] `.ui.rss.favorites.RssFavoritesActivity` `launchMode=singleTop`
+- [ ] `.ui.book.bookmark.AllBookmarkActivity` `launchMode=singleTop`
+- [ ] `.ui.book.cache.CacheActivity` `launchMode=singleTop`
+- [ ] `.ui.browser.WebViewActivity` `launchMode=standard`
+- [ ] `com.farfarfun.funread.ui.login.SourceLoginActivity`
+- [ ] `.ui.about.ReadRecordActivity`
+- [ ] `.ui.dict.rule.DictRuleActivity`
+- [ ] `.ui.file.FileManageActivity`
+- [ ] `.ui.file.HandleFileActivity`
+- [ ] `.receiver.SharedReceiverActivity` `exported=true`
+- [ ] `.ui.association.OnLineImportActivity` `exported=true`
+- [ ] `.ui.association.VerificationCodeActivity`
+- [ ] `.ui.association.OpenUrlConfirmActivity`
+- [ ] `.ui.association.FileAssociationActivity` `exported=true` `launchMode=singleTop`
+
+## 后台服务（9）
+
+验证启动条件、通知、取消、重试、无前台界面时的行为以及回收。
+
+- [ ] `.service.CheckSourceService` `foregroundServiceType=dataSync`
+- [ ] `.service.CacheBookService` `foregroundServiceType=dataSync`
+- [ ] `.service.ExportBookService` `foregroundServiceType=dataSync`
+- [ ] `.service.WebService` `foregroundServiceType=dataSync`
+- [ ] `.service.WebTileService` `exported=true` `permission=android.permission.BIND_QUICK_SETTINGS_TILE`
+- [ ] `.service.TTSReadAloudService` `foregroundServiceType=mediaPlayback`
+- [ ] `.service.HttpReadAloudService` `foregroundServiceType=mediaPlayback`
+- [ ] `.service.AudioPlayService` `foregroundServiceType=mediaPlayback`
+- [ ] `.service.DownloadService` `foregroundServiceType=dataSync`
+
+## 接收器与 Provider（4）
+
+检查权限、导出范围和数据访问边界。
+
+- [ ] `.receiver.MediaButtonReceiver` `exported=true`
+- [ ] `.api.ReaderProvider` `exported=false` `enabled=true`
+- [ ] `androidx.core.content.FileProvider` `exported=false`
+- [ ] `androidx.startup.InitializationProvider` `exported=false`
+
+## UI 目录的 Fragment 文件（17）
+
+按文件名后缀提取。验证触发条件、内容、各类操作、取消和重新打开后的状态。
+
+- [ ] `ui/about/AboutFragment.kt`
+- [ ] `ui/book/toc/BookmarkFragment.kt`
+- [ ] `ui/book/toc/ChapterListFragment.kt`
+- [ ] `ui/config/BackupConfigFragment.kt`
+- [ ] `ui/config/CoverConfigFragment.kt`
+- [ ] `ui/config/OtherConfigFragment.kt`
+- [ ] `ui/config/ThemeConfigFragment.kt`
+- [ ] `ui/config/WelcomeConfigFragment.kt`
+- [ ] `ui/login/WebViewLoginFragment.kt`
+- [ ] `ui/main/bookshelf/BaseBookshelfFragment.kt`
+- [ ] `ui/main/bookshelf/style1/books/BooksFragment.kt`
+- [ ] `ui/main/explore/ExploreFragment.kt`
+- [ ] `ui/main/my/MyFragment.kt`
+- [ ] `ui/main/rss/RssFragment.kt`
+- [ ] `ui/qrcode/QrCodeFragment.kt`
+- [ ] `ui/rss/article/RssArticlesFragment.kt`
+- [ ] `ui/rss/favorites/RssFavoritesFragment.kt`
+
+## UI 目录的 Dialog 文件（63）
+
+按文件名后缀提取。验证触发条件、内容、各类操作、取消和重新打开后的状态。
+
+- [ ] `ui/about/AppLogDialog.kt`
+- [ ] `ui/about/CrashLogsDialog.kt`
+- [ ] `ui/about/UpdateDialog.kt`
+- [ ] `ui/association/AddToBookshelfDialog.kt`
+- [ ] `ui/association/ImportBookSourceDialog.kt`
+- [ ] `ui/association/ImportDictRuleDialog.kt`
+- [ ] `ui/association/ImportHttpTtsDialog.kt`
+- [ ] `ui/association/ImportReplaceRuleDialog.kt`
+- [ ] `ui/association/ImportRssSourceDialog.kt`
+- [ ] `ui/association/ImportThemeDialog.kt`
+- [ ] `ui/association/ImportTxtTocRuleDialog.kt`
+- [ ] `ui/association/OpenUrlConfirmDialog.kt`
+- [ ] `ui/association/VerificationCodeDialog.kt`
+- [ ] `ui/book/bookmark/BookmarkDialog.kt`
+- [ ] `ui/book/changecover/ChangeCoverDialog.kt`
+- [ ] `ui/book/changesource/ChangeBookSourceDialog.kt`
+- [ ] `ui/book/changesource/ChangeChapterSourceDialog.kt`
+- [ ] `ui/book/group/GroupEditDialog.kt`
+- [ ] `ui/book/group/GroupManageDialog.kt`
+- [ ] `ui/book/group/GroupSelectDialog.kt`
+- [ ] `ui/book/import/remote/ServerConfigDialog.kt`
+- [ ] `ui/book/import/remote/ServersDialog.kt`
+- [ ] `ui/book/manage/SourcePickerDialog.kt`
+- [ ] `ui/book/manga/config/MangaColorFilterDialog.kt`
+- [ ] `ui/book/manga/config/MangaEpaperDialog.kt`
+- [ ] `ui/book/manga/config/MangaFooterSettingDialog.kt`
+- [ ] `ui/book/read/ContentEditDialog.kt`
+- [ ] `ui/book/read/EffectiveReplacesDialog.kt`
+- [ ] `ui/book/read/config/AutoReadDialog.kt`
+- [ ] `ui/book/read/config/BgTextConfigDialog.kt`
+- [ ] `ui/book/read/config/ClickActionConfigDialog.kt`
+- [ ] `ui/book/read/config/HttpTtsEditDialog.kt`
+- [ ] `ui/book/read/config/MoreConfigDialog.kt`
+- [ ] `ui/book/read/config/PaddingConfigDialog.kt`
+- [ ] `ui/book/read/config/PageKeyDialog.kt`
+- [ ] `ui/book/read/config/ReadAloudConfigDialog.kt`
+- [ ] `ui/book/read/config/ReadAloudDialog.kt`
+- [ ] `ui/book/read/config/ReadStyleDialog.kt`
+- [ ] `ui/book/read/config/SpeakEngineDialog.kt`
+- [ ] `ui/book/read/config/TipConfigDialog.kt`
+- [ ] `ui/book/search/SearchScopeDialog.kt`
+- [ ] `ui/book/source/manage/GroupManageDialog.kt`
+- [ ] `ui/book/toc/rule/TxtTocRuleDialog.kt`
+- [ ] `ui/book/toc/rule/TxtTocRuleEditDialog.kt`
+- [ ] `ui/config/CoverRuleConfigDialog.kt`
+- [ ] `ui/config/ThemeListDialog.kt`
+- [ ] `ui/dict/DictDialog.kt`
+- [ ] `ui/dict/rule/DictRuleEditDialog.kt`
+- [ ] `ui/file/FilePickerDialog.kt`
+- [ ] `ui/font/FontSelectDialog.kt`
+- [ ] `ui/login/SourceLoginDialog.kt`
+- [ ] `ui/replace/GroupManageDialog.kt`
+- [ ] `ui/rss/article/ReadRecordDialog.kt`
+- [ ] `ui/rss/favorites/RssFavoritesDialog.kt`
+- [ ] `ui/rss/source/manage/GroupManageDialog.kt`
+- [ ] `ui/widget/dialog/CodeDialog.kt`
+- [ ] `ui/widget/dialog/PhotoDialog.kt`
+- [ ] `ui/widget/dialog/TextDialog.kt`
+- [ ] `ui/widget/dialog/TextListDialog.kt`
+- [ ] `ui/widget/dialog/UrlOptionDialog.kt`
+- [ ] `ui/widget/dialog/VariableDialog.kt`
+- [ ] `ui/widget/dialog/WaitDialog.kt`
+- [ ] `ui/widget/number/NumberPickerDialog.kt`
+
+## 浏览器页面（4）
+
+验证内嵌 Web 项目的哈希路由和对应页面。
+
+- [ ] `#/`
+- [ ] `#/chapter`
+- [ ] `#/bookSource`
+- [ ] `#/rssSource`
+
+## HTTP 业务路由（26）
+
+核对参数、上传、状态码、来源检查、错误及写入。JSON 响应检查 isSuccess、errorMsg、data，图片检查 PNG 内容。另测 OPTIONS 和静态资源。
+
+- [ ] `GET /getBookSource`
+- [ ] `GET /getBookSources`
+- [ ] `GET /getBookshelf`
+- [ ] `GET /getChapterList`
+- [ ] `GET /refreshToc`
+- [ ] `GET /getBookContent`
+- [ ] `GET /cover`
+- [ ] `GET /image`
+- [ ] `GET /getReadConfig`
+- [ ] `GET /getRssSource`
+- [ ] `GET /getRssSources`
+- [ ] `GET /getReplaceRules`
+- [ ] `POST /saveBookSource`
+- [ ] `POST /saveBookSources`
+- [ ] `POST /deleteBookSources`
+- [ ] `POST /saveBook`
+- [ ] `POST /deleteBook`
+- [ ] `POST /saveBookProgress`
+- [ ] `POST /addLocalBook`
+- [ ] `POST /saveReadConfig`
+- [ ] `POST /saveRssSource`
+- [ ] `POST /saveRssSources`
+- [ ] `POST /deleteRssSources`
+- [ ] `POST /saveReplaceRule`
+- [ ] `POST /deleteReplaceRule`
+- [ ] `POST /testReplaceRule`
+
+## WebSocket 路由（3）
+
+核对握手、消息格式、顺序、调试日志、取消、断开和重连。
+
+- [ ] `/bookSourceDebug`
+- [ ] `/rssSourceDebug`
+- [ ] `/searchBook`
+
+## ReaderProvider 路径（16）
+
+核对应用内部访问、查询参数和 Cursor，保持非导出。
+
+- [ ] `content://com.farfarfun.funread.readerProvider/bookSource/insert`
+- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/insert`
+- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/delete`
+- [ ] `content://com.farfarfun.funread.readerProvider/bookSource/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/rssSource/insert`
+- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/insert`
+- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/delete`
+- [ ] `content://com.farfarfun.funread.readerProvider/rssSource/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/book/insert`
+- [ ] `content://com.farfarfun.funread.readerProvider/books/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/book/refreshToc/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/book/chapter/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/book/content/query`
+- [ ] `content://com.farfarfun.funread.readerProvider/book/cover/query`
+
+## 在线导入分支（10）
+
+覆盖 funread 协议、旧格式、用户确认、无效参数及未知类型。
+
+- [ ] `/bookSource`
+- [ ] `/rssSource`
+- [ ] `/replaceRule`
+- [ ] `/textTocRule`
+- [ ] `/httpTTS`
+- [ ] `/dictRule`
+- [ ] `/theme`
+- [ ] `/readConfig`
+- [ ] `/addToBookshelf`
+- [ ] `/importonline`
+
+## Room 75 数据表（21）
+
+逐项比较主键、字段类型、空值、约束、行内容、索引、排序及级联操作。另核对视图 `book_sources_part` 的查询结果。
+
+- [ ] `books`，主键 `bookUrl`，31 个字段
+- [ ] `book_groups`，主键 `groupId`，7 个字段
+- [ ] `book_sources`，主键 `bookSourceUrl`，30 个字段
+- [ ] `chapters`，主键 `url, bookUrl`，16 个字段
+- [ ] `replace_rules`，主键 `id`，13 个字段
+- [ ] `searchBooks`，主键 `bookUrl`，18 个字段
+- [ ] `search_keywords`，主键 `word`，3 个字段
+- [ ] `cookies`，主键 `url`，2 个字段
+- [ ] `rssSources`，主键 `sourceUrl`，35 个字段
+- [ ] `bookmarks`，主键 `time`，8 个字段
+- [ ] `rssArticles`，主键 `origin, link`，12 个字段
+- [ ] `rssReadRecords`，主键 `record`，4 个字段
+- [ ] `rssStars`，主键 `origin, link`，11 个字段
+- [ ] `txtTocRules`，主键 `id`，6 个字段
+- [ ] `readRecord`，主键 `deviceId, bookName`，4 个字段
+- [ ] `httpTTS`，主键 `id`，12 个字段
+- [ ] `caches`，主键 `key`，3 个字段
+- [ ] `ruleSubs`，主键 `id`，7 个字段
+- [ ] `dictRules`，主键 `name`，5 个字段
+- [ ] `keyboardAssists`，主键 `type, key`，4 个字段
+- [ ] `servers`，主键 `id`，5 个字段
+
+## PreferKey 存储键（182）
+
+仅列出源码中的键名，不读取任何用户设置值。括号内为与键名不同的源码标识符。检查类型、默认值、未设置状态、历史值、是否备份及恢复后行为。
+
+- [ ] `language`
+- [ ] `fontScale`
+- [ ] `themeMode`
+- [ ] `userAgent`
+- [ ] `showUnread`
+- [ ] `bookGroupStyle`
+- [ ] `useDefaultCover`
+- [ ] `loadCoverOnlyWifi`
+- [ ] `coverShowName`
+- [ ] `coverShowAuthor`
+- [ ] `coverShowNameN`
+- [ ] `coverShowAuthorN`
+- [ ] `remoteServerId`
+- [ ] `hideStatusBar`
+- [ ] `clickActionTopLeft`（`clickActionTL`）
+- [ ] `clickActionTopCenter`（`clickActionTC`）
+- [ ] `clickActionTopRight`（`clickActionTR`）
+- [ ] `clickActionMiddleLeft`（`clickActionML`）
+- [ ] `clickActionMiddleCenter`（`clickActionMC`）
+- [ ] `clickActionMiddleRight`（`clickActionMR`）
+- [ ] `clickActionBottomLeft`（`clickActionBL`）
+- [ ] `clickActionBottomCenter`（`clickActionBC`）
+- [ ] `clickActionBottomRight`（`clickActionBR`）
+- [ ] `hideNavigationBar`
+- [ ] `precisionSearch`
+- [ ] `readAloudByPage`
+- [ ] `appTtsEngine`（`ttsEngine`）
+- [ ] `ttsFollowSys`
+- [ ] `ttsSpeechRate`
+- [ ] `prevKeyCodes`（`prevKeys`）
+- [ ] `nextKeyCodes`（`nextKeys`）
+- [ ] `showDiscovery`
+- [ ] `enableReview`
+- [ ] `showRss`
+- [ ] `bookshelfLayout`
+- [ ] `bookshelfSort`
+- [ ] `bookExportFileName`
+- [ ] `bookImportFileName`
+- [ ] `episodeExportFileName`
+- [ ] `recordLog`
+- [ ] `process_text`（`processText`）
+- [ ] `cleanCache`
+- [ ] `saveTabPosition`
+- [ ] `fontFolder`
+- [ ] `backupUri`（`backupPath`）
+- [ ] `restoreIgnore`
+- [ ] `threadCount`
+- [ ] `webPort`
+- [ ] `keep_light`（`keepLight`）
+- [ ] `webService`
+- [ ] `web_dav_url`（`webDavUrl`）
+- [ ] `web_dav_account`（`webDavAccount`）
+- [ ] `web_dav_password`（`webDavPassword`）
+- [ ] `webDavDir`
+- [ ] `enableCustomExport`
+- [ ] `webDavCacheBackup`（`exportToWebDav`）
+- [ ] `exportNoChapterName`
+- [ ] `exportType`
+- [ ] `exportPictureFile`
+- [ ] `changeSourceCheckAuthor`
+- [ ] `changeSourceLoadToc`
+- [ ] `changeSourceLoadInfo`
+- [ ] `changeSourceLoadWordCount`
+- [ ] `chineseConverterType`
+- [ ] `launcherIcon`
+- [ ] `selectText`（`textSelectAble`）
+- [ ] `shareLayout`
+- [ ] `comicStyleSelect`
+- [ ] `readStyleSelect`
+- [ ] `system_typefaces`（`systemTypefaces`）
+- [ ] `readBodyToLh`
+- [ ] `textFullJustify`
+- [ ] `textBottomJustify`
+- [ ] `autoReadSpeed`
+- [ ] `barElevation`
+- [ ] `transparentStatusBar`
+- [ ] `immNavigationBar`
+- [ ] `defaultCover`
+- [ ] `defaultCoverDark`
+- [ ] `replaceEnableDefault`
+- [ ] `showBrightnessView`
+- [ ] `autoClearExpired`
+- [ ] `autoChangeSource`
+- [ ] `importKeepName`
+- [ ] `importKeepGroup`
+- [ ] `screenOrientation`
+- [ ] `syncBookProgress`
+- [ ] `syncBookProgressPlus`
+- [ ] `Cronet`（`cronet`）
+- [ ] `antiAlias`
+- [ ] `bitmapCacheSize`
+- [ ] `imageRetainNum`
+- [ ] `preDownloadNum`
+- [ ] `mangaPreDownloadNum`
+- [ ] `mangaAutoPageSpeed`
+- [ ] `mangaFooterConfig`
+- [ ] `disableClickScroll`
+- [ ] `enableMangaHorizontalScroll`
+- [ ] `hideMangaTitle`
+- [ ] `mangaColorFilter`
+- [ ] `enableMangaEInk`
+- [ ] `mangaEInkThreshold`
+- [ ] `disableHorizontalPageSnap`
+- [ ] `enableMangaGray`
+- [ ] `auto_refresh`（`autoRefresh`）
+- [ ] `defaultToRead`
+- [ ] `exportCharset`
+- [ ] `exportUseReplace`
+- [ ] `useZhLayout`
+- [ ] `brightness`
+- [ ] `nightBrightness`
+- [ ] `expandTextMenu`
+- [ ] `doubleHorizontalPage`（`doublePageHorizontal`）
+- [ ] `readUrlInBrowser`（`readUrlOpenInBrowser`）
+- [ ] `defaultBookTreeUri`
+- [ ] `checkSource`
+- [ ] `uploadRule`
+- [ ] `tocUiUseReplace`
+- [ ] `tocCountWords`
+- [ ] `enableReadRecord`
+- [ ] `localBookImportSort`
+- [ ] `customWelcome`
+- [ ] `welcomeImagePath`（`welcomeImage`）
+- [ ] `welcomeImagePathDark`（`welcomeImageDark`）
+- [ ] `welcomeShowText`
+- [ ] `welcomeShowTextDark`
+- [ ] `welcomeShowIcon`
+- [ ] `welcomeShowIconDark`
+- [ ] `pageTouchSlop`
+- [ ] `showAddToShelfAlert`
+- [ ] `ignoreAudioFocus`
+- [ ] `parallelExportBook`
+- [ ] `progressBarBehavior`
+- [ ] `sourceEditMaxLine`
+- [ ] `ttsTimer`
+- [ ] `noAnimScrollPage`
+- [ ] `webDavDeviceName`
+- [ ] `webServiceWakeLock`
+- [ ] `audioPlayWakeLock`
+- [ ] `readAloudWakeLock`
+- [ ] `showLastUpdateTime`
+- [ ] `showWaitUpCount`
+- [ ] `clearWebViewData`
+- [ ] `onlyLatestBackup`
+- [ ] `brightnessVwPos`
+- [ ] `shrinkDatabase`
+- [ ] `batchChangeSourceDelay`
+- [ ] `openBookInfoByClickTitle`
+- [ ] `defaultHomePage`
+- [ ] `showBookshelfFastScroller`
+- [ ] `importKeepEnable`
+- [ ] `previewImageByClick`
+- [ ] `keyPageOnLongPress`
+- [ ] `volumeKeyPage`
+- [ ] `volumeKeyPageOnPlay`
+- [ ] `mouseWheelPage`
+- [ ] `recordHeapDump`
+- [ ] `optimizeRender`
+- [ ] `updateToVariant`
+- [ ] `streamReadAloudAudio`
+- [ ] `pauseReadAloudWhilePhoneCalls`
+- [ ] `readAloudByMediaButton`
+- [ ] `showMangaUi`
+- [ ] `disableMangaScale`
+- [ ] `disableMangaPageAnim`
+- [ ] `paddingDisplayCutouts`
+- [ ] `autoCheckNewBackup`
+- [ ] `colorPrimary`（`cPrimary`）
+- [ ] `colorAccent`（`cAccent`）
+- [ ] `colorBackground`（`cBackground`）
+- [ ] `colorBottomBackground`（`cBBackground`）
+- [ ] `backgroundImage`（`bgImage`）
+- [ ] `backgroundImageBlurring`（`bgImageBlurring`）
+- [ ] `colorPrimaryNight`（`cNPrimary`）
+- [ ] `colorAccentNight`（`cNAccent`）
+- [ ] `colorBackgroundNight`（`cNBackground`）
+- [ ] `colorBottomBackgroundNight`（`cNBBackground`）
+- [ ] `backgroundImageNight`（`bgImageN`）
+- [ ] `backgroundImageNightBlurring`（`bgImageNBlurring`）
+- [ ] `showReadTitleAddition`
+- [ ] `readBarStyleFollowPage`
+- [ ] `contentReadAloudMod`（`contentSelectSpeakMod`）
+
+## JsExtensions 声明的方法名（59）
+
+按名称合并重载。共 79 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
+
+- [ ] `ajax`
+- [ ] `ajaxAll`
+- [ ] `androidId`
+- [ ] `base64Decode` × 3
+- [ ] `base64DecodeToByteArray` × 2
+- [ ] `base64Encode` × 2
+- [ ] `bytesToStr` × 2
+- [ ] `cacheFile` × 2
+- [ ] `connect` × 2
+- [ ] `deleteFile`
+- [ ] `downloadFile` × 2
+- [ ] `encodeURI` × 2
+- [ ] `get`
+- [ ] `get7zByteArrayContent`
+- [ ] `get7zStringContent` × 2
+- [ ] `getCookie` × 2
+- [ ] `getFile`
+- [ ] `getRarByteArrayContent`
+- [ ] `getRarStringContent` × 2
+- [ ] `getSource`
+- [ ] `getTxtInFolder`
+- [ ] `getVerificationCode`
+- [ ] `getWebViewUA`
+- [ ] `getZipByteArrayContent`
+- [ ] `getZipStringContent` × 2
+- [ ] `head`
+- [ ] `hexDecodeToByteArray`
+- [ ] `hexDecodeToString`
+- [ ] `hexEncodeToString`
+- [ ] `htmlFormat`
+- [ ] `importScript`
+- [ ] `log`
+- [ ] `logType`
+- [ ] `longToast`
+- [ ] `openUrl` × 2
+- [ ] `post`
+- [ ] `queryBase64TTF`
+- [ ] `queryTTF` × 2
+- [ ] `randomUUID`
+- [ ] `readFile`
+- [ ] `readTxtFile` × 2
+- [ ] `replaceFont` × 2
+- [ ] `s2t`
+- [ ] `startBrowser`
+- [ ] `startBrowserAwait` × 2
+- [ ] `strToBytes` × 2
+- [ ] `t2s`
+- [ ] `timeFormat`
+- [ ] `timeFormatUTC`
+- [ ] `toNumChapter`
+- [ ] `toURL` × 2
+- [ ] `toast`
+- [ ] `un7zFile`
+- [ ] `unArchiveFile`
+- [ ] `unrarFile`
+- [ ] `unzipFile`
+- [ ] `webView`
+- [ ] `webViewGetOverrideUrl`
+- [ ] `webViewGetSource`
+
+## JsEncodeUtils 声明的方法名（27）
+
+按名称合并重载。共 30 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
+
+- [ ] `HMacBase64`
+- [ ] `HMacHex`
+- [ ] `aesBase64DecodeToByteArray`
+- [ ] `aesBase64DecodeToString`
+- [ ] `aesDecodeArgsBase64Str`
+- [ ] `aesDecodeToByteArray`
+- [ ] `aesDecodeToString`
+- [ ] `aesEncodeArgsBase64Str`
+- [ ] `aesEncodeToBase64ByteArray`
+- [ ] `aesEncodeToBase64String`
+- [ ] `aesEncodeToByteArray`
+- [ ] `aesEncodeToString`
+- [ ] `createAsymmetricCrypto`
+- [ ] `createSign`
+- [ ] `createSymmetricCrypto` × 4
+- [ ] `desBase64DecodeToString`
+- [ ] `desDecodeToString`
+- [ ] `desEncodeToBase64String`
+- [ ] `desEncodeToString`
+- [ ] `digestBase64Str`
+- [ ] `digestHex`
+- [ ] `md5Encode`
+- [ ] `md5Encode16`
+- [ ] `tripleDESDecodeArgsBase64Str`
+- [ ] `tripleDESDecodeStr`
+- [ ] `tripleDESEncodeArgsBase64Str`
+- [ ] `tripleDESEncodeBase64Str`
+
+此清单按静态结构归类，存在交叉项。勾选比例不能换算成产品复现率。

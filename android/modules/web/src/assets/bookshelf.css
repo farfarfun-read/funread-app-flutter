@@ -1,0 +1,15 @@
+body {
+  padding: 0;
+  margin: 0;
+  height: 100vh;
+  background-color: var(--fr-bg);
+}
+
+#app {
+  font-family: var(--fr-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--fr-text-primary);
+  margin: 0;
+  height: 100%;
+}
