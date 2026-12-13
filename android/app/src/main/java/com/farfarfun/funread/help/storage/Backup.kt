@@ -129,6 +129,7 @@ object Backup {
     }
 
     private suspend fun backup(context: Context, path: String?) {
+        clearStartupCache()
         LogUtils.d(TAG, "开始备份 path:$path")
         LocalConfig.lastBackup = System.currentTimeMillis()
         val aes = BackupAES()
@@ -285,8 +286,14 @@ object Backup {
         }
     }
 
-    fun clearCache() {
+    private var startupCacheCleared = false
+
+    // App startup and a user-initiated restore can race for the same scratch directory.
+    @Synchronized
+    fun clearStartupCache() {
+        if (startupCacheCleared) return
         FileUtils.delete(backupPath)
         FileUtils.delete(zipFilePath)
+        startupCacheCleared = true
     }
 }

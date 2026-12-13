@@ -127,7 +127,7 @@ class App : Application() {
             launch {
                 RuleBigDataHelp.clearInvalid()
                 BookHelp.clearInvalidCache()
-                Backup.clearCache()
+                Backup.clearStartupCache()
                 ReadBookConfig.clearBgAndCache()
                 ThemeConfig.clearBg()
             }

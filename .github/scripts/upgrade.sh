@@ -59,7 +59,11 @@ fi
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {
     local version="$1" mode="$2" log="$out/backup-$1-$2.txt"
-    adb shell am instrument -w -e class com.farfarfun.funread.BackupParityTest -e backup "$mode" \
+    # Only v1.3.1 has an asynchronous cleaner that can delete config.xml during restore.
+    if [[ "$version" == original* ]]; then
+        adb shell run-as "$app" mkdir -p files/backup
+    fi
+    adb shell am instrument -w -e class com.farfarfun.funread.BackupParityTest -e backup "$mode" -e version "$version" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log"
     grep -Fq 'OK (1 test)' "$log"
 }

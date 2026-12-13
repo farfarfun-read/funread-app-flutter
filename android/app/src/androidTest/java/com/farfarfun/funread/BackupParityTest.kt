@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppLog
@@ -97,6 +98,14 @@ class BackupParityTest {
     fun transfer() {
         val mode = InstrumentationRegistry.getArguments().getString("backup")
         assumeTrue(mode in listOf("write", "read", "upgraded"))
+        val version = InstrumentationRegistry.getArguments().getString("version").orEmpty()
+        if (version.startsWith("original")) {
+            // The runner creates this empty directory before the old process starts.
+            val scratch = File(context.filesDir, "backup")
+            val deadline = SystemClock.elapsedRealtime() + 15000
+            while (scratch.exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(25)
+            check(!scratch.exists()) { "v1.3.1 startup cleanup did not complete" }
+        }
         if (mode == "upgraded") {
             assertGrid(custom)
             assertPageSettings(117)

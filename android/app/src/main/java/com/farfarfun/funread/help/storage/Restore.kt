@@ -70,6 +70,7 @@ object Restore {
     suspend fun restore(context: Context, uri: Uri) {
         LogUtils.d(TAG, "开始恢复备份 uri:$uri")
         kotlin.runCatching {
+            Backup.clearStartupCache()
             FileUtils.delete(Backup.backupPath)
             if (uri.isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)!!.openInputStream()!!.use {
