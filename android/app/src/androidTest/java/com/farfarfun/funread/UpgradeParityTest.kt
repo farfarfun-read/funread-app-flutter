@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Bookmark
+import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.help.JsExtensions
@@ -76,13 +77,11 @@ class UpgradeParityTest {
         capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
-        assertEquals(directory.resolve("original-encoding.txt").readText(), result)
     }
 
     private fun encodings(): String = buildString {
-        val js = object : JsExtensions {
-            override fun getSource() = null
-        }
+        // Use the target APK's implementation, including its own desugared default methods.
+        val js: JsExtensions = BookSource()
         fun record(method: String, action: () -> Any?) {
             val output = runCatching { action() }.fold(
                 onSuccess = { value ->
@@ -92,7 +91,10 @@ class UpgradeParityTest {
                         else -> value.toString()
                     }
                 },
-                onFailure = { "throws ${it.javaClass.name}: ${it.message}" }
+                onFailure = {
+                    if (it !is Exception) throw it
+                    "throws ${it.javaClass.name}: ${it.message}"
+                }
             )
             appendLine("$method=$output")
         }

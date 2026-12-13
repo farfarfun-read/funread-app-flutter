@@ -19,5 +19,6 @@ for phase in original repeat upgrade; do
     done
     grep -Fq 'OK (1 test)' "$out/$phase-test.txt"
 done
-cmp "$out/original-encoding.txt" "$out/upgrade-encoding.txt"
 python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt"
+cmp "$out/original-encoding.txt" "$out/repeat-encoding.txt"
+diff -u "$out/original-encoding.txt" "$out/upgrade-encoding.txt"
