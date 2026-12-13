@@ -10,7 +10,7 @@ adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
-for phase in original repeat upgrade; do
+for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then
         adb install -r -t build/app/outputs/apk/app/debug/*.apk
     fi
@@ -22,8 +22,11 @@ for phase in original repeat upgrade; do
     done
     grep -Fq 'OK (1 test)' "$out/$phase-test.txt"
 done
+adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt"
 python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt"
 cmp "$out/original-encoding.txt" "$out/repeat-encoding.txt"
 diff -u "$out/original-encoding.txt" "$out/upgrade-encoding.txt"
 cmp "$out/original-positions.txt" "$out/repeat-positions.txt"
+cmp "$out/original-positions.txt" "$out/warm-positions.txt"
+cmp "$out/original-encoding.txt" "$out/warm-encoding.txt"
 diff -u "$out/original-positions.txt" "$out/upgrade-positions.txt"

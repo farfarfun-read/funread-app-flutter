@@ -157,7 +157,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
                 itemCount: _groups[name].length,
                 itemBuilder: (context, i) => Column(children: [
                   _article(_groups[name][i]),
-                  const Divider(height: 1, thickness: 0, color: Color(0x16000000)),
+                  const ReaderDivider(),
                 ]),
               ),
           ])),

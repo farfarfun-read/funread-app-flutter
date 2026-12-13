@@ -25,6 +25,7 @@ class ReaderTheme extends StatelessWidget {
         data: ThemeData(
           brightness: ThemeData.estimateBrightnessForColor(background),
           primaryColor: primary,
+          dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
           appBarTheme: AppBarThemeData(
             backgroundColor: primary,
@@ -39,4 +40,16 @@ class ReaderTheme extends StatelessWidget {
       ),
     );
   }
+}
+
+class ReaderDivider extends StatelessWidget {
+  const ReaderDivider({super.key, this.color});
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 1 / MediaQuery.devicePixelRatioOf(context),
+    width: double.infinity,
+    child: ColoredBox(color: color ?? Theme.of(context).dividerColor),
+  );
 }

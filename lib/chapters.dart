@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/chapters');
 
 class ChapterListScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
   Map? _config;
   Map _state = {};
   late TextScaler _scale;
+  late double _divider;
   bool _words = false;
   bool _failed = false;
 
@@ -77,7 +80,8 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
 
   double _height(int index) {
     final second = _meta[index] == 1 || (_words && _meta[index] == 2);
-    return 25 + math.max(24.0, _scale.scale(14) * 1.4 + (second ? _scale.scale(12) * 1.4 : 0));
+    return 24 + _divider + math.max(24.0, (_scale.scale(14) * 1.4).ceilToDouble() +
+        (second ? (_scale.scale(12) * 1.4).ceilToDouble() : 0.0));
   }
 
   void _jump(int index) {
@@ -142,7 +146,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
                           semanticLabel: label('success')) : null),
                 ]),
               )),
-              const Divider(height: 1, thickness: 0),
+              ReaderDivider(color: Color(_config!['divider'] ?? 0x8fe0e0e0)),
             ]),
           ),
         );
@@ -153,6 +157,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
   @override
   Widget build(BuildContext context) {
     _scale = MediaQuery.textScalerOf(context);
+    _divider = 1 / MediaQuery.devicePixelRatioOf(context);
     if (_failed) return Material(child: Center(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))));
     if (_config == null || _state['label'] == null) return const SizedBox.shrink();
     final bar = color('bar');

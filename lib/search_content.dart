@@ -240,7 +240,7 @@ class _SearchHitState extends State<_SearchHit> {
               )),
             ],
           ))),
-          const Divider(height: 1, thickness: 0),
+          const ReaderDivider(),
         ],
       ));
     },

@@ -57,7 +57,7 @@ class UpgradeParityTest {
 
     @Test
     fun checkUpgrade() {
-        assumeTrue(phase in listOf("original", "repeat", "upgrade"))
+        assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
         val stamp = 1700000000000L
         val records = arrayOf(
             ReadRecord("A", "雪国", 60000, stamp),
@@ -115,7 +115,9 @@ class UpgradeParityTest {
         val saved = checkNotNull(appDb.bookDao.getBook(url))
         val chapter = checkNotNull(appDb.bookChapterDao.getChapter(url, 0))
         assertEquals(0, saved.durChapterIndex)
-        assertEquals(0, saved.durChapterPos)
+        val savedPosition = directory.resolve("saved-position.txt")
+        val expectedPosition = if (phase == "original") 0 else savedPosition.readText().toInt()
+        assertEquals(expectedPosition, saved.durChapterPos)
         assertEquals(text, BookHelp.getContent(saved, chapter))
         capture(BookInfoActivity::class.java, "info", saved.name, saved.originName, url = url)
         capture(TocActivity::class.java, "chapters", "Offline text(1/1)", url = url)
@@ -141,7 +143,18 @@ class UpgradeParityTest {
                 }
             }
             directory.resolve("$phase-positions.txt").writeText(positions)
+            assertEquals(expectedPosition, ReadBook.durChapterPos)
             screenshot("reader")
+            if (phase == "original") {
+                val second = layout.getReadLength(1)
+                check(second > 0)
+                it.onActivity { check(ReadBook.moveToNextPage()) }
+                val saveDeadline = SystemClock.elapsedRealtime() + 10000
+                while (appDb.bookDao.getBook(url)?.durChapterPos != second &&
+                    SystemClock.elapsedRealtime() < saveDeadline) SystemClock.sleep(50)
+                assertEquals(second, appDb.bookDao.getBook(url)?.durChapterPos)
+                savedPosition.writeText(second.toString())
+            }
         }
     }
 

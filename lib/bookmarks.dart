@@ -74,7 +74,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       final scale = MediaQuery.textScalerOf(context);
       double offset = 0;
       for (final mark in list.take(state['start'])) {
-        offset += 25 + scale.scale(14) * 1.38;
+        offset += 24 + 1 / MediaQuery.devicePixelRatioOf(context) + scale.scale(14) * 1.38;
         for (final field in ['bookText', 'content']) {
           if (mark[field] != '') offset += 8 + scale.scale(12) * 1.38;
         }
@@ -121,7 +121,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         child: SafeArea(top: false, child: ListView.builder(
           controller: _scroll, itemCount: _items.length,
           itemBuilder: (_, i) => Column(children: [
-            _entry(_items[i]), const Divider(height: 1, thickness: 0),
+            _entry(_items[i]), const ReaderDivider(),
           ]),
         )),
       ));

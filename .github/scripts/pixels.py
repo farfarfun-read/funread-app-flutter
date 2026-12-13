@@ -6,8 +6,12 @@ from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader"):
-    original = Image.open(root / f"original-{screen}.png").convert("RGB")
-    for phase in ("repeat", "upgrade"):
+    # The reader's first launch includes the touch guide. Later launches resume on page two.
+    baseline = "repeat" if screen == "reader" else "original"
+    original = Image.open(root / f"{baseline}-{screen}.png").convert("RGB")
+    for phase in ("repeat", "warm", "upgrade"):
+        if phase == baseline:
+            continue
         other = Image.open(root / f"{phase}-{screen}.png").convert("RGB")
         if other.size != original.size:
             raise ValueError(f"{screen} size changed from {original.size} to {other.size}")

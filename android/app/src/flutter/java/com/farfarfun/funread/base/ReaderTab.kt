@@ -32,6 +32,12 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Flutter attaches its own system bar defaults to the host window.
+        view?.post { (activity as? BaseActivity<*>)?.setupSystemBar() }
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         channel.setMethodCallHandler(null)
         super.cleanUpFlutterEngine(flutterEngine)

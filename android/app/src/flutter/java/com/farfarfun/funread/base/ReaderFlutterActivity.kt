@@ -64,6 +64,7 @@ internal fun Context.readerChannel(
                             "background" to backgroundColor, "primary" to primaryColor,
                             // The toolbar context can be dark while the content uses day resources.
                             "text" to ContextCompat.getColor(this@readerChannel, R.color.primaryText),
+                            "divider" to ContextCompat.getColor(this@readerChannel, R.color.bg_divider_line),
                             "secondary" to ContextCompat.getColor(this@readerChannel, R.color.secondaryText),
                             "elevation" to (elevation / resources.displayMetrics.density).toDouble(),
                             "groupIcon" to if ("group" in labels) drawableBytes(R.drawable.ic_groups) else null,

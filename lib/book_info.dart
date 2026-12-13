@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/info');
 
 class BookInfoScreen extends StatefulWidget {
@@ -111,7 +113,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
     return Column(children: [
       SizedBox(height: landscape ? 30 : 8),
       SizedBox(
-        height: landscape ? 206 : 168,
+        width: double.infinity, height: landscape ? 206 : 168,
         child: Stack(alignment: Alignment.topCenter, children: [
           Positioned.fill(top: landscape ? 128 : 90, child: ClipPath(
             clipper: const _Arc(), child: ColoredBox(color: background))),
@@ -154,6 +156,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
               ),
             ]),
           ),
+          if (!landscape) const SizedBox(height: 6),
           if (landscape) _row('author', 'by'),
         ]),
       )),
@@ -169,7 +172,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
-          if (bytes != null) ImageIcon(MemoryImage(bytes), size: 18, color: color('summary')),
+          if (bytes != null) ImageIcon(MemoryImage(bytes), size: 16, color: color('summary')),
           const SizedBox(width: 6),
           Expanded(child: icon == 'author' || icon == 'origin'
               ? InkWell(onTap: () => _action(icon), child: text) : text),
@@ -203,7 +206,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
 
   Widget _actions() => ColoredBox(color: color('bottom'), child: SafeArea(top: false, child: Column(
     mainAxisSize: MainAxisSize.min, children: [
-      const Divider(height: 1, thickness: 0),
+      ReaderDivider(color: Color(_config['divider'] ?? 0x8fe0e0e0)),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [
         Expanded(child: _button('shelf', label(book['shelf'] ? 'remove' : 'add'), true)),
         const SizedBox(width: 10),
