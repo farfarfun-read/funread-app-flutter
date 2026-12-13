@@ -1,0 +1,85 @@
+package com.farfarfun.funread
+
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.rule.BookInfoRule
+import com.farfarfun.funread.data.entities.rule.ContentRule
+import com.farfarfun.funread.data.entities.rule.SearchRule
+import com.farfarfun.funread.data.entities.rule.TocRule
+import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.model.analyzeRule.RuleData
+import com.farfarfun.funread.model.webBook.BookChapterList
+import com.farfarfun.funread.model.webBook.BookContent
+import com.farfarfun.funread.model.webBook.BookInfo
+import com.farfarfun.funread.model.webBook.BookList
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+
+// The same test APK passes fixed response bodies to both versions with radios off.
+internal fun offlineSource(): String = runBlocking(IO) {
+    val origin = "https://source.invalid"
+    val source = BookSource(
+        bookSourceUrl = origin, bookSourceName = "离线规则",
+        ruleSearch = SearchRule(
+            bookList = "@CSS:article", name = "@CSS:b@text", author = "@CSS:i@text",
+            bookUrl = "@CSS:a@href"
+        ),
+        ruleBookInfo = BookInfoRule(
+            name = "//h1/text()", author = "//em/text()", intro = "//p/text()",
+            tocUrl = "//a/@href", canReName = "1"
+        ),
+        ruleToc = TocRule(
+            chapterList = "$.items[*]", chapterName = "$.name", chapterUrl = "$.link",
+            formatJs = "index + '-' + title"
+        ),
+        ruleContent = ContentRule(content = "@CSS:main@html")
+    )
+    val query = "$origin/search"
+    val html = """
+        <article><b>雪</b><i>作者：甲</i><a href="/book">读</a></article>
+        <article><b>山</b><i>乙</i><a href="/other">读</a></article>
+        <article><b>重复</b><i>丙</i><a href="/book">读</a></article>
+    """.trimIndent()
+    val result = StringBuilder()
+    val data = RuleData()
+    val url = AnalyzeUrl(query, source = source, ruleData = data)
+    val hits = BookList.analyzeBookList(source, data, url, query, html)
+    assertEquals(listOf("雪", "山"), hits.map { it.name })
+    assertEquals("$origin/book", hits.first().bookUrl)
+    for (row in hits) result.appendLine(listOf(row.name, row.author, row.bookUrl))
+    source.ruleSearch!!.bookList = "-@CSS:article"
+    val explore = BookList.analyzeBookList(source, data, url, query, html, isSearch = false)
+    assertEquals(listOf("山", "雪"), explore.map { it.name })
+    result.appendLine(explore.map { it.bookUrl })
+
+    val book = hits.first().toBook()
+    val info = """<h1>雪国</h1><em>作者：甲</em><p>简介😀</p><a href="/toc">目录</a>"""
+    BookInfo.analyzeBookInfo(source, book, book.bookUrl, book.bookUrl, info, canReName = true)
+    assertEquals("雪国", book.name)
+    assertEquals("甲", book.author)
+    assertEquals("$origin/toc", book.tocUrl)
+    result.appendLine(listOf(book.name, book.author, book.intro, book.tocUrl))
+
+    val toc = """{"items":[{"name":"旧标题","link":"/1"},{"name":"第二章","link":"/2"},
+        {"name":"第一章","link":"/1"},{"name":"第三章","link":"/3"}]}"""
+    for (inverse in listOf(false, true)) for (reverse in listOf(false, true)) {
+        source.ruleToc!!.chapterList = if (inverse) "-$.items[*]" else "$.items[*]"
+        book.setReverseToc(reverse)
+        val list = BookChapterList.analyzeChapterList(source, book, book.tocUrl, book.tocUrl, toc)
+        val titles = if (inverse) listOf("旧标题", "第二章", "第三章") else listOf("第三章", "第一章", "第二章")
+        val expected = if (reverse) titles else titles.reversed()
+        assertEquals(expected.mapIndexed { i, title -> "${i + 1}-$title" }, list.map { it.title })
+        result.appendLine(list.map { listOf(it.index, it.title, it.url) })
+        result.appendLine(listOf(book.latestChapterTitle, book.durChapterTitle, book.totalChapterNum))
+        result.appendLine(BookHelp.getDurChapter(1, "第二章", list, 3))
+        val body = """<main><p>雪 &amp; 风</p><p>文字😀</p><img src="/snow.png"></main>"""
+        val text = BookContent.analyzeContent(
+            source, book, list.first(), "$origin/1", "$origin/1", body, "/2", needSave = false
+        )
+        assertTrue("文字😀" in text && "snow.png" in text)
+        result.appendLine(text)
+    }
+    result.toString()
+}

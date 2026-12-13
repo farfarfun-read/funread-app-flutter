@@ -94,6 +94,7 @@ class UpgradeParityTest {
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         offlineReading()
+        directory.resolve("$phase-source.txt").writeText(offlineSource())
     }
 
     private fun offlineReading() {
