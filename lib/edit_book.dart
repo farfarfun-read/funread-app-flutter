@@ -108,11 +108,12 @@ class _EditBookScreenState extends State<EditBookScreen> {
     final background = Color(config['background']);
     final secondary = Color(config['secondary'] ?? config['text']);
     Widget field(String name, {bool multi = false}) => TextField(
-      controller: _fields[name], autofocus: name == 'name', maxLines: multi ? null : 1,
+      controller: _fields[name], maxLines: multi ? null : 1,
+      textInputAction: multi ? TextInputAction.newline : TextInputAction.next,
       style: TextStyle(color: fg, fontSize: 18), cursorColor: accent,
       decoration: InputDecoration(
         labelText: labels[name], isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        contentPadding: EdgeInsets.fromLTRB(4, multi ? 8 : 10, 4, multi ? 2 : 6),
         labelStyle: TextStyle(color: name == 'cover' ? accent : secondary),
         floatingLabelStyle: TextStyle(fontSize: 16, color: accent),
         enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: secondary)),
@@ -122,7 +123,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
     return Theme(
       data: ThemeData(useMaterial3: false, brightness: ThemeData.estimateBrightnessForColor(background)),
       child: Material(color: background, child: Column(children: [
-        Padding(padding: const EdgeInsets.all(5), child: Row(children: [
+        Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 90, height: 126, child: Semantics(
             label: labels['image'], image: true, child: IgnorePointer(child: AndroidView(
               key: ValueKey(_revision), viewType: 'funread/cover',
@@ -130,7 +131,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
               creationParams: {'cover': _preview == '' ? null : _preview, 'name': book['name'], 'author': book['author'], 'origin': book['origin']},
             )),
           )),
-          Expanded(child: Padding(padding: const EdgeInsets.all(5), child: Column(children: [
+          Expanded(child: Padding(padding: const EdgeInsets.only(left: 5, right: 9), child: Column(children: [
             field('name'), field('author'),
           ]))),
         ])),
@@ -139,14 +140,14 @@ class _EditBookScreenState extends State<EditBookScreen> {
             const SizedBox(width: 12),
             Text(labels['type'], style: TextStyle(color: secondary)),
             const SizedBox(width: 10),
-            Flexible(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-              value: _type, isDense: true, style: TextStyle(fontSize: 16, color: fg),
+            Flexible(child: SizedBox(width: 87, child: DropdownButtonHideUnderline(child: DropdownButton<int>(
+              value: _type, isDense: true, isExpanded: true, style: TextStyle(fontSize: 16, color: fg),
               items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
               onChanged: (value) { if (value != null) setState(() => _type = value); },
-            ))),
+            )))),
           ]),
-          const SizedBox(height: 14),
-          field('cover', multi: true),
+          const SizedBox(height: 7),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('cover', multi: true)),
           Padding(padding: const EdgeInsets.fromLTRB(5, 6, 5, 0), child: Wrap(spacing: 10, runSpacing: 5, children: [
             for (final key in ['choose', 'change', 'refresh'])
               OutlinedButton(
@@ -161,7 +162,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
               ),
           ])),
           const SizedBox(height: 10),
-          field('intro', multi: true),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('intro', multi: true)),
         ])),
       ])),
     );

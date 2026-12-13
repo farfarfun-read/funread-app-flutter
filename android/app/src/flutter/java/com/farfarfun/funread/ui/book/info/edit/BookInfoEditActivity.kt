@@ -50,6 +50,8 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
     }
 
     class Editor : ReaderPane("editBook") {
+        override fun shouldAttachEngineToActivity() = true
+
         private val host get() = requireActivity() as BookInfoEditActivity
         private var ready = false
         override val labels = mapOf(

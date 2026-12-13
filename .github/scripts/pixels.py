@@ -24,6 +24,14 @@ for screen in ("records", "bookmarks", "favorites", "subscriptions", "info", "ch
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        if screen in ("edit", "edited"):
+            # The default cover must include the fixture's title and author.
+            region = (original.width // 40, original.height * 14 // 100,
+                      original.width * 28 // 100, original.height * 32 // 100)
+            ink = [sum(frame.crop(region).convert("L").histogram()[:170]) for frame in (original, other)]
+            print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
+            if not ink[0] or ink[1] < ink[0] / 3:
+                raise ValueError(f"Missing default cover on {screen}")
         if screen in ("info", "chapters", "reader", "grid", "auto", "keys", "padding", "edit", "edited"):
             continue
         # The fixture contains text on a light surface. A white-on-white regression

@@ -264,21 +264,23 @@
 
 核对应用内部访问、查询参数和 Cursor，保持非导出。
 
-- [ ] `content://com.farfarfun.funread.readerProvider/bookSource/insert`
-- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/insert`
-- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/delete`
-- [ ] `content://com.farfarfun.funread.readerProvider/bookSource/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/bookSources/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/rssSource/insert`
-- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/insert`
-- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/delete`
-- [ ] `content://com.farfarfun.funread.readerProvider/rssSource/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/rssSources/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/book/insert`
-- [ ] `content://com.farfarfun.funread.readerProvider/books/query`
+[API 35 对照，87c010b](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49162241849) 使用原版三轮和覆盖升级一轮。验证非导出、未知路径、带空格及特殊字符的参数、游标行数、列名、类型、内容。书源和订阅源含单个与批量写入、重复地址替换、空名称、删除前后回读。书架含覆盖写入、进度回读、排序 -1 到 5，正文使用断网缓存并检查非法序号。仅比较测试记录，不导出其他书架数据。刷新目录仅有失败路径，封面未回放。控制器和数据层仍由 Android 执行。
+
+- [x] `content://com.farfarfun.funread.readerProvider/bookSource/insert`
+- [x] `content://com.farfarfun.funread.readerProvider/bookSources/insert`
+- [x] `content://com.farfarfun.funread.readerProvider/bookSources/delete`
+- [x] `content://com.farfarfun.funread.readerProvider/bookSource/query`
+- [x] `content://com.farfarfun.funread.readerProvider/bookSources/query`
+- [x] `content://com.farfarfun.funread.readerProvider/rssSource/insert`
+- [x] `content://com.farfarfun.funread.readerProvider/rssSources/insert`
+- [x] `content://com.farfarfun.funread.readerProvider/rssSources/delete`
+- [x] `content://com.farfarfun.funread.readerProvider/rssSource/query`
+- [x] `content://com.farfarfun.funread.readerProvider/rssSources/query`
+- [x] `content://com.farfarfun.funread.readerProvider/book/insert`
+- [x] `content://com.farfarfun.funread.readerProvider/books/query`
 - [ ] `content://com.farfarfun.funread.readerProvider/book/refreshToc/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/book/chapter/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/book/content/query`
+- [x] `content://com.farfarfun.funread.readerProvider/book/chapter/query`
+- [x] `content://com.farfarfun.funread.readerProvider/book/content/query`
 - [ ] `content://com.farfarfun.funread.readerProvider/book/cover/query`
 
 ## 在线导入分支（10）
@@ -300,27 +302,29 @@
 
 逐项比较主键、字段类型、空值、约束、行内容、索引、排序及级联操作。另核对视图 `book_sources_part` 的查询结果。
 
-- [ ] `books`，主键 `bookUrl`，31 个字段
-- [ ] `book_groups`，主键 `groupId`，7 个字段
-- [ ] `book_sources`，主键 `bookSourceUrl`，30 个字段
-- [ ] `chapters`，主键 `url, bookUrl`，16 个字段
-- [ ] `replace_rules`，主键 `id`，13 个字段
-- [ ] `searchBooks`，主键 `bookUrl`，18 个字段
-- [ ] `search_keywords`，主键 `word`，3 个字段
-- [ ] `cookies`，主键 `url`，2 个字段
-- [ ] `rssSources`，主键 `sourceUrl`，35 个字段
-- [ ] `bookmarks`，主键 `time`，8 个字段
-- [ ] `rssArticles`，主键 `origin, link`，12 个字段
-- [ ] `rssReadRecords`，主键 `record`，4 个字段
-- [ ] `rssStars`，主键 `origin, link`，11 个字段
-- [ ] `txtTocRules`，主键 `id`，6 个字段
-- [ ] `readRecord`，主键 `deviceId, bookName`，4 个字段
-- [ ] `httpTTS`，主键 `id`，12 个字段
-- [ ] `caches`，主键 `key`，3 个字段
-- [ ] `ruleSubs`，主键 `id`，7 个字段
-- [ ] `dictRules`，主键 `name`，5 个字段
-- [ ] `keyboardAssists`，主键 `type, key`，4 个字段
-- [ ] `servers`，主键 `id`，5 个字段
+[API 35 对照，87c010b](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49162241849) 在原版 75 库分别写入两行合成记录，核对原版、覆盖升级和新版新建库的表结构、字段类型及空值、索引、外键、实际行内容和视图。对全部 21 张表分别记录 DAO 读取结果，比较有序查询、无排序的按键读取、关联读取、缓存过期、重复写入、无效外键、级联及回滚。勾选范围仅为 75 版的存储兼容样本。仍由 Room 读写，旧版逐版本迁移单独验收。
+
+- [x] `books`，主键 `bookUrl`，31 个字段
+- [x] `book_groups`，主键 `groupId`，7 个字段
+- [x] `book_sources`，主键 `bookSourceUrl`，30 个字段
+- [x] `chapters`，主键 `url, bookUrl`，16 个字段
+- [x] `replace_rules`，主键 `id`，13 个字段
+- [x] `searchBooks`，主键 `bookUrl`，18 个字段
+- [x] `search_keywords`，主键 `word`，3 个字段
+- [x] `cookies`，主键 `url`，2 个字段
+- [x] `rssSources`，主键 `sourceUrl`，35 个字段
+- [x] `bookmarks`，主键 `time`，8 个字段
+- [x] `rssArticles`，主键 `origin, link`，12 个字段
+- [x] `rssReadRecords`，主键 `record`，4 个字段
+- [x] `rssStars`，主键 `origin, link`，11 个字段
+- [x] `txtTocRules`，主键 `id`，6 个字段
+- [x] `readRecord`，主键 `deviceId, bookName`，4 个字段
+- [x] `httpTTS`，主键 `id`，12 个字段
+- [x] `caches`，主键 `key`，3 个字段
+- [x] `ruleSubs`，主键 `id`，7 个字段
+- [x] `dictRules`，主键 `name`，5 个字段
+- [x] `keyboardAssists`，主键 `type, key`，4 个字段
+- [x] `servers`，主键 `id`，5 个字段
 
 ## PreferKey 存储键（182）
 

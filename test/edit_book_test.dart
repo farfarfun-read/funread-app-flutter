@@ -41,6 +41,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: EditBookScreen()));
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(fields.first);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.widget<TextField>(fields.first).textInputAction, TextInputAction.next);
     await tester.enterText(fields.first, '雪国');
     await tester.enterText(fields.at(2), 'manual');
     await tester.tap(find.text('刷新'));
