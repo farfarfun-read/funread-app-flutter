@@ -1,0 +1,42 @@
+package com.farfarfun.funread
+
+import cn.hutool.core.util.HexUtil
+import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.model.analyzeRule.RustRules
+import java.net.URLEncoder
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EncodingParityTest {
+    private val js = object : JsExtensions {
+        override fun getSource() = null
+    }
+
+    @Test
+    fun compareWithJavaAndHutool() {
+        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(RustRules.available)
+        val inputs = listOf(
+            "", " ", "+-*/_~:.%", "😀中文", "\u0000\n", "\uD800", "\uDFFF",
+            (0..255).map { it.toChar() }.joinToString("")
+        )
+        for (input in inputs) {
+            assertEquals(URLEncoder.encode(input, "UTF-8"), js.encodeURI(input))
+            for (enc in listOf("utf-8", "GBK", "UTF-16")) {
+                assertEquals(URLEncoder.encode(input, enc), js.encodeURI(input, enc))
+            }
+            val hex = HexUtil.encodeHexStr(input)
+            assertEquals(hex, js.hexEncodeToString(input))
+            assertArrayEquals(HexUtil.decodeHex(hex), js.hexDecodeToByteArray(hex))
+            assertEquals(HexUtil.decodeHexStr(hex), js.hexDecodeToString(hex))
+        }
+        assertEquals("", js.encodeURI("x", "invalid-charset"))
+        for (hex in listOf("F", "abc", "00 Fe", "ZZ", "ＦＦ", "fF", "ff00")) {
+            val expected = runCatching { HexUtil.decodeHexStr(hex) }
+            val actual = runCatching { js.hexDecodeToString(hex) }
+            assertEquals(expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
+            assertEquals(expected.getOrNull(), actual.getOrNull())
+        }
+    }
+}

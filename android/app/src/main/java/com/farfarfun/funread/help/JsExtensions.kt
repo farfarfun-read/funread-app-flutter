@@ -4,6 +4,7 @@ import android.webkit.WebSettings
 import androidx.annotation.Keep
 import cn.hutool.core.codec.Base64
 import cn.hutool.core.util.HexUtil
+import com.farfarfun.funread.model.analyzeRule.RustRules
 import com.script.rhino.rhinoContext
 import com.script.rhino.rhinoContextOrNull
 import com.farfarfun.funread.constant.AppConst
@@ -506,16 +507,22 @@ interface JsExtensions : JsEncodeUtils {
 
     /* HexString 解码为字节数组 */
     fun hexDecodeToByteArray(hex: String): ByteArray? {
+        if (RustRules.available) {
+            RustRules.convert(hex.toByteArray(), RustRules.UNHEX)?.let { return it }
+        }
         return HexUtil.decodeHex(hex)
     }
 
     /* hexString 解码为utf8String*/
     fun hexDecodeToString(hex: String): String? {
-        return HexUtil.decodeHexStr(hex)
+        return hexDecodeToByteArray(hex)?.toString(Charsets.UTF_8)
     }
 
     /* utf8 编码为hexString */
     fun hexEncodeToString(utf8: String): String? {
+        if (RustRules.available) {
+            RustRules.convert(utf8.toByteArray(), RustRules.HEX)?.let { return it.toString(Charsets.US_ASCII) }
+        }
         return HexUtil.encodeHexStr(utf8)
     }
 
@@ -537,15 +544,12 @@ interface JsExtensions : JsEncodeUtils {
         return dateFormat.format(Date(time))
     }
 
-    fun encodeURI(str: String): String {
-        return try {
-            URLEncoder.encode(str, "UTF-8")
-        } catch (e: Exception) {
-            ""
-        }
-    }
+    fun encodeURI(str: String): String = encodeURI(str, "UTF-8")
 
     fun encodeURI(str: String, enc: String): String {
+        if (RustRules.available && enc.equals("UTF-8", ignoreCase = true)) {
+            RustRules.convert(str.toByteArray(), RustRules.FORM)?.let { return it.toString(Charsets.US_ASCII) }
+        }
         return try {
             URLEncoder.encode(str, enc)
         } catch (e: Exception) {

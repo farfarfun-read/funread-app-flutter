@@ -1,3 +1,4 @@
+mod encoding;
 mod bookmarks;
 mod records;
 mod rules;

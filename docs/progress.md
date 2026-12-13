@@ -11,3 +11,4 @@
 | 异步控件测试 | 2 个页面，4 项 Rust 逻辑 | [阅读记录版双构建通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49135902368)。书签控件测试等待后台计算时超时，调整控件测试的等待逻辑 | 原版对照 0/497，JNI 依赖用一次性 Actions 任务解析 |
 | 书源规则切分 | 新增 Rust 扫描器，覆盖 CSS、XPath、JSONPath 使用的 @、&&、\|\|、%%。通过 JNI 接入原有调用方 | 新增 1,728 组 Kotlin 与 Rust 的差异测试，包含引号、嵌套、混用运算符和代理对。待 Actions 确认 | 2 个 Flutter 页面，5 项 Rust 逻辑，原版完整验收 0/497。非标准运算符、未平衡表达式和旧系统仍走原逻辑 |
 | 模拟器检查 | 2 个页面、5 项 Rust 逻辑 | [书签测试与 Rust/Flutter 通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49137389858/job/151154230816)。手动触发 Verify 将在 API 35 上验证书签、跨设备阅读时长与 APK 内 JNI | 同上，页面完整对照 0/497。模拟器启动检查只覆盖部分功能 |
+| 书源脚本编码 | 2 个 Flutter 页面，新增 UTF-8 URL 编码与十六进制编解码，合计 8 项 Rust 逻辑 | [1,728 组切分对照及新旧 APK 构建通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49137389858)。新增 JDK、Hutool 编码对照，待 CI 确认 | 非 UTF-8 字符集和特殊十六进制格式使用原版实现，完整对照 0/497 |
