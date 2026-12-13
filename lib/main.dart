@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'auto_read.dart';
 import 'bookmarks.dart';
 import 'chapters.dart';
 import 'book_info.dart';
@@ -44,6 +45,7 @@ class FunRead extends StatelessWidget {
       "/info" => const BookInfoScreen(),
       "/chapters" => const ChapterListScreen(),
       "/tapGrid" => const TapGridScreen(),
+      "/autoRead" => const AutoReadPanel(),
       _ => const RecordsScreen(),
     },
   );

@@ -6,16 +6,9 @@ use jni::sys::{jboolean, jint};
 // to shelf rows only. Keys here are the stored XML names, including old aliases.
 fn include(key: &str, ignored: i32) -> bool {
     let flag = match key {
-        "defaultCover"
-        | "defaultCoverDark"
-        | "backupUri"
-        | "defaultBookTreeUri"
-        | "webDavDeviceName"
-        | "launcherIcon"
-        | "bitmapCacheSize"
-        | "webServiceWakeLock"
-        | "readAloudWakeLock"
-        | "audioPlayWakeLock" => return false,
+        "defaultCover" | "defaultCoverDark" | "backupUri" | "defaultBookTreeUri"
+        | "webDavDeviceName" | "launcherIcon" | "bitmapCacheSize" | "webServiceWakeLock"
+        | "readAloudWakeLock" | "audioPlayWakeLock" => return false,
         "readStyleSelect"
         | "comicStyleSelect"
         | "shareLayout"

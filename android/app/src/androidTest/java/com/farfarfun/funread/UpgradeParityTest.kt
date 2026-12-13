@@ -19,6 +19,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
+import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
@@ -155,8 +156,13 @@ class UpgradeParityTest {
                 assertEquals(second, appDb.bookDao.getBook(url)?.durChapterPos)
                 savedPosition.writeText(second.toString())
             } else {
-                it.onActivity { activity -> activity.showClickRegionalConfig() }
                 val context = instrumentation.targetContext
+                val auto = AutoReadDialog()
+                it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
+                expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
+                screenshot("auto")
+                it.onActivity { auto.dismissNow() }
+                it.onActivity { activity -> activity.showClickRegionalConfig() }
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
                 screenshot("grid")
