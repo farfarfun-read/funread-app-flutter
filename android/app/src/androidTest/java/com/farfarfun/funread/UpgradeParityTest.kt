@@ -29,6 +29,7 @@ import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
@@ -277,6 +278,12 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
                 screenshot("auto")
                 it.onActivity { auto.dismissNow() }
+                val padding = PaddingConfigDialog()
+                it.onActivity { activity -> padding.show(activity.supportFragmentManager, "padding") }
+                expectVisible(context.getString(R.string.header), context.getString(R.string.showLine),
+                    context.getString(R.string.padding_top))
+                screenshot("padding")
+                it.onActivity { padding.dismissNow() }
                 it.onActivity { activity -> activity.showClickRegionalConfig() }
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
