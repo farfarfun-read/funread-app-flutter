@@ -1,6 +1,7 @@
 package com.farfarfun.funread.utils
 
 import android.util.Base64
+import com.farfarfun.funread.model.NativeCore
 
 /**
  * 编码工具 escape base64
@@ -29,23 +30,33 @@ object EncoderUtils {
 
     @JvmOverloads
     fun base64Decode(str: String, flags: Int = Base64.DEFAULT): String {
-        val bytes = Base64.decode(str, flags)
+        val bytes = base64DecodeToByteArray(str, flags)
         return String(bytes)
     }
 
     @JvmOverloads
     fun base64Encode(str: String, flags: Int = Base64.NO_WRAP): String? {
-        return Base64.encodeToString(str.toByteArray(), flags)
+        return base64Encode(str.toByteArray(), flags)
     }
 
     @JvmOverloads
     fun base64Encode(bytes: ByteArray, flags: Int = Base64.NO_WRAP): String {
+        if (NativeCore.available) {
+            NativeCore.convert(bytes, NativeCore.BASE64_ENCODE or (flags and 15))?.let {
+                return it.toString(Charsets.US_ASCII)
+            }
+        }
         return Base64.encodeToString(bytes, flags)
     }
     
     @JvmOverloads
     fun base64DecodeToByteArray(str: String, flags: Int = Base64.DEFAULT): ByteArray {
-        return Base64.decode(str, flags)
+        return nativeBase64Decode(str, flags) ?: Base64.decode(str, flags)
+    }
+
+    internal fun nativeBase64Decode(str: String, flags: Int): ByteArray? {
+        if (!NativeCore.available) return null
+        return NativeCore.convert(str.toByteArray(), NativeCore.BASE64_DECODE or (flags and 15))
     }
 
 }

@@ -104,6 +104,21 @@ class UpgradeParityTest {
             }
             record("hexEncodeToString") { js.hexEncodeToString(text) }
         }
+        for (flags in 0..15) {
+            val text = "序章😀".repeat(7)
+            val encoded = checkNotNull(js.base64Encode(text, flags))
+            record("base64Encode($flags)") { encoded }
+            record("base64Decode($flags)") { js.base64Decode(encoded, flags) }
+            record("base64DecodeToByteArray($flags)") { js.base64DecodeToByteArray(encoded, flags) }
+        }
+        record("base64Encode") { js.base64Encode("中文") }
+        for (input in listOf(null, "", " ", "\n", "YQ", "YQ==", "YQ= ", "x", "AP8=", "AA//",
+            "-_8", "YWJj", "a b c d", "中文", "a?bc!", "AA=A", "YQ==abc", "Zm9v")) {
+            record("base64Decode") { js.base64Decode(input) }
+            record("base64Decode(GBK)") { js.base64Decode(input, "GBK") }
+            record("base64DecodeToByteArray") { js.base64DecodeToByteArray(input) }
+            record("base64DecodeToByteArray(8)") { js.base64DecodeToByteArray(input, 8) }
+        }
         for (hex in listOf("", " ", "F", "abc", "00 Fe", "ZZ", "ＦＦ", "fF", "ff00",
             "00", "e4b9a6f09f9880", "c080", "EDa080", "e4b9")) {
             record("hexDecodeToString") { js.hexDecodeToString(hex) }

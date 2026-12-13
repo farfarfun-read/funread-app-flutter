@@ -12,6 +12,8 @@ internal object NativeCore {
     const val FORM = 0
     const val HEX = 1
     const val UNHEX = 2
+    const val BASE64_ENCODE = 16
+    const val BASE64_DECODE = 32
 
     external fun convert(input: ByteArray, mode: Int): ByteArray?
 

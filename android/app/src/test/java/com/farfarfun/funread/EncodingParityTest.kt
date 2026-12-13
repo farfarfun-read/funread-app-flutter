@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.model.NativeCore
 import java.net.URLEncoder
 import org.junit.Assert.assertArrayEquals
@@ -12,6 +13,23 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun base64LineBreaksAndPadding() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        for (flags in 0..31) {
+            val base = if (flags and 8 != 0) java.util.Base64.getUrlEncoder() else java.util.Base64.getEncoder()
+            val encoder = if (flags and 1 != 0) base.withoutPadding() else base
+            val line = if (flags and 4 != 0) "\r\n" else "\n"
+            for (size in listOf(0, 1, 2, 3, 55, 56, 57, 58, 114, 115, 256)) {
+                val bytes = ByteArray(size) { (255 - it).toByte() }
+                val raw = encoder.encodeToString(bytes)
+                val expected = if (flags and 2 != 0 || size == 0) raw else raw.chunked(76).joinToString(line) + line
+                assertEquals(expected, EncoderUtils.base64Encode(bytes, flags))
+                assertArrayEquals(bytes, EncoderUtils.base64DecodeToByteArray(expected, flags))
+            }
+        }
     }
 
     @Test

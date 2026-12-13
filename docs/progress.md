@@ -28,3 +28,4 @@
 | 书架 JNI 排版 | 6 页、15 项 Rust 逻辑 | [远端检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49143134877/job/151172457544) 要求为读取长整型数组的调用换行，按差异修正 | 依赖未变，完整验收 0/497 |
 | 升级夹具兼容 | 6 页、15 项 Rust 逻辑 | [首次对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49141324484) 已在 API 35 启动原版 100160，读书签时测试误用了新版新增的 DAO 方法。现改用两边都有的 all，升级检查和常规模拟器检查分开排队 | 尚未执行到覆盖安装，完整验收 0/497 |
 | 首页书架 | 7 个 Flutter 页面、15 项 Rust 逻辑。两套分组方式共用书架列表、网格、未读标志、刷新和打开入口，首页四个标签的内容均已接入 Flutter | 新增列表、网格、切组、进入文件夹、长按和首页离线样本测试，待 Actions。完整验收 0/497 | 封面仍使用 CoverImageView，分组标题栏、菜单、首页导航、阅读与导入导出仍是 Android。切组手势阈值、切换动画、滚动位置、指示器及内存占用尚未核对 |
+| Base64 | 7 个 Flutter 页面、17 项 Rust 逻辑。迁移 Android 常规 Base64 编解码和脚本标准输入，支持 URL 安全字符、取消填充、换行、CRLF | 新增 352 组 JVM 折行及填充对照，升级脚本补充 7 个重载的样本。待 Actions，完整验收 0/497 | 字符集转换、特殊输入和错误路径由平台与 Hutool 保持兼容，API 21 兼容包继续使用原实现 |

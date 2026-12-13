@@ -472,11 +472,15 @@ interface JsExtensions : JsEncodeUtils {
      * js实现base64解码,不能删
      */
     fun base64Decode(str: String?): String {
-        return Base64.decodeStr(str)
+        return base64Decode(str, "UTF-8")
     }
 
     fun base64Decode(str: String?, charset: String): String {
-        return Base64.decodeStr(str, charset(charset))
+        val encoding = charset(charset)
+        if (!str.isNullOrBlank()) {
+            EncoderUtils.nativeBase64Decode(str, 0)?.let { return it.toString(encoding) }
+        }
+        return Base64.decodeStr(str, encoding)
     }
 
     fun base64Decode(str: String, flags: Int): String {
