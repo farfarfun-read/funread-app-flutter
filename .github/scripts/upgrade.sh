@@ -18,6 +18,17 @@ adb shell cmd connectivity airplane-mode enable
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
 adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1010
+compare_room() {
+    local phase="$1" log="$out/room-$1-test.txt"
+    adb shell am instrument -w -e class com.farfarfun.funread.RoomParityTest -e roomPhase "$phase" \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || return 1
+    adb exec-out run-as "$app" cat "files/room-$phase.txt" > "$out/room-$phase.txt" || return 1
+    grep -Fq 'OK (1 test)' "$log"
+}
+
+# Keep the schema comparison independent of any screen or permission failure.
+room_failed=0
+compare_room original || room_failed=1
 # Preserve failures but run ZIP compatibility even when a screen or a replay differs.
 set +e
 (
@@ -59,6 +70,12 @@ set -e
 if ((failed)); then
     adb install -r -t build/app/outputs/apk/app/debug/*.apk
 fi
+
+compare_room upgrade || room_failed=1
+adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || room_failed=1
+diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || room_failed=1
+diff -u "$out/room-original.txt" "$out/room-fresh.txt" || room_failed=1
+if ((room_failed)); then failed=1; fi
 
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {
