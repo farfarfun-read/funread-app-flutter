@@ -5,13 +5,15 @@ import sys
 from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
-for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader", "grid", "auto", "keys"):
+for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader", "grid", "auto", "keys", "edit"):
     # The reader's first launch includes the touch guide. Later launches resume on page two.
-    baseline = "repeat" if screen in ("reader", "grid", "auto", "keys") else "original"
-    original = Image.open(root / f"{baseline}-{screen}.png").convert("RGB")
+    # The editor alternates between the old and renamed title each time it saves.
     for phase in ("repeat", "warm", "upgrade"):
+        resumed = screen in ("reader", "grid", "auto", "keys") or (screen == "edit" and phase != "warm")
+        baseline = "repeat" if resumed else "original"
         if phase == baseline:
             continue
+        original = Image.open(root / f"{baseline}-{screen}.png").convert("RGB")
         other = Image.open(root / f"{phase}-{screen}.png").convert("RGB")
         if other.size != original.size:
             raise ValueError(f"{screen} size changed from {original.size} to {other.size}")
@@ -22,7 +24,7 @@ for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader"
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
-        if screen in ("info", "chapters", "reader", "grid", "auto", "keys"):
+        if screen in ("info", "chapters", "reader", "grid", "auto", "keys", "edit"):
             continue
         # The fixture contains text on a light surface. A white-on-white regression
         # can pass the accessibility checks while leaving all labels unreadable.

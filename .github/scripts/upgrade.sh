@@ -25,7 +25,7 @@ for phase in original repeat warm upgrade; do
     adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
     adb shell am instrument -w -e class "$suite" -e phase "$phase" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt"
-    for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png positions.txt source.txt local.txt web.txt; do
+    for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png edit.png positions.txt source.txt local.txt web.txt; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file"
     done
     if [[ "$phase" != original ]]; then

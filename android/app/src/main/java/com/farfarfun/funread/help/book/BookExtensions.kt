@@ -288,9 +288,8 @@ fun Book.hasVariable(key: String): Boolean {
 }
 
 fun Book.getFolderNameNoCache(): String {
-    return name.replace(AppPattern.fileNameRegex, "").let {
-        it.substring(0, min(9, it.length)) + MD5Utils.md5Encode16(bookUrl)
-    }
+    val prefix = if (NativeCore.available) NativeCore.cachePrefix(name.toCharArray())?.concatToString() else null
+    return (prefix ?: name.replace(AppPattern.fileNameRegex, "").take(9)) + MD5Utils.md5Encode16(bookUrl)
 }
 
 fun Book.getBookSource(): BookSource? {

@@ -3,7 +3,10 @@ package com.farfarfun.funread
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.os.SystemClock
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +25,7 @@ import com.farfarfun.funread.model.localBook.TextFile
 import com.farfarfun.funread.constant.BookType
 import java.security.MessageDigest
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
+import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
@@ -100,8 +104,57 @@ class UpgradeParityTest {
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         offlineReading()
+        renameOfflineBook()
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
+    }
+
+    private fun renameOfflineBook() {
+        val url = "https://edit.invalid/test"
+        val name = "Cache test"
+        val renamed = "雪/原.野😀123456789"
+        val chapter = BookChapter(bookUrl = url, url = "$url/1", title = "Chapter")
+        val text = "保留缓存😀"
+        if (phase == "original") {
+            val initial = Book(bookUrl = url, name = name, author = "Fixture", origin = "https://edit.invalid",
+                type = BookType.text, totalChapterNum = 1, intro = "Original intro")
+            appDb.bookDao.insert(initial)
+            appDb.bookChapterDao.insert(chapter)
+            BookHelp.saveText(initial, chapter, text)
+        }
+        val saved = checkNotNull(appDb.bookDao.getBook(url))
+        val updated = if (phase == "repeat" || phase == "upgrade") name else renamed
+        assertEquals(if (updated == name) renamed else name, saved.name)
+        assertEquals(text, BookHelp.getContent(saved, chapter))
+        val context = instrumentation.targetContext
+        val intent = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", url)
+        fun changeName(node: AccessibilityNodeInfo): Boolean {
+            if (node.isEditable && node.text?.contains(saved.name) == true) {
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+                }
+                return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+            for (i in 0 until node.childCount) if (node.getChild(i)?.let(::changeName) == true) return true
+            return false
+        }
+        ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->
+            expectVisible(saved.name, saved.author, "Original intro")
+            screenshot("edit")
+            check(changeName(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
+            expectVisible(updated)
+            scenario.onActivity { check(it.findViewById<View>(R.id.menu_save).performClick()) }
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (appDb.bookDao.getBook(url)?.name != updated && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(50)
+            }
+        }
+        val edited = checkNotNull(appDb.bookDao.getBook(url))
+        assertEquals(updated, edited.name)
+        assertEquals(saved.type, edited.type)
+        assertEquals(null, edited.customIntro)
+        assertEquals(text, BookHelp.getContent(edited, chapter))
     }
 
     private fun localText(): String = buildString {

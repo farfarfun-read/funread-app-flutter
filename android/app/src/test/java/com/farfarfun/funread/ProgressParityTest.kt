@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.normalizeFileName
@@ -75,6 +76,15 @@ class ProgressParityTest {
                     offset = 0
                 }
             }
+        }
+    }
+
+    @Test
+    fun cachePrefixesUseTheOriginalRegexAndUtf16Limit() {
+        for (unit in Char.MIN_VALUE..Char.MAX_VALUE) {
+            val name = "1234.5678$unit/😀"
+            val prefix = name.replace(AppPattern.fileNameRegex, "").take(9)
+            assertEquals(prefix, NativeCore.cachePrefix(name.toCharArray())?.concatToString())
         }
     }
 

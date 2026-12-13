@@ -141,16 +141,38 @@ fn file_name(key: &[u16]) -> Vec<u16> {
     name
 }
 
+fn cache_prefix(title: &[u16]) -> Vec<u16> {
+    title
+        .iter()
+        .copied()
+        .filter(|&unit| !matches!(unit, 34 | 42 | 46 | 47 | 58 | 60 | 62 | 63 | 92 | 124))
+        .take(9)
+        .collect()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachePrefix(
+    env: JNIEnv,
+    _object: JObject,
+    title: JCharArray,
+) -> jcharArray {
+    transform_name(env, title, cache_prefix)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileName(
     env: JNIEnv,
     _object: JObject,
     key: JCharArray,
 ) -> jcharArray {
+    transform_name(env, key, file_name)
+}
+
+fn transform_name(env: JNIEnv, key: JCharArray, transform: fn(&[u16]) -> Vec<u16>) -> jcharArray {
     let result = (|| {
         let mut units = vec![0; env.get_array_length(&key).ok()? as usize];
         env.get_char_array_region(&key, 0, &mut units).ok()?;
-        let name = file_name(&units);
+        let name = transform(&units);
         let result = env.new_char_array(name.len().try_into().ok()?).ok()?;
         env.set_char_array_region(&result, 0, &name).ok()?;
         Some(result.into_raw())
@@ -161,6 +183,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileN
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_prefix_cuts_after_nine_utf16_units_even_inside_a_pair() {
+        let title: Vec<_> = "12.34|56/78😀".encode_utf16().collect();
+        let mut expected: Vec<_> = "12345678".encode_utf16().collect();
+        expected.push(0xd83d);
+        assert_eq!(cache_prefix(&title), expected);
+    }
 
     #[test]
     fn automatic_paging_preserves_pending_scroll_and_partial_pixels() {
