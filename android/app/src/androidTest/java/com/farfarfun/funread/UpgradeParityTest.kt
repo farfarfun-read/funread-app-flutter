@@ -39,6 +39,7 @@ import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
+import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
@@ -113,6 +114,9 @@ class UpgradeParityTest {
         capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
         capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
+        capture(AboutActivity::class.java, "about", "GPL-3.0",
+            instrumentation.targetContext.getString(R.string.check_update),
+            instrumentation.targetContext.getString(R.string.update_log))
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"

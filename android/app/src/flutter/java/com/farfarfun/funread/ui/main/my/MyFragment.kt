@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
-import com.farfarfun.funread.base.drawableBytes
+import com.farfarfun.funread.base.preferenceRows
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.ThemeConfig
@@ -31,7 +31,6 @@ import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import io.flutter.plugin.common.MethodCall
-import org.xmlpull.v1.XmlPullParser
 
 class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChangeListener {
     constructor(position: Int) : this() {
@@ -75,25 +74,8 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
     private fun serviceState() = mapOf("running" to WebService.isRun, "address" to WebService.hostAddress)
 
     override fun settings(): Map<String, Any> {
-        // Read the original order, localized labels and vector drawables without inflating preferences.
-        val rows = mutableListOf<Map<String, Any?>>()
-        val android = "http://schemas.android.com/apk/res/android"
-        resources.getXml(R.xml.pref_main).use { xml ->
-            while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                if (xml.eventType != XmlPullParser.START_TAG || xml.depth == 1) continue
-                val summary = xml.getAttributeResourceValue(android, "summary", 0)
-                val icon = xml.getAttributeResourceValue(android, "icon", 0)
-                val category = xml.name.endsWith("PreferenceCategory")
-                rows.add(mapOf(
-                    "key" to if (category) null else xml.getAttributeValue(android, "key"),
-                    "title" to getString(xml.getAttributeResourceValue(android, "title", 0)),
-                    "description" to if (summary == 0) null else getString(summary),
-                    "icon" to if (icon == 0) null else requireContext().drawableBytes(icon)
-                ))
-            }
-        }
         return mapOf(
-            "rows" to rows, "service" to serviceState(),
+            "rows" to requireContext().preferenceRows(R.xml.pref_main), "service" to serviceState(),
             "theme" to (getPrefString(PreferKey.themeMode) ?: "0"),
             "choices" to resources.getStringArray(R.array.theme_mode).toList(),
             "values" to resources.getStringArray(R.array.theme_mode_v).toList()

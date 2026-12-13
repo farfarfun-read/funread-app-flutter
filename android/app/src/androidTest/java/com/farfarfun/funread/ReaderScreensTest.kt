@@ -37,6 +37,7 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
+import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
@@ -74,6 +75,14 @@ internal fun expectVisible(vararg expected: String) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun aboutOpensOffline() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(AboutActivity::class.java).use {
+            expectVisible("GPL-3.0", context.getString(R.string.check_update), context.getString(R.string.update_log))
+        }
+    }
+
     @Test
     fun backupPreferenceGroupsMatchOriginal() {
         if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return

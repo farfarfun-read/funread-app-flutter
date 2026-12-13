@@ -1,12 +1,10 @@
 package com.farfarfun.funread.ui.about
 
 import android.net.Uri
-import android.os.Bundle
-import android.view.View
 import androidx.annotation.StringRes
+import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.Preference
-import androidx.preference.PreferenceFragmentCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.CrashHandler
@@ -20,7 +18,6 @@ import com.farfarfun.funread.utils.compress.ZipUtils
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.createFolderIfNotExist
 import com.farfarfun.funread.utils.delete
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.find
 import com.farfarfun.funread.utils.list
@@ -28,67 +25,55 @@ import com.farfarfun.funread.utils.openInputStream
 import com.farfarfun.funread.utils.openOutputStream
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.sendMail
-import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.delay
 import splitties.init.appCtx
 import java.io.File
 
-class AboutFragment : PreferenceFragmentCompat() {
+internal class AboutActions(
+    private val host: AboutActivity,
+    private val manager: FragmentManager = host.supportFragmentManager
+) {
+    private fun showDialogFragment(dialog: DialogFragment) {
+        dialog.show(manager, dialog::class.simpleName)
+    }
 
     private val waitDialog by lazy {
-        WaitDialog(requireContext())
+        WaitDialog(host)
     }
 
     private var checkingUpdate = false
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        addPreferencesFromResource(R.xml.about)
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        listView.overScrollMode = View.OVER_SCROLL_NEVER
-        listView.clipToPadding = false
-        listView.setPadding(
-            listView.paddingLeft,
-            listView.paddingTop,
-            listView.paddingRight,
-            24.dpToPx()
-        )
-    }
-
-    override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        when (preference.key) {
+    fun perform(key: String?) {
+        when (key) {
             "project_home" -> openUrl(R.string.project_home_url)
             "releases_page" -> openUrl(R.string.releases_page_url)
             "contributors" -> openUrl(R.string.contributors_url)
             "update_log" -> showUpdateLog()
             "check_update" -> checkUpdate()
-            "mail" -> requireContext().sendMail(getString(R.string.email))
-            "license" -> showMdFile(getString(R.string.license), "LICENSE.md")
-            "disclaimer" -> showMdFile(getString(R.string.disclaimer), "disclaimer.md")
-            "privacyPolicy" -> showMdFile(getString(R.string.privacy_policy), "privacyPolicy.md")
-            "crashLog" -> showDialogFragment<CrashLogsDialog>()
+            "mail" -> host.sendMail(host.getString(R.string.email))
+            "license" -> showMdFile(host.getString(R.string.license), "LICENSE.md")
+            "disclaimer" -> showMdFile(host.getString(R.string.disclaimer), "disclaimer.md")
+            "privacyPolicy" -> showMdFile(host.getString(R.string.privacy_policy), "privacyPolicy.md")
+            "crashLog" -> showDialogFragment(CrashLogsDialog())
             "saveLog" -> saveLog()
             "createHeapDump" -> createHeapDump()
         }
-        return super.onPreferenceTreeClick(preference)
     }
 
     private fun openUrl(@StringRes addressID: Int) {
-        requireContext().openUrl(getString(addressID))
+        host.openUrl(host.getString(addressID))
     }
 
     internal fun showUpdateLog() {
-        showMdFile(getString(R.string.update_log), "updateLog.md")
+        showMdFile(host.getString(R.string.update_log), "updateLog.md")
     }
 
     /**
      * 显示md文件
      */
     private fun showMdFile(title: String, fileName: String) {
-        val mdText = String(requireContext().assets.open(fileName).readBytes())
+        val mdText = String(host.assets.open(fileName).readBytes())
         showDialogFragment(TextDialog(title, mdText, TextDialog.Mode.MD))
     }
 
@@ -98,24 +83,24 @@ class AboutFragment : PreferenceFragmentCompat() {
     internal fun checkUpdate() {
         if (checkingUpdate) return
         checkingUpdate = true
-        (activity as? AboutActivity)?.setCheckingUpdate(true)
+        host.setCheckingUpdate(true)
         waitDialog.show()
         AppUpdate.gitHubUpdate?.run {
-            check(lifecycleScope)
+            check(host.lifecycleScope)
                 .onSuccess {
                     showDialogFragment(
                         UpdateDialog(it)
                     )
                 }.onError {
-                    appCtx.toastOnUi("${getString(R.string.check_update)}\n${it.localizedMessage}")
+                    appCtx.toastOnUi("${host.getString(R.string.check_update)}\n${it.localizedMessage}")
                 }.onFinally {
                     checkingUpdate = false
-                    (activity as? AboutActivity)?.setCheckingUpdate(false)
+                    host.setCheckingUpdate(false)
                     waitDialog.dismiss()
                 }
         } ?: run {
             checkingUpdate = false
-            (activity as? AboutActivity)?.setCheckingUpdate(false)
+            host.setCheckingUpdate(false)
             waitDialog.dismiss()
         }
     }

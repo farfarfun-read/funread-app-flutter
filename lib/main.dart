@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'about.dart';
 import 'aloud_config.dart';
 import 'articles.dart';
 import 'auto_read.dart';
@@ -50,6 +51,7 @@ class FunRead extends StatelessWidget {
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
+      "/about" => const AboutScreen(),
       "/shelf" => const ShelfScreen(),
       "/sourceDebug" => const SourceDebugScreen(),
       "/search" => const SearchScreen(),
