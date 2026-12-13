@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -64,6 +67,9 @@ internal fun Context.readerChannel(
                             "secondary" to ContextCompat.getColor(this@readerChannel, R.color.secondaryText),
                             "elevation" to (elevation / resources.displayMetrics.density).toDouble(),
                             "groupIcon" to if ("group" in labels) drawableBytes(R.drawable.ic_groups) else null,
+                            "navigation" to ThemeStore.navigationBarColor(this@readerChannel).let {
+                                if (AppConfig.immNavigationBar) it else ColorUtils.darkenColor(it)
+                            },
                             "accent" to accentColor,
                             "labels" to strings.mapValues { getString(it.value) }
                         ) + settings()

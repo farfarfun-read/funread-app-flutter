@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core.dart';
+import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/favorites');
 
@@ -114,23 +115,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
     }
     if (_tabs == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final background = color('background');
-    final primary = color('primary');
-    return Theme(
-      data: ThemeData(
-        brightness: ThemeData.estimateBrightnessForColor(background),
-        useMaterial3: false,
-      ),
+    return ReaderTheme(
+      config: _config!,
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
-          toolbarHeight: kToolbarHeight,
-          shadowColor: const Color(0x55000000),
-          elevation: (_config!['elevation'] as num?)?.toDouble(),
           leading: const BackButton(onPressed: SystemNavigator.pop),
           title: Text(label('title')),
-          backgroundColor: primary,
-          foregroundColor: ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
-              ? Colors.white : Colors.black87,
           actions: [
             PopupMenuButton<int>(
               icon: _config!['groupIcon'] == null ? const Icon(Icons.groups)
@@ -161,11 +152,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
             ),
           Expanded(child: TabBarView(controller: _tabs, children: [
             for (final name in _names)
-              ListView.separated(
+              ListView.builder(
                 key: PageStorageKey(name),
                 itemCount: _groups[name].length,
-                separatorBuilder: (context, i) => const Divider(height: 1),
-                itemBuilder: (context, i) => _article(_groups[name][i]),
+                itemBuilder: (context, i) => Column(children: [
+                  _article(_groups[name][i]),
+                  const Divider(height: 1, thickness: 0, color: Color(0x16000000)),
+                ]),
               ),
           ])),
         ])),
@@ -179,7 +172,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
       onTap: () => _invoke('open', item),
       onLongPress: () => _remove('delete', item),
       child: SizedBox(height: 100, child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 17),
         child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(child: Text(item['title'], maxLines: 2, overflow: TextOverflow.ellipsis,

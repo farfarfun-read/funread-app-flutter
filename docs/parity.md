@@ -2,7 +2,7 @@
 
 复现基准为 `funread-app` 的 `2c7cffd`，范围含独立离线 Android 客户端、设备内业务和存储、局域网服务、随包发布的 Vue 网页及 Android 系统集成。对照项目为 `funread-client` 的 `841cf92` 和 `funread` 的 `1fffd10`。独立服务器 `funread-api` 与管理台 `funread-web` 不属于该 APK 的运行依赖。
 
-**结论**　可分步将设备内业务迁往 Rust，将界面迁往 Flutter。保留原版作为比较基准，在相同输入、设备和环境下逐项核对。现有证据不足以承诺任意设备、任意自定义脚本、所有历史数据和所有绘制帧均等价。下文所有复现项均待验证。保留旧实现时可验证产品表现，仍须单独记录尚未迁移的实现。
+**结论**　可分步将设备内业务迁往 Rust，将界面迁往 Flutter。保留原版作为比较基准，在相同输入、设备和环境下逐项核对。现有证据不足以承诺任意设备、任意自定义脚本、所有历史数据和所有绘制帧均等价。下文逐项记录样本证据，未完成全部状态对照的项目保持未勾选。保留旧实现时可验证产品表现，仍须单独记录尚未迁移的实现。
 
 ## 影响决策的实证
 
@@ -512,6 +512,14 @@
 ## JsExtensions 声明的方法名（59）
 
 按名称合并重载。共 79 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
+
+[API 35 覆盖安装对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145056209/job/151178687841) 在原版 100160 两轮以及升级版 100390 一轮均调用 APK 内 BookSource，逐字节比较 [测试输入与输出](../android/app/src/androidTest/java/com/farfarfun/funread/UpgradeParityTest.kt) 的记录。以下 7 项共 12 个重载的 191 次调用输出一致，包含 UTF-16 码元、字节数组、空值或异常类型及消息。此结果只表示样本通过。尚未覆盖所有字符集、超长输入、Rhino 参数转换与设备差异。
+
+| 对照方法 | 覆盖输入 | 仍用原实现 |
+|---|---|---|
+| encodeURI | 默认、UTF-8、GBK、UTF-16、无效字符集，含空串、特殊字符、中文、表情和孤立代理项 | 非 UTF-8 仍用平台编码器 |
+| hexEncodeToString、hexDecodeToByteArray、hexDecodeToString | 7 个编码样本，14 个解码样本含奇数长度、全角、无效十六进制与错误 UTF-8 序列 | 特殊输入回退 Hutool，字节转文本由 Android 完成 |
+| base64Encode、base64Decode、base64DecodeToByteArray | 0 至 15 的 flags，默认和 GBK 解码，空值、填充、换行、URL 安全字符及错误输入 | 字符集和不规范编码继续使用平台与 Hutool 兼容路径 |
 
 - [ ] `ajax`
 - [ ] `ajaxAll`

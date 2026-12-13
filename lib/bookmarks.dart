@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core.dart';
+import 'reader_theme.dart';
 
 class BookmarksScreen extends StatefulWidget {
   const BookmarksScreen({super.key});
@@ -87,24 +88,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
     if (_groups == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final background = color('background');
-    final primary = color('primary');
-    return Theme(
-      data: ThemeData(
-        brightness: ThemeData.estimateBrightnessForColor(background),
-        primaryColor: primary,
-        useMaterial3: false,
-      ),
+    return ReaderTheme(
+      config: _config!,
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
           leading: const BackButton(onPressed: SystemNavigator.pop),
           title: Text(label('title')),
-          toolbarHeight: kToolbarHeight,
-          shadowColor: const Color(0x55000000),
-          elevation: (_config!['elevation'] as num?)?.toDouble(),
-          backgroundColor: primary,
-          foregroundColor: ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
-              ? Colors.white : Colors.black87,
           actions: [
             PopupMenuButton<bool>(
               onSelected: _export,

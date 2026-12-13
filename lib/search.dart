@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/search');
 
 class SearchScreen extends StatefulWidget {
@@ -236,8 +238,8 @@ class _SearchScreenState extends State<SearchScreen> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _focus.unfocus();
       },
-      child: Theme(
-        data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      child: ReaderTheme(
+        config: _config!,
         child: Scaffold(
           backgroundColor: background,
           appBar: AppBar(

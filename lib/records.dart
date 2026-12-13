@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core.dart';
+import 'reader_theme.dart';
 
 class RecordsScreen extends StatefulWidget {
   const RecordsScreen({super.key});
@@ -121,22 +122,17 @@ class _RecordsScreenState extends State<RecordsScreen> {
         ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
         ? Colors.white
         : Colors.black87;
-    return Theme(
-      data: ThemeData(
-        brightness: ThemeData.estimateBrightnessForColor(background),
-        useMaterial3: false,
-      ),
+    return ReaderTheme(
+      config: _config!,
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
           backgroundColor: primary,
           foregroundColor: titleColor,
           leading: const BackButton(onPressed: SystemNavigator.pop),
-          titleSpacing: 16,
-          toolbarHeight: kToolbarHeight,
-          shadowColor: const Color(0x55000000),
-          elevation: (_config!['elevation'] as num?)?.toDouble(),
-          title: SizedBox(
+          titleSpacing: 8,
+          title: Container(
+            margin: const EdgeInsetsDirectional.only(start: 8),
             height: 30,
             child: TextField(
               controller: _search,

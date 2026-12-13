@@ -47,7 +47,7 @@ void main() {
     await tester.tap(find.text('本地雪山'));
     expect(calls.last.method, 'local');
     expect(calls.last.arguments, 'local');
-    await tester.tap(find.text('雪山').last);
+    await tester.tap(find.descendant(of: find.byType(Wrap), matching: find.text('雪山')));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'submit');
     expect(calls.last.arguments, '雪山');
