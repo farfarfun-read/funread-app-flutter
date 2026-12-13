@@ -1,5 +1,5 @@
-mod encoding;
 mod bookmarks;
+mod encoding;
 mod records;
 mod rules;
 

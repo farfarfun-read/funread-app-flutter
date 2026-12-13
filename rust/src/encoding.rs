@@ -69,7 +69,10 @@ mod tests {
 
     #[test]
     fn form_encoding_matches_java() {
-        assert_eq!(encode("a* +~/甲".as_bytes(), true), b"a*+%2B%7E%2F%E7%94%B2");
+        assert_eq!(
+            encode("a* +~/甲".as_bytes(), true),
+            b"a*+%2B%7E%2F%E7%94%B2"
+        );
     }
 
     #[test]
