@@ -334,19 +334,21 @@
 
 [API 35 存储对照，4a2c2f5](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49159055301/job/151223364059) 的原版与新版写入、各自恢复、双向恢复和覆盖升级全部通过。增加阅读与漫画样式、共享布局、系统栏、日夜封面、Wi-Fi 封面加载、默认封面、未读标记共 12 个键。检查未设置默认值、写入类型、忽略阅读和封面设置时的保留规则、恢复后实际配置对象和日夜封面显示开关。两个翻页键额外检查未设置状态、重复值、空白、前导零、重启和升级后实际按键匹配。此任务另有编辑页改名保存失败，未勾选编辑页。
 
+[API 35 存储对照，6754416](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49162971482/job/151235963298) 的七个备份及升级阶段均通过。新增的 102 个键在 `PreferenceCases.kt` 中逐项列明存储名、类型、未设置时的值、非默认样本及 AppConfig 读取方法。检查旧版与新版写入、XML 包含情况、忽略分组、双向恢复、自恢复和覆盖升级。backupUri、defaultBookTreeUri、webDavDeviceName、bitmapCacheSize、audioPlayWakeLock 仅随安装保留，bookshelfLayout、showRss、threadCount 另测忽略恢复。总计验证 126 个键的存储行为，不涵盖具体 UI 或服务效果。该轮原版首轮 WebSocket 调试关闭帧失败，独立计入网络对照。
+
 - [ ] `language`
 - [ ] `fontScale`
 - [ ] `themeMode`
 - [ ] `userAgent`
 - [x] `showUnread`
-- [ ] `bookGroupStyle`
+- [x] `bookGroupStyle`
 - [x] `useDefaultCover`
 - [x] `loadCoverOnlyWifi`
 - [x] `coverShowName`
 - [x] `coverShowAuthor`
 - [x] `coverShowNameN`
 - [x] `coverShowAuthorN`
-- [ ] `remoteServerId`
+- [x] `remoteServerId`
 - [x] `hideStatusBar`
 - [x] `clickActionTopLeft`（`clickActionTL`）
 - [x] `clickActionTopCenter`（`clickActionTC`）
@@ -360,147 +362,147 @@
 - [x] `hideNavigationBar`
 - [ ] `precisionSearch`
 - [ ] `readAloudByPage`
-- [ ] `appTtsEngine`（`ttsEngine`）
-- [ ] `ttsFollowSys`
-- [ ] `ttsSpeechRate`
+- [x] `appTtsEngine`（`ttsEngine`）
+- [x] `ttsFollowSys`
+- [x] `ttsSpeechRate`
 - [x] `prevKeyCodes`（`prevKeys`）
 - [x] `nextKeyCodes`（`nextKeys`）
-- [ ] `showDiscovery`
+- [x] `showDiscovery`
 - [ ] `enableReview`
-- [ ] `showRss`
-- [ ] `bookshelfLayout`
-- [ ] `bookshelfSort`
-- [ ] `bookExportFileName`
-- [ ] `bookImportFileName`
-- [ ] `episodeExportFileName`
+- [x] `showRss`
+- [x] `bookshelfLayout`
+- [x] `bookshelfSort`
+- [x] `bookExportFileName`
+- [x] `bookImportFileName`
+- [x] `episodeExportFileName`
 - [ ] `recordLog`
 - [ ] `process_text`（`processText`）
 - [ ] `cleanCache`
-- [ ] `saveTabPosition`
+- [x] `saveTabPosition`
 - [ ] `fontFolder`
-- [ ] `backupUri`（`backupPath`）
+- [x] `backupUri`（`backupPath`）
 - [ ] `restoreIgnore`
-- [ ] `threadCount`
-- [ ] `webPort`
+- [x] `threadCount`
+- [x] `webPort`
 - [ ] `keep_light`（`keepLight`）
 - [ ] `webService`
 - [ ] `web_dav_url`（`webDavUrl`）
 - [ ] `web_dav_account`（`webDavAccount`）
 - [ ] `web_dav_password`（`webDavPassword`）
-- [ ] `webDavDir`
-- [ ] `enableCustomExport`
-- [ ] `webDavCacheBackup`（`exportToWebDav`）
-- [ ] `exportNoChapterName`
-- [ ] `exportType`
-- [ ] `exportPictureFile`
-- [ ] `changeSourceCheckAuthor`
-- [ ] `changeSourceLoadToc`
-- [ ] `changeSourceLoadInfo`
-- [ ] `changeSourceLoadWordCount`
-- [ ] `chineseConverterType`
+- [x] `webDavDir`
+- [x] `enableCustomExport`
+- [x] `webDavCacheBackup`（`exportToWebDav`）
+- [x] `exportNoChapterName`
+- [x] `exportType`
+- [x] `exportPictureFile`
+- [x] `changeSourceCheckAuthor`
+- [x] `changeSourceLoadToc`
+- [x] `changeSourceLoadInfo`
+- [x] `changeSourceLoadWordCount`
+- [x] `chineseConverterType`
 - [ ] `launcherIcon`
-- [ ] `selectText`（`textSelectAble`）
+- [x] `selectText`（`textSelectAble`）
 - [x] `shareLayout`
 - [x] `comicStyleSelect`
 - [x] `readStyleSelect`
-- [ ] `system_typefaces`（`systemTypefaces`）
+- [x] `system_typefaces`（`systemTypefaces`）
 - [ ] `readBodyToLh`
 - [ ] `textFullJustify`
 - [ ] `textBottomJustify`
 - [x] `autoReadSpeed`
 - [ ] `barElevation`
-- [ ] `transparentStatusBar`
-- [ ] `immNavigationBar`
+- [x] `transparentStatusBar`
+- [x] `immNavigationBar`
 - [ ] `defaultCover`
 - [ ] `defaultCoverDark`
-- [ ] `replaceEnableDefault`
+- [x] `replaceEnableDefault`
 - [ ] `showBrightnessView`
 - [ ] `autoClearExpired`
-- [ ] `autoChangeSource`
-- [ ] `importKeepName`
-- [ ] `importKeepGroup`
-- [ ] `screenOrientation`
-- [ ] `syncBookProgress`
-- [ ] `syncBookProgressPlus`
+- [x] `autoChangeSource`
+- [x] `importKeepName`
+- [x] `importKeepGroup`
+- [x] `screenOrientation`
+- [x] `syncBookProgress`
+- [x] `syncBookProgressPlus`
 - [ ] `Cronet`（`cronet`）
 - [ ] `antiAlias`
-- [ ] `bitmapCacheSize`
-- [ ] `imageRetainNum`
-- [ ] `preDownloadNum`
-- [ ] `mangaPreDownloadNum`
-- [ ] `mangaAutoPageSpeed`
-- [ ] `mangaFooterConfig`
-- [ ] `disableClickScroll`
-- [ ] `enableMangaHorizontalScroll`
-- [ ] `hideMangaTitle`
-- [ ] `mangaColorFilter`
-- [ ] `enableMangaEInk`
-- [ ] `mangaEInkThreshold`
-- [ ] `disableHorizontalPageSnap`
-- [ ] `enableMangaGray`
-- [ ] `auto_refresh`（`autoRefresh`）
+- [x] `bitmapCacheSize`
+- [x] `imageRetainNum`
+- [x] `preDownloadNum`
+- [x] `mangaPreDownloadNum`
+- [x] `mangaAutoPageSpeed`
+- [x] `mangaFooterConfig`
+- [x] `disableClickScroll`
+- [x] `enableMangaHorizontalScroll`
+- [x] `hideMangaTitle`
+- [x] `mangaColorFilter`
+- [x] `enableMangaEInk`
+- [x] `mangaEInkThreshold`
+- [x] `disableHorizontalPageSnap`
+- [x] `enableMangaGray`
+- [x] `auto_refresh`（`autoRefresh`）
 - [ ] `defaultToRead`
 - [ ] `exportCharset`
-- [ ] `exportUseReplace`
+- [x] `exportUseReplace`
 - [ ] `useZhLayout`
 - [ ] `brightness`
 - [ ] `nightBrightness`
 - [ ] `expandTextMenu`
-- [ ] `doubleHorizontalPage`（`doublePageHorizontal`）
-- [ ] `readUrlInBrowser`（`readUrlOpenInBrowser`）
-- [ ] `defaultBookTreeUri`
+- [x] `doubleHorizontalPage`（`doublePageHorizontal`）
+- [x] `readUrlInBrowser`（`readUrlOpenInBrowser`）
+- [x] `defaultBookTreeUri`
 - [ ] `checkSource`
 - [ ] `uploadRule`
-- [ ] `tocUiUseReplace`
-- [ ] `tocCountWords`
-- [ ] `enableReadRecord`
+- [x] `tocUiUseReplace`
+- [x] `tocCountWords`
+- [x] `enableReadRecord`
 - [ ] `localBookImportSort`
 - [ ] `customWelcome`
-- [ ] `welcomeImagePath`（`welcomeImage`）
-- [ ] `welcomeImagePathDark`（`welcomeImageDark`）
-- [ ] `welcomeShowText`
-- [ ] `welcomeShowTextDark`
-- [ ] `welcomeShowIcon`
-- [ ] `welcomeShowIconDark`
-- [ ] `pageTouchSlop`
-- [ ] `showAddToShelfAlert`
-- [ ] `ignoreAudioFocus`
-- [ ] `parallelExportBook`
-- [ ] `progressBarBehavior`
+- [x] `welcomeImagePath`（`welcomeImage`）
+- [x] `welcomeImagePathDark`（`welcomeImageDark`）
+- [x] `welcomeShowText`
+- [x] `welcomeShowTextDark`
+- [x] `welcomeShowIcon`
+- [x] `welcomeShowIconDark`
+- [x] `pageTouchSlop`
+- [x] `showAddToShelfAlert`
+- [x] `ignoreAudioFocus`
+- [x] `parallelExportBook`
+- [x] `progressBarBehavior`
 - [ ] `sourceEditMaxLine`
-- [ ] `ttsTimer`
-- [ ] `noAnimScrollPage`
-- [ ] `webDavDeviceName`
+- [x] `ttsTimer`
+- [x] `noAnimScrollPage`
+- [x] `webDavDeviceName`
 - [ ] `webServiceWakeLock`
-- [ ] `audioPlayWakeLock`
+- [x] `audioPlayWakeLock`
 - [ ] `readAloudWakeLock`
-- [ ] `showLastUpdateTime`
-- [ ] `showWaitUpCount`
+- [x] `showLastUpdateTime`
+- [x] `showWaitUpCount`
 - [ ] `clearWebViewData`
-- [ ] `onlyLatestBackup`
-- [ ] `brightnessVwPos`
+- [x] `onlyLatestBackup`
+- [x] `brightnessVwPos`
 - [ ] `shrinkDatabase`
-- [ ] `batchChangeSourceDelay`
-- [ ] `openBookInfoByClickTitle`
-- [ ] `defaultHomePage`
-- [ ] `showBookshelfFastScroller`
-- [ ] `importKeepEnable`
-- [ ] `previewImageByClick`
-- [ ] `keyPageOnLongPress`
-- [ ] `volumeKeyPage`
-- [ ] `volumeKeyPageOnPlay`
-- [ ] `mouseWheelPage`
-- [ ] `recordHeapDump`
+- [x] `batchChangeSourceDelay`
+- [x] `openBookInfoByClickTitle`
+- [x] `defaultHomePage`
+- [x] `showBookshelfFastScroller`
+- [x] `importKeepEnable`
+- [x] `previewImageByClick`
+- [x] `keyPageOnLongPress`
+- [x] `volumeKeyPage`
+- [x] `volumeKeyPageOnPlay`
+- [x] `mouseWheelPage`
+- [x] `recordHeapDump`
 - [ ] `optimizeRender`
-- [ ] `updateToVariant`
-- [ ] `streamReadAloudAudio`
-- [ ] `pauseReadAloudWhilePhoneCalls`
-- [ ] `readAloudByMediaButton`
-- [ ] `showMangaUi`
-- [ ] `disableMangaScale`
-- [ ] `disableMangaPageAnim`
-- [ ] `paddingDisplayCutouts`
-- [ ] `autoCheckNewBackup`
+- [x] `updateToVariant`
+- [x] `streamReadAloudAudio`
+- [x] `pauseReadAloudWhilePhoneCalls`
+- [x] `readAloudByMediaButton`
+- [x] `showMangaUi`
+- [x] `disableMangaScale`
+- [x] `disableMangaPageAnim`
+- [x] `paddingDisplayCutouts`
+- [x] `autoCheckNewBackup`
 - [ ] `colorPrimary`（`cPrimary`）
 - [ ] `colorAccent`（`cAccent`）
 - [ ] `colorBackground`（`cBackground`）
@@ -513,9 +515,9 @@
 - [ ] `colorBottomBackgroundNight`（`cNBBackground`）
 - [ ] `backgroundImageNight`（`bgImageN`）
 - [ ] `backgroundImageNightBlurring`（`bgImageNBlurring`）
-- [ ] `showReadTitleAddition`
-- [ ] `readBarStyleFollowPage`
-- [ ] `contentReadAloudMod`（`contentSelectSpeakMod`）
+- [x] `showReadTitleAddition`
+- [x] `readBarStyleFollowPage`
+- [x] `contentReadAloudMod`（`contentSelectSpeakMod`）
 
 ## JsExtensions 声明的方法名（59）
 

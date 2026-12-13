@@ -120,12 +120,15 @@ class UpgradeParityTest {
         val web = runCatching {
             directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
         }
+        val sockets = runCatching {
+            directory.resolve("$phase-sockets.txt").writeText(offlineSockets())
+        }
         val provider = runCatching {
             directory.resolve("$phase-provider.txt").writeText(offlineProvider(readerUrl))
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOfNotNull(editor.exceptionOrNull(), web.exceptionOrNull(), provider.exceptionOrNull())
+        val failures = listOf(editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first
@@ -283,6 +286,12 @@ class UpgradeParityTest {
                     }
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
+                for (split in listOf(false, true)) for (paragraph in layout.getParagraphs(split)) {
+                    val span = paragraph.chapterIndices
+                    for (pos in listOf(span.first - 1, span.first, span.last, span.last + 1)) {
+                        appendLine("paragraph $split $pos ${layout.getParagraphNum(pos, split)}")
+                    }
+                }
                 for (split in listOf(false, true)) for (end in listOf(1, layout.lastIndex)) {
                     val speech = layout.getNeedReadAloud(0, split, 0, end)
                     appendLine("speech $split $end ${speech.length} " +

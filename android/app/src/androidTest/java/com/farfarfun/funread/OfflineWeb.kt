@@ -177,7 +177,6 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         sourceRoutes("RssSource", "source")
         bookRoutes()
         replaceRoutes()
-        report.append(offlineSockets())
         return report.toString()
     } finally {
         server.stop()

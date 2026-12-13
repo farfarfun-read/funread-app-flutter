@@ -36,6 +36,29 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudText(
     result.unwrap_or(ptr::null_mut())
 }
 
+// Paragraph boundaries are inclusive. A page split can leave two matching ranges.
+fn paragraph_number(ranges: &[i32], position: i32) -> i32 {
+    ranges
+        .chunks_exact(3)
+        .find(|p| p[0] <= position && position <= p[1])
+        .map_or(-1, |p| p[2])
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphNumber(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    position: jint,
+) -> jint {
+    let result = (|| {
+        let mut ranges = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut ranges).ok()?;
+        Some(paragraph_number(&ranges, position))
+    })();
+    result.unwrap_or(i32::MIN)
+}
+
 // Each line stores its UTF-16 length, complemented for a paragraph-ending line.
 fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
     let mut first = 0;
@@ -73,6 +96,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paragraph_at_a_shared_boundary_belongs_to_the_first_range() {
+        let ranges = [0, 3, 1, 3, 5, 2, 7, 7, 3];
+        assert_eq!(paragraph_number(&ranges, 3), 1);
+        assert_eq!(paragraph_number(&ranges, 4), 2);
+        assert_eq!(paragraph_number(&ranges, 6), -1);
+        assert_eq!(paragraph_number(&ranges, 7), 3);
+    }
 
     #[test]
     fn separator_counts_as_part_of_the_previous_paragraph() {

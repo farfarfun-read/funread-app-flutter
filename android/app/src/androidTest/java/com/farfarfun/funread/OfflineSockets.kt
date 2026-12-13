@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.web.WebSocketServer
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -77,6 +78,7 @@ internal fun offlineSockets(): String = buildString {
         }
     } finally {
         server.stop()
+        WebService.stop(context)
         client.connectionPool.evictAll()
         client.dispatcher.executorService.shutdown()
     }

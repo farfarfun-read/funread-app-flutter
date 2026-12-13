@@ -9,6 +9,20 @@ import org.junit.Test
 
 class AloudParityTest {
     @Test
+    fun paragraphSelectionUsesTheFirstInclusiveRange() {
+        assumeTrue(NativeCore.available)
+        val random = kotlin.random.Random(131)
+        repeat(128) {
+            val ranges = List(random.nextInt(30)) { random.nextInt(21)..random.nextInt(21) }
+            val input = ranges.flatMapIndexed { i, range -> listOf(range.first, range.last, i + 1) }.toIntArray()
+            for (pos in -1..21) {
+                val expected = ranges.indexOfFirst { pos in it }
+                assertEquals(if (expected < 0) -1 else expected + 1, NativeCore.paragraphNumber(input, pos))
+            }
+        }
+    }
+
+    @Test
     fun pageBreaksAndUtf16StartPosition() {
         assumeTrue(NativeCore.available)
         val pages = listOf("", "甲", "😀", "x\n", "\n", "\r", "\u0000", "\ud800")

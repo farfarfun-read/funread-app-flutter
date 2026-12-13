@@ -207,12 +207,31 @@ data class TextChapter(
         pageSplit: Boolean,
     ): Int {
         val paragraphs = getParagraphs(pageSplit)
+        if (isCompleted && NativeCore.available) {
+            val ranges = if (pageSplit) splitRanges else wholeRanges
+            val result = NativeCore.paragraphNumber(ranges, position)
+            if (result != Int.MIN_VALUE) return result
+        }
         paragraphs.forEach { paragraph ->
             if (position in paragraph.chapterIndices) {
                 return paragraph.num
             }
         }
         return -1
+    }
+
+    private val splitRanges by lazy { paragraphRanges(pageParagraphs) }
+    private val wholeRanges by lazy { paragraphRanges(paragraphs) }
+
+    private fun paragraphRanges(items: List<TextParagraph>): IntArray {
+        val ranges = IntArray(items.size * 3)
+        items.forEachIndexed { index, item ->
+            val bounds = item.chapterIndices
+            ranges[index * 3] = bounds.first
+            ranges[index * 3 + 1] = bounds.last
+            ranges[index * 3 + 2] = item.num
+        }
+        return ranges
     }
 
     fun getParagraphs(pageSplit: Boolean): List<TextParagraph> {
