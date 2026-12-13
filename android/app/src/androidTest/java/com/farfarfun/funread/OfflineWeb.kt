@@ -67,6 +67,7 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         else assertEquals(config, previous.getString("data"))
         check(JSONObject(request("/saveReadConfig", method = "POST", data = config)).getBoolean("isSuccess"))
         assertEquals(config, JSONObject(request("/getReadConfig")).getString("data"))
+        report.append(offlineSockets())
         return report.toString()
     } finally {
         server.stop()
