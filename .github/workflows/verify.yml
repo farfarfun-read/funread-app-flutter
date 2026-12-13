@@ -36,7 +36,7 @@ jobs:
 
   android:
     concurrency:
-      group: android-${{ github.ref }}
+      group: android-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -79,6 +79,17 @@ jobs:
           path: build/app/outputs/apk/app/debug/*.apk
           if-no-files-found: error
           retention-days: 5
+      - name: Allow the runner to use KVM
+        if: github.event_name == 'workflow_dispatch'
+        run: sudo chmod a+rw /dev/kvm
+      - name: Exercise the hybrid screens on Android
+        if: github.event_name == 'workflow_dispatch'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: android/gradlew -p android :app:connectedAppDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.farfarfun.funread.ReaderScreensTest
       - name: Android API 21 compatibility build
         working-directory: android
         run: ./gradlew -Plegacy :app:assembleAppDebug
