@@ -40,7 +40,7 @@ for phase in original repeat warm upgrade; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
     if [[ "$phase" != original ]]; then
-        for panel in grid auto keys padding; do
+        for panel in grid auto keys padding aloudConfig; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done
     fi

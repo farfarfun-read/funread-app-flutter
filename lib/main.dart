@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'aloud_config.dart';
 import 'articles.dart';
 import 'auto_read.dart';
 import 'bookmarks.dart';
@@ -58,6 +59,7 @@ class FunRead extends StatelessWidget {
       "/chapters" => const ChapterListScreen(),
       "/tapGrid" => const TapGridScreen(),
       "/autoRead" => const AutoReadPanel(),
+      "/aloudConfig" => const AloudConfigPanel(),
       "/pageKeys" => const PageKeysPanel(),
       "/padding" => const ReaderPaddingPanel(),
       _ => const RecordsScreen(),

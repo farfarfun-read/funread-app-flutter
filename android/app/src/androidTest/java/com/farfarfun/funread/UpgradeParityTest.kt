@@ -31,6 +31,7 @@ import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
+import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -344,6 +345,11 @@ class UpgradeParityTest {
                     context.getString(R.string.padding_top))
                 screenshot("padding")
                 it.onActivity { padding.dismissNow() }
+                val aloudConfig = ReadAloudConfigDialog()
+                it.onActivity { activity -> aloudConfig.show(activity.supportFragmentManager, "aloudConfig") }
+                expectVisible(context.getString(R.string.aloud_config), context.getString(R.string.ignore_audio_focus_title))
+                screenshot("aloudConfig")
+                it.onActivity { aloudConfig.dismissNow() }
                 it.onActivity { activity -> activity.showClickRegionalConfig() }
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
