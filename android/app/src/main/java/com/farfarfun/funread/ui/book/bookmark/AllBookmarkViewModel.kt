@@ -37,13 +37,19 @@ class AllBookmarkViewModel(application: Application) : BaseViewModel(application
     }
 
 
-    fun exportBookmarkMd(treeUri: Uri) {
+    var pendingMarkdown: String? = null
+
+    fun exportBookmarkMd(treeUri: Uri, markdown: String? = null) {
         execute {
             val dateFormat = SimpleDateFormat("yyMMddHHmmss", Locale.getDefault())
             val fileName = "bookmark-${dateFormat.format(Date())}.md"
             val dirDoc = FileDoc.fromUri(treeUri, true)
             val fileDoc = dirDoc.createFileIfNotExist(fileName).openOutputStream().getOrThrow()
             fileDoc.use { outputStream ->
+                if (markdown != null) {
+                    outputStream.write(markdown.toByteArray())
+                    return@use
+                }
                 var name = ""
                 var author = ""
                 appDb.bookmarkDao.all.forEach {

@@ -7,3 +7,4 @@
 | 固定 v1.3.1 基线 | 无 | 与 2c7cffd 比对 Android 工程的 Git 文件对象，清单 0/497 | 全部应用逻辑及界面 |
 | 阅读记录及构建 | Flutter 阅读记录页，Rust 时长和排序，原生库随包构建 | 增加 Rust、FFI、Flutter 交互测试和 Actions 双构建，原版对照 0/497 | 仍由 Room 读写，Android 提供排序区域规则、设置、字符串和跳转。其余页面、其他业务及 API 21–23 仍使用原版 |
 | 修正 Android 运行器路径 | 无新增页面 | [首次 Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49135638433) 的 Rust、Flutter 通过，Android 在调用 sdkmanager 前失败，改用 SDK 绝对路径 | 1 个页面接入，原版对照 0/497 |
+| 全部书签 | Flutter 接管书签分组、编辑、删除和导出入口，Rust 接管分组和 Markdown 文本生成 | 新增分组合并、同作者多书、空值、中文、保存与取消的测试。累计接入 2 个页面，原版对照 0/497 | Android 保留 Room、文件选择与 JSON 导出。单本书签列表和原生编辑弹窗仍在使用 |

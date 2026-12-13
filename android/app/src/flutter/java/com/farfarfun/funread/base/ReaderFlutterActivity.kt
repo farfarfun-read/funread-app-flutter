@@ -1,0 +1,63 @@
+package com.farfarfun.funread.base
+
+import android.content.Context
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.R
+import com.farfarfun.funread.lib.theme.accentColor
+import com.farfarfun.funread.lib.theme.backgroundColor
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.lib.theme.primaryTextColor
+import com.farfarfun.funread.lib.theme.secondaryTextColor
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+abstract class ReaderFlutterActivity(private val page: String) : FlutterFragmentActivity() {
+    protected lateinit var channel: MethodChannel
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppContextWrapper.wrap(newBase))
+    }
+
+    override fun getInitialRoute() = "/$page"
+
+    protected abstract val labels: Map<String, Int>
+    protected open fun settings(): Map<String, Any> = emptyMap()
+    protected abstract suspend fun handle(call: MethodCall): Any?
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "funread/$page")
+        channel.setMethodCallHandler { call, result ->
+            lifecycleScope.launch {
+                try {
+                    val data = if (call.method == "config") {
+                        val strings = mapOf(
+                            "delete" to R.string.delete, "retry" to R.string.retry,
+                            "ok" to R.string.ok, "cancel" to R.string.cancel
+                        ) + labels
+                        mapOf(
+                            "background" to backgroundColor, "primary" to primaryColor,
+                            "text" to primaryTextColor, "secondary" to secondaryTextColor,
+                            "accent" to accentColor,
+                            "labels" to strings.mapValues { getString(it.value) }
+                        ) + settings()
+                    } else handle(call)
+                    result.success(if (data == Unit) null else data)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    result.error(page, e.localizedMessage, null)
+                }
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        channel.setMethodCallHandler(null)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}

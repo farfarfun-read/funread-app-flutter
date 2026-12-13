@@ -1,3 +1,4 @@
+mod bookmarks;
 mod records;
 
 use std::ffi::{CStr, CString, c_char};
@@ -6,12 +7,18 @@ use std::ptr;
 /// # Safety
 /// The caller supplies a live, nul-terminated JSON string until this function returns.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn funread_records(input: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn funread_json(operation: u32, input: *const c_char) -> *mut c_char {
     if input.is_null() {
         return ptr::null_mut();
     }
     let bytes = unsafe { CStr::from_ptr(input) }.to_bytes();
-    records::page(bytes)
+    let output = match operation {
+        0 => records::page(bytes),
+        1 => bookmarks::sections(bytes),
+        2 => bookmarks::markdown(bytes),
+        _ => return ptr::null_mut(),
+    };
+    output
         .ok()
         .and_then(|s| CString::new(s).ok())
         .map_or(ptr::null_mut(), CString::into_raw)

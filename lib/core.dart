@@ -3,21 +3,25 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 
-@Native<Pointer<Utf8> Function(Pointer<Utf8>)>(symbol: 'funread_records')
-external Pointer<Utf8> _records(Pointer<Utf8> input);
+@Native<Pointer<Utf8> Function(Uint32, Pointer<Utf8>)>(symbol: 'funread_json')
+external Pointer<Utf8> _run(int operation, Pointer<Utf8> input);
 
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'funread_free')
 external void _free(Pointer<Utf8> output);
 
-Map<String, dynamic> recordPage(String json) {
+Map<String, dynamic> recordPage(String json) => _process(0, json);
+List<dynamic> bookmarkSections(String json) => _process(1, json);
+String bookmarkMarkdown(String json) => _process(2, json);
+
+T _process<T>(int operation, String json) {
   final input = json.toNativeUtf8();
   try {
-    final output = _records(input);
+    final output = _run(operation, input);
     if (output == nullptr) {
-      throw const FormatException('Invalid reading records');
+      throw const FormatException('Invalid FunRead data');
     }
     try {
-      return jsonDecode(output.toDartString()) as Map<String, dynamic>;
+      return jsonDecode(output.toDartString()) as T;
     } finally {
       _free(output);
     }
