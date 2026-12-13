@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -28,9 +29,9 @@ class MigrationTest {
         FrameworkSQLiteOpenHelperFactory()
     )
 
-    private fun prepare(version: Int) {
+    private fun prepare(seed: Int, version: Int) {
         context.deleteDatabase(name)
-        helper.createDatabase(name, version).use { db ->
+        helper.createDatabase(name, seed).use { db ->
             val book = ContentValues()
             db.query("pragma table_info(books)").use { cursor ->
                 while (cursor.moveToNext()) {
@@ -47,11 +48,50 @@ class MigrationTest {
             book.put("[durChapterPos]", 205)
             book.put("[durChapterTime]", 4294967298L)
             db.insert("books", SQLiteDatabase.CONFLICT_ABORT, book)
+            for (from in seed until version) {
+                DatabaseMigrations.migrations.single { it.startVersion == from && it.endVersion == from + 1 }
+                    .migrate(db)
+                db.version = from + 1
+            }
         }
     }
 
-    private fun migrate(version: Int): String {
-        prepare(version)
+    private fun snapshot(version: Int): List<String> {
+        val path = context.getDatabasePath(name).path
+        return SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            assertEquals(version, db.version)
+            db.rawQuery("pragma integrity_check", null).use {
+                check(it.moveToFirst())
+                assertEquals("ok", it.getString(0))
+            }
+            db.rawQuery("select name, author, durChapterIndex, durChapterPos, durChapterTime from books where bookUrl=?",
+                arrayOf(url)).use {
+                check(it.moveToFirst())
+                assertEquals("迁移😀", it.getString(0))
+                assertEquals("Fixture", it.getString(1))
+                assertEquals(3, it.getInt(2))
+                assertEquals(205, it.getInt(3))
+                assertEquals(4294967298L, it.getLong(4))
+            }
+            db.rawQuery("select sql from sqlite_master where sql is not null order by type,name", null).use {
+                buildList { while (it.moveToNext()) add(it.getString(0)) }
+            }
+        }
+    }
+
+    // The exported schemas at these versions differ from databases built by the previous migrations.
+    private val exportErrors = mapOf(
+        16 to "migration",
+        26 to "duplicate column name: singleUrl",
+        30 to "no such column: androidId",
+        31 to "no such table: epubChapters",
+        35 to "duplicate column name: loginUi"
+    )
+
+    private fun migrate(version: Int, seed: Int): String {
+        prepare(seed, version)
+        val expected = if (version == seed) exportErrors[version] else null
+        val before = if (expected != null) snapshot(version) else null
         val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
             .fallbackToDestructiveMigrationFrom(false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
             .addMigrations(*DatabaseMigrations.migrations)
@@ -59,17 +99,13 @@ class MigrationTest {
         try {
             val db = try {
                 room.openHelper.writableDatabase
-            } catch (error: IllegalStateException) {
-                if (version != 16 || !error.message.orEmpty().contains("migration", true)) throw error
-                SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY).use { old ->
-                    assertEquals(version, old.version)
-                    old.rawQuery("select durChapterPos from books where bookUrl=?", arrayOf(url)).use {
-                        check(it.moveToFirst())
-                        assertEquals(205, it.getInt(0))
-                    }
-                }
-                return "missing migration, original progress retained"
+            } catch (error: RuntimeException) {
+                val matches = if (version == 16) error is IllegalStateException else error is SQLiteException
+                if (!matches || expected == null || !error.message.orEmpty().contains(expected, true)) throw error
+                assertEquals(before, snapshot(version))
+                return "failed as in v1.3.1 ($expected), schema and progress retained"
             }
+            check(expected == null) { "Expected v1.3.1 failure for schema $version" }
             assertEquals(75, db.version)
             db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
             val book = room.bookDao.getBook(url)
@@ -92,16 +128,18 @@ class MigrationTest {
     @Test
     fun migrateAll() {
         val report = File(context.filesDir, "migrations.txt")
-        val errors = mutableListOf<Int>()
+        val errors = mutableListOf<String>()
+        val historical = listOf(25 to 26, 29 to 30, 29 to 31, 34 to 35)
         report.bufferedWriter().use { output ->
-            for (version in 1..74) {
+            for ((seed, version) in (1..74).map { it to it } + historical) {
+                val path = if (seed == version) "$version" else "$seed->$version"
                 val result = try {
-                    migrate(version)
+                    migrate(version, seed)
                 } catch (failure: Throwable) {
-                    errors.add(version)
+                    errors.add(path)
                     failure.stackTraceToString()
                 }
-                output.appendLine("$version $result")
+                output.appendLine("$path $result")
                 output.flush()
             }
         }

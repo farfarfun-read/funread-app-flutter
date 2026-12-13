@@ -302,6 +302,8 @@
 
 ## Room 75 数据表（21）
 
+[原版和升级版的 1–74 版合成库对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49166350851) 发现 60 份导出结构可以带测试书籍与进度迁入 75。1–9 触发原版清库配置。16 缺少迁移路径。26 的 rssSources 已有 singleUrl，30 的 readRecord 缺少 androidId，31 缺少 epubChapters，35 的 book_sources 已有 loginUi。这四份导出结构在原版和升级版上均遇到相同 SQLite 错误，需与从相邻版本实际迁移的数据库区分。此项不计入 75 版表的通过数，不能据此保证历史用户数据无损。
+
 逐项比较主键、字段类型、空值、约束、行内容、索引、排序及级联操作。另核对视图 `book_sources_part` 的查询结果。
 
 [API 35 对照，87c010b](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49162241849) 在原版 75 库分别写入两行合成记录，核对原版、覆盖升级和新版新建库的表结构、字段类型及空值、索引、外键、实际行内容和视图。对全部 21 张表分别记录 DAO 读取结果，比较有序查询、无排序的按键读取、关联读取、缓存过期、重复写入、无效外键、级联及回滚。勾选范围仅为 75 版的存储兼容样本。仍由 Room 读写，旧版逐版本迁移单独验收。
