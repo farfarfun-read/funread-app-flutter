@@ -1,7 +1,66 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JObject};
+use jni::objects::{JByteArray, JCharArray, JObject};
 use jni::sys::{jboolean, jint, jintArray};
 use std::ptr;
+
+fn has_prefix(input: &[u8], prefix: &[u8]) -> bool {
+    input
+        .get(..prefix.len())
+        .is_some_and(|part| part.eq_ignore_ascii_case(prefix))
+}
+
+fn rule_prefix(input: &[u8], json: bool) -> i32 {
+    if has_prefix(input, b"@css:") {
+        1
+    } else if input.starts_with(b"@@") {
+        2
+    } else if has_prefix(input, b"@xpath:") {
+        3
+    } else if has_prefix(input, b"@json:") {
+        4
+    } else if json || input.starts_with(b"$.") || input.starts_with(b"$[") {
+        5
+    } else if input.starts_with(b"/") {
+        6
+    } else {
+        0
+    }
+}
+
+fn debug_target(input: &[u8]) -> i32 {
+    if has_prefix(input, b"http://") || has_prefix(input, b"https://") {
+        1
+    } else if input.windows(2).any(|pair| pair == b"::") {
+        2
+    } else if input.starts_with(b"++") {
+        3
+    } else if input.starts_with(b"--") {
+        4
+    } else {
+        0
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rulePrefix(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    json: jboolean,
+) -> jint {
+    env.convert_byte_array(input)
+        .map_or(-1, |bytes| rule_prefix(&bytes, json != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_debugTarget(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jint {
+    env.convert_byte_array(input)
+        .map_or(-1, |bytes| debug_target(&bytes))
+}
 
 // Offset units must match Kotlin substring, including unpaired surrogates.
 fn delimiters(input: &[u16], mode: i32, code: bool) -> Option<Vec<i32>> {
@@ -194,6 +253,17 @@ fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_rules_and_absolute_debug_urls_take_priority() {
+        assert_eq!(rule_prefix(b"@cSs:/a", true), 1);
+        assert_eq!(rule_prefix(b"@@$.a", true), 2);
+        assert_eq!(rule_prefix(b"/a", true), 5);
+        assert_eq!(rule_prefix(b"/a", false), 6);
+        assert_eq!(debug_target(b"https://[::1]"), 1);
+        assert_eq!(debug_target(b"++https://[::1]"), 2);
+        assert_eq!(debug_target(b"--url"), 4);
+    }
 
     #[test]
     fn scripts_match_the_first_end_tag_and_consume_inline_tail() {

@@ -159,8 +159,8 @@ object Debug {
         cancelDebug()
         debugSource = bookSource.bookSourceUrl
         startTime = System.currentTimeMillis()
-        when {
-            key.isAbsUrl() -> {
+        when (debugTarget(key)) {
+            1 -> {
                 val book = Book()
                 book.origin = bookSource.bookSourceUrl
                 book.bookUrl = key
@@ -168,13 +168,13 @@ object Debug {
                 infoDebug(scope, bookSource, book)
             }
 
-            key.contains("::") -> {
+            2 -> {
                 val url = key.substringAfter("::")
                 log(bookSource.bookSourceUrl, "⇒开始访问发现页:$url")
                 exploreDebug(scope, bookSource, url)
             }
 
-            key.startsWith("++") -> {
+            3 -> {
                 val url = key.substring(2)
                 val book = Book()
                 book.origin = bookSource.bookSourceUrl
@@ -183,7 +183,7 @@ object Debug {
                 tocDebug(scope, bookSource, book)
             }
 
-            key.startsWith("--") -> {
+            4 -> {
                 val url = key.substring(2)
                 val book = Book()
                 book.origin = bookSource.bookSourceUrl
@@ -306,5 +306,19 @@ object Debug {
 
     interface Callback {
         fun printLog(state: Int, msg: String)
+    }
+}
+
+internal fun debugTarget(key: String): Int {
+    if (NativeCore.available && 'ſ' !in key) {
+        val result = NativeCore.debugTarget(key.toByteArray())
+        if (result >= 0) return result
+    }
+    return when {
+        key.isAbsUrl() -> 1
+        key.contains("::") -> 2
+        key.startsWith("++") -> 3
+        key.startsWith("--") -> 4
+        else -> 0
     }
 }

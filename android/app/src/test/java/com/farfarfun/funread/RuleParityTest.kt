@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.rulePrefix
+import com.farfarfun.funread.model.debugTarget
+import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.data.entities.rule.ExploreKind
 import com.farfarfun.funread.help.source.parseExploreKinds
 import com.farfarfun.funread.model.NativeCore
@@ -11,6 +14,36 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun explicitRulesAndDebugTargetPrecedence() {
+        assumeTrue(NativeCore.available)
+        val tokens = listOf("", "@CSS:", "@cSs:", "@@", "@xPaTh:", "@JSon:", "$.", "$[", "/", "//",
+            " ", "中文", "😀", "\u0000", "\ud800", "http://", "HTTPS://", "++", "--", "::", "[::1]", "httpſ://")
+        for (a in tokens) for (b in tokens) for (c in tokens) {
+            val input = a + b + c
+            val target = when {
+                input.isAbsUrl() -> 1
+                input.contains("::") -> 2
+                input.startsWith("++") -> 3
+                input.startsWith("--") -> 4
+                else -> 0
+            }
+            assertEquals(input, target, debugTarget(input))
+            for (json in listOf(false, true)) {
+                val prefix = when {
+                    input.startsWith("@CSS:", true) -> 1
+                    input.startsWith("@@") -> 2
+                    input.startsWith("@XPath:", true) -> 3
+                    input.startsWith("@Json:", true) -> 4
+                    json || input.startsWith("$.") || input.startsWith("$[") -> 5
+                    input.startsWith("/") -> 6
+                    else -> 0
+                }
+                assertEquals(input, prefix, rulePrefix(input, json))
+            }
+        }
+    }
+
     @Test
     fun discoveryCategoryBoundaries() {
         assumeTrue(NativeCore.available)

@@ -5,6 +5,7 @@ import androidx.annotation.Keep
 import com.script.CompiledScript
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
@@ -541,38 +542,17 @@ class AnalyzeRule(
         private val defaultRuleType = 0
 
         init {
-            rule = when {
-                mode == Mode.Js || mode == Mode.Regex -> ruleStr
-                ruleStr.startsWith("@CSS:", true) -> {
-                    mode = Mode.Default
-                    ruleStr
-                }
-
-                ruleStr.startsWith("@@") -> {
-                    mode = Mode.Default
-                    ruleStr.substring(2)
-                }
-
-                ruleStr.startsWith("@XPath:", true) -> {
-                    mode = Mode.XPath
-                    ruleStr.substring(7)
-                }
-
-                ruleStr.startsWith("@Json:", true) -> {
-                    mode = Mode.Json
-                    ruleStr.substring(6)
-                }
-
-                isJSON || ruleStr.startsWith("$.") || ruleStr.startsWith("$[") -> {
-                    mode = Mode.Json
-                    ruleStr
-                }
-
-                ruleStr.startsWith("/") -> {//XPath特征很明显,无需配置单独的识别标头
-                    mode = Mode.XPath
-                    ruleStr
-                }
-
+            val prefix = if (mode == Mode.Js || mode == Mode.Regex) 0 else rulePrefix(ruleStr, isJSON)
+            mode = when (prefix) {
+                1, 2 -> Mode.Default
+                3, 6 -> Mode.XPath
+                4, 5 -> Mode.Json
+                else -> mode
+            }
+            rule = when (prefix) {
+                2 -> ruleStr.substring(2)
+                3 -> ruleStr.substring(7)
+                4 -> ruleStr.substring(6)
                 else -> ruleStr
             }
             //分离put
@@ -902,4 +882,20 @@ class AnalyzeRule(
 
     }
 
+}
+
+internal fun rulePrefix(rule: String, json: Boolean): Int {
+    if (NativeCore.available && 'ſ' !in rule) {
+        val result = NativeCore.rulePrefix(rule.take(7).toByteArray(), json)
+        if (result >= 0) return result
+    }
+    return when {
+        rule.startsWith("@CSS:", true) -> 1
+        rule.startsWith("@@") -> 2
+        rule.startsWith("@XPath:", true) -> 3
+        rule.startsWith("@Json:", true) -> 4
+        json || rule.startsWith("$.") || rule.startsWith("$[") -> 5
+        rule.startsWith("/") -> 6
+        else -> 0
+    }
 }
