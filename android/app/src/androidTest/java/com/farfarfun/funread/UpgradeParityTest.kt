@@ -108,10 +108,17 @@ class UpgradeParityTest {
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
         offlineReading(readerUrl)
-        renameOfflineBook()
-        directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
+        val editor = runCatching { renameOfflineBook() }
+        val web = runCatching {
+            directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
+        }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
+        editor.exceptionOrNull()?.let { failure ->
+            web.exceptionOrNull()?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+        web.getOrThrow()
     }
 
     private fun renameOfflineBook() {

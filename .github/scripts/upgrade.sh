@@ -27,55 +27,42 @@ compare_room() {
 }
 
 # Keep the schema comparison independent of any screen or permission failure.
-room_failed=0
-compare_room original || room_failed=1
-# Preserve failures but run ZIP compatibility even when a screen or a replay differs.
-set +e
-(
-set -e
+failed=0
+compare_room original || failed=1
 for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then
         adb install -r -t build/app/outputs/apk/app/debug/*.apk
     fi
     adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
     adb shell am instrument -w -e class "$suite" -e phase "$phase" \
-        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt"
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt" || failed=1
     for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png edit.png edited.png positions.txt source.txt local.txt web.txt; do
-        adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file"
+        adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
     if [[ "$phase" != original ]]; then
         for panel in grid auto keys padding; do
-            adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png"
+            adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done
     fi
-    grep -Fq 'OK (1 test)' "$out/$phase-test.txt"
+    grep -Fq 'OK (1 test)' "$out/$phase-test.txt" || failed=1
 done
-adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt"
-python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt"
+adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt" || failed=1
+python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt" || failed=1
 for phase in repeat warm upgrade; do
-    diff -u "$out/original-local.txt" "$out/$phase-local.txt"
-    diff -u "$out/original-web.txt" "$out/$phase-web.txt"
-    diff -u "$out/original-source.txt" "$out/$phase-source.txt"
+    for report in local web source encoding positions; do
+        if diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff"; then
+            echo "$phase $report matched"
+        else
+            head -60 "$out/$phase-$report.diff"
+            failed=1
+        fi
+    done
 done
-cmp "$out/original-encoding.txt" "$out/repeat-encoding.txt"
-diff -u "$out/original-encoding.txt" "$out/upgrade-encoding.txt"
-cmp "$out/original-positions.txt" "$out/repeat-positions.txt"
-cmp "$out/original-positions.txt" "$out/warm-positions.txt"
-cmp "$out/original-encoding.txt" "$out/warm-encoding.txt"
-diff -u "$out/original-positions.txt" "$out/upgrade-positions.txt"
 
-)
-failed=$?
-set -e
-if ((failed)); then
-    adb install -r -t build/app/outputs/apk/app/debug/*.apk
-fi
-
-compare_room upgrade || room_failed=1
-adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || room_failed=1
-diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || room_failed=1
-diff -u "$out/room-original.txt" "$out/room-fresh.txt" || room_failed=1
-if ((room_failed)); then failed=1; fi
+compare_room upgrade || failed=1
+adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || failed=1
+diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || failed=1
+diff -u "$out/room-original.txt" "$out/room-fresh.txt" || failed=1
 
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {
