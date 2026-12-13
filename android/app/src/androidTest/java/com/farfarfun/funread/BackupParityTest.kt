@@ -83,7 +83,11 @@ class BackupParityTest {
                 throw AssertionError("Backup extraction or restore failed", error)
             }
         }
-        check(File(Backup.backupPath, "config.xml").isFile) { "No extracted preferences" }
+        check(File(Backup.backupPath, "config.xml").isFile) {
+            val files = File(Backup.backupPath).list()?.sorted()
+            "No extracted preferences. Files $files, shelf row ${appDb.bookDao.has(book.bookUrl)}, " +
+                "imported password ${prefs.contains("web_dav_password")}"
+        }
         check(appDb.bookDao.has(book.bookUrl)) { "No restored shelf row" }
         check(prefs.contains("web_dav_password")) {
             val extracted = File(Backup.backupPath, "config.xml")
