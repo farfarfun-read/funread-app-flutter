@@ -118,23 +118,24 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
         child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(padding: const EdgeInsets.all(3),
-              child: Text(row['name'], style: TextStyle(fontSize: 16, color: color('text')))),
+              child: Text(row['name'], style: TextStyle(fontSize: 16, height: 1.5, color: color('text')))),
             Row(children: [
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2)),
                 child: Text(types[type >= 0 && type < types.length ? type : 0],
-                  style: TextStyle(fontSize: 12, color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
+                  style: TextStyle(fontSize: 12, height: 17 / 12,
+                    color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
               ),
               Expanded(child: Padding(padding: const EdgeInsets.all(3), child: _url(row['url']))),
             ]),
           ])),
           SizedBox.square(dimension: 36, child: IconButton(
-            tooltip: label('edit'), padding: EdgeInsets.zero, icon: Icon(Icons.edit, color: color('text')),
+            tooltip: label('edit'), padding: EdgeInsets.zero, icon: ImageIcon(MemoryImage(_config!['edit']), color: color('text')),
             onPressed: () => _edit(context, row),
           )),
           SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
-            tooltip: label('more'), padding: EdgeInsets.zero, icon: Icon(Icons.more_vert, color: color('text')),
+            tooltip: label('more'), padding: EdgeInsets.zero, icon: ImageIcon(MemoryImage(_config!['more']), color: color('text')),
             itemBuilder: (_) => [PopupMenuItem(value: 'delete', child: Text(label('delete')))],
             onSelected: (method) => _send(method, {'id': row['id']}),
           )),
@@ -144,7 +145,8 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
   }
 
   Widget _url(String url) => LayoutBuilder(builder: (context, constraints) {
-    final style = DefaultTextStyle.of(context).style.copyWith(fontSize: 12, color: color('secondary'));
+    final style = DefaultTextStyle.of(context).style.copyWith(
+      fontSize: 12, height: 17 / 12, letterSpacing: .4, color: color('secondary'));
     final painter = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context));
     bool fits(String value) {
       painter.text = TextSpan(text: value, style: style);
@@ -181,7 +183,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
       appBar: AppBar(
         leading: const BackButton(onPressed: SystemNavigator.pop),
         title: Text(label('title')),
-        actions: [IconButton(tooltip: label('add'), icon: const Icon(Icons.add), onPressed: () => _edit(context))],
+        actions: [IconButton(tooltip: label('add'), icon: ImageIcon(MemoryImage(_config!['add'])), onPressed: () => _edit(context))],
       ),
       body: _rows.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(16),

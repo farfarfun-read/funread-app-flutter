@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,8 @@ void main() {
     const channel = MethodChannel('funread/subscriptions');
     final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     final rows = [
       {'id': 9000000000, 'name': 'Novels', 'type': 0, 'url': 'https://example.invalid/1'},
       {'id': 12, 'name': 'News', 'type': 1, 'url': 'https://example.invalid/2'},
@@ -19,6 +23,7 @@ void main() {
           'text': 0xff222222, 'secondary': 0xff666666,
           'labels': {for (final key in ['title', 'add', 'edit', 'more', 'type', 'name', 'ok', 'cancel', 'delete']) key: key},
           'types': ['BookSource', 'RssSource', 'ReplaceRule'],
+          'add': pixel, 'edit': pixel, 'more': pixel,
         };
       }
       if (call.method == 'all') return rows;
@@ -28,6 +33,8 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: RuleSubscriptionsScreen()));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('News')).dy - tester.getTopLeft(find.text('Novels')).dy, 77);
+    expect(find.byType(ImageIcon), findsNWidgets(5));
     await tester.tap(find.text('News'));
     await tester.pump();
     expect(actions.single.method, 'open');

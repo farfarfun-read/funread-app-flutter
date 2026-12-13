@@ -3,6 +3,7 @@ package com.farfarfun.funread.ui.rss.subscription
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
+import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.model.NativeCore
@@ -24,7 +25,12 @@ class RuleSubActivity : ReaderFlutterActivity("subscriptions") {
         "name" to R.string.name, "type" to R.string.book_type
     )
     private val types by lazy { resources.getStringArray(R.array.rule_type) }
-    override fun settings() = mapOf("types" to types.toList())
+    override fun settings() = mapOf(
+        "types" to types.toList(),
+        "add" to drawableBytes(R.drawable.ic_add),
+        "edit" to drawableBytes(R.drawable.ic_edit),
+        "more" to drawableBytes(R.drawable.ic_more_vert)
+    )
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

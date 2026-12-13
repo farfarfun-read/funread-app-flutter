@@ -39,7 +39,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudText(
 // Paragraph boundaries are inclusive. A page split can leave two matching ranges.
 fn paragraph_number(ranges: &[i32], position: i32) -> i32 {
     ranges
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .find(|p| p[0] <= position && position <= p[1])
         .map_or(-1, |p| p[2])
 }
