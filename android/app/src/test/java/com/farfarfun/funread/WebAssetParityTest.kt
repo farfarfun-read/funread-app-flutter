@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.web.HttpServer
 import com.farfarfun.funread.web.utils.WebAsset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,6 +10,23 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun httpAndWebSocketUseTheOriginalHostPolicy() {
+        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
+        assumeTrue(NativeCore.available)
+        fun compare(host: String) {
+            for (request in listOf(null, host, "reader.example")) {
+                assertEquals(host, HttpServer.originalHostAllowed(host, request),
+                    NativeCore.webHostAllowed(host.toByteArray(), request.orEmpty().toByteArray()))
+            }
+        }
+        listOf("localhost", "127.0.0.1", "127.0.0.2", "[::1]", "::1", "reader.example",
+            "10.0", "10.1.2.3.4", "10.00.01.002", "10.-0.2.3", "10.+1.2.3").forEach(::compare)
+        for (a in listOf(0, 10, 127, 169, 172, 192, 255)) {
+            for (b in -1..256) for (d in listOf(-1, 0, 255, 256)) compare("$a.$b.1.$d")
+        }
+    }
+
     @Test
     fun staticFilesAndPathSegments() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

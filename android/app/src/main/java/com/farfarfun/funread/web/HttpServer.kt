@@ -8,6 +8,7 @@ import com.farfarfun.funread.api.controller.BookSourceController
 import com.farfarfun.funread.api.controller.ReplaceRuleController
 import com.farfarfun.funread.api.controller.RssSourceController
 import com.farfarfun.funread.help.coroutine.Coroutine
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.LogUtils
@@ -212,6 +213,14 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                     }
                 }
                 ?.lowercase()
+            // Keep Kotlin's Unicode digit semantics on Android URI implementations.
+            if (NativeCore.available && originHost.all { it.code < 128 }) {
+                return NativeCore.webHostAllowed(originHost.toByteArray(), requestHost.orEmpty().toByteArray())
+            }
+            return originalHostAllowed(originHost, requestHost)
+        }
+
+        internal fun originalHostAllowed(originHost: String, requestHost: String?): Boolean {
             if (!requestHost.isNullOrBlank() && originHost == requestHost) return true
             return isLocalOrLanHost(originHost)
         }

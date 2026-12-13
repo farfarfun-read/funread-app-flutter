@@ -16,6 +16,7 @@ internal object NativeCore {
     const val BASE64_DECODE = 32
 
     external fun backupIncludes(key: ByteArray, ignored: Int): Boolean
+    external fun webHostAllowed(origin: ByteArray, request: ByteArray): Boolean
     external fun assetPath(path: CharArray): CharArray?
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?

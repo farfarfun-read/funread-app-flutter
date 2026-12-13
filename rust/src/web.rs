@@ -1,7 +1,48 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jcharArray, jstring};
+use jni::sys::{jboolean, jcharArray, jstring};
 use std::ptr;
+
+fn web_host_allowed(origin: &str, request: &[u8]) -> bool {
+    if !origin.is_empty() && origin.as_bytes() == request {
+        return true;
+    }
+    if matches!(origin, "localhost" | "127.0.0.1" | "::1" | "[::1]") {
+        return true;
+    }
+    let mut parts = origin.split('.');
+    let mut ip = [0; 4];
+    for octet in &mut ip {
+        let Some(value) = parts.next().and_then(|s| s.parse::<i32>().ok()) else {
+            return false;
+        };
+        if !(0..=255).contains(&value) {
+            return false;
+        }
+        *octet = value;
+    }
+    parts.next().is_none()
+        && matches!(
+            ip,
+            [10, ..] | [172, 16..=31, ..] | [192, 168, ..] | [169, 254, ..]
+        )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webHostAllowed(
+    env: JNIEnv,
+    _object: JObject,
+    origin: JByteArray,
+    request: JByteArray,
+) -> jboolean {
+    let Ok(host) = env.convert_byte_array(&origin) else {
+        return 0;
+    };
+    let Ok(request) = env.convert_byte_array(&request) else {
+        return 0;
+    };
+    std::str::from_utf8(&host).is_ok_and(|s| web_host_allowed(s, &request)) as jboolean
+}
 
 fn relative_path(input: &[u16]) -> Option<Vec<u16>> {
     let mut path = Vec::with_capacity(input.len());
@@ -74,6 +115,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_need_a_matching_host_or_a_known_local_address() {
+        assert!(web_host_allowed("reader.example", b"reader.example"));
+        assert!(!web_host_allowed("other.example", b"reader.example"));
+        assert!(!web_host_allowed("172.15.0.1", b""));
+        assert!(web_host_allowed("172.31.255.255", b""));
+        assert!(!web_host_allowed("10.0.0.256", b""));
+    }
 
     fn path(value: &str) -> Option<String> {
         let input: Vec<_> = value.encode_utf16().collect();
