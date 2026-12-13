@@ -8,12 +8,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-abstract class ReaderTab(private val page: String) : FlutterFragment(), MainFragmentInterface {
+abstract class ReaderTab(page: String) : ReaderPane(page), MainFragmentInterface {
+    override val position: Int? get() = arguments?.getInt("position")
+}
+
+abstract class ReaderPane(private val page: String) : FlutterFragment() {
     init {
         requireArguments().putBoolean(ARG_SHOULD_AUTOMATICALLY_HANDLE_ON_BACK_PRESSED, true)
     }
 
-    override val position: Int? get() = arguments?.getInt("position")
     override fun getInitialRoute() = "/$page"
     override fun getRenderMode() = RenderMode.texture
 

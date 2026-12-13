@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -9,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
@@ -21,6 +23,7 @@ import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
+import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
@@ -166,6 +169,26 @@ class ReaderScreensTest {
                 else -> list.sortedByDescending { it.durChapterTime }
             }
             org.junit.Assert.assertEquals(expected.map { it.bookUrl }, list.shelfOrder(mode, author).map { it.bookUrl })
+        }
+    }
+
+    @Test
+    fun offlineBookDetails() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(
+            bookUrl = "fixture-${System.nanoTime()}", name = "CI-Details", author = "Tester",
+            origin = "https://fixture.invalid", originName = "CI-Source", tocUrl = "cached",
+            durChapterTitle = "Part 1", totalChapterNum = 1, latestChapterTitle = "End"
+        )
+        appDb.bookDao.insert(book)
+        try {
+            appDb.bookChapterDao.insert(BookChapter(url = "one", bookUrl = book.bookUrl, title = "Part 1"))
+            val intent = Intent(context, BookInfoActivity::class.java).putExtra("bookUrl", book.bookUrl)
+            ActivityScenario.launch<BookInfoActivity>(intent).use {
+                expectVisible(book.name, book.originName, "Part 1", context.getString(R.string.remove_from_bookshelf))
+            }
+        } finally {
+            appDb.bookDao.delete(book)
         }
     }
 
