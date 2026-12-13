@@ -8,6 +8,7 @@ import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.exception.EmptyFileException
 import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.book.isLocalModified
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.StringUtils
@@ -329,6 +330,19 @@ class TextFile(private var book: Book) {
         return toc to bookWordCount
     }
 
+    private fun chapterEnds(buffer: ByteArray, length: Int): IntArray {
+        if (NativeCore.available) NativeCore.textChapterEnds(buffer, length)?.let { return it }
+        val ends = ArrayList<Int>()
+        var start = 0
+        while (length - start > maxLengthWithNoToc) {
+            var end = start + maxLengthWithNoToc
+            while (end < length && buffer[end] != blank) end++
+            ends.add(end)
+            start = end
+        }
+        return ends.toIntArray()
+    }
+
     /**
      * 无规则拆分目录
      */
@@ -371,43 +385,27 @@ class TextFile(private var book: Book) {
                 var chapterOffset = 0
                 //当前剩余可分配的长度
                 length += bufferStart
-                var strLength = length
-                //分章的位置
                 chapterPos = 0
-                while (strLength > 0) {
+                for (end in chapterEnds(buffer, length)) {
                     chapterPos++
-                    //是否长度超过一章
-                    if (strLength > maxLengthWithNoToc) { //在buffer中一章的终止点
-                        var end = length
-                        //寻找换行符作为终止点
-                        for (i in chapterOffset + maxLengthWithNoToc until length) {
-                            if (buffer[i] == blank) {
-                                end = i
-                                break
-                            }
-                        }
-                        val content = String(buffer, chapterOffset, end - chapterOffset, charset)
-                        bookWordCount += content.length
-                        lastChapterWordCount = content.length
-                        val chapter = BookChapter()
-                        chapter.title = "第${blockPos}章($chapterPos)"
-                        chapter.start = toc.lastOrNull()?.end ?: curOffset
-                        chapter.end = chapter.start!! + end - chapterOffset
-                        chapter.wordCount = StringUtils.wordCountFormat(content.length)
-                        toc.add(chapter)
-                        //减去已经被分配的长度
-                        strLength -= (end - chapterOffset)
-                        //设置偏移的位置
-                        chapterOffset = end
-                    } else {
-                        buffer.copyInto(buffer, 0, length - strLength, length)
-                        length -= strLength
-                        bufferStart = strLength
-                        strLength = 0
-                    }
+                    val content = String(buffer, chapterOffset, end - chapterOffset, charset)
+                    bookWordCount += content.length
+                    lastChapterWordCount = content.length
+                    val chapter = BookChapter()
+                    chapter.title = "第${blockPos}章($chapterPos)"
+                    chapter.start = toc.lastOrNull()?.end ?: curOffset
+                    chapter.end = chapter.start!! + end - chapterOffset
+                    chapter.wordCount = StringUtils.wordCountFormat(content.length)
+                    toc.add(chapter)
+                    chapterOffset = end
                 }
-                //block的偏移点
-                curOffset += length.toLong()
+                // v1.3.1 retains the previous prefix length if a block has no tail.
+                if (chapterOffset < length) {
+                    chapterPos++
+                    buffer.copyInto(buffer, 0, chapterOffset, length)
+                    bufferStart = length - chapterOffset
+                }
+                curOffset += chapterOffset.toLong()
             }
             //设置结尾章节
             val content = String(buffer, 0, bufferStart, charset)

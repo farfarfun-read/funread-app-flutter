@@ -9,6 +9,7 @@ mod records;
 mod rules;
 mod search;
 mod shelf;
+mod text_file;
 mod web;
 
 use std::ffi::{CStr, CString, c_char};

@@ -17,6 +17,10 @@ import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.model.localBook.TextFile
+import com.farfarfun.funread.constant.BookType
+import java.security.MessageDigest
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
@@ -96,7 +100,40 @@ class UpgradeParityTest {
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         offlineReading()
+        directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
+    }
+
+    private fun localText(): String = buildString {
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (encoding in listOf("UTF-8", "GB18030")) for (headings in listOf(false, true)) {
+            val file = directory.resolve("local-$encoding-$headings.txt")
+            val line = "雪乡原野𠮷😀abc123\r\n"
+            val body = if (headings) {
+                "第一章 起\n" + line.repeat(200) + "第二章 终\n" + line.repeat(150)
+            } else {
+                line.repeat(26000)
+            }
+            if (phase == "original") {
+                val prefix = if (encoding == "UTF-8") "\uFEFF" else ""
+                file.writeBytes((prefix + body).toByteArray(charset(encoding)))
+            }
+            val book = Book(bookUrl = file.absolutePath, type = BookType.local or BookType.text,
+                originName = file.name, charset = encoding, latestChapterTime = file.lastModified(),
+                tocUrl = if (headings) "^第[一二]章 [起终]" else "")
+            TextFile.clear()
+            val chapters = LocalBook.getChapterList(book)
+            if (headings) assertEquals(2, chapters.size) else check(chapters.size > 40)
+            appendLine(listOf(encoding, book.charset, book.tocUrl, book.wordCount, chapters.size))
+            for (chapter in chapters) {
+                val text = checkNotNull(LocalBook.getContent(book, chapter))
+                check("雪乡原野" in text)
+                val hash = digest.digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+                appendLine(listOf(chapter.index, chapter.title, chapter.url, chapter.start,
+                    chapter.end, chapter.wordCount, chapter.isVolume, text.length, hash))
+            }
+        }
+        TextFile.clear()
     }
 
     private fun offlineReading() {

@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
@@ -11,6 +12,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.storage.Backup
+import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -70,6 +72,19 @@ class BackupParityTest {
         assertEquals("025,93", prefs.all["nextKeyCodes"])
     }
 
+    private fun restore(zip: File) {
+        AppLog.clear()
+        runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
+        for ((_, message, error) in AppLog.logs) {
+            if (message.startsWith("复制解压文件出错") || message.startsWith("恢复备份出错")) {
+                throw AssertionError("Backup extraction or restore failed", error)
+            }
+        }
+        check(File(Backup.backupPath, "config.xml").isFile) { "No extracted preferences" }
+        check(appDb.bookDao.has(book.bookUrl)) { "No restored shelf row" }
+        check(prefs.contains("web_dav_password")) { "Preference import did not write the password" }
+    }
+
     @Test
     fun transfer() {
         val mode = InstrumentationRegistry.getArguments().getString("backup")
@@ -116,10 +131,16 @@ class BackupParityTest {
                 for (key in keys) check(key in config)
             }
         } else {
-            check(zip.isFile)
+            ZipFile(zip).use { archive ->
+                val config = archive.getInputStream(checkNotNull(archive.getEntry("config.xml")))
+                    .bufferedReader().use { it.readText() }
+                val encrypted = config.substringAfter("name=\"web_dav_password\">").substringBefore("</string>")
+                check(encrypted.startsWith("v2:"))
+                check(BackupAES().decryptStr(encrypted) == synthetic) { "Password decryption failed" }
+            }
             BackupConfig.ignoreConfig["readConfig"] = true
             try {
-                runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
+                restore(zip)
                 assertGrid(defaults, unset = true)
                 // Restore writes 46 when no speed is present. Custom keys are outside readConfig.
                 assertPageSettings(46)
@@ -127,7 +148,7 @@ class BackupParityTest {
             } finally {
                 BackupConfig.ignoreConfig.remove("readConfig")
             }
-            runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
+            restore(zip)
             assertGrid(custom)
             assertPageSettings(117)
             val restored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))

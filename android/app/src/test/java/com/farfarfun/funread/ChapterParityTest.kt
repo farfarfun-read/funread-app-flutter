@@ -23,6 +23,24 @@ class ChapterParityTest {
     }
 
     @Test
+    fun textChaptersFallOnRawByteBoundaries() {
+        for (length in listOf(0, 1, 10239, 10240, 10241, 10242, 20480, 20481, 511999, 512000)) {
+            for (period in listOf(1, 3, 77, 10239, 10240, 10241, 512001)) {
+                val bytes = ByteArray(512000) { if (it % period == 0 || it >= length) 10 else -1 }
+                var offset = 0
+                val ends = mutableListOf<Int>()
+                while (length - offset > 10240) {
+                    val end = (offset + 10240 until length).firstOrNull { bytes[it] == 10.toByte() } ?: length
+                    ends.add(end)
+                    offset = end
+                }
+                assertEquals(ends, NativeCore.textChapterEnds(bytes, length)?.toList())
+            }
+        }
+        assertEquals(null, NativeCore.textChapterEnds(ByteArray(4), 5))
+    }
+
+    @Test
     fun nonOverlappingChapterHitsKeepReaderOffsets() {
         val parts = listOf("a", "aa", "aba", "abab", "😀", "雪", "𠮷", "\n", "\uD800", "x".repeat(99))
         for (a in parts) for (b in parts) for (query in parts + (a + b)) {

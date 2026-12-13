@@ -36,6 +36,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.webdav.WebDav
 import com.farfarfun.funread.lib.webdav.WebDavException
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.model.webBook.uniqueByUrl
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
@@ -141,7 +142,7 @@ object LocalBook {
         if (chapters.isEmpty()) {
             throw TocEmptyException(appCtx.getString(R.string.chapter_list_empty))
         }
-        val list = ArrayList(LinkedHashSet(chapters))
+        val list = chapters.uniqueByUrl(fromEnd = false, reverse = false) { it.url }
         list.forEachIndexed { index, bookChapter ->
             bookChapter.index = index
             if (bookChapter.title.isEmpty()) {
