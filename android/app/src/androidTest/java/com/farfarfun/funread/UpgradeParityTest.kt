@@ -186,6 +186,7 @@ class UpgradeParityTest {
             directory.resolve("$phase-positions.txt").writeText(positions)
             assertEquals(expectedPosition, ReadBook.durChapterPos)
             screenshot("reader")
+            directory.resolve("$phase-web.txt").writeText(offlineWeb(url, phase == "original"))
             if (phase == "original") {
                 val second = layout.getReadLength(1)
                 check(second > 0)

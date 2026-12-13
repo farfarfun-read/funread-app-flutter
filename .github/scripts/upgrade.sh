@@ -14,6 +14,10 @@ adb shell cmd connectivity airplane-mode enable
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
 adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1010
+# Preserve failures but run ZIP compatibility even when a screen or a replay differs.
+set +e
+(
+set -e
 for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then
         adb install -r -t build/app/outputs/apk/app/debug/*.apk
@@ -21,7 +25,7 @@ for phase in original repeat warm upgrade; do
     adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
     adb shell am instrument -w -e class "$suite" -e phase "$phase" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt"
-    for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png positions.txt source.txt local.txt; do
+    for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png positions.txt source.txt local.txt web.txt; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file"
     done
     if [[ "$phase" != original ]]; then
@@ -35,6 +39,7 @@ adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved
 python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt"
 for phase in repeat warm upgrade; do
     diff -u "$out/original-local.txt" "$out/$phase-local.txt"
+    diff -u "$out/original-web.txt" "$out/$phase-web.txt"
     diff -u "$out/original-source.txt" "$out/$phase-source.txt"
 done
 cmp "$out/original-encoding.txt" "$out/repeat-encoding.txt"
@@ -43,6 +48,13 @@ cmp "$out/original-positions.txt" "$out/repeat-positions.txt"
 cmp "$out/original-positions.txt" "$out/warm-positions.txt"
 cmp "$out/original-encoding.txt" "$out/warm-encoding.txt"
 diff -u "$out/original-positions.txt" "$out/upgrade-positions.txt"
+
+)
+failed=$?
+set -e
+if ((failed)); then
+    adb install -r -t build/app/outputs/apk/app/debug/*.apk
+fi
 
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {
@@ -59,7 +71,6 @@ transfer_backup() {
     adb exec-out run-as "$app" cat files/transfer.zip | cmp "$archive" -
 }
 
-failed=0
 adb shell pm clear "$app" | grep -q Success
 check_backup hybrid write
 adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/hybrid.zip"
