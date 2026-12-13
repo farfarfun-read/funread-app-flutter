@@ -151,7 +151,8 @@ mod tests {
 
     #[test]
     fn abbreviated_and_financial_numbers() {
-        for (text, number) in [("一千二", 1200), ("壹万两仟叁佰", 12300), ("零一〇", 10)] {
+        for (text, number) in [("一千二", 1200), ("壹万两仟叁佰", 12300), ("零一〇", 10)]
+        {
             let units: Vec<_> = text.encode_utf16().collect();
             assert_eq!(chinese_number(&units), Some(number));
         }
