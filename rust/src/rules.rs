@@ -109,7 +109,13 @@ fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
                 .map(|offset| at + offset)
         };
         let title_end = split(start);
-        let url_end = title_end.map(|i| if rss { pos } else { split(i + 2).unwrap_or(pos) });
+        let url_end = title_end.map(|i| {
+            if rss {
+                pos
+            } else {
+                split(i + 2).unwrap_or(pos)
+            }
+        });
         result.push(start as i32);
         result.push(title_end.unwrap_or(pos) as i32);
         result.push(url_end.map_or(-1, |end| end as i32));
@@ -200,7 +206,10 @@ mod tests {
         let input: Vec<_> = "😀::a::b&&\nX&&".encode_utf16().collect();
         let expected = [0, 2, 5, 11, 12, -1, 14, 14, -1];
         assert_eq!(explore_ranges(&input, false), expected);
-        assert_eq!(explore_ranges(&input, true), [0, 2, 8, 11, 12, -1, 14, 14, -1]);
+        assert_eq!(
+            explore_ranges(&input, true),
+            [0, 2, 8, 11, 12, -1, 14, 14, -1]
+        );
     }
 
     #[test]
