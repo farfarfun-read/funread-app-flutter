@@ -29,6 +29,7 @@ import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.CacheBook
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ClickActionConfigDialog
@@ -388,19 +389,14 @@ abstract class BaseReadBookActivity :
         }
     }
 
-    fun isPrevKey(keyCode: Int): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_UNKNOWN) {
-            return false
-        }
-        val prevKeysStr = getPrefString(PreferKey.prevKeys)
-        return prevKeysStr?.split(",")?.contains(keyCode.toString()) ?: false
-    }
+    fun isPrevKey(keyCode: Int) = matchesPageKey(PreferKey.prevKeys, keyCode)
 
-    fun isNextKey(keyCode: Int): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_UNKNOWN) {
-            return false
-        }
-        val nextKeysStr = getPrefString(PreferKey.nextKeys)
-        return nextKeysStr?.split(",")?.contains(keyCode.toString()) ?: false
+    fun isNextKey(keyCode: Int) = matchesPageKey(PreferKey.nextKeys, keyCode)
+
+    private fun matchesPageKey(key: String, code: Int): Boolean {
+        if (code == KeyEvent.KEYCODE_UNKNOWN) return false
+        val keys = getPrefString(key) ?: return false
+        if (NativeCore.available) return NativeCore.pageKey(keys.toByteArray(), code)
+        return keys.split(",").contains(code.toString())
     }
 }

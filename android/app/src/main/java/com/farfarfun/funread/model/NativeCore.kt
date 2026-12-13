@@ -24,6 +24,7 @@ internal object NativeCore {
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
+    external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean

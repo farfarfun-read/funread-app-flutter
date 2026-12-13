@@ -20,6 +20,8 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
+import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
@@ -158,6 +160,19 @@ class UpgradeParityTest {
                 savedPosition.writeText(second.toString())
             } else {
                 val context = instrumentation.targetContext
+                val prefs = context.defaultSharedPreferences
+                check(prefs.edit().putString("prevKeyCodes", "24,24, 92,")
+                    .putString("nextKeyCodes", "025,93").commit())
+                lateinit var keys: PageKeyDialog
+                it.onActivity { activity ->
+                    check(activity.isPrevKey(24) && !activity.isPrevKey(92))
+                    check(activity.isNextKey(93) && !activity.isNextKey(25))
+                    keys = PageKeyDialog(activity)
+                    keys.show()
+                }
+                expectVisible(context.getString(R.string.custom_page_key), "24,24, 92,", "025,93")
+                screenshot("keys")
+                it.onActivity { keys.dismiss() }
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))

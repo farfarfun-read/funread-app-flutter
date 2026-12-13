@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
+use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
 use jni::sys::{jboolean, jcharArray, jfloat, jint, jlong};
 use std::ptr;
 
@@ -13,6 +13,20 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder
     pos: jint,
 ) -> jint {
     (remote_index, remote_pos).cmp(&(index, pos)) as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKey(
+    env: JNIEnv,
+    _object: JObject,
+    keys: JByteArray,
+    code: jint,
+) -> jboolean {
+    let Ok(keys) = env.convert_byte_array(keys) else {
+        return 0;
+    };
+    let expected = code.to_string();
+    (code != 0 && keys.split(|&b| b == b',').any(|s| s == expected.as_bytes())) as jboolean
 }
 
 fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {

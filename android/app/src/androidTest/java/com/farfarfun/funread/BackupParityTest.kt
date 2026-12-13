@@ -9,6 +9,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
@@ -62,16 +63,26 @@ class BackupParityTest {
         assertGrid(values)
     }
 
+    private fun assertPageSettings(speed: Int) {
+        assertEquals(speed, prefs.all["autoReadSpeed"])
+        assertEquals(speed, ReadBookConfig.autoReadSpeed)
+        assertEquals("24,24, 92,", prefs.all["prevKeyCodes"])
+        assertEquals("025,93", prefs.all["nextKeyCodes"])
+    }
+
     @Test
     fun transfer() {
         val mode = InstrumentationRegistry.getArguments().getString("backup")
         assumeTrue(mode in listOf("write", "read", "upgraded"))
         if (mode == "upgraded") {
             assertGrid(custom)
+            assertPageSettings(117)
             assertEquals(synthetic, prefs.getString("web_dav_password", null))
             return
         }
         assertGrid(defaults, unset = true)
+        assertEquals(10, ReadBookConfig.autoReadSpeed)
+        for (key in listOf("autoReadSpeed", "prevKeyCodes", "nextKeyCodes")) check(!prefs.contains(key))
         LocalConfig.password = "offline-zip-fixture"
         val zip = File(context.filesDir, "transfer.zip")
         if (mode == "write") {
@@ -83,7 +94,14 @@ class BackupParityTest {
             check(remove.commit())
             assertGrid(defaults, unset = true)
             putGrid(custom)
-            check(prefs.edit().putString("web_dav_password", synthetic).commit())
+            for (speed in 1..120) {
+                ReadBookConfig.autoReadSpeed = speed
+                assertEquals(speed, prefs.all["autoReadSpeed"])
+            }
+            ReadBookConfig.autoReadSpeed = 117
+            check(prefs.edit().putString("web_dav_password", synthetic)
+                .putString("prevKeyCodes", "24,24, 92,").putString("nextKeyCodes", "025,93").commit())
+            assertPageSettings(117)
             appDb.bookDao.insert(book)
             appDb.bookmarkDao.insert(mark)
             appDb.bookSourceDao.insert(BookSource(bookSourceUrl = origin, bookSourceName = "离线"))
@@ -103,12 +121,15 @@ class BackupParityTest {
             try {
                 runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
                 assertGrid(defaults, unset = true)
+                // Restore writes 46 when no speed is present. Custom keys are outside readConfig.
+                assertPageSettings(46)
                 assertEquals(synthetic, prefs.getString("web_dav_password", null))
             } finally {
                 BackupConfig.ignoreConfig.remove("readConfig")
             }
             runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
             assertGrid(custom)
+            assertPageSettings(117)
             val restored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
             assertEquals(book.durChapterIndex, restored.durChapterIndex)
             assertEquals(book.durChapterPos, restored.durChapterPos)

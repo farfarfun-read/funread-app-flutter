@@ -30,6 +30,16 @@ class ProgressParityTest {
     }
 
     @Test
+    fun hardwareKeyCodesCompareAsExactTokens() {
+        val values = listOf("", "0", "-1", "24", " 24", "024", "25", "93", "24，25", "😀", ",")
+        for (a in values) for (b in values) for (code in listOf(-1, 0, 24, 25, 93)) {
+            val keys = "$a,$b"
+            val expected = code != 0 && keys.split(",").contains(code.toString())
+            assertEquals(expected, NativeCore.pageKey(keys.toByteArray(), code))
+        }
+    }
+
+    @Test
     fun automaticPageStepsMatchOriginalFrameByFrame() {
         val intervals = longArrayOf(0, 1, 8, 16, 17, 33, 100, 500, 2000, 120001)
         for (height in listOf(0, 1, 640, 1920, 2341)) for (speed in listOf(-1, 0, 1, 10, 46, 120)) {

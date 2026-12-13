@@ -7,6 +7,7 @@ import 'chapters.dart';
 import 'book_info.dart';
 import 'favorites.dart';
 import 'my.dart';
+import 'page_keys.dart';
 import 'records.dart';
 import 'search.dart';
 import 'search_content.dart';
@@ -46,6 +47,7 @@ class FunRead extends StatelessWidget {
       "/chapters" => const ChapterListScreen(),
       "/tapGrid" => const TapGridScreen(),
       "/autoRead" => const AutoReadPanel(),
+      "/pageKeys" => const PageKeysPanel(),
       _ => const RecordsScreen(),
     },
   );

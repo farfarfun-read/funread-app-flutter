@@ -21,7 +21,7 @@ for phase in original repeat warm upgrade; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file"
     done
     if [[ "$phase" != original ]]; then
-        for panel in grid auto; do
+        for panel in grid auto keys; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png"
         done
     fi
