@@ -59,7 +59,10 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
             "refresh" to R.string.refresh_cover, "intro" to R.string.book_intro,
             "image" to R.string.img_cover
         )
-        override fun settings() = mapOf("types" to resources.getStringArray(R.array.book_type).toList())
+        override fun settings() = mapOf(
+            "types" to resources.getStringArray(R.array.book_type).toList(),
+            "background" to requireContext().getColor(R.color.background)
+        )
 
         override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
             super.configureFlutterEngine(flutterEngine)

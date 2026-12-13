@@ -99,18 +99,23 @@ class _EditBookScreenState extends State<EditBookScreen> {
         icon: const Icon(Icons.refresh), tooltip: _error, onPressed: _load,
       )));
     }
-    if (config == null) return const SizedBox.shrink();
+    final book = _book;
+    if (config == null || book == null) return const SizedBox.shrink();
     final labels = config['labels'];
     final types = List<String>.from(config['types']);
     final accent = Color(config['accent']);
     final fg = Color(config['text']);
     final background = Color(config['background']);
-    final book = _book;
+    final secondary = Color(config['secondary'] ?? config['text']);
     Widget field(String name, {bool multi = false}) => TextField(
-      controller: _fields[name], maxLines: multi ? null : 1,
+      controller: _fields[name], autofocus: name == 'name', maxLines: multi ? null : 1,
       style: TextStyle(color: fg, fontSize: 18), cursorColor: accent,
       decoration: InputDecoration(
-        labelText: labels[name], floatingLabelStyle: TextStyle(color: accent),
+        labelText: labels[name], isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        labelStyle: TextStyle(color: name == 'cover' ? accent : secondary),
+        floatingLabelStyle: TextStyle(fontSize: 16, color: accent),
+        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: secondary)),
         focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
       ),
     );
@@ -118,37 +123,43 @@ class _EditBookScreenState extends State<EditBookScreen> {
       data: ThemeData(useMaterial3: false, brightness: ThemeData.estimateBrightnessForColor(background)),
       child: Material(color: background, child: Column(children: [
         Padding(padding: const EdgeInsets.all(5), child: Row(children: [
-          SizedBox(width: 90, height: 126, child: book == null ? null : Semantics(
+          SizedBox(width: 90, height: 126, child: Semantics(
             label: labels['image'], image: true, child: IgnorePointer(child: AndroidView(
               key: ValueKey(_revision), viewType: 'funread/cover',
               creationParamsCodec: const StandardMessageCodec(),
-              creationParams: {'cover': _preview, 'name': book['name'], 'author': book['author'], 'origin': book['origin']},
+              creationParams: {'cover': _preview == '' ? null : _preview, 'name': book['name'], 'author': book['author'], 'origin': book['origin']},
             )),
           )),
           Expanded(child: Padding(padding: const EdgeInsets.all(5), child: Column(children: [
             field('name'), field('author'),
           ]))),
         ])),
-        Expanded(child: ListView(padding: const EdgeInsets.symmetric(horizontal: 10), children: [
+        Expanded(child: ListView(padding: EdgeInsets.zero, children: [
           Row(children: [
-            Text(labels['type'], style: TextStyle(color: fg)),
-            const SizedBox(width: 3),
-            Expanded(child: DropdownButton<int>(
-              value: _type, isExpanded: true,
+            const SizedBox(width: 12),
+            Text(labels['type'], style: TextStyle(color: secondary)),
+            const SizedBox(width: 10),
+            Flexible(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
+              value: _type, isDense: true, style: TextStyle(fontSize: 16, color: fg),
               items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
               onChanged: (value) { if (value != null) setState(() => _type = value); },
-            )),
+            ))),
           ]),
-          const SizedBox(height: 5),
+          const SizedBox(height: 14),
           field('cover', multi: true),
-          Wrap(alignment: WrapAlignment.end, spacing: 10, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(5, 6, 5, 0), child: Wrap(spacing: 10, runSpacing: 5, children: [
             for (final key in ['choose', 'change', 'refresh'])
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: accent, padding: const EdgeInsets.all(5)),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: secondary, padding: const EdgeInsets.all(5),
+                  minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  side: BorderSide(color: secondary), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+                  textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
+                ),
                 onPressed: () => _send(key, key == 'refresh' ? _fields['cover']!.text : null),
-                child: Text(labels[key]),
+                child: Text(labels[key], style: const TextStyle(fontSize: 14)),
               ),
-          ]),
+          ])),
           const SizedBox(height: 10),
           field('intro', multi: true),
         ])),

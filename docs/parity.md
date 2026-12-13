@@ -328,20 +328,22 @@
 
 [API 35 存储对照，04991b1](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49155268128/job/151211224799) 的 7 次 BackupParityTest 均通过，分别覆盖原版和新版写入、各自恢复、双向恢复和覆盖升级。九宫格 9 个整型键检查未设置时的区域默认值、逐项写入 -1 到 13、无菜单时恢复中间区域、删除、忽略恢复与完整恢复。自动翻页速度检查未设置时为 10、写入 1 到 120、忽略恢复为 46、完整恢复与升级为 117。相同流程验证了合成 WebDAV 密码、书签、书源及阅读位置样本。该任务的另一测试因通知权限提示遮挡弹窗失败，勾选范围仅限上述存储键，不覆盖界面、物理按键、页面动作或整个备份模块。
 
+[API 35 存储对照，4a2c2f5](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49159055301/job/151223364059) 的原版与新版写入、各自恢复、双向恢复和覆盖升级全部通过。增加阅读与漫画样式、共享布局、系统栏、日夜封面、Wi-Fi 封面加载、默认封面、未读标记共 12 个键。检查未设置默认值、写入类型、忽略阅读和封面设置时的保留规则、恢复后实际配置对象和日夜封面显示开关。两个翻页键额外检查未设置状态、重复值、空白、前导零、重启和升级后实际按键匹配。此任务另有编辑页改名保存失败，未勾选编辑页。
+
 - [ ] `language`
 - [ ] `fontScale`
 - [ ] `themeMode`
 - [ ] `userAgent`
-- [ ] `showUnread`
+- [x] `showUnread`
 - [ ] `bookGroupStyle`
-- [ ] `useDefaultCover`
-- [ ] `loadCoverOnlyWifi`
-- [ ] `coverShowName`
-- [ ] `coverShowAuthor`
-- [ ] `coverShowNameN`
-- [ ] `coverShowAuthorN`
+- [x] `useDefaultCover`
+- [x] `loadCoverOnlyWifi`
+- [x] `coverShowName`
+- [x] `coverShowAuthor`
+- [x] `coverShowNameN`
+- [x] `coverShowAuthorN`
 - [ ] `remoteServerId`
-- [ ] `hideStatusBar`
+- [x] `hideStatusBar`
 - [x] `clickActionTopLeft`（`clickActionTL`）
 - [x] `clickActionTopCenter`（`clickActionTC`）
 - [x] `clickActionTopRight`（`clickActionTR`）
@@ -351,14 +353,14 @@
 - [x] `clickActionBottomLeft`（`clickActionBL`）
 - [x] `clickActionBottomCenter`（`clickActionBC`）
 - [x] `clickActionBottomRight`（`clickActionBR`）
-- [ ] `hideNavigationBar`
+- [x] `hideNavigationBar`
 - [ ] `precisionSearch`
 - [ ] `readAloudByPage`
 - [ ] `appTtsEngine`（`ttsEngine`）
 - [ ] `ttsFollowSys`
 - [ ] `ttsSpeechRate`
-- [ ] `prevKeyCodes`（`prevKeys`）
-- [ ] `nextKeyCodes`（`nextKeys`）
+- [x] `prevKeyCodes`（`prevKeys`）
+- [x] `nextKeyCodes`（`nextKeys`）
 - [ ] `showDiscovery`
 - [ ] `enableReview`
 - [ ] `showRss`
@@ -394,9 +396,9 @@
 - [ ] `chineseConverterType`
 - [ ] `launcherIcon`
 - [ ] `selectText`（`textSelectAble`）
-- [ ] `shareLayout`
-- [ ] `comicStyleSelect`
-- [ ] `readStyleSelect`
+- [x] `shareLayout`
+- [x] `comicStyleSelect`
+- [x] `readStyleSelect`
 - [ ] `system_typefaces`（`systemTypefaces`）
 - [ ] `readBodyToLh`
 - [ ] `textFullJustify`

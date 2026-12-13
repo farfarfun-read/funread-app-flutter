@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,6 +27,7 @@ import com.farfarfun.funread.constant.BookType
 import java.security.MessageDigest
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
+import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
@@ -131,27 +133,46 @@ class UpgradeParityTest {
         assertEquals(text, BookHelp.getContent(saved, chapter))
         val context = instrumentation.targetContext
         val intent = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", url)
-        fun changeName(node: AccessibilityNodeInfo): Boolean {
-            if (node.isEditable && node.text?.contains(saved.name) == true) {
-                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                val args = Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-                }
-                return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        fun titleField(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
+            if (node.isEditable && node.text?.contains(value) == true) return node
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                titleField(child, value)?.let { return it }
             }
-            for (i in 0 until node.childCount) if (node.getChild(i)?.let(::changeName) == true) return true
-            return false
+            return null
         }
+        fun field(value: String) =
+            instrumentation.uiAutomation.rootInActiveWindow?.let { titleField(it, value) }
         ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->
             expectVisible(saved.name, saved.author, "Original intro")
             screenshot("edit")
-            check(changeName(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
+            val input = checkNotNull(field(saved.name))
+            if (!input.isFocused) {
+                check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                val deadline = SystemClock.elapsedRealtime() + 5000
+                while (field(saved.name)?.isFocused != true && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(50)
+                }
+            }
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+            }
+            val focused = checkNotNull(field(saved.name))
+            check(focused.isFocused) { "Title field did not acquire input focus" }
+            check(focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
             expectVisible(updated)
-            scenario.onActivity { check(it.findViewById<View>(R.id.menu_save).performClick()) }
+            screenshot("edited")
+            checkNotNull(field(updated)) { "Title field reverted after an input frame" }
+            lateinit var model: BookInfoEditViewModel
+            scenario.onActivity {
+                model = ViewModelProvider(it)[BookInfoEditViewModel::class.java]
+                check(it.findViewById<View>(R.id.menu_save).performClick())
+            }
             val deadline = SystemClock.elapsedRealtime() + 10000
             while (appDb.bookDao.getBook(url)?.name != updated && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(50)
             }
+            assertEquals("Title passed to Android save", updated, model.book?.name)
         }
         val edited = checkNotNull(appDb.bookDao.getBook(url))
         assertEquals(updated, edited.name)
