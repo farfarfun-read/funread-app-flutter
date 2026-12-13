@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
+import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
@@ -15,6 +17,26 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun selectorSlicesKeepFirstOccurrenceAndReverseRanges() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("0", "1", "-1", "-3", "100", "-100", ":", "1:", ":-2", "2:0", "1:-1:2",
+            "-1:0:3", "3:1:0", "-9:9:-2", "-9:9:-100", "-9:-8", "9:10", "1:2:100")
+        val rules = listOf("tag.p.0:-1:1", "tag.p!1:3:-1") + parts.flatMap { a ->
+            parts.flatMap { b -> listOf("tag.p[$a,$b]", "tag.p[!$a,$b]") }
+        }
+        for (size in listOf(1, 2, 3, 5, 8, 11, 32)) {
+            val root = Jsoup.parse((0 until size).joinToString("") { "<p>$it</p>" })
+            for (rule in rules) {
+                val selector = ElementsSingle().apply { findIndexSet(rule) }
+                val expected = selector.filterOriginal(root.select("p")).map { it.text().toInt() }
+                assertEquals("$rule length $size", expected, selector.nativeIndexes(size)?.toList())
+                val actual = ElementsSingle().getElementsSingle(root, rule)
+                assertEquals("$rule length $size", expected, actual.map { it.text().toInt() })
+            }
+        }
+    }
+
     @Test
     fun sourceParamsUseTheSameGroupsAndModeAsTheOriginalMatchers() {
         assumeTrue(NativeCore.available)

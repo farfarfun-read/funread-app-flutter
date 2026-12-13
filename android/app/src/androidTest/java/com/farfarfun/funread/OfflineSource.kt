@@ -48,7 +48,8 @@ internal fun offlineSource(): String = runBlocking(IO) {
     val analyzer = AnalyzeRule(data, source).setContent(html, query)
     analyzer.put("marker", "雪😀")
     for (rule in listOf("@get:{marker}", "{{1+2}}@GET:{marker}", "@CSS:b@text##雪##风",
-        "{{'abc'}}##(b)##[\$1]", "@CSS:i@text##作者：##", "{{'雪'}}##雪##@get:{marker}")) {
+        "{{'abc'}}##(b)##[\$1]", "@CSS:i@text##作者：##", "{{'雪'}}##雪##@get:{marker}",
+        "tag.article[-1:0]@tag.b@text", "tag.article[!1]@tag.i@text", "tag.article.2:0@tag.b@text")) {
         result.appendLine(listOf(rule, analyzer.getString(rule)))
     }
     val url = AnalyzeUrl(query, source = source, ruleData = data)

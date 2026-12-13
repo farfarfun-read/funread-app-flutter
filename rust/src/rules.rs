@@ -332,9 +332,81 @@ fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>
     result.unwrap_or(ptr::null_mut())
 }
 
+// The selector parser stores indexes in reverse order. Missing range bounds use i32::MIN.
+fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> {
+    let (parts, remainder) = specs.as_chunks::<3>();
+    if len <= 0 || !remainder.is_empty() {
+        return None;
+    }
+    let bound = |value, default| match value {
+        i32::MIN => default,
+        n if n < 0 => n + len,
+        n => n,
+    };
+    let mut selected = Vec::new();
+    let mut seen = vec![false; len as usize];
+    for &[left, right, stride] in parts.iter().rev() {
+        let start = bound(left, 0);
+        let end = bound(right, len - 1);
+        if (start < 0 && end < 0) || (start >= len && end >= len) {
+            continue;
+        }
+        let start = start.clamp(0, len - 1);
+        let end = end.clamp(0, len - 1);
+        let step = if stride > 0 {
+            stride
+        } else if stride > -len {
+            stride + len
+        } else {
+            1
+        };
+        let direction = if start <= end { 1 } else { -1 };
+        for distance in (0..=(end - start).abs()).step_by(step as usize) {
+            let index = start + direction * distance;
+            if !seen[index as usize] {
+                seen[index as usize] = true;
+                if !exclude {
+                    selected.push(index);
+                }
+            }
+        }
+    }
+    if exclude {
+        selected.extend((0..len).filter(|&i| !seen[i as usize]));
+    }
+    Some(selected)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndexes(
+    env: JNIEnv,
+    _object: JObject,
+    len: jint,
+    specs: jni::objects::JIntArray,
+    exclude: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let mut values = vec![0; env.get_array_length(&specs).ok()? as usize];
+        env.get_int_array_region(&specs, 0, &mut values).ok()?;
+        let indexes = selector_indexes(len, &values, exclude != 0)?;
+        let output = env.new_int_array(indexes.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &indexes).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selector_order_is_stable_and_exclusion_keeps_document_order() {
+        let specs = [i32::MIN, 2, 1, -1, 0, 2, 9, 10, 1];
+        assert_eq!(selector_indexes(5, &specs, false).unwrap(), [4, 2, 0, 1]);
+        assert_eq!(selector_indexes(5, &specs, true).unwrap(), [3]);
+        assert_eq!(selector_indexes(5, &[0, -1, -2], false).unwrap(), [0, 3]);
+    }
 
     #[test]
     fn captures_restart_after_a_variable_in_a_replacement() {

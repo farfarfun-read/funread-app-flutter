@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model.analyzeRule
 
 import androidx.annotation.Keep
+import com.farfarfun.funread.model.NativeCore
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -307,7 +308,7 @@ class AnalyzeByJSoup(doc: Any) {
             /**
              * 获取所有元素
              * */
-            var elements =
+            val elements =
                 if (beforeRule.isEmpty()) temp.children() //允许索引直接作为根元素，此时前置规则为空，效果与children相同
                 else {
                     val rules = beforeRule.split(".")
@@ -321,6 +322,39 @@ class AnalyzeByJSoup(doc: Any) {
                     }
                 }
 
+            val len = elements.size
+            if (NativeCore.available && len > 0 && (split == '.' || split == '!')) {
+                val selected = nativeIndexes(len)
+                if (selected != null) {
+                    val result = Elements()
+                    for (i in selected) result.add(elements[i])
+                    return result
+                }
+            }
+            return filterOriginal(elements)
+        }
+
+        internal fun nativeIndexes(len: Int): IntArray? {
+            val items = indexes.ifEmpty { indexDefault }
+            val specs = IntArray(items.size * 3)
+            for ((i, item) in items.withIndex()) {
+                val at = i * 3
+                if (item is Int) {
+                    specs[at] = item
+                    specs[at + 1] = item
+                    specs[at + 2] = 1
+                } else {
+                    val (start, end, step) = item as Triple<Int?, Int?, Int?>
+                    specs[at] = start ?: Int.MIN_VALUE
+                    specs[at + 1] = end ?: Int.MIN_VALUE
+                    specs[at + 2] = step ?: return null
+                }
+            }
+            return NativeCore.selectorIndexes(len, specs, split == '!')
+        }
+
+        internal fun filterOriginal(input: Elements): Elements {
+            var elements = input
             val len = elements.size
             val lastIndexes = (indexDefault.size - 1).takeIf { it != -1 } ?: (indexes.size - 1)
             val indexSet = mutableSetOf<Int>()
@@ -403,7 +437,7 @@ class AnalyzeByJSoup(doc: Any) {
 
         }
 
-        private fun findIndexSet(rule: String) {
+        internal fun findIndexSet(rule: String) {
 
             val rus = rule.trim { it <= ' ' }
 
