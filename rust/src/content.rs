@@ -58,9 +58,70 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_contentRanges
     result.unwrap_or(ptr::null_mut())
 }
 
+fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
+    if query.is_empty() || query.len() > text.len() {
+        return Vec::new();
+    }
+    let mut prefix = vec![0; query.len()];
+    let mut length = 0;
+    for i in 1..query.len() {
+        while length > 0 && query[length] != query[i] {
+            length = prefix[length - 1];
+        }
+        if query[length] == query[i] {
+            length += 1;
+        }
+        prefix[i] = length;
+    }
+    let mut positions = Vec::new();
+    length = 0;
+    for (i, &unit) in text.iter().enumerate() {
+        while length > 0 && query[length] != unit {
+            length = prefix[length - 1];
+        }
+        if query[length] == unit {
+            length += 1;
+        }
+        if length == query.len() {
+            positions.push((i + 1 - length) as i32);
+            length = 0; // Kotlin restarts at index + query.length, skipping overlaps.
+        }
+    }
+    positions
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    query: JCharArray,
+) -> jintArray {
+    let result = (|| {
+        let read = |array: &JCharArray| {
+            let mut units = vec![0; env.get_array_length(array).ok()? as usize];
+            env.get_char_array_region(array, 0, &mut units).ok()?;
+            Some(units)
+        };
+        let positions = find_positions(&read(&text)?, &read(&query)?);
+        let result = env.new_int_array(positions.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &positions).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_overlapping_matches_keep_utf16_offsets() {
+        let text: Vec<_> = "😀aaaaa".encode_utf16().collect();
+        assert_eq!(find_positions(&text, &[97, 97]), [2, 4]);
+        assert_eq!(find_positions(&[1, 1, 1, 2], &[1, 1, 2]), [1]);
+        assert!(find_positions(&text, &[]).is_empty());
+    }
 
     #[test]
     fn before_rules_retains_empty_lines_and_recognizes_crlf() {

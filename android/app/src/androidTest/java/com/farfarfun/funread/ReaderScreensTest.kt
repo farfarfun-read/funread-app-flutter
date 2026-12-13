@@ -17,6 +17,7 @@ import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.SearchKeyword
+import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.utils.cnCompare
@@ -25,6 +26,7 @@ import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
+import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
@@ -184,10 +186,12 @@ class ReaderScreensTest {
         )
         val bookmark = Bookmark(time = -System.nanoTime(), bookName = book.name, bookAuthor = book.author,
             chapterName = "Part 1", chapterPos = 17, content = "Test note")
+        val chapter = BookChapter(url = "one", bookUrl = book.bookUrl, title = "Part 1")
         appDb.bookDao.insert(book)
         try {
             appDb.bookmarkDao.insert(bookmark)
-            appDb.bookChapterDao.insert(BookChapter(url = "one", bookUrl = book.bookUrl, title = "Part 1"))
+            appDb.bookChapterDao.insert(chapter)
+            BookHelp.saveText(book, chapter, "甲😀offline snow. offline snow.")
             val intent = Intent(context, BookInfoActivity::class.java).putExtra("bookUrl", book.bookUrl)
             ActivityScenario.launch<BookInfoActivity>(intent).use {
                 expectVisible(book.name, book.originName, "Part 1", context.getString(R.string.remove_from_bookshelf))
@@ -198,7 +202,13 @@ class ReaderScreensTest {
                 scenario.onActivity { it.findViewById<TabLayout>(R.id.tab_layout).getTabAt(1)!!.select() }
                 expectVisible("Test note")
             }
+            val search = Intent(context, SearchContentActivity::class.java)
+                .putExtra("bookUrl", book.bookUrl).putExtra("searchWord", "snow")
+            ActivityScenario.launch<SearchContentActivity>(search).use {
+                expectVisible("offline", context.getString(R.string.search_content_size) + ": 2")
+            }
         } finally {
+            BookHelp.delContent(book, chapter)
             appDb.bookmarkDao.delete(bookmark)
             appDb.bookDao.delete(book)
         }

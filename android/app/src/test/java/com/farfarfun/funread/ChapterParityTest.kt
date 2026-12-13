@@ -23,6 +23,18 @@ class ChapterParityTest {
     }
 
     @Test
+    fun nonOverlappingChapterHitsKeepReaderOffsets() {
+        val parts = listOf("a", "aa", "aba", "abab", "😀", "雪", "𠮷", "\n", "\uD800", "x".repeat(99))
+        for (a in parts) for (b in parts) for (query in parts + (a + b)) {
+            val text = a + b + a + a + b + b
+            val expected = generateSequence(text.indexOf(query)) { text.indexOf(query, it + query.length) }
+                .takeWhile { it >= 0 }.toList()
+            val actual = NativeCore.findInChapter(text.toCharArray(), query.toCharArray())!!
+            assertEquals(expected, actual.toList())
+        }
+    }
+
+    @Test
     fun ruleAndLayoutWhitespaceMatchKotlinUtf16() {
         val fragments = listOf("", "正文", "😀", "\r", "\n", "\r\n", "\n\r", "\uD800", "\u0000",
             "　", " \t", "\u00a0", "\u0085", "\u2007", "\u2029", "\ufeff", "\u001c")

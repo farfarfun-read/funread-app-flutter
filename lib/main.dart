@@ -8,6 +8,8 @@ import 'favorites.dart';
 import 'my.dart';
 import 'records.dart';
 import 'search.dart';
+import 'search_content.dart';
+import 'search_content.dart';
 import 'shelf.dart';
 import 'sources.dart';
 
@@ -38,6 +40,8 @@ class FunRead extends StatelessWidget {
       "/my" => const MyScreen(),
       "/shelf" => const ShelfScreen(),
       "/search" => const SearchScreen(),
+      "/searchContent" => const SearchContentScreen(),
+      "/searchContent" => const SearchContentScreen(),
       "/info" => const BookInfoScreen(),
       "/chapters" => const ChapterListScreen(),
       _ => const RecordsScreen(),
