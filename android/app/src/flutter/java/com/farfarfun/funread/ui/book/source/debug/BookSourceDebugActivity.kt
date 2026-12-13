@@ -12,6 +12,7 @@ import com.farfarfun.funread.help.source.exploreKinds
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
+import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.toastOnUi
