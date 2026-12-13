@@ -11,6 +11,7 @@ import 'search.dart';
 import 'search_content.dart';
 import 'shelf.dart';
 import 'sources.dart';
+import 'tap_grid.dart';
 
 void main() => runApp(const FunRead());
 
@@ -42,6 +43,7 @@ class FunRead extends StatelessWidget {
       "/searchContent" => const SearchContentScreen(),
       "/info" => const BookInfoScreen(),
       "/chapters" => const ChapterListScreen(),
+      "/tapGrid" => const TapGridScreen(),
       _ => const RecordsScreen(),
     },
   );

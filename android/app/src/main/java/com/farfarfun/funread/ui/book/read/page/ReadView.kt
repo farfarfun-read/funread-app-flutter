@@ -14,6 +14,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
@@ -141,7 +142,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        setRect9x()
+        if (!NativeCore.available) setRect9x()
         prevPage.x = -w.toFloat()
         pageDelegate?.setViewSize(w, h)
         if (w > 0 && h > 0) {
@@ -389,8 +390,13 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 单击
      */
     private fun onSingleTapUp() {
+        if (isTextSelected) return
+        if (NativeCore.available) {
+            val zone = NativeCore.tapZone(startX, startY, width, height, isAbortAnim)
+            if (zone >= 0) click(AppConfig.clickActionAt(zone))
+            return
+        }
         when {
-            isTextSelected -> Unit
             mcRect.contains(startX, startY) -> if (!isAbortAnim) {
                 click(AppConfig.clickActionMC)
             }

@@ -20,6 +20,9 @@ for phase in original repeat warm upgrade; do
     for file in records.png bookmarks.png favorites.png encoding.txt info.png chapters.png reader.png positions.txt; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file"
     done
+    if [[ "$phase" != original ]]; then
+        adb exec-out run-as "$app" cat "files/comparison/$phase-grid.png" > "$out/$phase-grid.png"
+    fi
     grep -Fq 'OK (1 test)' "$out/$phase-test.txt"
 done
 adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt"

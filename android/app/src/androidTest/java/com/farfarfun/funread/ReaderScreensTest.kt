@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import android.content.Intent
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -32,6 +33,7 @@ import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -58,6 +60,27 @@ internal fun expectVisible(vararg expected: String) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun readerTapZones() {
+        if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
+        fun samples(n: Int) = listOf(-1f, 0f, 1f, n * .33f, n * .36f, n * .66f, n - 1f, n.toFloat(),
+            Float.NaN, Math.nextDown(n * .33f), Math.nextDown(n * .66f))
+        for ((w, h) in listOf(320 to 640, 1080 to 2340, 2340 to 1080, 1 to 1, 0 to 0)) {
+            val xs = listOf(0f, w * .33f, w * .66f, w.toFloat())
+            val ys = listOf(0f, h * .33f, h * .66f, h.toFloat())
+            val rects = List(9) { i ->
+                val col = i % 3
+                val row = i / 3
+                RectF(if (i == 2) w * .36f else xs[col], ys[row], xs[col + 1], ys[row + 1])
+            }
+            for (x in samples(w)) for (y in samples(h)) for (stop in listOf(false, true)) {
+                val cell = listOf(4, 7, 6, 8, 3, 5, 0, 1, 2).firstOrNull { rects[it].contains(x, y) }
+                val expected = if (stop && cell == 4) -1 else cell ?: -1
+                assertEquals(expected, NativeCore.tapZone(x, y, w, h, stop))
+            }
+        }
+    }
+
     @Test
     fun readingRecordsFromTwoDevices() {
         val name = "FunRead-test-${System.nanoTime()}"

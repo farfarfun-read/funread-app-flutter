@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JIntArray, JObject, ReleaseMode};
-use jni::sys::{jcharArray, jint};
+use jni::sys::{jboolean, jcharArray, jfloat, jint};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -13,6 +13,29 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder
     pos: jint,
 ) -> jint {
     (remote_index, remote_pos).cmp(&(index, pos)) as jint
+}
+
+fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {
+    if !(x >= 0.0 && x < width && y >= 0.0 && y < height) {
+        return -1;
+    }
+    // The top-center rectangle wins its overlap with top-right in v1.3.1.
+    let axis = |p, size: f32| i32::from(p >= size * 0.33) + i32::from(p >= size * 0.66);
+    let cell = axis(y, height) * 3 + axis(x, width);
+    if interrupted && cell == 4 { -1 } else { cell }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tapZone(
+    _env: JNIEnv,
+    _object: JObject,
+    x: jfloat,
+    y: jfloat,
+    width: jint,
+    height: jint,
+    interrupted: jboolean,
+) -> jint {
+    tap_zone(x, y, width as f32, height as f32, interrupted != 0)
 }
 
 fn page_index(starts: &[i32], pos: i32) -> i32 {
@@ -84,6 +107,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileN
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tap_zones_exclude_outer_edges_and_interrupted_center() {
+        assert_eq!(tap_zone(33.0, 33.0, 100.0, 100.0, false), 4);
+        assert_eq!(tap_zone(33.0, 33.0, 100.0, 100.0, true), -1);
+        assert_eq!(tap_zone(66.0, 0.0, 100.0, 100.0, true), 2);
+        assert_eq!(tap_zone(100.0, 99.0, 100.0, 100.0, false), -1);
+    }
 
     #[test]
     fn page_offset_lookup_keeps_utf16_positions_and_first_midpoint() {

@@ -154,6 +154,12 @@ class UpgradeParityTest {
                     SystemClock.elapsedRealtime() < saveDeadline) SystemClock.sleep(50)
                 assertEquals(second, appDb.bookDao.getBook(url)?.durChapterPos)
                 savedPosition.writeText(second.toString())
+            } else {
+                it.onActivity { activity -> activity.showClickRegionalConfig() }
+                val context = instrumentation.targetContext
+                expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
+                    context.getString(R.string.prev_page), context.getString(R.string.next_page))
+                screenshot("grid")
             }
         }
     }

@@ -602,6 +602,19 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefBoolean(PreferKey.brightnessVwPos, value)
         }
 
+    fun clickActionAt(zone: Int): Int = when (zone) {
+        0 -> clickActionTL
+        1 -> clickActionTC
+        2 -> clickActionTR
+        3 -> clickActionML
+        4 -> clickActionMC
+        5 -> clickActionMR
+        6 -> clickActionBL
+        7 -> clickActionBC
+        8 -> clickActionBR
+        else -> -1
+    }
+
     fun detectClickArea() {
         if (clickActionTL * clickActionTC * clickActionTR
             * clickActionML * clickActionMC * clickActionMR
