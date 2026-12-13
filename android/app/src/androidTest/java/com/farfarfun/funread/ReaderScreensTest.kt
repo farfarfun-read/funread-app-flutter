@@ -25,6 +25,7 @@ import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
+import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import org.junit.Assert.assertArrayEquals
@@ -186,6 +187,10 @@ class ReaderScreensTest {
             val intent = Intent(context, BookInfoActivity::class.java).putExtra("bookUrl", book.bookUrl)
             ActivityScenario.launch<BookInfoActivity>(intent).use {
                 expectVisible(book.name, book.originName, "Part 1", context.getString(R.string.remove_from_bookshelf))
+            }
+            val toc = Intent(context, TocActivity::class.java).putExtra("bookUrl", book.bookUrl)
+            ActivityScenario.launch<TocActivity>(toc).use {
+                expectVisible("Part 1(1/1)")
             }
         } finally {
             appDb.bookDao.delete(book)

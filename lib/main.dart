@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'bookmarks.dart';
+import 'chapters.dart';
 import 'book_info.dart';
 import 'favorites.dart';
 import 'my.dart';
@@ -37,6 +38,7 @@ class FunRead extends StatelessWidget {
       "/shelf" => const ShelfScreen(),
       "/search" => const SearchScreen(),
       "/info" => const BookInfoScreen(),
+      "/chapters" => const ChapterListScreen(),
       _ => const RecordsScreen(),
     },
   );
