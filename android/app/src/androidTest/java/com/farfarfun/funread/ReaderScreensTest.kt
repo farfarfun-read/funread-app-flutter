@@ -17,6 +17,8 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
+import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
+import com.farfarfun.funread.ui.rss.source.debug.RssSourceDebugActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceSort
 import com.farfarfun.funread.ui.book.source.manage.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
@@ -310,6 +312,43 @@ class ReaderScreensTest {
             BookHelp.delContent(book, chapter)
             appDb.bookmarkDao.delete(bookmark)
             appDb.bookDao.delete(book)
+        }
+    }
+
+    @Test
+    fun sourceDebugRunsWithoutExternalNetwork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val server = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession) = newFixedLengthResponse(
+                Response.Status.OK, "text/html; charset=utf-8", "<html><body>No articles</body></html>"
+            )
+        }
+        server.start()
+        val base = "http://127.0.0.1:${server.listeningPort}"
+        val book = BookSource(bookSourceUrl = base, bookSourceName = "CI-debug", searchUrl = "$base/search",
+            exploreUrl = "Local::/one&&Second::/two",
+            ruleSearch = SearchRule(checkKeyWord = "Fixture", bookList = "@CSS:article"))
+        val feed = RssSource(sourceUrl = "$base/rss", sourceName = "CI-rss",
+            ruleArticles = "@CSS:article", ruleTitle = "@CSS:b@text", ruleLink = "@CSS:a@href")
+        try {
+            appDb.bookSourceDao.insert(book)
+            appDb.rssSourceDao.insert(feed)
+            val search = Intent(context, BookSourceDebugActivity::class.java).putExtra("key", base)
+            ActivityScenario.launch<BookSourceDebugActivity>(search).use { scenario ->
+                expectVisible("Fixture", "Local::/one")
+                scenario.onActivity {
+                    it.findViewById<androidx.appcompat.widget.SearchView>(R.id.search_view).setQuery("Fixture", true)
+                }
+                expectVisible("开始搜索关键字:Fixture", "开始解析搜索页")
+            }
+            val rss = Intent(context, RssSourceDebugActivity::class.java).putExtra("key", feed.sourceUrl)
+            ActivityScenario.launch<RssSourceDebugActivity>(rss).use {
+                expectVisible("开始解析", "列表页解析成功，为空")
+            }
+        } finally {
+            server.stop()
+            appDb.bookSourceDao.delete(book)
+            appDb.rssSourceDao.delete(feed)
         }
     }
 

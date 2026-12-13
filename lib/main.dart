@@ -14,6 +14,7 @@ import 'records.dart';
 import 'search.dart';
 import 'search_content.dart';
 import 'shelf.dart';
+import 'source_debug.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
 
@@ -44,6 +45,7 @@ class FunRead extends StatelessWidget {
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
       "/shelf" => const ShelfScreen(),
+      "/sourceDebug" => const SourceDebugScreen(),
       "/search" => const SearchScreen(),
       "/searchContent" => const SearchContentScreen(),
       "/info" => const BookInfoScreen(),
