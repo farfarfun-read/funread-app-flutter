@@ -16,6 +16,7 @@ import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
+import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.getSharedPreferences
 import splitties.init.appCtx
@@ -75,6 +76,45 @@ class BackupParityTest {
         assertEquals("025,93", prefs.all["nextKeyCodes"])
     }
 
+    private val reading = mapOf(
+        "readStyleSelect" to 2, "comicStyleSelect" to 3, "shareLayout" to true,
+        "hideStatusBar" to true, "hideNavigationBar" to true
+    )
+    private val covers = mapOf(
+        "useDefaultCover" to true, "loadCoverOnlyWifi" to true,
+        "coverShowName" to false, "coverShowAuthor" to true,
+        "coverShowNameN" to true, "coverShowAuthorN" to false
+    )
+
+    private fun assertDisplaySettings(custom: Boolean, unread: Boolean) {
+        instrumentation.waitForIdleSync()
+        val stored = prefs.all
+        for ((key, value) in reading + covers) {
+            if (custom) assertEquals(key, value, stored[key]) else check(key !in stored) { key }
+        }
+        assertEquals(unread, AppConfig.showUnread)
+        if (unread) check("showUnread" !in stored) else assertEquals(false, stored["showUnread"])
+        assertEquals(if (custom) 2 else 0, ReadBookConfig.readStyleSelect)
+        assertEquals(if (custom) 3 else 0, ReadBookConfig.comicStyleSelect)
+        assertEquals(custom, ReadBookConfig.shareLayout)
+        assertEquals(custom, ReadBookConfig.hideStatusBar)
+        assertEquals(custom, ReadBookConfig.hideNavigationBar)
+        assertEquals(custom, AppConfig.useDefaultCover)
+        assertEquals(custom, AppConfig.loadCoverOnlyWifi)
+        val previous = AppConfig.themeMode
+        try {
+            for (night in listOf(false, true)) {
+                AppConfig.themeMode = if (night) "2" else "1"
+                BookCover.upDefaultCover()
+                assertEquals(!custom || night, BookCover.drawBookName)
+                assertEquals(!custom || !night, BookCover.drawBookAuthor)
+            }
+        } finally {
+            AppConfig.themeMode = previous
+            BookCover.upDefaultCover()
+        }
+    }
+
     private fun restore(zip: File) {
         AppLog.clear()
         runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
@@ -111,11 +151,13 @@ class BackupParityTest {
             check(!scratch.exists()) { "v1.3.1 startup cleanup did not complete" }
         }
         if (mode == "upgraded") {
+            assertDisplaySettings(custom = true, unread = false)
             assertGrid(custom)
             assertPageSettings(117)
             assertEquals(synthetic, prefs.getString("web_dav_password", null))
             return
         }
+        assertDisplaySettings(custom = false, unread = true)
         assertGrid(defaults, unset = true)
         assertEquals(10, ReadBookConfig.autoReadSpeed)
         for (key in listOf("autoReadSpeed", "prevKeyCodes", "nextKeyCodes")) check(!prefs.contains(key))
@@ -130,6 +172,16 @@ class BackupParityTest {
             check(remove.commit())
             assertGrid(defaults, unset = true)
             putGrid(custom)
+            AppConfig.showUnread = false
+            ReadBookConfig.readStyleSelect = 2
+            ReadBookConfig.comicStyleSelect = 3
+            ReadBookConfig.shareLayout = true
+            ReadBookConfig.hideStatusBar = true
+            ReadBookConfig.hideNavigationBar = true
+            val display = prefs.edit().putBoolean("hideStatusBar", true).putBoolean("hideNavigationBar", true)
+            covers.forEach { (key, value) -> display.putBoolean(key, value) }
+            check(display.commit())
+            assertDisplaySettings(custom = true, unread = false)
             for (speed in 1..120) {
                 ReadBookConfig.autoReadSpeed = speed
                 assertEquals(speed, prefs.all["autoReadSpeed"])
@@ -160,16 +212,20 @@ class BackupParityTest {
                 check(BackupAES().decryptStr(encrypted) == synthetic) { "Password decryption failed" }
             }
             BackupConfig.ignoreConfig["readConfig"] = true
+            BackupConfig.ignoreConfig["coverConfig"] = true
             try {
                 restore(zip)
                 assertGrid(defaults, unset = true)
                 // Restore writes 46 when no speed is present. Custom keys are outside readConfig.
                 assertPageSettings(46)
+                assertDisplaySettings(custom = false, unread = false)
                 assertEquals(synthetic, prefs.getString("web_dav_password", null))
             } finally {
                 BackupConfig.ignoreConfig.remove("readConfig")
+                BackupConfig.ignoreConfig.remove("coverConfig")
             }
             restore(zip)
+            assertDisplaySettings(custom = true, unread = false)
             assertGrid(custom)
             assertPageSettings(117)
             val restored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
