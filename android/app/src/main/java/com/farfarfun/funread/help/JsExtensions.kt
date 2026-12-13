@@ -507,6 +507,7 @@ interface JsExtensions : JsEncodeUtils {
 
     /* HexString 解码为字节数组 */
     fun hexDecodeToByteArray(hex: String): ByteArray? {
+        if (hex.isEmpty()) return null
         if (RustRules.available) {
             RustRules.convert(hex.toByteArray(), RustRules.UNHEX)?.let { return it }
         }
@@ -515,6 +516,7 @@ interface JsExtensions : JsEncodeUtils {
 
     /* hexString 解码为utf8String*/
     fun hexDecodeToString(hex: String): String? {
+        if (hex.isEmpty()) return ""
         return hexDecodeToByteArray(hex)?.toString(Charsets.UTF_8)
     }
 

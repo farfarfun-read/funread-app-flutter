@@ -14,3 +14,4 @@
 | 书源脚本编码 | 2 个 Flutter 页面，新增 UTF-8 URL 编码与十六进制编解码，合计 8 项 Rust 逻辑 | [1,728 组切分对照及新旧 APK 构建通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49137389858)。新增 JDK、Hutool 编码对照，待 CI 确认 | 非 UTF-8 字符集和特殊十六进制格式使用原版实现，完整对照 0/497 |
 | 编码检查格式 | 总量不变 | 按 Actions 的 rustfmt 差异调整模块顺序和断言换行 | 2 个 Flutter 页面、8 项 Rust 逻辑，原版对照 0/497 |
 | 十六进制分组 | 总量不变 | 按 Clippy 改为固定长度数组分组。[API 35 模拟器检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49137955013/job/151155994068) 已通过，能从 Room 读取测试书签、合计两台设备的时长、在 APK 内调用 Rust 规则切分 | 模拟器功能检查通过，视觉与跨版本数据仍未完整核对。2 个页面、8 项逻辑、0/497 |
+| 空十六进制输入 | 总量不变 | 原版 Hutool 对空字符串分别返回 null 字节数组和空文本。原测试发现实现差异，修正后保留用例重跑 | 2 个页面、8 项逻辑，原版对照 0/497 |
