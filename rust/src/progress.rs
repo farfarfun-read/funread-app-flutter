@@ -1,0 +1,64 @@
+use jni::JNIEnv;
+use jni::objects::{JCharArray, JObject};
+use jni::sys::{jcharArray, jint};
+use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder(
+    _env: JNIEnv,
+    _object: JObject,
+    remote_index: jint,
+    remote_pos: jint,
+    index: jint,
+    pos: jint,
+) -> jint {
+    (remote_index, remote_pos).cmp(&(index, pos)) as jint
+}
+
+fn file_name(key: &[u16]) -> Vec<u16> {
+    let mut name = Vec::with_capacity(key.len() + 5);
+    let hex = b"0123456789ABCDEF";
+    for &unit in key {
+        // v1.3.1 replaces invalid filename characters before escaping URL delimiters.
+        match u8::try_from(unit) {
+            Ok(ch) if br#"\/:*?"<>|"#.contains(&ch) => name.push(b'_' as u16),
+            Ok(ch) if b"% #&()+,;=@".contains(&ch) => {
+                name.push(b'%' as u16);
+                name.push(hex[(ch >> 4) as usize] as u16);
+                name.push(hex[(ch & 15) as usize] as u16);
+            }
+            _ => name.push(unit),
+        }
+    }
+    name.extend(".json".encode_utf16());
+    name
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileName(
+    env: JNIEnv,
+    _object: JObject,
+    key: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let mut units = vec![0; env.get_array_length(&key).ok()? as usize];
+        env.get_char_array_region(&key, 0, &mut units).ok()?;
+        let name = file_name(&units);
+        let result = env.new_char_array(name.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&result, 0, &name).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keep_utf16_and_do_not_reescape_generated_percent_signs() {
+        let input: Vec<_> = "😀/书 %20_#A+B".encode_utf16().collect();
+        let actual = String::from_utf16(&file_name(&input)).unwrap();
+        assert_eq!(actual, "😀_书%20%2520_%23A%2BB.json");
+    }
+}

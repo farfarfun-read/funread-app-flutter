@@ -127,4 +127,4 @@ cn.hutool.core.util.**{*;}
 -keepnames class * extends java.lang.Throwable
 -keepclassmembernames,allowobfuscation class * extends java.lang.Throwable{*;}
 
--keep class com.farfarfun.funread.model.analyzeRule.RustRules { native <methods>; }
+-keep class com.farfarfun.funread.model.NativeCore { native <methods>; }

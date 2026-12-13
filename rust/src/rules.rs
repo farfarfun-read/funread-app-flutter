@@ -70,7 +70,7 @@ fn balanced_end(input: &[u16], mut pos: usize, code: bool) -> Option<usize> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_analyzeRule_RustRules_offsets(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_offsets(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,

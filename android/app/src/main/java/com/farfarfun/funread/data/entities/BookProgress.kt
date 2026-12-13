@@ -1,5 +1,7 @@
 package com.farfarfun.funread.data.entities
 
+import com.farfarfun.funread.model.NativeCore
+
 data class BookProgress(
     val name: String,
     val author: String,
@@ -18,4 +20,16 @@ data class BookProgress(
         durChapterTitle = book.durChapterTitle
     )
 
+    internal fun comparePosition(book: Book): Int {
+        if (NativeCore.available) {
+            return NativeCore.progressOrder(
+                durChapterIndex, durChapterPos, book.durChapterIndex, book.durChapterPos
+            )
+        }
+        return if (durChapterIndex == book.durChapterIndex) {
+            durChapterPos.compareTo(book.durChapterPos)
+        } else {
+            durChapterIndex.compareTo(book.durChapterIndex)
+        }
+    }
 }

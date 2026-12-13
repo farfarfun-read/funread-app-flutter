@@ -1,6 +1,6 @@
-package com.farfarfun.funread.model.analyzeRule
+package com.farfarfun.funread.model
 
-internal object RustRules {
+internal object NativeCore {
     val available = try {
         System.loadLibrary("funread_core")
         true
@@ -16,4 +16,6 @@ internal object RustRules {
     external fun convert(input: ByteArray, mode: Int): ByteArray?
 
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
+    external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
+    external fun progressFileName(key: CharArray): CharArray?
 }

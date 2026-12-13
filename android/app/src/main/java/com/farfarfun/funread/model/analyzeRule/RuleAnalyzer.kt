@@ -1,5 +1,7 @@
 package com.farfarfun.funread.model.analyzeRule
 
+import com.farfarfun.funread.model.NativeCore
+
 //通用的规则切分处理
 class RuleAnalyzer(data: String, private val code: Boolean = false) {
 
@@ -165,9 +167,9 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
             split.size == 3 && split[0] == "&&" && split[1] == "||" && split[2] == "%%" -> 3
             else -> return splitOriginal(*split)
         }
-        if (!RustRules.available) return splitOriginal(*split)
+        if (!NativeCore.available) return splitOriginal(*split)
         val input = queue.substring(startX)
-        val offsets = RustRules.offsets(input.toCharArray(), mode, code)
+        val offsets = NativeCore.offsets(input.toCharArray(), mode, code)
             ?: return splitOriginal(*split)
         elementsType = when {
             mode == 1 -> "@"

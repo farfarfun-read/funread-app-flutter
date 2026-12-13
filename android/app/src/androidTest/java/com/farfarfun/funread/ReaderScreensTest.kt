@@ -8,9 +8,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.ReadRecord
-import com.farfarfun.funread.model.analyzeRule.RustRules
+import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
+import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,9 +71,29 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun rssFavoritesFromRoom() {
+        val origin = "https://rss.invalid/${System.nanoTime()}"
+        val first = RssStar(
+            origin = origin, title = "Autumn", link = "$origin/1", group = "A-Books",
+            pubDate = "2026-03-01", starTime = System.currentTimeMillis()
+        )
+        val second = first.copy(link = "$origin/2", title = "Spring", group = "B-News")
+        appDb.rssStarDao.insert(first, second)
+        try {
+            ActivityScenario.launch(RssFavoritesActivity::class.java).use {
+                expectVisible("A-Books", "B-News", "Autumn", "2026-03-01")
+                appDb.rssStarDao.delete(origin, first.link)
+                expectVisible("Spring")
+            }
+        } finally {
+            appDb.rssStarDao.delete(origin)
+        }
+    }
+
+    @Test
     fun ruleLibraryInsideApk() {
         if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
-        check(RustRules.available)
-        assertArrayEquals(intArrayOf(2), RustRules.offsets("😀||title".toCharArray(), 3, false))
+        check(NativeCore.available)
+        assertArrayEquals(intArrayOf(2), NativeCore.offsets("😀||title".toCharArray(), 3, false))
     }
 }

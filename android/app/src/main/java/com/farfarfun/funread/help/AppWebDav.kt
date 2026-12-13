@@ -20,6 +20,7 @@ import com.farfarfun.funread.utils.AlphanumComparator
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.compress.ZipUtils
 import com.farfarfun.funread.utils.fromJsonObject
@@ -280,7 +281,11 @@ object AppWebDav {
     }
 
     private fun getProgressFileName(name: String, author: String): String {
-        return UrlUtil.replaceReservedChar("${name}_${author}".normalizeFileName()) + ".json"
+        val key = "${name}_$author"
+        if (NativeCore.available) {
+            NativeCore.progressFileName(key.toCharArray())?.let { return it.concatToString() }
+        }
+        return UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
     }
 
     /**
@@ -319,10 +324,7 @@ object AppWebDav {
                 return@forEach
             }
             getBookProgress(book)?.let { bookProgress ->
-                if (bookProgress.durChapterIndex > book.durChapterIndex
-                    || (bookProgress.durChapterIndex == book.durChapterIndex
-                            && bookProgress.durChapterPos > book.durChapterPos)
-                ) {
+                if (bookProgress.comparePosition(book) > 0) {
                     book.durChapterIndex = bookProgress.durChapterIndex
                     book.durChapterPos = bookProgress.durChapterPos
                     book.durChapterTitle = bookProgress.durChapterTitle

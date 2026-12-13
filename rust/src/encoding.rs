@@ -46,7 +46,7 @@ fn decode(hex: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_analyzeRule_RustRules_convert(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
