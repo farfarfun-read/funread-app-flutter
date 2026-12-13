@@ -72,13 +72,7 @@ class AnalyzeByXPath(doc: Any) {
             }
             if (results.size > 0) {
                 if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in results[0].indices) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                jxNodes.add(temp[i])
-                            }
-                        }
-                    }
+                    interleave(results) { jxNodes.add(it) }
                 } else {
                     for (temp in results) {
                         jxNodes.addAll(temp)
@@ -113,13 +107,7 @@ class AnalyzeByXPath(doc: Any) {
             }
             if (results.size > 0) {
                 if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in results[0].indices) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                result.add(temp[i])
-                            }
-                        }
-                    }
+                    interleave(results) { result.add(it) }
                 } else {
                     for (temp in results) {
                         result.addAll(temp)

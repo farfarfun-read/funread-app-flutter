@@ -105,13 +105,7 @@ class AnalyzeByJSonPath(json: Any) {
             }
             if (results.size > 0) {
                 if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in results[0].indices) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                result.add(temp[i])
-                            }
-                        }
-                    }
+                    interleave(results) { result.add(it) }
                 } else {
                     for (temp in results) {
                         result.addAll(temp)
@@ -152,13 +146,7 @@ class AnalyzeByJSonPath(json: Any) {
             }
             if (results.size > 0) {
                 if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in 0 until results[0].size) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                temp[i]?.let { result.add(it) }
-                            }
-                        }
-                    }
+                    interleave(results) { value -> if (value != null) result.add(value) }
                 } else {
                     for (temp in results) {
                         result.addAll(temp)

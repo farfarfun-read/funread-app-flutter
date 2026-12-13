@@ -109,13 +109,7 @@ class AnalyzeByJSoup(doc: Any) {
             }
             if (results.size > 0) {
                 if ("%%" == ruleAnalyzes.elementsType) {
-                    for (i in results[0].indices) {
-                        for (temp in results) {
-                            if (i < temp.size) {
-                                textS.add(temp[i])
-                            }
-                        }
-                    }
+                    interleave(results) { textS.add(it) }
                 } else {
                     for (temp in results) {
                         textS.addAll(temp)
@@ -179,13 +173,7 @@ class AnalyzeByJSoup(doc: Any) {
         }
         if (elementsList.size > 0) {
             if ("%%" == ruleAnalyzes.elementsType) {
-                for (i in 0 until elementsList[0].size) {
-                    for (es in elementsList) {
-                        if (i < es.size) {
-                            elements.add(es[i])
-                        }
-                    }
-                }
+                interleave(elementsList) { elements.add(it) }
             } else {
                 for (es in elementsList) {
                     elements.addAll(es)

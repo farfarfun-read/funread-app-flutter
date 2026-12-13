@@ -28,6 +28,7 @@ internal object NativeCore {
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
     external fun ruleParams(input: CharArray): IntArray?
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
+    external fun interleave(lengths: IntArray): IntArray?
     external fun debugTarget(input: ByteArray): Int
     external fun moveOrders(orders: IntArray, from: Int, to: Int): IntArray?
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?

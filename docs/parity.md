@@ -225,32 +225,34 @@
 
 核对参数、上传、状态码、来源检查、错误及写入。JSON 响应检查 isSuccess、errorMsg、data，图片检查 PNG 内容。另测 OPTIONS 和静态资源。
 
-- [ ] `GET /getBookSource`
-- [ ] `GET /getBookSources`
-- [ ] `GET /getBookshelf`
-- [ ] `GET /getChapterList`
+[API 35 对照，a205ce4](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49166350851) 的原版三轮和升级版一轮 HTTP 报告一致。勾选范围包括单个及批量书源和订阅源写入、空名与缺参、特殊字符和列表排序、覆盖和删除、书架保存与进度、章节与缓存正文、净化规则、配置、84×112 PNG 封面。列表取合成记录比较，其余请求核对状态码、响应头和正文 SHA-256。另测外部 Origin、预检、首页和资源缺失。刷新、正文图和传书仅测错误输入。WebSocket 关闭帧和历史库在此轮失败，单独记录。服务端仍由原实现处理大部分请求。
+
+- [x] `GET /getBookSource`
+- [x] `GET /getBookSources`
+- [x] `GET /getBookshelf`
+- [x] `GET /getChapterList`
 - [ ] `GET /refreshToc`
-- [ ] `GET /getBookContent`
-- [ ] `GET /cover`
+- [x] `GET /getBookContent`
+- [x] `GET /cover`
 - [ ] `GET /image`
-- [ ] `GET /getReadConfig`
-- [ ] `GET /getRssSource`
-- [ ] `GET /getRssSources`
-- [ ] `GET /getReplaceRules`
-- [ ] `POST /saveBookSource`
-- [ ] `POST /saveBookSources`
-- [ ] `POST /deleteBookSources`
-- [ ] `POST /saveBook`
-- [ ] `POST /deleteBook`
-- [ ] `POST /saveBookProgress`
+- [x] `GET /getReadConfig`
+- [x] `GET /getRssSource`
+- [x] `GET /getRssSources`
+- [x] `GET /getReplaceRules`
+- [x] `POST /saveBookSource`
+- [x] `POST /saveBookSources`
+- [x] `POST /deleteBookSources`
+- [x] `POST /saveBook`
+- [x] `POST /deleteBook`
+- [x] `POST /saveBookProgress`
 - [ ] `POST /addLocalBook`
-- [ ] `POST /saveReadConfig`
-- [ ] `POST /saveRssSource`
-- [ ] `POST /saveRssSources`
-- [ ] `POST /deleteRssSources`
-- [ ] `POST /saveReplaceRule`
-- [ ] `POST /deleteReplaceRule`
-- [ ] `POST /testReplaceRule`
+- [x] `POST /saveReadConfig`
+- [x] `POST /saveRssSource`
+- [x] `POST /saveRssSources`
+- [x] `POST /deleteRssSources`
+- [x] `POST /saveReplaceRule`
+- [x] `POST /deleteReplaceRule`
+- [x] `POST /testReplaceRule`
 
 ## WebSocket 路由（3）
 

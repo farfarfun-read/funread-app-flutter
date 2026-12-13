@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.interleave
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
@@ -17,6 +18,23 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun interleavedResultsStopAtTheFirstGroup() {
+        assumeTrue(NativeCore.available)
+        for (a in 0..8) for (b in 0..8) for (c in 0..8) for (d in 0..8) {
+            val lengths = intArrayOf(a, b, c, d)
+            val groups = lengths.mapIndexed { i, size -> List(size) { j -> i to j } }
+            val expected = arrayListOf<Pair<Int, Int>>()
+            for (row in groups.first().indices) for (group in groups) {
+                if (row < group.size) expected.add(group[row])
+            }
+            val actual = arrayListOf<Pair<Int, Int>>()
+            interleave(groups) { actual.add(it) }
+            assertEquals(expected, actual)
+            assertEquals(expected.flatMap { listOf(it.first, it.second) }, NativeCore.interleave(lengths)?.toList())
+        }
+    }
+
     @Test
     fun selectorSlicesKeepFirstOccurrenceAndReverseRanges() {
         assumeTrue(NativeCore.available)

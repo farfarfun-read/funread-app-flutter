@@ -53,6 +53,13 @@ internal fun offlineSource(): String = runBlocking(IO) {
         result.appendLine(listOf(rule, analyzer.getString(rule)))
     }
     val url = AnalyzeUrl(query, source = source, ruleData = data)
+    for (rule in listOf("@CSS:b@text%%i@text", "//b/text()%%//i/text()", "tag.a@href%%tag.b@text")) {
+        result.appendLine(listOf(rule, analyzer.getStringList(rule)))
+    }
+    val jsonRules = AnalyzeRule(data, source).setContent("""{"a":[1,2],"b":[3,4,5],"c":[6]}""", query)
+    val combined = "$.a[*]%%$.b[*]%%$.c[*]"
+    assertEquals(listOf("1", "3", "6", "2", "4"), jsonRules.getStringList(combined))
+    result.appendLine(jsonRules.getElements(combined))
     val hits = BookList.analyzeBookList(source, data, url, query, html)
     assertEquals(listOf("雪", "山"), hits.map { it.name })
     assertEquals("$origin/book", hits.first().bookUrl)

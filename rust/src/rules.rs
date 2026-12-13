@@ -332,6 +332,36 @@ fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>
     result.unwrap_or(ptr::null_mut())
 }
 
+// %% stops after the first result group's last row, even when later groups are longer.
+fn interleave(lengths: &[i32]) -> Vec<i32> {
+    let mut active: Vec<_> = (0..lengths.len()).collect();
+    let mut pairs = Vec::new();
+    for row in 0..lengths.first().copied().unwrap_or(0) {
+        active.retain(|&group| row < lengths[group]);
+        for &group in &active {
+            pairs.extend([group as i32, row]);
+        }
+    }
+    pairs
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_interleave(
+    env: JNIEnv,
+    _object: JObject,
+    lengths: jni::objects::JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let mut sizes = vec![0; env.get_array_length(&lengths).ok()? as usize];
+        env.get_int_array_region(&lengths, 0, &mut sizes).ok()?;
+        let pairs = interleave(&sizes);
+        let output = env.new_int_array(pairs.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &pairs).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 // The selector parser stores indexes in reverse order. Missing range bounds use i32::MIN.
 fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> {
     let (parts, remainder) = specs.as_chunks::<3>();
@@ -399,6 +429,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_result_limits_interleaved_rows() {
+        assert_eq!(interleave(&[2, 0, 1, 4]), [0, 0, 2, 0, 3, 0, 0, 1, 3, 1]);
+        assert!(interleave(&[0, 2]).is_empty());
+        assert!(interleave(&[]).is_empty());
+    }
 
     #[test]
     fn selector_order_is_stable_and_exclusion_keeps_document_order() {
