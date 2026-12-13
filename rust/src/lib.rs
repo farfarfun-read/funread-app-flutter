@@ -8,6 +8,7 @@ mod records;
 mod rules;
 mod search;
 mod shelf;
+mod web;
 
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;

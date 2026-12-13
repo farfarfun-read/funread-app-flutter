@@ -1,10 +1,10 @@
 package com.farfarfun.funread.web.utils
 
 import android.content.res.AssetManager
+import com.farfarfun.funread.model.NativeCore
 import android.text.TextUtils
 import fi.iki.elonen.NanoHTTPD
 import splitties.init.appCtx
-import java.io.File
 import java.io.IOException
 
 
@@ -20,6 +20,35 @@ class AssetsWeb(rootPath: String) {
 
     @Throws(IOException::class)
     fun getResponse(path: String): NanoHTTPD.Response {
+        val relative = WebAsset.path(path)
+        val normalizedPath = if (relative.isEmpty()) rootPath else "$rootPath/$relative"
+        val inputStream = assetManager.open(normalizedPath)
+        return NanoHTTPD.newChunkedResponse(
+            NanoHTTPD.Response.Status.OK,
+            WebAsset.mime(normalizedPath),
+            inputStream
+        )
+    }
+
+}
+
+internal object WebAsset {
+    fun path(path: String): String {
+        if (!NativeCore.available) return originalPath(path)
+        val relative = NativeCore.assetPath(path.toCharArray())
+            ?: throw SecurityException("Invalid asset path")
+        return relative.concatToString()
+    }
+
+    fun mime(path: String): String {
+        if (NativeCore.available) {
+            val extension = path.substringAfterLast('.', "").lowercase()
+            NativeCore.assetMime(extension.toByteArray())?.let { return it }
+        }
+        return originalMime(path)
+    }
+
+    fun originalPath(path: String): String {
         val segments = path.replace('\\', '/').split('/')
         val cleanSegments = ArrayList<String>(segments.size)
         for (segment in segments) {
@@ -29,20 +58,10 @@ class AssetsWeb(rootPath: String) {
                 else -> cleanSegments.add(segment)
             }
         }
-        val normalizedPath = if (cleanSegments.isEmpty()) {
-            rootPath
-        } else {
-            "$rootPath/${cleanSegments.joinToString("/")}"
-        }
-        val inputStream = assetManager.open(normalizedPath)
-        return NanoHTTPD.newChunkedResponse(
-            NanoHTTPD.Response.Status.OK,
-            getMimeType(normalizedPath),
-            inputStream
-        )
+        return cleanSegments.joinToString("/")
     }
 
-    private fun getMimeType(path: String): String {
+    fun originalMime(path: String): String {
         val dotIndex = path.lastIndexOf('.')
         if (dotIndex < 0) return "application/octet-stream"
         return when (path.substring(dotIndex).lowercase()) {

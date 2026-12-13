@@ -15,6 +15,8 @@ internal object NativeCore {
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
 
+    external fun assetPath(path: CharArray): CharArray?
+    external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
 
     external fun exploreRanges(input: CharArray): IntArray?
