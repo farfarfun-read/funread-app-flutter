@@ -32,7 +32,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfOrder(
     let result = (|| {
         let indices = if keys.is_null() {
             let mut values_buf = vec![0; env.get_array_length(&values).ok()? as usize];
-            env.get_long_array_region(&values, 0, &mut values_buf).ok()?;
+            env.get_long_array_region(&values, 0, &mut values_buf)
+                .ok()?;
             let (rows, rest) = values_buf.as_chunks::<3>();
             if !rest.is_empty() {
                 return None;
