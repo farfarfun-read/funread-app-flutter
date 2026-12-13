@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/edit_book.dart';
+
+void main() {
+  testWidgets('cover callbacks keep pending metadata until the toolbar requests save', (tester) async {
+    const channel = MethodChannel('funread/editBook');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
+      if (call.method == 'create') return call.arguments['id'];
+      if (call.method == 'resize') return call.arguments;
+      return null;
+    });
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'labels': {'name': '书名', 'author': '作者', 'intro': '简介', 'image': '封面',
+            'choose': '本地', 'change': '换源', 'refresh': '刷新', 'type': '类型', 'cover': '链接'},
+          'types': ['文本', '音频', '图片', '文件'],
+          'accent': 0xff006622, 'text': 0xff333333, 'background': 0xffffffff,
+        };
+      }
+      if (call.method == 'ready') {
+        return {'name': '雪', 'author': '林', 'intro': '原简介', 'cover': 'original', 'type': 0};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+    Future<void> event(String method, [Object? args]) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, args)), null);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const MaterialApp(home: EditBookScreen()));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.first, '雪国');
+    await tester.enterText(fields.at(2), 'manual');
+    await tester.tap(find.text('刷新'));
+    expect(calls.single.arguments, 'manual');
+    await tester.tap(find.text('换源'));
+    await tester.tap(find.text('本地'));
+    await event('cover', {'url': 'local', 'preview': 'local'});
+    expect(find.text('雪国'), findsOneWidget);
+    expect(find.text('local'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('音频').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.last, '多行\n😀');
+    await event('save');
+    expect(calls.map((c) => c.method), ['refresh', 'change', 'choose', 'save']);
+    expect(calls.last.arguments, {'name': '雪国', 'author': '林', 'type': 1, 'intro': '多行\n😀', 'cover': 'local'});
+  });
+}

@@ -5,6 +5,7 @@ import 'auto_read.dart';
 import 'bookmarks.dart';
 import 'chapters.dart';
 import 'book_info.dart';
+import 'edit_book.dart';
 import 'explore_books.dart';
 import 'favorites.dart';
 import 'my.dart';
@@ -46,6 +47,7 @@ class FunRead extends StatelessWidget {
       "/search" => const SearchScreen(),
       "/searchContent" => const SearchContentScreen(),
       "/info" => const BookInfoScreen(),
+      "/editBook" => const EditBookScreen(),
       "/chapters" => const ChapterListScreen(),
       "/tapGrid" => const TapGridScreen(),
       "/autoRead" => const AutoReadPanel(),

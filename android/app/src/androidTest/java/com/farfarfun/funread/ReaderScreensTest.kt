@@ -31,6 +31,7 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
+import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
@@ -248,6 +249,11 @@ class ReaderScreensTest {
             ActivityScenario.launch<BookInfoActivity>(intent).use {
                 expectVisible(book.name, book.originName, "Part 1", context.getString(R.string.remove_from_bookshelf))
             }
+            val edit = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", book.bookUrl)
+            ActivityScenario.launch<BookInfoEditActivity>(edit).use {
+                expectVisible(book.name, book.author, context.getString(R.string.refresh_cover))
+            }
+            assertEquals(book.name, appDb.bookDao.getBook(book.bookUrl)?.name)
             val toc = Intent(context, TocActivity::class.java).putExtra("bookUrl", book.bookUrl)
             ActivityScenario.launch<TocActivity>(toc).use { scenario ->
                 expectVisible("Part 1(1/1)")
