@@ -9,12 +9,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
+import java.time.Period
 
 class ChapterParityTest {
     @Before
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
         assumeTrue(NativeCore.available)
+    }
+
+    @Test
+    fun simulatedChapterCountsKeepTheDayComponentAndIntOverflow() {
+        val values = listOf(Int.MIN_VALUE, -2, 0, 1, 28, 900, Int.MAX_VALUE)
+        for (total in values) for (current in values) {
+            assertEquals(maxOf(total - current - 1, 0), NativeCore.unreadChapters(total, current))
+        }
+        for (year in listOf(1900, 2000, 2023, 2024)) for (month in 1..12) {
+            val end = LocalDate.of(year, month, 1)
+            for (day in listOf(1, 14, end.lengthOfMonth())) {
+                val start = end.withDayOfMonth(day)
+                for (delta in listOf(-410L, -31L, -1L, 0L, 1L, 28L, 30L, 31L, 32L, 370L)) {
+                    val today = start.plusDays(delta)
+                    val days = Period.between(start, today).days + 1
+                    for (first in values) for (daily in values) {
+                        val expected = minOf(900, maxOf(0, first + days * daily))
+                        assertEquals(expected, NativeCore.visibleChapters(
+                            900, first, daily, year, month, day,
+                            today.year, today.monthValue, today.dayOfMonth
+                        ))
+                    }
+                }
+            }
+        }
     }
 
     @Test

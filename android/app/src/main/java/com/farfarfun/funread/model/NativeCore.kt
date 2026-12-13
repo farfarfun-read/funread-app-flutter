@@ -23,6 +23,11 @@ internal object NativeCore {
     external fun progressFileName(key: CharArray): CharArray?
     external fun mergeSearch(input: ByteArray): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
+    external fun visibleChapters(
+        total: Int, first: Int, daily: Int, startYear: Int, startMonth: Int, startDay: Int,
+        year: Int, month: Int, day: Int
+    ): Int
+    external fun unreadChapters(total: Int, current: Int): Int
     external fun chineseNumber(text: CharArray): Int
     external fun matchChapter(
         titles: Array<CharArray>, numbers: IntArray, start: Int, fallback: Int

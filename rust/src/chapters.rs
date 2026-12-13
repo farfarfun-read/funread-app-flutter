@@ -3,6 +3,57 @@ use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::jint;
 use std::collections::HashSet;
 
+fn month_length(year: i32, month: i32) -> i32 {
+    match month {
+        2 if year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+// v1.3.1 uses Period.between(...).getDays(), the remainder after whole months.
+fn period_days(start: (i32, i32, i32), end: (i32, i32, i32)) -> i32 {
+    let (sy, sm, sd) = start;
+    let (year, month, day) = end;
+    if (year, month) > (sy, sm) && day < sd {
+        let previous = month_length(year, if month == 1 { 12 } else { month - 1 });
+        day + previous - sd.min(previous)
+    } else if (year, month) < (sy, sm) && day > sd {
+        day - sd - month_length(year, month)
+    } else {
+        day - sd
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_visibleChapters(
+    _env: JNIEnv,
+    _object: JObject,
+    total: jint,
+    first: jint,
+    daily: jint,
+    start_year: jint,
+    start_month: jint,
+    start_day: jint,
+    year: jint,
+    month: jint,
+    day: jint,
+) -> jint {
+    let days = period_days((start_year, start_month, start_day), (year, month, day)) + 1;
+    total.min(first.wrapping_add(days.wrapping_mul(daily)).max(0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unreadChapters(
+    _env: JNIEnv,
+    _object: JObject,
+    total: jint,
+    current: jint,
+) -> jint {
+    total.wrapping_sub(current).wrapping_sub(1).max(0)
+}
+
 fn numeral(unit: u16) -> Option<i32> {
     Some(match char::from_u32(unit as u32)? {
         '零' | '〇' => 0,
@@ -148,6 +199,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_matchChapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serial_releases_use_remaining_days_in_either_direction() {
+        assert_eq!(period_days((2024, 1, 31), (2024, 3, 1)), 1);
+        assert_eq!(period_days((2024, 2, 1), (2024, 3, 1)), 0);
+        assert_eq!(period_days((2024, 3, 1), (2024, 2, 29)), -1);
+        assert_eq!(period_days((2023, 12, 28), (2024, 1, 2)), 5);
+    }
 
     #[test]
     fn abbreviated_and_financial_numbers() {

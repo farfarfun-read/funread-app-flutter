@@ -17,6 +17,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.GSON
@@ -353,16 +354,19 @@ fun Book.getExportFileName(
 
 // 根据当前日期计算章节总数
 fun Book.simulatedTotalChapterNum(): Int {
-    return if (readSimulating()) {
-        val currentDate = LocalDate.now()
-        val daysPassed = between(config.startDate, currentDate).days + 1
-        // 计算当前应该解锁到哪一章
-        val chaptersToUnlock =
-            max(0, (config.startChapter ?: 0) + (daysPassed * config.dailyChapters))
-        min(totalChapterNum, chaptersToUnlock)
-    } else {
-        totalChapterNum
+    if (!readSimulating()) return totalChapterNum
+    val today = LocalDate.now()
+    val start = config.startDate
+    val first = config.startChapter ?: 0
+    val daily = config.dailyChapters
+    if (NativeCore.available && start != null) {
+        return NativeCore.visibleChapters(
+            totalChapterNum, first, daily, start.year, start.monthValue, start.dayOfMonth,
+            today.year, today.monthValue, today.dayOfMonth
+        )
     }
+    val daysPassed = between(start, today).days + 1
+    return min(totalChapterNum, max(0, first + daysPassed * daily))
 }
 
 fun Book.readSimulating(): Boolean {

@@ -46,7 +46,7 @@ void main() {
       }
       expect(calls, ['name', 'author', 'source', 'group', 'toc', 'shelf']);
       await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('update', {
+        channel.codec.encodeMethodCall(MethodCall('update', {
           ...book, 'shelf': true, 'webFile': true,
         })), null);
       await tester.pumpAndSettle();
