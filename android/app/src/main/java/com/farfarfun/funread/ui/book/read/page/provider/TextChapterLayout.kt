@@ -35,7 +35,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.LinkedList
-import kotlin.math.roundToInt
 
 class TextChapterLayout(
     scope: CoroutineScope,
@@ -624,7 +623,8 @@ class TextChapterLayout(
             )
             return
         }
-        val edges = columnEdges(words, textWidths, startX, visibleWidth - desiredWidth)
+        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth,
+            asynchronous = true, residual = visibleWidth - desiredWidth)
         textLine.startX = absStartX + startX
         if (edges[0] != 0f || (edges[1] == 0f && words.count { it == " " } > 1)) {
             textLine.wordSpacing = edges[0]
@@ -638,7 +638,7 @@ class TextChapterLayout(
             addCharToLine(book, absStartX, textLine, words[i], x, end, i == words.lastIndex, srcList)
             x = end
         }
-        exceed(absStartX, textLine, words)
+        textLine.applyColumnShifts(edges, words.size, asynchronous = true)
     }
 
     /**
@@ -655,7 +655,7 @@ class TextChapterLayout(
         srcList: LinkedList<String>?
     ) {
         val indentLength = paragraphIndent.length
-        val edges = columnEdges(words, textWidths, startX)
+        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth, asynchronous = true)
         var x = startX
         textLine.startX = absStartX + startX
         for (index in words.indices) {
@@ -667,7 +667,7 @@ class TextChapterLayout(
                 textLine.indentWidth = x
             }
         }
-        exceed(absStartX, textLine, words)
+        textLine.applyColumnShifts(edges, words.size, asynchronous = true)
     }
 
     /**
@@ -711,36 +711,6 @@ class TextChapterLayout(
             }
         }
         textLine.addColumn(column)
-    }
-
-    /**
-     * 超出边界处理
-     */
-    private fun exceed(absStartX: Int, textLine: TextLine, words: List<String>) {
-        var size = words.size
-        if (size < 2) return
-        val visibleEnd = absStartX + visibleWidth
-        val columns = textLine.columns
-        var offset = 0
-        val endColumn = if (words.last() == " ") {
-            size--
-            offset++
-            columns[columns.lastIndex - 1]
-        } else {
-            columns.last()
-        }
-        val endX = endColumn.end.roundToInt()
-        if (endX > visibleEnd) {
-            textLine.exceed = true
-            val cc = (endX - visibleEnd) / size
-            for (i in 0..<size) {
-                textLine.getColumnReverseAt(i, offset).let {
-                    val py = cc * (size - i)
-                    it.start -= py
-                    it.end -= py
-                }
-            }
-        }
     }
 
     private suspend fun prepareNextPageIfNeed(requestHeight: Float = -1f) {

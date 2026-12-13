@@ -699,14 +699,15 @@ object ChapterProvider {
             )
             return
         }
-        val edges = columnEdges(words, textWidths, startX, visibleWidth - desiredWidth)
+        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth,
+            asynchronous = false, residual = visibleWidth - desiredWidth)
         var x = startX
         for (i in words.indices) {
             val end = edges[i + 2]
             addCharToLine(book, absStartX, textLine, words[i], x, end, i == words.lastIndex, srcList)
             x = end
         }
-        exceed(absStartX, textLine, words)
+        textLine.applyColumnShifts(edges, words.size, asynchronous = false)
     }
 
     /**
@@ -723,7 +724,7 @@ object ChapterProvider {
         srcList: LinkedList<String>?
     ) {
         val indentLength = ReadBookConfig.paragraphIndent.length
-        val edges = columnEdges(words, textWidths, startX)
+        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth, asynchronous = false)
         var x = startX
         for (index in words.indices) {
             val char = words[index]
@@ -734,7 +735,7 @@ object ChapterProvider {
                 textLine.indentWidth = x
             }
         }
-        exceed(absStartX, textLine, words)
+        textLine.applyColumnShifts(edges, words.size, asynchronous = false)
     }
 
     /**
@@ -778,24 +779,6 @@ object ChapterProvider {
             }
         }
         textLine.addColumn(column)
-    }
-
-    /**
-     * 超出边界处理
-     */
-    private fun exceed(absStartX: Int, textLine: TextLine, words: List<String>) {
-        val visibleEnd = absStartX + visibleWidth
-        val endX = textLine.columns.lastOrNull()?.end ?: return
-        if (endX > visibleEnd) {
-            val cc = (endX - visibleEnd) / words.size
-            for (i in 0..words.lastIndex) {
-                textLine.getColumnReverseAt(i).let {
-                    val py = cc * (words.size - i)
-                    it.start -= py
-                    it.end -= py
-                }
-            }
-        }
     }
 
     fun measureTextSplit(

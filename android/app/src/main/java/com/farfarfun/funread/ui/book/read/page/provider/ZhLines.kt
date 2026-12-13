@@ -1,13 +1,17 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.book.read.page.entities.TextLine
+import kotlin.math.roundToInt
 
 internal fun columnEdges(
-    words: List<String>, widths: List<Float>, start: Float, residual: Float = 0f
+    words: List<String>, widths: List<Float>, start: Float, origin: Int, width: Int,
+    asynchronous: Boolean, residual: Float = 0f
 ): FloatArray {
     if (NativeCore.available) {
         val spaces = ByteArray(words.size) { if (words[it] == " ") 1 else 0 }
-        NativeCore.columnEdges(widths.toFloatArray(), spaces, start, residual)?.let { return it }
+        NativeCore.columnEdges(widths.toFloatArray(), spaces, start, residual, origin, width, asynchronous)
+            ?.let { return it }
     }
     val count = words.count { it == " " }
     val edges = FloatArray(words.size + 2)
@@ -23,7 +27,31 @@ internal fun columnEdges(
         if (i != words.lastIndex && (count <= 1 || words[i] == " ")) x += gap
         edges[i + 2] = x
     }
-    return edges
+    if (words.isEmpty() || asynchronous && words.size < 2) return edges
+    val size = if (asynchronous && words.last() == " ") words.lastIndex else words.size
+    val end = origin + edges[size + 1]
+    val limit = origin + width
+    if (asynchronous) {
+        val rounded = end.roundToInt()
+        if (rounded <= limit) return edges
+        val step = (rounded - limit) / size
+        return edges + FloatArray(size) { (step * (it + 1)).toFloat() }
+    }
+    if (end <= limit) return edges
+    val step = (end - limit) / size
+    return edges + FloatArray(size) { step * (it + 1) }
+}
+
+internal fun TextLine.applyColumnShifts(edges: FloatArray, count: Int, asynchronous: Boolean) {
+    val start = count + 2
+    if (edges.size == start) return
+    if (asynchronous) exceed = true
+    val first = columns.size - count
+    for (index in start until edges.size) {
+        val column = columns[first + (index - start)]
+        column.start -= edges[index]
+        column.end -= edges[index]
+    }
 }
 
 internal fun measuredClusters(

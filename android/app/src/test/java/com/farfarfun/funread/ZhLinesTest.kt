@@ -5,6 +5,7 @@ import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
 import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
 import com.farfarfun.funread.ui.book.read.page.provider.measuredClusters
 import com.farfarfun.funread.ui.book.read.page.provider.nativeZhLines
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -39,8 +40,28 @@ class ZhLinesTest {
                         expected[i + 2] = x
                     }
                 }
-                val actual = columnEdges(words, widths, start, residual)
-                assertEquals(expected.map { it.toRawBits() }, actual.map { it.toRawBits() })
+                val origin = random.nextInt(600)
+                val width = random.nextInt(720)
+                val mask = ByteArray(words.size) { if (words[it] == " ") 1 else 0 }
+                for (async in listOf(true, false)) {
+                    var size = words.size
+                    var shifts = floatArrayOf()
+                    if (async && size >= 2) {
+                        if (words.last() == " ") size--
+                        val end = (origin + expected[size + 1]).roundToInt()
+                        if (end > origin + width) {
+                            val step = (end - (origin + width)) / size
+                            shifts = FloatArray(size) { (step * (it + 1)).toFloat() }
+                        }
+                    } else if (!async && size > 0 && origin + x > origin + width) {
+                        val step = ((origin + x) - (origin + width)) / size
+                        shifts = FloatArray(size) { step * (it + 1) }
+                    }
+                    val actual = checkNotNull(NativeCore.columnEdges(
+                        widths.toFloatArray(), mask, start, residual, origin, width, async))
+                    assertEquals((expected + shifts).map { it.toRawBits() }, actual.map { it.toRawBits() })
+                    assertArrayEquals(actual, columnEdges(words, widths, start, origin, width, async, residual), 0f)
+                }
             }
         }
     }

@@ -43,7 +43,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
     result.unwrap_or(ptr::null_mut())
 }
 
-// First two slots hold extra word and letter spacing. The rest are right edges.
+// Extra word and letter spacing, followed by the unshifted right edges.
 fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec<f32> {
     let count = spaces.iter().filter(|&&space| space != 0).count();
     let mut edges = Vec::with_capacity(widths.len() + 2);
@@ -66,6 +66,26 @@ fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec
     edges
 }
 
+// Only overflowing lines append a shift for each affected column.
+fn append_shifts(edges: &mut Vec<f32>, spaces: &[u8], origin: i32, width: i32, asynchronous: bool) {
+    if spaces.is_empty() || (asynchronous && spaces.len() < 2) {
+        return;
+    }
+    let count = spaces.len() - usize::from(asynchronous && spaces.last() == Some(&1));
+    let end = origin as f32 + edges[count + 1];
+    let limit = origin.wrapping_add(width);
+    if asynchronous {
+        let rounded = (f64::from(end) + 0.5).floor() as i32;
+        if rounded > limit {
+            let step = rounded.wrapping_sub(limit) / count as i32;
+            edges.extend((1..=count).map(|i| step.wrapping_mul(i as i32) as f32));
+        }
+    } else if end > limit as f32 {
+        let step = (end - limit as f32) / count as f32;
+        edges.extend((1..=count).map(|i| step * i as f32));
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
     env: JNIEnv,
@@ -74,6 +94,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
     spaces: JByteArray,
     start: jfloat,
     residual: jfloat,
+    origin: jint,
+    width: jint,
+    asynchronous: jboolean,
 ) -> jfloatArray {
     let result = (|| {
         let len = env.get_array_length(&widths).ok()?;
@@ -83,8 +106,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
         }
         let mut sizes = vec![0.0; len as usize];
         env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
-        let edges = column_edges(&sizes, &spaces, start, residual);
-        let output = env.new_float_array(len.checked_add(2)?).ok()?;
+        let mut edges = column_edges(&sizes, &spaces, start, residual);
+        append_shifts(&mut edges, &spaces, origin, width, asynchronous != 0);
+        let output = env.new_float_array(edges.len().try_into().ok()?).ok()?;
         env.set_float_array_region(&output, 0, &edges).ok()?;
         Some(output.into_raw())
     })();
@@ -211,6 +235,20 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overflow_keeps_the_original_integer_and_float_paths() {
+        let spaces = [0, 0, 1];
+        let mut edges = vec![0.0, 0.0, 7.0, 11.5, 13.0];
+        append_shifts(&mut edges, &spaces, 40, 10, true);
+        assert_eq!(&edges[5..], [1.0, 2.0]);
+        edges.truncate(5);
+        append_shifts(&mut edges, &spaces, 40, 11, true);
+        assert_eq!(&edges[5..], [0.0, 0.0]);
+        edges.truncate(5);
+        append_shifts(&mut edges, &spaces, 40, 10, false);
+        assert_eq!(&edges[5..], [1.0, 2.0, 3.0]);
+    }
 
     #[test]
     fn trailing_space_counts_but_gets_no_extra_gap() {
