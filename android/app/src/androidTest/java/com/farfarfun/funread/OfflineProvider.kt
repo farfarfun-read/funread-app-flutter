@@ -4,13 +4,16 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.localBook.TextFile
 import com.farfarfun.funread.utils.GSON
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import java.io.File
 
 internal fun offlineProvider(readerUrl: String): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -94,6 +97,23 @@ internal fun offlineProvider(readerUrl: String): String = buildString {
             query(path, success = false)
         }
         query("book/refreshToc", books.first().bookUrl, success = false)
+        val file = File(context.filesDir, "provider test.txt")
+        file.writeText("\uFEFF第一章 起\n" + "雪😀\n".repeat(500) + "第二章 终\n" + "山\n".repeat(500))
+        val local = Book(bookUrl = file.absolutePath, type = BookType.local or BookType.text,
+            originName = file.name, charset = "UTF-8", latestChapterTime = file.lastModified(),
+            tocUrl = "^第[一二]章 [起终]")
+        try {
+            TextFile.clear()
+            appDb.bookDao.insert(local)
+            val toc = query("book/refreshToc", local.bookUrl).getJSONArray("data")
+            assertEquals(2, toc.length())
+            assertEquals(toc.toString(), query("book/chapter", local.bookUrl).getJSONArray("data").toString())
+            check("雪😀" in query("book/content", local.bookUrl, "0").getString("data"))
+        } finally {
+            appDb.bookDao.delete(local)
+            TextFile.clear()
+            file.delete()
+        }
         val chapter = query("book/chapter", readerUrl).getJSONArray("data").getJSONObject(0)
         assertEquals("Offline text", chapter.getString("title"))
         query("book/content", readerUrl, "invalid", false)

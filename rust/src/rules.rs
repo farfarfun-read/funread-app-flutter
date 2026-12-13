@@ -340,7 +340,10 @@ mod tests {
     fn captures_restart_after_a_variable_in_a_replacement() {
         let parse = |s: &str| rule_params(&s.encode_utf16().collect::<Vec<_>>());
         assert_eq!(parse("##$2@GET:{x}"), [0, 0, 0, 4, -2, 10, 11]);
-        assert_eq!(parse("##$2@get:{x}$12"), [1, 0, 0, 4, -2, 10, 11, 12, 12, 15]);
+        assert_eq!(
+            parse("##$2@get:{x}$12"),
+            [1, 0, 0, 4, -2, 10, 11, 12, 12, 15]
+        );
         assert_eq!(parse("😀{{}}$0"), [1, 0, 0, 2, -1, 4, 4, 0, 6, 8]);
         assert_eq!(parse("{{@get:{}"), [0, 0, 0, 9]);
     }

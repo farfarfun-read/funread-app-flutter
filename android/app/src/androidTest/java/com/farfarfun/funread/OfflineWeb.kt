@@ -2,10 +2,14 @@ package com.farfarfun.funread
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
+import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.localBook.TextFile
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.web.HttpServer
@@ -30,7 +34,7 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
     )
     fun request(
         path: String, code: Int = 200, method: String = "GET", data: String? = null,
-        from: String = origin, record: Boolean = true
+        from: String = origin, record: Boolean = true, contentType: String = "application/json; charset=utf-8"
     ): String {
         val http = URL("http://127.0.0.1:${server.listeningPort}$path").openConnection() as HttpURLConnection
         try {
@@ -41,13 +45,13 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
             http.setRequestProperty("Origin", from)
             if (data != null) {
                 http.doOutput = true
-                http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                http.setRequestProperty("Content-Type", contentType)
                 http.outputStream.use { it.write(data.toByteArray()) }
             }
             assertEquals("$method $path", code, http.responseCode)
             val stream = if (code >= 400) http.errorStream else http.inputStream
             val bytes = stream?.use { it.readBytes() } ?: byteArrayOf()
-            if (path.startsWith("/cover?") && code == 200) {
+            if ((path.startsWith("/cover?") || path.startsWith("/image?")) && code == 200) {
                 assertEquals("image/png", http.contentType)
                 val cover = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
                 assertEquals(84, cover.width)
@@ -109,6 +113,42 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         api("/get$kind?url=" + URLEncoder.encode(second.getString(urlKey), "UTF-8"), success = false)
     }
 
+    fun uploadBook() {
+        val folder = File(context.filesDir, "web-fixture").apply { mkdirs() }
+        val file = File(folder, "fixture-web.txt")
+        val oldFolder = AppConfig.defaultBookTreeUri
+        check(!file.exists() && appDb.bookDao.getBookByFileName(file.name) == null)
+        val boundary = "FunreadBoundary131"
+        val line = "雪乡原野𠮷😀abc123\r\n"
+        val text = "\uFEFF第一章 起\n" + line.repeat(200) + "第二章 终\n" + line.repeat(150)
+        val body = "--$boundary\r\nContent-Disposition: form-data; name=\"fileName\"\r\n\r\n${file.name}\r\n" +
+            "--$boundary\r\nContent-Disposition: form-data; name=\"fileData\"; filename=\"${file.name}\"\r\n" +
+            "Content-Type: text/plain\r\n\r\n$text\r\n--$boundary--\r\n"
+        try {
+            AppConfig.defaultBookTreeUri = Uri.fromFile(folder).toString()
+            val response = JSONObject(request("/addLocalBook", method = "POST", data = body,
+                contentType = "multipart/form-data; boundary=$boundary"))
+            check(response.getBoolean("isSuccess") && response.getBoolean("data")) { response.toString() }
+            assertEquals(text, file.readText())
+            val book = checkNotNull(appDb.bookDao.getBookByFileName(file.name))
+            book.charset = "UTF-8"
+            book.tocUrl = "^第[一二]章 [起终]"
+            appDb.bookDao.update(book)
+            TextFile.clear()
+            val url = URLEncoder.encode(book.bookUrl, "UTF-8")
+            val toc = api("/refreshToc?url=$url").getJSONArray("data")
+            assertEquals(2, toc.length())
+            assertEquals(toc.toString(), api("/getChapterList?url=$url").getJSONArray("data").toString())
+            check("雪乡原野𠮷😀" in api("/getBookContent?url=$url&index=1").getString("data"))
+        } finally {
+            AppConfig.defaultBookTreeUri = oldFolder
+            TextFile.clear()
+            appDb.bookDao.getBookByFileName(file.name)?.let { appDb.bookDao.delete(it) }
+            file.delete()
+            folder.delete()
+        }
+    }
+
     fun bookRoutes() {
         val book = Book(bookUrl = "https://web.invalid/fixture", origin = "https://web.invalid",
             name = "HTTP 雪", author = "作者", durChapterTime = 1L, latestChapterTime = 2L, lastCheckTime = 3L)
@@ -127,14 +167,20 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         api("/refreshToc", success = false)
         api("/image", success = false)
         val file = File(context.cacheDir, "cover fixture.png")
+        val src = "https://offline.invalid/雪+&.png"
+        val image = BookHelp.getImage(checkNotNull(appDb.bookDao.getBook(bookUrl)), src)
         val bitmap = Bitmap.createBitmap(84, 112, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(0xff336699.toInt())
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             request("/cover?path=" + URLEncoder.encode(file.canonicalPath, "UTF-8"))
+            file.copyTo(image, overwrite = true)
+            request("/image?url=" + URLEncoder.encode(bookUrl, "UTF-8") +
+                "&path=" + URLEncoder.encode(src, "UTF-8") + "&width=84")
         } finally {
             bitmap.recycle()
             file.delete()
+            image.delete()
         }
     }
 
@@ -177,6 +223,7 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         sourceRoutes("RssSource", "source")
         bookRoutes()
         replaceRoutes()
+        uploadBook()
         return report.toString()
     } finally {
         server.stop()

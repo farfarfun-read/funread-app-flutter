@@ -3,69 +3,66 @@ package com.farfarfun.funread
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.web.WebSocketServer
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
+import android.util.Base64
+import fi.iki.elonen.NanoWSD
+import fi.iki.elonen.NanoWSD.WebSocketFrame
+import fi.iki.elonen.NanoWSD.WebSocketFrame.OpCode
+import okio.buffer
+import okio.source
 import org.junit.Assert.assertEquals
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.net.Socket
+import java.security.SecureRandom
 
 internal fun offlineSockets(): String = buildString {
     val server = WebSocketServer(0)
-    val client = OkHttpClient()
+    val random = SecureRandom()
+    fun bytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val empty = context.getString(R.string.cannot_empty)
 
     fun exchange(path: String, payload: String, expected: String?) {
         val origin = if (expected == null) "https://remote.invalid" else "http://localhost:1122"
-        val request = Request.Builder().header("Origin", origin)
-            .url("ws://127.0.0.1:${server.listeningPort}/$path").build()
-        val done = CountDownLatch(1)
-        val messages = mutableListOf<String>()
-        var opened = false
-        var close = ""
-        var failed: Throwable? = null
-        val socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                opened = true
-                webSocket.send(payload)
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                messages.add(text)
-            }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                close = "$code $reason"
-                webSocket.close(code, reason)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                done.countDown()
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                failed = t
-                done.countDown()
-            }
-        })
-        try {
-            check(done.await(10, TimeUnit.SECONDS)) { "Timeout $path $origin $messages" }
+        Socket("127.0.0.1", server.listeningPort).use { socket ->
+            socket.soTimeout = 10000
+            val input = socket.getInputStream().source().buffer()
+            val output = socket.getOutputStream()
+            val key = Base64.encodeToString(bytes(16), Base64.NO_WRAP)
+            val headers = listOf(
+                "GET /$path HTTP/1.1", "Host: 127.0.0.1:${server.listeningPort}", "Origin: $origin",
+                "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13",
+                "Sec-WebSocket-Key: $key", "", ""
+            )
+            output.write(headers.joinToString("\r\n").toByteArray())
+            val status = input.readUtf8Line()
             if (expected == null) {
-                check(failed != null && !opened && messages.isEmpty()) { "Unexpected connection to $path" }
+                check(status == null || !status.contains(" 101 ")) { "Unexpected connection to $path" }
                 appendLine("WS $path rejected")
-            } else {
-                if (close.isEmpty()) throw AssertionError("No close frame for $path $payload after $messages", failed)
-                if (failed != null) throw AssertionError("Close handshake failed for $path $payload", failed)
-                assertEquals(listOf(expected), messages)
-                val reason = if (path == "searchBook") "Search finish" else "调试结束"
-                assertEquals("1000 $reason", close)
-                appendLine("WS $path $messages $close")
+                return
             }
-        } finally {
-            if (done.count != 0L) socket.cancel()
+            check(status?.contains(" 101 ") == true) { "$path $status" }
+            val response = generateSequence { input.readUtf8LineStrict().takeIf { it.isNotEmpty() } }
+                .associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+            assertEquals(NanoWSD.makeAcceptKey(key), response["sec-websocket-accept"])
+            val stream = input.inputStream()
+            fun read(code: OpCode): WebSocketFrame {
+                val frame = WebSocketFrame.read(stream)
+                assertEquals("$path $payload", code, frame.opCode)
+                check(frame.isFin && !frame.isMasked)
+                return frame
+            }
+            // v1.3.1 can close while processing a late pong. Answer the opening ping first.
+            assertEquals("ping", read(OpCode.Ping).textPayload)
+            WebSocketFrame(OpCode.Pong, true, "ping", bytes(4)).write(output)
+            WebSocketFrame(OpCode.Text, true, payload, bytes(4)).write(output)
+            val message = read(OpCode.Text).textPayload
+            assertEquals(expected, message)
+            val close = read(OpCode.Close) as WebSocketFrame.CloseFrame
+            val reason = if (path == "searchBook") "Search finish" else "调试结束"
+            assertEquals(WebSocketFrame.CloseCode.NormalClosure, close.closeCode)
+            assertEquals(reason, close.closeReason)
+            WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
+            assertEquals(-1, stream.read())
+            appendLine("WS $path ping [$message] 1000 $reason")
         }
     }
 
@@ -79,7 +76,5 @@ internal fun offlineSockets(): String = buildString {
     } finally {
         server.stop()
         WebService.stop(context)
-        client.connectionPool.evictAll()
-        client.dispatcher.executorService.shutdown()
     }
 }
