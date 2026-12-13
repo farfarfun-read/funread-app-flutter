@@ -18,3 +18,4 @@
 | 订阅收藏夹 | Flutter 接入第 3 个页面，Rust 新增收藏夹分组，共 9 项逻辑 | 新增分组、重名链接、排序、长按取消和分组删除测试。原版完整对照 0/497 | Room、Glide 图片加载及原版订阅阅读页仍由 Android 提供 |
 | WebDAV 进度 | 3 个 Flutter 页面、11 项 Rust 逻辑。文字和漫画阅读器、批量同步共用 Rust 进度比较与文件名生成 | 新增 1,296 组位置比较、49 组旧文件名对照，扩充十六进制错误输入，新增 RSS 分组删除后切换的模拟器检查。待 Actions，完整验收 0/497 | 读取、上传、更新 Room、处理时间戳和询问用户仍由 Android 完成，兼容包继续用 Kotlin |
 | 首页订阅 | Flutter 接管首页订阅网格、分组和搜索、图标、长按操作、规则订阅与收藏入口，共 4 个页面、11 项 Rust 逻辑 | [上版收藏夹与编码测试通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49139500572)，新增同名来源、筛选、删除确认和首页 Room 刷新用例，原版完整验收 0/497 | 首页容器与另外三个标签页、Room 查询、图片解码、单链接脚本和订阅管理保留 Android 实现 |
+| 订阅菜单定位 | 累计 4 页、11 项 Rust 逻辑 | [Flutter 控件测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49140727285/job/151164801261) 发现长按时取到整个网格，改为使用单个订阅项坐标。上一版 API 35 收藏夹用例已通过 | 依赖范围不变，完整验收 0/497 |

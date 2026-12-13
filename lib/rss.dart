@@ -179,7 +179,7 @@ class _RssScreenState extends State<RssScreen> {
             crossAxisCount: 4, mainAxisExtent: 98 + MediaQuery.textScalerOf(context).scale(36),
           ),
           itemCount: _items.length + 1,
-          itemBuilder: (tile, index) {
+          itemBuilder: (_, index) => Builder(builder: (tile) {
             final item = index == 0 ? null : _items[index - 1];
             return InkWell(
               onTap: () => item == null ? _invoke('rules') : _invoke('open', item['key']),
@@ -201,7 +201,7 @@ class _RssScreenState extends State<RssScreen> {
                 ),
               ]),
             );
-          },
+          }),
         ),
       ),
     );
