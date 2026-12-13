@@ -5,6 +5,11 @@ plugins {
     alias libs.plugins.room
     alias libs.plugins.ksp
 }
+def legacy = project.hasProperty('legacy')
+if (!legacy) {
+    apply plugin: 'dev.flutter.flutter-gradle-plugin'
+    flutter { source = '../..' }
+}
 apply from: 'download.gradle'
 
 static def releaseTime() {
@@ -37,6 +42,8 @@ def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.isEmpty()
 
 android {
     compileSdk = compile_sdk_version
+    if (!legacy) ndkVersion = '28.2.13676358'
+
     namespace = 'com.farfarfun.funread'
     kotlin {
         jvmToolchain {
@@ -60,9 +67,9 @@ android {
     }
     defaultConfig {
         applicationId "com.farfarfun.funread"
-        minSdk 21
+        minSdk = legacy ? 21 : 24
         targetSdk 36
-        versionCode 10000 + gitCommits
+        versionCode 10016 + gitCommits
         versionName version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -106,7 +113,7 @@ android {
 
     splits {
         abi {
-            enable true
+            enable legacy
             reset()
             include 'arm64-v8a', 'armeabi-v7a'
             universalApk true
@@ -121,7 +128,7 @@ android {
             def abiName = abiFilter ?: "universal"
             def abiCode = abiCodes.get(abiFilter, 0)
             output.versionCodeOverride = defaultConfig.versionCode * 10 + abiCode
-            output.outputFileName = "${name}_${flavor}_${variant.versionName}_${abiName}.apk"
+            if (legacy) output.outputFileName = "${name}_${flavor}_${variant.versionName}_${abiName}.apk"
         }
     }
 
@@ -170,6 +177,9 @@ android {
     }
 
     sourceSets {
+        main.java.srcDir(legacy ? 'src/legacy/java' : 'src/flutter/java')
+        if (legacy) main.java.exclude('io/flutter/plugins/GeneratedPluginRegistrant.java')
+
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
     }

@@ -5,3 +5,9 @@
 - `android/` 来自原版提交 `2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c` 的 Git 跟踪文件，保留 Android 宿主和待替换的原版实现。原项目版权声明和 GPL-3.0 许可继续适用。
 - [复现清单](docs/parity.md) 记录基准清点出的 497 个检查项，包含交叉项及综合流程。只有通过新旧版本对照并记录证据才勾选。新增发现单独记录，原生保留部分不计入已迁移。
 - [迁移记录](docs/progress.md) 记录每次变更的范围、验证与遗留项。
+
+## 验证
+
+提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。调试包使用独立的 .debug 应用 ID。
+
+默认 Android 构建面向 API 24 及以上。原版的「我的 → 阅读记录」入口启动 Flutter 页面。Dart 通过原生资源构建钩子调用 Rust，平台通道保留 Room 的读写、设置、资源和书籍跳转。API 21–23 保留单独的 `-Plegacy` 原生构建，未完成 Flutter 迁移。

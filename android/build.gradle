@@ -14,6 +14,12 @@ plugins {
     alias libs.plugins.ksp apply false
     alias libs.plugins.room apply false
     alias libs.plugins.download apply false
+    id 'dev.flutter.flutter-gradle-plugin' apply false
+}
+
+rootProject.layout.buildDirectory.set(file('../build'))
+subprojects {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.name))
 }
 
 tasks.register('clean', Delete) {

@@ -1,0 +1,43 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/core.dart';
+
+void main() {
+  test(
+    'Rust preserves name order, sorts times stably and keeps the global total',
+    () {
+      Map<String, dynamic> page(int sort) => recordPage(
+        jsonEncode({
+          'total': 86461001,
+          'sort': sort,
+          'records': [
+            {
+              'bookName': '安😀',
+              'readTime': 1200,
+              'lastRead': 0,
+              'date': '1970-01-01',
+            },
+            {
+              'bookName': '白',
+              'readTime': 1200,
+              'lastRead': 700,
+              'date': '1970-01-01',
+            },
+            {
+              'bookName': '长',
+              'readTime': 60000,
+              'lastRead': 500,
+              'date': '1970-01-01',
+            },
+          ],
+        }),
+      );
+      expect(page(0)['total'], '1天1分钟1秒');
+      expect(page(0)['rows'][0], {'name': '安😀', 'time': '1秒', 'date': ''});
+      expect(page(1)['rows'].map((e) => e['name']), ['长', '安😀', '白']);
+      expect(page(2)['rows'][0]['name'], '白');
+      expect(() => recordPage('null'), throwsFormatException);
+    },
+  );
+}

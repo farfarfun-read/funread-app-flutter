@@ -1,0 +1,25 @@
+name: funread_app_flutter
+description: Offline FunRead reader for Android
+publish_to: none
+version: 1.3.1+10017
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.7"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  ffi: ^2.1.4
+  hooks: ^2.1.0
+  native_toolchain_rust: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

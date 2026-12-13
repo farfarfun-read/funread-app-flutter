@@ -1,4 +1,12 @@
 pluginManagement {
+    def props = new Properties()
+    if (file('local.properties').exists()) {
+        file('local.properties').withInputStream { props.load(it) }
+    }
+    def sdk = props.getProperty('flutter.sdk') ?: System.getenv('FLUTTER_ROOT')
+    if (!sdk) throw new GradleException('Set flutter.sdk in android/local.properties or FLUTTER_ROOT')
+    includeBuild("$sdk/packages/flutter_tools/gradle")
+
     repositories {
         google {
             content {
@@ -20,7 +28,7 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         //原仓库
         google {
@@ -29,6 +37,10 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google.*")
                 includeGroupByRegex("androidx.*")
             }
+        }
+        maven {
+            url = uri('https://storage.googleapis.com/download.flutter.io')
+            content { includeGroup("io.flutter") }
         }
         maven {
             url = 'https://jitpack.io'

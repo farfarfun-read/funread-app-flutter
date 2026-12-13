@@ -36,6 +36,7 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme.Light"
         tools:ignore="AllowBackup,GoogleAppIndexingWarning,UnusedAttribute">
+        <meta-data android:name="flutterEmbedding" android:value="2" />
         <!-- 主入口 -->
         <activity
             android:name=".ui.welcome.WelcomeActivity"
