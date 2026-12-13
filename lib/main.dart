@@ -5,6 +5,7 @@ import 'auto_read.dart';
 import 'bookmarks.dart';
 import 'chapters.dart';
 import 'book_info.dart';
+import 'explore_books.dart';
 import 'favorites.dart';
 import 'my.dart';
 import 'page_keys.dart';
@@ -38,6 +39,7 @@ class FunRead extends StatelessWidget {
       "/bookmarks" => const BookmarksScreen(),
       "/favorites" => const FavoritesScreen(),
       "/rss" => const SourcesScreen(explore: false),
+      "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
       "/shelf" => const ShelfScreen(),

@@ -20,6 +20,9 @@ import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.SearchKeyword
+import com.farfarfun.funread.data.entities.rule.SearchRule
+import com.farfarfun.funread.ui.book.explore.ExploreShowActivity
+import fi.iki.elonen.NanoHTTPD
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.LocalConfig
@@ -260,6 +263,42 @@ class ReaderScreensTest {
             BookHelp.delContent(book, chapter)
             appDb.bookmarkDao.delete(bookmark)
             appDb.bookDao.delete(book)
+        }
+    }
+
+    @Test
+    fun discoveryFetchesPagesFromAnOfflineSource() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession): Response {
+                requests.add(session.uri)
+                val name = if (session.uri == "/1") "First fixture" else "Last fixture"
+                val id = if (session.uri == "/1") "a" else "b"
+                val html = """<article><b>$name</b><i>Tester</i><a href="/$id">Read</a></article>"""
+                return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
+            }
+        }
+        server.start()
+        val base = "http://127.0.0.1:${server.listeningPort}"
+        val source = BookSource(bookSourceUrl = base, bookSourceName = "CI-Discover",
+            ruleSearch = SearchRule(bookList = "@CSS:article", name = "@CSS:b@text",
+                author = "@CSS:i@text", bookUrl = "@CSS:a@href"))
+        try {
+            appDb.bookSourceDao.insert(source)
+            val intent = Intent(context, ExploreShowActivity::class.java)
+                .putExtra("sourceUrl", base).putExtra("exploreName", "CI-Discover")
+                .putExtra("exploreUrl", "$base/{{page}}")
+            ActivityScenario.launch<ExploreShowActivity>(intent).use {
+                expectVisible("CI-Discover", "First fixture", "Last fixture", context.getString(R.string.bottom_line))
+                assertEquals(listOf("/1", "/2", "/3"), requests.toList())
+            }
+        } finally {
+            server.stop()
+            appDb.bookSourceDao.delete(source)
+            for (id in listOf("a", "b")) appDb.searchBookDao.getSearchBook("$base/$id")?.let {
+                appDb.searchBookDao.delete(it)
+            }
         }
     }
 

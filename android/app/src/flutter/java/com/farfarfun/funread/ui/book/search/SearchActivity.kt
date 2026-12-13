@@ -129,16 +129,7 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
     private fun sendResults() {
         if (!ready) return
         channel.invokeMethod("results", results.map {
-            mapOf(
-                "key" to it.bookUrl, "name" to it.name, "author" to it.author,
-                "by" to getString(R.string.author_show, it.author),
-                "latest" to it.latestChapterTitle?.takeIf(String::isNotEmpty)?.let { title ->
-                    getString(R.string.lasted_show, title)
-                },
-                "intro" to it.trimIntro(this), "kinds" to it.getKindList(),
-                "inShelf" to model.isInBookShelf(it), "count" to it.origins.size,
-                "cover" to it.coverUrl, "origin" to it.origin, "wifi" to AppConfig.loadCoverOnlyWifi
-            )
+            bookResult(it, model.isInBookShelf(it), it.origins.size)
         })
     }
 
@@ -201,3 +192,16 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
         return null
     }
 }
+
+
+internal fun Context.bookResult(book: SearchBook, inShelf: Boolean, count: Int? = null) =
+    mapOf(
+        "key" to book.bookUrl, "name" to book.name, "author" to book.author,
+        "by" to getString(R.string.author_show, book.author),
+        "latest" to book.latestChapterTitle?.takeIf(String::isNotEmpty)?.let { title ->
+            getString(R.string.lasted_show, title)
+        },
+        "intro" to book.trimIntro(this), "kinds" to book.getKindList(),
+        "inShelf" to inShelf, "count" to count,
+        "cover" to book.coverUrl, "origin" to book.origin, "wifi" to AppConfig.loadCoverOnlyWifi
+    )

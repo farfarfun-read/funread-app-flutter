@@ -274,7 +274,10 @@ class _SearchScreenState extends State<SearchScreen> {
           body: SafeArea(top: false, child: Column(children: [
             if (_loading) LinearProgressIndicator(color: color('accent')),
             Expanded(child: _help ? _suggestions() : ListView.builder(
-              controller: _scroll, itemCount: _results.length, itemBuilder: (_, i) => _result(_results[i]),
+              controller: _scroll, itemCount: _results.length, itemBuilder: (_, i) {
+                final book = _results[i];
+                return SearchResultTile(book: book, config: _config!, onTap: () => _send('open', book['key']));
+              },
             )),
           ])),
           floatingActionButton: _help || !(_loading || _more) ? null : FloatingActionButton(
@@ -314,10 +317,20 @@ class _SearchScreenState extends State<SearchScreen> {
     ]);
   }
 
-  Widget _result(Map book) {
+}
+
+class SearchResultTile extends StatelessWidget {
+  const SearchResultTile({super.key, required this.book, required this.config, required this.onTap});
+  final Map book;
+  final Map config;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    Color color(String key) => Color(config[key]);
     final style = TextStyle(color: color('secondary'), fontSize: 13);
     return InkWell(
-      onTap: () => _send('open', book['key']),
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -335,7 +348,7 @@ class _SearchScreenState extends State<SearchScreen> {
             Row(children: [
               Expanded(child: Text(book['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: color('text'), fontSize: 16))),
-              Text('${book['count']}', style: TextStyle(color: color('accent'))),
+              if (book['count'] != null) Text('${book['count']}', style: TextStyle(color: color('accent'))),
             ]),
             Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
             if (book['kinds'].isNotEmpty)
