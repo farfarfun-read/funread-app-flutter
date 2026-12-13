@@ -13,6 +13,7 @@ import 'my.dart';
 import 'page_keys.dart';
 import 'reader_padding.dart';
 import 'records.dart';
+import 'rule_subscriptions.dart';
 import 'search.dart';
 import 'search_content.dart';
 import 'shelf.dart';
@@ -44,6 +45,7 @@ class FunRead extends StatelessWidget {
       "/favorites" => const FavoritesScreen(),
       "/rss" => const SourcesScreen(explore: false),
       "/articles" => const ArticlesScreen(),
+      "/subscriptions" => const RuleSubscriptionsScreen(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),

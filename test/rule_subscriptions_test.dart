@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/rule_subscriptions.dart';
+
+void main() {
+  testWidgets('subscription import, edit, add, reorder and delete use stable ids', (tester) async {
+    const channel = MethodChannel('funread/subscriptions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <MethodCall>[];
+    final rows = [
+      {'id': 9000000000, 'name': 'Novels', 'type': 0, 'url': 'https://example.invalid/1'},
+      {'id': 12, 'name': 'News', 'type': 1, 'url': 'https://example.invalid/2'},
+    ];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'text': 0xff222222, 'secondary': 0xff666666,
+          'labels': {for (final key in ['title', 'add', 'edit', 'more', 'type', 'name', 'ok', 'cancel', 'delete']) key: key},
+          'types': ['BookSource', 'RssSource', 'ReplaceRule'],
+        };
+      }
+      if (call.method == 'all') return rows;
+      actions.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: RuleSubscriptionsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('News'));
+    await tester.pump();
+    expect(actions.single.method, 'open');
+    expect(actions.single.arguments, {'id': 12});
+    await tester.tap(find.byTooltip('edit').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '雪😀');
+    await tester.tap(find.text('ok'));
+    await tester.pumpAndSettle();
+    expect(actions.last.arguments, {'id': 9000000000, 'type': 0, 'name': '雪😀', 'url': rows.first['url']});
+    await tester.tap(find.byTooltip('add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ReplaceRule').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'local');
+    await tester.tap(find.text('ok'));
+    await tester.pumpAndSettle();
+    expect(actions.last.arguments, {'id': null, 'type': 2, 'name': '', 'url': 'local'});
+    tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 1);
+    await tester.pumpAndSettle();
+    expect(actions.last.method, 'move');
+    expect(actions.last.arguments, {'id': 9000000000, 'target': 12});
+    await tester.tap(find.byTooltip('more').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('delete'));
+    await tester.pumpAndSettle();
+    expect(actions.last.method, 'delete');
+    expect(actions.last.arguments, {'id': 12});
+  });
+}

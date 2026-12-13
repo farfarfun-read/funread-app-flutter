@@ -8,6 +8,36 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun subscriptionDragMatchesAdjacentSwaps() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(128) {
+            val orders = IntArray(9) { random.nextInt(-5, 7) }.sortedArray()
+            for (from in orders.indices) for (to in orders.indices) {
+                val expected = orders.copyOf()
+                val changed = mutableSetOf<Int>()
+                var renumber = false
+                val step = to.compareTo(from)
+                var position = from
+                while (position != to) {
+                    position += step
+                    if (expected[from] == expected[position]) {
+                        renumber = true
+                    } else {
+                        val old = expected[position]
+                        expected[position] = expected[from]
+                        expected[from] = old
+                        changed.add(from)
+                        changed.add(position)
+                    }
+                }
+                if (renumber) for (i in expected.indices) if (i !in changed) expected[i] = i + 1
+                assertArrayEquals(expected, NativeCore.moveOrders(orders, from, to))
+            }
+        }
+    }
+
+    @Test
     fun stableSortAndGroupAcrossJni() {
         assumeTrue(NativeCore.available)
         val random = Random(131)

@@ -25,6 +25,8 @@ import com.farfarfun.funread.ui.book.source.manage.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.data.entities.RuleSub
+import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.data.entities.SearchKeyword
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.ui.book.explore.ExploreShowActivity
@@ -164,6 +166,22 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.rssStarDao.delete(origin)
+        }
+    }
+
+    @Test
+    fun ruleSubscriptionsFollowDatabaseChanges() {
+        val row = RuleSub(name = "CI subscription", url = "https://fixture.invalid/rule", customOrder = -100)
+        val dao = appDb.ruleSubDao
+        dao.insert(row)
+        try {
+            ActivityScenario.launch(RuleSubActivity::class.java).use {
+                expectVisible(row.name)
+                dao.update(row.copy(name = "Changed subscription", type = 2))
+                expectVisible("Changed subscription")
+            }
+        } finally {
+            dao.delete(row)
         }
     }
 

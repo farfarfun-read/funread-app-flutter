@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JLongArray, JObject, JObjectArray};
+use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray};
 use std::cmp::Reverse;
 use std::ptr;
@@ -57,9 +57,64 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceOrder(
     result.unwrap_or(ptr::null_mut())
 }
 
+// Return customOrder in the original id order. Equal neighbours trigger
+// RuleSubAdapter.upOrder(), then the moved items are written on drag end.
+fn move_orders(orders: &mut [i32], from: usize, to: usize) -> Option<()> {
+    let range = from.min(to)..=from.max(to);
+    let segment = orders.get_mut(range.clone())?;
+    let renumber = segment.windows(2).any(|pair| pair[0] == pair[1]);
+    let original = renumber.then(|| segment.to_vec());
+    if from < to {
+        segment.rotate_right(1);
+    } else {
+        segment.rotate_left(1);
+    }
+    if let Some(original) = original {
+        for (i, value) in orders.iter_mut().enumerate() {
+            if !range.contains(&i) || *value == original[i - range.start()] {
+                *value = i as i32 + 1;
+            }
+        }
+    }
+    Some(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    from: jint,
+    to: jint,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&input).ok()?;
+        let mut orders = vec![0; len as usize];
+        env.get_int_array_region(&input, 0, &mut orders).ok()?;
+        move_orders(&mut orders, from as usize, to as usize)?;
+        let output = env.new_int_array(len).ok()?;
+        env.set_int_array_region(&output, 0, &orders).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_preserves_order_gaps_and_repairs_duplicates() {
+        let mut values = [-3, 2, 8, 11];
+        move_orders(&mut values, 0, 2).unwrap();
+        assert_eq!(values, [8, -3, 2, 11]);
+        move_orders(&mut values, 2, 0).unwrap();
+        assert_eq!(values, [-3, 2, 8, 11]);
+        let mut tied = [7, 7, 10];
+        move_orders(&mut tied, 1, 0).unwrap();
+        assert_eq!(tied, [1, 2, 3]);
+        assert!(move_orders(&mut tied, 0, 3).is_none());
+    }
 
     #[test]
     fn enabled_ties_and_domain_groups_have_their_own_direction() {

@@ -5,7 +5,7 @@ import sys
 from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
-for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "edit", "edited"):
+for screen in ("records", "bookmarks", "favorites", "subscriptions", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "edit", "edited"):
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
     for phase in ("repeat", "warm", "upgrade"):

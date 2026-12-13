@@ -18,6 +18,7 @@ import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
@@ -38,6 +39,7 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
+import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -92,6 +94,10 @@ class UpgradeParityTest {
             appDb.readRecordDao.insert(*records)
             appDb.bookmarkDao.insert(bookmark)
             appDb.rssStarDao.insert(star)
+            appDb.ruleSubDao.insert(*(0..2).map {
+                RuleSub(id = stamp + it, name = "Fixture $it 雪", url = "https://offline.invalid/rule/$it",
+                    type = it, customOrder = it - 100)
+            }.toTypedArray())
             check(LocalConfig.edit().putInt(pref, 2).commit())
         }
         assertEquals(2, LocalConfig.getInt(pref, -1))
@@ -104,6 +110,7 @@ class UpgradeParityTest {
         capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒")
         capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
         capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
+        capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
