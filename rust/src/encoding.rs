@@ -31,10 +31,12 @@ fn encode(bytes: &[u8], form: bool) -> Vec<u8> {
 }
 
 fn decode(hex: &[u8]) -> Option<Vec<u8>> {
-    if !hex.len().is_multiple_of(2) {
+    let (pairs, rest) = hex.as_chunks::<2>();
+    if !rest.is_empty() {
         return None;
     }
-    hex.chunks_exact(2)
+    pairs
+        .iter()
         .map(|pair| {
             let hi = char::from(pair[0]).to_digit(16)?;
             let lo = char::from(pair[1]).to_digit(16)?;
