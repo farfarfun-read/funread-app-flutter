@@ -2,6 +2,7 @@ package com.farfarfun.funread.help.storage
 
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
@@ -107,6 +108,15 @@ object BackupConfig {
     )
 
     fun keyIsNotIgnore(key: String): Boolean {
+        if (!NativeCore.available) return originalKeyIsNotIgnore(key)
+        var ignored = 0
+        ignoreKeys.forEachIndexed { i, group ->
+            if (ignoreConfig[group] == true) ignored = ignored or (1 shl i)
+        }
+        return NativeCore.backupIncludes(key.toByteArray(), ignored)
+    }
+
+    internal fun originalKeyIsNotIgnore(key: String): Boolean {
         return when {
             ignorePrefKeys.contains(key) -> false
             ignoreReadConfig && readPrefKeys.contains(key) -> false

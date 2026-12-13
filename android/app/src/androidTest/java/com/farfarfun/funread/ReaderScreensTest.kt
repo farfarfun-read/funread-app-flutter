@@ -9,6 +9,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -60,6 +62,30 @@ internal fun expectVisible(vararg expected: String) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun backupPreferenceGroupsMatchOriginal() {
+        if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
+        val previous = BackupConfig.ignoreConfig.toMap()
+        val keys = PreferKey::class.java.fields.filter { it.type == String::class.java }
+            .map { it.get(null) as String }.toSet()
+        check(keys.size >= 182)
+        try {
+            val flags = BackupConfig.ignoreKeys
+            for (mask in 0 until (1 shl flags.size)) {
+                flags.forEachIndexed { i, key ->
+                    BackupConfig.ignoreConfig[key] = mask and (1 shl i) != 0
+                }
+                for (key in keys + listOf("", "backupPath", "用户设置", "clickActionTL")) {
+                    assertEquals("$key ignore mask $mask",
+                        BackupConfig.originalKeyIsNotIgnore(key), BackupConfig.keyIsNotIgnore(key))
+                }
+            }
+        } finally {
+            BackupConfig.ignoreConfig.clear()
+            BackupConfig.ignoreConfig.putAll(previous)
+        }
+    }
+
     @Test
     fun readerTapZones() {
         if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
