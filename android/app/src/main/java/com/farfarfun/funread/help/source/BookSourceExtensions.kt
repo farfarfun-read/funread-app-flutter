@@ -6,6 +6,7 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.rule.ExploreKind
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
@@ -73,10 +74,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                         kinds.addAll(it)
                     }
                 } else {
-                    ruleStr.split("(&&|\n)+".toRegex()).forEach { kindStr ->
-                        val kindCfg = kindStr.split("::")
-                        kinds.add(ExploreKind(kindCfg.first(), kindCfg.getOrNull(1)))
-                    }
+                    kinds.addAll(parseExploreKinds(ruleStr))
                 }
             }.onFailure {
                 kinds.add(ExploreKind("ERROR:${it.localizedMessage}", it.stackTraceToString()))
@@ -85,6 +83,25 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
         }
         exploreKindsMap[exploreKindsKey] = kinds
         return kinds
+    }
+}
+
+internal fun parseExploreKinds(rule: String): List<ExploreKind> {
+    if (NativeCore.available) {
+        NativeCore.exploreRanges(rule.toCharArray())?.let { ranges ->
+            return List(ranges.size / 3) { i ->
+                val end = ranges[i * 3 + 1]
+                val urlEnd = ranges[i * 3 + 2]
+                ExploreKind(
+                    rule.substring(ranges[i * 3], end),
+                    if (urlEnd < 0) null else rule.substring(end + 2, urlEnd)
+                )
+            }
+        }
+    }
+    return rule.split("(&&|\n)+".toRegex()).map {
+        val parts = it.split("::")
+        ExploreKind(parts.first(), parts.getOrNull(1))
     }
 }
 

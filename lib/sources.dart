@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('funread/rss');
+import 'explore.dart';
+
+const _rssChannel = MethodChannel('funread/rss');
 const _drawables = 'android/app/src/main/res/drawable';
 
-class RssScreen extends StatefulWidget {
-  const RssScreen({super.key});
+class SourcesScreen extends StatefulWidget {
+  const SourcesScreen({super.key, required this.explore});
+  final bool explore;
 
   @override
-  State<RssScreen> createState() => _RssScreenState();
+  State<SourcesScreen> createState() => _SourcesScreenState();
 }
 
-class _RssScreenState extends State<RssScreen> {
+class _SourcesScreenState extends State<SourcesScreen> {
+  final _explore = GlobalKey<ExploreListState>();
+  late final _channel = widget.explore ? exploreChannel : _rssChannel;
   final _query = TextEditingController();
   final _focus = FocusNode();
   Map<dynamic, dynamic>? _config;
   List<String> _groups = [];
   List<Map> _items = [];
   bool _failed = false;
+  bool _loaded = false;
 
   Color color(String key) => Color(_config![key] as int);
   String label(String key) => _config!['labels'][key] as String;
@@ -27,7 +33,9 @@ class _RssScreenState extends State<RssScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'blur') _focus.unfocus();
+      if (call.method == 'compress') _explore.currentState?.compress();
       if (call.method == 'update') {
+        _loaded = true;
         setState(() {
           _groups = List<String>.from(call.arguments['groups']);
           _items = List<Map>.from(call.arguments['items']);
@@ -76,12 +84,16 @@ class _RssScreenState extends State<RssScreen> {
   Future<void> _menu(BuildContext tile, Map item) async {
     final box = tile.findRenderObject()! as RenderBox;
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final anchor = box.localToGlobal(Offset(box.size.width / 2 - 25, 66), ancestor: overlay);
+    final origin = widget.explore ? Offset(10, box.size.height) : Offset(box.size.width / 2 - 25, 66);
+    final anchor = box.localToGlobal(origin, ancestor: overlay);
+    final menu = widget.explore
+        ? ['edit', 'top', if (item['login'] == true) 'login', 'search', 'refresh', 'delete']
+        : ['top', 'edit', 'disable', 'delete'];
     final action = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
       items: [
-        for (final key in ['top', 'edit', 'disable', 'delete'])
+        for (final key in menu)
           PopupMenuItem(value: key, child: Text(label(key))),
       ],
     );
@@ -101,6 +113,7 @@ class _RssScreenState extends State<RssScreen> {
       if (confirmed != true || !mounted) return;
     }
     await _invoke(action, item['key']);
+    if (mounted && action == 'refresh') _explore.currentState?.refresh(item['key']);
   }
 
   Widget _toolbar(Color foreground) => Row(children: [
@@ -136,7 +149,7 @@ class _RssScreenState extends State<RssScreen> {
         ),
       ),
     )),
-    IconButton(tooltip: label('favorites'), icon: const Icon(Icons.star),
+    if (!widget.explore) IconButton(tooltip: label('favorites'), icon: const Icon(Icons.star),
       onPressed: () => _invoke('favorites')),
     PopupMenuButton<String>(
       tooltip: label('group'), icon: const Icon(Icons.groups),
@@ -148,7 +161,7 @@ class _RssScreenState extends State<RssScreen> {
         for (final group in _groups) PopupMenuItem(value: group, child: Text(group)),
       ],
     ),
-    IconButton(tooltip: label('settings'), icon: const Icon(Icons.settings),
+    if (!widget.explore) IconButton(tooltip: label('settings'), icon: const Icon(Icons.settings),
       onPressed: () => _invoke('settings')),
   ]);
 
@@ -173,7 +186,12 @@ class _RssScreenState extends State<RssScreen> {
           backgroundColor: primary, foregroundColor: foreground,
           title: _toolbar(foreground),
         ),
-        body: GridView.builder(
+        body: widget.explore ? ExploreList(
+          key: _explore, items: _items, onMenu: _menu,
+          empty: _loaded && _query.text.isEmpty ? label('empty') : '',
+          eInk: _config!['eInk'] == true, text: color('text'),
+          secondary: color('secondary'), accent: color('accent'),
+        ) : GridView.builder(
           padding: EdgeInsets.zero,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 4, mainAxisExtent: 98 + MediaQuery.textScalerOf(context).scale(36),
@@ -218,7 +236,7 @@ class _Icon extends StatefulWidget {
 
 class _IconState extends State<_Icon> {
   late final _image = widget.item['icon'] == null ? null
-      : _channel.invokeMethod<Uint8List>('icon', widget.item['key']);
+      : _rssChannel.invokeMethod<Uint8List>('icon', widget.item['key']);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(

@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.data.entities.rule.ExploreKind
+import com.farfarfun.funread.help.source.parseExploreKinds
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -9,6 +11,21 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun discoveryCategoryBoundaries() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "分类", "😀::url", "A::", "::", "X::::Y", "&", "a&b", "x::a::b")
+        for (a in parts) for (b in parts) for (sep in listOf("", "&&", "\n", "\r\n", "&&&&\n", "&&&")) {
+            val rule = a + sep + b
+            val expected = rule.split("(&&|\n)+".toRegex()).map {
+                val fields = it.split("::")
+                ExploreKind(fields.first(), fields.getOrNull(1))
+            }
+            assertNotNull(NativeCore.exploreRanges(rule.toCharArray()))
+            assertEquals(rule, expected, parseExploreKinds(rule))
+        }
+    }
+
     @Test
     fun compareNativeAndOriginal() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

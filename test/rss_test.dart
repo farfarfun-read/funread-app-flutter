@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/rss.dart';
+import 'package:funread_app_flutter/sources.dart';
 
 void main() {
   testWidgets('RSS subscriptions use the source key, preserve group queries and confirm deletion', (tester) async {
@@ -23,7 +23,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: RssScreen()));
+    await tester.pumpWidget(const MaterialApp(home: SourcesScreen(explore: false)));
     await tester.pumpAndSettle();
     await messenger.handlePlatformMessage(
       channel.name,

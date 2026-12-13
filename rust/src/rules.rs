@@ -88,9 +88,69 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_offsets(
     result.unwrap_or(ptr::null_mut())
 }
 
+// Each range holds the title bounds and an optional URL end. A second "::"
+// terminates the URL even when it occurs in a script or an IPv6 literal.
+fn explore_ranges(input: &[u16]) -> Vec<i32> {
+    let mut result = Vec::new();
+    let mut start = 0;
+    let mut pos = 0;
+    let delimiter = |i: usize| match input.get(i..) {
+        Some([10, ..]) => 1,
+        Some([38, 38, ..]) => 2,
+        _ => 0,
+    };
+    loop {
+        while pos < input.len() && delimiter(pos) == 0 {
+            pos += 1;
+        }
+        let split = |at: usize| {
+            input[at..pos]
+                .windows(2)
+                .position(|pair| pair == [58, 58])
+                .map(|offset| at + offset)
+        };
+        let title_end = split(start);
+        let url_end = title_end.map(|i| split(i + 2).unwrap_or(pos));
+        result.push(start as i32);
+        result.push(title_end.unwrap_or(pos) as i32);
+        result.push(url_end.map_or(-1, |end| end as i32));
+        if pos == input.len() {
+            return result;
+        }
+        while delimiter(pos) > 0 {
+            pos += delimiter(pos);
+        }
+        start = pos;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exploreRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    let result = (|| {
+        let mut units = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_char_array_region(&input, 0, &mut units).ok()?;
+        let offsets = explore_ranges(&units);
+        let result = env.new_int_array(offsets.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &offsets).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explore_preserves_empty_titles_and_truncates_at_the_second_separator() {
+        let input: Vec<_> = "😀::a::b&&\nX&&".encode_utf16().collect();
+        let expected = [0, 2, 5, 11, 12, -1, 14, 14, -1];
+        assert_eq!(explore_ranges(&input), expected);
+    }
 
     #[test]
     fn offsets_use_utf16_and_ignore_nested_operators() {

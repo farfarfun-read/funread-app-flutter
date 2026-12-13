@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Bookmark
+import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
@@ -102,6 +103,11 @@ class ReaderScreensTest {
             sourceUrl = "https://farfarfun-read.github.io/funread-cache/test-${System.nanoTime()}",
             sourceName = "CI-Feed", customOrder = Int.MIN_VALUE
         )
+        val discovery = BookSource(
+            bookSourceUrl = "https://example.invalid/${System.nanoTime()}",
+            bookSourceName = "CI-Discovery", customOrder = Int.MIN_VALUE,
+            exploreUrl = "First::/one&&Second::/two"
+        )
         val privacy = LocalConfig.privacyPolicyOk
         val version = LocalConfig.versionCode
         val password = LocalConfig.password
@@ -110,7 +116,10 @@ class ReaderScreensTest {
             LocalConfig.versionCode = AppConst.appInfo.versionCode
             if (password == null) LocalConfig.password = ""
             appDb.rssSourceDao.insert(source)
+            appDb.bookSourceDao.insert(discovery)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.findViewById<View>(R.id.menu_discovery).performClick() }
+                expectVisible("CI-Discovery")
                 scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
                 expectVisible("CI-Feed")
                 appDb.rssSourceDao.update(source.copy(sourceName = "CI-Edited"))
@@ -122,6 +131,7 @@ class ReaderScreensTest {
                 expectVisible("CI-Edited")
             }
         } finally {
+            appDb.bookSourceDao.delete(discovery)
             appDb.rssSourceDao.delete(source)
             LocalConfig.privacyPolicyOk = privacy
             LocalConfig.versionCode = version
