@@ -83,10 +83,10 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         style: TextStyle(color: fg, fontSize: 18),
         cursorColor: accent,
         decoration: InputDecoration(
-          contentPadding: const EdgeInsets.fromLTRB(4, 10, 4, 7),
+          isDense: true, contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
           labelText: labels[key],
           labelStyle: TextStyle(color: secondary),
-          floatingLabelStyle: TextStyle(color: accent),
+          floatingLabelStyle: TextStyle(fontSize: 16, color: accent),
           focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
         ),
       ),

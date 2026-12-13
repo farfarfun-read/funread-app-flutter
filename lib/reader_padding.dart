@@ -48,13 +48,13 @@ class _ReaderPaddingPanelState extends State<ReaderPaddingPanel> {
     final config = _config!;
     final labels = config['labels'];
     final title = labels[const ['top', 'bottom', 'left', 'right'][i % 4]];
-    Widget step(String key, int by) => IconButton(
+    Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
       tooltip: labels[key],
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
       padding: const EdgeInsets.all(10),
       icon: ImageIcon(MemoryImage(config[key]), color: Color(config['text'])),
       onPressed: () => _commit(i, _values[i] + by),
-    );
+    ));
     return Row(children: [
       SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1))),
       step('minus', -1),
@@ -82,7 +82,9 @@ class _ReaderPaddingPanelState extends State<ReaderPaddingPanel> {
           Text(labels['line'], style: TextStyle(color: Color(config['secondary']))),
           SizedBox.square(dimension: 32, child: Checkbox(
             shape: const CircleBorder(),
-            activeColor: Color(config['accent']),
+            activeColor: Color(config['menu'] ?? config['background']),
+            checkColor: Color(config['accent']),
+            side: BorderSide(color: Color(config['stroke'] ?? config['secondary'])),
             semanticLabel: '${labels[key]} ${labels['line']}',
             value: config[key],
             onChanged: (value) {
@@ -113,6 +115,7 @@ class _ReaderPaddingPanelState extends State<ReaderPaddingPanel> {
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
           trackHeight: 2, inactiveTrackColor: Color(config['text']).withValues(alpha: .2),
           tickMarkShape: SliderTickMarkShape.noTickMark,
           trackShape: const RectangularSliderTrackShape(),

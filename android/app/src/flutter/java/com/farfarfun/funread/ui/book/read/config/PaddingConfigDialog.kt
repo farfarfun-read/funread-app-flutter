@@ -11,6 +11,8 @@ import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.utils.dpToPx
+import com.farfarfun.funread.utils.getCompatColor
+import com.farfarfun.funread.utils.windowSize
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
@@ -19,7 +21,12 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
     override fun onStart() {
         super.onStart()
         dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        setLayout(0.9f, 700.dpToPx())
+        sizeToContent(700.dpToPx())
+    }
+
+    private fun sizeToContent(height: Int) {
+        val available = requireActivity().windowManager.windowSize.heightPixels
+        setLayout(0.9f, height.coerceAtMost(available))
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -53,6 +60,8 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
         override fun settings() = mapOf(
             "values" to edges.map { it.get() },
             "header" to ReadBookConfig.showHeaderLine, "footer" to ReadBookConfig.showFooterLine,
+            "menu" to requireContext().getCompatColor(R.color.background_menu),
+            "stroke" to requireContext().getCompatColor(R.color.transparent30),
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
             "plus" to requireContext().drawableBytes(R.drawable.ic_add)
         )
@@ -70,7 +79,7 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
                 "height" -> {
                     val host = requireParentFragment() as PaddingConfigDialog
                     val decor = host.dialog?.window?.decorView ?: return null
-                    host.setLayout(0.9f, (call.arguments as Int).dpToPx() + decor.paddingTop + decor.paddingBottom)
+                    host.sizeToContent((call.arguments as Int).dpToPx() + decor.paddingTop + decor.paddingBottom)
                     return null
                 }
                 else -> error("Unknown padding action")

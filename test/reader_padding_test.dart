@@ -31,6 +31,9 @@ void main() {
     await tester.pumpAndSettle();
     final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
     expect(sliders.length, 12);
+    expect(tester.getTopLeft(find.byType(Slider).at(1)).dy -
+        tester.getTopLeft(find.byType(Slider).first).dy, 44);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).checkColor, const Color(0xff006622));
     expect(sliders[0].value, 0);
     expect(sliders[4].max, 200);
     expect(sliders[5].value, 100);
