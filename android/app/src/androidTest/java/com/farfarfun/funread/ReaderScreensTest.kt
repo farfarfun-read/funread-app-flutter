@@ -16,6 +16,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.BookSourcePart
+import com.farfarfun.funread.ui.book.source.manage.BookSourceSort
+import com.farfarfun.funread.ui.book.source.manage.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
@@ -206,6 +209,44 @@ class ReaderScreensTest {
             LocalConfig.privacyPolicyOk = privacy
             LocalConfig.versionCode = version
             if (password == null) LocalConfig.password = null
+        }
+    }
+
+    @Test
+    fun sourceListAndExportKeepOriginalSortOrder() {
+        check(NativeCore.available)
+        val names = listOf("甲", "乙", "雪", "😀", "甲", "", "A", "é", "e\u0301", "a", "\ue000", "𠮷")
+        val rows = names.mapIndexed { i, name ->
+            BookSourcePart(bookSourceUrl = "$name/$i", bookSourceName = name, enabled = i % 2 == 0,
+                weight = i % 3 - 1, respondTime = if (i == 0) Long.MIN_VALUE else i % 3L,
+                lastUpdateTime = if (i == 9) Long.MAX_VALUE else i % 4L)
+        }
+        val full = rows.map {
+            BookSource(bookSourceName = it.bookSourceName, bookSourceUrl = it.bookSourceUrl,
+                enabled = it.enabled, lastUpdateTime = it.lastUpdateTime, weight = it.weight,
+                respondTime = it.respondTime)
+        }
+        fun host(url: String) = listOf("#", "b", "a")[url.substringAfterLast('/').toInt() % 3]
+        val grouped = rows.sortedWith(compareBy<BookSourcePart> { host(it.bookSourceUrl) == "#" }
+            .thenBy { host(it.bookSourceUrl) }.thenByDescending { it.lastUpdateTime })
+        for (asc in listOf(true, false)) for (mode in BookSourceSort.entries) {
+            val expected = when (mode) {
+                BookSourceSort.Default -> if (asc) rows else rows.reversed()
+                BookSourceSort.Name -> rows.sortedWith { a, b ->
+                    if (asc) a.bookSourceName.cnCompare(b.bookSourceName) else b.bookSourceName.cnCompare(a.bookSourceName)
+                }
+                BookSourceSort.Url -> if (asc) rows.sortedBy { it.bookSourceUrl } else rows.sortedByDescending { it.bookSourceUrl }
+                BookSourceSort.Weight -> if (asc) rows.sortedBy { it.weight } else rows.sortedByDescending { it.weight }
+                BookSourceSort.Respond -> if (asc) rows.sortedBy { it.respondTime } else rows.sortedByDescending { it.respondTime }
+                BookSourceSort.Update -> if (asc) rows.sortedByDescending { it.lastUpdateTime } else rows.sortedBy { it.lastUpdateTime }
+                BookSourceSort.Enable -> rows.sortedWith { a, b ->
+                    val rank = if (asc) -a.enabled.compareTo(b.enabled) else a.enabled.compareTo(b.enabled)
+                    if (rank == 0) a.bookSourceName.cnCompare(b.bookSourceName) else rank
+                }
+            }
+            assertEquals(expected, rows.sourceOrder(mode, asc))
+            assertEquals(expected.map { it.bookSourceUrl }, full.sourceOrder(mode, asc).map { it.bookSourceUrl })
+            assertEquals(grouped, rows.sourceOrder(mode, asc, ::host))
         }
     }
 

@@ -7,6 +7,15 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.utils.splitNotBlank
 
 
+interface SortableBookSource {
+    val bookSourceName: String
+    val bookSourceUrl: String
+    val enabled: Boolean
+    val weight: Int
+    val lastUpdateTime: Long
+    val respondTime: Long
+}
+
 @DatabaseView(
     """select bookSourceUrl, bookSourceName, bookSourceGroup, customOrder, enabled, enabledExplore, 
     (loginUrl is not null and trim(loginUrl) <> '') hasLoginUrl, lastUpdateTime, respondTime, weight, 
@@ -16,28 +25,28 @@ import com.farfarfun.funread.utils.splitNotBlank
 )
 data class BookSourcePart(
     // 地址，包括 http/https
-    var bookSourceUrl: String = "",
+    override var bookSourceUrl: String = "",
     // 名称
-    var bookSourceName: String = "",
+    override var bookSourceName: String = "",
     // 分组
     var bookSourceGroup: String? = null,
     // 手动排序编号
     var customOrder: Int = 0,
     // 是否启用
-    var enabled: Boolean = true,
+    override var enabled: Boolean = true,
     // 启用发现
     var enabledExplore: Boolean = true,
     // 是否有登录地址
     var hasLoginUrl: Boolean = false,
     // 最后更新时间，用于排序
-    var lastUpdateTime: Long = 0,
+    override var lastUpdateTime: Long = 0,
     // 响应时间，用于排序
-    var respondTime: Long = 180000L,
+    override var respondTime: Long = 180000L,
     // 智能排序的权重
-    var weight: Int = 0,
+    override var weight: Int = 0,
     // 是否有发现url
     var hasExploreUrl: Boolean = false
-) {
+) : SortableBookSource {
 
     override fun hashCode(): Int {
         return bookSourceUrl.hashCode()

@@ -11,7 +11,6 @@ import com.farfarfun.funread.data.entities.toBookSource
 import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.utils.outputStream
 import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.stackTraceStr
@@ -206,46 +205,7 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
             else -> {
                 appDb.bookSourceDao.search(searchKey)
             }
-        }.let { data ->
-            if (sortAscending) when (sort) {
-                BookSourceSort.Weight -> data.sortedBy { it.weight }
-                BookSourceSort.Name -> data.sortedWith { o1, o2 ->
-                    o1.bookSourceName.cnCompare(o2.bookSourceName)
-                }
-
-                BookSourceSort.Url -> data.sortedBy { it.bookSourceUrl }
-                BookSourceSort.Update -> data.sortedByDescending { it.lastUpdateTime }
-                BookSourceSort.Respond -> data.sortedBy { it.respondTime }
-                BookSourceSort.Enable -> data.sortedWith { o1, o2 ->
-                    var sortNum = -o1.enabled.compareTo(o2.enabled)
-                    if (sortNum == 0) {
-                        sortNum = o1.bookSourceName.cnCompare(o2.bookSourceName)
-                    }
-                    sortNum
-                }
-
-                else -> data
-            }
-            else when (sort) {
-                BookSourceSort.Weight -> data.sortedByDescending { it.weight }
-                BookSourceSort.Name -> data.sortedWith { o1, o2 ->
-                    o2.bookSourceName.cnCompare(o1.bookSourceName)
-                }
-
-                BookSourceSort.Url -> data.sortedByDescending { it.bookSourceUrl }
-                BookSourceSort.Update -> data.sortedBy { it.lastUpdateTime }
-                BookSourceSort.Respond -> data.sortedByDescending { it.respondTime }
-                BookSourceSort.Enable -> data.sortedWith { o1, o2 ->
-                    var sortNum = o1.enabled.compareTo(o2.enabled)
-                    if (sortNum == 0) {
-                        sortNum = o1.bookSourceName.cnCompare(o2.bookSourceName)
-                    }
-                    sortNum
-                }
-
-                else -> data.reversed()
-            }
-        }
+        }.sourceOrder(sort, sortAscending)
     }
 
     fun addGroup(group: String) {

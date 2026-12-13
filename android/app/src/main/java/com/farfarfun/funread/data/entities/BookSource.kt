@@ -31,9 +31,9 @@ import kotlinx.parcelize.Parcelize
 data class BookSource(
     // 地址，包括 http/https
     @PrimaryKey
-    var bookSourceUrl: String = "",
+    override var bookSourceUrl: String = "",
     // 名称
-    var bookSourceName: String = "",
+    override var bookSourceName: String = "",
     // 分组
     var bookSourceGroup: String? = null,
     // 类型，0 文本，1 音频, 2 图片, 3 文件（指的是类似知轩藏书只提供下载的网站）
@@ -46,7 +46,7 @@ data class BookSource(
     var customOrder: Int = 0,
     // 是否启用
     @ColumnInfo(defaultValue = "1")
-    var enabled: Boolean = true,
+    override var enabled: Boolean = true,
     // 启用发现
     @ColumnInfo(defaultValue = "1")
     var enabledExplore: Boolean = true,
@@ -72,11 +72,11 @@ data class BookSource(
     // 自定义变量说明
     var variableComment: String? = null,
     // 最后更新时间，用于排序
-    var lastUpdateTime: Long = 0,
+    override var lastUpdateTime: Long = 0,
     // 响应时间，用于排序
-    var respondTime: Long = 180000L,
+    override var respondTime: Long = 180000L,
     // 智能排序的权重
-    var weight: Int = 0,
+    override var weight: Int = 0,
     // 发现url
     var exploreUrl: String? = null,
     // 发现筛选规则
@@ -95,7 +95,7 @@ data class BookSource(
     var ruleContent: ContentRule? = null,
     // 段评规则
     var ruleReview: ReviewRule? = null
-) : Parcelable, BaseSource {
+) : Parcelable, BaseSource, SortableBookSource {
 
     override fun getTag(): String {
         return bookSourceName

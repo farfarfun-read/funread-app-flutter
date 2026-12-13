@@ -10,6 +10,7 @@ mod records;
 mod rules;
 mod search;
 mod shelf;
+mod sources;
 mod text_file;
 mod web;
 
