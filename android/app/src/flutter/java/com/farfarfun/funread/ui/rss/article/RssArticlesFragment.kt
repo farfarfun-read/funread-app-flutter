@@ -40,12 +40,12 @@ class RssArticlesFragment() : ReaderPane("articles") {
     override fun shouldAttachEngineToActivity() = false
     override val labels = mapOf("end" to R.string.bottom_line, "error" to R.string.error)
 
-    override fun settings() = mapOf(
-        "style" to (host.rssSource?.articleStyle ?: 0),
-        "read" to requireContext().getCompatColor(R.color.tv_text_summary),
-        "placeholder" to if (host.isGridLayout) requireContext().drawableBytes(R.drawable.image_rss_article) else null,
-        "failed" to getString(R.string.error_load_msg, "点击查看详情")
-    )
+    override fun settings() = buildMap<String, Any> {
+        put("style", host.rssSource?.articleStyle ?: 0)
+        put("read", requireContext().getCompatColor(R.color.tv_text_summary))
+        if (host.isGridLayout) put("placeholder", requireContext().drawableBytes(R.drawable.image_rss_article))
+        put("failed", getString(R.string.error_load_msg, "点击查看详情"))
+    }
 
     private fun rows() = items.map {
         mapOf("link" to it.link, "title" to it.title, "date" to it.pubDate.orEmpty(),
