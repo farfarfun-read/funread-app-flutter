@@ -22,29 +22,29 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+private fun visibleText(node: AccessibilityNodeInfo): String = buildString {
+    appendLine(node.text)
+    appendLine(node.contentDescription)
+    for (i in 0 until node.childCount) {
+        node.getChild(i)?.let { append(visibleText(it)) }
+    }
+}
+
+internal fun expectVisible(vararg expected: String) {
+    val deadline = SystemClock.elapsedRealtime() + 20000
+    var actual = ""
+    while (SystemClock.elapsedRealtime() < deadline) {
+        actual = automation.rootInActiveWindow?.let(::visibleText).orEmpty()
+        if (expected.all { actual.contains(it) }) return
+        SystemClock.sleep(200)
+    }
+    throw AssertionError("Missing ${expected.toList()} in $actual")
+}
+
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
-    private val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-
-    private fun visibleText(node: AccessibilityNodeInfo): String = buildString {
-        appendLine(node.text)
-        appendLine(node.contentDescription)
-        for (i in 0 until node.childCount) {
-            node.getChild(i)?.let { append(visibleText(it)) }
-        }
-    }
-
-    private fun expectVisible(vararg expected: String) {
-        val deadline = SystemClock.elapsedRealtime() + 20000
-        var actual = ""
-        while (SystemClock.elapsedRealtime() < deadline) {
-            actual = automation.rootInActiveWindow?.let(::visibleText).orEmpty()
-            if (expected.all { actual.contains(it) }) return
-            SystemClock.sleep(200)
-        }
-        throw AssertionError("Missing ${expected.toList()} in $actual")
-    }
-
     @Test
     fun readingRecordsFromTwoDevices() {
         val name = "FunRead-test-${System.nanoTime()}"
