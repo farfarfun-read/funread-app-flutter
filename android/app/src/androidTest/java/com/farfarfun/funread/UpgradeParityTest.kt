@@ -19,6 +19,8 @@ import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.data.entities.RssReadRecord
+import com.farfarfun.funread.ui.rss.article.ReadRecordDialog
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.book.BookHelp
@@ -93,11 +95,17 @@ class UpgradeParityTest {
             title = "Offline feed", group = "News", pubDate = "2023-11-14"
         )
         val pref = "readRecordSort"
+        val history = listOf(
+            RssReadRecord("https://example.invalid/first", "Recent 雪😀", stamp),
+            RssReadRecord("https://example.invalid/older", "Older article", stamp - 1),
+            RssReadRecord("offline", null, null)
+        )
         if (phase == "original") {
             check(directory.mkdir())
             appDb.readRecordDao.insert(*records)
             appDb.bookmarkDao.insert(bookmark)
             appDb.rssStarDao.insert(star)
+            appDb.rssReadRecordDao.insertRecord(*history.reversed().toTypedArray())
             appDb.ruleSubDao.insert(*(0..2).map {
                 RuleSub(id = stamp + it, name = "Fixture $it 雪", url = "https://offline.invalid/rule/$it",
                     type = it, customOrder = it - 100)
@@ -110,10 +118,19 @@ class UpgradeParityTest {
         }
         assertEquals(bookmark, appDb.bookmarkDao.all.single { it.time == stamp })
         assertEquals(star, appDb.rssStarDao.get(star.origin, star.link))
+        assertEquals(history, appDb.rssReadRecordDao.getRecords())
         appDb.readRecordDao.deleteByName("Offline Reader")
         capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒")
         capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
-        capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
+        ActivityScenario.launch(RssFavoritesActivity::class.java).use { scenario ->
+            expectVisible("Offline feed")
+            screenshot("favorites")
+            val dialog = ReadRecordDialog()
+            scenario.onActivity { dialog.show(it.supportFragmentManager, "history") }
+            expectVisible("Recent 雪😀", "Older article", "offline")
+            screenshot("rssHistory")
+            scenario.onActivity { dialog.dismissNow() }
+        }
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
         capture(AboutActivity::class.java, "about", "GPL-3.0",
             instrumentation.targetContext.getString(R.string.check_update),
