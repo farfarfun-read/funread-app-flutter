@@ -9,6 +9,8 @@ adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*
 adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+adb shell dumpsys deviceidle whitelist "+$app"
+adb shell dumpsys deviceidle whitelist | grep -F "$app,"
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable

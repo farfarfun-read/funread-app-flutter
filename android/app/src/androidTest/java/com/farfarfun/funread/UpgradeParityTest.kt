@@ -104,8 +104,10 @@ class UpgradeParityTest {
         capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
-        offlineReading()
+        val readerUrl = "https://offline.invalid/reader"
+        offlineReading(readerUrl)
         renameOfflineBook()
+        directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
     }
@@ -190,9 +192,8 @@ class UpgradeParityTest {
         TextFile.clear()
     }
 
-    private fun offlineReading() {
-        val origin = "https://offline.invalid"
-        val url = "$origin/reader"
+    private fun offlineReading(url: String) {
+        val origin = url.substringBeforeLast('/')
         val text = (1..80).joinToString("\n") { "第${it}段，甲😀乙𠮷。A short sentence with punctuation." }
         if (phase == "original") {
             val source = BookSource(bookSourceUrl = origin, bookSourceName = "Local fixture")
@@ -256,7 +257,6 @@ class UpgradeParityTest {
             directory.resolve("$phase-positions.txt").writeText(positions)
             assertEquals(expectedPosition, ReadBook.durChapterPos)
             screenshot("reader")
-            directory.resolve("$phase-web.txt").writeText(offlineWeb(url, phase == "original"))
             if (phase == "original") {
                 val second = layout.getReadLength(1)
                 check(second > 0)
