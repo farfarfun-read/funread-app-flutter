@@ -13,7 +13,6 @@ import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.constant.AppConst.UA_NAME
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.constant.AppPattern.JS_PATTERN
 import com.farfarfun.funread.constant.AppPattern.dataUriRegex
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
@@ -152,18 +151,17 @@ class AnalyzeUrl(
      */
     private fun analyzeJs() {
         var start = 0
-        val jsMatcher = JS_PATTERN.matcher(ruleUrl)
         var result = ruleUrl
-        while (jsMatcher.find()) {
-            if (jsMatcher.start() > start) {
-                ruleUrl.substring(start, jsMatcher.start()).trim().let {
+        ruleUrl.forEachScript { begin, end, body ->
+            if (begin > start) {
+                ruleUrl.substring(start, begin).trim().let {
                     if (it.isNotEmpty()) {
                         result = it.replace("@result", result)
                     }
                 }
             }
-            result = evalJS(jsMatcher.group(2) ?: jsMatcher.group(1), result).toString()
-            start = jsMatcher.end()
+            result = evalJS(body, result).toString()
+            start = end
         }
         if (ruleUrl.length > start) {
             ruleUrl.substring(start).trim().let {

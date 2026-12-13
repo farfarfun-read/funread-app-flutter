@@ -24,6 +24,7 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
 
+    external fun jsRanges(input: CharArray): IntArray?
     external fun exploreRanges(input: CharArray): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?

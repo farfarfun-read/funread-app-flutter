@@ -124,16 +124,60 @@ fn explore_ranges(input: &[u16]) -> Vec<i32> {
     }
 }
 
+fn js_ranges(input: &[u16]) -> Vec<i32> {
+    let starts = |i: usize, pattern: &[u8]| {
+        input[i..]
+            .iter()
+            .take(pattern.len())
+            .map(|&unit| ascii(unit).to_ascii_lowercase())
+            .eq(pattern.iter().copied())
+    };
+    let mut ranges = Vec::new();
+    let mut pos = 0;
+    let mut tags = true;
+    while pos < input.len() {
+        if input[pos] == 64 && starts(pos, b"@js:") {
+            ranges.extend([pos as i32, input.len() as i32, input.len() as i32]);
+            break;
+        }
+        if tags && input[pos] == 60 && starts(pos, b"<js>") {
+            let end = (pos + 4..input.len()).find(|&i| input[i] == 60 && starts(i, b"</js>"));
+            if let Some(end) = end {
+                ranges.extend([pos as i32, end as i32, (end + 5) as i32]);
+                pos = end + 5;
+                continue;
+            }
+            // An unterminated tag is literal, but a later @js: still matches.
+            tags = false;
+        }
+        pos += 1;
+    }
+    ranges
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_jsRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    ranges(env, input, js_ranges)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exploreRanges(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jintArray {
+    ranges(env, input, explore_ranges)
+}
+
+fn ranges(env: JNIEnv, input: JCharArray, parse: fn(&[u16]) -> Vec<i32>) -> jintArray {
     let result = (|| {
         let mut units = vec![0; env.get_array_length(&input).ok()? as usize];
         env.get_char_array_region(&input, 0, &mut units).ok()?;
-        let offsets = explore_ranges(&units);
+        let offsets = parse(&units);
         let result = env.new_int_array(offsets.len().try_into().ok()?).ok()?;
         env.set_int_array_region(&result, 0, &offsets).ok()?;
         Some(result.into_raw())
@@ -144,6 +188,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exploreRanges
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_match_the_first_end_tag_and_consume_inline_tail() {
+        let input: Vec<_> = "😀<Js>@js:</JS><js>@JS:".encode_utf16().collect();
+        assert_eq!(js_ranges(&input), [2, 10, 15, 19, 23, 23]);
+    }
 
     #[test]
     fn explore_preserves_empty_titles_and_truncates_at_the_second_separator() {

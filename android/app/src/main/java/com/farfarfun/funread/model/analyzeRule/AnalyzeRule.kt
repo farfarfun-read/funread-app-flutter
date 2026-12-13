@@ -5,7 +5,6 @@ import androidx.annotation.Keep
 import com.script.CompiledScript
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
-import com.farfarfun.funread.constant.AppPattern.JS_PATTERN
 import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
@@ -496,16 +495,15 @@ class AnalyzeRule(
             mMode = Mode.Regex
         }
         var tmp: String
-        val jsMatcher = JS_PATTERN.matcher(ruleStr)
-        while (jsMatcher.find()) {
-            if (jsMatcher.start() > start) {
-                tmp = ruleStr.substring(start, jsMatcher.start()).trim { it <= ' ' }
+        ruleStr.forEachScript { begin, end, body ->
+            if (begin > start) {
+                tmp = ruleStr.substring(start, begin).trim { it <= ' ' }
                 if (tmp.isNotEmpty()) {
                     ruleList.add(SourceRule(tmp, mMode))
                 }
             }
-            ruleList.add(SourceRule(jsMatcher.group(2) ?: jsMatcher.group(1), Mode.Js))
-            start = jsMatcher.end()
+            ruleList.add(SourceRule(body, Mode.Js))
+            start = end
         }
 
         if (ruleStr.length > start) {
