@@ -52,13 +52,13 @@ class ShelfPane : ReaderTab("shelf") {
 
     fun scrollToTop() = channel.invokeMethod("top", null)
 
-    private class Covers : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+    internal class Covers : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
         override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
             val item = args as Map<*, *>
             val cover = CoverImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 load(item["cover"] as String?, item["name"] as String?, item["author"] as String?,
-                    false, item["origin"] as String?)
+                    item["wifi"] == true, item["origin"] as String?)
             }
             return object : PlatformView {
                 override fun getView(): View = cover

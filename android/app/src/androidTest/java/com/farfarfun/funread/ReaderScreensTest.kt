@@ -14,12 +14,14 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.data.entities.SearchKeyword
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
+import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import org.junit.Assert.assertArrayEquals
@@ -164,6 +166,19 @@ class ReaderScreensTest {
                 else -> list.sortedByDescending { it.durChapterTime }
             }
             org.junit.Assert.assertEquals(expected.map { it.bookUrl }, list.shelfOrder(mode, author).map { it.bookUrl })
+        }
+    }
+
+    @Test
+    fun offlineSearchSuggestions() {
+        val word = SearchKeyword("Fixture-${System.nanoTime()}")
+        appDb.searchKeywordDao.insert(word)
+        try {
+            ActivityScenario.launch(SearchActivity::class.java).use {
+                expectVisible(word.word)
+            }
+        } finally {
+            appDb.searchKeywordDao.delete(word)
         }
     }
 

@@ -33,3 +33,4 @@
 | 共享主题修复 | 累计 7 页、17 项 Rust 逻辑 | [上次截图](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49143565687) 发现工具栏深色主题导致浅色背景正文近乎不可见。按原版正文资源取色，恢复 56dp 工具栏与分组图标，增加正文可见像素检查。同时按 CI 错误将书架私有写入的两个属性设为 final | 需重新构建与截图，前三页仍有视觉差异。原版依赖未变，完整验收 0/497 |
 | 书签取色测试 | 7 页、17 项 Rust 逻辑 | [远端控件测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145033796/job/151178611852) 的模拟配置缺少 secondary，补入并明确断言章名颜色 | 仍需与原版截图对照，完整验收 0/497 |
 | 搜索合并 | 7 页、18 项 Rust 逻辑。客户端和 WebSocket 搜索共用 Rust 精确与包含匹配、同名同作者合并、去重来源计数和稳定排序 | 新增 208 次分页对照，比较原对象、来源及顺序，待 Actions。完整验收 0/497 | 搜索调度、网络、Room 和 WebSocket 传输仍在 Android，异常 UTF-16 和兼容包保留 Kotlin 路径；尚未压测多书源大批量结果 |
+| 搜索界面 | 8 个 Flutter 页面、18 项 Rust 逻辑。接入搜索历史、书架建议、精确搜索、分组和来源、结果分页、停止和书籍详情入口 | [上版 API 35 书架与首页测试通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145060109/job/151178697967)。新增历史词优先显示本地书、再次点击提交、停止与离线历史测试，完整验收 0/497 | 书架与历史查询、搜索调度、封面、书源弹窗和详情保留 Android。输入法、分页手势、多书源实测与视觉差异待对照 |
