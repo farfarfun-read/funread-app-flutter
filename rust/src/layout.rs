@@ -1,0 +1,142 @@
+use jni::JNIEnv;
+use jni::objects::{JFloatArray, JIntArray, JObject};
+use jni::sys::{jfloat, jint, jintArray};
+use std::ptr;
+
+// A single UTF-16 unit is passed verbatim. Longer clusters encode their
+// complemented length so an emoji or combining sequence stays one word.
+fn units(word: i32) -> i32 {
+    if word < 0 { !word } else { 1 }
+}
+
+fn opening(word: i32) -> bool {
+    char::from_u32(word as u32).is_some_and(|ch| "“（《【‘(<[{「".contains(ch))
+}
+
+fn closing(word: i32) -> bool {
+    char::from_u32(word as u32).is_some_and(|ch| "，。：？！、”’）》}】)>],.?!:」；;".contains(ch))
+}
+
+fn zh_lines(
+    words: &[i32],
+    widths: &[f32],
+    width: f32,
+    chinese: f32,
+    indent: usize,
+) -> Option<Vec<i32>> {
+    if words.len() != widths.len() {
+        return None;
+    }
+    let mut output = Vec::new();
+    let mut used = 0.0;
+    let mut position = 0;
+    let mut start = indent;
+    for (i, &cw) in widths.iter().enumerate() {
+        used += cw;
+        let last = i + 1 == words.len();
+        let length = units(words[i]);
+        if used > width {
+            let prev_open = i >= 1 && opening(words[i - 1]);
+            let post = closing(words[i]);
+            let pair = if prev_open {
+                (i >= 2 && opening(words[i - 2])).then(|| (i - 1, i - 2))
+            } else if post && i >= 1 && closing(words[i - 1]) {
+                Some((i, i - 1))
+            } else if post && i >= 2 && opening(words[i - 2]) {
+                Some((i, i - 2))
+            } else {
+                None
+            };
+            let (mut end, mut carry, mut count) = (position, cw, 1);
+            if let Some((a, b)) = pair {
+                let recheck = widths[a] < chinese
+                    || widths[b] < chinese
+                    || (!last && closing(words[i + 1]));
+                if recheck && i > 2 {
+                    let mut back_width = 0.0;
+                    let mut back_length = 0;
+                    // The original compares word indices to a UTF-16 offset here.
+                    for j in (start + 1..=i).rev() {
+                        if j != i {
+                            back_width += widths[j];
+                            back_length += units(words[j]);
+                        }
+                        if !closing(words[j]) && !opening(words[j - 1]) {
+                            end -= back_length;
+                            carry += back_width;
+                            count += (i - j) as i32;
+                            break;
+                        }
+                    }
+                } else {
+                    end += length;
+                    carry = 0.0;
+                    count = 0;
+                }
+            } else if prev_open || post {
+                let previous = i.checked_sub(1)?;
+                end -= units(words[previous]);
+                carry += widths[previous];
+                count = 2;
+            }
+            output.extend([end, (used - carry).to_bits() as i32]);
+            start = end as usize;
+            used = carry;
+            if last && count > 0 {
+                // v1.3.1 adds the number of carried words, even for surrogate pairs.
+                output.extend([end + count, used.to_bits() as i32]);
+            }
+        } else if last {
+            output.extend([position + length, used.to_bits() as i32]);
+        }
+        position += length;
+    }
+    Some(output)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
+    env: JNIEnv,
+    _object: JObject,
+    words: JIntArray,
+    widths: JFloatArray,
+    width: jint,
+    chinese: jfloat,
+    indent: jint,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&words).ok()?;
+        if env.get_array_length(&widths).ok()? != len {
+            return None;
+        }
+        let mut tokens = vec![0; len as usize];
+        let mut sizes = vec![0.0; len as usize];
+        env.get_int_array_region(&words, 0, &mut tokens).ok()?;
+        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+        let lines = zh_lines(&tokens, &sizes, width as f32, chinese, indent as usize)?;
+        let result = env.new_int_array(lines.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &lines).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn punctuation_fits_or_moves_with_its_neighbour() {
+        let lines = |text: &str| {
+            let words: Vec<_> = text.chars().map(|c| c as i32).collect();
+            let widths = vec![10.0; words.len()];
+            let lines = zh_lines(&words, &widths, 20.0, 10.0, 0).unwrap();
+            lines.into_iter().step_by(2).collect::<Vec<_>>()
+        };
+        assert_eq!(lines("甲乙。"), [1, 3]);
+        assert_eq!(lines("甲《乙"), [1, 3]);
+        assert_eq!(lines("甲！》"), [3]);
+        assert_eq!(lines("《乙》"), [3]);
+        assert_eq!(lines("甲乙丙"), [2, 3]);
+    }
+}

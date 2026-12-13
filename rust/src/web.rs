@@ -33,7 +33,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_socketFields(
         for (i, value) in [command.tag, command.key].into_iter().enumerate() {
             if let Some(text) = value {
                 let field = env.new_string(text).ok()?;
-                env.set_object_array_element(&fields, i as i32, field).ok()?;
+                env.set_object_array_element(&fields, i as i32, field)
+                    .ok()?;
             }
         }
         Some(fields.into_raw())
