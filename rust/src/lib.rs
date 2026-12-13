@@ -1,5 +1,6 @@
 mod bookmarks;
 mod encoding;
+mod favorites;
 mod records;
 mod rules;
 
@@ -18,6 +19,7 @@ pub unsafe extern "C" fn funread_json(operation: u32, input: *const c_char) -> *
         0 => records::page(bytes),
         1 => bookmarks::sections(bytes),
         2 => bookmarks::markdown(bytes),
+        3 => favorites::groups(bytes),
         _ => return ptr::null_mut(),
     };
     output

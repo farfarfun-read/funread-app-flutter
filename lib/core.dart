@@ -12,6 +12,7 @@ external void _free(Pointer<Utf8> output);
 Map<String, dynamic> recordPage(String json) => _process(0, json);
 List<dynamic> bookmarkSections(String json) => _process(1, json);
 String bookmarkMarkdown(String json) => _process(2, json);
+Map<String, dynamic> favoriteGroups(String json) => _process(3, json);
 
 T _process<T>(int operation, String json) {
   final input = json.toNativeUtf8();
