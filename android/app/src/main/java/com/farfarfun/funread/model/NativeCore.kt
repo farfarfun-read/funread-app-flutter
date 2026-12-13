@@ -31,6 +31,7 @@ internal object NativeCore {
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun progressFileName(key: CharArray): CharArray?
+    external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun mergeSearch(input: ByteArray): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
     external fun visibleChapters(

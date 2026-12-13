@@ -1,10 +1,42 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject};
-use jni::sys::jintArray;
+use jni::objects::{JByteArray, JObject, JObjectArray, JString};
+use jni::sys::{jboolean, jintArray};
 use serde::Deserialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_uniqueUrls(
+    mut env: JNIEnv,
+    _object: JObject,
+    urls: JObjectArray,
+    from_end: jboolean,
+    reverse: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&urls).ok()?;
+        let mut seen = HashSet::with_capacity(len as usize);
+        let mut indices = Vec::with_capacity(len as usize);
+        for i in 0..len {
+            let index = if from_end != 0 { len - 1 - i } else { i };
+            let url = JString::from(env.get_object_array_element(&urls, index).ok()?);
+            // Compare modified UTF-8 verbatim, including embedded NUL and isolated surrogates.
+            let key = env.get_string(&url).ok()?.to_bytes().to_vec();
+            env.delete_local_ref(url).ok()?;
+            if seen.insert(key) {
+                indices.push(index);
+            }
+        }
+        if reverse != 0 {
+            indices.reverse();
+        }
+        let result = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&result, 0, &indices).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 #[derive(Deserialize)]
 struct Batch {

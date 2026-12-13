@@ -49,7 +49,7 @@ object BookList {
                 analyzeUrl.ruleUrl
             )
         )
-        val bookList = ArrayList<SearchBook>()
+        var bookList = ArrayList<SearchBook>()
         Debug.log(bookSource.bookSourceUrl, "≡获取成功:${analyzeUrl.ruleUrl}")
         Debug.log(bookSource.bookSourceUrl, body, state = 10)
         val analyzeRule = AnalyzeRule(ruleData, bookSource)
@@ -139,12 +139,7 @@ object BookList {
                     break
                 }
             }
-            val lh = LinkedHashSet(bookList)
-            bookList.clear()
-            bookList.addAll(lh)
-            if (reverse) {
-                bookList.reverse()
-            }
+            bookList = bookList.uniqueByUrl(fromEnd = false, reverse = reverse) { it.bookUrl }
         }
         Debug.log(bookSource.bookSourceUrl, "◇书籍总数:${bookList.size}")
         return bookList

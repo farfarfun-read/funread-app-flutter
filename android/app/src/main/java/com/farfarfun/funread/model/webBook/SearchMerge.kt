@@ -7,6 +7,19 @@ import kotlinx.coroutines.ensureActive
 import java.nio.charset.CharacterCodingException
 import kotlin.coroutines.coroutineContext
 
+internal fun <T> List<T>.uniqueByUrl(
+    fromEnd: Boolean, reverse: Boolean, url: (T) -> String
+): ArrayList<T> {
+    if (NativeCore.available) {
+        val order = NativeCore.uniqueUrls(Array(size) { url(get(it)) }, fromEnd, reverse)
+        if (order != null) return order.mapTo(ArrayList(order.size)) { get(it) }
+    }
+    val rows = if (fromEnd) asReversed() else this
+    val result = ArrayList(LinkedHashSet(rows))
+    if (reverse) result.reverse()
+    return result
+}
+
 internal suspend fun mergeSearchBooks(
     searchBooks: List<SearchBook>,
     newDataS: List<SearchBook>,

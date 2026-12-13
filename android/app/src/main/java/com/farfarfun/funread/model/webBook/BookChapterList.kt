@@ -116,16 +116,8 @@ object BookChapterList {
         if (chapterList.isEmpty()) {
             throw TocEmptyException(appCtx.getString(R.string.chapter_list_empty))
         }
-        if (!reverse) {
-            chapterList.reverse()
-        }
         coroutineContext.ensureActive()
-        //去重
-        val lh = LinkedHashSet(chapterList)
-        val list = ArrayList(lh)
-        if (!book.getReverseToc()) {
-            list.reverse()
-        }
+        val list = chapterList.uniqueByUrl(fromEnd = !reverse, reverse = !book.getReverseToc()) { it.url }
         Debug.log(book.origin, "◇目录总数:${list.size}")
         coroutineContext.ensureActive()
         list.forEachIndexed { index, bookChapter ->

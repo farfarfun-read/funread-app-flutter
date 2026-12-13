@@ -11,6 +11,25 @@ import org.junit.Test
 
 class SearchMergeTest {
     @Test
+    fun duplicateBookAndChapterUrlsKeepTheOriginalRowAndOrder() {
+        if (System.getenv("REQUIRE_RUST_RULES") == "1") check(NativeCore.available)
+        assumeTrue(NativeCore.available)
+        val urls = listOf("", "Aa", "BB", "甲😀", "\uD800", "\uDFFF", "a\u0000b", "a", "a%20b")
+        fun compare(input: Array<String>) {
+            for (fromEnd in listOf(true, false)) for (reverse in listOf(true, false)) {
+                val rows = input.indices.toMutableList()
+                if (fromEnd) rows.reverse()
+                val expected = rows.distinctBy { input[it] }.toMutableList()
+                if (reverse) expected.reverse()
+                assertEquals(expected, NativeCore.uniqueUrls(input, fromEnd, reverse)?.toList())
+            }
+        }
+        compare(emptyArray())
+        for (a in urls) for (b in urls) for (c in urls) compare(arrayOf(a, b, c, a))
+        compare(Array(20000) { if (it % 3 == 0) urls[it % urls.size] else "章$it" })
+    }
+
+    @Test
     fun pagesAndRepeatedSources() = runBlocking {
         assumeTrue(NativeCore.available)
         val input = """{"query":"雪","precision":false,"previous":0,"rows":[["雪","作者","x",["x"]]]}"""
