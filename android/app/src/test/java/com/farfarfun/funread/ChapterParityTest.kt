@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
+import com.farfarfun.funread.help.book.contentParagraphs
+import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.fastBinarySearchBy
@@ -18,6 +20,22 @@ class ChapterParityTest {
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
         assumeTrue(NativeCore.available)
+    }
+
+    @Test
+    fun ruleAndLayoutWhitespaceMatchKotlinUtf16() {
+        val fragments = listOf("", "正文", "😀", "\r", "\n", "\r\n", "\n\r", "\uD800", "\u0000",
+            "　", " \t", "\u00a0", "\u0085", "\u2007", "\u2029", "\ufeff", "\u001c")
+        for (a in fragments) for (b in fragments) for (c in fragments) {
+            val text = a + b + c
+            assertEquals(text.lines().joinToString("\n") { it.trim() }, normalizeRuleLines(text))
+            for (title in listOf(false, true)) {
+                val expected = text.split("\n").map { line -> line.trim { it.code <= 32 || it == '　' } }
+                    .filter { it.isNotEmpty() }
+                    .mapIndexed { index, line -> if (index == 0 && title) line else "  $line" }
+                assertEquals(expected, contentParagraphs(text, title, "  "))
+            }
+        }
     }
 
     @Test

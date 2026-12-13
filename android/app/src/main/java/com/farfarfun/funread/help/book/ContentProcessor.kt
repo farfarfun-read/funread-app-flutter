@@ -10,6 +10,7 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.exception.RegexTimeoutException
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.utils.replace
@@ -146,7 +147,7 @@ class ContentProcessor private constructor(
             if (useReplace && book.getUseReplaceRule()) {
                 //替换
                 effectiveReplaceRules = arrayListOf()
-                mContent = mContent.lines().joinToString("\n") { it.trim() }
+                mContent = normalizeRuleLines(mContent)
                 getContentReplaceRules().forEach { item ->
                     if (item.pattern.isEmpty()) {
                         return@forEach
@@ -187,20 +188,38 @@ class ContentProcessor private constructor(
         if (isAndroid8) {
             mContent = mContent.replace('\u00A0', ' ')
         }
-        val contents = arrayListOf<String>()
-        mContent.split("\n").forEach { str ->
-            val paragraph = str.trim {
-                it.code <= 0x20 || it == '　'
-            }
-            if (paragraph.isNotEmpty()) {
-                if (contents.isEmpty() && includeTitle) {
-                    contents.add(paragraph)
-                } else {
-                    contents.add("${ReadBookConfig.paragraphIndent}$paragraph")
+        val contents = contentParagraphs(mContent, includeTitle, ReadBookConfig.paragraphIndent)
+        return BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
+    }
+}
+
+internal fun normalizeRuleLines(text: String): String {
+    if (NativeCore.available) {
+        NativeCore.contentRanges(text.toCharArray(), true)?.let { offsets ->
+            return buildString(text.length) {
+                for (i in offsets.indices step 2) {
+                    if (i > 0) append('\n')
+                    append(text, offsets[i], offsets[i + 1])
                 }
             }
         }
-        return BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
     }
+    return text.lines().joinToString("\n") { it.trim() }
+}
 
+internal fun contentParagraphs(text: String, includeTitle: Boolean, indent: String): ArrayList<String> {
+    val contents = arrayListOf<String>()
+    fun add(paragraph: String) {
+        if (paragraph.isNotEmpty()) {
+            contents.add(if (contents.isEmpty() && includeTitle) paragraph else indent + paragraph)
+        }
+    }
+    if (NativeCore.available) {
+        NativeCore.contentRanges(text.toCharArray(), false)?.let { offsets ->
+            for (i in offsets.indices step 2) add(text.substring(offsets[i], offsets[i + 1]))
+            return contents
+        }
+    }
+    text.split("\n").forEach { add(it.trim { c -> c.code <= 0x20 || c == '　' }) }
+    return contents
 }

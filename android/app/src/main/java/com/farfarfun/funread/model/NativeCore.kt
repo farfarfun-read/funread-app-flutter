@@ -19,6 +19,7 @@ internal object NativeCore {
 
     external fun exploreRanges(input: CharArray): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
+    external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun progressFileName(key: CharArray): CharArray?

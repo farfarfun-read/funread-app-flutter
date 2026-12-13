@@ -1,0 +1,78 @@
+use jni::JNIEnv;
+use jni::objects::{JCharArray, JObject};
+use jni::sys::{jboolean, jintArray};
+use std::ptr;
+
+fn trim_unit(c: u16, before_rules: bool) -> bool {
+    if !before_rules {
+        return c <= 0x20 || c == 0x3000;
+    }
+    // Kotlin Char.isWhitespace on the JVM includes Unicode space separators.
+    matches!(c, 9..=13 | 28..=32 | 0xa0 | 0x1680 | 0x2000..=0x200a)
+        || matches!(c, 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000)
+}
+
+fn ranges(input: &[u16], before_rules: bool) -> Vec<i32> {
+    let mut offsets = Vec::new();
+    let mut start = 0;
+    loop {
+        let mut end = start;
+        while end < input.len() && input[end] != 10 && (!before_rules || input[end] != 13) {
+            end += 1;
+        }
+        let mut right = end;
+        while start < right && trim_unit(input[start], before_rules) {
+            start += 1;
+        }
+        while start < right && trim_unit(input[right - 1], before_rules) {
+            right -= 1;
+        }
+        if before_rules || start != right {
+            offsets.extend([start as i32, right as i32]);
+        }
+        if end == input.len() {
+            return offsets;
+        }
+        start = end + 1;
+        if before_rules && input[end] == 13 && input.get(start) == Some(&10) {
+            start += 1;
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_contentRanges(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    before_rules: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let mut units = vec![0; env.get_array_length(&text).ok()? as usize];
+        env.get_char_array_region(&text, 0, &mut units).ok()?;
+        let offsets = ranges(&units, before_rules != 0);
+        let result = env.new_int_array(offsets.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &offsets).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn before_rules_retains_empty_lines_and_recognizes_crlf() {
+        let input: Vec<_> = "　甲😀\r\n\r乙\n".encode_utf16().collect();
+        assert_eq!(ranges(&input, true), [1, 4, 6, 6, 7, 8, 9, 9]);
+        assert_eq!(ranges(&input, false), [1, 4, 7, 8]);
+    }
+
+    #[test]
+    fn final_paragraphs_keep_nbsp_and_unpaired_utf16() {
+        let text = [0, 10, 0x3000, 0xa0, 0xd800, 0xa0, 13, 10];
+        assert_eq!(ranges(&text, false), [3, 6]);
+        assert_eq!(ranges(&text, true), [0, 1, 4, 5, 8, 8]);
+    }
+}
