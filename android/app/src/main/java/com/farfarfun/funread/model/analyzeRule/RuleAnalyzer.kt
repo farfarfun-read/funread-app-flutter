@@ -1,7 +1,7 @@
 package com.farfarfun.funread.model.analyzeRule
 
 //通用的规则切分处理
-class RuleAnalyzer(data: String, code: Boolean = false) {
+class RuleAnalyzer(data: String, private val code: Boolean = false) {
 
     private var queue: String = data //被处理字符串
     private var pos = 0 //当前处理到的位置
@@ -158,11 +158,37 @@ class RuleAnalyzer(data: String, code: Boolean = false) {
         }
     }
 
+    fun splitRule(vararg split: String): ArrayList<String> {
+        val mode = when {
+            split.size == 1 && split[0] == "@" -> 1
+            split.size == 2 && split[0] == "&&" && split[1] == "||" -> 2
+            split.size == 3 && split[0] == "&&" && split[1] == "||" && split[2] == "%%" -> 3
+            else -> return splitOriginal(*split)
+        }
+        if (!RustRules.available) return splitOriginal(*split)
+        val input = queue.substring(startX)
+        val offsets = RustRules.offsets(input.toCharArray(), mode, code)
+            ?: return splitOriginal(*split)
+        elementsType = when {
+            mode == 1 -> "@"
+            offsets.isEmpty() -> ""
+            else -> input.substring(offsets[0], offsets[0] + 2)
+        }
+        val result = ArrayList<String>(offsets.size + 1)
+        var begin = 0
+        for (offset in offsets) {
+            result.add(input.substring(begin, offset))
+            begin = offset + elementsType.length
+        }
+        result.add(input.substring(begin))
+        return result
+    }
+
     /**
      * 不用正则,不到最后不切片也不用中间变量存储,只在序列中标记当前查找字段的开头结尾,到返回时才切片,高效快速准确切割规则
      * 解决jsonPath自带的"&&"和"||"与阅读的规则冲突,以及规则正则或字符串中包含"&&"、"||"、"%%"、"@"导致的冲突
      */
-    tailrec fun splitRule(vararg split: String): ArrayList<String> { //首段匹配,elementsType为空
+    internal tailrec fun splitOriginal(vararg split: String): ArrayList<String> { //首段匹配,elementsType为空
 
         if (split.size == 1) {
             elementsType = split[0] //设置分割字串
@@ -233,7 +259,7 @@ class RuleAnalyzer(data: String, code: Boolean = false) {
 
         start = pos //设置开始查找筛选器位置的起始位置
 
-        return splitRule(* split) //递归调用首段匹配
+        return splitOriginal(* split) //递归调用首段匹配
     }
 
     @JvmName("splitRuleNext")

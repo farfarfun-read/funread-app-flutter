@@ -9,3 +9,4 @@
 | 修正 Android 运行器路径 | 无新增页面 | [首次 Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49135638433) 的 Rust、Flutter 通过，Android 在调用 sdkmanager 前失败，改用 SDK 绝对路径 | 1 个页面接入，原版对照 0/497 |
 | 全部书签 | Flutter 接管书签分组、编辑、删除和导出入口，Rust 接管分组和 Markdown 文本生成 | 新增分组合并、同作者多书、空值、中文、保存与取消的测试。累计接入 2 个页面，原版对照 0/497 | Android 保留 Room、文件选择与 JSON 导出。单本书签列表和原生编辑弹窗仍在使用 |
 | 异步控件测试 | 2 个页面，4 项 Rust 逻辑 | [阅读记录版双构建通过](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49135902368)。书签控件测试等待后台计算时超时，调整控件测试的等待逻辑 | 原版对照 0/497，JNI 依赖用一次性 Actions 任务解析 |
+| 书源规则切分 | 新增 Rust 扫描器，覆盖 CSS、XPath、JSONPath 使用的 @、&&、\|\|、%%。通过 JNI 接入原有调用方 | 新增 1,728 组 Kotlin 与 Rust 的差异测试，包含引号、嵌套、混用运算符和代理对。待 Actions 确认 | 2 个 Flutter 页面，5 项 Rust 逻辑，原版完整验收 0/497。非标准运算符、未平衡表达式和旧系统仍走原逻辑 |

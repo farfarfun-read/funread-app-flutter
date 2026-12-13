@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: false
-
 env:
   FLUTTER_VERSION: '3.47.7'
 
@@ -39,6 +35,9 @@ jobs:
           flutter test --no-pub --reporter expanded
 
   android:
+    concurrency:
+      group: android-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -59,9 +58,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
           flutter pub get --enforce-lockfile
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
-          (cd rust && cargo fetch --locked)
+          (cd rust && cargo build --locked)
       - name: Android host tests and hybrid APK
         working-directory: android
+        env:
+          REQUIRE_RUST_RULES: "1"
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/debug
         run: ./gradlew --stacktrace :app:testAppDebugUnitTest :modules:book:testDebugUnitTest :modules:rhino:testDebugUnitTest :app:assembleAppDebug
       - name: Check packaged native libraries
         run: |
