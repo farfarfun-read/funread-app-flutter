@@ -20,10 +20,11 @@ adb shell am broadcast -a com.android.systemui.demo -e command enter
 adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1010
 compare_room() {
     local phase="$1" log="$out/room-$1-test.txt"
-    adb shell am instrument -w -e class com.farfarfun.funread.RoomParityTest -e roomPhase "$phase" \
+    adb shell am instrument -w -e class com.farfarfun.funread.RoomParityTest,com.farfarfun.funread.MigrationTest -e roomPhase "$phase" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || return 1
     adb exec-out run-as "$app" cat "files/room-$phase.txt" > "$out/room-$phase.txt" || return 1
-    grep -Fq 'OK (1 test)' "$log"
+    adb exec-out run-as "$app" cat files/migrations.txt > "$out/migrations-$phase.txt" || return 1
+    grep -Fq 'OK (2 tests)' "$log"
 }
 
 # Keep the schema comparison independent of any screen or permission failure.
@@ -63,6 +64,7 @@ compare_room upgrade || failed=1
 adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || failed=1
 diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || failed=1
 diff -u "$out/room-original.txt" "$out/room-fresh.txt" || failed=1
+diff -u "$out/migrations-original.txt" "$out/migrations-upgrade.txt" || failed=1
 
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {
