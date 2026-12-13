@@ -322,22 +322,35 @@ class ReaderScreensTest {
         val server = object : NanoHTTPD("127.0.0.1", 0) {
             override fun serve(session: IHTTPSession): Response {
                 requests.add(session.uri)
+                if (session.uri.endsWith(".png")) {
+                    val bytes = android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                        android.util.Base64.DEFAULT
+                    )
+                    return newFixedLengthResponse(Response.Status.OK, "image/png", bytes.inputStream(), bytes.size.toLong())
+                }
                 val id = if (session.uri == "/first") "Alpha" else "Beta"
-                val html = "<article><a href='/$id'>RSS-$id</a></article><a class='next' href='/next'>Next</a>"
+                val html = "<article><a href='/$id'>RSS-$id</a><img src='/$id.png'></article>" +
+                    "<a class='next' href='/next'>Next</a>"
                 return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
             }
         }
         server.start()
         val url = "http://127.0.0.1:${server.listeningPort}/first"
         val feed = RssSource(sourceUrl = url, sourceName = "Test feed", ruleArticles = "@CSS:article",
-            ruleTitle = "@CSS:a@text", ruleLink = "@CSS:a@href", ruleNextPage = "@CSS:a.next@href")
+            ruleTitle = "@CSS:a@text", ruleLink = "@CSS:a@href", ruleNextPage = "@CSS:a.next@href",
+            ruleImage = "@CSS:img@src")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         try {
             appDb.rssSourceDao.insert(feed)
             val intent = Intent(context, RssSortActivity::class.java).putExtra("url", url)
             ActivityScenario.launch<RssSortActivity>(intent).use {
                 expectVisible("RSS-Alpha", "RSS-Beta", context.getString(R.string.bottom_line))
-                assertEquals(listOf("/first", "/next", "/next"), requests.toList())
+                val deadline = SystemClock.elapsedRealtime() + 5000
+                while (requests.size < 5 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+                val (images, pages) = requests.partition { it.endsWith(".png") }
+                assertEquals(listOf("/first", "/next", "/next"), pages)
+                assertEquals(listOf("/Alpha.png", "/Beta.png"), images.sorted())
             }
         } finally {
             server.stop()
