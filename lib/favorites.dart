@@ -132,13 +132,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
                   PopupMenuItem(value: i, child: Text(name)),
               ],
             ),
-            PopupMenuButton<String>(
+            SizedBox(width: 40, child: PopupMenuButton<String>(
               onSelected: _remove,
               itemBuilder: (_) => [
                 for (final key in ['deleteGroup', 'deleteAll'])
                   PopupMenuItem(value: key, child: Text(label(key))),
               ],
-            ),
+            )),
           ],
         ),
         body: SafeArea(top: false, child: Column(children: [

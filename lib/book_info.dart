@@ -116,7 +116,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
         width: double.infinity, height: landscape ? 206 : 168,
         child: Stack(alignment: Alignment.topCenter, children: [
           Positioned.fill(top: landscape ? 128 : 90, child: ClipPath(
-            clipper: const _Arc(), child: ColoredBox(color: background))),
+            clipper: const _Arc(), clipBehavior: Clip.antiAlias, child: ColoredBox(color: background))),
           Card(
             margin: const EdgeInsets.all(3), elevation: 8,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
@@ -124,7 +124,8 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
             child: InkWell(
               onTap: () => _action('cover'), onLongPress: () => _action('photo'),
               child: Semantics(label: label('cover'), image: true, child: SizedBox(
-                width: landscape ? 130 : 110, height: landscape ? 200 : 160,
+                // CoverImageView.onMeasure overrides the height in the XML layout.
+                width: landscape ? 130 : 110, height: landscape ? 182 : 154,
                 child: IgnorePointer(child: AndroidView(
                   key: ValueKey((book['name'], book['author'], book['cover'], book['origin'])),
                   viewType: 'funread/cover', creationParamsCodec: const StandardMessageCodec(),
@@ -136,7 +137,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
         ]),
       ),
       Material(color: background, child: Padding(
-        padding: EdgeInsets.fromLTRB(landscape ? 10 : 24, 10, landscape ? 16 : 24, 6),
+        padding: EdgeInsets.fromLTRB(landscape ? 10 : 24, 10, landscape ? 16 : 24, 7),
         child: Column(children: [
           InkWell(
             onTap: () => _action('name'),

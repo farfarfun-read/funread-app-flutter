@@ -130,9 +130,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
           backgroundColor: primary,
           foregroundColor: titleColor,
           leading: const BackButton(onPressed: SystemNavigator.pop),
-          titleSpacing: 8,
+          titleSpacing: 0,
           title: Container(
-            margin: const EdgeInsetsDirectional.only(start: 8),
+            margin: const EdgeInsetsDirectional.only(start: 16),
             height: 30,
             child: TextField(
               controller: _search,
@@ -147,7 +147,10 @@ class _RecordsScreenState extends State<RecordsScreen> {
                 ),
                 hintText: _label('search'),
                 prefixIconConstraints: const BoxConstraints(minWidth: 34),
-                prefixIcon: Icon(Icons.search, size: 16, color: titleColor.withValues(alpha: .65)),
+                prefixIcon: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 16),
+                  child: Icon(Icons.search, size: 16, color: titleColor.withValues(alpha: .65)),
+                ),
                 hintStyle: TextStyle(color: titleColor.withValues(alpha: .65)),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
@@ -188,7 +191,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                   ),
               ],
             ),
-            PopupMenuButton<bool>(
+            SizedBox(width: 40, child: PopupMenuButton<bool>(
               onSelected: (enabled) => _action('enable', enabled),
               itemBuilder: (_) => [
                 CheckedPopupMenuItem(
@@ -197,7 +200,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                   child: Text(_label('enable')),
                 ),
               ],
-            ),
+            )),
           ],
         ),
         body: SafeArea(
@@ -235,7 +238,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: _color(secondary ? 'secondary' : 'text'),
-          fontSize: 14, height: 1.45,
+          fontSize: 14, height: 1.5,
         ),
       ),
     );

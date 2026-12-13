@@ -136,13 +136,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           leading: const BackButton(onPressed: SystemNavigator.pop),
           title: Text(label('title')),
           actions: [
-            PopupMenuButton<bool>(
+            SizedBox(width: 40, child: PopupMenuButton<bool>(
               onSelected: _export,
               itemBuilder: (_) => [
                 PopupMenuItem(value: false, child: Text(label('export'))),
                 PopupMenuItem(value: true, child: Text(label('markdown'))),
               ],
-            ),
+            )),
           ],
         ),
         body: SafeArea(top: false, child: CustomScrollView(

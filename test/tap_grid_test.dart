@@ -21,6 +21,14 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: TapGridScreen()));
     await tester.pumpAndSettle();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpAndSettle();
+    final buttons = find.byType(InkWell);
+    expect(tester.getRect(buttons.at(1)), const Rect.fromLTWH(6, 48, 258, 178));
+    expect(tester.getRect(buttons.at(9)), const Rect.fromLTWH(535, 416, 259, 178));
     for (var i = 0; i < 9; i++) {
       final position = find.text('位置$i');
       final center = tester.getCenter(position);

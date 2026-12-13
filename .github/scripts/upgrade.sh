@@ -10,6 +10,10 @@ adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
+# Keep the clock stable without cropping any status bar pixels.
+adb shell settings put global sysui_demo_allowed 1
+adb shell am broadcast -a com.android.systemui.demo -e command enter
+adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1010
 for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then
         adb install -r -t build/app/outputs/apk/app/debug/*.apk

@@ -39,6 +39,8 @@ void main() {
       });
       await tester.pumpWidget(const MaterialApp(home: BookInfoScreen()));
       await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(AndroidView)),
+        landscape ? const Size(130, 182) : const Size(110, 154));
       expect(find.text('3KB'), findsOneWidget);
       expect(find.text('第一章'), findsOneWidget);
       for (final text in ['雪国', '作者 林', '换源', '分组', '目录', '加入书架']) {

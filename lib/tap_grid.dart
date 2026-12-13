@@ -63,10 +63,18 @@ class _TapGridScreenState extends State<TapGridScreen> {
         child: child,
       ),
     );
-    Widget cell(int index) => Expanded(child: card(InkWell(
+    // LinearLayout gives each weighted child an integer share of the remaining pixels.
+    final density = MediaQuery.devicePixelRatioOf(context);
+    List<double> thirds(double extent) {
+      final pixels = (extent * density).round();
+      final first = pixels ~/ 3;
+      final second = (pixels - first) ~/ 2;
+      return [first / density, second / density, extent - (first + second) / density];
+    }
+    Widget cell(int index) => card(InkWell(
       onTap: () => _channel.invokeMethod('select', index),
       child: Center(child: Text(_cells[index], textAlign: TextAlign.center)),
-    )));
+    ));
     return Padding(padding: const EdgeInsets.all(3), child: Column(children: [
       card(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -76,10 +84,16 @@ class _TapGridScreenState extends State<TapGridScreen> {
             child: Icon(Icons.close, color: Colors.white, semanticLabel: labels['close'])),
         ]),
       )),
-      for (var row = 0; row < 3; row++)
-        Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var col = 0; col < 3; col++) cell(row * 3 + col),
-        ])),
+      Expanded(child: LayoutBuilder(builder: (context, constraints) {
+        final widths = thirds(constraints.maxWidth);
+        final heights = thirds(constraints.maxHeight);
+        return Column(children: [
+          for (var row = 0; row < 3; row++)
+            SizedBox(height: heights[row], child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var col = 0; col < 3; col++) SizedBox(width: widths[col], child: cell(row * 3 + col)),
+            ])),
+        ]);
+      })),
     ]));
   }
 }
