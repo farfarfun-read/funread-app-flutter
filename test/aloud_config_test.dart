@@ -30,6 +30,10 @@ void main() {
     await tester.pumpAndSettle();
     final pause = find.byType(Switch).last;
     expect(tester.widget<Switch>(pause).onChanged, isNull);
+    expect(tester.getSize(find.text('来电暂停')).height, 22);
+    expect(find.ancestor(of: find.text('来电暂停'), matching: find.byType(Opacity)), findsNothing);
+    await tester.tap(find.text('来电暂停'));
+    expect(calls, isEmpty);
     await tester.tap(find.text('忽略焦点'));
     expect(calls.single.arguments, {'key': 'ignoreAudioFocus', 'value': true});
     ignore = true;

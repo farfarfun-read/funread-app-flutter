@@ -83,7 +83,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         style: TextStyle(color: fg, fontSize: 18),
         cursorColor: accent,
         decoration: InputDecoration(
-          isDense: true, contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+          isDense: true, contentPadding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
           labelText: labels[key],
           labelStyle: TextStyle(color: secondary),
           floatingLabelStyle: TextStyle(fontSize: 16, color: accent),
@@ -109,11 +109,11 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         padding: const EdgeInsets.all(21),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(labels['title'], style: TextStyle(color: secondary, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 5),
           field('prev', _prev),
-          const SizedBox(height: 10),
+          const SizedBox(height: 13),
           field('next', _next),
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
           Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, height: 1.15)),
           const SizedBox(height: 10),
           Row(children: [

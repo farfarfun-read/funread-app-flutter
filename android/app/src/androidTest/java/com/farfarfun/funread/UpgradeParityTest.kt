@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
@@ -140,6 +141,30 @@ class UpgradeParityTest {
         }
     }
 
+    private fun field(value: String): AccessibilityNodeInfo? {
+        fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
+            if (node.isEditable && node.text?.contains(value) == true) return node
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                find(child, value)?.let { return it }
+            }
+            return null
+        }
+        return instrumentation.uiAutomation.rootInActiveWindow?.let { find(it, value) }
+    }
+
+    private fun focusField(value: String): AccessibilityNodeInfo {
+        val input = checkNotNull(field(value))
+        if (!input.isFocused) {
+            check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (field(value)?.isFocused != true && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(50)
+            }
+        }
+        return checkNotNull(field(value)).also { check(it.isFocused) { "Field did not acquire input focus" } }
+    }
+
     private fun renameOfflineBook() {
         val url = "https://edit.invalid/test"
         val name = "Cache test"
@@ -159,32 +184,13 @@ class UpgradeParityTest {
         assertEquals(text, BookHelp.getContent(saved, chapter))
         val context = instrumentation.targetContext
         val intent = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", url)
-        fun titleField(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
-            if (node.isEditable && node.text?.contains(value) == true) return node
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                titleField(child, value)?.let { return it }
-            }
-            return null
-        }
-        fun field(value: String) =
-            instrumentation.uiAutomation.rootInActiveWindow?.let { titleField(it, value) }
         ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->
             expectVisible(saved.name, saved.author, "Original intro")
             screenshot("edit")
-            val input = checkNotNull(field(saved.name))
-            if (!input.isFocused) {
-                check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                val deadline = SystemClock.elapsedRealtime() + 5000
-                while (field(saved.name)?.isFocused != true && SystemClock.elapsedRealtime() < deadline) {
-                    SystemClock.sleep(50)
-                }
-            }
+            val focused = focusField(saved.name)
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
             }
-            val focused = checkNotNull(field(saved.name))
-            check(focused.isFocused) { "Title field did not acquire input focus" }
             check(focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
             expectVisible(updated)
             screenshot("edited")
@@ -347,7 +353,17 @@ class UpgradeParityTest {
                 }
                 expectVisible(context.getString(R.string.custom_page_key), "24,24, 92,", "025,93")
                 screenshot("keys")
+                for ((value, code) in listOf("24,24, 92," to 92, "025,93" to 93)) {
+                    focusField(value)
+                    instrumentation.waitForIdleSync()
+                    it.onActivity {
+                        check(keys.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code)))
+                    }
+                    expectVisible(if (value.endsWith(',')) "$value$code" else "$value,$code")
+                }
                 it.onActivity { keys.dismiss() }
+                assertEquals("24,24, 92,", prefs.all["prevKeyCodes"])
+                assertEquals("025,93", prefs.all["nextKeyCodes"])
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))

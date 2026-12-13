@@ -81,20 +81,20 @@ class _AloudConfigState extends State<AloudConfigPanel> {
           constraints: const BoxConstraints(minHeight: 60),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(children: [
-            Expanded(child: Opacity(opacity: enabled ? 1 : .5, child: Column(
+            Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(item['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, color: Color(config['text']))),
+                  style: TextStyle(fontSize: 16, height: 22 / 16, color: Color(config['text']))),
                 const SizedBox(height: 3),
                 Text(item['summary'], style: TextStyle(fontSize: 13, color: Color(config['summary']))),
               ],
-            ))),
+            )),
             if (value != null) ...[
               const SizedBox(width: 8),
-              Switch(value: value, activeThumbColor: accent,
+              SizedBox(width: 48, child: Switch(value: value, activeThumbColor: accent,
                 activeTrackColor: accent.withValues(alpha: .5),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: enabled ? (_) => _activate(item) : null),
+                onChanged: enabled ? (_) => _activate(item) : null)),
             ],
           ]),
         ),
@@ -106,7 +106,8 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       child: Material(color: background, child: SingleChildScrollView(
         child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(config['labels']['title'], style: TextStyle(color: accent, fontSize: 14))),
+            child: Text(config['labels']['title'], style: TextStyle(
+              color: accent, fontSize: 13, height: 16 / 13, fontWeight: FontWeight.w500))),
           for (final item in items) preference(item),
         ]),
       )),
