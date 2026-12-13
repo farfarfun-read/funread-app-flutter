@@ -45,6 +45,11 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const MaterialApp(home: BookmarksScreen()));
+    await tester.pump();
+    for (var i = 0; i < 100 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect(find.text('雪山(甲)'), findsOneWidget);
     for (final action in ['取消','确认','删除']) {
