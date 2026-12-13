@@ -151,12 +151,15 @@ class BackupParityTest {
             check(!scratch.exists()) { "v1.3.1 startup cleanup did not complete" }
         }
         if (mode == "upgraded") {
+            prefs.checkCases(custom = true)
             assertDisplaySettings(custom = true, unread = false)
             assertGrid(custom)
             assertPageSettings(117)
             assertEquals(synthetic, prefs.getString("web_dav_password", null))
             return
         }
+        prefs.writeCases(clear = true)
+        prefs.checkCases(custom = false)
         assertDisplaySettings(custom = false, unread = true)
         assertGrid(defaults, unset = true)
         assertEquals(10, ReadBookConfig.autoReadSpeed)
@@ -164,6 +167,8 @@ class BackupParityTest {
         LocalConfig.password = "offline-zip-fixture"
         val zip = File(context.filesDir, "transfer.zip")
         if (mode == "write") {
+            prefs.writeCases(clear = false)
+            prefs.checkCases(custom = true)
             for (action in -1..13) putGrid(List(9) { action })
             AppConfig.detectClickArea()
             assertGrid(List(9) { if (it == 4) 0 else 13 })
@@ -201,6 +206,7 @@ class BackupParityTest {
                 val config = archive.getInputStream(checkNotNull(archive.getEntry("config.xml")))
                     .bufferedReader().use { it.readText() }
                 check("v2:" in config && synthetic !in config)
+                checkArchiveKeys(config)
                 for (key in keys) check(key in config)
             }
         } else {
@@ -213,8 +219,10 @@ class BackupParityTest {
             }
             BackupConfig.ignoreConfig["readConfig"] = true
             BackupConfig.ignoreConfig["coverConfig"] = true
+            optionalGroups.forEach { BackupConfig.ignoreConfig[it] = true }
             try {
                 restore(zip)
+                prefs.checkCases(custom = true, restored = true, skipGroups = true)
                 assertGrid(defaults, unset = true)
                 // Restore writes 46 when no speed is present. Custom keys are outside readConfig.
                 assertPageSettings(46)
@@ -223,8 +231,10 @@ class BackupParityTest {
             } finally {
                 BackupConfig.ignoreConfig.remove("readConfig")
                 BackupConfig.ignoreConfig.remove("coverConfig")
+                optionalGroups.forEach { BackupConfig.ignoreConfig.remove(it) }
             }
             restore(zip)
+            prefs.checkCases(custom = true, restored = true)
             assertDisplaySettings(custom = true, unread = false)
             assertGrid(custom)
             assertPageSettings(117)

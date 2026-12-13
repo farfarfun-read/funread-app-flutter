@@ -45,7 +45,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
       if (!mounted || request != _request) return;
       setState(() {
         _config = config;
-        _rows = rows!;
+        _rows = rows!.toList();
         _error = null;
       });
     } on PlatformException catch (error) {
