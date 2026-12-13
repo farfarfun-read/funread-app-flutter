@@ -832,19 +832,7 @@ object ChapterProvider {
         val length = text.length
         val widthsArray = FloatArray(length)
         paint.getTextWidths(text, widthsArray)
-        val clusterCount = widthsArray.count { it > 0f }
-        val widths = ArrayList<Float>(clusterCount)
-        val stringList = ArrayList<String>(clusterCount)
-        var i = 0
-        while (i < length) {
-            val clusterBaseIndex = i++
-            widths.add(widthsArray[clusterBaseIndex])
-            while (i < length && widthsArray[i] == 0f) {
-                i++
-            }
-            stringList.add(text.substring(clusterBaseIndex, i))
-        }
-        return stringList to widths
+        return measuredClusters(text, widthsArray, 0, splitJoiners = false)
     }
 
     /**

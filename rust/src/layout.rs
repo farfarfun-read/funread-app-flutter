@@ -1,7 +1,46 @@
 use jni::JNIEnv;
-use jni::objects::{JFloatArray, JIntArray, JObject};
-use jni::sys::{jfloat, jint, jintArray};
+use jni::objects::{JCharArray, JFloatArray, JIntArray, JObject};
+use jni::sys::{jboolean, jfloat, jint, jintArray};
 use std::ptr;
+
+fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
+    let mut ends = Vec::new();
+    for (i, (&unit, &advance)) in text.iter().zip(widths).enumerate().skip(1) {
+        if advance != 0.0 || (split_joiners && matches!(unit, 8203..=8205 | 8288)) {
+            ends.push(i as i32);
+        }
+    }
+    if !text.is_empty() {
+        ends.push(text.len() as i32);
+    }
+    ends
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    widths: JFloatArray,
+    start: jint,
+    split_joiners: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&text).ok()?;
+        if start < 0 || start.checked_add(len)? > env.get_array_length(&widths).ok()? {
+            return None;
+        }
+        let mut units = vec![0; len as usize];
+        let mut sizes = vec![0.0; len as usize];
+        env.get_char_array_region(&text, 0, &mut units).ok()?;
+        env.get_float_array_region(&widths, start, &mut sizes).ok()?;
+        let ends = cluster_ends(&units, &sizes, split_joiners != 0);
+        let output = env.new_int_array(ends.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &ends).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 // A single UTF-16 unit is passed verbatim. Longer clusters encode their
 // complemented length so an emoji or combining sequence stays one word.
@@ -49,9 +88,8 @@ fn zh_lines(
             };
             let (mut end, mut carry, mut count) = (position, cw, 1);
             if let Some((a, b)) = pair {
-                let recheck = widths[a] < chinese
-                    || widths[b] < chinese
-                    || (!last && closing(words[i + 1]));
+                let recheck =
+                    widths[a] < chinese || widths[b] < chinese || (!last && closing(words[i + 1]));
                 if recheck && i > 2 {
                     let mut back_width = 0.0;
                     let mut back_length = 0;
@@ -124,6 +162,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joiners_split_only_in_async_layout() {
+        let text: Vec<_> = "甲😀\u{200d}字".encode_utf16().collect();
+        let advances = [1.0, 1.0, 0.0, 0.0, 1.0];
+        assert_eq!(cluster_ends(&text, &advances, false), [1, 4, 5]);
+        assert_eq!(cluster_ends(&text, &advances, true), [1, 3, 4, 5]);
+        assert!(cluster_ends(&[], &[], true).is_empty());
+    }
 
     #[test]
     fn punctuation_fits_or_moves_with_its_neighbour() {

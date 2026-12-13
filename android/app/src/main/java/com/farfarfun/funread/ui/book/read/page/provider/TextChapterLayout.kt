@@ -807,28 +807,7 @@ class TextChapterLayout(
         widthsArray: FloatArray,
         start: Int = 0
     ): Pair<ArrayList<String>, ArrayList<Float>> {
-        val length = text.length
-        var clusterCount = 0
-        for (i in start..<start + length) {
-            if (widthsArray[i] > 0) clusterCount++
-        }
-        val widths = ArrayList<Float>(clusterCount)
-        val stringList = ArrayList<String>(clusterCount)
-        var i = 0
-        while (i < length) {
-            val clusterBaseIndex = i++
-            widths.add(widthsArray[start + clusterBaseIndex])
-            while (i < length && widthsArray[start + i] == 0f && !isZeroWidthChar(text[i])) {
-                i++
-            }
-            stringList.add(text.substring(clusterBaseIndex, i))
-        }
-        return stringList to widths
-    }
-
-    private fun isZeroWidthChar(char: Char): Boolean {
-        val code = char.code
-        return code == 8203 || code == 8204 || code == 8205 || code == 8288
+        return measuredClusters(text, widthsArray, start, splitJoiners = true)
     }
 
 }

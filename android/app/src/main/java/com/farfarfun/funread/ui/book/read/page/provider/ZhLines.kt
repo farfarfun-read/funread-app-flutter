@@ -2,6 +2,33 @@ package com.farfarfun.funread.ui.book.read.page.provider
 
 import com.farfarfun.funread.model.NativeCore
 
+internal fun measuredClusters(
+    text: String, widths: FloatArray, start: Int, splitJoiners: Boolean
+): Pair<ArrayList<String>, ArrayList<Float>> {
+    val ends = if (NativeCore.available) {
+        NativeCore.clusterEnds(text.toCharArray(), widths, start, splitJoiners)
+    } else null
+    val count = ends?.size ?: text.length
+    val words = ArrayList<String>(count)
+    val sizes = ArrayList<Float>(count)
+    var i = 0
+    while (i < text.length) {
+        val base = i
+        sizes.add(widths[start + base])
+        if (ends != null) {
+            i = ends[words.size]
+        } else {
+            i++
+            while (i < text.length && widths[start + i] == 0f) {
+                if (splitJoiners && (text[i].code in 8203..8205 || text[i].code == 8288)) break
+                i++
+            }
+        }
+        words.add(text.substring(base, i))
+    }
+    return words to sizes
+}
+
 internal fun nativeZhLines(words: List<String>, widths: List<Float>, width: Int, chinese: Float, indent: Int): IntArray? {
     if (!NativeCore.available) return null
     val tokens = IntArray(words.size) {
