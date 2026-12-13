@@ -1,0 +1,222 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+class ReaderLayoutPanel extends StatefulWidget {
+  const ReaderLayoutPanel({super.key, this.tips = false});
+  final bool tips;
+
+  @override
+  State<ReaderLayoutPanel> createState() => _ReaderLayoutPanelState();
+}
+
+class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
+  final _content = GlobalKey();
+  int _height = 0;
+  Map? _config;
+  bool _failed = false;
+  late List<int> _values;
+  late final _channel = MethodChannel(widget.tips ? 'funread/tips' : 'funread/padding');
+
+  int _max(int i) => widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tips) {
+      _channel.setMethodCallHandler((call) async {
+        if (mounted && _config != null && call.method == 'choices') {
+          setState(() => _config!['choices'] = call.arguments);
+        }
+      });
+    }
+    _load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.tips) _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final config = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      setState(() {
+        _config = config;
+        _values = List.generate(widget.tips ? 3 : 12, (i) => (config['values'][i] as int).clamp(0, _max(i)));
+        _failed = false;
+      });
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _commit(int i, int value) {
+    setState(() => _values[i] = value.clamp(0, _max(i)));
+    _channel.invokeMethod('edge', {'index': i, 'value': _values[i]});
+  }
+
+  Widget _edge(int i) {
+    final config = _config!;
+    final labels = config['labels'];
+    final title = labels[widget.tips ? const ['size', 'top', 'bottom'][i] : const ['top', 'bottom', 'left', 'right'][i % 4]];
+    Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
+      tooltip: labels[key],
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+      padding: const EdgeInsets.all(10),
+      icon: ImageIcon(MemoryImage(config[key]), color: Color(config['text'])),
+      onPressed: () => _commit(i, _values[i] + by),
+    ));
+    return Row(children: [
+      SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1))),
+      step('minus', -1),
+      Expanded(child: SizedBox(height: 28, child: Slider(
+        activeColor: Color(config['accent']),
+        max: _max(i).toDouble(), divisions: _max(i), value: _values[i].toDouble(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        semanticFormatterCallback: (value) => '$title ${value.round()}',
+        onChanged: (value) => setState(() => _values[i] = value.round()),
+        onChangeEnd: (value) => _commit(i, value.round()),
+      ))),
+      step('plus', 1),
+      SizedBox(width: 60, child: Text('${_values[i]}', textAlign: TextAlign.right)),
+    ]);
+  }
+
+  Future<void> _choose(String field, int? slot) async {
+    final config = _config!;
+    final options = config['options'][field] as List;
+    final index = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        backgroundColor: Color(config['background']),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        children: [
+          for (var i = 0; i < options.length; i++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, i),
+              child: Text(options[i], style: TextStyle(fontSize: 16, color: Color(config['text']))),
+            ),
+        ],
+      ),
+    );
+    if (index == null || !mounted) return;
+    try {
+      final choices = await _channel.invokeMapMethod('select', {
+        'field': field, 'index': index, if (slot != null) 'slot': slot,
+      });
+      if (mounted && choices != null) setState(() => config['choices'] = choices);
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Widget _choice(String label, String field, [int? slot]) {
+    final choice = _config!['choices'][field];
+    return InkWell(
+      onTap: () => _choose(field, slot),
+      child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(_config!['labels'][label]),
+        const SizedBox(width: 12),
+        Flexible(child: Text(slot == null ? choice : choice[slot], textAlign: TextAlign.end)),
+      ])),
+    );
+  }
+
+  Widget _tips(Map config) {
+    final accent = Color(config['accent']);
+    final labels = config['labels'];
+    Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.4, color: accent));
+    void mode(int? value) {
+      if (value == null || value == config['mode']) return;
+      setState(() => config['mode'] = value);
+      _channel.invokeMethod('mode', value);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      heading('title'),
+      RadioGroup<int>(
+        groupValue: config['mode'], onChanged: mode,
+        child: Wrap(children: [
+          for (final (index, key) in const ['start', 'center', 'hide'].indexed)
+            InkWell(onTap: () => mode(index), child: MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox.square(dimension: 32, child: Radio<int>(value: index, activeColor: accent)),
+              Padding(padding: const EdgeInsets.all(3), child: Text(labels[key])),
+            ]))),
+        ]),
+      ),
+      for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.all(3), child: _edge(i)),
+      for (final (section, key) in const ['header', 'footer'].indexed) ...[
+        heading(key),
+        _choice('visibility', key),
+        for (final (i, side) in const ['left', 'middle', 'right'].indexed)
+          _choice(side, 'slots', 3 * section + i),
+      ],
+      heading('both'),
+      _choice('color', 'color'),
+      _choice('dividerColor', 'dividerColor'),
+    ]);
+  }
+
+  Widget _heading(String key) {
+    final config = _config!;
+    final labels = config['labels'];
+    return Padding(
+      padding: EdgeInsets.only(top: key == 'header' ? 0 : 10, bottom: 10),
+      child: Row(children: [
+        Expanded(child: Text(labels[key], style: TextStyle(fontSize: 18, color: Color(config['accent'])))),
+        if (key != 'body') ...[
+          Text(labels['line'], style: TextStyle(color: Color(config['secondary']))),
+          SizedBox.square(dimension: 32, child: Checkbox(
+            shape: const CircleBorder(),
+            activeColor: Color(config['menu'] ?? config['background']),
+            checkColor: Color(config['accent']),
+            side: BorderSide(color: Color(config['stroke'] ?? config['secondary'])),
+            semanticLabel: '${labels[key]} ${labels['line']}',
+            value: config[key],
+            onChanged: (value) {
+              setState(() => config[key] = value);
+              _channel.invokeMethod(key, value);
+            },
+          )),
+        ],
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = _config;
+    if (_failed) return Material(child: Center(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))));
+    if (config == null) return const SizedBox.shrink();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final height = _content.currentContext?.size?.height.ceil();
+      if (height != null && height != _height) {
+        _height = height;
+        _channel.invokeMethod('height', height);
+      }
+    });
+    return Material(
+      color: Color(config['background']),
+      textStyle: TextStyle(fontSize: 14, height: widget.tips ? 1.4 : null, color: Color(config['text'])),
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+          trackHeight: 2, inactiveTrackColor: Color(config['text']).withValues(alpha: .2),
+          tickMarkShape: SliderTickMarkShape.noTickMark,
+          trackShape: const RectangularSliderTrackShape(),
+        ),
+        child: SingleChildScrollView(child: Padding(
+          key: _content, padding: EdgeInsets.all(widget.tips ? 16 : 10),
+          child: widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (section, key) in const ['header', 'body', 'footer'].indexed) ...[
+              _heading(key),
+              for (var edge = 0; edge < 4; edge++) _edge(4 * section + edge),
+            ],
+          ]),
+        )),
+      ),
+    );
+  }
+}

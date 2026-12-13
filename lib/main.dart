@@ -12,7 +12,7 @@ import 'explore_books.dart';
 import 'favorites.dart';
 import 'my.dart';
 import 'page_keys.dart';
-import 'reader_padding.dart';
+import 'reader_layout.dart';
 import 'records.dart';
 import 'rule_subscriptions.dart';
 import 'search.dart';
@@ -61,7 +61,8 @@ class FunRead extends StatelessWidget {
       "/autoRead" => const AutoReadPanel(),
       "/aloudConfig" => const AloudConfigPanel(),
       "/pageKeys" => const PageKeysPanel(),
-      "/padding" => const ReaderPaddingPanel(),
+      "/padding" => const ReaderLayoutPanel(),
+      "/tips" => const ReaderLayoutPanel(tips: true),
       _ => const RecordsScreen(),
     },
   );

@@ -34,6 +34,7 @@ import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
+import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
@@ -354,6 +355,12 @@ class UpgradeParityTest {
                     context.getString(R.string.padding_top))
                 screenshot("padding")
                 it.onActivity { padding.dismissNow() }
+                val tips = TipConfigDialog()
+                it.onActivity { activity -> tips.show(activity.supportFragmentManager, "tips") }
+                expectVisible(context.getString(R.string.body_title), context.getString(R.string.title_center),
+                    context.getString(R.string.title_font_size))
+                screenshot("tips")
+                it.onActivity { tips.dismissNow() }
                 val aloudConfig = ReadAloudConfigDialog()
                 it.onActivity { activity -> aloudConfig.show(activity.supportFragmentManager, "aloudConfig") }
                 expectVisible(context.getString(R.string.aloud_config), context.getString(R.string.ignore_audio_focus_title))
