@@ -5,6 +5,7 @@ import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.data.entities.rule.ExploreKind
+import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.source.parseExploreKinds
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
@@ -14,6 +15,22 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun literalReplacementsKeepUtf16AndSkipOverlaps() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "a", "aa", "aaa", "雪", "😀", "\ud83d", "\ude00", "\u0000", "\r\n", "\\", "\$1")
+        for (from in parts) for (to in parts) {
+            val rule = ReplaceRule(pattern = from, replacement = to, isRegex = false)
+            for (a in parts) for (b in parts) {
+                val text = a + b + a
+                val expected = if (from.isEmpty()) text else text.replace(from, to)
+                assertEquals(expected, rule.replaceLiteral(text))
+                val result = NativeCore.replaceLiteral(text.toCharArray(), from.toCharArray(), to.toCharArray())
+                assertEquals(expected, result?.concatToString())
+            }
+        }
+    }
+
     @Test
     fun explicitRulesAndDebugTargetPrecedence() {
         assumeTrue(NativeCore.available)

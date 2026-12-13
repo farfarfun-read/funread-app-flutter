@@ -87,7 +87,7 @@ object ReplaceRuleController {
                         rule.getValidTimeoutMillisecond()
                     )
                 } else {
-                    text.replace(rule.pattern, rule.replacement)
+                    rule.replaceLiteral(text)
                 }
             } catch (e: Exception) {
                 return returnData.setErrorMsg(e.localizedMessage ?: "规则测试失败")

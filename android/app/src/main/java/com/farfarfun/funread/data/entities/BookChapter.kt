@@ -120,7 +120,7 @@ data class BookChapter(
                                 item.getValidTimeoutMillisecond()
                             )
                         } else {
-                            displayTitle.replace(item.pattern, item.replacement)
+                            item.replaceLiteral(displayTitle)
                         }
                         if (mDisplayTitle.isNotBlank()) {
                             displayTitle = mDisplayTitle

@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject};
-use jni::sys::{jboolean, jintArray};
+use jni::sys::{jboolean, jcharArray, jintArray};
 use std::ptr;
 
 fn trim_unit(c: u16, before_rules: bool) -> bool {
@@ -90,6 +90,52 @@ fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
     positions
 }
 
+fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
+    let mut units = vec![0; env.get_array_length(array).ok()? as usize];
+    env.get_char_array_region(array, 0, &mut units).ok()?;
+    Some(units)
+}
+
+fn replace_literal(text: &[u16], pattern: &[u16], replacement: &[u16]) -> Option<Vec<u16>> {
+    let positions = find_positions(text, pattern);
+    let retained = text.len() - positions.len() * pattern.len();
+    let size = retained.checked_add(positions.len().checked_mul(replacement.len())?)?;
+    if size > i32::MAX as usize {
+        return None;
+    }
+    let mut result = Vec::new();
+    result.try_reserve_exact(size).ok()?;
+    let mut start = 0;
+    for index in positions {
+        result.extend_from_slice(&text[start..index as usize]);
+        result.extend_from_slice(replacement);
+        start = index as usize + pattern.len();
+    }
+    result.extend_from_slice(&text[start..]);
+    Some(result)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replaceLiteral(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    pattern: JCharArray,
+    replacement: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let replaced = replace_literal(
+            &read(&env, &text)?,
+            &read(&env, &pattern)?,
+            &read(&env, &replacement)?,
+        )?;
+        let result = env.new_char_array(replaced.len() as i32).ok()?;
+        env.set_char_array_region(&result, 0, &replaced).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter(
     env: JNIEnv,
@@ -98,12 +144,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
     query: JCharArray,
 ) -> jintArray {
     let result = (|| {
-        let read = |array: &JCharArray| {
-            let mut units = vec![0; env.get_array_length(array).ok()? as usize];
-            env.get_char_array_region(array, 0, &mut units).ok()?;
-            Some(units)
-        };
-        let positions = find_positions(&read(&text)?, &read(&query)?);
+        let positions = find_positions(&read(&env, &text)?, &read(&env, &query)?);
         let result = env.new_int_array(positions.len().try_into().ok()?).ok()?;
         env.set_int_array_region(&result, 0, &positions).ok()?;
         Some(result.into_raw())
@@ -114,6 +155,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn literal_rules_do_not_expand_references_or_rescan_insertions() {
+        let text = [97, 97, 97, 0xd800, 0];
+        let result = replace_literal(&text, &[97, 97], &[97, 36, 49]).unwrap();
+        assert_eq!(result, [97, 36, 49, 97, 0xd800, 0]);
+        assert_eq!(replace_literal(&text, &[97], &[]).unwrap(), [0xd800, 0]);
+    }
 
     #[test]
     fn non_overlapping_matches_keep_utf16_offsets() {

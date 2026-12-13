@@ -160,7 +160,7 @@ class ContentProcessor private constructor(
                                 item.getValidTimeoutMillisecond()
                             )
                         } else {
-                            mContent.replace(item.pattern, item.replacement)
+                            item.replaceLiteral(mContent)
                         }
                         if (mContent != tmp) {
                             effectiveReplaceRules.add(item)
