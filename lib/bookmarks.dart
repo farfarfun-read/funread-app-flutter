@@ -99,7 +99,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         appBar: AppBar(
           leading: const BackButton(onPressed: SystemNavigator.pop),
           title: Text(label('title')),
-          toolbarHeight: 50,
+          toolbarHeight: kToolbarHeight,
+          shadowColor: const Color(0x55000000),
+          elevation: (_config!['elevation'] as num?)?.toDouble(),
           backgroundColor: primary,
           foregroundColor: ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
               ? Colors.white : Colors.black87,
@@ -140,7 +142,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     Widget line(String key, double size) => Padding(
       padding: const EdgeInsets.all(4),
       child: Text(entry[key], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: size, color: color('text'))),
+        style: TextStyle(fontSize: size, color: color('secondary'), height: 1.38)),
     );
     return InkWell(
       onTap: () => _edit(entry),

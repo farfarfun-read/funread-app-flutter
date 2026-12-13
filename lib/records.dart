@@ -132,8 +132,10 @@ class _RecordsScreenState extends State<RecordsScreen> {
           backgroundColor: primary,
           foregroundColor: titleColor,
           leading: const BackButton(onPressed: SystemNavigator.pop),
-          titleSpacing: 0,
-          toolbarHeight: 50,
+          titleSpacing: 16,
+          toolbarHeight: kToolbarHeight,
+          shadowColor: const Color(0x55000000),
+          elevation: (_config!['elevation'] as num?)?.toDouble(),
           title: SizedBox(
             height: 30,
             child: TextField(
@@ -142,12 +144,14 @@ class _RecordsScreenState extends State<RecordsScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 filled: true,
-                fillColor: Colors.black12,
+                fillColor: const Color(0x10000000),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(35),
                   borderSide: BorderSide.none,
                 ),
                 hintText: _label('search'),
+                prefixIconConstraints: const BoxConstraints(minWidth: 34),
+                prefixIcon: Icon(Icons.search, size: 16, color: titleColor.withValues(alpha: .65)),
                 hintStyle: TextStyle(color: titleColor.withValues(alpha: .65)),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
@@ -235,7 +239,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: _color(secondary ? 'secondary' : 'text'),
-          fontSize: 14,
+          fontSize: 14, height: 1.45,
         ),
       ),
     );

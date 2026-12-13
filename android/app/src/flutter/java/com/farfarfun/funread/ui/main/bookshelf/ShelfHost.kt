@@ -47,9 +47,9 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
     private val tabs get() = bar.findViewById<TabLayout>(R.id.tab_layout)
     private val group get() = groups.firstOrNull { it.groupId == groupId }
 
-    override var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
+    final override var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
         private set
-    override var books = emptyList<Book>()
+    final override var books = emptyList<Book>()
         private set
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

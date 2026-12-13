@@ -1,12 +1,10 @@
 package com.farfarfun.funread.ui.main.my
 
 import android.content.SharedPreferences
-import android.graphics.Bitmap
 import android.os.Bundle
-import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.graphics.drawable.toBitmap
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
+import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.ThemeConfig
@@ -34,7 +32,6 @@ import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import io.flutter.plugin.common.MethodCall
 import org.xmlpull.v1.XmlPullParser
-import java.io.ByteArrayOutputStream
 
 class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChangeListener {
     constructor(position: Int) : this() {
@@ -91,7 +88,7 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
                     "key" to if (category) null else xml.getAttributeValue(android, "key"),
                     "title" to getString(xml.getAttributeResourceValue(android, "title", 0)),
                     "description" to if (summary == 0) null else getString(summary),
-                    "icon" to if (icon == 0) null else iconBytes(icon)
+                    "icon" to if (icon == 0) null else requireContext().drawableBytes(icon)
                 ))
             }
         }
@@ -101,13 +98,6 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
             "choices" to resources.getStringArray(R.array.theme_mode).toList(),
             "values" to resources.getStringArray(R.array.theme_mode_v).toList()
         )
-    }
-
-    private fun iconBytes(id: Int): ByteArray {
-        val icon = requireNotNull(AppCompatResources.getDrawable(requireContext(), id))
-        val output = ByteArrayOutputStream()
-        icon.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
-        return output.toByteArray()
     }
 
     override suspend fun handle(call: MethodCall): Any? {

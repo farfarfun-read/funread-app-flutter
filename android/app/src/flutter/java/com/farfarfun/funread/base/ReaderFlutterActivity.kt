@@ -1,13 +1,13 @@
 package com.farfarfun.funread.base
 
 import android.content.Context
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.lib.theme.primaryTextColor
-import com.farfarfun.funread.lib.theme.secondaryTextColor
+import com.farfarfun.funread.lib.theme.elevation
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -59,7 +59,11 @@ internal fun Context.readerChannel(
                         ) + labels
                         mapOf(
                             "background" to backgroundColor, "primary" to primaryColor,
-                            "text" to primaryTextColor, "secondary" to secondaryTextColor,
+                            // The toolbar context can be dark while the content uses day resources.
+                            "text" to ContextCompat.getColor(this@readerChannel, R.color.primaryText),
+                            "secondary" to ContextCompat.getColor(this@readerChannel, R.color.secondaryText),
+                            "elevation" to (elevation / resources.displayMetrics.density).toDouble(),
+                            "groupIcon" to if ("group" in labels) drawableBytes(R.drawable.ic_groups) else null,
                             "accent" to accentColor,
                             "labels" to strings.mapValues { getString(it.value) }
                         ) + settings()

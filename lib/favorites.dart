@@ -123,7 +123,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
-          toolbarHeight: 50,
+          toolbarHeight: kToolbarHeight,
+          shadowColor: const Color(0x55000000),
+          elevation: (_config!['elevation'] as num?)?.toDouble(),
           leading: const BackButton(onPressed: SystemNavigator.pop),
           title: Text(label('title')),
           backgroundColor: primary,
@@ -131,7 +133,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
               ? Colors.white : Colors.black87,
           actions: [
             PopupMenuButton<int>(
-              icon: const Icon(Icons.groups), tooltip: label('group'),
+              icon: _config!['groupIcon'] == null ? const Icon(Icons.groups)
+                  : ImageIcon(MemoryImage(_config!['groupIcon'])), tooltip: label('group'),
               onSelected: (index) => _tabs!.animateTo(index),
               itemBuilder: (_) => [
                 for (final (i, name) in _names.indexed)

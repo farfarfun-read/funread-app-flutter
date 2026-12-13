@@ -152,7 +152,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
     if (!widget.explore) IconButton(tooltip: label('favorites'), icon: const Icon(Icons.star),
       onPressed: () => _invoke('favorites')),
     PopupMenuButton<String>(
-      tooltip: label('group'), icon: const Icon(Icons.groups),
+      tooltip: label('group'), icon: _config!['groupIcon'] == null ? const Icon(Icons.groups)
+                  : ImageIcon(MemoryImage(_config!['groupIcon'])),
       onSelected: (value) {
         _search('group:$value');
         _focus.unfocus();
@@ -182,7 +183,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
         backgroundColor: background,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          titleSpacing: 0, toolbarHeight: 50,
+          titleSpacing: 0, toolbarHeight: kToolbarHeight,
+          shadowColor: const Color(0x55000000),
+          elevation: (_config!['elevation'] as num?)?.toDouble(),
           backgroundColor: primary, foregroundColor: foreground,
           title: _toolbar(foreground),
         ),

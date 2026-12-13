@@ -176,7 +176,9 @@ class _MyScreenState extends State<MyScreen> {
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
-          automaticallyImplyLeading: false, toolbarHeight: 50,
+          automaticallyImplyLeading: false, toolbarHeight: kToolbarHeight,
+          shadowColor: const Color(0x55000000),
+          elevation: (_config!['elevation'] as num?)?.toDouble(),
           title: Text(label('title')), backgroundColor: primary,
           foregroundColor: ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
               ? Colors.white : Colors.black87,

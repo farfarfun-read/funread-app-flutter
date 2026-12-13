@@ -2,6 +2,8 @@ package com.farfarfun.funread.base
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.drawable.toBitmap
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
 import com.farfarfun.funread.help.glide.ImageLoader
@@ -24,4 +26,11 @@ internal suspend fun Context.readerImage(
     } finally {
         Glide.with(applicationContext).clear(future)
     }
+}
+
+internal fun Context.drawableBytes(id: Int): ByteArray {
+    val icon = requireNotNull(AppCompatResources.getDrawable(this, id))
+    val output = ByteArrayOutputStream()
+    icon.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
+    return output.toByteArray()
 }

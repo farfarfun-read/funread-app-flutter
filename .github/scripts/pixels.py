@@ -18,3 +18,14 @@ for screen in ("records", "bookmarks", "favorites"):
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        # The fixture contains text on a light surface. A white-on-white regression
+        # can pass the accessibility checks while leaving all labels unreadable.
+        top = original.height // 5 if screen == "bookmarks" else original.height * 3 // 20
+        region = (0, top, original.width, original.height // 2)
+        def dark_pixels(frame):
+            return sum(frame.crop(region).convert("L").histogram()[:170])
+        reference = dark_pixels(original)
+        actual = dark_pixels(other)
+        print(f"{phase} {screen} dark body pixels {actual}, original {reference}")
+        if not reference or actual < reference / 3:
+            raise ValueError(f"Missing visible body text on {screen}")
