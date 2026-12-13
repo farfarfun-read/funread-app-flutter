@@ -15,6 +15,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.addType
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.removeType
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.changecover.ChangeCoverDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileUtils
@@ -87,14 +88,18 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
         val oldBook = book.copy()
         book.name = name
         book.author = author
-        val local = if (book.isLocal) BookType.local else 0
-        val bookType = when (type) {
-            2 -> BookType.image or local
-            1 -> BookType.audio or local
-            else -> BookType.text or local
+        if (NativeCore.available) {
+            book.type = NativeCore.editedType(book.type, book.isLocal, type)
+        } else {
+            val local = if (book.isLocal) BookType.local else 0
+            val bookType = when (type) {
+                2 -> BookType.image or local
+                1 -> BookType.audio or local
+                else -> BookType.text or local
+            }
+            book.removeType(BookType.local, BookType.image, BookType.audio, BookType.text)
+            book.addType(bookType)
         }
-        book.removeType(BookType.local, BookType.image, BookType.audio, BookType.text)
-        book.addType(bookType)
         book.customCoverUrl = cover.takeUnless { it == book.coverUrl }
         book.customIntro = intro.takeUnless { it == book.intro }
         BookHelp.updateCacheFolder(oldBook, book)

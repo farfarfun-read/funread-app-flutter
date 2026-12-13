@@ -1,4 +1,5 @@
 mod backup;
+mod book_type;
 mod bookmarks;
 mod chapters;
 mod content;

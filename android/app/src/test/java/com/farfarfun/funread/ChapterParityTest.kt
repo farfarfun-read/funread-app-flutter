@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
 import com.farfarfun.funread.help.book.contentParagraphs
@@ -20,6 +21,36 @@ class ChapterParityTest {
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
         assumeTrue(NativeCore.available)
+    }
+
+    @Test
+    fun oldBackupTypesAndSourceTypesDifferForDownloads() {
+        for (code in (-1..2048).toList() + listOf(Int.MIN_VALUE, Int.MAX_VALUE)) {
+            val media = when (code) {
+                1 -> BookType.audio
+                2 -> BookType.image
+                else -> BookType.text
+            }
+            val source = if (code == 3) BookType.text or BookType.webFile else media
+            assertEquals(source, NativeCore.sourceType(code))
+            for (local in listOf(false, true)) {
+                val flag = if (local) BookType.local else 0
+                val old = if (code == 3) BookType.webFile else media
+                assertEquals(if (code < 8) old or flag else code, NativeCore.restoredType(code, local))
+                for (selected in 0..3) {
+                    var expected = code
+                    for (mask in listOf(BookType.local, BookType.image, BookType.audio, BookType.text)) {
+                        expected = expected and mask.inv()
+                    }
+                    val kind = when (selected) {
+                        1 -> BookType.audio
+                        2 -> BookType.image
+                        else -> BookType.text
+                    }
+                    assertEquals(expected or kind or flag, NativeCore.editedType(code, local, selected))
+                }
+            }
+        }
     }
 
     @Test

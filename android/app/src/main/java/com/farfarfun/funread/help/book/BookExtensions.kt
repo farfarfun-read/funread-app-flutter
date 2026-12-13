@@ -224,15 +224,18 @@ fun Book.isType(@BookType.Type bookType: Int): Boolean = type and bookType > 0
 
 fun Book.upType() {
     if (type < 8) {
+        val local = origin == BookType.localTag || origin.startsWith(BookType.webDavTag)
+        if (NativeCore.available) {
+            type = NativeCore.restoredType(type, local)
+            return
+        }
         type = when (type) {
             BookSourceType.image -> BookType.image
             BookSourceType.audio -> BookType.audio
             BookSourceType.file -> BookType.webFile
             else -> BookType.text
         }
-        if (origin == BookType.localTag || origin.startsWith(BookType.webDavTag)) {
-            type = type or BookType.local
-        }
+        if (local) type = type or BookType.local
     }
 }
 

@@ -129,6 +129,7 @@ fun BookSource.exploreKindsJson(): String {
 }
 
 fun BookSource.getBookType(): Int {
+    if (NativeCore.available) return NativeCore.sourceType(bookSourceType)
     return when (bookSourceType) {
         BookSourceType.file -> BookType.text or BookType.webFile
         BookSourceType.image -> BookType.image
