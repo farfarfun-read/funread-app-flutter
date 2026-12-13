@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+const _channel = MethodChannel('funread/shelf');
+
+class ShelfScreen extends StatefulWidget {
+  const ShelfScreen({super.key});
+
+  @override
+  State<ShelfScreen> createState() => _ShelfScreenState();
+}
+
+class _ShelfScreenState extends State<ShelfScreen> {
+  final _scroll = ScrollController();
+  Map? _config;
+  Map? _state;
+  bool _failed = false;
+
+  Color color(String key) => Color(_config![key] as int);
+  String label(String key) => _config!['labels'][key] as String;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'update') {
+        final data = call.arguments as Map;
+        final changed = _state?['group'] != data['group'];
+        setState(() => _state = data);
+        if (changed && _scroll.hasClients) _scroll.jumpTo(0);
+      } else if (call.method == 'top' && _scroll.hasClients) {
+        if (_state?['eInk'] == true) {
+          _scroll.jumpTo(0);
+        } else {
+          await _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        }
+      }
+    });
+    _configure();
+  }
+
+  Future<void> _configure() async {
+    try {
+      final data = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      setState(() {
+        _config = data;
+        _state ??= data['shelf'];
+      });
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _invoke(String method, [Object? argument]) async {
+    try {
+      await _channel.invokeMethod<void>(method, argument);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? error.code)));
+      }
+    }
+  }
+
+  double _drag = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_config == null) {
+      return Center(child: _failed
+          ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))
+          : const CircularProgressIndicator());
+    }
+    final data = _state!;
+    final items = data['items'] as List;
+    final layout = data['layout'] as int;
+    final count = data['count'] as int;
+    final background = color('background');
+    Widget body = items.isEmpty
+        ? Center(child: Padding(padding: const EdgeInsets.all(16),
+            child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(color: color('secondary')))))
+        : _list(items, layout);
+    if (items.isNotEmpty && data['fast'] == true) {
+      body = Scrollbar(controller: _scroll, interactive: true, child: body);
+    }
+    if (items.isNotEmpty && data['refresh'] == true) {
+      body = RefreshIndicator(color: color('accent'), onRefresh: () => _invoke('refresh'), child: body);
+    }
+    if (count > 1) {
+      body = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: (_) => _drag = 0,
+        onHorizontalDragUpdate: (details) => _drag += details.delta.dx,
+        onHorizontalDragEnd: (details) {
+          final speed = details.primaryVelocity ?? 0;
+          if (_drag.abs() < 48 && speed.abs() < 400) return;
+          final direction = speed.abs() >= 400 ? speed : _drag;
+          final index = (data['position'] as int) + (direction < 0 ? 1 : -1);
+          if (index >= 0 && index < count) _invoke('tab', index);
+        },
+        child: body,
+      );
+    }
+    return Theme(
+      data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      child: Scaffold(backgroundColor: background, body: body),
+    );
+  }
+
+  Widget _list(List items, int layout) {
+    Widget tile(BuildContext context, int index) {
+      final item = items[index] as Map;
+      final folder = item['folder'];
+      final id = folder ?? item['key'];
+      return InkWell(
+        key: ValueKey(id),
+        onTap: () => _invoke(folder == null ? 'read' : 'folder', id),
+        onLongPress: () => _invoke(folder == null ? 'info' : 'editFolder', id),
+        child: layout == 0 ? _row(item) : _grid(item),
+      );
+    }
+    if (layout == 0) {
+      return ListView.builder(
+        padding: EdgeInsets.zero, controller: _scroll, physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: items.length, itemBuilder: tile,
+      );
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = layout + 2;
+      final width = constraints.maxWidth / columns;
+      return GridView.builder(
+        padding: EdgeInsets.zero, controller: _scroll, physics: const AlwaysScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisExtent: (width - 20).clamp(0, width) * 1.4 + 26 + MediaQuery.textScalerOf(context).scale(40),
+        ),
+        itemCount: items.length, itemBuilder: tile,
+      );
+    });
+  }
+
+  Widget _cover(Map item) {
+    final params = {
+      'cover': item['cover'], 'origin': item['origin'], 'author': item['author'],
+      'name': item['folder'] == null ? item['name'] : null,
+    };
+    return Semantics(
+      image: true, label: label('cover'),
+      child: IgnorePointer(child: AndroidView(
+        key: ValueKey((item['key'], item['folder'], item['cover'], item['name'], item['author'], item['origin'])),
+        viewType: 'funread/cover', creationParams: params, creationParamsCodec: const StandardMessageCodec(),
+      )),
+    );
+  }
+
+  Widget _badge(Map item) {
+    if (item['loading'] == true) {
+      return SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: color('accent'), strokeWidth: 1));
+    }
+    final unread = item['unread'] ?? 0;
+    if (unread == 0) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: color(item['highlight'] == true ? 'accent' : 'secondary'),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text('$unread', style: const TextStyle(color: Colors.white, fontSize: 11)),
+    );
+  }
+
+  Widget _row(Map item) {
+    final secondary = color('secondary');
+    Widget detail(IconData icon, String? text, [String? time]) => Row(children: [
+      Icon(icon, size: 15, color: secondary),
+      const SizedBox(width: 4),
+      Expanded(child: Text(text ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: secondary, fontSize: 13))),
+      if (time != null) Text(time, style: TextStyle(color: secondary, fontSize: 13)),
+    ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      child: Row(children: [
+        SizedBox(width: 66, height: 92.4, child: _cover(item)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+          Row(children: [
+            Expanded(child: Text(item['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 16, color: color('text')))),
+            _badge(item),
+          ]),
+          if (item['folder'] == null) ...[
+            detail(Icons.person_outline, item['author'], item['time']),
+            detail(Icons.bookmark_border, item['current']),
+            detail(Icons.update, item['latest']),
+          ],
+        ])),
+      ]),
+    );
+  }
+
+  Widget _grid(Map item) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    child: Column(children: [
+      AspectRatio(aspectRatio: 5 / 7, child: Stack(fit: StackFit.expand, children: [
+        _cover(item), Align(alignment: AlignmentDirectional.topEnd, child: _badge(item)),
+      ])),
+      const SizedBox(height: 4),
+      Flexible(child: Text(item['name'], textAlign: TextAlign.center,
+        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: color('text')))),
+    ]),
+  );
+}

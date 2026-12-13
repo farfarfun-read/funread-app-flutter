@@ -106,6 +106,8 @@ class ReaderScreensTest {
             sourceUrl = "https://farfarfun-read.github.io/funread-cache/test-${System.nanoTime()}",
             sourceName = "CI-Feed", customOrder = Int.MIN_VALUE
         )
+        val book = Book(bookUrl = "file:///fixture-${System.nanoTime()}.txt",
+            name = "CI-Shelf", author = "Local Author", durChapterTitle = "Offline Chapter")
         val discovery = BookSource(
             bookSourceUrl = "https://example.invalid/${System.nanoTime()}",
             bookSourceName = "CI-Discovery", customOrder = Int.MIN_VALUE,
@@ -120,7 +122,9 @@ class ReaderScreensTest {
             if (password == null) LocalConfig.password = ""
             appDb.rssSourceDao.insert(source)
             appDb.bookSourceDao.insert(discovery)
+            appDb.bookDao.insert(book)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                expectVisible("CI-Shelf", "Local Author", "Offline Chapter")
                 scenario.onActivity { it.findViewById<View>(R.id.menu_discovery).performClick() }
                 expectVisible("CI-Discovery")
                 scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
@@ -134,6 +138,7 @@ class ReaderScreensTest {
                 expectVisible("CI-Edited")
             }
         } finally {
+            appDb.bookDao.delete(book)
             appDb.bookSourceDao.delete(discovery)
             appDb.rssSourceDao.delete(source)
             LocalConfig.privacyPolicyOk = privacy

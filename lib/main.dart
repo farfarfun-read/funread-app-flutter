@@ -5,6 +5,7 @@ import 'bookmarks.dart';
 import 'favorites.dart';
 import 'my.dart';
 import 'records.dart';
+import 'shelf.dart';
 import 'sources.dart';
 
 void main() => runApp(const FunRead());
@@ -31,6 +32,7 @@ class FunRead extends StatelessWidget {
       "/rss" => const SourcesScreen(explore: false),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
+      "/shelf" => const ShelfScreen(),
       _ => const RecordsScreen(),
     },
   );
