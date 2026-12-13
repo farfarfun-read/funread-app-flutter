@@ -30,7 +30,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff439991,
-          'text': 0xff222222, 'accent': 0xff454545,
+          'text': 0xff222222, 'secondary': 0xff666666, 'accent': 0xff454545,
           'labels': {
             'title': '所有书签', 'bookmark': '书签', 'content': '内容', 'note': '备注',
             'ok': '确认', 'cancel': '取消', 'delete': '删除',
@@ -53,6 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('雪山(甲)'), findsOneWidget);
     for (final action in ['取消','确认','删除']) {
+      expect(tester.widget<Text>(find.text('第一章')).style?.color, const Color(0xff666666));
       await tester.tap(find.text('第一章'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).last, '新笔记');
