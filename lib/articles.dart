@@ -67,7 +67,9 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
 
   void _bottom() {
     if (!_scroll.hasClients || _scroll.position.extentAfter > 0 || _rows.isEmpty ||
-        !_more || _loading || _error != null) return;
+        !_more || _loading || _error != null) {
+      return;
+    }
     _loadMore(false);
   }
 

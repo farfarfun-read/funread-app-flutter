@@ -88,9 +88,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_offsets(
     result.unwrap_or(ptr::null_mut())
 }
 
-// Each range holds the title bounds and an optional URL end. A second "::"
-// terminates the URL even when it occurs in a script or an IPv6 literal.
-fn explore_ranges(input: &[u16]) -> Vec<i32> {
+// Discovery truncates at the second "::". RSS keeps the entire URL, including IPv6.
+fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     let mut result = Vec::new();
     let mut start = 0;
     let mut pos = 0;
@@ -110,7 +109,7 @@ fn explore_ranges(input: &[u16]) -> Vec<i32> {
                 .map(|offset| at + offset)
         };
         let title_end = split(start);
-        let url_end = title_end.map(|i| split(i + 2).unwrap_or(pos));
+        let url_end = title_end.map(|i| if rss { pos } else { split(i + 2).unwrap_or(pos) });
         result.push(start as i32);
         result.push(title_end.unwrap_or(pos) as i32);
         result.push(url_end.map_or(-1, |end| end as i32));
@@ -169,11 +168,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exploreRanges
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    rss: jboolean,
 ) -> jintArray {
-    ranges(env, input, explore_ranges)
+    ranges(env, input, |units| explore_ranges(units, rss != 0))
 }
 
-fn ranges(env: JNIEnv, input: JCharArray, parse: fn(&[u16]) -> Vec<i32>) -> jintArray {
+fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>) -> jintArray {
     let result = (|| {
         let mut units = vec![0; env.get_array_length(&input).ok()? as usize];
         env.get_char_array_region(&input, 0, &mut units).ok()?;
@@ -199,7 +199,8 @@ mod tests {
     fn explore_preserves_empty_titles_and_truncates_at_the_second_separator() {
         let input: Vec<_> = "😀::a::b&&\nX&&".encode_utf16().collect();
         let expected = [0, 2, 5, 11, 12, -1, 14, 14, -1];
-        assert_eq!(explore_ranges(&input), expected);
+        assert_eq!(explore_ranges(&input, false), expected);
+        assert_eq!(explore_ranges(&input, true), [0, 2, 8, 11, 12, -1, 14, 14, -1]);
     }
 
     #[test]

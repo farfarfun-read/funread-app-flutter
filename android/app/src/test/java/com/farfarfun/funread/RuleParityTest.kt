@@ -14,7 +14,7 @@ class RuleParityTest {
     @Test
     fun discoveryCategoryBoundaries() {
         assumeTrue(NativeCore.available)
-        val parts = listOf("", "分类", "😀::url", "A::", "::", "X::::Y", "&", "a&b", "x::a::b")
+        val parts = listOf("", "分类", "😀::url", "A::", "::", "X::::Y", "&", "a&b", "x::a::b", "IPv6::http://[::1]", "JS::{{a::b}}")
         for (a in parts) for (b in parts) for (sep in listOf("", "&&", "\n", "\r\n", "&&&&\n", "&&&")) {
             val rule = a + sep + b
             val expected = rule.split("(&&|\n)+".toRegex()).map {
@@ -23,6 +23,11 @@ class RuleParityTest {
             }
             assertNotNull(NativeCore.exploreRanges(rule.toCharArray()))
             assertEquals(rule, expected, parseExploreKinds(rule))
+            val rss = rule.split("(&&|\n)+".toRegex()).map {
+                ExploreKind(it.substringBefore("::"), if ("::" in it) it.substringAfter("::") else null)
+            }
+            assertNotNull(NativeCore.exploreRanges(rule.toCharArray(), true))
+            assertEquals(rule, rss, parseExploreKinds(rule, rss = true))
         }
     }
 

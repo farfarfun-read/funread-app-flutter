@@ -36,15 +36,12 @@ suspend fun RssSource.sortUrls(): List<Pair<String, String>> {
                         aCache.put(sortUrlsKey, str)
                     }
                 }
-                str?.split("(&&|\n)+".toRegex())?.forEach { sort ->
-                    val name = sort.substringBefore("::")
-                    val url = sort.substringAfter("::", "")
-                    if (url.isNotEmpty()) {
-                        if (url.startsWith("{{")) {
-                            add(Pair(name, url))
-                        } else {
-                            add(Pair(name, NetworkUtils.getAbsoluteURL(sourceUrl, url)))
-                        }
+                str?.let { rule ->
+                    for (kind in parseExploreKinds(rule, rss = true)) {
+                        val url = kind.url ?: continue
+                        if (url.isEmpty()) continue
+                        val absolute = if (url.startsWith("{{")) url else NetworkUtils.getAbsoluteURL(sourceUrl, url)
+                        add(kind.title to absolute)
                     }
                 }
                 if (isEmpty()) {

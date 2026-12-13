@@ -86,9 +86,9 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
     }
 }
 
-internal fun parseExploreKinds(rule: String): List<ExploreKind> {
+internal fun parseExploreKinds(rule: String, rss: Boolean = false): List<ExploreKind> {
     if (NativeCore.available) {
-        NativeCore.exploreRanges(rule.toCharArray())?.let { ranges ->
+        NativeCore.exploreRanges(rule.toCharArray(), rss)?.let { ranges ->
             return List(ranges.size / 3) { i ->
                 val end = ranges[i * 3 + 1]
                 val urlEnd = ranges[i * 3 + 2]
@@ -100,7 +100,7 @@ internal fun parseExploreKinds(rule: String): List<ExploreKind> {
         }
     }
     return rule.split("(&&|\n)+".toRegex()).map {
-        val parts = it.split("::")
+        val parts = it.split("::", limit = if (rss) 2 else 0)
         ExploreKind(parts.first(), parts.getOrNull(1))
     }
 }
