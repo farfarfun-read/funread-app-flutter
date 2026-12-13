@@ -30,6 +30,45 @@ class ProgressParityTest {
     }
 
     @Test
+    fun automaticPageStepsMatchOriginalFrameByFrame() {
+        val intervals = longArrayOf(0, 1, 8, 16, 17, 33, 100, 500, 2000, 120001)
+        for (height in listOf(0, 1, 640, 1920, 2341)) for (speed in listOf(-1, 0, 1, 10, 46, 120)) {
+            var fraction = 0.0
+            var offset = 0
+            var progress = 0
+            val motion = DoubleArray(3)
+            repeat(1000) { frame ->
+                val elapsed = intervals[frame % intervals.size]
+                val scroll = frame % 7 < 3
+                val seconds = if (frame % 23 == 0) 7 else speed
+                fraction += height / (seconds * 1000.0) * elapsed
+                var turn = false
+                if (!(fraction < 1)) {
+                    offset = fraction.toInt()
+                    fraction -= offset
+                    if (!scroll) {
+                        progress += offset
+                        turn = progress >= height
+                    }
+                }
+                assertEquals(turn, NativeCore.autoPageStep(motion, height, seconds, elapsed, scroll))
+                assertEquals(fraction.toBits(), motion[0].toBits())
+                assertEquals(offset, motion[1].toInt())
+                assertEquals(progress, motion[2].toInt())
+                if (turn) {
+                    motion.fill(0.0)
+                    fraction = 0.0
+                    progress = 0
+                    offset = 0
+                } else if (scroll && frame % 2 == 0) {
+                    motion[1] = 0.0
+                    offset = 0
+                }
+            }
+        }
+    }
+
+    @Test
     fun storedProgressFileNamesAreUnchanged() {
         val parts = listOf(
             "", "😀中文", "%2F+%20", "A & B (#3)", "\uD800", "\uDFFF",

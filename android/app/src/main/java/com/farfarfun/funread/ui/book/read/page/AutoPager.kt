@@ -7,6 +7,7 @@ import androidx.core.graphics.withClip
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
 import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
@@ -15,13 +16,12 @@ import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
  * 自动翻页
  */
 class AutoPager(private val readView: ReadView) : Runnable {
-    private var progress = 0
+    // Reuse the same [fractional pixels, pending scroll, reveal height] across frames.
+    private val motion = DoubleArray(3)
     var isRunning = false
         private set
     private var isPausing = false
     private var isEInkMode = false
-    private var scrollOffsetRemain = 0.0
-    private var scrollOffset = 0
     private var lastTimeMillis = 0L
     private var canvasRecorder = CanvasRecorderFactory.create()
     private val paint by lazy { Paint() }
@@ -80,9 +80,7 @@ class AutoPager(private val readView: ReadView) : Runnable {
             readView.removeCallbacks(this)
             readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
         } else {
-            progress = 0
-            scrollOffsetRemain = 0.0
-            scrollOffset = 0
+            motion.fill(0.0)
             canvasRecorder.invalidate()
         }
     }
@@ -99,11 +97,11 @@ class AutoPager(private val readView: ReadView) : Runnable {
 
         if (readView.isScroll) {
             if (!isPausing) {
-                readView.curPage.scroll(-scrollOffset)
-                scrollOffset = 0
+                readView.curPage.scroll(-motion[1].toInt())
+                motion[1] = 0.0
             }
         } else {
-            val bottom = progress
+            val bottom = motion[2].toInt()
             val width = readView.width
 
             canvasRecorder.recordIfNeeded(readView.nextPage)
@@ -132,23 +130,22 @@ class AutoPager(private val readView: ReadView) : Runnable {
         val elapsedTime = currentTime - lastTimeMillis
         lastTimeMillis = currentTime
 
-        val readTime = ReadBookConfig.autoReadSpeed * 1000.0
         val height = readView.height
-        scrollOffsetRemain += height / readTime * elapsedTime
-        if (scrollOffsetRemain < 1) {
-            return
+        val seconds = ReadBookConfig.autoReadSpeed
+        val turn = if (NativeCore.available) {
+            NativeCore.autoPageStep(motion, height, seconds, elapsedTime, readView.isScroll)
+        } else {
+            motion[0] += height / (seconds * 1000.0) * elapsedTime
+            if (motion[0] < 1) return
+            val offset = motion[0].toInt()
+            motion[0] -= offset
+            motion[1] = offset.toDouble()
+            if (readView.isScroll) return
+            motion[2] = (motion[2].toInt() + offset).toDouble()
+            motion[2] >= height
         }
-        scrollOffset = scrollOffsetRemain.toInt()
-        this.scrollOffsetRemain -= scrollOffset
-        if (!readView.isScroll) {
-            progress += scrollOffset
-            if (progress >= height) {
-                if (!readView.fillPage(PageDirection.NEXT)) {
-                    stop()
-                } else {
-                    reset()
-                }
-            }
+        if (turn) {
+            if (readView.fillPage(PageDirection.NEXT)) reset() else stop()
         }
     }
 
