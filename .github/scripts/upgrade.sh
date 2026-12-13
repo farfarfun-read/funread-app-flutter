@@ -33,3 +33,27 @@ cmp "$out/original-positions.txt" "$out/repeat-positions.txt"
 cmp "$out/original-positions.txt" "$out/warm-positions.txt"
 cmp "$out/original-encoding.txt" "$out/warm-encoding.txt"
 diff -u "$out/original-positions.txt" "$out/upgrade-positions.txt"
+
+# Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
+check_backup() {
+    local version="$1" mode="$2" log="$out/backup-$1-$2.txt"
+    adb shell am instrument -w -e class com.farfarfun.funread.BackupParityTest -e backup "$mode" \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log"
+    grep -Fq 'OK (1 test)' "$log"
+}
+
+adb shell pm clear "$app" | grep -q Success
+check_backup hybrid write
+adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/hybrid.zip"
+adb uninstall "$app"
+adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$RUNNER_TEMP/hybrid.zip"
+check_backup original read
+adb shell pm clear "$app" | grep -q Success
+check_backup original write
+adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/original.zip"
+adb install -r -t build/app/outputs/apk/app/debug/*.apk
+check_backup hybrid upgraded
+adb shell pm clear "$app" | grep -q Success
+adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$RUNNER_TEMP/original.zip"
+check_backup hybrid read
