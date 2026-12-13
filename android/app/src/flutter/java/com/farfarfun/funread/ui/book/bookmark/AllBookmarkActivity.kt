@@ -45,17 +45,19 @@ class AllBookmarkActivity : ReaderFlutterActivity("bookmarks") {
             model.pendingMarkdown = call.arguments as String?
             exportDir.launch { requestCode = if (model.pendingMarkdown == null) 1 else 2 }
         }
-        "save", "delete" -> withContext(IO) {
-            val id = requireNotNull(call.argument<Number>("time")).toLong()
-            val mark = requireNotNull(appDb.bookmarkDao.findByTime(id))
-            if (call.method == "delete") {
-                appDb.bookmarkDao.delete(mark)
-            } else {
-                mark.bookText = requireNotNull(call.argument<String>("bookText"))
-                mark.content = requireNotNull(call.argument<String>("content"))
-                appDb.bookmarkDao.update(mark)
-            }
-        }
+        "save", "delete" -> editBookmark(call)
         else -> error("Unknown action")
+    }
+}
+
+internal suspend fun editBookmark(call: MethodCall) = withContext(IO) {
+    val id = requireNotNull(call.argument<Number>("time")).toLong()
+    val mark = requireNotNull(appDb.bookmarkDao.findByTime(id))
+    if (call.method == "delete") {
+        appDb.bookmarkDao.delete(mark)
+    } else {
+        mark.bookText = requireNotNull(call.argument<String>("bookText"))
+        mark.content = requireNotNull(call.argument<String>("content"))
+        appDb.bookmarkDao.update(mark)
     }
 }

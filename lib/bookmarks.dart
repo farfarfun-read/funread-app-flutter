@@ -6,14 +6,17 @@ import 'core.dart';
 import 'reader_theme.dart';
 
 class BookmarksScreen extends StatefulWidget {
-  const BookmarksScreen({super.key});
+  const BookmarksScreen({super.key, this.singleBook = false});
+  final bool singleBook;
 
   @override
   State<BookmarksScreen> createState() => _BookmarksScreenState();
 }
 
 class _BookmarksScreenState extends State<BookmarksScreen> {
-  static const _channel = MethodChannel('funread/bookmarks');
+  late final _channel = MethodChannel(widget.singleBook ? 'funread/chapterBookmarks' : 'funread/bookmarks');
+  final _scroll = ScrollController();
+  List<Map<String, dynamic>> _items = [];
   Map<dynamic, dynamic>? _config;
   List<dynamic>? _groups;
   bool _failed = false;
@@ -26,6 +29,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'list') _showMarks(call.arguments);
       if (call.method == 'changed') await _load();
     });
     _load();
@@ -34,6 +38,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -41,6 +46,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     final generation = ++_generation;
     try {
       _config ??= (await _channel.invokeMapMethod('config'))!;
+      if (widget.singleBook) {
+        final state = await _channel.invokeMapMethod('ready');
+        if (mounted) _showMarks(state!);
+        return;
+      }
       final json = await _channel.invokeMethod<String>('all');
       final groups = await compute(bookmarkSections, json!);
       if (!mounted || _generation != generation) return;
@@ -51,6 +61,26 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     } on Exception {
       if (mounted && _generation == generation) setState(() => _failed = true);
     }
+  }
+
+  void _showMarks(Map state) {
+    final list = [for (final mark in state['items']) Map<String, dynamic>.from(mark)];
+    setState(() {
+      _items = list;
+      _failed = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _items != list) return;
+      final scale = MediaQuery.textScalerOf(context);
+      double offset = 0;
+      for (final mark in list.take(state['start'])) {
+        offset += 25 + scale.scale(14) * 1.38;
+        for (final field in ['bookText', 'content']) {
+          if (mark[field] != '') offset += 8 + scale.scale(12) * 1.38;
+        }
+      }
+      _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+    });
   }
 
   Future<void> _export(bool markdown) async {
@@ -85,6 +115,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         tooltip: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
         onPressed: _load,
       )));
+    }
+    if (widget.singleBook && _config != null) {
+      return ReaderTheme(config: _config!, child: Material(color: color('background'),
+        child: SafeArea(top: false, child: ListView.builder(
+          controller: _scroll, itemCount: _items.length,
+          itemBuilder: (_, i) => Column(children: [
+            _entry(_items[i]), const Divider(height: 1, thickness: 0),
+          ]),
+        )),
+      ));
     }
     if (_groups == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final background = color('background');
@@ -135,7 +175,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         style: TextStyle(fontSize: size, color: color('secondary'), height: 1.38)),
     );
     return InkWell(
-      onTap: () => _edit(entry),
+      onTap: widget.singleBook
+          ? () => _channel.invokeMethod('open', entry['time']) : () => _edit(entry),
+      onLongPress: widget.singleBook ? () => _edit(entry) : null,
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

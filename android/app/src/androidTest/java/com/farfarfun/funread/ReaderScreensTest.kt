@@ -28,6 +28,7 @@ import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
+import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -181,18 +182,24 @@ class ReaderScreensTest {
             origin = "https://fixture.invalid", originName = "CI-Source", tocUrl = "cached",
             durChapterTitle = "Part 1", totalChapterNum = 1, latestChapterTitle = "End"
         )
+        val bookmark = Bookmark(time = -System.nanoTime(), bookName = book.name, bookAuthor = book.author,
+            chapterName = "Part 1", chapterPos = 17, content = "Test note")
         appDb.bookDao.insert(book)
         try {
+            appDb.bookmarkDao.insert(bookmark)
             appDb.bookChapterDao.insert(BookChapter(url = "one", bookUrl = book.bookUrl, title = "Part 1"))
             val intent = Intent(context, BookInfoActivity::class.java).putExtra("bookUrl", book.bookUrl)
             ActivityScenario.launch<BookInfoActivity>(intent).use {
                 expectVisible(book.name, book.originName, "Part 1", context.getString(R.string.remove_from_bookshelf))
             }
             val toc = Intent(context, TocActivity::class.java).putExtra("bookUrl", book.bookUrl)
-            ActivityScenario.launch<TocActivity>(toc).use {
+            ActivityScenario.launch<TocActivity>(toc).use { scenario ->
                 expectVisible("Part 1(1/1)")
+                scenario.onActivity { it.findViewById<TabLayout>(R.id.tab_layout).getTabAt(1)!!.select() }
+                expectVisible("Test note")
             }
         } finally {
+            appDb.bookmarkDao.delete(bookmark)
             appDb.bookDao.delete(book)
         }
     }

@@ -22,6 +22,43 @@ void main() {
     expect(() => bookmarkSections('[{}]'), throwsFormatException);
   });
 
+  testWidgets('bookmarks in the chapter list open on tap and edit on long press', (tester) async {
+    const channel = MethodChannel('funread/chapterBookmarks');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff439991, 'secondary': 0xff666666,
+          'labels': {
+            'bookmark': '书签', 'content': '内容', 'note': '备注',
+            'ok': '确认', 'cancel': '取消', 'delete': '删除',
+          },
+        };
+      }
+      if (call.method == 'ready') return {'items': [bookmark], 'start': 0};
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: BookmarksScreen(singleBook: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('雪山(甲)'), findsNothing);
+    await tester.tap(find.text('正文😀'));
+    expect(calls.single.method, 'open');
+    expect(calls.single.arguments, bookmark['time']);
+    await tester.longPress(find.text('笔记'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'delete');
+    expect(calls.last.arguments['time'], bookmark['time']);
+    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
+      const MethodCall('list', {'items': [], 'start': 0})), null);
+    await tester.pumpAndSettle();
+    expect(find.text('第一章'), findsNothing);
+  });
+
   testWidgets('bookmark editing preserves the identity and supports cancellation', (tester) async {
     const channel = MethodChannel('funread/bookmarks');
     final messenger = tester.binding.defaultBinaryMessenger;

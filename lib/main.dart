@@ -30,6 +30,7 @@ class FunRead extends StatelessWidget {
     ],
     initialRoute: "/",
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
+      "/chapterBookmarks" => const BookmarksScreen(singleBook: true),
       "/bookmarks" => const BookmarksScreen(),
       "/favorites" => const FavoritesScreen(),
       "/rss" => const SourcesScreen(explore: false),
