@@ -1,6 +1,7 @@
 package com.farfarfun.funread.lib.mobi
 
 import android.util.SparseArray
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.lib.mobi.decompress.Decompressor
 import com.farfarfun.funread.lib.mobi.decompress.HuffcdicDecompressor
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
@@ -163,6 +164,10 @@ abstract class MobiBook(
 
     private fun removeTrailingEntries(byteArray: ByteArray): ByteArray {
         if (trailingFlags == 0) return byteArray
+        if (NativeCore.available) {
+            val end = NativeCore.mobiContentEnd(byteArray, trailingFlags)
+            if (end >= 0) return byteArray.copyOf(end)
+        }
         val multibyte = trailingFlags and 1 != 0
         val numTrailingEntries = (trailingFlags shr 1).countOneBits()
         val lastIndex = byteArray.lastIndex

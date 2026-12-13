@@ -36,6 +36,8 @@ internal object NativeCore {
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
     ): Boolean
+    external fun palmDoc(input: ByteArray, size: Int): ByteArray?
+    external fun mobiContentEnd(input: ByteArray, flags: Int): Int
     external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
