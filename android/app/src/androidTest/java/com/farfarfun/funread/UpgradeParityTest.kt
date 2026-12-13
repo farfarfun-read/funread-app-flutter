@@ -252,8 +252,16 @@ class UpgradeParityTest {
             } else {
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences
-                check(prefs.edit().putString("prevKeyCodes", "24,24, 92,")
-                    .putString("nextKeyCodes", "025,93").commit())
+                if (phase == "repeat") {
+                    check(!prefs.contains("prevKeyCodes") && !prefs.contains("nextKeyCodes"))
+                    it.onActivity { activity ->
+                        check(!activity.isPrevKey(24) && !activity.isNextKey(93))
+                    }
+                    check(prefs.edit().putString("prevKeyCodes", "24,24, 92,")
+                        .putString("nextKeyCodes", "025,93").commit())
+                }
+                assertEquals("24,24, 92,", prefs.all["prevKeyCodes"])
+                assertEquals("025,93", prefs.all["nextKeyCodes"])
                 lateinit var keys: PageKeyDialog
                 it.onActivity { activity ->
                     check(activity.isPrevKey(24) && !activity.isPrevKey(92))

@@ -326,6 +326,8 @@
 
 仅列出源码中的键名，不读取任何用户设置值。括号内为与键名不同的源码标识符。检查类型、默认值、未设置状态、历史值、是否备份及恢复后行为。
 
+[API 35 存储对照，04991b1](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49155268128/job/151211224799) 的 7 次 BackupParityTest 均通过，分别覆盖原版和新版写入、各自恢复、双向恢复和覆盖升级。九宫格 9 个整型键检查未设置时的区域默认值、逐项写入 -1 到 13、无菜单时恢复中间区域、删除、忽略恢复与完整恢复。自动翻页速度检查未设置时为 10、写入 1 到 120、忽略恢复为 46、完整恢复与升级为 117。相同流程验证了合成 WebDAV 密码、书签、书源及阅读位置样本。该任务的另一测试因通知权限提示遮挡弹窗失败，勾选范围仅限上述存储键，不覆盖界面、物理按键、页面动作或整个备份模块。
+
 - [ ] `language`
 - [ ] `fontScale`
 - [ ] `themeMode`
@@ -340,15 +342,15 @@
 - [ ] `coverShowAuthorN`
 - [ ] `remoteServerId`
 - [ ] `hideStatusBar`
-- [ ] `clickActionTopLeft`（`clickActionTL`）
-- [ ] `clickActionTopCenter`（`clickActionTC`）
-- [ ] `clickActionTopRight`（`clickActionTR`）
-- [ ] `clickActionMiddleLeft`（`clickActionML`）
-- [ ] `clickActionMiddleCenter`（`clickActionMC`）
-- [ ] `clickActionMiddleRight`（`clickActionMR`）
-- [ ] `clickActionBottomLeft`（`clickActionBL`）
-- [ ] `clickActionBottomCenter`（`clickActionBC`）
-- [ ] `clickActionBottomRight`（`clickActionBR`）
+- [x] `clickActionTopLeft`（`clickActionTL`）
+- [x] `clickActionTopCenter`（`clickActionTC`）
+- [x] `clickActionTopRight`（`clickActionTR`）
+- [x] `clickActionMiddleLeft`（`clickActionML`）
+- [x] `clickActionMiddleCenter`（`clickActionMC`）
+- [x] `clickActionMiddleRight`（`clickActionMR`）
+- [x] `clickActionBottomLeft`（`clickActionBL`）
+- [x] `clickActionBottomCenter`（`clickActionBC`）
+- [x] `clickActionBottomRight`（`clickActionBR`）
 - [ ] `hideNavigationBar`
 - [ ] `precisionSearch`
 - [ ] `readAloudByPage`
@@ -399,7 +401,7 @@
 - [ ] `readBodyToLh`
 - [ ] `textFullJustify`
 - [ ] `textBottomJustify`
-- [ ] `autoReadSpeed`
+- [x] `autoReadSpeed`
 - [ ] `barElevation`
 - [ ] `transparentStatusBar`
 - [ ] `immNavigationBar`
