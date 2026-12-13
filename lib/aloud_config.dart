@@ -34,7 +34,8 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   Future<void> _load() async {
     try {
       final config = await _channel.invokeMapMethod('config');
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _config = config;
         _error = null;
       });
