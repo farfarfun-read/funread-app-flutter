@@ -19,6 +19,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
 import com.farfarfun.funread.ui.rss.source.debug.RssSourceDebugActivity
+import com.farfarfun.funread.ui.rss.article.RssSortActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceSort
 import com.farfarfun.funread.ui.book.source.manage.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
@@ -312,6 +313,36 @@ class ReaderScreensTest {
             BookHelp.delContent(book, chapter)
             appDb.bookmarkDao.delete(bookmark)
             appDb.bookDao.delete(book)
+        }
+    }
+
+    @Test
+    fun rssArticleListLoadsAcrossPages() {
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession): Response {
+                requests.add(session.uri)
+                val id = if (session.uri == "/first") "Alpha" else "Beta"
+                val html = "<article><a href='/$id'>RSS-$id</a></article><a class='next' href='/next'>Next</a>"
+                return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
+            }
+        }
+        server.start()
+        val url = "http://127.0.0.1:${server.listeningPort}/first"
+        val feed = RssSource(sourceUrl = url, sourceName = "Test feed", ruleArticles = "@CSS:article",
+            ruleTitle = "@CSS:a@text", ruleLink = "@CSS:a@href", ruleNextPage = "@CSS:a.next@href")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            appDb.rssSourceDao.insert(feed)
+            val intent = Intent(context, RssSortActivity::class.java).putExtra("url", url)
+            ActivityScenario.launch<RssSortActivity>(intent).use {
+                expectVisible("RSS-Alpha", "RSS-Beta", context.getString(R.string.bottom_line))
+                assertEquals(listOf("/first", "/next", "/next"), requests.toList())
+            }
+        } finally {
+            server.stop()
+            appDb.rssArticleDao.delete(url)
+            appDb.rssSourceDao.delete(feed)
         }
     }
 

@@ -46,8 +46,8 @@ class RssArticlesViewModel(application: Application) : BaseViewModel(application
                 appDb.rssArticleDao.clearOld(rssSource.sourceUrl, sortName, order)
             }
             val hasMore = articles.isNotEmpty() && !rssSource.ruleNextPage.isNullOrEmpty()
-            loadFinallyLiveData.postValue(hasMore)
             isLoading = false
+            loadFinallyLiveData.postValue(hasMore)
         }.onError {
             loadFinallyLiveData.postValue(false)
             AppLog.put("rss获取内容失败", it)
@@ -65,8 +65,9 @@ class RssArticlesViewModel(application: Application) : BaseViewModel(application
         }
         Rss.getArticles(viewModelScope, sortName, pageUrl, rssSource, page).onSuccess(IO) {
             nextPageUrl = it.second
-            loadMoreSuccess(it.first)
+            val appended = loadMoreSuccess(it.first)
             isLoading = false
+            loadFinallyLiveData.postValue(appended)
         }.onError {
             loadFinallyLiveData.postValue(false)
             AppLog.put("rss获取内容失败", it)
@@ -74,23 +75,18 @@ class RssArticlesViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    private fun loadMoreSuccess(articles: MutableList<RssArticle>) {
-        if (articles.isEmpty()) {
-            loadFinallyLiveData.postValue(false)
-            return
-        }
+    private fun loadMoreSuccess(articles: MutableList<RssArticle>): Boolean {
+        if (articles.isEmpty()) return false
         val firstArticle = articles.first()
         val dbFirstArticle = appDb.rssArticleDao.get(firstArticle.origin, firstArticle.link)
         val lastArticle = articles.last()
         val dbLastArticle = appDb.rssArticleDao.get(lastArticle.origin, lastArticle.link)
-        if (dbFirstArticle != null && dbLastArticle != null) {
-            loadFinallyLiveData.postValue(false)
-        } else {
-            articles.forEach {
-                it.order = order--
-            }
-            appDb.rssArticleDao.append(*articles.toTypedArray())
+        if (dbFirstArticle != null && dbLastArticle != null) return false
+        articles.forEach {
+            it.order = order--
         }
+        appDb.rssArticleDao.append(*articles.toTypedArray())
+        return true
     }
 
 }

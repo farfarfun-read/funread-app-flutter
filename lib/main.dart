@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'articles.dart';
 import 'auto_read.dart';
 import 'bookmarks.dart';
 import 'chapters.dart';
@@ -42,6 +43,7 @@ class FunRead extends StatelessWidget {
       "/bookmarks" => const BookmarksScreen(),
       "/favorites" => const FavoritesScreen(),
       "/rss" => const SourcesScreen(explore: false),
+      "/articles" => const ArticlesScreen(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
