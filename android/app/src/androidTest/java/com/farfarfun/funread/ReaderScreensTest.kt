@@ -1,17 +1,22 @@
 package com.farfarfun.funread
 
 import android.os.SystemClock
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.ReadRecord
+import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
+import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
@@ -87,6 +92,35 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.rssStarDao.delete(origin)
+        }
+    }
+
+    @Test
+    fun subscriptionsOnMainPager() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("fixture") == "clean")
+        val source = RssSource(
+            sourceUrl = "https://farfarfun-read.github.io/funread-cache/test-${System.nanoTime()}",
+            sourceName = "CI-Feed", customOrder = Int.MIN_VALUE
+        )
+        val privacy = LocalConfig.privacyPolicyOk
+        val version = LocalConfig.versionCode
+        val password = LocalConfig.password
+        try {
+            LocalConfig.privacyPolicyOk = true
+            LocalConfig.versionCode = AppConst.appInfo.versionCode
+            if (password == null) LocalConfig.password = ""
+            appDb.rssSourceDao.insert(source)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
+                expectVisible("CI-Feed")
+                appDb.rssSourceDao.update(source.copy(sourceName = "CI-Edited"))
+                expectVisible("CI-Edited")
+            }
+        } finally {
+            appDb.rssSourceDao.delete(source)
+            LocalConfig.privacyPolicyOk = privacy
+            LocalConfig.versionCode = version
+            if (password == null) LocalConfig.password = null
         }
     }
 

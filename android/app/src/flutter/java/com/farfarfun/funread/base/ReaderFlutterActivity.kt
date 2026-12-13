@@ -13,6 +13,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 abstract class ReaderFlutterActivity(private val page: String) : FlutterFragmentActivity() {
@@ -30,9 +31,26 @@ abstract class ReaderFlutterActivity(private val page: String) : FlutterFragment
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "funread/$page")
-        channel.setMethodCallHandler { call, result ->
-            lifecycleScope.launch {
+        channel = readerChannel(flutterEngine, lifecycleScope, page, labels, ::settings, ::handle)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        channel.setMethodCallHandler(null)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}
+
+internal fun Context.readerChannel(
+    engine: FlutterEngine,
+    scope: CoroutineScope,
+    page: String,
+    labels: Map<String, Int>,
+    settings: () -> Map<String, Any> = { emptyMap() },
+    handle: suspend (MethodCall) -> Any?
+): MethodChannel {
+    return MethodChannel(engine.dartExecutor.binaryMessenger, "funread/$page").apply {
+        setMethodCallHandler { call, result ->
+            scope.launch {
                 try {
                     val data = if (call.method == "config") {
                         val strings = mapOf(
@@ -54,10 +72,5 @@ abstract class ReaderFlutterActivity(private val page: String) : FlutterFragment
                 }
             }
         }
-    }
-
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        channel.setMethodCallHandler(null)
-        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

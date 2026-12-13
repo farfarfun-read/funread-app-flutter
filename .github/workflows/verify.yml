@@ -89,7 +89,7 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: android/gradlew -p android :app:connectedAppDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.farfarfun.funread.ReaderScreensTest
+          script: android/gradlew -p android :app:connectedAppDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.farfarfun.funread.ReaderScreensTest -Pandroid.testInstrumentationRunnerArguments.fixture=clean
       - name: Android API 21 compatibility build
         working-directory: android
         run: ./gradlew -Plegacy :app:assembleAppDebug

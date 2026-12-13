@@ -1,15 +1,11 @@
 package com.farfarfun.funread.ui.rss.favorites
 
 import android.content.Intent
-import android.graphics.Bitmap
 import androidx.lifecycle.lifecycleScope
-import com.bumptech.glide.Glide
-import com.bumptech.glide.request.RequestOptions
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.glide.ImageLoader
-import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
 import com.farfarfun.funread.utils.GSON
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,7 +13,6 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 class RssFavoritesActivity : ReaderFlutterActivity("favorites") {
     override val labels = mapOf(
@@ -56,19 +51,7 @@ class RssFavoritesActivity : ReaderFlutterActivity("favorites") {
                         startActivity(Intent(this@RssFavoritesActivity, ReadRssActivity::class.java)
                             .putExtra("title", mark.title).putExtra("origin", origin).putExtra("link", link))
                     }
-                    "image" -> {
-                        val scale = resources.displayMetrics.density
-                        val future = ImageLoader.loadBitmap(applicationContext, mark.image)
-                            .apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, origin))
-                            .centerCrop().submit((94 * scale).toInt(), (68 * scale).toInt())
-                        try {
-                            val bytes = ByteArrayOutputStream()
-                            future.get().compress(Bitmap.CompressFormat.PNG, 100, bytes)
-                            bytes.toByteArray()
-                        } finally {
-                            Glide.with(applicationContext).clear(future)
-                        }
-                    }
+                    "image" -> readerImage(origin, mark.image, 94, 68)
                     else -> error("Unknown action")
                 }
             }

@@ -23,3 +23,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - android/app/src/main/res/drawable/image_funread.png
+    - android/app/src/main/res/drawable/image_rss.jpg

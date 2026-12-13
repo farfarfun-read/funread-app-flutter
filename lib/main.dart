@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bookmarks.dart';
 import 'favorites.dart';
 import 'records.dart';
+import 'rss.dart';
 
 void main() => runApp(const FunRead());
 
@@ -26,6 +27,7 @@ class FunRead extends StatelessWidget {
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
       "/bookmarks" => const BookmarksScreen(),
       "/favorites" => const FavoritesScreen(),
+      "/rss" => const RssScreen(),
       _ => const RecordsScreen(),
     },
   );
