@@ -14,6 +14,7 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.model.BookCover
@@ -22,7 +23,6 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.stackTraceStr
@@ -47,16 +47,9 @@ object BookController {
             return if (books.isEmpty()) {
                 returnData.setErrorMsg("还没有添加小说")
             } else {
-                val data = when (AppConfig.bookshelfSort) {
-                    1 -> books.sortedByDescending { it.latestChapterTime }
-                    2 -> books.sortedWith { o1, o2 ->
-                        o1.name.cnCompare(o2.name)
-                    }
-
-                    3 -> books.sortedBy { it.order }
-                    else -> books.sortedByDescending { it.durChapterTime }
-                }
-                returnData.setData(data)
+                // v1.3.1 only exposes modes 1–3 over HTTP and ReaderProvider.
+                val mode = AppConfig.bookshelfSort
+                returnData.setData(books.shelfOrder(if (mode in 1..3) mode else 0))
             }
         }
 

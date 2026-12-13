@@ -112,13 +112,16 @@ class UpgradeParityTest {
         val web = runCatching {
             directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
         }
+        val provider = runCatching {
+            directory.resolve("$phase-provider.txt").writeText(offlineProvider(readerUrl))
+        }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        editor.exceptionOrNull()?.let { failure ->
-            web.exceptionOrNull()?.let { failure.addSuppressed(it) }
-            throw failure
+        val failures = listOfNotNull(editor.exceptionOrNull(), web.exceptionOrNull(), provider.exceptionOrNull())
+        failures.firstOrNull()?.let { first ->
+            failures.drop(1).forEach(first::addSuppressed)
+            throw first
         }
-        web.getOrThrow()
     }
 
     private fun renameOfflineBook() {
