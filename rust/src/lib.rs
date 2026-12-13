@@ -1,4 +1,5 @@
 mod bookmarks;
+mod chapters;
 mod encoding;
 mod favorites;
 mod progress;

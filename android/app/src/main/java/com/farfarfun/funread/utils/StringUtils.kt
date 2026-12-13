@@ -3,6 +3,7 @@ package com.farfarfun.funread.utils
 import android.annotation.SuppressLint
 import android.text.TextUtils.isEmpty
 import android.util.Base64
+import com.farfarfun.funread.model.NativeCore
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -150,7 +151,11 @@ object StringUtils {
     /**
      * 中文大写数字转数字
      */
-    fun chineseNumToInt(chNum: String): Int {
+    fun chineseNumToInt(chNum: String): Int =
+        if (NativeCore.available) NativeCore.chineseNumber(chNum.toCharArray())
+        else originalChineseNumber(chNum)
+
+    internal fun originalChineseNumber(chNum: String): Int {
         var result = 0
         var tmp = 0
         var billion = 0

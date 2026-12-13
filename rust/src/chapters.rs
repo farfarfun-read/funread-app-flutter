@@ -1,0 +1,168 @@
+use jni::JNIEnv;
+use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
+use jni::sys::jint;
+use std::collections::HashSet;
+
+fn numeral(unit: u16) -> Option<i32> {
+    Some(match char::from_u32(unit as u32)? {
+        '零' | '〇' => 0,
+        '一' | '壹' => 1,
+        '二' | '贰' | '两' => 2,
+        '三' | '叁' => 3,
+        '四' | '肆' => 4,
+        '五' | '伍' => 5,
+        '六' | '陆' => 6,
+        '七' | '柒' => 7,
+        '八' | '捌' => 8,
+        '九' | '玖' => 9,
+        '十' | '拾' => 10,
+        '百' | '佰' => 100,
+        '千' | '仟' => 1000,
+        '万' => 10000,
+        '亿' => 100000000,
+        _ => return None,
+    })
+}
+
+fn chinese_number(text: &[u16]) -> Option<i32> {
+    // Preserve Java Int overflow and the abbreviated final digit in e.g. 一千二.
+    let (mut section, mut digits, mut high) = (0i32, 0i32, 0i32);
+    let mut previous = 0;
+    for (i, &unit) in text.iter().enumerate() {
+        let n = numeral(unit)?;
+        match n {
+            100000000 => {
+                let value = section.wrapping_add(digits);
+                high = high.wrapping_add(value).wrapping_mul(n);
+                section = 0;
+                digits = 0;
+            }
+            10000 => {
+                section = section.wrapping_add(digits).wrapping_mul(n);
+                digits = 0;
+            }
+            10.. => {
+                let amount = if digits == 0 { 1 } else { digits };
+                section = section.wrapping_add(amount.wrapping_mul(n));
+                digits = 0;
+            }
+            _ if i >= 2 && i + 1 == text.len() && previous > 10 => {
+                digits = n * previous / 10;
+            }
+            _ => digits = digits.wrapping_mul(10).wrapping_add(n),
+        }
+        previous = n;
+    }
+    Some(high.wrapping_add(section).wrapping_add(digits))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chineseNumber(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    let Ok(len) = env.get_array_length(&input) else {
+        return -1;
+    };
+    let mut text = vec![0; len as usize];
+    if env.get_char_array_region(&input, 0, &mut text).is_err() {
+        return -1;
+    }
+    chinese_number(&text).unwrap_or(-1)
+}
+
+fn match_chapter(
+    old: &[u16],
+    names: &[Vec<u16>],
+    numbers: &[i32],
+    start: i32,
+    fallback: i32,
+) -> i32 {
+    let old_number = numbers[0];
+    let mut index = 0;
+    let mut best = 0.0;
+    if !old.is_empty() {
+        let left: HashSet<_> = old.iter().copied().collect();
+        for (offset, name) in names.iter().enumerate() {
+            let right: HashSet<_> = name.iter().copied().collect();
+            let common = left.intersection(&right).count();
+            let score = common as f64 / (left.len() + right.len() - common) as f64;
+            if score > best {
+                best = score;
+                index = start + offset as i32;
+            }
+        }
+    }
+    // The old reader uses strict comparisons on both sides of 0.96.
+    let mut number = 0i32;
+    let distance = |value: i32| value.wrapping_sub(old_number).wrapping_abs();
+    if best < 0.96 && old_number > 0 {
+        for (offset, &candidate) in numbers[1..].iter().enumerate() {
+            if candidate == old_number {
+                return start + offset as i32;
+            }
+            if distance(candidate) < distance(number) {
+                number = candidate;
+                index = start + offset as i32;
+            }
+        }
+    }
+    if best > 0.96 || distance(number) < 1 {
+        index
+    } else {
+        fallback
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_matchChapter(
+    mut env: JNIEnv,
+    _object: JObject,
+    titles: JObjectArray,
+    numbers: JIntArray,
+    start: jint,
+    fallback: jint,
+) -> jint {
+    let result = (|| {
+        let len = env.get_array_length(&titles).ok()?;
+        if len < 1 || env.get_array_length(&numbers).ok()? != len {
+            return None;
+        }
+        let mut values = vec![0; len as usize];
+        env.get_int_array_region(&numbers, 0, &mut values).ok()?;
+        let mut names = Vec::with_capacity(len as usize);
+        for i in 0..len {
+            let array = JCharArray::from(env.get_object_array_element(&titles, i).ok()?);
+            let mut name = vec![0; env.get_array_length(&array).ok()? as usize];
+            env.get_char_array_region(&array, 0, &mut name).ok()?;
+            env.delete_local_ref(array).ok()?;
+            names.push(name);
+        }
+        let (old, candidates) = names.split_first()?;
+        Some(match_chapter(old, candidates, &values, start, fallback))
+    })();
+    result.unwrap_or(fallback)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abbreviated_and_financial_numbers() {
+        for (text, number) in [("一千二", 1200), ("壹万两仟叁佰", 12300), ("零一〇", 10)] {
+            let units: Vec<_> = text.encode_utf16().collect();
+            assert_eq!(chinese_number(&units), Some(number));
+        }
+    }
+
+    #[test]
+    fn chapter_title_precedes_number_and_equal_scores_keep_first() {
+        let names = [vec![2, 1], vec![1, 2], vec![5]];
+        let numbers = [10, 4, 7, 10];
+        assert_eq!(match_chapter(&[1, 2], &names, &numbers, 3, 8), 3);
+        assert_eq!(match_chapter(&[], &names, &numbers, 3, 8), 5);
+        assert_eq!(match_chapter(&[], &names, &[1, 4, 7, 10], 3, 8), 8);
+    }
+}
