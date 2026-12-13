@@ -7,6 +7,7 @@ import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.RuleData
 import com.farfarfun.funread.model.webBook.BookChapterList
 import com.farfarfun.funread.model.webBook.BookContent
@@ -44,6 +45,12 @@ internal fun offlineSource(): String = runBlocking(IO) {
     """.trimIndent()
     val result = StringBuilder()
     val data = RuleData()
+    val analyzer = AnalyzeRule(data, source).setContent(html, query)
+    analyzer.put("marker", "雪😀")
+    for (rule in listOf("@get:{marker}", "{{1+2}}@GET:{marker}", "@CSS:b@text##雪##风",
+        "{{'abc'}}##(b)##[\$1]", "@CSS:i@text##作者：##", "{{'雪'}}##雪##@get:{marker}")) {
+        result.appendLine(listOf(rule, analyzer.getString(rule)))
+    }
     val url = AnalyzeUrl(query, source = source, ruleData = data)
     val hits = BookList.analyzeBookList(source, data, url, query, html)
     assertEquals(listOf("雪", "山"), hits.map { it.name })

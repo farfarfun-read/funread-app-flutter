@@ -104,7 +104,7 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     if (index == null || !mounted) return;
     try {
       final choices = await _channel.invokeMapMethod('select', {
-        'field': field, 'index': index, if (slot != null) 'slot': slot,
+        'field': field, 'index': index, 'slot': ?slot,
       });
       if (mounted && choices != null) setState(() => config['choices'] = choices);
     } on PlatformException {

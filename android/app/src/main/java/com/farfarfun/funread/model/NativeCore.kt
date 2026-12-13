@@ -26,6 +26,7 @@ internal object NativeCore {
     external fun convert(input: ByteArray, mode: Int): ByteArray?
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
+    external fun ruleParams(input: CharArray): IntArray?
     external fun debugTarget(input: ByteArray): Int
     external fun moveOrders(orders: IntArray, from: Int, to: Int): IntArray?
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?

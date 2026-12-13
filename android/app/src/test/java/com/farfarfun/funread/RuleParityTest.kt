@@ -16,6 +16,45 @@ import org.junit.Test
 
 class RuleParityTest {
     @Test
+    fun sourceParamsUseTheSameGroupsAndModeAsTheOriginalMatchers() {
+        assumeTrue(NativeCore.available)
+        val eval = java.util.regex.Pattern.compile(
+            "@get:\\{[^}]+?\\}|\\{\\{[\\w\\W]*?\\}\\}", java.util.regex.Pattern.CASE_INSENSITIVE)
+        val capture = java.util.regex.Pattern.compile("\\$\\d{1,2}")
+        val parts = listOf("", "x", "😀", "\ud800", "\u0000", "\n", "\$0", "\$1", "\$012", "\$99", "\$",
+            "##", "###", "@get:{x}", "@GET:{}", "@gEt:{", "{{", "}}", "{{}}", "{{a\n\$1}}", "@get:{{n}}")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val input = a + b + c
+            val expected = arrayListOf(0)
+            var start = 0
+            fun literal(end: Int) {
+                val matcher = capture.matcher(input.substring(start, end).substringBefore("##"))
+                val offset = start
+                while (matcher.find()) {
+                    expected[0] = 1
+                    if (start < offset + matcher.start()) expected.addAll(listOf(0, start, offset + matcher.start()))
+                    start = offset + matcher.end()
+                    expected.addAll(listOf(matcher.group().substring(1).toInt(), offset + matcher.start(), start))
+                }
+                if (start < end) expected.addAll(listOf(0, start, end))
+            }
+            val matcher = eval.matcher(input)
+            while (matcher.find()) {
+                if (start == 0 && !input.substring(0, matcher.start()).contains("##")) expected[0] = 1
+                literal(matcher.start())
+                if (matcher.group().startsWith("@")) {
+                    expected.addAll(listOf(-2, matcher.start() + 6, matcher.end() - 1))
+                } else {
+                    expected.addAll(listOf(-1, matcher.start() + 2, matcher.end() - 2))
+                }
+                start = matcher.end()
+            }
+            literal(input.length)
+            assertEquals(input, expected, NativeCore.ruleParams(input.toCharArray())?.toList())
+        }
+    }
+
+    @Test
     fun literalReplacementsKeepUtf16AndSkipOverlaps() {
         assumeTrue(NativeCore.available)
         val parts = listOf("", "a", "aa", "aaa", "雪", "😀", "\ud83d", "\ude00", "\u0000", "\r\n", "\\", "\$1")

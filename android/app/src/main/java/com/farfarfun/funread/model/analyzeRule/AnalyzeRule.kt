@@ -557,6 +557,22 @@ class AnalyzeRule(
             }
             //分离put
             rule = splitPutRule(rule, putMap)
+            // Android ICU accepts non-ASCII decimal captures that JVM Pattern does not.
+            val params = if (NativeCore.available && !unicodeCapture.matcher(rule).find()) {
+                NativeCore.ruleParams(rule.toCharArray())
+            } else null
+            if (params == null) {
+                splitOriginalParams()
+            } else {
+                if (params[0] == 1 && mode != Mode.Js) mode = Mode.Regex
+                for (i in 1 until params.size step 3) {
+                    ruleType.add(params[i])
+                    ruleParam.add(rule.substring(params[i + 1], params[i + 2]))
+                }
+            }
+        }
+
+        private fun splitOriginalParams() {
             //@get,{{ }}, 拆分
             var start = 0
             var tmp: String
@@ -855,6 +871,7 @@ class AnalyzeRule(
     }
 
     companion object {
+        private val unicodeCapture = Pattern.compile("\\$[0-9]?[\\p{Nd}&&[^0-9]]")
         private val putPattern = Pattern.compile("@put:(\\{[^}]+?\\})", Pattern.CASE_INSENSITIVE)
         private val evalPattern =
             Pattern.compile("@get:\\{[^}]+?\\}|\\{\\{[\\w\\W]*?\\}\\}", Pattern.CASE_INSENSITIVE)

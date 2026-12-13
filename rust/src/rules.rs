@@ -188,6 +188,88 @@ fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     }
 }
 
+// First flag selects regex mode. Each triple stores type, start and exclusive end.
+fn rule_params(input: &[u16]) -> Vec<i32> {
+    let mut out = vec![0];
+    let mut literal = 0;
+    let mut first_eval = true;
+    let mut captures = true;
+    let mut scripts = true;
+    let mut variables = true;
+    let mut pos = 0;
+    while pos < input.len() {
+        let tail = &input[pos..];
+        if tail.starts_with(&[35, 35]) {
+            captures = false;
+        }
+        let mut token = None;
+        if captures && tail[0] == 36 {
+            let mut end = pos + 1;
+            let mut group = 0;
+            for &unit in tail.iter().skip(1).take(2) {
+                if !(48..=57).contains(&unit) {
+                    break;
+                }
+                group = group * 10 + i32::from(unit - 48);
+                end += 1;
+            }
+            if end > pos + 1 {
+                token = Some((group, pos, end, end));
+            }
+        } else if scripts && tail.starts_with(&[123, 123]) {
+            if let Some(n) = tail[2..].windows(2).position(|p| p == [125, 125]) {
+                token = Some((-1, pos + 2, pos + 2 + n, pos + 4 + n));
+            } else {
+                scripts = false;
+            }
+        } else if variables
+            && tail[0] == 64
+            && tail
+                .iter()
+                .take(6)
+                .map(|&u| ascii(u).to_ascii_lowercase())
+                .eq(*b"@get:{")
+        {
+            match tail[6..].iter().position(|&u| u == 125) {
+                Some(0) => {}
+                Some(n) => token = Some((-2, pos + 6, pos + 6 + n, pos + 7 + n)),
+                None => variables = false,
+            }
+        }
+        let Some((kind, start, end, next)) = token else {
+            pos += 1;
+            continue;
+        };
+        if kind >= 0 || (first_eval && captures) {
+            out[0] = 1;
+        }
+        if kind < 0 {
+            first_eval = false;
+            // Each literal segment has its own first ## separator.
+            captures = true;
+        }
+        if literal < pos {
+            out.extend([0, literal as i32, pos as i32]);
+        }
+        out.extend([kind, start as i32, end as i32]);
+        literal = next;
+        pos = next;
+    }
+    if literal < input.len() {
+        out.extend([0, literal as i32, input.len() as i32]);
+    }
+    out
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    ranges(env, input, rule_params)
+}
+
 fn js_ranges(input: &[u16]) -> Vec<i32> {
     let starts = |i: usize, pattern: &[u8]| {
         input[i..]
@@ -253,6 +335,15 @@ fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captures_restart_after_a_variable_in_a_replacement() {
+        let parse = |s: &str| rule_params(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(parse("##$2@GET:{x}"), [0, 0, 0, 4, -2, 10, 11]);
+        assert_eq!(parse("##$2@get:{x}$12"), [1, 0, 0, 4, -2, 10, 11, 12, 12, 15]);
+        assert_eq!(parse("😀{{}}$0"), [1, 0, 0, 2, -1, 4, 4, 0, 6, 8]);
+        assert_eq!(parse("{{@get:{}"), [0, 0, 0, 9]);
+    }
 
     #[test]
     fn explicit_rules_and_absolute_debug_urls_take_priority() {
