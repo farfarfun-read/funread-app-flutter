@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import splitties.init.appCtx
-import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 
 class SearchModel(private val scope: CoroutineScope, private val callBack: CallBack) {
@@ -101,7 +100,9 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                 }
                 hasMore = hasMore || items.isNotEmpty()
                 appDb.searchBookDao.insert(*items.toTypedArray())
-                mergeItems(items, precision)
+                if (items.isNotEmpty()) {
+                    searchBooks = mergeSearchBooks(searchBooks, items, searchKey, precision)
+                }
                 currentCoroutineContext().ensureActive()
                 callBack.onSearchSuccess(searchBooks)
             }.onCompletion {
@@ -110,47 +111,6 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                 AppLog.put("书源搜索出错\n${it.localizedMessage}", it)
             }.collect()
         }
-    }
-
-    private suspend fun mergeItems(newDataS: List<SearchBook>, precision: Boolean) {
-        if (newDataS.isEmpty()) return
-        val equalMap = LinkedHashMap<Pair<String, String>, SearchBook>()
-        val containsMap = LinkedHashMap<Pair<String, String>, SearchBook>()
-        val otherMap = LinkedHashMap<Pair<String, String>, SearchBook>()
-        for (book in searchBooks) {
-            coroutineContext.ensureActive()
-            val key = book.name to book.author
-            when {
-                book.name == searchKey || book.author == searchKey -> equalMap[key] = book
-                book.name.contains(searchKey) || book.author.contains(searchKey) -> containsMap[key] = book
-                else -> otherMap[key] = book
-            }
-        }
-        for (nBook in newDataS) {
-            coroutineContext.ensureActive()
-            val key = nBook.name to nBook.author
-            val targetMap = when {
-                nBook.name == searchKey || nBook.author == searchKey -> equalMap
-                nBook.name.contains(searchKey) || nBook.author.contains(searchKey) -> containsMap
-                !precision -> otherMap
-                else -> null
-            } ?: continue
-            val existing = targetMap[key]
-            if (existing != null) {
-                existing.addOrigin(nBook.origin)
-            } else {
-                targetMap[key] = nBook
-            }
-        }
-        coroutineContext.ensureActive()
-        val merged = ArrayList<SearchBook>(equalMap.size + containsMap.size + otherMap.size)
-        merged.addAll(equalMap.values.sortedByDescending { it.origins.size })
-        merged.addAll(containsMap.values.sortedByDescending { it.origins.size })
-        if (!precision) {
-            merged.addAll(otherMap.values)
-        }
-        coroutineContext.ensureActive()
-        searchBooks = merged
     }
 
     fun pause() {

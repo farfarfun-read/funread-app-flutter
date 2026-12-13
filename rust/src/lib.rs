@@ -5,6 +5,7 @@ mod favorites;
 mod progress;
 mod records;
 mod rules;
+mod search;
 mod shelf;
 
 use std::ffi::{CStr, CString, c_char};

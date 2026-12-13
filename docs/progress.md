@@ -32,3 +32,4 @@
 | v1.3.1 原地升级样本 | 7 页、17 项 Rust 逻辑 | [API 35 调试签名 100160 → 100390](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49143565687) 已通过两条阅读记录、书签、RSS 收藏与排序偏好断言并生成三页截图。测试 APK 的匿名脚本接口在原包触发 AbstractMethodError，改用目标 APK 的 BookSource 做对照，链接错误直接失败，像素差异先输出 | Room 仍为唯一读写方，签名与全量数据未验收，完整验收 0/497 |
 | 共享主题修复 | 累计 7 页、17 项 Rust 逻辑 | [上次截图](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49143565687) 发现工具栏深色主题导致浅色背景正文近乎不可见。按原版正文资源取色，恢复 56dp 工具栏与分组图标，增加正文可见像素检查。同时按 CI 错误将书架私有写入的两个属性设为 final | 需重新构建与截图，前三页仍有视觉差异。原版依赖未变，完整验收 0/497 |
 | 书签取色测试 | 7 页、17 项 Rust 逻辑 | [远端控件测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145033796/job/151178611852) 的模拟配置缺少 secondary，补入并明确断言章名颜色 | 仍需与原版截图对照，完整验收 0/497 |
+| 搜索合并 | 7 页、18 项 Rust 逻辑。客户端和 WebSocket 搜索共用 Rust 精确与包含匹配、同名同作者合并、去重来源计数和稳定排序 | 新增 208 次分页对照，比较原对象、来源及顺序，待 Actions。完整验收 0/497 | 搜索调度、网络、Room 和 WebSocket 传输仍在 Android，异常 UTF-16 和兼容包保留 Kotlin 路径；尚未压测多书源大批量结果 |

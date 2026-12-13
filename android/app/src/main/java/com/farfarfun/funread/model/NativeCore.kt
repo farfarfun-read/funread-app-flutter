@@ -21,6 +21,7 @@ internal object NativeCore {
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun progressFileName(key: CharArray): CharArray?
+    external fun mergeSearch(input: ByteArray): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
     external fun chineseNumber(text: CharArray): Int
     external fun matchChapter(

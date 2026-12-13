@@ -1,0 +1,99 @@
+use jni::JNIEnv;
+use jni::objects::{JByteArray, JObject};
+use jni::sys::jintArray;
+use serde::Deserialize;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::ptr;
+
+#[derive(Deserialize)]
+struct Batch {
+    query: String,
+    precision: bool,
+    previous: usize,
+    rows: Vec<(String, String, String, Vec<String>)>,
+}
+
+struct Hit<'a> {
+    index: i32,
+    rank: u8,
+    sources: HashSet<&'a str>,
+}
+
+fn merge(batch: &Batch) -> Vec<i32> {
+    let mut positions = HashMap::new();
+    let mut results: Vec<Hit> = Vec::new();
+    let mut links = Vec::new();
+    let key = batch.query.as_str();
+    for (i, (name, author, source, sources)) in batch.rows.iter().enumerate() {
+        let pair = (name, author);
+        let rank = if name == key || author == key {
+            0
+        } else if name.contains(key) || author.contains(key) {
+            1
+        } else if batch.precision {
+            continue;
+        } else {
+            2
+        };
+        let pos = *positions.entry(pair).or_insert(results.len());
+        if pos < results.len() && i >= batch.previous {
+            let hit = &mut results[pos];
+            if hit.sources.insert(source) {
+                links.extend([hit.index, i as i32]);
+            }
+        } else {
+            let hit = Hit {
+                index: i as i32,
+                rank,
+                sources: sources.iter().map(String::as_str).collect(),
+            };
+            if pos == results.len() {
+                results.push(hit);
+            } else {
+                results[pos] = hit;
+            }
+        }
+    }
+    results.sort_by_key(|hit| {
+        let count = if hit.rank < 2 { hit.sources.len() } else { 0 };
+        (hit.rank, Reverse(count))
+    });
+    // Preserve Android object identity. Return winners first, then origin updates in input order.
+    let mut out = vec![results.len() as i32];
+    out.extend(results.iter().map(|hit| hit.index));
+    out.extend(links);
+    out
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeSearch(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jintArray {
+    let result = (|| {
+        let bytes = env.convert_byte_array(&input).ok()?;
+        let batch = serde_json::from_slice(&bytes).ok()?;
+        let plan = merge(&batch);
+        let result = env.new_int_array(plan.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &plan).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn precision_retains_exact_and_partial_matches_and_merges_new_origins_once() {
+        let json = br#"{"query":"a","precision":true,"previous":1,"rows":[
+            ["a","B","x",["x"]], ["ab","C","y",["y"]], ["B","C","z",["z"]],
+            ["A","a","w",["w"]], ["a","B","y",["y"]], ["a","B","y",["y"]]
+        ]}"#;
+        let batch = serde_json::from_slice(json).unwrap();
+        assert_eq!(merge(&batch), [3, 0, 3, 1, 0, 4]);
+    }
+}
