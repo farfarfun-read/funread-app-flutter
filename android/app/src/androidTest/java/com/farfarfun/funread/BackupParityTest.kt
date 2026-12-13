@@ -16,6 +16,8 @@ import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
 import com.farfarfun.funread.utils.defaultSharedPreferences
+import com.farfarfun.funread.utils.getSharedPreferences
+import splitties.init.appCtx
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -82,7 +84,13 @@ class BackupParityTest {
         }
         check(File(Backup.backupPath, "config.xml").isFile) { "No extracted preferences" }
         check(appDb.bookDao.has(book.bookUrl)) { "No restored shelf row" }
-        check(prefs.contains("web_dav_password")) { "Preference import did not write the password" }
+        check(prefs.contains("web_dav_password")) {
+            val extracted = File(Backup.backupPath, "config.xml")
+            val imported = appCtx.getSharedPreferences(Backup.backupPath, "config")
+            "Preference import failed. XML bytes ${extracted.length()}, parsed keys ${imported?.all?.size}, " +
+                "password in XML ${extracted.readText().contains("web_dav_password")}, " +
+                "password in app ${appCtx.defaultSharedPreferences.contains("web_dav_password")}"
+        }
     }
 
     @Test

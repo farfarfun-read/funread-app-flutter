@@ -44,19 +44,28 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
     final fg = Color(config['foreground']);
     return Material(
       color: Color(config['bar']),
-      textStyle: TextStyle(fontSize: 14, color: fg),
+      textStyle: TextStyle(fontSize: 14, height: 1.5, color: fg),
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(padding: const EdgeInsets.all(8), child: Row(children: [
             Expanded(child: Text(labels['speed'])), Text('${_speed}s'),
           ])),
-          SizedBox(height: 32, child: Slider(
-            min: 1, max: 120, divisions: 119, value: _speed.toDouble(),
-            activeColor: Color(config['accent']),
-            semanticFormatterCallback: (v) => '${v.round()}s',
-            onChanged: (v) => setState(() => _speed = v.round()),
-            onChangeEnd: (v) => _channel.invokeMethod('speed', v.round()),
+          SizedBox(height: 22, child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+              trackHeight: 2, inactiveTrackColor: fg.withValues(alpha: .2),
+              tickMarkShape: SliderTickMarkShape.noTickMark,
+              trackShape: const RectangularSliderTrackShape(),
+            ),
+            child: Slider(
+              min: 1, max: 120, divisions: 119, value: _speed.toDouble(),
+              padding: const EdgeInsets.symmetric(horizontal: 31),
+              activeColor: Color(config['accent']),
+              semanticFormatterCallback: (v) => '${v.round()}s',
+              onChanged: (v) => setState(() => _speed = v.round()),
+              onChangeEnd: (v) => _channel.invokeMethod('speed', v.round()),
+            ),
           )),
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -64,10 +73,10 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
               InkWell(
                 onTap: () => _channel.invokeMethod(action),
                 child: SizedBox(width: 50, height: 50, child: Column(children: [
-                  Expanded(child: ImageIcon(MemoryImage(config['icons'][action]), color: fg)),
+                  Expanded(child: Center(child: ImageIcon(MemoryImage(config['icons'][action]), size: 20, color: fg))),
                   const SizedBox(height: 3),
-                  Text(labels[action], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12)),
+                  Text(labels[action], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.clip,
+                      style: const TextStyle(fontSize: 12, height: 1.5)),
                   const SizedBox(height: 7),
                 ])),
               ),

@@ -8,6 +8,7 @@ import com.farfarfun.funread.base.readerChannel
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.dpToPx
+import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.hideSoftInput
 import com.farfarfun.funread.utils.setLayout
@@ -43,11 +44,15 @@ class PageKeyDialog(context: Context) : Dialog(context) {
             "reset" to R.string.reset
         )
         channel = context.readerChannel(engine, scope, "pageKeys", labels, {
-            mapOf("prev" to context.getPrefString(PreferKey.prevKeys).orEmpty(),
+            mapOf("button" to context.getCompatColor(R.color.btn_bg_press),
+                "prev" to context.getPrefString(PreferKey.prevKeys).orEmpty(),
                 "next" to context.getPrefString(PreferKey.nextKeys).orEmpty())
         }) { call ->
             when (call.method) {
-                "height" -> setLayout(0.9f, (call.arguments as Int).dpToPx())
+                "height" -> {
+                    val decor = requireNotNull(window).decorView
+                    setLayout(0.9f, (call.arguments as Int).dpToPx() + decor.paddingTop + decor.paddingBottom)
+                }
                 "editing" -> editing = call.arguments == true
                 "save" -> {
                     context.defaultSharedPreferences.edit()

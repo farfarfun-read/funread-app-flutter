@@ -52,20 +52,32 @@ check_backup() {
     grep -Fq 'OK (1 test)' "$log"
 }
 
+transfer_backup() {
+    local archive="$RUNNER_TEMP/$1.zip"
+    adb shell pm clear "$app" | grep -q Success
+    adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$archive"
+    adb exec-out run-as "$app" cat files/transfer.zip | cmp "$archive" -
+}
+
+failed=0
 adb shell pm clear "$app" | grep -q Success
 check_backup hybrid write
 adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/hybrid.zip"
+transfer_backup hybrid
+check_backup hybrid-self read || failed=1
 adb uninstall "$app"
 adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
-adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$RUNNER_TEMP/hybrid.zip"
-adb exec-out run-as "$app" cat files/transfer.zip | cmp "$RUNNER_TEMP/hybrid.zip" -
-check_backup original read
+transfer_backup hybrid
+check_backup original read || failed=1
 adb shell pm clear "$app" | grep -q Success
 check_backup original write
 adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/original.zip"
 adb install -r -t build/app/outputs/apk/app/debug/*.apk
-check_backup hybrid upgraded
-adb shell pm clear "$app" | grep -q Success
-adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$RUNNER_TEMP/original.zip"
-adb exec-out run-as "$app" cat files/transfer.zip | cmp "$RUNNER_TEMP/original.zip" -
-check_backup hybrid read
+check_backup hybrid upgraded || failed=1
+transfer_backup original
+check_backup hybrid read || failed=1
+adb uninstall "$app"
+adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+transfer_backup original
+check_backup original-self read || failed=1
+exit "$failed"

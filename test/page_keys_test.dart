@@ -12,7 +12,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'prev': '24,', 'next': '25', 'text': 0xff121212, 'accent': 0xff009688,
-          'divider': 0xffcccccc, 'secondary': 0xff999999, 'background': 0xffffffff,
+          'button': 0xffcccccc, 'secondary': 0xff999999, 'background': 0xffffffff,
           'labels': {'title': '自定义', 'prev': '上一页', 'next': '下一页',
             'help': '说明', 'reset': '重置', 'ok': '确定'},
         };

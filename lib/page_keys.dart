@@ -80,9 +80,10 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
       },
       child: TextField(
         controller: controller,
-        style: TextStyle(color: fg),
+        style: TextStyle(color: fg, fontSize: 18),
         cursorColor: accent,
         decoration: InputDecoration(
+          contentPadding: const EdgeInsets.fromLTRB(4, 10, 4, 7),
           labelText: labels[key],
           labelStyle: TextStyle(color: secondary),
           floatingLabelStyle: TextStyle(color: accent),
@@ -92,8 +93,13 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
     );
     Widget button(String key, VoidCallback action) => Expanded(child: TextButton(
       onPressed: action,
-      style: TextButton.styleFrom(foregroundColor: fg, backgroundColor: Color(config['divider']),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+      style: TextButton.styleFrom(
+        foregroundColor: fg, backgroundColor: Color(config['button']),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, height: 1.4),
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        minimumSize: const Size(0, 30), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
       child: Text(labels[key]),
     ));
     return Material(
@@ -102,13 +108,13 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         key: _content,
         padding: const EdgeInsets.all(21),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(labels['title'], style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(labels['title'], style: TextStyle(color: secondary, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           field('prev', _prev),
           const SizedBox(height: 10),
           field('next', _next),
           const SizedBox(height: 10),
-          Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14)),
+          Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, height: 1.15)),
           const SizedBox(height: 10),
           Row(children: [
             button('reset', () {

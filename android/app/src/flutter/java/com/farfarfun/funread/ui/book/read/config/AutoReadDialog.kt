@@ -31,7 +31,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             setBackgroundDrawableResource(R.color.background)
             decorView.setPadding(0, 0, 0, 0)
             setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 138.dpToPx())
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 129.dpToPx())
         }
     }
 
