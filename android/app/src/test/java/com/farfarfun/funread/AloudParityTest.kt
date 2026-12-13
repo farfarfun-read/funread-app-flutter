@@ -1,0 +1,58 @@
+package com.farfarfun.funread
+
+import com.farfarfun.funread.model.NativeCore
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class AloudParityTest {
+    @Test
+    fun pageBreaksAndUtf16StartPosition() {
+        assumeTrue(NativeCore.available)
+        val pages = listOf("", "甲", "😀", "x\n", "\n", "\r", "\u0000", "\ud800")
+        for (a in pages) for (b in pages) for (split in listOf(true, false)) {
+            val input = arrayOf(a.toCharArray(), b.toCharArray())
+            val expected = buildString {
+                for (text in listOf(a, b)) {
+                    append(text)
+                    if (split && !endsWith("\n")) append("\n")
+                }
+            }
+            for (pos in 0..expected.length) {
+                assertEquals(expected.substring(pos), NativeCore.aloudText(input, split, pos)?.concatToString())
+            }
+            assertNull(NativeCore.aloudText(input, split, expected.length + 1))
+            assertNull(NativeCore.aloudText(input, split, -1))
+        }
+    }
+
+    @Test
+    fun currentParagraphMatchesOriginalBackwardAndForwardScan() {
+        assumeTrue(NativeCore.available)
+        val lengths = intArrayOf(0, 2, 3, 0, 7, 1, 0)
+        for (mask in 0 until (1 shl lengths.size)) {
+            fun end(i: Int) = (mask and (1 shl i)) != 0
+            val lines = IntArray(lengths.size) { if (end(it)) lengths[it].inv() else lengths[it] }
+            for (pos in -1..24) {
+                var start = 0
+                val expected = intArrayOf(0, 0)
+                for (i in lengths.indices) {
+                    val size = lengths[i] + if (end(i)) 1 else 0
+                    if (pos in start until start + size) {
+                        var first = i
+                        var last = i
+                        while (first > 0 && !end(first - 1)) first--
+                        while (last < lengths.lastIndex && !end(last)) last++
+                        expected[0] = first
+                        expected[1] = last + 1
+                        break
+                    }
+                    start += size
+                }
+                assertArrayEquals(expected, NativeCore.aloudSpan(lines, pos))
+            }
+        }
+    }
+}

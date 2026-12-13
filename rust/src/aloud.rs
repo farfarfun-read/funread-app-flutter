@@ -1,0 +1,90 @@
+use jni::JNIEnv;
+use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray};
+use std::ptr;
+
+fn finish_page(text: &mut Vec<u16>, split: bool) {
+    if split && text.last() != Some(&10) {
+        text.push(10);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudText(
+    mut env: JNIEnv,
+    _object: JObject,
+    pages: JObjectArray,
+    split: jboolean,
+    start: jint,
+) -> jcharArray {
+    let result = (|| {
+        let mut text = Vec::new();
+        for i in 0..env.get_array_length(&pages).ok()? {
+            let page = JCharArray::from(env.get_object_array_element(&pages, i).ok()?);
+            let offset = text.len();
+            text.resize(offset + env.get_array_length(&page).ok()? as usize, 0);
+            env.get_char_array_region(&page, 0, &mut text[offset..])
+                .ok()?;
+            env.delete_local_ref(page).ok()?;
+            finish_page(&mut text, split != 0);
+        }
+        let tail = text.get(start as usize..)?;
+        let output = env.new_char_array(tail.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, tail).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+// Each line stores its UTF-16 length, complemented for a paragraph-ending line.
+fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
+    let mut first = 0;
+    let mut offset = 0;
+    for (i, &line) in lines.iter().enumerate() {
+        offset += i64::from(line).abs();
+        if line < 0 || i + 1 == lines.len() {
+            if position >= 0 && i64::from(position) < offset {
+                return [first, i as i32 + 1];
+            }
+            first = i as i32 + 1;
+        }
+    }
+    [0, 0]
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    position: jint,
+) -> jintArray {
+    let result = (|| {
+        let mut lines = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut lines).ok()?;
+        let span = highlight(&lines, position);
+        let output = env.new_int_array(2).ok()?;
+        env.set_int_array_region(&output, 0, &span).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separator_counts_as_part_of_the_previous_paragraph() {
+        let lines = [2, !3, !0, 4, 0];
+        assert_eq!(highlight(&lines, 5), [0, 2]);
+        assert_eq!(highlight(&lines, 6), [2, 3]);
+        assert_eq!(highlight(&lines, 7), [3, 5]);
+        assert_eq!(highlight(&lines, 11), [0, 0]);
+        assert_eq!(highlight(&lines, -1), [0, 0]);
+        let mut text = vec![];
+        finish_page(&mut text, true);
+        finish_page(&mut text, true);
+        assert_eq!(text, [10]);
+    }
+}

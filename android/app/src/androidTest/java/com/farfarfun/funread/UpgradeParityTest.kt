@@ -236,6 +236,22 @@ class UpgradeParityTest {
                             "${layout.getPrevPageLength(position)} ${layout.getNextPageLength(position)}")
                     }
                 }
+                val digest = MessageDigest.getInstance("SHA-256")
+                for (split in listOf(false, true)) for (end in listOf(1, layout.lastIndex)) {
+                    val speech = layout.getNeedReadAloud(0, split, 0, end)
+                    appendLine("speech $split $end ${speech.length} " +
+                        digest.digest(speech.toByteArray(Charsets.UTF_16BE)).contentToString())
+                }
+                instrumentation.runOnMainSync {
+                    for (page in layout.pages) {
+                        for (pos in listOf(-1, 0, page.charSize / 2, page.charSize - 1, page.charSize)) {
+                            page.upPageAloudSpan(pos)
+                            appendLine("span ${page.index} $pos " +
+                                page.lines.indices.filter { page.lines[it].isReadAloud })
+                        }
+                        page.removePageAloudSpan()
+                    }
+                }
             }
             directory.resolve("$phase-positions.txt").writeText(positions)
             assertEquals(expectedPosition, ReadBook.durChapterPos)

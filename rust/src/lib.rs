@@ -1,3 +1,4 @@
+mod aloud;
 mod backup;
 mod book_type;
 mod bookmarks;

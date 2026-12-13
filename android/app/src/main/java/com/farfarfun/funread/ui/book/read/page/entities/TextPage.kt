@@ -8,6 +8,7 @@ import android.text.StaticLayout
 import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.PaintPool
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -207,6 +208,16 @@ data class TextPage(
      */
     fun upPageAloudSpan(aloudSpanStart: Int) {
         removePageAloudSpan()
+        if (NativeCore.available) {
+            val lengths = IntArray(lineSize) { i ->
+                val line = textLines[i]
+                if (line.isParagraphEnd) line.charSize.inv() else line.charSize
+            }
+            NativeCore.aloudSpan(lengths, aloudSpanStart)?.let { span ->
+                for (i in span[0] until span[1]) textLines[i].isReadAloud = true
+                return
+            }
+        }
         var lineStart = 0
         for (index in textLines.indices) {
             val textLine = textLines[index]

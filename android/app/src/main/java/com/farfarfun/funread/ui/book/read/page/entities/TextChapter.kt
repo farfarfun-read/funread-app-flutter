@@ -185,9 +185,14 @@ data class TextChapter(
         startPos: Int,
         pageEndIndex: Int = pages.lastIndex
     ): String {
+        val end = min(pageEndIndex, pages.lastIndex)
+        if (NativeCore.available && pageIndex in 0..end) {
+            val input = Array(end - pageIndex + 1) { pages[pageIndex + it].text.toCharArray() }
+            NativeCore.aloudText(input, pageSplit, startPos)?.let { return it.concatToString() }
+        }
         val stringBuilder = StringBuilder()
         if (pages.isNotEmpty()) {
-            for (index in pageIndex..min(pageEndIndex, pages.lastIndex)) {
+            for (index in pageIndex..end) {
                 stringBuilder.append(pages[index].text)
                 if (pageSplit && !stringBuilder.endsWith("\n")) {
                     stringBuilder.append("\n")

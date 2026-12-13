@@ -31,6 +31,8 @@ internal object NativeCore {
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
+    external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
+    external fun aloudSpan(lines: IntArray, position: Int): IntArray?
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
     ): Boolean
