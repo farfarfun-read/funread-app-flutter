@@ -6,6 +6,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.book.BookContent
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextChapterLayout
 import com.farfarfun.funread.utils.fastBinarySearchBy
@@ -31,6 +32,7 @@ data class TextChapter(
 ) : LayoutProgressListener {
 
     private val textPages = arrayListOf<TextPage>()
+    @Volatile private var pageStarts: IntArray? = null
     val pages: List<TextPage> get() = textPages
 
     private var layout: TextChapterLayout? = null
@@ -227,6 +229,15 @@ data class TextChapter(
         val pageSize = pages.size
         if (pageSize == 0) {
             return -1
+        }
+        if (isCompleted && NativeCore.available) {
+            val starts = pageStarts ?: IntArray(pageSize) {
+                pages[it].chapterPosition
+            }.also { pageStarts = it }
+            if (starts.size == pageSize) {
+                val result = NativeCore.pageIndex(starts, charIndex)
+                if (result != Int.MIN_VALUE) return result
+            }
         }
         val bIndex = pages.fastBinarySearchBy(charIndex, 0, pageSize) {
             it.chapterPosition

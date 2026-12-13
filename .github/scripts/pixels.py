@@ -5,7 +5,7 @@ import sys
 from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
-for screen in ("records", "bookmarks", "favorites"):
+for screen in ("records", "bookmarks", "favorites", "info", "chapters", "reader"):
     original = Image.open(root / f"original-{screen}.png").convert("RGB")
     for phase in ("repeat", "upgrade"):
         other = Image.open(root / f"{phase}-{screen}.png").convert("RGB")
@@ -18,6 +18,8 @@ for screen in ("records", "bookmarks", "favorites"):
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        if screen in ("info", "chapters", "reader"):
+            continue
         # The fixture contains text on a light surface. A white-on-white regression
         # can pass the accessibility checks while leaving all labels unreadable.
         top = original.height // 5 if screen == "bookmarks" else original.height * 3 // 20

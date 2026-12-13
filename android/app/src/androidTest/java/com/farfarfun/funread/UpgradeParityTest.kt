@@ -1,17 +1,25 @@
 package com.farfarfun.funread
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.ui.book.info.BookInfoActivity
+import com.farfarfun.funread.ui.book.read.ReadBookActivity
+import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
@@ -28,17 +36,23 @@ class UpgradeParityTest {
     private val phase = InstrumentationRegistry.getArguments().getString("phase")
     private val directory = File(instrumentation.targetContext.filesDir, "comparison")
 
-    private fun capture(screen: Class<out Activity>, name: String, vararg text: String) {
-        ActivityScenario.launch(screen).use {
+    private fun capture(screen: Class<out Activity>, name: String, vararg text: String, url: String? = null) {
+        val intent = Intent(instrumentation.targetContext, screen)
+        if (url != null) intent.putExtra("bookUrl", url)
+        ActivityScenario.launch<Activity>(intent).use {
             expectVisible(*text)
-            instrumentation.waitForIdleSync()
-            SystemClock.sleep(500)
-            val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-            directory.resolve("$phase-$name.png").outputStream().use { stream ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
-            }
-            bitmap.recycle()
+            screenshot(name)
         }
+    }
+
+    private fun screenshot(name: String) {
+        instrumentation.waitForIdleSync()
+        SystemClock.sleep(500)
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        directory.resolve("$phase-$name.png").outputStream().use { stream ->
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+        }
+        bitmap.recycle()
     }
 
     @Test
@@ -72,11 +86,63 @@ class UpgradeParityTest {
         }
         assertEquals(bookmark, appDb.bookmarkDao.all.single { it.time == stamp })
         assertEquals(star, appDb.rssStarDao.get(star.origin, star.link))
+        appDb.readRecordDao.deleteByName("Offline Reader")
         capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒")
         capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
         capture(RssFavoritesActivity::class.java, "favorites", "Offline feed")
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
+        offlineReading()
+    }
+
+    private fun offlineReading() {
+        val origin = "https://offline.invalid"
+        val url = "$origin/reader"
+        val text = (1..80).joinToString("\n") { "第${it}段，甲😀乙𠮷。A short sentence with punctuation." }
+        if (phase == "original") {
+            val source = BookSource(bookSourceUrl = origin, bookSourceName = "Local fixture")
+            val book = Book(
+                bookUrl = url, name = "Offline Reader", author = "Tester", origin = origin,
+                originName = source.bookSourceName, tocUrl = "$url/chapters", intro = "Local copy",
+                totalChapterNum = 1, durChapterTitle = "Offline text", latestChapterTitle = "Offline text"
+            )
+            val chapter = BookChapter(url = "$url/1", bookUrl = url, title = "Offline text")
+            appDb.bookSourceDao.insert(source)
+            appDb.bookDao.insert(book)
+            appDb.bookChapterDao.insert(chapter)
+            BookHelp.saveText(book, chapter, text)
+        }
+        val saved = checkNotNull(appDb.bookDao.getBook(url))
+        val chapter = checkNotNull(appDb.bookChapterDao.getChapter(url, 0))
+        assertEquals(0, saved.durChapterIndex)
+        assertEquals(0, saved.durChapterPos)
+        assertEquals(text, BookHelp.getContent(saved, chapter))
+        capture(BookInfoActivity::class.java, "info", saved.name, saved.originName, url = url)
+        capture(TocActivity::class.java, "chapters", "Offline text(1/1)", url = url)
+        val intent = Intent(instrumentation.targetContext, ReadBookActivity::class.java)
+            .putExtra("bookUrl", url).putExtra("chapterChanged", true)
+        ActivityScenario.launch<ReadBookActivity>(intent).use {
+            val deadline = SystemClock.elapsedRealtime() + 30000
+            while (ReadBook.curTextChapter?.isCompleted != true && SystemClock.elapsedRealtime() < deadline) {
+                instrumentation.waitForIdleSync()
+                SystemClock.sleep(100)
+            }
+            val layout = checkNotNull(ReadBook.curTextChapter)
+            check(layout.isCompleted && layout.pageSize > 1)
+            check(layout.pages.joinToString("") { it.text }.contains("甲😀乙𠮷"))
+            val positions = buildString {
+                for (page in layout.pages) {
+                    appendLine("page ${page.index} ${page.chapterPosition} ${page.charSize}")
+                    for (position in listOf(page.chapterPosition - 1, page.chapterPosition,
+                        page.chapterPosition + 1, page.chapterPosition + page.charSize)) {
+                        appendLine("$position ${layout.getPageIndexByCharIndex(position)} " +
+                            "${layout.getPrevPageLength(position)} ${layout.getNextPageLength(position)}")
+                    }
+                }
+            }
+            directory.resolve("$phase-positions.txt").writeText(positions)
+            screenshot("reader")
+        }
     }
 
     private fun encodings(): String = buildString {

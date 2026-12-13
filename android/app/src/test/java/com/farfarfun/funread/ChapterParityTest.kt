@@ -4,6 +4,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.StringUtils
+import com.farfarfun.funread.utils.fastBinarySearchBy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -41,6 +42,20 @@ class ChapterParityTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun pageLookupMatchesBinarySearchWithRepeatedAndUtf16Offsets() {
+        val pages = listOf("", "甲😀", "𠮷乙", "。", "", "abc", "\n", "e\u0301")
+        for (size in 0..80) {
+            val starts = List(size) { pages[it % pages.size].length }.runningFold(0, Int::plus).take(size)
+            val input = starts.toIntArray()
+            for (position in (-2..(size * 3 + 2)).toList() + listOf(Int.MIN_VALUE, Int.MAX_VALUE)) {
+                val index = starts.fastBinarySearchBy(position, 0, size) { it }
+                assertEquals(kotlin.math.abs(index + 1) - 1, NativeCore.pageIndex(input, position))
+            }
+            assertEquals(starts, input.toList())
         }
     }
 
