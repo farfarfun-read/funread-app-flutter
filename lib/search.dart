@@ -124,13 +124,18 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _intent(String key) {
     if (key.trim().isEmpty) {
-      // The initial intent can arrive before the text input is attached.
-      if (_focus.context != null) {
+      // Attach the editor first, then show the IME once its input connection is live.
+      void focus() {
+        if (!mounted || !_help) return;
         _focus.requestFocus();
-      } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _help) _focus.requestFocus();
+          if (mounted && _focus.hasFocus) _send('keyboard');
         });
+      }
+      if (_focus.context == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => focus());
+      } else {
+        focus();
       }
     } else {
       _input.text = key;

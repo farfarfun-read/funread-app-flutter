@@ -477,8 +477,12 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
                 }
                 if (!keyboard) SystemClock.sleep(100)
             }
-            check(keyboard) { "Search input did not show the keyboard" }
             capture("searchHistory")
+            scenario.onActivity {
+                check(keyboard) {
+                    "Search IME hidden, window=${it.hasWindowFocus()} editor=${it.currentFocus?.javaClass?.simpleName}"
+                }
+            }
             fun show() {
                 scenario.onActivity { SearchScopeDialog().show(it.supportFragmentManager, "scope") }
                 expectVisible("CI Alpha", "CI Beta", context.getString(R.string.search_scope))

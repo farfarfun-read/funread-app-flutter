@@ -3,6 +3,8 @@ package com.farfarfun.funread.ui.book.search
 import android.content.Context
 import android.content.Intent
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
@@ -47,6 +49,7 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
     private var results = emptyList<SearchBook>()
     private var stopped = false
     private var ready = false
+    private var pendingKeyboard = false
     private val precise get() = getPrefBoolean(PreferKey.precisionSearch)
     private val scope get() = model.searchScope
 
@@ -110,8 +113,22 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
     }
 
     override fun onPause() {
+        pendingKeyboard = false
         model.pause()
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && pendingKeyboard) showKeyboard()
+    }
+
+    private fun showKeyboard() {
+        pendingKeyboard = !hasWindowFocus()
+        if (!pendingKeyboard) {
+            WindowCompat.getInsetsController(window, currentFocus ?: window.decorView)
+                .show(WindowInsetsCompat.Type.ime())
+        }
     }
 
     private fun suggestions() = mapOf(
@@ -148,6 +165,7 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
     override suspend fun handle(call: MethodCall): Any? {
         val key = call.arguments as? String ?: ""
         when (call.method) {
+            "keyboard" -> showKeyboard()
             "ready" -> {
                 ready = true
                 return suggestions()

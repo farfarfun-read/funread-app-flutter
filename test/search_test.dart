@@ -38,6 +38,7 @@ void main() {
     expect(tester.getTopLeft(find.text('雪山')).dx, 15);
     expect(tester.widget<TextField>(find.byType(TextField)).style!.fontSize, 14);
     expect(tester.testTextInput.isVisible, isTrue);
+    expect(calls.where((call) => call.method == 'keyboard'), hasLength(1));
     expect(find.byTooltip('搜索'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
