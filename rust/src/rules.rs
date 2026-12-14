@@ -9,6 +9,37 @@ fn has_prefix(input: &[u8], prefix: &[u8]) -> bool {
         .is_some_and(|part| part.eq_ignore_ascii_case(prefix))
 }
 
+fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
+    let space = |c| crate::content::regex_space(c, unicode);
+    for (i, &c) in input.iter().enumerate() {
+        if c != u16::from(b',') {
+            continue;
+        }
+        let mut end = i + 1;
+        while end < input.len() && space(input[end]) {
+            end += 1;
+        }
+        if input.get(end) == Some(&u16::from(b'{')) {
+            let mut start = i;
+            while start > 0 && space(input[start - 1]) {
+                start -= 1;
+            }
+            return vec![start as i32, end as i32];
+        }
+    }
+    Vec::new()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_urlOptions(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    unicode: jboolean,
+) -> jintArray {
+    ranges(env, input, |units| url_options(units, unicode != 0))
+}
+
 fn page_url(input: &str, page: usize) -> String {
     // AnalyzeUrl matches the original string, replacing every copy of each group.
     let mut output = input.to_owned();

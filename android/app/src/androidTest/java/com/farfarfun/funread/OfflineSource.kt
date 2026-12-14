@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.data.entities.rule.SearchRule
@@ -49,6 +50,16 @@ internal fun offlineSource(): String = runBlocking(IO) {
         <article><b>重复</b><i>丙</i><a href="/book">读</a></article>
     """.trimIndent()
     val result = StringBuilder()
+    for (space in listOf("", " ", "\n", "\t", "　", "\u00a0", "\u0085", "\u200b")) {
+        for (start in listOf("a,1", "章😀", "a,{old}", "x=3,")) {
+            val url = "$origin/$start$space,$space{header:{a:1}}"
+            val chapter = BookChapter(url = url, title = "Title", baseUrl = origin)
+            val match = AnalyzeUrl.paramPattern.matcher(url)
+            val expected = if (match.find()) url.take(match.start()) + "," + url.substring(match.end()) else url
+            assertEquals(expected, chapter.getAbsoluteURL())
+            result.appendLine(chapter.getAbsoluteURL())
+        }
+    }
     for (raw in listOf("<p>雪&nbsp;&nbsp;风</p>尾", "<h１>标题</h１>甲", " <img src='a.jpg'>",
         "\u3000<br/>甲&thinsp;\u200d乙\r\n \t丁", "A<!--<p>-->B", "　", "\n\n", "a\u0085\n\u2028b")) {
         result.appendLine(listOf(HtmlFormatter.format(raw), HtmlFormatter.formatKeepImg(raw)))

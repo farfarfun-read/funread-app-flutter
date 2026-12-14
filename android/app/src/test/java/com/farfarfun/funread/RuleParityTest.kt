@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.interleave
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
@@ -21,6 +22,19 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun sourceOptionsStartAtTheFirstCommaFollowedByAnObject() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "x", ",", "{", "  ", "\r\n", "\u000b", "　", "\u00a0", "\u0085", "😀", "\uD800",
+            "http://x/a,b ", ", {bad", ",\t{}", "{a:1,b:2}", ",[1,2]")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val url = a + b + c
+            val match = AnalyzeUrl.paramPattern.matcher(url)
+            val expected = if (match.find()) url.take(match.start()) to url.substring(match.end()) else url to null
+            assertEquals(url, expected, AnalyzeUrl.splitOptions(url))
+        }
+    }
+
     @Test
     fun sourcePageUrlUsesOriginalMatchesAndRepeatedReplacement() {
         assumeTrue(NativeCore.available)

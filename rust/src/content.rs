@@ -136,7 +136,7 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
 }
 
 // Android ICU and the JVM differ on non-ASCII whitespace in the original expressions.
-fn regex_space(unit: u16, unicode: bool) -> bool {
+pub(crate) fn regex_space(unit: u16, unicode: bool) -> bool {
     matches!(unit, 9..=13 | 32)
         || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
 }

@@ -59,11 +59,9 @@ object HtmlFormatter {
                     NetworkUtils.getAbsoluteURL(
                         redirectUrl,
                         matcher.group(1)?.let {
-                            val urlMatcher = AnalyzeUrl.paramPattern.matcher(it)
-                            if (urlMatcher.find()) {
-                                param = ',' + it.substring(urlMatcher.end())
-                                it.substring(0, urlMatcher.start())
-                            } else it
+                            val (address, options) = AnalyzeUrl.splitOptions(it)
+                            if (options != null) param = ",$options"
+                            address
                         } ?: matcher.group(2) ?: matcher.group(3)!!
                     ) + param
                 }\">"

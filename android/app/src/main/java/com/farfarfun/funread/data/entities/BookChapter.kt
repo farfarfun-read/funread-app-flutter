@@ -143,14 +143,9 @@ data class BookChapter(
     fun getAbsoluteURL(): String {
         //二级目录解析的卷链接为空 返回目录页的链接
         if (url.startsWith(title) && isVolume) return baseUrl
-        val urlMatcher = AnalyzeUrl.paramPattern.matcher(url)
-        val urlBefore = if (urlMatcher.find()) url.substring(0, urlMatcher.start()) else url
+        val (urlBefore, option) = AnalyzeUrl.splitOptions(url)
         val urlAbsoluteBefore = NetworkUtils.getAbsoluteURL(baseUrl, urlBefore)
-        return if (urlBefore.length == url.length) {
-            urlAbsoluteBefore
-        } else {
-            "$urlAbsoluteBefore," + url.substring(urlMatcher.end())
-        }
+        return if (option == null) urlAbsoluteBefore else "$urlAbsoluteBefore,$option"
     }
 
     private fun ensureTitleMD5Init() {

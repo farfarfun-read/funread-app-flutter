@@ -54,13 +54,6 @@ object ProgressManager {
         }
     }
 
-    private fun getUrlNoOption(url: String): String {
-        val urlMatcher = AnalyzeUrl.paramPattern.matcher(url)
-        return if (urlMatcher.find()) {
-            url.take(urlMatcher.start())
-        } else {
-            url
-        }
-    }
+    private fun getUrlNoOption(url: String) = AnalyzeUrl.splitOptions(url).first
 
 }

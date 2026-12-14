@@ -10,15 +10,12 @@ class CustomUrl(url: String) {
     private val attribute = hashMapOf<String, Any>()
 
     init {
-        val urlMatcher = AnalyzeUrl.paramPattern.matcher(url)
-        mUrl = if (urlMatcher.find()) {
-            val attr = url.substring(urlMatcher.end())
+        val (address, attr) = AnalyzeUrl.splitOptions(url)
+        mUrl = address
+        if (attr != null) {
             GSON.fromJsonObject<Map<String, Any>>(attr).getOrNull()?.let {
                 attribute.putAll(it)
             }
-            url.substring(0, urlMatcher.start())
-        } else {
-            url
         }
     }
 

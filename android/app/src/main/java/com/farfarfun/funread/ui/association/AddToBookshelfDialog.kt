@@ -107,10 +107,10 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                 }
                 val baseUrl = NetworkUtils.getBaseUrl(bookUrl)
                     ?: throw NoStackTraceException("书籍地址格式不对")
-                val urlMatcher = AnalyzeUrl.paramPattern.matcher(bookUrl)
-                if (urlMatcher.find()) {
+                val options = AnalyzeUrl.splitOptions(bookUrl).second
+                if (options != null) {
                     val origin = GSON.fromJsonObject<AnalyzeUrl.UrlOption>(
-                        bookUrl.substring(urlMatcher.end())
+                        options
                     ).getOrNull()?.getOrigin()
                     origin?.let {
                         val source = appDb.bookSourceDao.getBookSource(it)

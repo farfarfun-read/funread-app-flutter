@@ -119,8 +119,7 @@ class AnalyzeUrl(
 
     init {
         coroutineContext = coroutineContext.minusKey(ContinuationInterceptor)
-        val urlMatcher = paramPattern.matcher(baseUrl)
-        if (urlMatcher.find()) baseUrl = baseUrl.substring(0, urlMatcher.start())
+        baseUrl = splitOptions(baseUrl).first
         (headerMapF ?: runScriptWithContext(coroutineContext) {
             source?.getHeaderMap(hasLoginHeader)
         })?.let {
@@ -218,15 +217,12 @@ class AnalyzeUrl(
      */
     private fun analyzeUrl() {
         //replaceKeyPageJs已经替换掉额外内容，此处url是基础形式，可以直接切首个‘,’之前字符串。
-        val urlMatcher = paramPattern.matcher(ruleUrl)
-        val urlNoOption =
-            if (urlMatcher.find()) ruleUrl.substring(0, urlMatcher.start()) else ruleUrl
+        val (urlNoOption, urlOptionStr) = splitOptions(ruleUrl)
         url = NetworkUtils.getAbsoluteURL(baseUrl, urlNoOption)
         NetworkUtils.getBaseUrl(url)?.let {
             baseUrl = it
         }
-        if (urlNoOption.length != ruleUrl.length) {
-            val urlOptionStr = ruleUrl.substring(urlMatcher.end())
+        if (urlOptionStr != null) {
             var urlOption = GSONStrict.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()
             if (urlOption == null) {
                 urlOption = GSON.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()
@@ -679,6 +675,18 @@ class AnalyzeUrl(
 
     companion object {
         val paramPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
+
+        internal fun splitOptions(url: String): Pair<String, String?> {
+            if (',' !in url) return url to null
+            if (NativeCore.available) {
+                NativeCore.urlOptions(url.toCharArray(), AppPattern.unicodeSpaces)?.let { range ->
+                    if (range.isEmpty()) return url to null
+                    return url.take(range[0]) to url.substring(range[1])
+                }
+            }
+            val match = paramPattern.matcher(url)
+            return if (match.find()) url.take(match.start()) to url.substring(match.end()) else url to null
+        }
         private val pagePattern = Pattern.compile("<(.*?)>")
         private val queryEncoder =
             RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
