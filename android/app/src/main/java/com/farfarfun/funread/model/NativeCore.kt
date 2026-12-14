@@ -23,6 +23,7 @@ internal object NativeCore {
     external fun colorLight(argb: Int): Boolean
     external fun sourceComment(previous: CharArray, error: CharArray?): String?
     external fun sourceType(kind: Int): Int
+    external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
     external fun editedType(current: Int, local: Boolean, selection: Int): Int

@@ -36,6 +36,7 @@ import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.SearchMenu
+import com.farfarfun.funread.ui.book.read.ReadBookViewModel
 import com.farfarfun.funread.ui.book.searchContent.SearchResult
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
@@ -518,7 +519,25 @@ class UpgradeParityTest {
                     }
                 }
             }
-            directory.resolve("$phase-positions.txt").writeText(positions)
+            val search = buildString {
+                it.onActivity { activity ->
+                    val reader = ViewModelProvider(activity)[ReadBookViewModel::class.java]
+                    val previous = reader.searchContentQuery
+                    try {
+                        for (query in listOf("甲😀", "😀乙𠮷", "A short", "。", "missing")) {
+                            reader.searchContentQuery = query
+                            for (index in listOf(0, 1, 7, 42, 79, 80)) {
+                                val result = SearchResult(query = query, resultCountWithinChapter = index)
+                                val hit = reader.searchResultPositions(layout, result)
+                                appendLine("hit $query $index ${hit.toList()}")
+                            }
+                        }
+                    } finally {
+                        reader.searchContentQuery = previous
+                    }
+                }
+            }
+            directory.resolve("$phase-positions.txt").writeText(positions + search)
             assertEquals(expectedPosition, ReadBook.durChapterPos)
             screenshot("reader")
             if (phase == "original") {

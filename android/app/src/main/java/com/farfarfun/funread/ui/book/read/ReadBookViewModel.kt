@@ -27,6 +27,7 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -431,6 +432,19 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         // calculate search result's pageIndex
         val pages = textChapter.pages
         val content = textChapter.getContent()
+        if (NativeCore.available && textChapter.isCompleted) {
+            val layout = IntArray(pages.sumOf { it.lines.size + 2 })
+            var offset = 0
+            for (page in pages) {
+                layout[offset++] = page.text.length
+                layout[offset++] = page.lines.size
+                for (line in page.lines) {
+                    layout[offset++] = line.text.length + if (line.isParagraphEnd) 1 else 0
+                }
+            }
+            NativeCore.searchPositions(content.toCharArray(), searchContentQuery.toCharArray(),
+                searchResult.resultCountWithinChapter, layout)?.let { return it.toTypedArray() }
+        }
         val queryLength = searchContentQuery.length
 
         var count = 0

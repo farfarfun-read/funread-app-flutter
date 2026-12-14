@@ -1,10 +1,93 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jintArray};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray, JString};
+use jni::sys::{jboolean, jint, jintArray};
 use serde::Deserialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ptr;
+
+// Each page stores its UTF-16 length, line count, then line lengths including paragraph breaks.
+fn search_positions(
+    text: &[u16],
+    query: &[u16],
+    occurrence: i32,
+    mut pages: &[i32],
+) -> Option<[i32; 5]> {
+    let mut pos = 0;
+    let width = i32::try_from(query.len()).ok()?;
+    if occurrence < 0 {
+        return None;
+    }
+    if width != 0 {
+        for n in 0..=occurrence {
+            let start = if n == 0 { 0 } else { (pos + width) as usize };
+            let found = text
+                .get(start..)
+                .unwrap_or_default()
+                .windows(query.len())
+                .position(|w| w == query);
+            // A stale hit can disappear after replacements. Keep v1.3.1's indexOf retry.
+            if found.is_none() && n > 0 && pos == -1 {
+                break;
+            }
+            pos = found.map_or(-1, |offset| (start + offset) as i32);
+        }
+    }
+    let mut page = 0;
+    let mut start = 0i32;
+    loop {
+        let [size, count, rest @ ..] = pages else {
+            return None;
+        };
+        let (lines, rest) = rest.split_at_checked(usize::try_from(*count).ok()?)?;
+        let end = start.checked_add(*size)?;
+        // v1.3.1 uses < for a page boundary but <= for a line boundary.
+        if end < pos && !rest.is_empty() {
+            start = end;
+            pages = rest;
+            page += 1;
+            continue;
+        }
+        for (row, &length) in lines.iter().enumerate() {
+            let end = start.checked_add(length)?;
+            let last = row + 1 == lines.len();
+            if end > pos || last {
+                let column = pos.checked_sub(start)?;
+                let excess = column.checked_add(width)?.checked_sub(length)?;
+                let (more, tail) = if excess > 0 {
+                    (if last { -1 } else { 1 }, excess - 1)
+                } else {
+                    (0, 0)
+                };
+                return Some([page, row as i32, column, more, tail]);
+            }
+            start = end;
+        }
+        return None;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_searchPositions(
+    env: JNIEnv,
+    _object: JObject,
+    content: JCharArray,
+    query: JCharArray,
+    occurrence: jint,
+    layout: JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let text = crate::content::read(&env, &content)?;
+        let query = crate::content::read(&env, &query)?;
+        let mut pages = vec![0; env.get_array_length(&layout).ok()? as usize];
+        env.get_int_array_region(&layout, 0, &mut pages).ok()?;
+        let values = search_positions(&text, &query, occurrence, &pages)?;
+        let out = env.new_int_array(5).ok()?;
+        env.set_int_array_region(&out, 0, &values).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn scope_names(scope: &[u16]) -> Vec<i32> {
     if let Some(end) = scope.windows(2).position(|pair| pair == [58, 58]) {
