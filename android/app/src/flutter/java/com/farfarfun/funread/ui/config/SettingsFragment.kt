@@ -1,7 +1,10 @@
 package com.farfarfun.funread.ui.config
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Bundle
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -97,7 +100,8 @@ abstract class SettingsFragment : PreferenceFragment() {
             channel.invokeMethod("themeOption", info)
         }
         private val host get() = requireParentFragment() as SettingsFragment
-        private val pickerBack = object : OnBackPressedCallback(false) {
+        private var releasePicker: (() -> Unit)? = null
+        private val pickerBack = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 channel.invokeMethod("dismissPicker", null)
             }
@@ -110,13 +114,34 @@ abstract class SettingsFragment : PreferenceFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            val dialog = (host.parentFragment as? DialogFragment)?.dialog
-            val owner = (dialog as? OnBackPressedDispatcherOwner) ?: requireActivity()
-            owner.onBackPressedDispatcher.addCallback(viewLifecycleOwner, pickerBack)
             adapter.registerAdapterDataObserver(observer)
         }
 
+        private fun capturePickerBack() {
+            releasePicker?.invoke()
+            val dialog = (host.parentFragment as? DialogFragment)?.dialog
+            val owner = (dialog as? OnBackPressedDispatcherOwner) ?: requireActivity()
+            owner.onBackPressedDispatcher.addCallback(pickerBack)
+            releasePicker = { pickerBack.remove() }
+            // The picker is a Flutter route in the host window, not a separate Android dialog.
+            if (Build.VERSION.SDK_INT >= 33) {
+                val dispatcher = view?.findOnBackInvokedDispatcher() ?: return
+                val callback = OnBackInvokedCallback { pickerBack.handleOnBackPressed() }
+                dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+                releasePicker = {
+                    dispatcher.unregisterOnBackInvokedCallback(callback)
+                    pickerBack.remove()
+                }
+            }
+        }
+
+        private fun releasePickerBack() {
+            releasePicker?.invoke()
+            releasePicker = null
+        }
+
         override fun onDestroyView() {
+            releasePickerBack()
             adapter.unregisterAdapterDataObserver(observer)
             super.onDestroyView()
         }
@@ -161,7 +186,7 @@ abstract class SettingsFragment : PreferenceFragment() {
 
         override suspend fun handle(call: MethodCall): Any? {
             if (call.method == "pickerClosed") {
-                pickerBack.isEnabled = false
+                releasePickerBack()
                 return null
             }
             val key = call.argument<String>("key") ?: return null
@@ -170,7 +195,7 @@ abstract class SettingsFragment : PreferenceFragment() {
             when (call.method) {
                 "tap" -> if (item is ListPreference) {
                     val values = item.entryValues.map { it.toString() }
-                    pickerBack.isEnabled = true
+                    capturePickerBack()
                     return mapOf(
                         "title" to item.title.toString(), "value" to item.value, "values" to values,
                         "entries" to item.entries.map { it.toString() },
