@@ -274,9 +274,11 @@
 
 [93acad2 模拟器报告](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49201039320) 中四次 sockets.txt 一致。两轮独立连接分别返回 spring 和 winter，校验了搜索结果与数据库。书源正文和 RSS 调试的开始、完成、原文过滤与正常关闭码通过。仍缺取消和并发逐帧顺序。该次整体因原版导出状态读取失败。
 
-- [ ] `/bookSourceDebug`
-- [ ] `/rssSourceDebug`
-- [ ] `/searchBook`
+[b3197b8 的 API 35 原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49318870050) 中，四轮设备测试均通过，三份 sockets.txt 差异为空。分别阻塞搜索、书源正文与 RSS 调试请求，验证另一连接能先完成搜索。客户端发送关闭帧后收到 1000 和 cancel，随后连接可再次完成搜索或调试。搜索取消后未写入对应的搜索记录。以下按样本勾选，报告只对比调试开始及完成标记，未对每条带时间戳的日志逐帧验收。服务仍依赖 Android、NanoWSD 和原版调试模型。
+
+- [x] `/bookSourceDebug`
+- [x] `/rssSourceDebug`
+- [x] `/searchBook`
 
 ## ReaderProvider 路径（16）
 

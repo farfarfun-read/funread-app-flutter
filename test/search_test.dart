@@ -37,6 +37,7 @@ void main() {
     expect(tester.getTopLeft(find.text('历史')).dx, 6);
     expect(tester.getTopLeft(find.text('雪山')).dx, 15);
     expect(tester.widget<TextField>(find.byType(TextField)).style!.fontSize, 14);
+    expect(tester.testTextInput.isVisible, isTrue);
     expect(find.byTooltip('搜索'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

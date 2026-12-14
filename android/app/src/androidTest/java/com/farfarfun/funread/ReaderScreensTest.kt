@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import android.content.Intent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
@@ -466,6 +468,16 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
         appDb.searchKeywordDao.insert(word)
         ActivityScenario.launch(SearchActivity::class.java).use { scenario ->
             expectVisible(word.word)
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            var keyboard = false
+            while (!keyboard && SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity {
+                    keyboard = ViewCompat.getRootWindowInsets(it.window.decorView)
+                        ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                }
+                if (!keyboard) SystemClock.sleep(100)
+            }
+            check(keyboard) { "Search input did not show the keyboard" }
             capture("searchHistory")
             fun show() {
                 scenario.onActivity { SearchScopeDialog().show(it.supportFragmentManager, "scope") }

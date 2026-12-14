@@ -124,7 +124,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _intent(String key) {
     if (key.trim().isEmpty) {
-      _focus.requestFocus();
+      // The initial intent can arrive before the text input is attached.
+      if (_focus.context != null) {
+        _focus.requestFocus();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _help) _focus.requestFocus();
+        });
+      }
     } else {
       _input.text = key;
       _type(key);
@@ -265,6 +272,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(width: 3),
                       Expanded(child: Text(label('hint'), maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 14, color: fg.withValues(alpha: .65)))),
+                      const SizedBox(width: 20),
                     ]),
                   ),
                 )),
@@ -318,11 +326,12 @@ class _SearchScreenState extends State<SearchScreen> {
         color: dark ? const Color(0x634d4d4d) : const Color(0x63acacac), borderRadius: BorderRadius.circular(16),
         child: InkWell(onTap: tap, onLongPress: remove,
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
-            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color('text'))))),
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color('text'), height: 1.36)))),
       ),
     );
     Widget heading(String key) => Padding(padding: const EdgeInsets.all(6),
-      child: Text(label(key), style: TextStyle(color: color('secondary'))));
+      child: Text(label(key), style: TextStyle(color: color('secondary'), height: 1.36)));
     return ListView(padding: EdgeInsets.zero, children: [
       if (_books.isNotEmpty) ...[
         heading('shelf'),
