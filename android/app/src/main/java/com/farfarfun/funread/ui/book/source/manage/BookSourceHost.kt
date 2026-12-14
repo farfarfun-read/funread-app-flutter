@@ -10,13 +10,11 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
-import androidx.core.os.bundleOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.snackbar.Snackbar
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
@@ -30,7 +28,6 @@ import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
@@ -43,9 +40,6 @@ import com.farfarfun.funread.ui.config.CheckSourceConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
-import com.farfarfun.funread.ui.widget.recycler.ItemTouchCallback
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.applyTint
@@ -56,7 +50,6 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
@@ -79,16 +72,19 @@ import kotlinx.coroutines.launch
 /**
  * 书源管理界面
  */
-class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
+abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    BookSourceAdapter.CallBack,
     SelectActionBar.CallBack,
     SearchView.OnQueryTextListener {
     override val binding by viewBinding(ActivityBookSourceBinding::inflate)
     override val viewModel by viewModels<BookSourceViewModel>()
     private val importRecordKey = "bookSourceRecordKey"
-    private val adapter by lazy { BookSourceAdapter(this, this, binding.recyclerView) }
-    private val itemTouchCallback by lazy { ItemTouchCallback(adapter) }
+    protected abstract val sources: List<BookSourcePart>
+    protected abstract val selection: List<BookSourcePart>
+    protected abstract fun initSourceList()
+    protected abstract fun displaySources(rows: List<BookSourcePart>)
+    protected abstract fun refreshMessages(first: Int = 0, last: Int = 0)
+    protected abstract fun checkSelectedInterval()
     private val searchView: SearchView by lazy {
         binding.titleBar.findViewById(R.id.search_view)
     }
@@ -96,12 +92,14 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     private var checkMessageRefreshJob: Job? = null
     private val groups = linkedSetOf<String>()
     private var groupMenu: SubMenu? = null
-    override var sort = BookSourceSort.Default
+    var sort = BookSourceSort.Default
         private set
-    override var sortAscending = true
+    var sortAscending = true
         private set
     private var snackBar: Snackbar? = null
-    private var groupSourcesByDomain = false
+    var groupSourcesByDomain = false
+        private set
+    val canDrag get() = sort == BookSourceSort.Default && !groupSourcesByDomain
     private val hostMap = hashMapOf<String, String>()
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
@@ -144,7 +142,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        initRecyclerView()
+        initSourceList()
         initSearchView()
         upBookSource()
         initLiveDataGroup()
@@ -256,7 +254,6 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             R.id.menu_group_sources_by_domain -> {
                 item.isChecked = !item.isChecked
                 groupSourcesByDomain = item.isChecked
-                adapter.showSourceHost = item.isChecked
                 upBookSource(searchView.query?.toString())
             }
 
@@ -266,20 +263,6 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             searchView.setQuery("group:${item.title}", true)
         }
         return super.onCompatOptionsItemSelected(item)
-    }
-
-    private fun initRecyclerView() {
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
-        binding.recyclerView.addItemDecoration(VerticalDivider(this))
-        binding.recyclerView.adapter = adapter
-        binding.recyclerView.recycledViewPool.setMaxRecycledViews(0, 15)
-        // When this page is opened, it is in selection mode
-        val dragSelectTouchHelper =
-            DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 50)
-        dragSelectTouchHelper.attachToRecyclerView(binding.recyclerView)
-        dragSelectTouchHelper.activeSlideSelect()
-        // Note: need judge selection first, so add ItemTouchHelper after it.
-        ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
     }
 
     private fun initSearchView() {
@@ -338,9 +321,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             ).catch {
                 AppLog.put("书源界面更新书源出错", it)
             }.flowOn(IO).conflate().collect { data ->
-                adapter.setItems(data, adapter.diffItemCallback, !Debug.isChecking)
-                itemTouchCallback.isCanDrag =
-                    sort == BookSourceSort.Default && !groupSourcesByDomain
+                displaySources(data)
                 delay(500)
             }
         }
@@ -368,21 +349,9 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         }
     }
 
-    override fun selectAll(selectAll: Boolean) {
-        if (selectAll) {
-            adapter.selectAll()
-        } else {
-            adapter.revertSelection()
-        }
-    }
-
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
     override fun onClickSelectBarMainAction() {
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.del(adapter.selection) }
+            yesButton { viewModel.del(selection) }
             noButton()
         }
     }
@@ -410,17 +379,17 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enableSelection(adapter.selection)
-            R.id.menu_disable_selection -> viewModel.disableSelection(adapter.selection)
-            R.id.menu_enable_explore -> viewModel.enableSelectExplore(adapter.selection)
-            R.id.menu_disable_explore -> viewModel.disableSelectExplore(adapter.selection)
+            R.id.menu_enable_selection -> viewModel.enableSelection(selection)
+            R.id.menu_disable_selection -> viewModel.disableSelection(selection)
+            R.id.menu_enable_explore -> viewModel.enableSelectExplore(selection)
+            R.id.menu_disable_explore -> viewModel.disableSelectExplore(selection)
             R.id.menu_check_source -> checkSource()
-            R.id.menu_top_sel -> viewModel.topSource(*adapter.selection.toTypedArray())
-            R.id.menu_bottom_sel -> viewModel.bottomSource(*adapter.selection.toTypedArray())
+            R.id.menu_top_sel -> viewModel.topSource(*selection.toTypedArray())
+            R.id.menu_bottom_sel -> viewModel.bottomSource(*selection.toTypedArray())
             R.id.menu_add_group -> selectionAddToGroups()
             R.id.menu_remove_group -> selectionRemoveFromGroups()
             R.id.menu_export_selection -> viewModel.saveToFile(
-                adapter,
+                selection, sources.size,
                 searchView.query?.toString(),
                 sortAscending,
                 sort
@@ -436,7 +405,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             }
 
             R.id.menu_share_source -> viewModel.saveToFile(
-                adapter,
+                selection, sources.size,
                 searchView.query?.toString(),
                 sortAscending,
                 sort
@@ -444,7 +413,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                 share(it)
             }
 
-            R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
+            R.id.menu_check_selected_interval -> checkSelectedInterval()
         }
         return true
     }
@@ -464,9 +433,9 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                         CheckSource.keyword = it
                     }
                 }
-                val selectItems = adapter.selection
-                CheckSource.start(this@BookSourceActivity, selectItems)
-                val adapterItems = adapter.getItems()
+                val selectItems = selection
+                CheckSource.start(this@BookSourceHost, selectItems)
+                val adapterItems = sources
                 val firstItem = adapterItems.indexOf(selectItems.firstOrNull())
                 val lastItem = adapterItems.indexOf(selectItems.lastOrNull())
                 Debug.isChecking = firstItem >= 0 && lastItem >= 0
@@ -502,7 +471,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             okButton {
                 alertBinding.editView.text?.toString()?.let {
                     if (it.isNotEmpty()) {
-                        viewModel.selectionAddToGroups(adapter.selection, it)
+                        viewModel.selectionAddToGroups(selection, it)
                     }
                 }
             }
@@ -522,7 +491,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             okButton {
                 alertBinding.editView.text?.toString()?.let {
                     if (it.isNotEmpty()) {
-                        viewModel.selectionRemoveFromGroups(adapter.selection, it)
+                        viewModel.selectionRemoveFromGroups(selection, it)
                     }
                 }
             }
@@ -583,11 +552,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             keepScreenOn(false)
             snackBar?.dismiss()
             snackBar = null
-            adapter.notifyItemRangeChanged(
-                0,
-                adapter.itemCount,
-                bundleOf(Pair("checkSourceMessage", null))
-            )
+            refreshMessages()
             groups.forEach { group ->
                 if (group.contains("失效") && searchView.query.isEmpty()) {
                     searchView.setQuery("失效", true)
@@ -602,19 +567,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         checkMessageRefreshJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
-                    if (lastItem == 0) {
-                        adapter.notifyItemRangeChanged(
-                            0,
-                            adapter.itemCount,
-                            bundleOf(Pair("checkSourceMessage", null))
-                        )
-                    } else {
-                        adapter.notifyItemRangeChanged(
-                            firstItem,
-                            lastItem + 1,
-                            bundleOf(Pair("checkSourceMessage", null))
-                        )
-                    }
+                    refreshMessages(firstItem, lastItem)
                     if (!Debug.isChecking) {
                         checkMessageRefreshJob?.cancel()
                     }
@@ -638,12 +591,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         }
     }
 
-    override fun upCountView() {
-        binding.selectActionBar
-            .upCountView(adapter.selection.size, adapter.itemCount)
-    }
-
-    override fun getSourceHost(origin: String): String {
+    fun getSourceHost(origin: String): String {
         return hostMap.getOrPut(origin) {
             NetworkUtils.getSubDomainOrNull(origin) ?: "#"
         }
@@ -660,7 +608,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         return false
     }
 
-    override fun del(bookSource: BookSourcePart) {
+    fun del(bookSource: BookSourcePart) {
         alert(R.string.draw) {
             setMessage(getString(R.string.sure_del) + "\n" + bookSource.bookSourceName)
             noButton()
@@ -670,25 +618,25 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         }
     }
 
-    override fun edit(bookSource: BookSourcePart) {
+    fun edit(bookSource: BookSourcePart) {
         startActivity<BookSourceEditActivity> {
             putExtra("sourceUrl", bookSource.bookSourceUrl)
         }
     }
 
-    override fun upOrder(items: List<BookSourcePart>) {
+    fun upOrder(items: List<BookSourcePart>) {
         viewModel.upOrder(items)
     }
 
-    override fun enable(enable: Boolean, bookSource: BookSourcePart) {
+    fun enable(enable: Boolean, bookSource: BookSourcePart) {
         viewModel.enable(enable, listOf(bookSource))
     }
 
-    override fun enableExplore(enable: Boolean, bookSource: BookSourcePart) {
+    fun enableExplore(enable: Boolean, bookSource: BookSourcePart) {
         viewModel.enableExplore(enable, listOf(bookSource))
     }
 
-    override fun toTop(bookSource: BookSourcePart) {
+    fun toTop(bookSource: BookSourcePart) {
         if (sortAscending) {
             viewModel.topSource(bookSource)
         } else {
@@ -696,7 +644,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         }
     }
 
-    override fun toBottom(bookSource: BookSourcePart) {
+    fun toBottom(bookSource: BookSourcePart) {
         if (sortAscending) {
             viewModel.bottomSource(bookSource)
         } else {
@@ -704,13 +652,13 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         }
     }
 
-    override fun searchBook(bookSource: BookSourcePart) {
+    fun searchBook(bookSource: BookSourcePart) {
         startActivity<SearchActivity> {
             putExtra("searchScope", SearchScope(bookSource).toString())
         }
     }
 
-    override fun debug(bookSource: BookSourcePart) {
+    fun debug(bookSource: BookSourcePart) {
         startActivity<BookSourceDebugActivity> {
             putExtra("key", bookSource.bookSourceUrl)
         }

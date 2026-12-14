@@ -6,8 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
-  for (final mode in ['dict', 'toc', 'picker']) {
-    final toc = mode != 'dict', picker = mode == 'picker';
+  for (final mode in ['dict', 'toc', 'picker', 'sources']) {
+    final picker = mode == 'picker', source = mode == 'sources';
+    final toc = mode == 'toc' || picker;
     testWidgets('rule selection, order and menus ($mode)', (tester) async {
       const channel = MethodChannel('funread/rules');
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -19,11 +20,20 @@ void main() {
           return {
             'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
             'text': 0xff111111, 'labels': {'enable': 'Enable', 'edit': 'Edit', 'delete': 'Delete',
-              'more': 'More', 'top': 'Top', 'bottom': 'Bottom'},
+              'more': 'More', 'top': 'Top', 'bottom': 'Bottom', 'login': 'Login', 'search': 'Search',
+              'debug': 'Debug', 'enableExplore': 'Enable explore', 'disableExplore': 'Disable explore',
+              'exploreOn': 'On', 'exploreOff': 'Off'},
             'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'toc': toc, 'picker': picker,
           };
         }
         if (call.method == 'ready') {
+          if (source) {
+            return [
+              {'id': 'a', 'name': 'Same', 'enabled': true, 'selected': false, 'manual': true,
+                'drag': false, 'host': 'same.org', 'explore': true, 'login': true},
+              {'id': 'b', 'name': 'Same', 'enabled': false, 'selected': false, 'manual': false, 'drag': false},
+            ];
+          }
           if (toc) {
             return [
               {'id': '-8', 'name': 'Same', 'enabled': true, 'selected': false, 'example': '第一章'},
@@ -42,6 +52,43 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
       await tester.pumpAndSettle();
+      if (source) {
+        expect(find.text('same.org'), findsOneWidget);
+        tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 1);
+        expect(calls, isEmpty);
+        await tester.tap(find.byTooltip('More').last);
+        await tester.pumpAndSettle();
+        for (final hidden in ['Login', 'Top', 'Bottom', 'Enable explore', 'Disable explore']) {
+          expect(find.text(hidden), findsNothing);
+        }
+        await tester.tap(find.text('Debug'));
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'debug');
+        expect(calls.last.arguments, {'id': 'b'});
+        await tester.tap(find.byTooltip('More').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Login'), findsOneWidget);
+        expect(find.text('Top'), findsOneWidget);
+        await tester.tap(find.text('Disable explore'));
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'disableExplore');
+        expect(calls.last.arguments, {'id': 'a'});
+        Future<void> update(String method, Object data) async {
+          await messenger.handlePlatformMessage(channel.name,
+            channel.codec.encodeMethodCall(MethodCall(method, data)), (_) {});
+          await tester.pump();
+        }
+        await update('selected', ['b']);
+        expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, true);
+        await update('messages', {'a': ['校验中', true]});
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await update('messages', {'a': ['校验成功', false]});
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('校验成功'), findsOneWidget);
+        await update('messages', {'a': null});
+        expect(find.text('校验成功'), findsNothing);
+        return;
+      }
       if (picker) {
         expect(find.byType(Radio<String>), findsNWidgets(2));
         expect(find.byType(Checkbox), findsNothing);

@@ -15,6 +15,7 @@
         app:title="@string/book_source" />
 
     <FrameLayout
+        android:id="@+id/book_source_body"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">

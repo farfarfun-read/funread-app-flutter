@@ -8,10 +8,13 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 
 abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boolean = false) : ReaderPane("rules") {
-    private var rows = emptyList<T>()
-    private val selected = mutableSetOf<String>()
+    var rows = emptyList<T>()
+        private set
+    protected open val dragDirection: Int? get() = 0
+    protected val selected = mutableSetOf<String>()
     private val initialRows = CompletableDeferred<Unit>()
-    private var ready = false
+    protected var ready = false
+        private set
     val selection get() = rows.filter { id(it) in selected }
 
     protected abstract fun id(row: T): String
@@ -41,7 +44,7 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
     fun display(rules: List<T>) {
         rows = rules
         initialRows.complete(Unit)
-        refresh()
+        refresh(full = true)
     }
 
     fun selectAll(all: Boolean) {
@@ -52,19 +55,23 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
         refresh()
     }
 
-    private fun refresh() {
+    protected fun refresh(full: Boolean = false) {
+        val checked = selection
         if (!picker) {
             requireActivity().findViewById<SelectActionBar>(R.id.select_action_bar)
-                .upCountView(selection.size, rows.size)
+                .upCountView(checked.size, rows.size)
         }
-        if (ready) channel.invokeMethod("rows", snapshot())
+        if (!ready) return
+        if (full) channel.invokeMethod("rows", snapshot())
+        else channel.invokeMethod("selected", checked.map(::id))
     }
 
     private fun move(from: Int, to: Int) {
+        val direction = dragDirection ?: return
         if (from < 0 || to < 0 || from == to) return
         // The reading picker rewrites all serial numbers, while management preserves gaps.
         val orders = IntArray(rows.size) { if (picker) it + 1 else order(rows[it]) }
-        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to))
+        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to, direction))
         val changes = rows.mapIndexedNotNull { i, row ->
             if (!picker && orders[i] == moved[i]) null else row to moved[i]
         }.toMap()

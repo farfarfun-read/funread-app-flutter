@@ -139,15 +139,15 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
     }
 
     fun saveToFile(
-        adapter: BookSourceAdapter,
+        selection: List<BookSourcePart>,
+        itemCount: Int,
         searchKey: String?,
         sortAscending: Boolean,
         sort: BookSourceSort,
         success: (file: File) -> Unit
     ) {
         execute {
-            val selection = adapter.selection
-            val selectedRate = selection.size.toFloat() / adapter.itemCount.toFloat()
+            val selectedRate = selection.size.toFloat() / itemCount.toFloat()
             val sources = if (selectedRate == 1f) {
                 getBookSources(searchKey, sortAscending, sort)
             } else if (selectedRate < 0.3) {

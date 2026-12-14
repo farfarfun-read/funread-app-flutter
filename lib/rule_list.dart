@@ -29,7 +29,24 @@ class _RuleListState extends State<RuleListScreen> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
       if (call.method == 'rows') _display(List<Map>.from(call.arguments));
+      if (call.method == 'selected') {
+        final selected = Set<String>.from(call.arguments);
+        setState(() {
+          for (final row in _rows) {
+            row['selected'] = selected.contains(row['id']);
+          }
+        });
+      }
+      if (call.method == 'messages') {
+        final messages = call.arguments as Map;
+        setState(() {
+          for (final row in _rows) {
+            if (messages.containsKey(row['id'])) row['status'] = messages[row['id']];
+          }
+        });
+      }
     });
     // Send the populated list as the first frame of the embedded surface.
     final binding = WidgetsBinding.instance;
@@ -72,7 +89,7 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   void _move(int from, int to) {
-    if (from == to) return;
+    if (from == to || _rows[from]['drag'] == false) return;
     _send('move', {'id': _rows[from]['id'], 'target': _rows[to]['id']});
     setState(() => _rows.insert(to, _rows.removeAt(from)));
   }
@@ -129,6 +146,9 @@ class _RuleListState extends State<RuleListScreen> {
     final id = row['id'] as String;
     final toc = _config!['toc'] == true;
     final picker = _config!['picker'] == true;
+    final source = row.containsKey('manual');
+    final status = row['status'] as List?;
+    final explore = row['explore'] as bool?;
     final checked = row['selected'] as bool;
     final text = Color(_config!['text']);
     final accent = Color(_config!['accent']);
@@ -141,10 +161,13 @@ class _RuleListState extends State<RuleListScreen> {
       }
     }
     return ReorderableDelayedDragStartListener(
-      key: ValueKey(id), index: index,
+      key: ValueKey(id), index: index, enabled: row['drag'] != false,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: toc ? const EdgeInsets.fromLTRB(16, 16, 16, 0) : const EdgeInsets.all(8),
+          if (row['host'] != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16))),
+          Padding(padding: toc || source ? EdgeInsets.fromLTRB(16, 16, 16, source && status == null ? 16 : 0)
+              : const EdgeInsets.all(8),
             child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
               SizedBox(width: 32, height: 36, child: picker
@@ -152,7 +175,7 @@ class _RuleListState extends State<RuleListScreen> {
                     child: Radio<String>(value: id, activeColor: accent))
                 : Checkbox(activeColor: accent, value: checked, onChanged: (_) => toggle())),
               Expanded(child: Text(row['name'], style: TextStyle(color: text),
-                maxLines: toc ? 1 : null, overflow: toc ? TextOverflow.ellipsis : null)),
+                maxLines: toc || source ? 1 : null, overflow: toc || source ? TextOverflow.ellipsis : null)),
             ])))),
             Padding(padding: EdgeInsets.symmetric(horizontal: picker ? 0 : 6), child: Semantics(
               label: labels['enable'],
@@ -160,21 +183,40 @@ class _RuleListState extends State<RuleListScreen> {
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: (value) => _send('enable', {'id': id, 'enabled': value}))),
             )),
-            for (final key in ['edit', if (!toc || picker) 'delete']) SizedBox.square(dimension: 36, child: IconButton(
+            for (final key in ['edit', if ((!toc && !source) || picker) 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: labels[key], padding: const EdgeInsets.all(6), color: text,
               icon: ImageIcon(MemoryImage(_config![key])),
               onPressed: () => _send(key, {'id': id}),
             )),
-            if (toc && !picker) SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
-              tooltip: labels['more'], padding: EdgeInsets.zero,
-              icon: Icon(Icons.more_vert, color: text),
-              onSelected: (action) => _send(action, {'id': id}),
-              itemBuilder: (_) => [
-                for (final action in ['top', 'bottom', 'delete'])
-                  PopupMenuItem(value: action, child: Text(labels[action])),
-              ],
-            )),
+            if ((toc || source) && !picker) SizedBox.square(dimension: 36, child: Stack(children: [
+              PopupMenuButton<String>(
+                tooltip: labels['more'], padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_vert, color: text),
+                onSelected: (action) => _send(action, {'id': id}),
+                itemBuilder: (_) => [
+                  for (final action in [
+                    if (row['manual'] != false) ...['top', 'bottom'],
+                    if (row['login'] == true) 'login',
+                    if (source) ...['search', 'debug'],
+                    'delete',
+                    if (explore != null) explore ? 'disableExplore' : 'enableExplore',
+                  ]) PopupMenuItem(value: action, child: Text(labels[action])),
+                ],
+              ),
+              if (explore != null) Positioned(right: 0, top: 0, child: IgnorePointer(child: Semantics(
+                label: labels[explore ? 'exploreOn' : 'exploreOff'],
+                child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle,
+                  color: Color(explore ? 0xff00ff00 : 0xffff0000)), child: const SizedBox.square(dimension: 8)),
+              ))),
+            ])),
           ])),
+          if (status != null) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+            child: Row(children: [
+              Expanded(child: Text(status.first, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Color(_config!['secondary'])))),
+              if (status.last == true) SizedBox.square(dimension: 25,
+                child: CircularProgressIndicator(color: accent, strokeWidth: 2)),
+            ])),
           if (toc) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Text(row['example'] ?? '', style: TextStyle(
               color: Color(_config!['secondary']), fontSize: 12, height: 1.4,
