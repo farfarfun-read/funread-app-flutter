@@ -258,6 +258,79 @@ fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     }
 }
 
+fn put_ranges(input: &[u16]) -> Vec<i32> {
+    let mut result = Vec::new();
+    let mut i = 0;
+    while i + 6 < input.len() {
+        if input[i] == 64
+            && input[i..i + 6]
+                .iter()
+                .map(|&c| ascii(c).to_ascii_lowercase())
+                .eq(*b"@put:{")
+        {
+            let Some(n) = input[i + 6..].iter().position(|&c| c == 125) else {
+                break;
+            };
+            if n > 0 {
+                result.extend([i as i32, (i + 7 + n) as i32]);
+            }
+            i += 7 + n;
+        } else {
+            i += 1;
+        }
+    }
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_putRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    ranges(env, input, put_ranges)
+}
+
+fn replacement_fields(input: &[u16]) -> Vec<i32> {
+    let mut result = Vec::with_capacity(7);
+    let mut start = 0;
+    loop {
+        let end = input[start..]
+            .windows(2)
+            .position(|s| s == [35, 35])
+            .map_or(input.len(), |n| start + n);
+        let mut last = end;
+        if result.is_empty() {
+            while start < last && crate::content::kotlin_space(input[start]) {
+                start += 1;
+            }
+            while last > start && crate::content::kotlin_space(input[last - 1]) {
+                last -= 1;
+            }
+        }
+        result.extend([start as i32, last as i32]);
+        if end == input.len() {
+            break;
+        }
+        if result.len() == 6 {
+            // A third delimiter enables first-match extraction even if the tail is empty.
+            result.push(1);
+            break;
+        }
+        start = end + 2;
+    }
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replacementFields(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    ranges(env, input, replacement_fields)
+}
+
 // First flag selects regex mode. Each triple stores type, start and exclusive end.
 fn rule_params(input: &[u16]) -> Vec<i32> {
     let mut out = vec![0];

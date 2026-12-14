@@ -407,15 +407,15 @@ class AnalyzeRule(
      */
     private fun splitPutRule(ruleStr: String, putMap: HashMap<String, String>): String {
         var vRuleStr = ruleStr
-        val putMatcher = putPattern.matcher(vRuleStr)
-        while (putMatcher.find()) {
-            vRuleStr = vRuleStr.replace(putMatcher.group(), "")
-            val putJsonStr = putMatcher.group(1)
+        if ('@' !in ruleStr) return ruleStr
+        fun applyPut(start: Int, end: Int) {
+            vRuleStr = vRuleStr.replace(ruleStr.substring(start, end), "")
+            val putJsonStr = ruleStr.substring(start + 5, end)
             val putJson = GSONStrict.fromJsonObject<Map<String, String>>(putJsonStr)
                 .getOrNull()
             if (putJson != null) {
                 putMap.putAll(putJson)
-                continue
+                return
             }
             GSON.fromJsonObject<Map<String, String>>(putJsonStr)
                 .getOrNull()
@@ -426,6 +426,13 @@ class AnalyzeRule(
                     }
                     putMap.putAll(it)
                 }
+        }
+        val ranges = if (NativeCore.available) NativeCore.putRanges(ruleStr.toCharArray()) else null
+        if (ranges != null) {
+            for (i in ranges.indices step 2) applyPut(ranges[i], ranges[i + 1])
+        } else {
+            val matcher = putPattern.matcher(ruleStr)
+            while (matcher.find()) applyPut(matcher.start(), matcher.end())
         }
         return vRuleStr
     }
@@ -699,6 +706,19 @@ class AnalyzeRule(
                 rule = infoVal.toString()
             }
             //分离正则表达式
+            if ("##" !in rule) {
+                rule = rule.trim()
+                return
+            }
+            if (NativeCore.available) {
+                NativeCore.replacementFields(rule.toCharArray())?.let { fields ->
+                    if (fields.size >= 4) replaceRegex = rule.substring(fields[2], fields[3])
+                    if (fields.size >= 6) replacement = rule.substring(fields[4], fields[5])
+                    if (fields.size == 7) replaceFirst = true
+                    rule = rule.substring(fields[0], fields[1])
+                    return
+                }
+            }
             val ruleStrS = rule.split("##")
             rule = ruleStrS[0].trim()
             if (ruleStrS.size > 1) {

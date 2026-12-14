@@ -23,6 +23,30 @@ import org.junit.Test
 
 class RuleParityTest {
     @Test
+    fun putRangesAndReplacementDelimitersFollowTheOriginalMatcher() {
+        assumeTrue(NativeCore.available)
+        val pattern = java.util.regex.Pattern.compile("@put:(\\{[^}]+?\\})", java.util.regex.Pattern.CASE_INSENSITIVE)
+        val samples = listOf("", "#", "##", "###", "#####", "######", "　甲😀 ", "\uD800",
+            "\u00a0", "@PUT:{a:b}", "@put:{}", "@Put:{", "}", "@put:{nested:{a:1}}", "## \$1 ##")
+        for (a in samples) for (b in samples) for (c in samples) {
+            val input = a + b + c
+            val matcher = pattern.matcher(input)
+            val expected = buildList {
+                while (matcher.find()) {
+                    add(matcher.start())
+                    add(matcher.end())
+                }
+            }
+            assertEquals(input, expected, NativeCore.putRanges(input.toCharArray())?.toList())
+            val parts = input.split("##")
+            val fields = checkNotNull(NativeCore.replacementFields(input.toCharArray()))
+            assertEquals(input, parts.size > 3, fields.size == 7)
+            val actual = List(fields.size / 2) { input.substring(fields[it * 2], fields[it * 2 + 1]) }
+            assertEquals(input, listOf(parts.first().trim()) + parts.drop(1).take(2), actual)
+        }
+    }
+
+    @Test
     fun sourceOptionsStartAtTheFirstCommaFollowedByAnObject() {
         assumeTrue(NativeCore.available)
         val parts = listOf("", "x", ",", "{", "  ", "\r\n", "\u000b", "　", "\u00a0", "\u0085", "😀", "\uD800",
