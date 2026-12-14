@@ -17,10 +17,37 @@ adb shell dumpsys deviceidle whitelist | grep -F "$app,"
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
+maintenance() {
+    local log="$1" previous current
+    adb shell pm clear "$app" | grep -q Success || return 1
+    adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS || return 1
+    adb shell run-as "$app" mkdir -p files || return 1
+    adb shell run-as "$app" touch files/allow-maintenance || return 1
+    adb logcat -c || return 1
+    # Clearing WebView data calls restart(), which terminates the instrumentation process.
+    adb shell am instrument -w -e class com.farfarfun.funread.MaintenanceParityTest -e maintenance disposable \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$log" || true
+    previous=$(adb exec-out run-as "$app" cat files/maintenance-pid) || { cat "$log"; return 1; }
+    [[ "$previous" =~ ^[0-9]+$ ]] || { cat "$log"; return 1; }
+    for _ in {1..30}; do
+        current=$(adb shell pidof "$app" | tr -d '\r') || current=""
+        if [[ "$current" =~ ^[0-9]+$ && "$current" != "$previous" ]]; then
+            adb logcat -d -s ActivityTaskManager:I | grep -F "ui.welcome.WelcomeActivity" >> "$log" || return 1
+            [[ "$(adb exec-out run-as "$app" cat files/ci-keep)" == keep ]] || return 1
+            echo "Cache, VACUUM, WebView and restart verified ($previous -> $current)" | tee -a "$log"
+            return 0
+        fi
+        sleep 1
+    done
+    cat "$log"
+    return 1
+}
+
 if [[ "${1:-}" == screens ]]; then
     adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/screens.txt"
     grep -Eq '^OK \([1-9][0-9]* tests\)' "$RUNNER_TEMP/screens.txt"
+    maintenance "$RUNNER_TEMP/maintenance.txt"
     exit
 fi
 suite=com.farfarfun.funread.UpgradeParityTest
@@ -124,6 +151,7 @@ adb uninstall "$app"
 adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
 transfer_backup original
 check_backup original-self read || failed=1
+maintenance "$out/maintenance-original.txt" || failed=1
 rm -f "$RUNNER_TEMP/hybrid.crypto" "$RUNNER_TEMP/original.crypto"
 
 # Run the comic separately so its saved position cannot affect shelf or backup fixtures.
@@ -143,4 +171,5 @@ for phase in original repeat warm upgrade; do
     done
 done
 python3 .github/scripts/pixels.py "$out" mangaView mangaTint | tee "$out/manga-pixels.txt" || failed=1
+maintenance "$out/maintenance-upgrade.txt" || failed=1
 exit "$failed"
