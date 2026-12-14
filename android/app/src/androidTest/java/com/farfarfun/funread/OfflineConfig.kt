@@ -34,20 +34,46 @@ internal fun themesFixture(capture: (String) -> Unit) {
     val file = java.io.File(ThemeConfig.configFilePath)
     val bytes = if (file.exists()) file.readBytes() else null
     val previous = ThemeConfig.configList.toList()
+    val prefs = context.defaultSharedPreferences
+    val blur = "backgroundImageNightBlurring"
+    val originalBlur = prefs.all[blur] as? Int
     val day = ThemeConfig.Config("CI Day", false, "#123456", "#777777", "#EEEEEE", "#FFFFFF")
     val night = day.copy(themeName = "CI Night 雪", isNightTheme = true, backgroundColor = "#111111")
     val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.THEME_CONFIG)
     try {
         ThemeConfig.configList.clear()
         ThemeConfig.addConfig(day)
+        check(prefs.edit().putInt(blur, 17).commit())
         ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
             expectVisible(context.getString(R.string.theme_setting), context.getString(R.string.welcome_style),
                 context.getString(R.string.immersion_status_bar))
             capture("themeSettings")
-            scenario.onActivity {
+            fun open(key: String) = scenario.onActivity {
                 val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
-                fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>("themeList")))
+                fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
             }
+            open("backgroundImageNight")
+            val blurring = context.getString(R.string.background_image_blurring)
+            expectVisible(blurring, context.getString(R.string.select_image))
+            capture("backgroundActions")
+            clickLabel(blurring)
+            val hint = context.getString(R.string.background_image_hint).lineSequence().first()
+            expectVisible(hint, "17")
+            capture("backgroundBlur")
+            clickLabel(context.getString(R.string.cancel), ignoreCase = true)
+            expectVisible(context.getString(R.string.welcome_style), absent = hint)
+            assertEquals(17, prefs.getInt(blur, -1))
+            open("saveNightTheme")
+            val name = context.getString(R.string.theme_name)
+            expectVisible(name, "name")
+            capture("themeName")
+            changeField("", "CI Saved")
+            clickLabel(context.getString(R.string.ok), ignoreCase = true)
+            expectVisible(context.getString(R.string.welcome_style), absent = name)
+            val saved = ThemeConfig.configList.last()
+            check(saved.isNightTheme && saved.themeName == "CI Saved")
+            ThemeConfig.delConfig(1)
+            open("themeList")
             val menu = "剪贴板导入"
             expectVisible(day.themeName, menu)
             capture("themes")
@@ -75,6 +101,9 @@ internal fun themesFixture(capture: (String) -> Unit) {
     } finally {
         ThemeConfig.configList.clear()
         ThemeConfig.configList.addAll(previous)
+        check(prefs.edit().apply {
+            if (originalBlur == null) remove(blur) else putInt(blur, originalBlur)
+        }.commit())
         if (bytes != null) file.writeBytes(bytes) else file.delete()
     }
 }
