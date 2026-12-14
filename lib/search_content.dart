@@ -103,10 +103,10 @@ class _SearchContentScreenState extends State<SearchContentScreen> {
           ? IconButton(onPressed: _load, icon: const Icon(Icons.refresh))
           : const CircularProgressIndicator()));
     }
-    final dark = ThemeData.estimateBrightnessForColor(color('primary')) == Brightness.dark;
+    final dark = readerBrightness(color('primary')) == Brightness.dark;
     final fg = dark ? Colors.white : Colors.black87;
     final bar = color('bar');
-    final barText = ThemeData.estimateBrightnessForColor(bar) == Brightness.dark ? Colors.white : Colors.black87;
+    final barText = readerBrightness(bar) == Brightness.dark ? Colors.white : Colors.black87;
     Widget arrow(bool up) => SizedBox.square(dimension: 36, child: IconButton(
       tooltip: label(up ? 'top' : 'bottom'),
       padding: EdgeInsets.zero,

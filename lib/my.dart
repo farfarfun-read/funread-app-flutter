@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/my');
 
 class MyScreen extends StatefulWidget {
@@ -172,7 +174,7 @@ class _MyScreenState extends State<MyScreen> {
     final background = color('background');
     final rows = _config!['rows'] as List;
     return Theme(
-      data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
@@ -180,7 +182,7 @@ class _MyScreenState extends State<MyScreen> {
           shadowColor: const Color(0x55000000),
           elevation: (_config!['elevation'] as num?)?.toDouble(),
           title: Text(label('title')), backgroundColor: primary,
-          foregroundColor: ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+          foregroundColor: readerBrightness(primary) == Brightness.dark
               ? Colors.white : Colors.black87,
           actions: [
             IconButton(tooltip: label('help'), icon: const Icon(Icons.help),

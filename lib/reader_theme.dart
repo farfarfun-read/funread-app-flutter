@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core.dart';
+
+Brightness readerBrightness(Color color) => colorLight(color.toARGB32()) ? Brightness.light : Brightness.dark;
+
 class ReaderTheme extends StatelessWidget {
   const ReaderTheme({super.key, required this.config, required this.child});
 
@@ -12,18 +16,18 @@ class ReaderTheme extends StatelessWidget {
     final background = Color(config['background']);
     final primary = Color(config['primary']);
     final navigation = Color(config['navigation'] ?? config['background']);
-    final dark = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark;
+    final dark = readerBrightness(primary) == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         systemNavigationBarColor: navigation,
         systemNavigationBarContrastEnforced: false,
         systemNavigationBarIconBrightness:
-            ThemeData.estimateBrightnessForColor(navigation) == Brightness.dark
+            readerBrightness(navigation) == Brightness.dark
                 ? Brightness.light : Brightness.dark,
       ),
       child: Theme(
         data: ThemeData(
-          brightness: ThemeData.estimateBrightnessForColor(background),
+          brightness: readerBrightness(background),
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
@@ -67,7 +71,7 @@ class ReaderListBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Color(config['primary']);
-    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.light
+    final onPrimary = readerBrightness(primary) == Brightness.light
         ? Colors.black87 : Colors.white;
     return Material(color: primary, child: SizedBox(height: kToolbarHeight, child: Row(children: [
           const SizedBox(width: 16),

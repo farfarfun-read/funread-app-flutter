@@ -4,6 +4,7 @@ import android.graphics.Color
 import androidx.annotation.ColorInt
 import androidx.annotation.FloatRange
 import androidx.core.graphics.ColorUtils
+import com.farfarfun.funread.model.NativeCore
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -14,6 +15,7 @@ import kotlin.math.sqrt
 object ColorUtils {
 
     fun isColorLight(@ColorInt color: Int): Boolean {
+        if (NativeCore.available) return NativeCore.colorLight(color)
         return ColorUtils.calculateLuminance(color) >= 0.5
     }
 

@@ -173,8 +173,8 @@ class _FileManagerState extends State<FileManagerScreen> {
       return name == '..' || name.contains(_search.text);
     }).toList();
     final primary = Color(config['primary']);
-    final fg = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark ? Colors.white : Colors.black87;
-    final shade = ThemeData.estimateBrightnessForColor(Color(config['background'])) == Brightness.dark
+    final fg = readerBrightness(primary) == Brightness.dark ? Colors.white : Colors.black87;
+    final shade = readerBrightness(Color(config['background'])) == Brightness.dark
         ? const Color(0x10ffffff) : const Color(0x10000000);
     final style = TextStyle(color: Color(config[widget.picker ? 'text' : 'secondary'] ?? config['text']), fontSize: 14);
     void back() {
@@ -263,7 +263,7 @@ class _FileManagerState extends State<FileManagerScreen> {
               onTap: () => _action('confirm', _selected),
               child: Container(alignment: Alignment.center, padding: const EdgeInsets.all(10),
                 child: Text(config['labels']['ok'], style: style.copyWith(color:
-                  ThemeData.estimateBrightnessForColor(Color(config['accent'])) == Brightness.dark
+                  readerBrightness(Color(config['accent'])) == Brightness.dark
                     ? Colors.white : Colors.black))),
             ))),
         ])),

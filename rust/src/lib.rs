@@ -21,6 +21,7 @@ mod search;
 mod shelf;
 mod sources;
 mod text_file;
+mod theme;
 mod web;
 
 use std::ffi::{CStr, CString, c_char};

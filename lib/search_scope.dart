@@ -74,7 +74,7 @@ class _ScopeState extends State<SearchScopePanel> {
     String label(String key) => c['labels'][key];
     Widget mode(bool single) {
       final active = single == _single;
-      final foreground = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark ? Colors.white : Colors.black;
+      final foreground = readerBrightness(accent) == Brightness.dark ? Colors.white : Colors.black;
       return Expanded(child: Semantics(selected: active, button: true, child: InkWell(
         onTap: () {
           if (active) return;

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/shelf');
 
 class ShelfScreen extends StatefulWidget {
@@ -109,7 +111,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       );
     }
     return Theme(
-      data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
       child: Scaffold(backgroundColor: background, body: body),
     );
   }

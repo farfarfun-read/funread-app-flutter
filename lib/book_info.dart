@@ -77,7 +77,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
       const SizedBox(height: 20),
     ];
     return Theme(
-      data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(top: false, bottom: false, child: Row(children: [
@@ -189,7 +189,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
   Widget _button(String method, String title, bool large) {
     final shelf = method == 'shelf';
     final bg = color(shelf ? 'bottom' : 'accent');
-    final dark = ThemeData.estimateBrightnessForColor(bg) == Brightness.dark;
+    final dark = readerBrightness(bg) == Brightness.dark;
     return Material(
       borderRadius: BorderRadius.circular(large ? 23 : 8),
       color: shelf ? const Color(0x10000000) : bg,

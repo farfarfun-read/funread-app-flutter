@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/editBook');
 
 class EditBookScreen extends StatefulWidget {
@@ -121,7 +123,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
       ),
     );
     return Theme(
-      data: ThemeData(useMaterial3: false, brightness: ThemeData.estimateBrightnessForColor(background)),
+      data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
       child: Material(color: background, child: Column(children: [
         Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 90, height: 126, child: Semantics(

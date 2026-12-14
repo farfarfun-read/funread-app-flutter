@@ -3,6 +3,8 @@ import 'dart:math' show pi;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 class AloudConfigPanel extends StatefulWidget {
   const AloudConfigPanel({super.key}) : engines = false;
   const AloudConfigPanel.engines({super.key}) : engines = true;
@@ -158,7 +160,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     }
     final background = Color(config['background']);
     return Theme(
-      data: ThemeData(useMaterial3: false, brightness: ThemeData.estimateBrightnessForColor(background)),
+      data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
       child: Material(color: background, child: SingleChildScrollView(
         child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),

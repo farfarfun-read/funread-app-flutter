@@ -65,7 +65,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
     final config = _config;
     if (config == null) return const SizedBox.shrink();
     final accent = Color(config['accent']);
-    final onAccent = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark ? Colors.white : Colors.black;
+    final onAccent = readerBrightness(accent) == Brightness.dark ? Colors.white : Colors.black;
     final text = Color(config['text']);
     final selection = _selection;
     final revision = selection?['revision'];

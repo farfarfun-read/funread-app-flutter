@@ -161,7 +161,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
     if (_failed) return Material(child: Center(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))));
     if (_config == null || _state['label'] == null) return const SizedBox.shrink();
     final bar = color('bar');
-    final fg = ThemeData.estimateBrightnessForColor(bar) == Brightness.dark ? Colors.white : Colors.black87;
+    final fg = readerBrightness(bar) == Brightness.dark ? Colors.white : Colors.black87;
     Widget arrow(bool up) => SizedBox.square(dimension: 36, child: IconButton(
       onPressed: () => _jump(up ? 0 : _meta.length),
       tooltip: label(up ? 'top' : 'bottom'),

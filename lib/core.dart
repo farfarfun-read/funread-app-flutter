@@ -3,6 +3,9 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 
+@Native<Bool Function(Uint32)>(symbol: 'funread_color_light', isLeaf: true)
+external bool colorLight(int argb);
+
 @Native<Pointer<Utf8> Function(Uint32, Pointer<Utf8>)>(symbol: 'funread_json')
 external Pointer<Utf8> _run(int operation, Pointer<Utf8> input);
 

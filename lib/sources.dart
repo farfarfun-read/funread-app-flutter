@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'explore.dart';
+import 'reader_theme.dart';
 
 const _rssChannel = MethodChannel('funread/rss');
 const _drawables = 'android/app/src/main/res/drawable';
@@ -175,10 +176,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
     final background = color('background');
     final primary = color('primary');
-    final foreground = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+    final foreground = readerBrightness(primary) == Brightness.dark
         ? Colors.white : Colors.black87;
     return Theme(
-      data: ThemeData(brightness: ThemeData.estimateBrightnessForColor(background), useMaterial3: false),
+      data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(

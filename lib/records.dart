@@ -119,7 +119,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
     final background = _color('background');
     final primary = _color('primary');
     final titleColor =
-        ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+        readerBrightness(primary) == Brightness.dark
         ? Colors.white
         : Colors.black87;
     return ReaderTheme(

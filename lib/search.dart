@@ -244,8 +244,8 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     final background = color('background');
     final primary = color('primary');
-    final fg = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark ? Colors.white : Colors.black87;
-    final dark = ThemeData.estimateBrightnessForColor(background) == Brightness.dark;
+    final fg = readerBrightness(primary) == Brightness.dark ? Colors.white : Colors.black87;
+    final dark = readerBrightness(background) == Brightness.dark;
     final shade = dark ? const Color(0x10ffffff) : const Color(0x10000000);
     return PopScope(
       canPop: !_focus.hasFocus,
@@ -317,7 +317,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _suggestions() {
-    final dark = ThemeData.estimateBrightnessForColor(color('background')) == Brightness.dark;
+    final dark = readerBrightness(color('background')) == Brightness.dark;
     Widget word(String text, VoidCallback tap, [VoidCallback? remove]) => Padding(
       padding: const EdgeInsets.all(3),
       child: Material(

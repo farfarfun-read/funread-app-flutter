@@ -4,6 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/core.dart';
 
 void main() {
+  test('theme contrast follows the AndroidX threshold even for transparent colors', () {
+    expect(colorLight(0xffbbbbbb), isFalse);
+    expect(colorLight(0x00bcbcbc), isTrue);
+    expect(colorLight(0x8000ff00), isTrue);
+    expect(colorLight(0xffff00ff), isFalse);
+  });
+
   test(
     'Rust preserves name order, sorts times stably and keeps the global total',
     () {

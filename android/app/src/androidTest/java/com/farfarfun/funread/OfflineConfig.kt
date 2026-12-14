@@ -25,6 +25,12 @@ internal fun themesFixture(capture: (String) -> Unit) {
     val args = InstrumentationRegistry.getArguments()
     check(args.getString("fixture") == "clean" || args.getString("phase") in listOf("original", "repeat", "warm", "upgrade"))
     val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val random = java.util.Random(131)
+    repeat(4352) {
+        val color = if (it < 256) 0x010101 * it else random.nextInt()
+        assertEquals(androidx.core.graphics.ColorUtils.calculateLuminance(color) >= 0.5,
+            com.farfarfun.funread.utils.ColorUtils.isColorLight(color))
+    }
     val file = java.io.File(ThemeConfig.configFilePath)
     val bytes = if (file.exists()) file.readBytes() else null
     val previous = ThemeConfig.configList.toList()
