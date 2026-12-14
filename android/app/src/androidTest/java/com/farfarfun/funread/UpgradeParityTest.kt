@@ -606,6 +606,7 @@ class UpgradeParityTest {
                     val animation = context.getString(R.string.page_anim)
                     expectVisible(indent, animation, context.getString(R.string.text_size))
                     screenshot("readerStyle")
+                    fontPickerFixture(::screenshot, true) { clickLabel(context.getString(R.string.text_font)) }
                     val options = context.resources.getStringArray(R.array.indent)
                     val next = if (oldIndent == "　") 2 else 1
                     clickLabel(indent)

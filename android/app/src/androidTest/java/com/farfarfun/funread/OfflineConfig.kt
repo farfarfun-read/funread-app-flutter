@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.config.ThemeConfig
+import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.config.ConfigActivity
 import com.farfarfun.funread.ui.config.ConfigTag
@@ -20,6 +21,50 @@ import org.junit.Assert.assertEquals
 import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
+
+internal fun fontPickerFixture(capture: (String) -> Unit, reader: Boolean, open: () -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val folder = prefs.getString("fontFolder", null)
+    val family = prefs.all["system_typefaces"] as? Int
+    val original = if (reader) ReadBookConfig.textFont else ""
+    val dir = java.io.File(context.cacheDir, "fonts-${System.nanoTime()}")
+    check(dir.mkdir())
+    val sample = dir.resolve("CI 123 雪.TTF")
+    val ignored = dir.resolve("Ignored.ttf.bak")
+    val back = context.getString(if (reader) R.string.page_anim else R.string.other_setting)
+    try {
+        context.assets.open("font/number.ttf").use { input ->
+            sample.outputStream().use { input.copyTo(it) }
+        }
+        ignored.writeText("not a font")
+        check(prefs.edit().putString("fontFolder", dir.path).commit())
+        open()
+        expectVisible(sample.name, absent = ignored.name)
+        clickLabel(sample.name)
+        expectVisible(back, absent = sample.name)
+        if (reader) assertEquals(sample.path, ReadBookConfig.textFont)
+        open()
+        expectVisible(sample.name, absent = ignored.name)
+        capture("fontList")
+        clickLabel(context.getString(R.string.default_font), ignoreCase = true)
+        val families = context.resources.getStringArray(R.array.system_typefaces)
+        expectVisible(*families)
+        capture("systemFont")
+        clickLabel(families[2])
+        expectVisible(back, absent = sample.name)
+        assertEquals(2, prefs.all["system_typefaces"])
+        if (reader) assertEquals("", ReadBookConfig.textFont)
+    } finally {
+        if (reader) ReadBookConfig.textFont = original
+        val edit = prefs.edit().putString("fontFolder", folder)
+        if (family == null) edit.remove("system_typefaces") else edit.putInt("system_typefaces", family)
+        check(edit.commit())
+        sample.delete()
+        ignored.delete()
+        dir.delete()
+    }
+}
 
 internal fun themesFixture(capture: (String) -> Unit) {
     val args = InstrumentationRegistry.getArguments()

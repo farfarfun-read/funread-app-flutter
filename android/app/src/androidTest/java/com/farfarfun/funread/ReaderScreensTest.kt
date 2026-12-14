@@ -733,6 +733,20 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun localAndSystemFonts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.OTHER_CONFIG)
+        ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
+            expectVisible(context.getString(R.string.other_setting))
+            fontPickerFixture({}, false) {
+                scenario.onActivity {
+                    com.farfarfun.funread.ui.font.FontSelectDialog().show(it.supportFragmentManager, "fonts")
+                }
+            }
+        }
+    }
+
+    @Test
     fun savedThemes() {
         themesFixture({})
     }
