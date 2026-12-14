@@ -547,7 +547,9 @@
 
 ## JsExtensions 声明的方法名（59）
 
-[cbadc96 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49282900464) 中 scriptHttp.txt 和 archives.txt 的三份差异均为空。按样本新增八个网络方法和八个归档方法。回环请求覆盖乱序完成、批量结果顺序、重定向、请求头、Cookie、表单原文及脚本导入。下载与缓存的直接调用已通过，等待 Rhino 显式调用后再勾选。归档覆盖 ZIP、RAR 4、7z 落盘读取、缺失条目、拒绝越界路径、无效后缀及 Rhino。7z 文件解压成功，按条目读取内存中 7z 的三个重载都抛出不可定位的 ArchiveException，Rhino 的包装异常链也一致。相同接口读取 ZIP 字节可返回原文。这是对原版限制的复现。网络执行、CookieStore、Rhino、LibArchive 与设备文件系统仍为旧实现。
+[5096431 的 API 35 四轮对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49288386217) 中，`scriptHttp.txt` 各 1,531 字节，三份差异均为空。Rhino 调用 cacheFile 的默认与显式时效重载后请求数保持 3，删除文件后重新下载已覆盖。downloadFile 的网络重载将次数增至 4，十六进制重载写入 `[0, 66]`。两项按样本勾选，仍由 Android 执行。该作业因旧包书签查询与漫画全屏提示失败，未将这两项纳入。
+
+[cbadc96 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49282900464) 中 scriptHttp.txt 和 archives.txt 的三份差异均为空。按样本新增八个网络方法和八个归档方法。回环请求覆盖乱序完成、批量结果顺序、重定向、请求头、Cookie、表单原文及脚本导入。该轮只覆盖下载与缓存的直接调用。归档覆盖 ZIP、RAR 4、7z 落盘读取、缺失条目、拒绝越界路径、无效后缀及 Rhino。7z 文件解压成功，按条目读取内存中 7z 的三个重载都抛出不可定位的 ArchiveException，Rhino 的包装异常链也一致。相同接口读取 ZIP 字节可返回原文。这是对原版限制的复现。网络执行、CookieStore、Rhino、LibArchive 与设备文件系统仍为旧实现。
 
 [c96aa69 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49204762661) 中原版三轮与升级版一轮的 encoding.txt 各 492 行且差异为空，包含 22 个成功的 Rhino 调用。此轮 WebSocket 回复关闭帧时报 Broken pipe，脚本报告此前已完整写入。下方 14 项和下一节 2 项勾选范围为 [OfflineScript.kt](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineScript.kt) 中直接调用与 Rhino 的全部对应重载，含编码、解码、转义、相对地址、简繁、章节数字和 HTML 样本。未覆盖全部字符集、语言环境和脚本。
 
@@ -572,10 +574,10 @@
 - [x] `base64DecodeToByteArray` × 2
 - [x] `base64Encode` × 2
 - [x] `bytesToStr` × 2
-- [ ] `cacheFile` × 2
+- [x] `cacheFile` × 2
 - [x] `connect` × 2
 - [x] `deleteFile`
-- [ ] `downloadFile` × 2
+- [x] `downloadFile` × 2
 - [x] `encodeURI` × 2
 - [x] `get`
 - [x] `get7zByteArrayContent`
