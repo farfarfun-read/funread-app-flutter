@@ -30,6 +30,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             rows.first['url'] != _rows.first['url'] && rows.any((row) => row['url'] == _rows.first['url']);
         setState(() => _rows = rows);
         if (firstChanged) _scroll('top');
+      } else if (call.method == 'dismissPicker' && mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
       } else if (call.method == 'scroll') {
         _scroll(call.arguments);
       }
@@ -101,6 +103,11 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Future<void> _menu(BuildContext context, Map row) async {
     final box = context.findRenderObject() as RenderBox;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    await _channel.invokeMethod<void>('pickerOpened');
+    if (!context.mounted) {
+      await _channel.invokeMethod<void>('pickerClosed');
+      return;
+    }
     final action = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(box.localToGlobal(Offset(0, box.size.height),
@@ -109,7 +116,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         for (final key in ['top', 'bottom', 'edit', 'disable', 'delete'])
           PopupMenuItem(value: key, child: Text(_config!['labels'][key])),
       ],
-    );
+    ).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
     if (mounted && action != null) await _act(row, action);
   }
 

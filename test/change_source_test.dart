@@ -54,6 +54,15 @@ void main() {
       }
       await tester.longPress(find.text('Source 1'));
       await tester.pumpAndSettle();
+      expect(calls.last.method, 'pickerOpened');
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), null);
+      await tester.pumpAndSettle();
+      expect(calls.last.method, 'pickerClosed');
+      expect(find.text('delete'), findsNothing);
+      expect(find.text('Source 1'), findsOneWidget);
+      await tester.longPress(find.text('Source 1'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('delete'));
       await tester.pumpAndSettle();
       expect(calls.last.method, 'delete');

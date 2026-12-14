@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.changesource
 
 import android.view.View
+import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
@@ -84,6 +85,14 @@ class ChangeSourceAdapter(private val host: Fragment, private val actions: Sourc
             if (call.method == "ready") {
                 ready = true
                 return adapter.snapshot()
+            }
+            if (call.method == "pickerOpened") {
+                capturePickerBack((host as DialogFragment).dialog)
+                return null
+            }
+            if (call.method == "pickerClosed") {
+                releasePickerBack()
+                return null
             }
             val url = call.argument<String>("url")
             val source = call.argument<String>("source")

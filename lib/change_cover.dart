@@ -68,7 +68,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
             return InkWell(
               onTap: () => _channel.invokeMethod<void>('select', {'url': row['url'], 'cover': row['cover']}),
               child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-                Expanded(child: Semantics(image: true, label: config['labels']['cover'],
+                SizedBox(width: double.infinity, height: height, child: Semantics(image: true, label: config['labels']['cover'],
                   child: IgnorePointer(child: AndroidView(
                     key: ValueKey((row['url'], row['cover'], row['name'], row['author'], row['origin'])),
                     viewType: 'funread/cover', creationParams: params, creationParamsCodec: const StandardMessageCodec(),
