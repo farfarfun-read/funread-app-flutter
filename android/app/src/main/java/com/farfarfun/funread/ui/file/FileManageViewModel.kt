@@ -3,6 +3,7 @@ package com.farfarfun.funread.ui.file
 import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.base.BaseViewModel
+import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.toastOnUi
 import java.io.File
 
@@ -14,26 +15,20 @@ class FileManageViewModel(application: Application) : BaseViewModel(application)
 
     val lastDir: File? get() = subDocs.lastOrNull() ?: rootDoc
 
+    internal fun filesIn(parentFile: File?): List<File> {
+        parentFile ?: return emptyList()
+        val files = parentFile.listFiles().orEmpty().asList()
+            .fileOrder({ !it.isFile }, name = { it.name }, natural = false)
+        return if (parentFile == rootDoc) files else listOf(parentFile) + files
+    }
+
     fun upFiles(parentFile: File?) {
         execute {
-            parentFile ?: return@execute emptyList()
-            if (parentFile == rootDoc) {
-                parentFile.listFiles()?.sortedWith(
-                    compareBy({ it.isFile }, { it.name })
-                )
-            } else {
-                val list = arrayListOf(parentFile)
-                parentFile.listFiles()?.sortedWith(
-                    compareBy({ it.isFile }, { it.name })
-                )?.let {
-                    list.addAll(it)
-                }
-                list
-            }
+            filesIn(parentFile)
         }.onStart {
             filesLiveData.postValue(emptyList())
         }.onSuccess {
-            filesLiveData.postValue(it ?: emptyList())
+            filesLiveData.postValue(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
         }

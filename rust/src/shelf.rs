@@ -31,6 +31,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
     metadata: JLongArray,
     names: JObjectArray,
     descending: jboolean,
+    natural: jboolean,
 ) -> jintArray {
     let result = (|| {
         let mut values = vec![0; env.get_array_length(&metadata).ok()? as usize];
@@ -61,10 +62,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
             }
             let (a, b) = if descending != 0 { (b, a) } else { (a, b) };
             let order = rows[a][1].cmp(&rows[b][1]);
-            if order.is_eq() && !keys.is_empty() {
+            if !order.is_eq() || keys.is_empty() {
+                order
+            } else if natural != 0 {
                 filename(&keys[a], &keys[b])
             } else {
-                order
+                keys[a].cmp(&keys[b])
             }
         });
         let result = env.new_int_array(indices.len() as i32).ok()?;

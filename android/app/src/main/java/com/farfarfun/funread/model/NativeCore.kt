@@ -131,7 +131,7 @@ internal object NativeCore {
     external fun mergeSearch(input: ByteArray): IntArray?
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
-    external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean): IntArray?
+    external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean, natural: Boolean): IntArray?
     external fun visibleChapters(
         total: Int, first: Int, daily: Int, startYear: Int, startMonth: Int, startDay: Int,
         year: Int, month: Int, day: Int

@@ -27,6 +27,8 @@ class FileOrderingTest {
                 Row(i, random.nextBoolean(), name, listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE).random(random))
             }
             assertEquals(rows.sortedWith(byName).reversed(), rows.fileOrder(name = Row::name).asReversed())
+            assertEquals(rows.sortedWith(byFolder then compareBy { it.name }),
+                rows.fileOrder(Row::dir, name = Row::name, natural = false))
             assertEquals(rows.sortedWith(byFolder then bySize then byName),
                 rows.fileOrder(Row::dir, { -it.value }, name = Row::name))
             for (reverse in listOf(true, false)) {
@@ -36,7 +38,7 @@ class FileOrderingTest {
                     rows.fileOrder(Row::dir, Row::value, reverse))
             }
         }
-        assertNull(NativeCore.fileOrder(longArrayOf(1), null, false))
-        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), emptyArray(), true))
+        assertNull(NativeCore.fileOrder(longArrayOf(1), null, false, true))
+        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), emptyArray(), true, false))
     }
 }
