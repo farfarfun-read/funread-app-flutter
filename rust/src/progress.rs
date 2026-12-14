@@ -118,6 +118,45 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKey(
     (code != 0 && keys.split(|&b| b == b',').any(|s| s == expected.as_bytes())) as jboolean
 }
 
+// Sign is direction. Magnitudes 1 and 2 turn immediately or through debounce.
+// 3 consumes an ignored repeat and 4 ends a volume-key turn.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKeyAction(
+    _env: JNIEnv,
+    _object: JObject,
+    code: jint,
+    prev: jboolean,
+    next: jboolean,
+    volume: jboolean,
+    release: jboolean,
+    repeat: jboolean,
+    immediate: jboolean,
+) -> jint {
+    if release != 0 {
+        return if volume != 0 && matches!(code, 24 | 25) {
+            4
+        } else {
+            0
+        };
+    }
+    let direction = match code {
+        _ if prev != 0 => -1,
+        _ if next != 0 => 1,
+        24 if volume != 0 => -1,
+        25 if volume != 0 => 1,
+        92 => -1,
+        93 | 62 => 1,
+        _ => return 0,
+    };
+    if immediate != 0 {
+        direction
+    } else if repeat != 0 {
+        3
+    } else {
+        direction * 2
+    }
+}
+
 fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {
     if !(x >= 0.0 && x < width && y >= 0.0 && y < height) {
         return -1;

@@ -110,6 +110,9 @@ internal object NativeCore {
     external fun splitCandidates(text: CharArray, minimum: Int, trigger: Int): IntArray?
     external fun reduceDialogue(text: CharArray): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
+    external fun pageKeyAction(
+        code: Int, prev: Boolean, next: Boolean, volume: Boolean, release: Boolean, repeat: Boolean, immediate: Boolean
+    ): Int
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?

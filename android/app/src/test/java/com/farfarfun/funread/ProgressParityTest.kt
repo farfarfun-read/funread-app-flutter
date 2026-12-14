@@ -369,6 +369,29 @@ class ProgressParityTest {
     }
 
     @Test
+    fun customPageKeysWinBeforeVolumeAndDefaultBindings() {
+        val flags = listOf(false, true)
+        for (code in listOf(0, 9, 24, 25, 62, 92, 93, 123)) for (prev in flags) for (next in flags) {
+            for (volume in flags) for (release in flags) for (repeat in flags) for (immediate in flags) {
+                val turn = if (immediate) 1 else 2
+                val expected = when {
+                    release -> if (code in 24..25 && volume) 4 else 0
+                    prev -> -turn
+                    next -> turn
+                    code == 24 -> if (volume) -turn else 0
+                    code == 25 -> if (volume) turn else 0
+                    code == 92 -> -turn
+                    code == 93 || code == 62 -> turn
+                    else -> 0
+                }
+                val skipRepeat = repeat && !immediate && !release && expected != 0
+                assertEquals(if (skipRepeat) 3 else expected,
+                    NativeCore.pageKeyAction(code, prev, next, volume, release, repeat, immediate))
+            }
+        }
+    }
+
+    @Test
     fun hardwareKeyCodesCompareAsExactTokens() {
         val values = listOf("", "0", "-1", "24", " 24", "024", "25", "93", "24，25", "😀", ",")
         for (a in values) for (b in values) for (code in listOf(-1, 0, 24, 25, 93)) {

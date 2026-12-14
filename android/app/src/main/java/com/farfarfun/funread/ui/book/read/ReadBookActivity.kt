@@ -59,6 +59,7 @@ import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
@@ -683,59 +684,49 @@ class ReadBookActivity : BaseReadBookActivity(),
         if (menuLayoutIsVisible) {
             return super.onKeyDown(keyCode, event)
         }
-        val longPress = event.repeatCount > 0
-        when {
-            isPrevKey(keyCode) -> {
-                handleKeyPage(PageDirection.PREV, longPress)
-                return true
-            }
-
-            isNextKey(keyCode) -> {
-                handleKeyPage(PageDirection.NEXT, longPress)
-                return true
-            }
-        }
-        when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> if (volumeKeyPage(PageDirection.PREV, longPress)) {
-                return true
-            }
-
-            KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumeKeyPage(PageDirection.NEXT, longPress)) {
-                return true
-            }
-
-            KeyEvent.KEYCODE_PAGE_UP -> {
-                handleKeyPage(PageDirection.PREV, longPress)
-                return true
-            }
-
-            KeyEvent.KEYCODE_PAGE_DOWN -> {
-                handleKeyPage(PageDirection.NEXT, longPress)
-                return true
-            }
-
-            KeyEvent.KEYCODE_SPACE -> {
-                handleKeyPage(PageDirection.NEXT, longPress)
-                return true
-            }
-        }
-
-        return super.onKeyDown(keyCode, event)
+        return dispatchPageKey(keyCode, false, event.repeatCount > 0) || super.onKeyDown(keyCode, event)
     }
 
-    /**
-     * 松开按键事件
-     */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                if (volumeKeyPage(PageDirection.NONE, false)) {
-                    return true
-                }
-            }
-
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (dispatchPageKey(keyCode, true, false)) return true
         }
         return super.onKeyUp(keyCode, event)
+    }
+
+    private fun dispatchPageKey(code: Int, release: Boolean, repeat: Boolean): Boolean {
+        val prev = !release && isPrevKey(code)
+        val next = !release && !prev && isNextKey(code)
+        val volume = (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            !prev && !next && AppConfig.volumeKeyPage && (AppConfig.volumeKeyPageOnPlay || !BaseReadAloudService.isPlay())
+        val immediate = !release && AppConfig.keyPageOnLongPress
+        val action = if (NativeCore.available) {
+            NativeCore.pageKeyAction(code, prev, next, volume, release, repeat, immediate)
+        } else {
+            val direction = when {
+                release -> if (volume) 4 else 0
+                prev -> -1
+                next -> 1
+                code == KeyEvent.KEYCODE_PAGE_UP || volume && code == KeyEvent.KEYCODE_VOLUME_UP -> -1
+                code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_SPACE || volume -> 1
+                else -> 0
+            }
+            when {
+                release || direction == 0 || immediate -> direction
+                repeat -> 3
+                else -> direction * 2
+            }
+        }
+        when (action) {
+            -1 -> keyPage(PageDirection.PREV)
+            1 -> keyPage(PageDirection.NEXT)
+            -2 -> keyPageDebounce(PageDirection.PREV)
+            2 -> keyPageDebounce(PageDirection.NEXT)
+            3 -> return true
+            4 -> keyPage(PageDirection.NONE)
+            else -> return false
+        }
+        return true
     }
 
     /**
@@ -918,39 +909,10 @@ class ReadBookActivity : BaseReadBookActivity(),
         if (menuLayoutIsVisible || !AppConfig.mouseWheelPage) {
             return
         }
-        keyPageDebounce(direction, mouseWheel = true, longPress = false)
+        keyPageDebounce(direction, mouseWheel = true)
     }
 
-    /**
-     * 音量键翻页
-     */
-    private fun volumeKeyPage(direction: PageDirection, longPress: Boolean): Boolean {
-        if (!AppConfig.volumeKeyPage) {
-            return false
-        }
-        if (!AppConfig.volumeKeyPageOnPlay && BaseReadAloudService.isPlay()) {
-            return false
-        }
-        handleKeyPage(direction, longPress)
-        return true
-    }
-
-    private fun handleKeyPage(direction: PageDirection, longPress: Boolean) {
-        if (AppConfig.keyPageOnLongPress || direction == PageDirection.NONE) {
-            keyPage(direction)
-        } else {
-            keyPageDebounce(direction, longPress = longPress)
-        }
-    }
-
-    private fun keyPageDebounce(
-        direction: PageDirection,
-        mouseWheel: Boolean = false,
-        longPress: Boolean
-    ) {
-        if (longPress) {
-            return
-        }
+    private fun keyPageDebounce(direction: PageDirection, mouseWheel: Boolean = false) {
         nextPageDebounce.apply {
             wait = if (mouseWheel) 200L else 600L
             leading = !mouseWheel
