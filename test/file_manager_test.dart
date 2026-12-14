@@ -69,7 +69,7 @@ void main() {
       if (call.method == 'config') {
         return {'arrow': pixel, 'file': pixel, 'folder': pixel, 'create': pixel, 'title': '选择文件',
           'labels': {'create': '新建', 'ok': '确定', 'cancel': '取消'}, 'card': 0xffffffff,
-          'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000, 'disabled': 0xff888888,
+          'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xa6000000, 'disabled': 0xff888888,
           'accent': 0xff4455ff};
       }
       calls.add(call);
@@ -91,6 +91,13 @@ void main() {
     await send(1);
     await tester.tap(find.text('book.txt'));
     await tester.pumpAndSettle();
+    final label = find.text('book.txt');
+    expect(tester.widget<Text>(label).style!.color, Colors.black);
+    final row = find.ancestor(of: label, matching: find.byType(DecoratedBox)).first;
+    expect(tester.getSize(row).height, 34);
+    final border = tester.widget<DecoratedBox>(row).decoration as BoxDecoration;
+    expect(border.color, isNull);
+    expect(border.border, Border.all(color: const Color(0xa6000000)));
     await tester.tap(find.text('book.zip'));
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();

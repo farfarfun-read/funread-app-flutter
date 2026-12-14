@@ -176,7 +176,9 @@ class _FileManagerState extends State<FileManagerScreen> {
     final fg = readerBrightness(primary) == Brightness.dark ? Colors.white : Colors.black87;
     final shade = readerBrightness(Color(config['background'])) == Brightness.dark
         ? const Color(0x10ffffff) : const Color(0x10000000);
-    final style = TextStyle(color: Color(config[widget.picker ? 'text' : 'secondary'] ?? config['text']), fontSize: 14);
+    final text = Color(config['text']);
+    final secondary = Color(config['secondary'] ?? config['text']);
+    final style = TextStyle(color: widget.picker ? text : secondary, fontSize: 14, letterSpacing: 0);
     void back() {
       if (path.length == 1) {
         SystemNavigator.pop();
@@ -193,9 +195,10 @@ class _FileManagerState extends State<FileManagerScreen> {
         backgroundColor: Color(config[widget.picker ? 'card' : 'background']),
         appBar: widget.picker ? AppBar(
           automaticallyImplyLeading: false, primary: false,
-          title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 20, letterSpacing: 0)),
           actions: [IconButton(tooltip: config['labels']['create'], onPressed: _create,
-            icon: ImageIcon(MemoryImage(config['create'])))],
+            icon: ImageIcon(MemoryImage(config['create']), color: fg))],
         ) : AppBar(
           leading: BackButton(onPressed: back), titleSpacing: 0,
           title: Padding(padding: const EdgeInsetsDirectional.only(start: 16, end: 24),
@@ -226,7 +229,7 @@ class _FileManagerState extends State<FileManagerScreen> {
               children: [
                 for (var i = 0; i < path.length; i++)
                   InkWell(onTap: () => _action('path', i), child: Row(children: [
-                    Text(path[i], style: style),
+                    Text(path[i], style: style.copyWith(color: secondary)),
                     Image.memory(config['arrow'], width: 20, height: 24),
                   ])),
               ]))),
@@ -248,12 +251,15 @@ class _FileManagerState extends State<FileManagerScreen> {
                   }
                 },
                 onLongPress: widget.picker ? null : up ? () {} : () => _menu(row, index),
-                child: Ink(color: selected ? Color(config['text']) : null,
+                child: DecoratedBox(decoration: selected ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(1),
+                  border: Border.all(color: text.withValues(alpha: text.a * secondary.a)),
+                ) : const BoxDecoration(),
                 child: Padding(padding: const EdgeInsets.all(5), child: Row(children: [
                   Image.memory(config[file['icon']], width: 24, height: 24),
                   Expanded(child: Text(up ? '..' : file['name'], style: !enabled
                     ? style.copyWith(color: Color(config['disabled']))
-                    : selected ? style.copyWith(color: Color(config['card'])) : style)),
+                    : style)),
                 ])),
               ))));
             },
@@ -262,8 +268,9 @@ class _FileManagerState extends State<FileManagerScreen> {
             child: Material(color: Color(config['accent']), child: InkWell(
               onTap: () => _action('confirm', _selected),
               child: Container(alignment: Alignment.center, padding: const EdgeInsets.all(10),
-                child: Text(config['labels']['ok'], style: style.copyWith(color:
-                  readerBrightness(Color(config['accent'])) == Brightness.dark
+                child: Text(config['labels']['ok'], style: style.copyWith(
+                  fontWeight: FontWeight.w500, height: 1.35,
+                  color: readerBrightness(Color(config['accent'])) == Brightness.dark
                     ? Colors.white : Colors.black))),
             ))),
         ])),
