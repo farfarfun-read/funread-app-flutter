@@ -227,8 +227,16 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
         val refresh = context.getString(R.string.refresh)
         val delete = context.getString(R.string.delete)
         ActivityScenario.launch<ReadRssActivity>(intent).use {
-            expectVisible(refresh, add, "CI Offline RSS")
+            val share = context.getString(R.string.share)
+            val narrow = context.resources.configuration.screenWidthDp < 360
+            expectVisible(refresh, add, "CI Offline RSS", absent = if (narrow) share else null)
             capture("rssReading")
+            if (narrow) {
+                it.onActivity { host -> host.openOptionsMenu() }
+                expectVisible(share, context.getString(R.string.read_aloud))
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                expectVisible(refresh, add, "CI Offline RSS", absent = share)
+            }
             clickLabel(refresh)
             expectVisible(add, "CI Offline RSS")
             clickLabel(add)

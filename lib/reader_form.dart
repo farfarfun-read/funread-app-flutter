@@ -93,19 +93,22 @@ class _ReaderFormState extends State<ReaderForm> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (widget.variable) ...[
                 caption('variable'),
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TextFormField(
+                Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: TextFormField(
                   initialValue: _draft['variable'], maxLines: null, cursorColor: accent,
                   style: TextStyle(fontSize: 18, color: Color(config['text'])),
+                  decoration: const InputDecoration(isDense: true,
+                    contentPadding: EdgeInsets.only(top: 12, bottom: 4)),
                   onChanged: (value) => _draft['variable'] = value,
                 )),
                 caption(labels['comment']),
                 Padding(padding: const EdgeInsets.all(3), child: SelectableText(config['comment'],
                   style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0))),
               ] else for (final key in ['title', 'group'])
-                Padding(padding: const EdgeInsets.only(top: 3), child: TextFormField(
+                Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 0), child: TextFormField(
                   initialValue: _draft[key], maxLines: null,
                   cursorColor: accent, style: TextStyle(fontSize: 18, color: Color(config['text'])),
-                  decoration: ruleInput(labels[key == 'group' ? 'groupName' : key], accent),
+                  decoration: ruleInput(labels[key == 'group' ? 'groupName' : key], accent)
+                      .copyWith(contentPadding: const EdgeInsets.only(top: 1, bottom: 2)),
                   onChanged: (value) => _draft[key] = value,
                 )),
               if (_error != null) Text(_error!),

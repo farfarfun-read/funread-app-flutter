@@ -56,6 +56,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Old'), findsOneWidget);
       expect(find.text('News'), findsOneWidget);
+      for (final field in find.byType(TextFormField).evaluate()) {
+        final rect = tester.getRect(find.byWidget(field.widget));
+        expect(rect.left, 36);
+        expect(rect.right, 284);
+      }
       await tester.enterText(find.byType(TextFormField).first, ' 新的标题 ');
       await tester.enterText(find.byType(TextFormField).last, '\u3000');
       if (action.key == 'outside') {

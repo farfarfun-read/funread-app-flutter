@@ -138,8 +138,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.rss_read, menu)
         if (flutterBrowserActions) {
-            menu.removeItem(R.id.menu_rss_refresh)
-            menu.removeItem(R.id.menu_rss_star)
+            // Preserve both action slots when AppCompat places share and read-aloud.
+            menu.findItem(R.id.menu_rss_refresh).setActionView(android.widget.Space(this))
+            menu.findItem(R.id.menu_rss_star).setActionView(android.widget.Space(this))
         }
         return super.onCompatCreateOptionsMenu(menu)
     }

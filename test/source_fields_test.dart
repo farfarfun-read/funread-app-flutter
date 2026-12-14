@@ -81,6 +81,8 @@ void main() {
         await tester.pump();
       }
       expect(find.text('旧值'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('变量说明')).dy -
+          tester.getBottomLeft(find.byType(TextFormField)).dy, 11);
       expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, '说明\nsource.getVariable()');
       await tester.enterText(find.byType(TextFormField), value ?? '丢弃');
       if (value == null) {
