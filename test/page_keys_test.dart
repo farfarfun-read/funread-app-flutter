@@ -11,7 +11,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
-          'prev': '24,', 'next': '25', 'text': 0xff121212, 'accent': 0xff009688,
+          'titleColor': 0x8a000000, 'prev': '24,', 'next': '25', 'text': 0xff121212, 'accent': 0xff009688,
           'button': 0xffcccccc, 'secondary': 0xff999999, 'background': 0xffffffff,
           'labels': {'title': '自定义', 'prev': '上一页', 'next': '下一页',
             'help': '说明', 'reset': '重置', 'ok': '确定'},
@@ -28,6 +28,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: PageKeysPanel()));
     await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('自定义')).style!.color, const Color(0x8a000000));
     final fields = find.byType(TextField);
     await tester.tap(fields.first);
     await tester.pump();

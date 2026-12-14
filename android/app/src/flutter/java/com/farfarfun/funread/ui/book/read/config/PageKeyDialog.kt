@@ -45,6 +45,7 @@ class PageKeyDialog(context: Context) : Dialog(context) {
         )
         channel = context.readerChannel(engine, scope, "pageKeys", labels, {
             mapOf("button" to context.getCompatColor(R.color.btn_bg_press),
+                "titleColor" to android.widget.TextView(context).currentTextColor,
                 "prev" to context.getPrefString(PreferKey.prevKeys).orEmpty(),
                 "next" to context.getPrefString(PreferKey.nextKeys).orEmpty())
         }) { call ->

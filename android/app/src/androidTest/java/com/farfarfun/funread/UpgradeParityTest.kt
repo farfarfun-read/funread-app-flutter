@@ -64,6 +64,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class UpgradeParityTest {
@@ -451,6 +453,80 @@ class UpgradeParityTest {
         check(text.none { it.selected })
     }
 
+    private fun pageKeys(scenario: ActivityScenario<ReadBookActivity>) {
+        val context = instrumentation.targetContext
+        val prefs = context.defaultSharedPreferences
+        val prev = "24,24, 92,"
+        val next = "025,93"
+        fun restore() {
+            check(prefs.edit().putString("prevKeyCodes", prev).putString("nextKeyCodes", next).commit())
+        }
+        fun verify(previous: String, following: String) {
+            assertEquals(previous, prefs.all["prevKeyCodes"])
+            assertEquals(following, prefs.all["nextKeyCodes"])
+            scenario.onActivity { activity ->
+                assertEquals(previous.isNotEmpty(), activity.isPrevKey(24))
+                assertEquals(previous.endsWith(",92"), activity.isPrevKey(92))
+                assertEquals(following.isNotEmpty(), activity.isNextKey(93))
+                check(!activity.isNextKey(25))
+            }
+        }
+        if (phase == "repeat") {
+            check(!prefs.contains("prevKeyCodes") && !prefs.contains("nextKeyCodes"))
+            scenario.onActivity { check(!it.isPrevKey(24) && !it.isNextKey(93)) }
+            restore()
+        }
+        verify(prev, next)
+        val title = context.getString(R.string.custom_page_key)
+        val ok = context.getString(R.string.ok)
+        fun edit(save: Boolean, action: (PageKeyDialog) -> Unit) {
+            val closed = CountDownLatch(1)
+            lateinit var keys: PageKeyDialog
+            scenario.onActivity {
+                keys = PageKeyDialog(it)
+                keys.setOnDismissListener { closed.countDown() }
+                keys.show()
+            }
+            try {
+                action(keys)
+                if (save) clickLabel(ok) else scenario.onActivity { keys.dismiss() }
+                check(closed.await(5, TimeUnit.SECONDS)) { "Page keys did not close" }
+            } finally {
+                scenario.onActivity { if (keys.isShowing) keys.dismiss() }
+            }
+        }
+        try {
+            for (save in listOf(false, true)) {
+                edit(save) { keys ->
+                    expectVisible(title, prev, next)
+                    if (!save) screenshot("keys")
+                    for ((value, code) in listOf(prev to 92, next to 93)) {
+                        focusField(value)
+                        instrumentation.waitForIdleSync()
+                        scenario.onActivity {
+                            check(keys.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code)))
+                        }
+                        expectVisible(if (value.endsWith(',')) "$value$code" else "$value,$code")
+                    }
+                    verify(prev, next)
+                }
+                if (save) verify("${prev}92", "$next,93") else verify(prev, next)
+            }
+            for (save in listOf(false, true)) {
+                edit(save) {
+                    expectVisible(title, "${prev}92", "$next,93")
+                    clickLabel(context.getString(R.string.reset))
+                    expectVisible(title, ok, absent = prev)
+                    expectVisible(title, ok, absent = next)
+                    verify("${prev}92", "$next,93")
+                }
+                if (save) verify("", "") else verify("${prev}92", "$next,93")
+            }
+        } finally {
+            restore()
+        }
+    }
+
     private fun offlineReading(url: String) {
         val origin = url.substringBeforeLast('/')
         val text = (1..80).joinToString("\n") { "第${it}段，甲😀乙𠮷。A short sentence with punctuation." }
@@ -571,36 +647,7 @@ class UpgradeParityTest {
                 directory.resolve("$phase-selection.txt").writeText(selection)
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences
-                if (phase == "repeat") {
-                    check(!prefs.contains("prevKeyCodes") && !prefs.contains("nextKeyCodes"))
-                    it.onActivity { activity ->
-                        check(!activity.isPrevKey(24) && !activity.isNextKey(93))
-                    }
-                    check(prefs.edit().putString("prevKeyCodes", "24,24, 92,")
-                        .putString("nextKeyCodes", "025,93").commit())
-                }
-                assertEquals("24,24, 92,", prefs.all["prevKeyCodes"])
-                assertEquals("025,93", prefs.all["nextKeyCodes"])
-                lateinit var keys: PageKeyDialog
-                it.onActivity { activity ->
-                    check(activity.isPrevKey(24) && !activity.isPrevKey(92))
-                    check(activity.isNextKey(93) && !activity.isNextKey(25))
-                    keys = PageKeyDialog(activity)
-                    keys.show()
-                }
-                expectVisible(context.getString(R.string.custom_page_key), "24,24, 92,", "025,93")
-                screenshot("keys")
-                for ((value, code) in listOf("24,24, 92," to 92, "025,93" to 93)) {
-                    focusField(value)
-                    instrumentation.waitForIdleSync()
-                    it.onActivity {
-                        check(keys.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code)))
-                    }
-                    expectVisible(if (value.endsWith(',')) "$value$code" else "$value,$code")
-                }
-                it.onActivity { keys.dismiss() }
-                assertEquals("24,24, 92,", prefs.all["prevKeyCodes"])
-                assertEquals("025,93", prefs.all["nextKeyCodes"])
+                pageKeys(it)
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
