@@ -107,6 +107,7 @@ class UpgradeParityTest {
                 val fixtures = listOf(
                     runCatching { sourceListFixture(::screenshot) },
                     runCatching { rssListFixture(::screenshot) },
+                    runCatching { sourceEditorsFixture(::screenshot, ::changeField) },
                     runCatching { webLoginFixture(::screenshot) },
                     runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) },
                     runCatching { filePickerFixture(::screenshot) },

@@ -74,7 +74,7 @@ compare_room() {
 failed=0
 mode=${1:-full}
 reader_panels=(grid auto playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig aloudEnabled aloudDisabled effective chapterEditor)
-source_panels=(sourceList sourceLogin webLogin sourceGroups pickSource rssList rssReading rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker)
+source_panels=(sourceList sourceLogin webLogin sourceEdit rssEdit sourceVariable rssVariable sourceGroups pickSource rssList rssReading rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker)
 if [[ "$mode" == full ]]; then
     compare_room original || failed=1
 fi
@@ -91,7 +91,7 @@ for phase in original repeat warm upgrade; do
         files=(info.png chapters.png reader.png positions.txt)
     fi
     if [[ "$mode" == full ]]; then
-        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png sourceEdit.png rssEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
+        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
     fi
     for file in "${files[@]}"; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1

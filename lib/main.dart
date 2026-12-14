@@ -38,6 +38,7 @@ import 'rule_subscriptions.dart';
 import 'rss_history.dart';
 import 'reader_search.dart';
 import 'reader_choice.dart';
+import 'reader_form.dart';
 import 'qr_actions.dart';
 import 'source_login.dart';
 import 'search.dart';
@@ -80,7 +81,8 @@ class FunRead extends StatelessWidget {
       "/bookmarkEditor" => const BookmarkEditorPanel(),
       "/cache" => const CacheScreen(),
       "/favorites" => const FavoritesScreen(),
-      "/favoriteEditor" => const FavoriteEditorPanel(),
+      "/favoriteEditor" => const ReaderForm.favorite(),
+      "/variableEditor" => const ReaderForm.variable(),
       "/rss" => const SourcesScreen(explore: false),
       "/articles" => const ArticlesScreen(),
       "/rssHistory" => const RssHistoryPanel(),

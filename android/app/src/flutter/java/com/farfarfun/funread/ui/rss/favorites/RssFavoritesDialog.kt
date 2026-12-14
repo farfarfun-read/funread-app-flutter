@@ -1,39 +1,20 @@
 package com.farfarfun.funread.ui.rss.favorites
 
-import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
 import androidx.core.os.bundleOf
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.ReaderFormDialog
 import com.farfarfun.funread.data.entities.RssArticle
-import com.farfarfun.funread.utils.setLayout
-import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
-class RssFavoritesDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+class RssFavoritesDialog() : ReaderFormDialog() {
     constructor(article: RssArticle) : this() {
         arguments = bundleOf("title" to article.title, "group" to article.group)
     }
 
-    override fun onStart() {
-        super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    }
+    override fun panel() = FavoriteEditor()
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (arguments == null) {
-            dismiss()
-        } else if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
-    }
-
-    class Editor : ReaderPane("favoriteEditor") {
+    class FavoriteEditor : ReaderFormDialog.Editor("favoriteEditor") {
         private val host get() = requireParentFragment() as RssFavoritesDialog
-        override fun getTransparencyMode() = TransparencyMode.transparent
-        override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf(
             "favorite" to R.string.favorite, "title" to R.string.title, "groupName" to R.string.group_name
         )

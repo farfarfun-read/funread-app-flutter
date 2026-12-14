@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/core.dart';
 import 'package:funread_app_flutter/favorites.dart';
+import 'package:funread_app_flutter/reader_form.dart';
 
 void main() {
   final rows = [
@@ -51,7 +52,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     for (final action in {'取消': 'cancel', '确定': 'save', '删除': 'delete', 'outside': 'cancel'}.entries) {
       calls.clear();
-      await tester.pumpWidget(MaterialApp(home: FavoriteEditorPanel(key: ValueKey(action.key))));
+      await tester.pumpWidget(MaterialApp(home: ReaderForm.favorite(key: ValueKey(action.key))));
       await tester.pumpAndSettle();
       expect(find.text('Old'), findsOneWidget);
       expect(find.text('News'), findsOneWidget);
