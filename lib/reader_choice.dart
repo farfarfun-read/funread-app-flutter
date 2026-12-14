@@ -53,7 +53,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
     return Material(color: Color(config['background']), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if ((config['title'] as String).isNotEmpty)
-          Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
+          Padding(padding: EdgeInsets.fromLTRB(24, radio ? 20 : 21, 24, radio ? 10 : 11),
           child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
             height: 1.2, fontWeight: FontWeight.w500))),
         Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),

@@ -91,7 +91,7 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
     String minutes(int value) => (labels['timer'] as String).replaceFirst('%d', '$value');
     Widget button(String action, {bool enabled = true, double width = 30}) => SizedBox(
       width: width, height: 30, child: IconButton(
-        tooltip: labels[action], padding: EdgeInsets.zero,
+        tooltip: labels[action], padding: EdgeInsets.zero, iconSize: 30,
         icon: ImageIcon(MemoryImage(config['icons'][action]), color: fg, size: 30),
         onPressed: !enabled ? null : () {
           if (action == 'reduce') setState(() => _speed--);
@@ -141,10 +141,14 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
               if (!_follow) Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: Text(((_speed + 5) / 10).toStringAsFixed(1))),
             ])),
-            Flexible(child: InkWell(onTap: () => follow(!_follow), child: Text(labels['follow']))),
-            Theme(data: ThemeData(useMaterial3: false, brightness: readerBrightness(Color(config['bar']))),
+            Expanded(child: Align(alignment: AlignmentDirectional.centerEnd, child: InkWell(
+              onTap: () => follow(!_follow), child: Text(labels['follow'], textAlign: TextAlign.end),
+            ))),
+            SizedBox(width: 44, child: Theme(
+              data: ThemeData(useMaterial3: false, brightness: readerBrightness(Color(config['bar']))),
               child: Switch(value: _follow, onChanged: follow, activeThumbColor: accent,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            )),
           ]),
         )),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Row(children: [

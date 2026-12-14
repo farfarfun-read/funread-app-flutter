@@ -53,8 +53,10 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(
-        width: 320, height: radio ? 350 : 302, child: const ReaderChoicePanel()))));
+        width: 320, height: radio ? 350 : 304, child: const ReaderChoicePanel()))));
       await tester.pumpAndSettle();
+      final top = tester.getTopLeft(find.byType(ReaderChoicePanel)).dy;
+      expect(tester.getTopLeft(find.byType(ListView)).dy - top, radio ? 54 : 56);
       expect(find.byIcon(Icons.radio_button_checked), radio ? findsOneWidget : findsNothing);
       expect(find.text('CANCEL'), radio ? findsOneWidget : findsNothing);
       await tester.tap(find.text('五'));
