@@ -89,17 +89,27 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
         type = BookType.text or BookType.local, group = group, durChapterTime = 2000)
     val audio = Book(bookUrl = "https://cache.invalid/audio", name = "Audio only", type = BookType.audio,
         group = group, origin = network.origin, durChapterTime = 3000)
+    val partial = network.copy(bookUrl = "https://cache.invalid/partial", name = "CI Partial cache",
+        durChapterTime = 1500)
+    val chapters = Array(3) { index ->
+        BookChapter(bookUrl = partial.bookUrl, index = index, url = "${partial.bookUrl}/$index",
+            title = "Part $index", isVolume = index == 0)
+    }
     val intent = Intent(context, CacheActivity::class.java).putExtra("groupId", group)
-    appDb.bookDao.insert(network, local, audio)
+    appDb.bookDao.insert(network, local, audio, partial)
     try {
+        appDb.bookChapterDao.insert(*chapters)
+        BookHelp.saveText(partial, chapters[1], "已缓存😀")
         ActivityScenario.launch<CacheActivity>(intent).use {
             expectVisible(network.name, local.name, context.getString(R.string.local_book),
+                partial.name, context.getString(R.string.download_count, 2, 3),
                 context.getString(R.string.download_count, 0, 7))
             check(audio.name !in visibleText(checkNotNull(automation.rootInActiveWindow)))
             capture()
         }
     } finally {
-        appDb.bookDao.delete(network, local, audio)
+        BookHelp.clearCache(partial)
+        appDb.bookDao.delete(network, local, audio, partial)
     }
 }
 

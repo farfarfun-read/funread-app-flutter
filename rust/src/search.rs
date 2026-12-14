@@ -6,6 +6,47 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ptr;
 
+fn key_at(env: &mut JNIEnv, values: &JObjectArray, index: i32) -> Option<Vec<u8>> {
+    let key = JString::from(env.get_object_array_element(values, index).ok()?);
+    // Compare modified UTF-8 verbatim, including embedded NUL and isolated surrogates.
+    let bytes = env.get_string(&key).ok()?.to_bytes().to_vec();
+    env.delete_local_ref(key).ok()?;
+    Some(bytes)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachedChapters(
+    mut env: JNIEnv,
+    _object: JObject,
+    files: JObjectArray,
+    names: JObjectArray,
+    volumes: JByteArray,
+) -> jintArray {
+    let result = (|| {
+        let count = env.get_array_length(&files).ok()?;
+        let mut available = HashSet::with_capacity(count as usize);
+        for i in 0..count {
+            available.insert(key_at(&mut env, &files, i)?);
+        }
+        let flags = env.convert_byte_array(&volumes).ok()?;
+        if flags.len() != env.get_array_length(&names).ok()? as usize {
+            return None;
+        }
+        let mut indices = Vec::new();
+        if !available.is_empty() {
+            for (i, &volume) in flags.iter().enumerate() {
+                if volume != 0 || available.contains(&key_at(&mut env, &names, i as i32)?) {
+                    indices.push(i as i32);
+                }
+            }
+        }
+        let result = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&result, 0, &indices).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_uniqueUrls(
     mut env: JNIEnv,
@@ -20,10 +61,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_uniqueUrls(
         let mut indices = Vec::with_capacity(len as usize);
         for i in 0..len {
             let index = if from_end != 0 { len - 1 - i } else { i };
-            let url = JString::from(env.get_object_array_element(&urls, index).ok()?);
-            // Compare modified UTF-8 verbatim, including embedded NUL and isolated surrogates.
-            let key = env.get_string(&url).ok()?.to_bytes().to_vec();
-            env.delete_local_ref(url).ok()?;
+            let key = key_at(&mut env, &urls, index)?;
             if seen.insert(key) {
                 indices.push(index);
             }

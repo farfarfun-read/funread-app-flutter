@@ -11,6 +11,22 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun cachedChaptersIncludeVolumesOnlyWhenCacheExists() {
+        val names = arrayOf("a.nb", "A.nb", "雪😀.nb", "a.nb", "\uD800.nb", "b.nb")
+        for (mask in 0 until (1 shl names.size)) {
+            val files = names.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+            for (flags in 0 until (1 shl names.size)) {
+                val volumes = ByteArray(names.size) { ((flags shr it) and 1).toByte() }
+                val expected = names.indices.filter {
+                    files.isNotEmpty() && (names[it] in files || volumes[it].toInt() != 0)
+                }
+                assertEquals(expected, NativeCore.cachedChapters(files.toTypedArray(), names, volumes)?.toList())
+            }
+        }
+        assertEquals(null, NativeCore.cachedChapters(emptyArray(), names, byteArrayOf()))
+    }
+
     @Before
     fun loadLibrary() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
