@@ -30,8 +30,20 @@ void main() {
       }
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: SearchScreen()));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('历史')).dx, 6);
+    expect(tester.getTopLeft(find.text('雪山')).dx, 15);
+    expect(tester.widget<TextField>(find.byType(TextField)).style!.fontSize, 14);
+    expect(find.byTooltip('搜索'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('搜索'), findsNothing);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('搜索'), findsOneWidget);
     await tester.longPress(find.text('旧词'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'delete');

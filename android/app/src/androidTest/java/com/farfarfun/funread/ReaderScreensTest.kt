@@ -397,10 +397,15 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
     val dao = appDb.bookSourceDao
     val source = BookSource(bookSourceName = "CI:Scope", bookSourceUrl = "https://ci.invalid/scope",
         bookSourceGroup = "CI Alpha,CI Beta", customOrder = -9900)
+    val word = SearchKeyword("CI history 雪")
+    check(appDb.searchKeywordDao.get(word.word) == null)
     check(dao.getBookSource(source.bookSourceUrl) == null)
     dao.insert(source)
     try {
+        appDb.searchKeywordDao.insert(word)
         ActivityScenario.launch(SearchActivity::class.java).use { scenario ->
+            expectVisible(word.word)
+            capture("searchHistory")
             fun show() {
                 scenario.onActivity { SearchScopeDialog().show(it.supportFragmentManager, "scope") }
                 expectVisible("CI Alpha", "CI Beta", context.getString(R.string.search_scope))
@@ -437,6 +442,7 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
             scenario.onActivity { it.finish() }
         }
     } finally {
+        appDb.searchKeywordDao.delete(word)
         dao.delete(source)
         AppConfig.searchScope = oldScope
         AppConfig.searchGroup = oldGroup

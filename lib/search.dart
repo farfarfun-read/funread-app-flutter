@@ -233,6 +233,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final background = color('background');
     final primary = color('primary');
     final fg = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark ? Colors.white : Colors.black87;
+    final dark = ThemeData.estimateBrightnessForColor(background) == Brightness.dark;
+    final shade = dark ? const Color(0x10ffffff) : const Color(0x10000000);
     return PopScope(
       canPop: !_focus.hasFocus,
       onPopInvokedWithResult: (popped, _) {
@@ -244,18 +246,31 @@ class _SearchScreenState extends State<SearchScreen> {
           backgroundColor: background,
           appBar: AppBar(
             backgroundColor: primary, foregroundColor: fg, leading: BackButton(onPressed: _back),
-            title: TextField(
-              focusNode: _focus, controller: _input, textInputAction: TextInputAction.search,
-              onChanged: _type, onSubmitted: (_) => _submit(),
-              style: TextStyle(fontSize: 16, color: fg),
-              decoration: InputDecoration(
-                hintText: label('hint'), hintStyle: TextStyle(color: fg.withValues(alpha: .65)),
-                isDense: true, filled: true, fillColor: const Color(0x10000000),
-                contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(35)),
-                suffixIconConstraints: const BoxConstraints(maxHeight: 30, maxWidth: 34),
-                suffixIcon: _input.text.isEmpty ? null : IconButton(
+            titleSpacing: 0,
+            title: Container(
+              height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+              decoration: BoxDecoration(color: shade, borderRadius: BorderRadius.circular(35),
+                border: Border.all(color: shade, width: .5)),
+              child: Row(children: [
+                Expanded(child: TextField(
+                  focusNode: _focus, controller: _input, textInputAction: TextInputAction.search,
+                  onChanged: _type, onSubmitted: (_) => _submit(),
+                  style: TextStyle(fontSize: 14, color: fg),
+                  cursorColor: fg, cursorWidth: 1,
+                  decoration: InputDecoration(
+                    isCollapsed: true, border: InputBorder.none,
+                    hint: Row(children: [
+                      const SizedBox(width: 3),
+                      const Icon(Icons.search, size: 14, color: Color(0xffc0c0c0)),
+                      const SizedBox(width: 3),
+                      Expanded(child: Text(label('hint'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, color: fg.withValues(alpha: .65)))),
+                    ]),
+                  ),
+                )),
+                if (_input.text.isNotEmpty) IconButton(
                   tooltip: label('clear'), padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 32),
                   onPressed: () {
                     _input.clear();
                     _focus.requestFocus();
@@ -263,16 +278,20 @@ class _SearchScreenState extends State<SearchScreen> {
                   },
                   icon: Icon(Icons.close, color: fg, size: 18),
                 ),
-              ),
+                if (_focus.hasFocus) IconButton(
+                  tooltip: label('search'), padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 48),
+                  onPressed: _submit, icon: Icon(Icons.chevron_right, color: fg)),
+              ]),
             ),
             actions: [
-              IconButton(onPressed: _submit, tooltip: label('search'), icon: const Icon(Icons.search)),
               IconButton(onPressed: _menu, icon: const Icon(Icons.more_vert),
+                constraints: const BoxConstraints.tightFor(width: 40),
                 tooltip: MaterialLocalizations.of(context).moreButtonTooltip),
             ],
           ),
           body: SafeArea(top: false, child: Column(children: [
-            if (_loading) LinearProgressIndicator(color: color('accent')),
+            if (_loading) LinearProgressIndicator(minHeight: 2, color: color('accent')),
             Expanded(child: _help ? _suggestions() : ListView.builder(
               controller: _scroll, itemCount: _results.length, itemBuilder: (_, i) {
                 final book = _results[i];
@@ -281,6 +300,7 @@ class _SearchScreenState extends State<SearchScreen> {
             )),
           ])),
           floatingActionButton: _help || !(_loading || _more) ? null : FloatingActionButton(
+            mini: true,
             backgroundColor: color('accent'),
             onPressed: _loading ? () => _send('stop') : _next,
             child: Icon(_loading ? Icons.stop : Icons.play_arrow),
@@ -291,27 +311,32 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _suggestions() {
-    Widget word(String text, VoidCallback tap, [VoidCallback? remove]) => Material(
-      color: const Color(0x10000000), borderRadius: BorderRadius.circular(6),
-      child: InkWell(onTap: tap, onLongPress: remove,
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 12),
-          child: Text(text, style: TextStyle(color: color('text'))))),
+    final dark = ThemeData.estimateBrightnessForColor(color('background')) == Brightness.dark;
+    Widget word(String text, VoidCallback tap, [VoidCallback? remove]) => Padding(
+      padding: const EdgeInsets.all(3),
+      child: Material(
+        color: dark ? const Color(0x634d4d4d) : const Color(0x63acacac), borderRadius: BorderRadius.circular(16),
+        child: InkWell(onTap: tap, onLongPress: remove,
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color('text'))))),
+      ),
     );
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    Widget heading(String key) => Padding(padding: const EdgeInsets.all(6),
+      child: Text(label(key), style: TextStyle(color: color('secondary'))));
+    return ListView(padding: EdgeInsets.zero, children: [
       if (_books.isNotEmpty) ...[
-        Text(label('shelf'), style: TextStyle(color: color('secondary'))),
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+        heading('shelf'),
+        Wrap(children: [
           for (final book in _books) word(book['name'], () => _send('local', book['key'])),
         ]),
       ],
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(label('history'), style: TextStyle(color: color('secondary'))),
-        if (_history.isNotEmpty) TextButton(onPressed: () async {
+        heading('history'),
+        if (_history.isNotEmpty) InkWell(onTap: () async {
           if (await _confirm(label('prompt'), label('confirm'))) await _send('clear');
-        }, child: Text(label('clear'))),
+        }, child: heading('clear')),
       ]),
-      Wrap(spacing: 6, runSpacing: 6, children: [
+      Wrap(children: [
         for (final key in _history) word(key, () => _historyTap(key), () => _send('delete', key)),
       ]),
     ]);
