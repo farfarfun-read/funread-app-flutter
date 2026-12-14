@@ -99,6 +99,7 @@ internal object NativeCore {
     external fun pdbOffsets(table: ByteArray): IntArray?
     external fun mobiHeader(data: ByteArray): IntArray?
     external fun mobiCncx(data: ByteArray): IntArray?
+    external fun mobiIndex(data: ByteArray, tags: ByteArray, controls: Int): IntArray?
     external fun kf8Section(data: ByteArray, size: Int, parts: IntArray): ByteArray?
     external fun mobiExth(data: ByteArray, start: Int): IntArray?
     external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int): IntArray?

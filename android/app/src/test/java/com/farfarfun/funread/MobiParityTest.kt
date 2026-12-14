@@ -14,6 +14,24 @@ import org.junit.Test
 
 class MobiParityTest {
     @Test
+    fun indexTagsPreserveOrderAndRepeatedValues() {
+        assumeTrue(NativeCore.available)
+        val data = ByteBuffer.allocate(84)
+        data.put("INDX".toByteArray()).putInt(20, 76).putInt(24, 2)
+        data.position(56)
+        data.put(byteArrayOf(1, 65, 5, -127, -126, -125, -124, 1, -128))
+        data.position(68)
+        data.put(byteArrayOf(1, 66, 2, -119, -118))
+        data.position(76)
+        data.put("IDXT".toByteArray()).putShort(56).putShort(68)
+        val tags = byteArrayOf(1, 1, 1, 0, 6, 2, 6, 0)
+        val expected = intArrayOf(56, 2, 1, 1, 1, 6, 4, 2, 3, 4, 128, 68, 2, 1, 0, 6, 2, 9, 10)
+        assertArrayEquals(expected, NativeCore.mobiIndex(data.array(), tags, 1))
+        assertNull(NativeCore.mobiIndex(data.array().copyOf(83), tags, 1))
+        assertNull(NativeCore.mobiIndex(data.array(), tags.copyOf(7), 1))
+    }
+
+    @Test
     fun cncxOffsetsPreserveVariableLengthPrefixes() {
         assumeTrue(NativeCore.available)
         val bytes = ByteBuffer.allocate(40000)

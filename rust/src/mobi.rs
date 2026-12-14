@@ -22,6 +22,74 @@ fn index_number(data: &[u8], pos: &mut usize) -> Option<usize> {
     Some(value)
 }
 
+fn index_entries(data: &[u8], tagx: &[u8], controls: usize) -> Option<Vec<i32>> {
+    let (tags, tail) = tagx.as_chunks::<4>();
+    if !tail.is_empty() || !data.starts_with(b"INDX") {
+        return None;
+    }
+    let start = u32::from_be_bytes(data.get(20..24)?.try_into().ok()?) as usize;
+    let count = u32::from_be_bytes(data.get(24..28)?.try_into().ok()?) as usize;
+    let offsets = data.get(start..)?.get(4..)?.get(..count.checked_mul(2)?)?;
+    let data = data.get(..start)?;
+    let mut fields = Vec::new();
+    let mut sizes = Vec::new();
+    for pair in offsets.chunks_exact(2) {
+        let offset = usize::from(u16::from_be_bytes(pair.try_into().ok()?));
+        let label_end = offset + 1 + usize::from(*data.get(offset)?);
+        let mut pos = label_end.checked_add(controls)?;
+        let flags = data.get(label_end..pos)?;
+        let mut control = 0;
+        sizes.clear();
+        // Extended byte counts precede all tag values, even those of earlier tags.
+        for &[tag, width, mask, next] in tags {
+            if next == 1 {
+                control += 1;
+                continue;
+            }
+            let value = flags.get(control)? & mask;
+            let (count, bytes) = if value == mask && mask.count_ones() > 1 {
+                (0, index_number(data, &mut pos)?)
+            } else {
+                let units = if mask == 0 {
+                    1
+                } else {
+                    value >> mask.trailing_zeros()
+                };
+                (usize::from(units) * usize::from(width), 0)
+            };
+            sizes.push((tag, count, bytes));
+        }
+        fields.extend([offset as i32, sizes.len() as i32]);
+        for &(tag, count, bytes) in &sizes {
+            let length_at = fields.len() + 1;
+            fields.extend([i32::from(tag), 0]);
+            let end = pos.checked_add(bytes)?;
+            while fields[length_at] < count as i32 || pos < end {
+                fields.push(index_number(data, &mut pos)? as i32);
+                fields[length_at] += 1;
+            }
+        }
+    }
+    Some(fields)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndex(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    tags: JByteArray,
+    controls: jint,
+) -> jintArray {
+    let result = (|| {
+        let data = env.convert_byte_array(input).ok()?;
+        let tags = env.convert_byte_array(tags).ok()?;
+        let fields = index_entries(&data, &tags, controls as usize)?;
+        int_array(&env, &fields)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn cncx_offsets(data: &[u8]) -> Option<Vec<i32>> {
     let mut fields = Vec::new();
     let mut pos = 0;
@@ -334,6 +402,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn index_entries_read_control_groups_then_tag_values() {
+        let tags = [1, 1, 1, 0, 6, 2, 6, 0, 0, 0, 0, 1, 3, 1, 12, 0];
+        let mut data = [0; 47];
+        data[..4].copy_from_slice(b"INDX");
+        data[23] = 41;
+        data[27] = 1;
+        data[32..41].copy_from_slice(&[1, b'x', 7, 4, 130, 129, 130, 131, 132]);
+        data[41..45].copy_from_slice(b"IDXT");
+        data[46] = 32;
+        let expected = vec![32, 3, 1, 1, 1, 6, 2, 2, 3, 3, 1, 4];
+        assert_eq!(index_entries(&data, &tags, 2), Some(expected));
+        assert!(index_entries(&data, &tags, 1).is_none());
+        data[36] = 255;
+        assert!(index_entries(&data, &tags, 2).is_none());
+    }
 
     #[test]
     fn cncx_uses_the_length_prefix_position_as_key() {

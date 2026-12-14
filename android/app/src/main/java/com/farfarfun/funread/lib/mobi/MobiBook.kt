@@ -253,7 +253,10 @@ abstract class MobiBook(
         indxRecord.position(indx.length)
         val tagxBuffer = indxRecord.slice()
         val tagx = readTagxHeader(tagxBuffer)
-        val tagTable = readTagxTags(tagx, tagxBuffer)
+        val definitions = if (NativeCore.available && tagx.length in 12..tagxBuffer.limit()) {
+            indxRecord.array().copyOfRange(indx.length + 12, indx.length + tagx.length)
+        } else null
+        val tagTable by lazy { readTagxTags(tagx, tagxBuffer) }
         val cncx = readCncx(indxIndex, indx)
 
         val table = arrayListOf<IndexEntry>()
@@ -261,6 +264,24 @@ abstract class MobiBook(
         for (i in 0..<indx.numRecords) {
             val indxBuffer = getRecord(indxIndex + 1 + i)
             val indxHeader = readIndxHeader(indxBuffer)
+            val fields = definitions?.let {
+                NativeCore.mobiIndex(indxBuffer.array(), it, tagx.numControlBytes)
+            }
+            if (fields != null) {
+                var pos = 0
+                repeat(indxHeader.numRecords) {
+                    val offset = fields[pos++]
+                    val label = indxBuffer.readString(offset + 1, indxBuffer.readUInt8(offset))
+                    val tagMap = SparseArray<IndexTag>()
+                    val tags = List(fields[pos++]) {
+                        val id = fields[pos++]
+                        val values = List(fields[pos++]) { fields[pos++] }
+                        IndexTag(id, values).also { tag -> tagMap[id] = tag }
+                    }
+                    table.add(IndexEntry(label, tags, tagMap))
+                }
+                continue
+            }
             val idxt = readIdxt(indxBuffer, indxHeader)
             for (j in 0..<indxHeader.numRecords) {
                 val idxtOffset = idxt[j]
@@ -337,6 +358,7 @@ abstract class MobiBook(
             } else {
                 var count = 0
                 while (count < ptagx.valueBytes!!) {
+                    check(pos < array.size) { "Truncated INDX tag values" }
                     var v = 0
                     for (a in pos..<min(pos + 4, array.size)) {
                         val byte = array[a]
