@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Environment
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
@@ -74,30 +76,45 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
             }
         }
         val payload = "https://offline.invalid/reader?name=雪"
-        val image = File(folder, "CI.png")
-        val bitmap = checkNotNull(QRCodeUtils.createQRCode(payload, 360))
-        try {
-            image.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
-        } finally {
-            bitmap.recycle()
+        fun writePng(name: String, bitmap: Bitmap): File {
+            val out = File(folder, name)
+            try {
+                out.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                return out
+            } finally {
+                bitmap.recycle()
+            }
         }
+        val image = writePng("CI.png", checkNotNull(QRCodeUtils.createQRCode(payload, 360)))
+        val blank = writePng("No QR.png", Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+        })
         val scanner = QrCodeResult()
-        val scan = scanner.createIntent(context, null)
-        ActivityScenario.launchActivityForResult<QrCodeActivity>(scan).use { scenario ->
-            expectVisible(context.getString(R.string.scan_qr_code))
-            capture("qrScan")
-            clickLabel(context.getString(R.string.gallery), ignoreCase = true)
-            val filePicker = context.getString(R.string.app_file_picker)
-            expectVisible(context.getString(R.string.sys_image_picker), filePicker)
-            clickLabel(filePicker)
-            expectVisible(folder.name)
-            clickLabel(folder.name)
-            expectVisible(image.name)
-            clickLabel(image.name)
-            clickLabel(context.getString(R.string.ok))
-            val result = scenario.result
-            check(result.resultCode == Activity.RESULT_OK)
-            check(scanner.parseResult(result.resultCode, result.resultData) == payload)
+        val title = context.getString(R.string.scan_qr_code)
+        for (file in listOf(image, blank, null)) {
+            val scan = scanner.createIntent(context, null)
+            ActivityScenario.launchActivityForResult<QrCodeActivity>(scan).use { scenario ->
+                expectVisible(title)
+                if (file == image) capture("qrScan")
+                if (file == null) {
+                    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                } else {
+                    clickLabel(context.getString(R.string.gallery), ignoreCase = true)
+                    val filePicker = context.getString(R.string.app_file_picker)
+                    expectVisible(context.getString(R.string.sys_image_picker), filePicker)
+                    clickLabel(filePicker)
+                    expectVisible(folder.name)
+                    clickLabel(folder.name)
+                    expectVisible(image.name, blank.name)
+                    clickLabel(file.name)
+                    clickLabel(context.getString(R.string.ok))
+                }
+                val result = scenario.result
+                val expectedCode = if (file == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+                check(result.resultCode == expectedCode)
+                val value = scanner.parseResult(result.resultCode, result.resultData)
+                check(value == if (file == image) payload else null)
+            }
         }
     } finally {
         folder.deleteRecursively()

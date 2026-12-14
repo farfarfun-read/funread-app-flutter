@@ -19,15 +19,19 @@ class _QrActionsState extends State<QrActions> {
     final config = snapshot.data;
     if (config == null) return const SizedBox.shrink();
     final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
-    final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    final light = readerBrightness(primary) == Brightness.light;
+    final color = light ? Colors.black87 : Colors.white;
     final labels = config['labels'];
     return Material(color: primary, child: Row(children: [
-      SizedBox(width: 56, child: BackButton(color: color, onPressed: () => _channel.invokeMethod<void>('back'))),
+      SizedBox(width: 56, child: BackButton(color: light ? Colors.black54 : Colors.white70,
+        onPressed: () => _channel.invokeMethod<void>('back'))),
       const SizedBox(width: 16),
-      Expanded(child: Text(labels['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0))),
+      Expanded(child: Padding(padding: const EdgeInsets.only(top: 2), child: Text(labels['title'],
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0)))),
       TextButton(onPressed: () => _channel.invokeMethod<void>('gallery'),
-        child: Text((labels['gallery'] as String).toUpperCase(), style: TextStyle(color: color))),
+        child: Text((labels['gallery'] as String).toUpperCase(), style: TextStyle(
+          color: color, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: .4))),
     ]));
   });
 }

@@ -20,7 +20,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
       width: 320, height: 56, child: QrActions()))));
     await tester.pumpAndSettle();
-    expect(find.text('Scan QR code'), findsOneWidget);
+    final title = find.text('Scan QR code');
+    expect(tester.getTopLeft(title).dx - tester.getTopLeft(find.byType(QrActions)).dx, 72);
+    expect(tester.widget<BackButton>(find.byType(BackButton)).color, Colors.black54);
+    expect(tester.widget<Text>(title).style!.fontWeight, FontWeight.w600);
     await tester.tap(find.text('GALLERY'));
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

@@ -73,8 +73,10 @@ for screen in sys.argv[2:] or screens:
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
         if screen == "qrScan":
-            # Camera frames vary. Check contrast in the title and gallery separately.
-            for left, right in [(72, 200), (238, 316)]:
+            # Camera frames vary independently of the static toolbar.
+            toolbar = changed.crop((0, 24, original.width, 80))
+            print(f"{phase} qrScan toolbar changed {toolbar.width * toolbar.height - toolbar.histogram()[0]} pixels")
+            for left, right in [(8, 48), (72, 200), (238, 316)]:
                 for frame in (original, other):
                     low, high = frame.crop((left, 36, right, 68)).convert("L").getextrema()
                     if high - low < 40:
