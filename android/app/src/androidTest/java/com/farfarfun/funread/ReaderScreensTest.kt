@@ -747,6 +747,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun sourceLogin() {
+        sourceLoginFixture {}
+    }
+
+    @Test
     fun savedThemes() {
         themesFixture({})
     }
