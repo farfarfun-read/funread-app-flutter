@@ -48,6 +48,14 @@ internal fun themesFixture(capture: (String) -> Unit) {
             expectVisible(context.getString(R.string.theme_setting), context.getString(R.string.welcome_style),
                 context.getString(R.string.immersion_status_bar))
             capture("themeSettings")
+            val launcher = prefs.getString("launcherIcon", null)
+            val variants = context.resources.getStringArray(R.array.icon_names)
+            clickLabel(context.getString(R.string.change_icon))
+            expectVisible(*variants)
+            capture("iconPicker")
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            expectVisible(context.getString(R.string.welcome_style), absent = variants.last())
+            assertEquals(launcher, prefs.getString("launcherIcon", null))
             fun open(key: String) = scenario.onActivity {
                 val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
                 fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
@@ -228,6 +236,14 @@ internal fun maintenanceFixture(capture: (String) -> Unit) {
             val toggle = context.getString(R.string.pt_auto_refresh)
             expectVisible(title, context.getString(R.string.language), toggle)
             capture("otherSettings")
+            val language = prefs.getString("language", null)
+            val choices = context.resources.getStringArray(R.array.language)
+            clickLabel(context.getString(R.string.language))
+            expectVisible(*choices)
+            capture("languagePicker")
+            clickLabel(context.getString(R.string.cancel), ignoreCase = true)
+            expectVisible(toggle)
+            assertEquals(language, prefs.getString("language", null))
             for (expected in listOf(auto != true, auto == true)) {
                 clickLabel(toggle)
                 val limit = android.os.SystemClock.elapsedRealtime() + 5000
