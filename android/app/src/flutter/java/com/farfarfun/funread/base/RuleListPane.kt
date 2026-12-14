@@ -1,0 +1,98 @@
+package com.farfarfun.funread.base
+
+import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.widget.SelectActionBar
+import io.flutter.embedding.android.RenderMode
+import io.flutter.plugin.common.MethodCall
+import kotlinx.coroutines.CompletableDeferred
+
+abstract class RuleListPane<T>(private val toc: Boolean) : ReaderPane("rules") {
+    private var rows = emptyList<T>()
+    private val selected = mutableSetOf<String>()
+    private val initialRows = CompletableDeferred<Unit>()
+    private var ready = false
+    val selection get() = rows.filter { id(it) in selected }
+
+    protected abstract fun id(row: T): String
+    protected abstract fun order(row: T): Int
+    protected abstract fun reorder(changes: Map<T, Int>)
+    protected abstract fun fields(row: T): Map<String, Any?>
+    protected abstract fun action(row: T, call: MethodCall)
+
+    override fun getRenderMode() = RenderMode.surface
+    override fun shouldAttachEngineToActivity() = true
+    override val labels = mapOf(
+        "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
+        "top" to R.string.to_top, "bottom" to R.string.to_bottom
+    )
+
+    override fun settings() = mapOf(
+        "toc" to toc,
+        "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
+        "delete" to requireContext().drawableBytes(R.drawable.ic_outline_delete)
+    )
+
+    private fun snapshot() = rows.map {
+        fields(it) + mapOf("id" to id(it), "selected" to (id(it) in selected))
+    }
+
+    fun display(rules: List<T>) {
+        rows = rules
+        initialRows.complete(Unit)
+        refresh()
+    }
+
+    fun selectAll(all: Boolean) {
+        for (row in rows) {
+            val key = id(row)
+            if (all || !selected.remove(key)) selected.add(key)
+        }
+        refresh()
+    }
+
+    private fun refresh() {
+        requireActivity().findViewById<SelectActionBar>(R.id.select_action_bar)
+            .upCountView(selection.size, rows.size)
+        if (ready) channel.invokeMethod("rows", snapshot())
+    }
+
+    private fun move(from: Int, to: Int) {
+        if (from < 0 || to < 0 || from == to) return
+        val orders = IntArray(rows.size) { order(rows[it]) }
+        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to))
+        val changes = rows.mapIndexedNotNull { i, row ->
+            if (orders[i] == moved[i]) null else row to moved[i]
+        }.toMap()
+        if (changes.isNotEmpty()) reorder(changes)
+    }
+
+    override suspend fun handle(call: MethodCall): Any? {
+        when (call.method) {
+            "ready" -> {
+                initialRows.await()
+                ready = true
+                return snapshot()
+            }
+            "select" -> {
+                val ids = requireNotNull(call.argument<List<String>>("ids"))
+                if (call.argument<Boolean>("checked") == true) selected.addAll(ids)
+                else selected.removeAll(ids.toSet())
+                refresh()
+            }
+            else -> {
+                val key = call.argument<String>("id")
+                val index = rows.indexOfFirst { id(it) == key }
+                if (index < 0) return null
+                if (call.method == "move") {
+                    val target = call.argument<String>("target")
+                    move(index, rows.indexOfFirst { id(it) == target })
+                } else {
+                    action(rows[index], call)
+                    if (toc && call.method == "delete") selected.remove(key)
+                }
+            }
+        }
+        return null
+    }
+}

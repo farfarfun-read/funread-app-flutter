@@ -32,6 +32,8 @@ import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
+import com.farfarfun.funread.data.entities.TxtTocRule
+import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleActivity
 import com.farfarfun.funread.ui.dict.DictDialog
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
@@ -97,6 +99,34 @@ internal fun clickLabel(label: String) {
         return false
     }
     check(click(checkNotNull(automation.rootInActiveWindow))) { "Missing button: $label" }
+}
+
+internal fun tocRulesFixture(capture: () -> Unit) {
+    val dao = appDb.txtTocRuleDao
+    val first = TxtTocRule(990001, "CI TXT", "^Part [0-9]+", "Part 1", -200)
+    val second = first.copy(id = 990002, example = "Part 2 雪😀", serialNumber = -199, enable = false)
+    check(dao.get(first.id) == null && dao.get(second.id) == null)
+    dao.insert(second, first)
+    try {
+        ActivityScenario.launch(TxtTocRuleActivity::class.java).use {
+            expectVisible("CI TXT", "Part 1", "Part 2 雪😀")
+            val text = visibleText(checkNotNull(automation.rootInActiveWindow))
+            check(text.indexOf("Part 1") < text.indexOf("Part 2 雪😀"))
+            capture()
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            clickLabel(context.getString(R.string.more_menu))
+            expectVisible(context.getString(R.string.to_bottom))
+            clickLabel(context.getString(R.string.to_bottom))
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (dao.get(first.id)?.serialNumber == first.serialNumber && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(100)
+            }
+            assertEquals(first.id, dao.all.last().id)
+            assertEquals(second.serialNumber, dao.get(second.id)?.serialNumber)
+        }
+    } finally {
+        dao.delete(first, second)
+    }
 }
 
 internal fun dictionaryFixture(capture: () -> Unit) {
@@ -212,6 +242,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun tocRules() {
+        tocRulesFixture {}
+    }
+
     @Test
     fun scriptBridge() {
         offlineScript()

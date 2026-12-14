@@ -5,16 +5,16 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-const _channel = MethodChannel('funread/dictRules');
+const _channel = MethodChannel('funread/rules');
 
-class DictRulesScreen extends StatefulWidget {
-  const DictRulesScreen({super.key});
+class RuleListScreen extends StatefulWidget {
+  const RuleListScreen({super.key});
 
   @override
-  State<DictRulesScreen> createState() => _DictRulesState();
+  State<RuleListScreen> createState() => _RuleListState();
 }
 
-class _DictRulesState extends State<DictRulesScreen> {
+class _RuleListState extends State<RuleListScreen> {
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
   Map? _config;
@@ -39,8 +39,8 @@ class _DictRulesState extends State<DictRulesScreen> {
 
   void _display(List<Map> rows) {
     if (!mounted) return;
-    final names = rows.map((row) => row['name']).toSet();
-    _tiles.removeWhere((name, _) => !names.contains(name));
+    final ids = rows.map((row) => row['id']).toSet();
+    _tiles.removeWhere((id, _) => !ids.contains(id));
     setState(() => _rows = rows);
   }
 
@@ -73,19 +73,19 @@ class _DictRulesState extends State<DictRulesScreen> {
 
   void _move(int from, int to) {
     if (from == to) return;
-    _send('move', {'name': _rows[from]['name'], 'target': _rows[to]['name']});
+    _send('move', {'id': _rows[from]['id'], 'target': _rows[to]['id']});
     setState(() => _rows.insert(to, _rows.removeAt(from)));
   }
 
   void _select(Iterable<Map> rows, bool checked) {
-    _send('select', {'names': rows.map((row) => row['name']).toList(), 'checked': checked});
+    _send('select', {'ids': rows.map((row) => row['id']).toList(), 'checked': checked});
   }
 
   // ToggleAndReverse restores the first row's old value when sliding back.
   void _extend(double y) {
     if (_first >= _rows.length || _last >= _rows.length) return;
     for (var i = 0; i < _rows.length; i++) {
-      final box = _tiles[_rows[i]['name']]?.currentContext?.findRenderObject() as RenderBox?;
+      final box = _tiles[_rows[i]['id']]?.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) continue;
       final dy = box.globalToLocal(Offset(0, y)).dy;
       if (dy < 0 || dy >= box.size.height) continue;
@@ -126,35 +126,51 @@ class _DictRulesState extends State<DictRulesScreen> {
 
   Widget _row(BuildContext context, int index) {
     final row = _rows[index];
-    final name = row['name'] as String;
+    final id = row['id'] as String;
+    final toc = _config!['toc'] == true;
     final checked = row['selected'] as bool;
     final text = Color(_config!['text']);
     final accent = Color(_config!['accent']);
     final labels = _config!['labels'] as Map;
     void toggle() => _select([row], !checked);
     return ReorderableDelayedDragStartListener(
-      key: ValueKey(name), index: index,
-      child: Stack(key: _tiles.putIfAbsent(name, GlobalKey.new), children: [
-        Column(children: [
-          Padding(padding: const EdgeInsets.all(8), child: Row(children: [
+      key: ValueKey(id), index: index,
+      child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: toc ? const EdgeInsets.fromLTRB(16, 16, 16, 0) : const EdgeInsets.all(8),
+            child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
               SizedBox(width: 32, height: 36, child: Checkbox(
                 activeColor: accent, value: checked, onChanged: (_) => toggle(),
               )),
-              Expanded(child: Text(name, style: TextStyle(color: text))),
+              Expanded(child: Text(row['name'], style: TextStyle(color: text),
+                maxLines: toc ? 1 : null, overflow: toc ? TextOverflow.ellipsis : null)),
             ])))),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Semantics(
               label: labels['enable'],
               child: SizedBox(width: 52, height: 36, child: Switch(value: row['enabled'], activeThumbColor: accent,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (value) => _send('enable', {'name': name, 'enabled': value}))),
+                onChanged: (value) => _send('enable', {'id': id, 'enabled': value}))),
             )),
-            for (final key in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
+            for (final key in ['edit', if (!toc) 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: labels[key], padding: const EdgeInsets.all(6), color: text,
               icon: ImageIcon(MemoryImage(_config![key])),
-              onPressed: () => _send(key, {'name': name}),
+              onPressed: () => _send(key, {'id': id}),
+            )),
+            if (toc) SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
+              tooltip: labels['more'], padding: EdgeInsets.zero,
+              icon: Icon(Icons.more_vert, color: text),
+              onSelected: (action) => _send(action, {'id': id}),
+              itemBuilder: (_) => [
+                for (final action in ['top', 'bottom', 'delete'])
+                  PopupMenuItem(value: action, child: Text(labels[action])),
+              ],
             )),
           ])),
+          if (toc) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Text(row['example'] ?? '', style: TextStyle(
+              color: Color(_config!['secondary']), fontSize: 12, height: 1.4,
+            ))),
           const ReaderDivider(),
         ]),
         PositionedDirectional(start: 16, width: 34, top: 0, bottom: 0, child: GestureDetector(

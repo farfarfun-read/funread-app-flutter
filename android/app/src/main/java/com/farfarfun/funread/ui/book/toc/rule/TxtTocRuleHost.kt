@@ -7,7 +7,6 @@ import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
@@ -17,20 +16,17 @@ import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
 import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
-import com.farfarfun.funread.ui.widget.recycler.ItemTouchCallback
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
+
+
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.splitNotBlank
@@ -41,17 +37,16 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
-class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleViewModel>(),
-    TxtTocRuleAdapter.CallBack,
+abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleViewModel>(),
     SelectActionBar.CallBack,
     TxtTocRuleEditDialog.Callback,
     PopupMenu.OnMenuItemClickListener {
 
     override val viewModel by viewModels<TxtTocRuleViewModel>()
     override val binding by viewBinding(ActivityTxtTocRuleBinding::inflate)
-    private val adapter: TxtTocRuleAdapter by lazy {
-        TxtTocRuleAdapter(this, this)
-    }
+    protected abstract val selection: List<TxtTocRule>
+    protected abstract fun initView()
+    protected abstract fun displayRules(rows: List<TxtTocRule>)
     private val importTocRuleKey = "tocRuleUrl"
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
@@ -86,21 +81,6 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
         initData()
     }
 
-    private fun initView() = binding.run {
-        recyclerView.setEdgeEffectColor(primaryColor)
-        recyclerView.addItemDecoration(VerticalDivider(this@TxtTocRuleActivity))
-        recyclerView.adapter = adapter
-        // When this page is opened, it is in selection mode
-        val dragSelectTouchHelper =
-            DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 50)
-        dragSelectTouchHelper.attachToRecyclerView(binding.recyclerView)
-        dragSelectTouchHelper.activeSlideSelect()
-        // Note: need judge selection first, so add ItemTouchHelper after it.
-        val itemTouchCallback = ItemTouchCallback(adapter)
-        itemTouchCallback.isCanDrag = true
-        ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
-    }
-
     private fun initBottomActionBar() {
         binding.selectActionBar.setMainActionText(R.string.delete)
         binding.selectActionBar.inflateMenu(R.menu.txt_toc_rule_sel)
@@ -112,8 +92,9 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
         lifecycleScope.launch {
             appDb.txtTocRuleDao.observeAll().catch {
                 AppLog.put("TXT目录规则界面获取数据失败\n${it.localizedMessage}", it)
+                emit(emptyList())
             }.flowOn(IO).conflate().collect { tocRules ->
-                adapter.setItems(tocRules, adapter.diffItemCallBack)
+                displayRules(tocRules)
             }
         }
     }
@@ -140,7 +121,7 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
         return super.onCompatOptionsItemSelected(item)
     }
 
-    override fun del(source: TxtTocRule) {
+    fun del(source: TxtTocRule) {
         alert(R.string.draw) {
             setMessage(getString(R.string.sure_del) + "\n" + source.name)
             noButton()
@@ -150,7 +131,7 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
         }
     }
 
-    override fun edit(source: TxtTocRule) {
+    fun edit(source: TxtTocRule) {
         showDialogFragment(TxtTocRuleEditDialog(source.id))
     }
 
@@ -158,46 +139,25 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
         delSourceDialog()
     }
 
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
-    override fun selectAll(selectAll: Boolean) {
-        if (selectAll) {
-            adapter.selectAll()
-        } else {
-            adapter.revertSelection()
-        }
-    }
-
     override fun saveTxtTocRule(txtTocRule: TxtTocRule) {
         viewModel.save(txtTocRule)
     }
 
-    override fun update(vararg source: TxtTocRule) {
+    fun update(vararg source: TxtTocRule) {
         viewModel.update(*source)
     }
 
-    override fun toTop(source: TxtTocRule) {
+    fun toTop(source: TxtTocRule) {
         viewModel.toTop(source)
     }
 
-    override fun toBottom(source: TxtTocRule) {
+    fun toBottom(source: TxtTocRule) {
         viewModel.toBottom(source)
-    }
-
-    override fun upOrder() {
-        viewModel.upOrder()
-    }
-
-    override fun upCountView() {
-        binding.selectActionBar
-            .upCountView(adapter.selection.size, adapter.itemCount)
     }
 
     private fun delSourceDialog() {
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.del(*adapter.selection.toTypedArray()) }
+            yesButton { viewModel.del(*selection.toTypedArray()) }
             noButton()
         }
     }
@@ -241,18 +201,18 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_enable_selection -> viewModel.enableSelection(
-                *adapter.selection.toTypedArray()
+                *selection.toTypedArray()
             )
 
             R.id.menu_disable_selection -> viewModel.disableSelection(
-                *adapter.selection.toTypedArray()
+                *selection.toTypedArray()
             )
 
             R.id.menu_export_selection -> exportResult.launch {
                 mode = HandleFileContract.EXPORT
                 fileData = HandleFileContract.FileData(
                     "exportTxtTocRule.json",
-                    GSON.toJson(adapter.selection).toByteArray(),
+                    GSON.toJson(selection).toByteArray(),
                     "application/json"
                 )
             }
