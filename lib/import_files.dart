@@ -72,14 +72,16 @@ class _ImportFilesState extends State<ImportFilesPanel> {
       final String? icon = item['folder'] ? 'folder' : item['book'] ? 'book' : null;
       void send(String action) => _channel.invokeMethod(action, {'revision': revision, 'index': index});
       final name = Text(item['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 16, color: text));
+        style: const TextStyle(fontSize: 16));
       return MergeSemantics(child: InkWell(
         onTap: () => send('tap'),
         onLongPress: item['reimport'] == true ? () => send('hold') : null,
         child: Row(children: [
           SizedBox.square(dimension: 60, child: icon != null
             ? Center(child: ImageIcon(MemoryImage(config[icon]), color: text))
-            : Checkbox(value: item['checked'], activeColor: accent, onChanged: (_) => send('tap'))),
+            : Checkbox(value: item['checked'], activeColor: accent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                onChanged: (_) => send('tap'))),
           Expanded(child: item['folder'] ? name : Column(
             crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -89,7 +91,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2)),
                   child: Text(item['type'], maxLines: 1, overflow: TextOverflow.clip,
-                    style: TextStyle(color: onAccent))),
+                    style: TextStyle(color: onAccent, height: 1.36))),
                 const SizedBox(width: 15),
                 Text(item['size'], maxLines: 1),
                 const SizedBox(width: 15),

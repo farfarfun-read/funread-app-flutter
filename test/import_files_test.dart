@@ -36,6 +36,9 @@ void main() {
           'checked': false, 'type': 'txt', 'size': '42KB', 'date': '2021-01-01'},
     ]});
     expect(tester.getSize(find.byType(InkWell).first).height, 60);
+    expect(tester.getSize(find.text('txt').last).height, closeTo(19, 1));
+    expect(DefaultTextStyle.of(tester.element(find.text('新书.txt'))).style.color, const Color(0xff555555));
+    expect(tester.widget<ImageIcon>(find.byType(ImageIcon).first).color, const Color(0xff000000));
     expect(find.text('42KB'), findsNWidgets(2));
     await tester.tap(find.text('目录'));
     await tester.longPress(find.text('读过😀.txt'));
