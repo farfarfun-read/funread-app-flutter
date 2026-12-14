@@ -34,6 +34,8 @@ import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.ui.book.read.config.HttpTtsEditDialog
+import com.farfarfun.funread.ui.book.read.config.SpeakEngineDialog
+import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleActivity
 import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleDialog
@@ -48,6 +50,7 @@ import fi.iki.elonen.NanoHTTPD
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
@@ -215,6 +218,39 @@ internal fun dictionaryFixture(capture: () -> Unit) {
     }
 }
 
+internal fun speechEngineFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dao = appDb.httpTTSDao
+    val engine = HttpTTS(id = 4611686018427387905L, name = "001 CI Voice", url = "/voice")
+    check(dao.get(engine.id) == null)
+    val initial = AppConfig.ttsEngine
+    try {
+        dao.insert(engine)
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            fun choose(name: String, button: Int) {
+                scenario.onActivity { SpeakEngineDialog().show(it.supportFragmentManager, "engines") }
+                expectVisible(engine.name, "系统默认")
+                if (button == R.string.cancel) capture("speechEngines")
+                clickLabel(name)
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                clickLabel(context.getString(button))
+                expectVisible("GPL-3.0", absent = engine.name)
+            }
+            choose(engine.name, R.string.cancel)
+            assertEquals(initial, AppConfig.ttsEngine)
+            choose(engine.name, R.string.general)
+            assertEquals(engine.id.toString(), AppConfig.ttsEngine)
+            assertEquals(engine.id, ReadAloud.httpTTS?.id)
+            choose("系统默认", R.string.general)
+            check(AppConfig.ttsEngine.orEmpty().contains("系统默认"))
+        }
+    } finally {
+        AppConfig.ttsEngine = initial
+        ReadAloud.upReadAloudClass()
+        dao.delete(engine)
+    }
+}
+
 internal fun ttsEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
     val dao = appDb.httpTTSDao
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -372,6 +408,11 @@ class ReaderScreensTest {
     @Test
     fun httpTtsEditor() {
         ttsEditorFixture({})
+    }
+
+    @Test
+    fun speechEnginePicker() {
+        speechEngineFixture {}
     }
 
     @Test

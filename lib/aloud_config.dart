@@ -1,16 +1,19 @@
+import 'dart:math' show pi;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('funread/aloudConfig');
-
 class AloudConfigPanel extends StatefulWidget {
-  const AloudConfigPanel({super.key});
+  const AloudConfigPanel({super.key}) : engines = false;
+  const AloudConfigPanel.engines({super.key}) : engines = true;
+  final bool engines;
 
   @override
   State<AloudConfigPanel> createState() => _AloudConfigState();
 }
 
 class _AloudConfigState extends State<AloudConfigPanel> {
+  late final _channel = MethodChannel(widget.engines ? 'funread/speakEngines' : 'funread/aloudConfig');
   final _content = GlobalKey();
   Map? _config;
   int _height = 0;
@@ -44,8 +47,12 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     }
   }
 
-  Future<void> _activate(Map item) async {
+  Future<void> _activate(Map item, [String action = 'select']) async {
     try {
+      if (widget.engines) {
+        await _channel.invokeMethod(action, item['id']);
+        return;
+      }
       final String key = item['key'];
       if (item['value'] == null) {
         await _channel.invokeMethod(key);
@@ -57,12 +64,46 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     }
   }
 
+  Widget _engines(Map config, List<Map> items) {
+    final text = Color(config['text']);
+    final accent = Color(config['accent']);
+    final selected = items.where((item) => item['checked'] == true).firstOrNull;
+    return Material(color: Color(config['background']), child: RadioGroup<String>(
+      groupValue: selected?['id'],
+      onChanged: (id) => _activate(items.firstWhere((item) => item['id'] == id)),
+      child: ListView.builder(padding: EdgeInsets.zero, itemCount: items.length, itemBuilder: (_, index) {
+        final item = items[index];
+        final String id = item['id'];
+        return Padding(key: ValueKey(id), padding: const EdgeInsets.all(8), child: Row(children: [
+          Expanded(child: MergeSemantics(child: InkWell(onTap: () => _activate(item), child: Row(children: [
+            SizedBox(width: 32, height: 36, child: Radio<String>(value: id, activeColor: accent,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+            Expanded(child: Text(item['title'], style: TextStyle(color: text, fontSize: 14))),
+          ])))),
+          if (id.startsWith('sys:'))
+            SizedBox.square(dimension: 36, child: ClipRect(child: Transform.translate(
+              offset: const Offset(6, -6), child: Transform.rotate(angle: pi / 4,
+                child: Center(child: Container(color: accent, width: 36, alignment: Alignment.center,
+                  height: 16, child: const Text('SYS', style: TextStyle(color: Colors.white, fontSize: 11)))),
+              ),
+            )))
+          else
+            for (final action in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
+              tooltip: config['labels'][action], padding: const EdgeInsets.all(6), color: text,
+              icon: ImageIcon(MemoryImage(config[action])), onPressed: () => _activate(item, action),
+            )),
+        ]));
+      }),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     final config = _config;
     if (config == null) return const SizedBox.shrink();
     final items = (config['items'] as List).cast<Map>();
+    if (widget.engines) return _engines(config, items);
     final ignoreFocus = items.firstWhere((row) => row['key'] == 'ignoreAudioFocus')['value'] == true;
     final accent = Color(config['accent']);
     WidgetsBinding.instance.addPostFrameCallback((_) {

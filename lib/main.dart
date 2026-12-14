@@ -90,6 +90,7 @@ class FunRead extends StatelessWidget {
       "/tapGrid" => const TapGridScreen(),
       "/autoRead" => const AutoReadPanel(),
       "/aloudConfig" => const AloudConfigPanel(),
+      "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
       "/padding" => const ReaderLayoutPanel(),
       "/mangaFilter" => const ReaderLayoutPanel.manga(),

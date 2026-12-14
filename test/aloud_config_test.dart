@@ -1,9 +1,52 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/aloud_config.dart';
 
 void main() {
+  testWidgets('system voices cannot be edited and duplicate HTTP names use distinct ids', (tester) async {
+    const channel = MethodChannel('funread/speakEngines');
+    const id = '4611686018427387904';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'accent': 0xff006622, 'text': 0xff222222,
+          'labels': {'edit': 'Edit', 'delete': 'Delete'}, 'edit': pixel, 'delete': pixel,
+          'items': [
+            {'id': 'sys:', 'title': '系统默认', 'checked': calls.isEmpty},
+            {'id': '-8', 'title': 'Voice', 'checked': false},
+            {'id': id, 'title': 'Voice', 'checked': calls.isNotEmpty},
+          ],
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: AloudConfigPanel.engines()));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Edit'), findsNWidgets(2));
+    expect(find.byTooltip('Delete'), findsNWidgets(2));
+    final group = find.byType(RadioGroup<String>);
+    expect(tester.widget<RadioGroup<String>>(group).groupValue, 'sys:');
+    await tester.tap(find.text('Voice').last);
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('changed')), null);
+    await tester.pumpAndSettle();
+    expect(tester.widget<RadioGroup<String>>(group).groupValue, id);
+    await tester.tap(find.byTooltip('Edit').last);
+    await tester.tap(find.byTooltip('Delete').first);
+    await tester.tap(find.text('系统默认'));
+    expect(calls.map((call) => call.method), ['select', 'edit', 'delete', 'select']);
+    expect(calls.map((call) => call.arguments), [id, id, '-8', 'sys:']);
+  });
+
   testWidgets('audio focus gates pause on call and host refresh preserves switches', (tester) async {
     const channel = MethodChannel('funread/aloudConfig');
     final messenger = tester.binding.defaultBinaryMessenger;
