@@ -11,6 +11,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.DefaultData
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.BitmapUtils
 import com.farfarfun.funread.utils.FileUtils
@@ -420,6 +421,17 @@ object ReadBookConfig {
     fun getExportConfig(): Config {
         val exportConfig = durConfig.copy()
         if (shareLayout) {
+            if (NativeCore.available) {
+                val merged = try {
+                    NativeCore.exportStyle(GSON.toJson(exportConfig).toCharArray(),
+                        GSON.toJson(shareConfig).toCharArray())
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+                merged?.decodeToString()?.let { json ->
+                    GSON.fromJsonObject<Config>(json).getOrNull()?.let { return it }
+                }
+            }
             exportConfig.textFont = shareConfig.textFont
             exportConfig.textBold = shareConfig.textBold
             exportConfig.textSize = shareConfig.textSize
