@@ -13,20 +13,12 @@
         app:popupTheme="@style/AppTheme.PopupOverlay"
         app:titleTextAppearance="@style/ToolbarTitle" />
 
-    <com.farfarfun.funread.ui.widget.text.ScrollTextView
+    <include
         android:id="@+id/text_view"
+        layout="@layout/update_notes"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:lineSpacingMultiplier="1.35"
-        android:maxHeight="360dp"
-        android:paddingStart="16dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="14dp"
-        android:textColor="@color/secondaryText"
-        android:textIsSelectable="true"
-        android:textSize="14sp" />
+        android:layout_weight="1" />
 
     <View
         android:layout_width="match_parent"

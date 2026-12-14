@@ -65,6 +65,8 @@ import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.ui.widget.image.PhotoView
 import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.about.UpdateDialog
+import com.farfarfun.funread.help.update.AppUpdate
 import com.farfarfun.funread.ui.config.BackupConfigFragment
 import com.farfarfun.funread.ui.config.ConfigActivity
 import com.farfarfun.funread.ui.config.ConfigTag
@@ -527,6 +529,28 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
         }
     } finally {
         stored()?.let { dao.delete(it) }
+    }
+}
+
+internal fun aboutFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+        expectVisible("GPL-3.0", context.getString(R.string.check_update), context.getString(R.string.update_log))
+        capture("about")
+        val page = context.getString(R.string.about_open_release_page)
+        val download = context.getString(R.string.about_download_now)
+        val info = AppUpdate.UpdateInfo("v1.3.2", "## CI release\n\n**Offline** 雪😀", "", "fixture.apk")
+        val dialog = UpdateDialog(info)
+        scenario.onActivity { dialog.show(it.supportFragmentManager, "update") }
+        expectVisible(info.tagName, "CI release", "Offline", "雪😀", page, download, absent = "**Offline**")
+        capture("update")
+        clickLabel(download)
+        instrumentation.waitForIdleSync()
+        scenario.onActivity { check(dialog.dialog?.isShowing == true) }
+        expectVisible(info.tagName, page, download)
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        expectVisible("GPL-3.0", absent = info.tagName)
     }
 }
 
@@ -1054,10 +1078,7 @@ class ReaderScreensTest {
 
     @Test
     fun aboutOpensOffline() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        ActivityScenario.launch(AboutActivity::class.java).use {
-            expectVisible("GPL-3.0", context.getString(R.string.check_update), context.getString(R.string.update_log))
-        }
+        aboutFixture {}
     }
 
     @Test

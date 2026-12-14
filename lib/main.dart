@@ -124,6 +124,7 @@ class FunRead extends StatelessWidget {
       "/logs" => const LogsPanel(),
       "/plainText" => const PlainTextPanel(),
       "/about" => const AboutScreen(),
+      "/update" => const UpdatePanel(),
       "/shelf" => const ShelfScreen(),
       "/sourceDebug" => const SourceDebugScreen(),
       "/qrActions" => const QrActions(),

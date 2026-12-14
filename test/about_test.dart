@@ -6,6 +6,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/about.dart';
 
 void main() {
+  testWidgets('release controls keep the native notes area clear and dispatch both downloads', (tester) async {
+    const channel = MethodChannel('funread/update');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'primary': 0xff333333, 'accent': 0xff223344, 'background': 0xffffffff, 'text': 0xff111111,
+          'divider': 0xffbbbbbb, 'pill': 0x10000000, 'title': 'v1.3.2',
+          'labels': {'download': 'Download', 'page': 'Release Page', 'now': 'Download'},
+        };
+      }
+      actions.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(
+      child: SizedBox(width: 256, height: 235, child: UpdatePanel()))));
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(find.byType(UpdatePanel));
+    expect(tester.getRect(find.byType(AppBar)).bottom, panel.top + 56);
+    expect(tester.getCenter(find.text('Release Page')).dy, closeTo(panel.bottom - 30, 1));
+    expect(tester.getCenter(find.text('Download')).dy, closeTo(panel.bottom - 30, 1));
+    for (final label in ['DOWNLOAD', 'Release Page', 'Download']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+    expect(actions, ['download', 'page', 'download']);
+  });
+
   testWidgets('about preserves version, launches the selected actions and disables repeat checks', (tester) async {
     const channel = MethodChannel('funread/about');
     final messenger = tester.binding.defaultBinaryMessenger;

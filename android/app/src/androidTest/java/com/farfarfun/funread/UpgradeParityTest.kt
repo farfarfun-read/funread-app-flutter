@@ -55,7 +55,6 @@ import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
-import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
@@ -193,9 +192,7 @@ class UpgradeParityTest {
             screenshot("dictEdit")
             renameDictionary(editor)
         }
-        capture(AboutActivity::class.java, "about", "GPL-3.0",
-            instrumentation.targetContext.getString(R.string.check_update),
-            instrumentation.targetContext.getString(R.string.update_log))
+        val about = runCatching { aboutFixture(::screenshot) }
         val logs = runCatching { logDialogsFixture(::screenshot) }
         val photo = runCatching { photoFixture(::screenshot) }
         val waiting = runCatching { waitDialogFixture(::screenshot) }
@@ -267,7 +264,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(listOf(logs, photo, waiting, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(listOf(about, logs, photo, waiting, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))

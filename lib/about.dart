@@ -171,3 +171,60 @@ class _AboutScreenState extends State<AboutScreen> {
     ));
   }
 }
+
+class UpdatePanel extends StatefulWidget {
+  const UpdatePanel({super.key});
+
+  @override
+  State<UpdatePanel> createState() => _UpdatePanelState();
+}
+
+class _UpdatePanelState extends State<UpdatePanel> {
+  static const _channel = MethodChannel('funread/update');
+  late final _config = _channel.invokeMapMethod('config');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _config,
+    builder: (context, snapshot) {
+      final config = snapshot.data;
+      if (config == null) return const SizedBox.shrink();
+      final labels = config['labels'];
+      final accent = Color(config['accent']);
+      final onAccent = readerBrightness(accent) == Brightness.light ? Colors.black : Colors.white;
+      void download() => _channel.invokeMethod<void>('download');
+      Widget button(bool primary) => Flexible(child: Material(
+        color: primary ? accent : Color(config['pill']),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: Semantics(button: true, child: InkWell(
+          onTap: primary ? download : () => _channel.invokeMethod<void>('page'),
+          child: Container(height: 36,
+            padding: EdgeInsets.symmetric(horizontal: primary ? 18 : 14),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(labels[primary ? 'now' : 'page'],
+              style: TextStyle(fontSize: 13, letterSpacing: 0,
+                fontWeight: primary ? FontWeight.bold : FontWeight.normal,
+                color: primary ? onAccent : Color(config['text']))))),
+        )),
+      ));
+      return ReaderTheme(config: config, child: Material(color: Color(config['background']),
+        child: Column(children: [
+          SizedBox(height: kToolbarHeight, child: AppBar(
+            primary: false, automaticallyImplyLeading: false, elevation: 0,
+            title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+            actions: [Builder(builder: (context) => TextButton(
+              onPressed: download,
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).appBarTheme.foregroundColor),
+              child: Text((labels['download'] as String).toUpperCase()),
+            ))],
+          )),
+          const Spacer(),
+          ColoredBox(color: Color(config['divider']), child: const SizedBox(width: double.infinity, height: 1)),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(mainAxisAlignment: MainAxisAlignment.end,
+              children: [button(false), const SizedBox(width: 10), button(true)])),
+        ]),
+      ));
+    },
+  );
+}
