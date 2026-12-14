@@ -42,6 +42,22 @@ class EncodingParityTest {
     }
 
     @Test
+    fun escapeCoversAllUtf16Units() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val input = CharArray(65536) { it.toChar() }
+        val expected = buildString {
+            for (unit in input) {
+                when (unit) {
+                    in 'a'..'z', in 'A'..'Z', in '0'..'9' -> append(unit)
+                    else -> append(if (unit.code < 256) "%" else "%u").append(unit.code.toString(16).padStart(2, '0'))
+                }
+            }
+        }
+        assertArrayEquals(expected.toByteArray(), NativeCore.escape(input))
+        assertEquals(expected, EncoderUtils.escape(input.concatToString()))
+    }
+
+    @Test
     fun bookSourceQueryMatchesHutool() {
         org.junit.Assume.assumeTrue(NativeCore.available)
         val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))

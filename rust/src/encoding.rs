@@ -1,8 +1,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject};
+use jni::objects::{JByteArray, JCharArray, JObject};
 use jni::sys::{jbyteArray, jint};
+use std::fmt::Write;
 use std::ptr;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,6 +68,31 @@ fn encoded_field(mut field: &[u8]) -> bool {
         }
     }
     true
+}
+
+fn escape(input: &[u16]) -> String {
+    let mut text = String::with_capacity(input.len());
+    for &unit in input {
+        match unit {
+            48..=57 | 65..=90 | 97..=122 => text.push(unit as u8 as char),
+            0..=255 => write!(text, "%{unit:02x}").unwrap(),
+            _ => write!(text, "%u{unit:x}").unwrap(),
+        }
+    }
+    text
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_escape(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jbyteArray {
+    let result = (|| {
+        let text = escape(&crate::content::read(&env, &input)?);
+        Some(env.byte_array_from_slice(text.as_bytes()).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 fn form_fields(input: &[u8], preserve: bool) -> Vec<u8> {
@@ -151,6 +177,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escape_is_per_utf16_unit_with_unpadded_unicode_hex() {
+        let input = [0, 32, 65, 255, 256, 0xd83d, 0xde00];
+        assert_eq!(escape(&input), "%00%20A%ff%u100%ud83d%ude00");
+    }
 
     #[test]
     fn source_queries_keep_plus_percent_and_delimiters() {

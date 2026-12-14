@@ -42,6 +42,7 @@ import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
+import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
@@ -495,6 +496,7 @@ class UpgradeParityTest {
         for (text in listOf("", " +~%&*/", "书😀", "\uD800", "\uDFFF", "\u0000\n",
             (0..255).map { it.toChar() }.joinToString(""))) {
             record("encodeURI") { js.encodeURI(text) }
+            record("escape") { EncoderUtils.escape(text) }
             for (charset in listOf("utf-8", "GBK", "UTF-16", "invalid-charset")) {
                 record("encodeURI($charset)") { js.encodeURI(text, charset) }
             }

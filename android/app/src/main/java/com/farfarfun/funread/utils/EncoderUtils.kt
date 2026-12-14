@@ -10,6 +10,9 @@ import com.farfarfun.funread.model.NativeCore
 object EncoderUtils {
 
     fun escape(src: String): String {
+        if (NativeCore.available) {
+            NativeCore.escape(src.toCharArray())?.let { return it.toString(Charsets.US_ASCII) }
+        }
         val tmp = StringBuilder()
         for (char in src) {
             val charCode = char.code

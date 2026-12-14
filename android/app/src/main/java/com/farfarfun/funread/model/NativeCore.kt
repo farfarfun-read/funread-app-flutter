@@ -27,6 +27,7 @@ internal object NativeCore {
     external fun assetPath(path: CharArray): CharArray?
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
+    external fun escape(input: CharArray): ByteArray?
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
     external fun ruleParams(input: CharArray): IntArray?
