@@ -2,6 +2,9 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.PrefetchAction
+import com.farfarfun.funread.model.prefetchAction
+import com.farfarfun.funread.model.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.speechQueue
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
@@ -18,6 +21,25 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun mangaAndTextPrefetchKeepTheTocSentinelAndCheckRetriesAtEachStep() {
+        for (current in listOf(-1, 0, 1, 5, 11, 14, Int.MAX_VALUE, Int.MIN_VALUE)) {
+            for (ahead in listOf(0, 1, 2, 3, 5, 6, 20, Int.MAX_VALUE)) {
+                val end = minOf(current + ahead, 15)
+                assertEquals(current + 2..end, prefetchRange(current, 15, ahead, true))
+                assertEquals(current - 2 downTo current - minOf(5, ahead), prefetchRange(current, 15, ahead, false))
+            }
+        }
+        for (index in -5..17) for (failures in 0..4) for (cached in listOf(false, true)) {
+            val expected = when {
+                cached || failures >= 3 || index < 0 -> PrefetchAction.SKIP
+                index > 14 -> PrefetchAction.REFRESH
+                else -> PrefetchAction.DOWNLOAD
+            }
+            assertEquals(expected, prefetchAction(index, 15, cached, failures))
+        }
+    }
+
     @Test
     fun nextAudioMatchesTheFourListModesIncludingRandomRepeats() {
         for (size in 1..24) for (index in 0 until size) for (draw in 0 until size) {

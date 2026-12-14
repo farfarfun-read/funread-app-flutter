@@ -5,6 +5,41 @@ use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong};
 use std::collections::HashMap;
 use std::ptr;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchEnd(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    count: jint,
+    ahead: jint,
+    forward: jboolean,
+) -> jint {
+    if forward != 0 {
+        // The index just past the last chapter asks the reader to refresh the TOC.
+        current.wrapping_add(ahead).min(count)
+    } else {
+        current.wrapping_sub(ahead.min(5))
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchAction(
+    _env: JNIEnv,
+    _object: JObject,
+    index: jint,
+    count: jint,
+    downloaded: jboolean,
+    failures: jint,
+) -> jint {
+    if downloaded != 0 || failures >= 3 || index < 0 {
+        0
+    } else if index > count.wrapping_sub(1) {
+        1
+    } else {
+        2
+    }
+}
+
 fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
     if count <= 0 {
         return [0, previous];

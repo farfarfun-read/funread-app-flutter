@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlin.math.min
 
 @Suppress("MemberVisibilityCanBePrivate")
 object ReadManga : CoroutineScope by MainScope() {
@@ -388,24 +387,18 @@ object ReadManga : CoroutineScope by MainScope() {
             }
             preDownloadTask?.cancel()
             preDownloadTask = launch(IO) {
-                //预下载
-                launch {
-                    val maxChapterIndex =
-                        min(durChapterIndex + AppConfig.preDownloadNum, chapterSize)
-                    for (i in durChapterIndex.plus(2)..maxChapterIndex) {
-                        if (downloadedChapters.contains(i)) continue
-                        if ((downloadFailChapters[i] ?: 0) >= 3) continue
-                        downloadIndex(i)
-                    }
-                }
-                launch {
-                    val minChapterIndex = durChapterIndex - min(5, AppConfig.preDownloadNum)
-                    for (i in durChapterIndex.minus(2) downTo minChapterIndex) {
-                        if (downloadedChapters.contains(i)) continue
-                        if ((downloadFailChapters[i] ?: 0) >= 3) continue
-                        downloadIndex(i)
-                    }
-                }
+                launch { prefetch(true) }
+                launch { prefetch(false) }
+            }
+        }
+    }
+
+    private suspend fun prefetch(forward: Boolean) {
+        for (i in prefetchRange(durChapterIndex, chapterSize, AppConfig.preDownloadNum, forward)) {
+            when (prefetchAction(i, chapterSize, i in downloadedChapters, downloadFailChapters[i] ?: 0)) {
+                PrefetchAction.SKIP -> continue
+                PrefetchAction.REFRESH -> upToc()
+                PrefetchAction.DOWNLOAD -> downloadIndex(i)
             }
         }
     }
@@ -418,11 +411,6 @@ object ReadManga : CoroutineScope by MainScope() {
     }
 
     private suspend fun downloadIndex(index: Int) {
-        if (index < 0) return
-        if (index > chapterSize - 1) {
-            upToc()
-            return
-        }
         val book = book ?: return
         val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return
         if (BookHelp.hasContent(book, chapter)) {

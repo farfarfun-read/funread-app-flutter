@@ -116,6 +116,8 @@ internal object NativeCore {
     external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
     external fun fileCredits(stem: CharArray): IntArray?
+    external fun prefetchEnd(current: Int, count: Int, ahead: Int, forward: Boolean): Int
+    external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int): Int
     external fun mangaRatio(chapter: Int, total: Int, page: Int, count: Int): Double
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
