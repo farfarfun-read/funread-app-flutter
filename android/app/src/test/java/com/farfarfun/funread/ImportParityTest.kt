@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.remote.RemoteBook
+import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.association.importGroup
 import com.farfarfun.funread.ui.association.legacyImportKind
 import com.farfarfun.funread.ui.association.legacyImportRoute
@@ -9,6 +11,24 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ImportParityTest {
+    @Test
+    fun delayedImportOnlyClearsTheSubmittedRowsEvenWhenTheirHashChanges() {
+        val first = RemoteBook("a.txt", "/a", 1, 2, "txt")
+        val second = first.copy(filename = "b.txt", path = "/b")
+        val later = first.copy(filename = "c.txt", path = "/c")
+        val selected = hashSetOf(first, second)
+        val submitted = selected.toHashSet()
+        selected.remove(second)
+        val reloaded = second.copy()
+        selected.add(reloaded)
+        selected.add(later)
+        first.isOnBookShelf = true
+        selected.finishImport(submitted)
+        assertEquals(setOf(reloaded, later), selected)
+        selected.finishImport(selected.toHashSet())
+        assertEquals(emptySet<RemoteBook>(), selected)
+    }
+
     @Test
     fun appendedGroupIsOneUnsplitValueAfterTrimmedUniqueExistingGroups() {
         assumeTrue(NativeCore.available)

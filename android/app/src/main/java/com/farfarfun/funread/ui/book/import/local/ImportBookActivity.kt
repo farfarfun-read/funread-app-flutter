@@ -21,6 +21,7 @@ import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
+import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.ArchiveUtils
@@ -122,11 +123,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
-        viewModel.addToBookshelf(adapter.selected.toHashSet()) {
-            adapter.selected.forEach {
-                it.isOnBookShelf = true
-            }
-            adapter.selected.clear()
+        val batch = adapter.selected.toHashSet()
+        viewModel.addToBookshelf(batch) {
+            adapter.selected.finishImport(batch)
+            batch.forEach { it.isOnBookShelf = true }
             adapter.notifyDataSetChanged()
         }
     }

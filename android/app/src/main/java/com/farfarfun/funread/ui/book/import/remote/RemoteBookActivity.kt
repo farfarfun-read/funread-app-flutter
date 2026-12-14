@@ -19,6 +19,7 @@ import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
+import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
@@ -148,8 +149,9 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
         binding.refreshProgressBar.isAutoLoading = true
-        viewModel.addToBookshelf(adapter.selected.toHashSet()) {
-            adapter.selected.clear()
+        val batch = adapter.selected.toHashSet()
+        viewModel.addToBookshelf(batch) {
+            adapter.selected.finishImport(batch)
             adapter.notifyDataSetChanged()
             binding.refreshProgressBar.isAutoLoading = false
         }
