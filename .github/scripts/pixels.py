@@ -72,6 +72,14 @@ for screen in sys.argv[2:] or screens:
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
+        if screen == "qrScan":
+            # Camera frames vary. Check contrast in the title and gallery separately.
+            for left, right in [(72, 200), (238, 316)]:
+                for frame in (original, other):
+                    low, high = frame.crop((left, 36, right, 68)).convert("L").getextrema()
+                    if high - low < 40:
+                        failures.append(f"{phase} missing scanner toolbar content at {left}")
+            continue
         if screen in ("rssHistory", "info", "chapters", "reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "effective", "chapterEditor", "edit", "edited"):
             continue
         # The fixture contains text on a light surface. A white-on-white regression

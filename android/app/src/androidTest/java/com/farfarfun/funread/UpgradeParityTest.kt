@@ -100,10 +100,21 @@ class UpgradeParityTest {
     fun checkUpgrade() {
         assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
         val readerUrl = "https://offline.invalid/reader"
-        if (InstrumentationRegistry.getArguments().getString("suite") == "reader") {
-            if (phase == "original") check(directory.mkdir())
-            offlineReading(readerUrl)
-            return
+        if (phase == "original") check(directory.mkdir())
+        when (InstrumentationRegistry.getArguments().getString("suite")) {
+            "reader" -> return offlineReading(readerUrl)
+            "sources" -> {
+                val fixtures = listOf(
+                    runCatching { sourceListFixture(::screenshot) },
+                    runCatching { rssListFixture(::screenshot) },
+                    runCatching { webLoginFixture(::screenshot) },
+                    runCatching { sourceLoginFixture(::screenshot) },
+                    runCatching { filePickerFixture(::screenshot) },
+                    runCatching { directory.resolve("$phase-source.txt").writeText(offlineSource()) }
+                )
+                checkFixtures(fixtures)
+                return
+            }
         }
         val stamp = 1700000000000L
         val records = arrayOf(
@@ -126,7 +137,6 @@ class UpgradeParityTest {
             RssReadRecord("offline", null, null)
         )
         if (phase == "original") {
-            check(directory.mkdir())
             appDb.readRecordDao.insert(*records)
             appDb.bookmarkDao.insert(bookmark)
             appDb.rssStarDao.insert(star)
@@ -249,11 +259,14 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
-            web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images)
-            .mapNotNull { it.exceptionOrNull() }
+            web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))
+    }
+
+    private fun checkFixtures(fixtures: List<Result<*>>) {
+        val failures = fixtures.mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first

@@ -15,6 +15,11 @@ on:
         type: boolean
         default: false
 
+      sources:
+        description: Limit upgrade comparison to sources, login and QR import
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -46,10 +51,10 @@ jobs:
 
   android:
     concurrency:
-      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || '' }}
+      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && 90 || 65 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,7 +118,7 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || 'full' }}
+          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || inputs.sources && 'sources' || 'full' }}
       - uses: actions/upload-artifact@v7
         if: always() && inputs.upgrade
         with:
