@@ -49,6 +49,10 @@ internal object NativeCore {
     external fun pageBounds(
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?
+    external fun turnDelta(
+        width: Int, height: Int, start: Float, x: Float, y: Float,
+        next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
+    ): IntArray?
     external fun columnEdges(
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean

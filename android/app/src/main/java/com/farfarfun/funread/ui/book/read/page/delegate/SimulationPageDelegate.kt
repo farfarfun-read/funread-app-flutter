@@ -206,6 +206,10 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     override fun onAnimStart(animationSpeed: Int) {
+        nativeTurn(true, mCornerX > 0, mCornerY > 0)?.let {
+            startScroll(touchX.toInt(), touchY.toInt(), it[0], it[1], animationSpeed)
+            return
+        }
         var dx: Float
         val dy: Float
         // dy 垂直方向滑动的距离，负值会使滚动向上滚动

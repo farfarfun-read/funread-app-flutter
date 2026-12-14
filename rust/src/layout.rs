@@ -4,6 +4,56 @@ use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    start: jfloat,
+    x: jfloat,
+    y: jfloat,
+    next: jboolean,
+    cancel: jboolean,
+    simulation: jboolean,
+    right: jboolean,
+    bottom: jboolean,
+) -> jintArray {
+    let w = width as f32;
+    let next = next != 0;
+    let cancel = cancel != 0;
+    let (dx, dy) = if simulation != 0 {
+        let dx = match (next, cancel, right != 0) {
+            (false, true, _) | (true, false, true) => -(w + x),
+            (true, true, false) => -x,
+            _ => w - x,
+        };
+        let dy = if bottom != 0 {
+            height as f32 - y
+        } else if cancel {
+            -y
+        } else {
+            1.0 - y
+        };
+        (dx, dy)
+    } else {
+        let dx = match (next, cancel) {
+            (true, true) => w - (w - start + x).min(w),
+            (true, false) => -(x + (w - start)),
+            (false, true) => -(x - start),
+            (false, false) => w - (x - start),
+        };
+        (dx, 0.0)
+    };
+    let result = (|| {
+        let output = env.new_int_array(2).ok()?;
+        env.set_int_array_region(&output, 0, &[dx as i32, dy as i32])
+            .ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
     env: JNIEnv,
     _object: JObject,

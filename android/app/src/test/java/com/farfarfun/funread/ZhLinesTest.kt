@@ -14,6 +14,41 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun horizontalAndCurlAnimationsKeepTheOriginalReleaseAndAbortTargets() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(8192) {
+            val width = random.nextInt(1, 2049)
+            val height = random.nextInt(1, 2049)
+            val start = random.nextFloat() * width
+            val x = (random.nextFloat() * 3 - 1) * width
+            val y = (random.nextFloat() * 3 - 1) * height
+            val next = it and 1 != 0
+            val cancel = it and 2 != 0
+            val simulation = it and 4 != 0
+            val right = it and 8 != 0
+            val bottom = it and 16 != 0
+            val dx: Float
+            val dy: Float
+            if (!simulation) {
+                dx = if (next) {
+                    if (cancel) width - (width - start + x).coerceAtMost(width.toFloat())
+                    else -(x + (width - start))
+                } else if (cancel) -(x - start) else width - (x - start)
+                dy = 0f
+            } else if (cancel) {
+                dx = if (!next) -(width + x) else if (right) width - x else -x
+                dy = if (bottom) height - y else -y
+            } else {
+                dx = if (right && next) -(width + x) else width - x
+                dy = if (bottom) height - y else 1 - y
+            }
+            val actual = NativeCore.turnDelta(width, height, start, x, y, next, cancel, simulation, right, bottom)
+            assertArrayEquals(intArrayOf(dx.toInt(), dy.toInt()), actual)
+        }
+    }
+
+    @Test
     fun pageBoundsKeepTheFullScreenPaddingCheckInDoublePageMode() {
         assumeTrue(NativeCore.available)
         val sizes = listOf(1, 319, 320, 1081)

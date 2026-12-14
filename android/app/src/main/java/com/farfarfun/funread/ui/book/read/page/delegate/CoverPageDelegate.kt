@@ -90,28 +90,4 @@ class CoverPageDelegate(readView: ReadView) : HorizontalPageDelegate(readView) {
         }
     }
 
-    override fun onAnimStart(animationSpeed: Int) {
-        val distanceX: Float
-        when (mDirection) {
-            PageDirection.NEXT -> distanceX =
-                if (isCancel) {
-                    var dis = viewWidth - startX + touchX
-                    if (dis > viewWidth) {
-                        dis = viewWidth.toFloat()
-                    }
-                    viewWidth - dis
-                } else {
-                    -(touchX + (viewWidth - startX))
-                }
-
-            else -> distanceX =
-                if (isCancel) {
-                    -(touchX - startX)
-                } else {
-                    viewWidth - (touchX - startX)
-                }
-        }
-        startScroll(touchX.toInt(), 0, distanceX.toInt(), 0, animationSpeed)
-    }
-
 }
