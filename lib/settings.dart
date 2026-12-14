@@ -73,11 +73,20 @@ class _SettingsState extends State<SettingsPanel> {
     if (!mounted || picker == null) return;
     final icons = picker['icons'] as List?;
     final values = picker['values'] as List;
+    if (icons == null) {
+      final selected = await _channel.invokeMethod<int>('pickOption', {
+        'title': picker['title'], 'items': picker['entries'], 'selected': values.indexOf(picker['value']),
+      }).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
+      if (mounted && selected != null) {
+        await _channel.invokeMethod('choose', {'key': key, 'value': values[selected]});
+      }
+      return;
+    }
     final accent = Color(config['accent']);
     final choice = await showDialog<String>(context: context, builder: (context) {
       Widget item(int index) {
         final selected = picker['value'] == values[index];
-        final icon = icons?[index];
+        final icon = icons[index];
         return Semantics(checked: selected, inMutuallyExclusiveGroup: true, child: ListTile(
           onTap: () => Navigator.pop(context, values[index]),
           leading: icon == null ? null : Image.memory(icon, width: 40, height: 40),
@@ -88,12 +97,6 @@ class _SettingsState extends State<SettingsPanel> {
       }
       final choices = SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
         children: List.generate(values.length, item)));
-      if (icons == null) {
-        return AlertDialog(title: Text(picker['title']), contentPadding: const EdgeInsets.only(top: 12),
-          content: choices, actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(config['labels']['cancel'])),
-          ]);
-      }
       final primary = Color(config['primary']);
       return Dialog(insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .1),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

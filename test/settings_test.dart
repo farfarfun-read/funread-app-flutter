@@ -29,6 +29,10 @@ void main() {
           if (launcher) 'icons': [null, null],
         };
       }
+      if (call.method == 'pickOption') {
+        expect(call.arguments, {'title': '选项', 'items': ['自动', '中文'], 'selected': 0});
+        return closed == 0 ? null : 1;
+      }
       if (call.method == 'pickerClosed') closed++;
       if (call.method == 'choose') choices.add(call.arguments);
       return null;
@@ -41,11 +45,8 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tap('语言');
-    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
-    await tap('取消');
     expect(choices, isEmpty);
     await tap('语言');
-    await tap('中文');
     await tap('图标');
     expect(find.text('取消'), findsNothing);
     await messenger.handlePlatformMessage(channel.name,

@@ -195,7 +195,7 @@ abstract class SettingsFragment : PreferenceFragment() {
             when (call.method) {
                 "tap" -> if (item is ListPreference) {
                     val values = item.entryValues.map { it.toString() }
-                    capturePickerBack()
+                    if (item is IconListPreference) capturePickerBack()
                     return mapOf(
                         "title" to item.title.toString(), "value" to item.value, "values" to values,
                         "entries" to item.entries.map { it.toString() },

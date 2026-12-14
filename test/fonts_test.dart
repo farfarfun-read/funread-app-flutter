@@ -22,6 +22,11 @@ void main() {
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
         };
       }
+      if (call.method == 'pickOption') {
+        expect(call.arguments['title'], '系统字体');
+        expect(call.arguments['items'][2], '等宽');
+        return 2;
+      }
       if (call.method != 'preview') calls.add(call);
       return null;
     });
@@ -45,8 +50,6 @@ void main() {
     expect(calls.last.method, 'select');
     expect(calls.last.arguments, {'revision': 4, 'index': 0});
     await tester.tap(find.text('默认字体'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('等宽'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'system');
     expect(calls.last.arguments, 2);

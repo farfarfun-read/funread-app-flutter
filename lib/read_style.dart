@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class ReadStyleControls extends StatefulWidget {
   const ReadStyleControls({super.key, required this.config, required this.sliders,
@@ -25,13 +26,8 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Future<void> _open(String key) async {
     final List? options = config['options'][key];
     if (options == null) return widget.onAction(key, null);
-    final selected = await showDialog<int>(context: context, builder: (context) => SimpleDialog(
-      title: Text(labels[key]),
-      children: [
-        for (var i = 0; i < options.length; i++)
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, i), child: Text(options[i])),
-      ],
-    ));
+    final selected = await const MethodChannel('funread/readStyle').invokeMethod<int>(
+      'pickOption', {'title': labels[key], 'items': options});
     if (mounted && selected != null) await widget.onAction(key, selected);
   }
 

@@ -28,8 +28,11 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = requireContext().readerChannel(
-            flutterEngine, lifecycleScope, page, labels, ::settings, ::handle
-        )
+            flutterEngine, lifecycleScope, page, labels, ::settings
+        ) { call ->
+            if (call.method == "pickOption") ReaderChoiceDialog.pick(childFragmentManager, call)
+            else handle(call)
+        }
     }
 
     override fun onResume() {

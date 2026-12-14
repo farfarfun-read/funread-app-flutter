@@ -31,13 +31,8 @@ class _FontsState extends State<FontsPanel> {
 
   Future<void> _system(Map config) async {
     final families = config['families'] as List;
-    final selected = await showDialog<int>(context: context, builder: (context) => SimpleDialog(
-      title: Text(config['labels']['system']),
-      children: [
-        for (var i = 0; i < families.length; i++)
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, i), child: Text(families[i])),
-      ],
-    ));
+    final selected = await _channel.invokeMethod<int>(
+      'pickOption', {'title': config['labels']['system'], 'items': families});
     if (selected != null && mounted) await _channel.invokeMethod('system', selected);
   }
 
