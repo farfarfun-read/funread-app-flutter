@@ -64,6 +64,7 @@ import com.farfarfun.funread.ui.book.bookmark.BookmarkDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
+import com.farfarfun.funread.ui.book.search.SearchScopeDialog
 import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
@@ -418,8 +419,64 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
     }
 }
 
+internal fun searchScopeFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val oldScope = AppConfig.searchScope
+    val oldGroup = AppConfig.searchGroup
+    val dao = appDb.bookSourceDao
+    val source = BookSource(bookSourceName = "CI:Scope", bookSourceUrl = "https://ci.invalid/scope",
+        bookSourceGroup = "CI Alpha,CI Beta", customOrder = -9900)
+    check(dao.getBookSource(source.bookSourceUrl) == null)
+    dao.insert(source)
+    try {
+        ActivityScenario.launch(SearchActivity::class.java).use { scenario ->
+            fun show() {
+                scenario.onActivity { SearchScopeDialog().show(it.supportFragmentManager, "scope") }
+                expectVisible("CI Alpha", "CI Beta", context.getString(R.string.search_scope))
+            }
+            fun finish(action: Int, expected: String) {
+                clickLabel(context.getString(action))
+                val deadline = SystemClock.elapsedRealtime() + 5000
+                var closed = false
+                while (!closed && SystemClock.elapsedRealtime() < deadline) {
+                    scenario.onActivity { closed = it.supportFragmentManager.findFragmentByTag("scope") == null }
+                    if (!closed) SystemClock.sleep(50)
+                }
+                check(closed)
+                assertEquals(expected, AppConfig.searchScope)
+            }
+            show()
+            capture("scopeGroups")
+            clickLabel("CI Beta")
+            clickLabel("CI Alpha")
+            finish(R.string.ok, "CI Beta,CI Alpha")
+            show()
+            clickLabel(context.getString(R.string.book_source))
+            expectVisible(source.bookSourceName)
+            capture("scopeSources")
+            clickLabel(source.bookSourceName)
+            val value = "CIScope::${source.bookSourceUrl}"
+            finish(R.string.ok, value)
+            show()
+            clickLabel("CI Alpha")
+            finish(R.string.cancel, value)
+            show()
+            finish(R.string.all_source, "")
+        }
+    } finally {
+        dao.delete(source)
+        AppConfig.searchScope = oldScope
+        AppConfig.searchGroup = oldGroup
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun chooseSearchScope() {
+        searchScopeFixture({})
+    }
+
     @Test
     fun resumeAudio() {
         audioFixture {}

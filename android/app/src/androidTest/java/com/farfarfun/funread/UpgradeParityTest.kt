@@ -180,6 +180,7 @@ class UpgradeParityTest {
         val verification = runCatching { verificationFixture(::screenshot, ::changeField) }
         val browser = runCatching { browserFixture(::screenshot) }
         val toasts = runCatching { toastFixture() }
+        val scopes = runCatching { searchScopeFixture(::screenshot) }
         val shelf = runCatching { shelfManageFixture(::screenshot) }
         val markEditor = runCatching { bookmarkEditorFixture(::screenshot, ::changeField) }
         val manga = runCatching { mangaSettingsFixture(::screenshot) }
@@ -212,7 +213,7 @@ class UpgradeParityTest {
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
-            toasts, export, titles, reading, editor,
+            toasts, scopes, export, titles, reading, editor,
             web, sockets, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->

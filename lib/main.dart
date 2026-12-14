@@ -32,6 +32,7 @@ import 'rule_subscriptions.dart';
 import 'rss_history.dart';
 import 'search.dart';
 import 'search_content.dart';
+import 'search_scope.dart';
 import 'shelf.dart';
 import 'source_debug.dart';
 import 'source_groups.dart';
@@ -78,6 +79,7 @@ class FunRead extends StatelessWidget {
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const OpenUrlPanel(),
       "/verification" => const VerificationPanel(),
+      "/searchScope" => const SearchScopePanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
