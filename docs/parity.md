@@ -545,7 +545,7 @@
 
 [c96aa69 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49204762661) 中原版三轮与升级版一轮的 encoding.txt 各 492 行且差异为空，包含 22 个成功的 Rhino 调用。此轮 WebSocket 回复关闭帧时报 Broken pipe，脚本报告此前已完整写入。下方 14 项和下一节 2 项勾选范围为 [OfflineScript.kt](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineScript.kt) 中直接调用与 Rhino 的全部对应重载，含编码、解码、转义、相对地址、简繁、章节数字和 HTML 样本。未覆盖全部字符集、语言环境和脚本。
 
-字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。时间接口只完成直接调用对照，暂不勾选。
+字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。[8d415b3 覆盖升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 增加时间函数的 Rhino 调用，直接对照包含负时间、跨 2038 年、三个时区偏移和错误格式。
 
 按名称合并重载。共 79 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
 
@@ -604,8 +604,8 @@
 - [ ] `startBrowserAwait` × 2
 - [x] `strToBytes` × 2
 - [x] `t2s`
-- [ ] `timeFormat`
-- [ ] `timeFormatUTC`
+- [x] `timeFormat`
+- [x] `timeFormatUTC`
 - [x] `toNumChapter`
 - [x] `toURL` × 2
 - [ ] `toast`
@@ -619,36 +619,36 @@
 
 ## JsEncodeUtils 声明的方法名（27）
 
-同一份报告核对了 27 个方法名、30 个重载的直接调用，MD5 两项也通过 Rhino。AES、DES、3DES 使用固定样本，原版名称为 aesEncodeToString 的方法实际执行解密。随机 RSA 只记录单个 APK 内的往返和验签，四轮均为 true。其余接口未完成 Rhino 调用与新旧 APK 之间的密文交换，暂不勾选。摘要与加解密仍使用 Hutool 和平台密码服务。
+[8d415b3 的 API 35 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 原版三轮和升级版一轮各 542 行报告一致，72 次 Rhino 调用无异常，覆盖这里 27 个方法名的全部 30 个重载。对照包含空串、中文、表情、零字节、分块输入、错误算法与损坏的密文。保留了原版 aesEncodeToString 实际解密的行为。七个备份及升级阶段在两版间交换临时合成样本，双向解密 AES、DES、3DES 和 RSA，并通过签名验证及篡改拒绝。密钥仅在模拟器和临时运行目录交换。摘要与密码服务仍使用 Hutool 和 Android，未穷举其他算法、提供方和设备。
 
 按名称合并重载。共 30 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
 
-- [ ] `HMacBase64`
-- [ ] `HMacHex`
-- [ ] `aesBase64DecodeToByteArray`
-- [ ] `aesBase64DecodeToString`
-- [ ] `aesDecodeArgsBase64Str`
-- [ ] `aesDecodeToByteArray`
-- [ ] `aesDecodeToString`
-- [ ] `aesEncodeArgsBase64Str`
-- [ ] `aesEncodeToBase64ByteArray`
-- [ ] `aesEncodeToBase64String`
-- [ ] `aesEncodeToByteArray`
-- [ ] `aesEncodeToString`
-- [ ] `createAsymmetricCrypto`
-- [ ] `createSign`
-- [ ] `createSymmetricCrypto` × 4
-- [ ] `desBase64DecodeToString`
-- [ ] `desDecodeToString`
-- [ ] `desEncodeToBase64String`
-- [ ] `desEncodeToString`
-- [ ] `digestBase64Str`
-- [ ] `digestHex`
+- [x] `HMacBase64`
+- [x] `HMacHex`
+- [x] `aesBase64DecodeToByteArray`
+- [x] `aesBase64DecodeToString`
+- [x] `aesDecodeArgsBase64Str`
+- [x] `aesDecodeToByteArray`
+- [x] `aesDecodeToString`
+- [x] `aesEncodeArgsBase64Str`
+- [x] `aesEncodeToBase64ByteArray`
+- [x] `aesEncodeToBase64String`
+- [x] `aesEncodeToByteArray`
+- [x] `aesEncodeToString`
+- [x] `createAsymmetricCrypto`
+- [x] `createSign`
+- [x] `createSymmetricCrypto` × 4
+- [x] `desBase64DecodeToString`
+- [x] `desDecodeToString`
+- [x] `desEncodeToBase64String`
+- [x] `desEncodeToString`
+- [x] `digestBase64Str`
+- [x] `digestHex`
 - [x] `md5Encode`
 - [x] `md5Encode16`
-- [ ] `tripleDESDecodeArgsBase64Str`
-- [ ] `tripleDESDecodeStr`
-- [ ] `tripleDESEncodeArgsBase64Str`
-- [ ] `tripleDESEncodeBase64Str`
+- [x] `tripleDESDecodeArgsBase64Str`
+- [x] `tripleDESDecodeStr`
+- [x] `tripleDESEncodeArgsBase64Str`
+- [x] `tripleDESEncodeBase64Str`
 
 此清单按静态结构归类，存在交叉项。勾选比例不能换算成产品复现率。

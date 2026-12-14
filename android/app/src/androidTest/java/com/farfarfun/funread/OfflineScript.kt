@@ -5,7 +5,11 @@ import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.utils.EncoderUtils
 import android.util.Base64
+import cn.hutool.core.util.HexUtil
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.security.KeyFactory
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
@@ -116,6 +120,68 @@ internal fun offlineScript(): String = buildString {
         record("hexDecodeToByteArray") { js.hexDecodeToByteArray(hex) }
     }
     cryptoCases(js, analyzer, ::record)
+    fileCases(js, analyzer, ::record)
+}
+
+private fun fileCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, () -> Any?) -> Unit) {
+    val base = "ci-script-files"
+    val folder = js.getFile(base)
+    check(folder.mkdir())
+    try {
+        val path = "$base/书.txt"
+        val data = "offline file 雪😀\nsecond"
+        File(folder, "书.txt").writeText(data)
+        File(folder, "empty.js").writeText(" \n")
+        File(folder, "gb.txt").writeBytes("编码".toByteArray(charset("GBK")))
+        for (name in listOf(path, "/$path", "$base/gb.txt", "$base/empty.js", "$base/missing")) {
+            record("getFile") { js.getFile(name).name }
+            record("readFile") { js.readFile(name) }
+            record("readTxtFile") { js.readTxtFile(name) }
+            record("readTxtFile(GBK)") { js.readTxtFile(name, "GBK") }
+            record("importScript") { js.importScript(name) }
+        }
+        record("readTxtFile(invalid)") { js.readTxtFile(path, "bad-charset") }
+        record("getFile(outside)") { js.getFile("../ci-outside").name }
+        for (call in listOf("getFile(result).getName()", "bytesToStr(java.readFile(result))",
+            "readTxtFile(result)", "readTxtFile(result, 'UTF-8')", "importScript(result)")) {
+            record("rhino.$call") { analyzer.evalJS("java.$call", path).toString() }
+        }
+        for (rhino in listOf(false, true)) {
+            val child = "$base/child"
+            check(js.getFile(child).mkdir())
+            js.getFile("$child/one.txt").writeText(data)
+            record(if (rhino) "rhino.getTxtInFolder" else "getTxtInFolder") {
+                if (rhino) analyzer.evalJS("java.getTxtInFolder(result)", child).toString()
+                else js.getTxtInFolder(child)
+            }
+            check(!js.getFile(child).exists())
+        }
+        record("deleteFile") { js.deleteFile("$base/empty.js") }
+        record("deleteFile(missing)") { js.deleteFile("$base/empty.js") }
+        record("rhino.deleteFile") { analyzer.evalJS("java.deleteFile(result)", path).toString() }
+        check(!js.getFile(path).exists() && !js.getFile("$base/empty.js").exists())
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for (entry in listOf("a.txt", "b.txt", "雪/c.txt", "d.txt")) {
+                zip.putNextEntry(ZipEntry(entry))
+                zip.write("$entry\n$data".toByteArray())
+                zip.closeEntry()
+            }
+        }
+        val hex = HexUtil.encodeHexStr(out.toByteArray())
+        // The original stream advances twice after a non-match. Keep even entries in the report.
+        for (entry in listOf("a.txt", "b.txt", "雪/c.txt", "d.txt", "none")) {
+            record("getZipByteArrayContent($entry)") { js.getZipByteArrayContent(hex, entry) }
+            record("getZipStringContent($entry)") { js.getZipStringContent(hex, entry) }
+            record("getZipStringContent($entry,UTF-8)") { js.getZipStringContent(hex, entry, "UTF-8") }
+        }
+        for (call in listOf("bytesToStr(java.getZipByteArrayContent(result, 'a.txt'))",
+            "getZipStringContent(result, '雪/c.txt')", "getZipStringContent(result, 'a.txt', 'UTF-8')")) {
+            record("rhino.$call") { analyzer.evalJS("java.$call", hex).toString() }
+        }
+    } finally {
+        folder.deleteRecursively()
+    }
 }
 
 // Only synthetic data goes into the temporary fixture. Never upload this file with reports.
