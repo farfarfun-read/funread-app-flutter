@@ -209,10 +209,13 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
     val articles = appDb.rssArticleDao
     val stars = appDb.rssStarDao
     fun saved() = stars.get(origin, article.link)
-    fun awaitTitle(title: String) {
+    fun awaitFavorite(title: String, group: String) {
         val deadline = SystemClock.elapsedRealtime() + 5000
-        while (saved()?.title != title && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
-        assertEquals(title, saved()?.title)
+        while (saved()?.let { it.title == title && it.group == group } != true &&
+            SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+        val row = checkNotNull(saved())
+        assertEquals(title, row.title)
+        assertEquals(group, row.group)
     }
     check(articles.get(origin, article.link) == null && saved() == null)
     articles.insert(article)
@@ -230,17 +233,31 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
             expectVisible(add, "CI Offline RSS")
             clickLabel(add)
             expectVisible(article.title, article.group, delete)
-            awaitTitle(article.title)
+            awaitFavorite(article.title, article.group)
             capture("rssFavoriteEdit")
+            changeField(article.title, "discarded")
+            clickLabel(context.getString(R.string.cancel))
+            expectVisible(edit, "CI Offline RSS", absent = add)
+            awaitFavorite(article.title, article.group)
+            clickLabel(edit)
+            expectVisible(article.title, article.group, delete, absent = "discarded")
             changeField(article.title, "CI Saved")
+            changeField(article.group, "\u3000")
             clickLabel(context.getString(R.string.ok))
             expectVisible(edit, "CI Offline RSS", absent = add)
-            awaitTitle("CI Saved")
+            awaitFavorite("CI Saved", article.group)
         }
         ActivityScenario.launch<ReadRssActivity>(intent).use {
             expectVisible(edit, "CI Offline RSS", absent = add)
             clickLabel(edit)
-            expectVisible("CI Saved", delete)
+            expectVisible("CI Saved", article.group, delete)
+            changeField("CI Saved", "\u3000")
+            changeField(article.group, "风与雪")
+            clickLabel(context.getString(R.string.ok))
+            expectVisible(edit, "CI Offline RSS", absent = add)
+            awaitFavorite("CI Saved", "风与雪")
+            clickLabel(edit)
+            expectVisible("CI Saved", "风与雪", delete)
             clickLabel(delete)
             expectVisible(add, "CI Offline RSS")
             check(saved() == null)

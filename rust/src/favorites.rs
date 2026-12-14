@@ -23,3 +23,20 @@ pub fn groups(input: &[u8]) -> serde_json::Result<String> {
     }
     serde_json::to_string(&groups)
 }
+
+#[derive(Deserialize, Serialize)]
+struct Fields {
+    title: String,
+    group: String,
+}
+
+pub fn edit(input: &[u8]) -> serde_json::Result<String> {
+    let [old, mut draft]: [Fields; 2] = serde_json::from_slice(input)?;
+    if draft.title.encode_utf16().all(crate::content::kotlin_space) {
+        draft.title = old.title;
+    }
+    if draft.group.encode_utf16().all(crate::content::kotlin_space) {
+        draft.group = old.group;
+    }
+    serde_json::to_string(&draft)
+}

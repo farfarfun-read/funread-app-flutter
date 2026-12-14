@@ -42,6 +42,7 @@ pub unsafe extern "C" fn funread_json(operation: u32, input: *const c_char) -> *
         1 => bookmarks::sections(bytes),
         2 => bookmarks::markdown(bytes),
         3 => favorites::groups(bytes),
+        4 => favorites::edit(bytes),
         _ => return ptr::null_mut(),
     };
     output

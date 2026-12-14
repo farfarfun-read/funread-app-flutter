@@ -19,6 +19,54 @@ void main() {
     expect(favoriteGroups('[]'), isEmpty);
   });
 
+  test('favorite updates only replace nonblank Kotlin fields and preserve spaces', () {
+    const old = {'title': 'News', 'group': '雪'};
+    for (final blank in ['', '\t\n', '\u001c\u001f', '\u00a0\u202f\u3000']) {
+      expect(favoriteEdit(old, {'title': blank, 'group': blank}), old);
+      expect(favoriteEdit(old, {'title': blank, 'group': ' 书 😀 '}),
+        {'title': 'News', 'group': ' 书 😀 '});
+    }
+    expect(favoriteEdit(old, {'title': '\u0085', 'group': '\ufeff'}),
+      {'title': '\u0085', 'group': '\ufeff'});
+  });
+
+  testWidgets('RSS favorite editor sends only confirmed edits and allows cancellation', (tester) async {
+    const channel = MethodChannel('funread/favoriteEditor');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'card': 0xfffafafa, 'primary': 0xff228822,
+          'accent': 0xff228822, 'text': 0xff222222, 'title': 'Old', 'group': 'News',
+          'labels': {'favorite': '收藏', 'title': '标题', 'groupName': '分组',
+            'delete': '删除', 'cancel': '取消', 'ok': '确定'},
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final action in {'取消': 'cancel', '确定': 'save', '删除': 'delete', 'outside': 'cancel'}.entries) {
+      calls.clear();
+      await tester.pumpWidget(MaterialApp(home: SizedBox(width: 320, height: 480,
+        child: FavoriteEditorPanel(key: ValueKey(action.key)))));
+      await tester.pumpAndSettle();
+      expect(find.text('Old'), findsOneWidget);
+      expect(find.text('News'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, ' 新的标题 ');
+      await tester.enterText(find.byType(TextFormField).last, '\u3000');
+      if (action.key == 'outside') {
+        await tester.tapAt(const Offset(8, 8));
+      } else {
+        await tester.tap(find.text(action.key));
+      }
+      await tester.pumpAndSettle();
+      expect(calls.single.method, action.value);
+      expect(calls.single.arguments, action.value == 'save' ? {'title': ' 新的标题 ', 'group': 'News'} : null);
+    }
+  });
+
   testWidgets('switch favorites, open articles and confirm scoped deletion', (tester) async {
     const channel = MethodChannel('funread/favorites');
     final calls = <MethodCall>[];

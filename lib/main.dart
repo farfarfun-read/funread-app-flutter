@@ -80,6 +80,7 @@ class FunRead extends StatelessWidget {
       "/bookmarkEditor" => const BookmarkEditorPanel(),
       "/cache" => const CacheScreen(),
       "/favorites" => const FavoritesScreen(),
+      "/favoriteEditor" => const FavoriteEditorPanel(),
       "/rss" => const SourcesScreen(explore: false),
       "/articles" => const ArticlesScreen(),
       "/rssHistory" => const RssHistoryPanel(),
