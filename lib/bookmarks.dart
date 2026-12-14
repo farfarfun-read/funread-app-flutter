@@ -199,7 +199,15 @@ class BookmarkEditorPanel extends StatefulWidget {
 
 class _BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
   static const _channel = MethodChannel('funread/bookmarkEditor');
-  late Future<Map<String, dynamic>?> _config = _channel.invokeMapMethod('config');
+  late Future<Map<String, dynamic>?> _config;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    _config = _channel.invokeMapMethod<String, dynamic>('config').whenComplete(binding.allowFirstFrame);
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(

@@ -17,6 +17,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   final _content = GlobalKey();
   Map? _config;
   int _height = 0;
+  int _revision = 0;
   String? _error;
 
   @override
@@ -35,15 +36,23 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   }
 
   Future<void> _load() async {
+    final revision = ++_revision;
     try {
       final config = await _channel.invokeMapMethod('config');
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
+      if (widget.engines && config != null) {
+        await Future.wait([
+          for (final key in ['edit', 'delete'])
+            precacheImage(MemoryImage(config[key]), context),
+        ]);
+        if (!mounted || revision != _revision) return;
+      }
       setState(() {
         _config = config;
         _error = null;
       });
     } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? error.code);
+      if (mounted && revision == _revision) setState(() => _error = error.message ?? error.code);
     }
   }
 

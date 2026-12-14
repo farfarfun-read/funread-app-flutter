@@ -80,7 +80,7 @@ class UpgradeParityTest {
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
         }
         bitmap.recycle()
-        if (name == "dictionary" || name == "tocRules") {
+        if (name in listOf("dictionary", "tocRules", "bookmarkEditor", "speechEngines")) {
             SystemClock.sleep(1000)
             screenshot("${name}Later")
         }

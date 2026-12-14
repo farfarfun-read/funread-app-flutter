@@ -9,6 +9,7 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.utils.setLayout
+import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -40,6 +41,11 @@ class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, tru
     }
 
     class Editor : ReaderPane("bookmarkEditor") {
+        init {
+            requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
+        }
+
+        override fun getRenderMode() = RenderMode.surface
         private val host get() = requireParentFragment() as BookmarkDialog
         override fun getTransparencyMode() = TransparencyMode.transparent
         override fun shouldAttachEngineToActivity() = false
