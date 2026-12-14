@@ -111,7 +111,8 @@ internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolea
     fun click(node: AccessibilityNodeInfo, parent: AccessibilityNodeInfo? = null): Boolean {
         val actionable = if (hold) node.isLongClickable else node.isClickable
         val target = if (actionable) node else parent
-        val matches = listOf(node.text, node.contentDescription).any { value ->
+        val tooltip = if (android.os.Build.VERSION.SDK_INT >= 28) node.tooltipText else null
+        val matches = listOf(node.text, node.contentDescription, tooltip).any { value ->
             value?.lines()?.any { it.equals(label, ignoreCase) } == true
         }
         if (target != null && matches) {
@@ -706,6 +707,11 @@ class ReaderScreensTest {
     @Test
     fun remoteFiles() {
         bookFilesFixture(true) {}
+    }
+
+    @Test
+    fun savedThemes() {
+        themesFixture({})
     }
 
     @Test

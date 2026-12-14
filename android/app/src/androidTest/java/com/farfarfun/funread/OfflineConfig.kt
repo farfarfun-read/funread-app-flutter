@@ -1,20 +1,75 @@
 package com.farfarfun.funread
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.preference.Preference
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.help.DirectLinkUpload
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.config.ConfigActivity
 import com.farfarfun.funread.ui.config.ConfigTag
 import com.farfarfun.funread.ui.config.OtherConfigFragment
+import com.farfarfun.funread.ui.config.ThemeConfigFragment
+import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
+
+internal fun themesFixture(capture: (String) -> Unit) {
+    val args = InstrumentationRegistry.getArguments()
+    check(args.getString("fixture") == "clean" || args.getString("phase") in listOf("original", "repeat", "warm", "upgrade"))
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = java.io.File(ThemeConfig.configFilePath)
+    val bytes = if (file.exists()) file.readBytes() else null
+    val previous = ThemeConfig.configList.toList()
+    val day = ThemeConfig.Config("CI Day", false, "#123456", "#777777", "#EEEEEE", "#FFFFFF")
+    val night = day.copy(themeName = "CI Night 雪", isNightTheme = true, backgroundColor = "#111111")
+    val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.THEME_CONFIG)
+    try {
+        ThemeConfig.configList.clear()
+        ThemeConfig.addConfig(day)
+        ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
+            expectVisible(context.getString(R.string.theme_setting))
+            scenario.onActivity {
+                val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
+                fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>("themeList")))
+            }
+            val menu = "剪贴板导入"
+            expectVisible(day.themeName, menu)
+            capture("themes")
+            for (button in listOf(R.string.no, R.string.yes)) {
+                clickLabel(context.getString(R.string.delete))
+                expectVisible(context.getString(R.string.sure_del))
+                clickLabel(context.getString(button), ignoreCase = true)
+                if (button == R.string.no) {
+                    expectVisible(menu, day.themeName)
+                    assertEquals(listOf(day), ThemeConfig.configList)
+                } else {
+                    expectVisible(menu, absent = day.themeName)
+                    assertEquals("[]", file.readText())
+                }
+            }
+            scenario.onActivity {
+                val clipboard = it.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("CI", GSON.toJson(night)))
+            }
+            clickLabel(menu)
+            expectVisible(night.themeName, absent = day.themeName)
+            assertEquals(listOf(night), ThemeConfig.configList)
+            assertEquals(GSON.toJson(listOf(night)), file.readText())
+        }
+    } finally {
+        ThemeConfig.configList.clear()
+        ThemeConfig.configList.addAll(previous)
+        if (bytes != null) file.writeBytes(bytes) else file.delete()
+    }
+}
 
 internal fun coverConfigFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
