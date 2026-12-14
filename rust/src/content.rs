@@ -23,9 +23,10 @@ fn rule_flag(input: &[u16], default: bool) -> bool {
     let value = &input[start..=end];
     !["false", "no", "not", "0"].iter().any(|word| {
         word.len() == value.len()
-            && word.bytes().zip(value).all(|(a, &b)| {
-                u8::try_from(b).is_ok_and(|byte| byte.eq_ignore_ascii_case(&a))
-            })
+            && word
+                .bytes()
+                .zip(value)
+                .all(|(a, &b)| u8::try_from(b).is_ok_and(|byte| byte.eq_ignore_ascii_case(&a)))
     })
 }
 
