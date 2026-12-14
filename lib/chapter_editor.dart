@@ -64,14 +64,16 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         text: TextSpan(text: text, style: _style),
         textDirection: Directionality.of(field),
         textScaler: MediaQuery.textScalerOf(field),
-      )..layout(maxWidth: field.size!.width);
+      )..layout(maxWidth: field.size!.width - 3);
       final top = painter.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dy;
       painter.dispose();
       _scroll.jumpTo(top.clamp(0.0, _scroll.position.maxScrollExtent));
     });
   }
 
-  TextStyle get _style => TextStyle(fontSize: 18, color: Color(_config!['text']));
+  TextStyle get _style => TextStyle(
+    fontSize: 18, height: 1.29, letterSpacing: 0, color: Color(_config!['text']),
+  );
 
   @override
   void dispose() {
@@ -91,7 +93,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       child: Padding(padding: const EdgeInsets.all(12), child: TextField(
         key: _field, controller: _controller, scrollController: _scroll,
         minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
-        style: _style, cursorColor: Color(config['accent']), decoration: null,
+        style: _style, cursorColor: Color(config['accent']),
+        decoration: const InputDecoration(isCollapsed: true, contentPadding: EdgeInsets.zero),
         textAlignVertical: TextAlignVertical.top,
         onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
       )),

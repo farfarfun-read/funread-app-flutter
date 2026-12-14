@@ -25,7 +25,7 @@ class _EffectiveRulesState extends State<EffectiveRulesPanel> {
       final rows = List<String>.from(config['rules']);
       return ReaderTheme(config: config, child: Material(color: Color(config['background']),
         child: Column(children: [
-          AppBar(automaticallyImplyLeading: false, title: Text(config['labels']['title'])),
+          AppBar(automaticallyImplyLeading: false, elevation: 0, title: Text(config['labels']['title'])),
           Expanded(child: ListView.builder(
             padding: EdgeInsets.zero,
             itemCount: rows.length,

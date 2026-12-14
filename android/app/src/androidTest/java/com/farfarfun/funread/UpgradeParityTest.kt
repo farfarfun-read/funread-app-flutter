@@ -534,6 +534,9 @@ class UpgradeParityTest {
                 screenshot("chapterEditor")
                 val modified = "$text\n手工编辑😀"
                 try {
+                    // Opening the IME rebuilds accessibility nodes for a scrollable text field.
+                    focusField("甲😀乙𠮷")
+                    instrumentation.uiAutomation.waitForIdle(300, 5000)
                     changeField("甲😀乙𠮷", modified)
                     if (phase == "warm") {
                         it.onActivity { editor.requireDialog().cancel() }
