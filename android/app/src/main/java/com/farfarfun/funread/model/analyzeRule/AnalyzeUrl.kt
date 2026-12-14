@@ -54,6 +54,7 @@ import com.farfarfun.funread.utils.isXml
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.ByteArrayInputStream
@@ -265,21 +266,28 @@ class AnalyzeUrl(
             }
 
             RequestMethod.POST -> body?.let {
-                if (!it.isJson() && !it.isXml() && headerMap["Content-Type"].isNullOrEmpty()) {
-                    analyzeFields(it)
+                if (headerMap["Content-Type"].isNullOrEmpty() && formFields(it)) {
+                    encodedForm = encodeParams(it, charset, false)
                 }
             }
         }
     }
 
-    /**
-     * 解析QueryMap <key>=<value>
-     * name=
-     * name=name
-     * name=<BASE64> eg name=bmFtZQ==
-     */
-    private fun analyzeFields(fieldsTxt: String) {
-        encodedForm = encodeParams(fieldsTxt, charset, false)
+    private fun Request.Builder.sourceRequest(webView: Boolean = false) {
+        addHeaders(headerMap)
+        if (this@AnalyzeUrl.method != RequestMethod.POST) {
+            get(urlNoQuery, encodedQuery)
+            return
+        }
+        url(urlNoQuery)
+        val text = this@AnalyzeUrl.body
+        val contentType = headerMap["Content-Type"]
+        // WebView prefetch always posts non-form content as JSON in v1.3.1.
+        when {
+            !encodedForm.isNullOrEmpty() || text.isNullOrBlank() -> postForm(encodedForm ?: "")
+            !webView && !contentType.isNullOrBlank() -> post(text.toRequestBody(contentType.toMediaType()))
+            else -> postJson(text)
+        }
     }
 
     private fun analyzeQuery(query: String) {
@@ -419,15 +427,7 @@ class AnalyzeUrl(
             if (this.useWebView && useWebView) {
                 strResponse = when (method) {
                     RequestMethod.POST -> {
-                        val res = getClient().newCallStrResponse(retry) {
-                            addHeaders(headerMap)
-                            url(urlNoQuery)
-                            if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
-                                postForm(encodedForm ?: "")
-                            } else {
-                                postJson(body)
-                            }
-                        }
+                        val res = getClient().newCallStrResponse(retry) { sourceRequest(webView = true) }
                         BackstageWebView(
                             url = res.url,
                             html = res.body,
@@ -449,26 +449,7 @@ class AnalyzeUrl(
                     ).getStrResponse()
                 }
             } else {
-                strResponse = getClient().newCallStrResponse(retry) {
-                    addHeaders(headerMap)
-                    when (method) {
-                        RequestMethod.POST -> {
-                            url(urlNoQuery)
-                            val contentType = headerMap["Content-Type"]
-                            val body = body
-                            if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
-                                postForm(encodedForm ?: "")
-                            } else if (!contentType.isNullOrBlank()) {
-                                val requestBody = body.toRequestBody(contentType.toMediaType())
-                                post(requestBody)
-                            } else {
-                                postJson(body)
-                            }
-                        }
-
-                        else -> get(urlNoQuery, encodedQuery)
-                    }
-                }.let {
+                strResponse = getClient().newCallStrResponse(retry) { sourceRequest() }.let {
                     val isXml = it.raw.body.contentType()?.toString()
                         ?.matches(AppPattern.xmlContentTypeRegex) == true
                     if (isXml && it.body?.trim()?.startsWith("<?xml", true) == false) {
@@ -497,27 +478,7 @@ class AnalyzeUrl(
     suspend fun getResponseAwait(): Response {
         concurrentRateLimiter.withLimit {
             setCookie()
-            val response = getClient().newCallResponse(retry) {
-                addHeaders(headerMap)
-                when (method) {
-                    RequestMethod.POST -> {
-                        url(urlNoQuery)
-                        val contentType = headerMap["Content-Type"]
-                        val body = body
-                        if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
-                            postForm(encodedForm ?: "")
-                        } else if (!contentType.isNullOrBlank()) {
-                            val requestBody = body.toRequestBody(contentType.toMediaType())
-                            post(requestBody)
-                        } else {
-                            postJson(body)
-                        }
-                    }
-
-                    else -> get(urlNoQuery, encodedQuery)
-                }
-            }
-            return response
+            return getClient().newCallResponse(retry) { sourceRequest() }
         }
     }
 
@@ -675,6 +636,16 @@ class AnalyzeUrl(
 
     companion object {
         val paramPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
+
+        internal fun formFields(body: String): Boolean {
+            if (NativeCore.available) {
+                when (NativeCore.formFields(body.toCharArray())) {
+                    0 -> return false
+                    1 -> return true
+                }
+            }
+            return !body.isJson() && !body.isXml()
+        }
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null

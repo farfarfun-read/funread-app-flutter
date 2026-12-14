@@ -38,6 +38,29 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceScriptE
         .unwrap_or(-2)
 }
 
+fn form_fields(input: &[u16]) -> bool {
+    let mut visible = input
+        .iter()
+        .copied()
+        .filter(|&c| !crate::content::kotlin_space(c));
+    // v1.3.1 only checks the enclosing characters, including malformed JSON.
+    !matches!(
+        (visible.next(), visible.next_back()),
+        (Some(123), Some(125)) | (Some(91), Some(93)) | (Some(60), Some(62))
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formFields(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    crate::content::read(&env, &input)
+        .map(|units| i32::from(form_fields(&units)))
+        .unwrap_or(-1)
+}
+
 fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     let space = |c| crate::content::regex_space(c, unicode);
     for (i, &c) in input.iter().enumerate() {
@@ -709,6 +732,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn form_fields_keep_blank_and_mismatched_brackets() {
+        let fields = |s: &str| form_fields(&s.encode_utf16().collect::<Vec<_>>());
+        for text in ["", "\t ", "a=雪", "{x]", "[", "x<y>", "<x>\u{85}"] {
+            assert!(fields(text));
+        }
+        for text in ["\u{a0}{bad}\u{3000}", "[😀]", " <x> \n"] {
+            assert!(!fields(text));
+        }
+    }
 
     #[test]
     fn page_choices_keep_empty_last_values_and_literal_punctuation() {

@@ -8,6 +8,8 @@ import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
+import com.farfarfun.funread.utils.isJson
+import com.farfarfun.funread.utils.isXml
 import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.data.entities.rule.ExploreKind
@@ -22,6 +24,20 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun sourceFormsOnlyCheckTrimmedOuterDelimiters() {
+        assumeTrue(NativeCore.available)
+        val edges = listOf("", " ", "\n", "\u001c", "\u0085", "\u00a0", "\u2007", "\u3000", "\uFEFF", "\uD800")
+        for (left in edges) for (right in edges) {
+            for (body in listOf("", "x=1", "{", "[]", "{}", "<>", "{bad}", "[雪😀]", "<a/>", "[}", "<x]", "{\"x\":1}")) {
+                val value = left + body + right
+                val expected = !value.isJson() && !value.isXml()
+                assertEquals(value, if (expected) 1 else 0, NativeCore.formFields(value.toCharArray()))
+                assertEquals(value, expected, AnalyzeUrl.formFields(value))
+            }
+        }
+    }
+
     @Test
     fun embeddedRulesPreserveCallbackOrderAndEmptyResultCursor() {
         assumeTrue(NativeCore.available)

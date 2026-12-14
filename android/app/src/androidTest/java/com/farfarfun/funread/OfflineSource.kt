@@ -21,6 +21,7 @@ import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -135,14 +136,15 @@ private suspend fun pagedBookSource(): String {
             requests.add("$path ${session.headers["x-fixture"]}")
             val body = when (path) {
                 "/query" -> session.queryParameterString.orEmpty()
-                "/form" -> {
+                "/form", "/body" -> {
                     val size = session.headers["content-length"]?.toIntOrNull() ?: 0
-                    if (session.method != Method.POST || size !in 1..1024) {
+                    if (session.method != Method.POST || size !in 0..1024) {
                         return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "invalid form")
                     }
                     val data = ByteArray(size)
                     DataInputStream(session.inputStream).readFully(data)
-                    data.toString(Charsets.US_ASCII)
+                    val text = data.toString(Charsets.UTF_8)
+                    if (path == "/form") text else session.headers["content-type"]?.substringBefore(';') + "|" + text
                 }
                 "/search/2" -> """<article><b>山海</b><i>作者：甲</i><a href="/book">阅读</a></article>"""
                 "/book" -> """<h1>山海</h1><em>甲 著</em><a href="/toc">目录</a>"""
@@ -193,10 +195,32 @@ private suspend fun pagedBookSource(): String {
             }
             val tail = "&%E9%9B%AA=a+b%2B&b=YQ%3D%3D"
             assertEquals(listOf("x=%2f$tail", "x=%252f$tail"), forms)
+            val bodies = listOf(
+                Triple("x=雪 甲", null, "application/x-www-form-urlencoded|x=%E9%9B%AA+%E7%94%B2"),
+                Triple("x=雪 甲", "text/plain", "text/plain|x=雪 甲"),
+                Triple("{bad}", null, "application/json|{bad}"),
+                Triple("[1,2]", null, "application/json|[1,2]"),
+                Triple("<a/>", null, "application/json|<a/>"),
+                Triple("<a/>", "application/xml", "application/xml|<a/>"),
+                Triple("", "text/plain", "application/x-www-form-urlencoded|")
+            ).map { (text, type, expectedBody) ->
+                val options = JSONObject().put("method", "post").put("body", text)
+                if (type != null) options.put("headers", JSONObject().put("Content-Type", type))
+                val request = AnalyzeUrl("$origin/body,$options", source = source)
+                val response = request.getStrResponseAwait().body
+                assertEquals(expectedBody, response)
+                request.getResponseAwait().use { assertEquals(expectedBody, it.body.string()) }
+                response
+            }
+            val webPost = JSONObject().put("method", "POST").put("body", "key=雪")
+                .put("headers", JSONObject().put("Content-Type", "text/plain"))
+                .put("webView", true).put("webJs", "document.body.textContent")
+            val prefetch = AnalyzeUrl("$origin/body,$webPost", source = source).getStrResponseAwait().body
+            assertEquals("application/json|key=雪", prefetch)
             val query = AnalyzeUrl("$origin/query?word=雪 甲&symbol=%2B&x=a+b", source = source)
                 .getStrResponseAwait().body
             assertEquals("word=%E9%9B%AA%20%E7%94%B2&symbol=%2B&x=a+b", query)
-            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, query).toString()
+            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, bodies, prefetch, query).toString()
         } finally {
             BookHelp.clearCache(book)
         }
