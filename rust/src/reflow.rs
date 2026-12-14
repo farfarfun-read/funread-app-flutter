@@ -155,21 +155,39 @@ impl Paragraph {
                 previous = self.breaks[j];
                 let end = previous as usize;
                 if start < end {
-                    force(&self.text[start..end], start, quoted, &mut self.breaks, draw)?;
+                    force(
+                        &self.text[start..end],
+                        start,
+                        quoted,
+                        &mut self.breaks,
+                        draw,
+                    )?;
                     start = end + 1;
                 }
                 j += 1;
             }
             let end = pos as usize;
             if start < end {
-                force(&self.text[start..=end], start, quoted, &mut self.breaks, draw)?;
+                force(
+                    &self.text[start..=end],
+                    start,
+                    quoted,
+                    &mut self.breaks,
+                    draw,
+                )?;
                 start = end + 1;
             }
         }
         while j < self.breaks.len() {
             let end = self.breaks[j] as usize;
             if start < end {
-                force(&self.text[start..end], start, quoted, &mut self.breaks, draw)?;
+                force(
+                    &self.text[start..end],
+                    start,
+                    quoted,
+                    &mut self.breaks,
+                    draw,
+                )?;
                 start = end + 1;
             }
             j += 1;
