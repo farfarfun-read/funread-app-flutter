@@ -29,6 +29,8 @@ void main() {
     expect(tester.getRect(find.byType(AppBar)).bottom, panel.top + 56);
     expect(tester.getCenter(find.text('Release Page')).dy, closeTo(panel.bottom - 30, 1));
     expect(tester.getCenter(find.text('Download')).dy, closeTo(panel.bottom - 30, 1));
+    expect(find.byWidgetPredicate((widget) =>
+        widget is Material && widget.color?.toARGB32() == 0x10223344), findsOneWidget);
     for (final label in ['DOWNLOAD', 'Release Page', 'Download']) {
       await tester.tap(find.text(label));
       await tester.pump();

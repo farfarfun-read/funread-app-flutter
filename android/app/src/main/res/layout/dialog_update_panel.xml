@@ -11,16 +11,29 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- The selectable Markwon view determines the window height between the Flutter bars. -->
-    <include
-        android:id="@+id/text_view"
-        layout="@layout/update_notes"
+    <!-- Keep the original weighted ScrollTextView measurement around the two Flutter bars. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="56dp"
-        android:layout_marginBottom="59dp"
+        android:orientation="vertical"
         app:layout_constrainedHeight="true"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="56dp" />
+
+        <include
+            android:id="@+id/text_view"
+            layout="@layout/update_notes"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="59dp" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

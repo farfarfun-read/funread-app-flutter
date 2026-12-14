@@ -192,9 +192,11 @@ class _UpdatePanelState extends State<UpdatePanel> {
       final labels = config['labels'];
       final accent = Color(config['accent']);
       final onAccent = readerBrightness(accent) == Brightness.light ? Colors.black : Colors.white;
+      final pill = Color(config['pill']);
       void download() => _channel.invokeMethod<void>('download');
       Widget button(bool primary) => Flexible(child: Material(
-        color: primary ? accent : Color(config['pill']),
+        // Android tints the original pill with SRC_IN, preserving the drawable alpha.
+        color: primary ? accent.withValues(alpha: accent.a * pill.a) : pill,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: Semantics(button: true, child: InkWell(
