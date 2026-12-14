@@ -109,11 +109,14 @@ for phase in original repeat warm upgrade; do
         files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png "${dialog_panels[@]/%/.png}" lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png importCode.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
     fi
     if [[ "$mode" == dialogs || "$mode" == full ]]; then
-        files+=(photo.txt photoZoom.txt)
+        files+=(photo.txt photoZoom.txt components.txt)
     fi
     for file in "${files[@]}"; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
+    if [[ ("$mode" == dialogs || "$mode" == full) && "$phase" != original ]]; then
+        diff -u "$out/original-components.txt" "$out/$phase-components.txt" > "$out/$phase-components.diff" || failed=1
+    fi
     if [[ "$mode" != sources && "$mode" != dialogs && "$phase" != original ]]; then
         adb exec-out run-as "$app" cat "files/comparison/$phase-selection.txt" > "$out/$phase-selection.txt" || failed=1
         if [[ "$phase" != repeat ]]; then

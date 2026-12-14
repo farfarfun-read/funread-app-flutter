@@ -110,7 +110,8 @@ class UpgradeParityTest {
                 screenshot(name)
             }
         },
-        runCatching { waitDialogFixture(::screenshot) }
+        runCatching { waitDialogFixture(::screenshot) },
+        runCatching { directory.resolve("$phase-components.txt").writeText(offlineComponents()) }
     )
 
     @Test
