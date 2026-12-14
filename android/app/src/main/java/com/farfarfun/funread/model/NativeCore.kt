@@ -27,6 +27,7 @@ internal object NativeCore {
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
     external fun ruleParams(input: CharArray): IntArray?
+    external fun pageUrl(input: CharArray, page: Int): CharArray?
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
     external fun debugTarget(input: ByteArray): Int

@@ -1,12 +1,51 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jint, jintArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 fn has_prefix(input: &[u8], prefix: &[u8]) -> bool {
     input
         .get(..prefix.len())
         .is_some_and(|part| part.eq_ignore_ascii_case(prefix))
+}
+
+fn page_url(input: &str, page: usize) -> String {
+    // AnalyzeUrl matches the original string, replacing every copy of each group.
+    let mut output = input.to_owned();
+    for line in input.split(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}']) {
+        let mut rest = line;
+        while let Some((_, tail)) = rest.split_once('<') {
+            let Some((body, after)) = tail.split_once('>') else {
+                break;
+            };
+            let choice = body.split(',').take(page).last().unwrap_or_default();
+            let value = choice.trim_matches(|c| c <= ' ');
+            output = output.replace(&format!("<{body}>"), value);
+            rest = after;
+        }
+    }
+    output
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageUrl(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    page: jint,
+) -> jcharArray {
+    let result = (|| {
+        if page <= 0 {
+            return None;
+        }
+        let text = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
+        let value = page_url(&text, page as usize);
+        let units: Vec<u16> = value.encode_utf16().collect();
+        let output = env.new_char_array(units.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &units).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 fn rule_prefix(input: &[u8], json: bool) -> i32 {
@@ -429,6 +468,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_choices_keep_empty_last_values_and_literal_punctuation() {
+        assert_eq!(page_url("p< ,/2,/3>", 4), "p/3");
+        assert_eq!(page_url("< a,$1,>/< a,$1,>", 2), "$1/$1");
+        assert_eq!(page_url("<x,>", 8), "");
+        assert_eq!(page_url("<x\nz>< \t雪　,2>", 1), "<x\nz>雪　");
+    }
 
     #[test]
     fn first_result_limits_interleaved_rows() {

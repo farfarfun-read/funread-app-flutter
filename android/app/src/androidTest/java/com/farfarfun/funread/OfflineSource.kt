@@ -134,7 +134,7 @@ private suspend fun pagedBookSource(): String {
     server.start()
     val origin = "http://127.0.0.1:${server.listeningPort}"
     val source = BookSource(
-        bookSourceUrl = origin, bookSourceName = "Fixture", searchUrl = "$origin/search/{{page}}",
+        bookSourceUrl = origin, bookSourceName = "Fixture", searchUrl = "$origin/<first,search>/{{page}}",
         header = """{"X-Fixture":"local"}""", loginCheckJs = "result",
         ruleSearch = SearchRule(bookList = "@CSS:article", name = "@CSS:b@text",
             author = "@CSS:i@text", bookUrl = "@CSS:a@href"),

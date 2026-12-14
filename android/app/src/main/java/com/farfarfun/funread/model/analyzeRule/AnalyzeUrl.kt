@@ -20,6 +20,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.ConcurrentRateLimiter
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
 import com.farfarfun.funread.help.glide.GlideHeaders
@@ -193,6 +194,13 @@ class AnalyzeUrl(
         }
         //page
         page?.let {
+            if ('<' !in ruleUrl) return
+            if (NativeCore.available && '\u000b' !in ruleUrl && '\u000c' !in ruleUrl) {
+                NativeCore.pageUrl(ruleUrl.toCharArray(), page)?.let { resolved ->
+                    ruleUrl = resolved.concatToString()
+                    return
+                }
+            }
             val matcher = pagePattern.matcher(ruleUrl)
             while (matcher.find()) {
                 val pages = matcher.group(1)!!.split(",")

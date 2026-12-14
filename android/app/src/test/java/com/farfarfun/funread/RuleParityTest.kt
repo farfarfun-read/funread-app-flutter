@@ -22,6 +22,24 @@ import org.junit.Test
 
 class RuleParityTest {
     @Test
+    fun sourcePageUrlUsesOriginalMatchesAndRepeatedReplacement() {
+        assumeTrue(NativeCore.available)
+        val pattern = Regex("<(.*?)>")
+        val parts = listOf("", "雪😀", "<>", "<a,b>", "<<", ">", "<a,\n", "<1,\t2 ,>", "<a,b>\u2028",
+            "< \$1 ,\\ ,c>", "<,>", "\u0085", " \u0000<　,b>")
+        for (a in parts) for (b in parts) for (c in parts) for (page in listOf(1, 2, 3, 99)) {
+            val input = a + b + c
+            var expected = input
+            for (match in pattern.findAll(input)) {
+                val pages = match.groupValues[1].split(",")
+                expected = expected.replace(match.value, pages[minOf(page, pages.size) - 1].trim { it <= ' ' })
+            }
+            assertEquals("$input page=$page", expected, NativeCore.pageUrl(input.toCharArray(), page)?.concatToString())
+        }
+        assertEquals(null, NativeCore.pageUrl("<a,b>".toCharArray(), 0))
+    }
+
+    @Test
     fun htmlFormattingMatchesOrderedJavaReplacements() {
         assumeTrue(NativeCore.available)
         val pieces = listOf("", "甲😀", " ", "\u3000", "\u0085", "\u2028", "\n", " \n\r\n\t",
