@@ -266,6 +266,8 @@
 
 [a6a2d56 安卓对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 通过三条路由的开场 ping、非法 JSON、空字段和拒绝外部 Origin。客户端在业务消息前应答 ping，核对正常关闭码与原因。早期客户端即时发送时两版均曾丢失关闭帧，仍需验证并发、成功调试、取消及重连。
 
+[93acad2 模拟器报告](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49201039320) 中四次 sockets.txt 一致。两轮独立连接分别返回 spring 和 winter，校验了搜索结果与数据库。书源正文和 RSS 调试的开始、完成、原文过滤与正常关闭码通过。仍缺取消和并发逐帧顺序。该次整体因原版导出状态读取失败。
+
 - [ ] `/bookSourceDebug`
 - [ ] `/rssSourceDebug`
 - [ ] `/searchBook`

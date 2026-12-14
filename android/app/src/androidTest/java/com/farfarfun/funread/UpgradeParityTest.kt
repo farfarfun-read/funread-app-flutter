@@ -25,8 +25,6 @@ import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.dict.rule.DictRuleEditDialog
-import com.farfarfun.funread.help.JsExtensions
-import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
@@ -43,7 +41,6 @@ import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.about.ReadRecordActivity
@@ -162,7 +159,7 @@ class UpgradeParityTest {
             instrumentation.targetContext.getString(R.string.update_log))
         val logs = runCatching { logDialogsFixture { screenshot("crashes") } }
         val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
-        val result = encodings()
+        val result = offlineScript()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
         offlineReading(readerUrl)
@@ -464,71 +461,6 @@ class UpgradeParityTest {
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
                 screenshot("grid")
             }
-        }
-    }
-
-    private fun encodings(): String = buildString {
-        // Use the target APK's implementation, including its own desugared default methods.
-        val js: JsExtensions = BookSource()
-        fun record(method: String, action: () -> Any?) {
-            val output = runCatching { action() }.fold(
-                onSuccess = { value ->
-                    when (value) {
-                        is ByteArray -> value.contentToString()
-                        is String -> value.toCharArray().joinToString(",") { it.code.toString() }
-                        else -> value.toString()
-                    }
-                },
-                onFailure = {
-                    if (it !is Exception) throw it
-                    "throws ${it.javaClass.name}: ${it.message}"
-                }
-            )
-            appendLine("$method=$output")
-        }
-        for (text in listOf("", " +~%&*/", "书😀", "\uD800", "\uDFFF", "\u0000\n",
-            (0..255).map { it.toChar() }.joinToString(""))) {
-            record("encodeURI") { js.encodeURI(text) }
-            record("escape") { EncoderUtils.escape(text) }
-            for (charset in listOf("utf-8", "GBK", "UTF-16", "invalid-charset")) {
-                record("encodeURI($charset)") { js.encodeURI(text, charset) }
-            }
-            record("hexEncodeToString") { js.hexEncodeToString(text) }
-        }
-        val analyzer = AnalyzeRule()
-        val base = "https://books.invalid:8080/path/to/book"
-        for (query in listOf("", "?", "?x&=two&x=one=more#chapter", "?k=%E9%9B%AA+%2b&%61=%26",
-            "?q=first&q=last", "?emoji=😀&k=雪", "?k=%", "?k=%ff", "?k=%ed%a0%80")) {
-            record("toURL") {
-                val url = js.toURL(base + query)
-                listOf(url.host, url.origin, url.pathname, url.searchParams).toString()
-            }
-            record("toURL(relative)") {
-                val url = js.toURL("../item$query", base)
-                listOf(url.host, url.origin, url.pathname, url.searchParams).toString()
-            }
-        }
-        val script = """java.toURL("../page?q=one&q=%E9%9B%AA+%2B", "$base").searchParams.get("q")"""
-        record("rhino.toURL") { analyzer.evalJS(script).toString() }
-        for (flags in 0..15) {
-            val text = "序章😀".repeat(7)
-            val encoded = checkNotNull(js.base64Encode(text, flags))
-            record("base64Encode($flags)") { encoded }
-            record("base64Decode($flags)") { js.base64Decode(encoded, flags) }
-            record("base64DecodeToByteArray($flags)") { js.base64DecodeToByteArray(encoded, flags) }
-        }
-        record("base64Encode") { js.base64Encode("中文") }
-        for (input in listOf(null, "", " ", "\n", "YQ", "YQ==", "YQ= ", "x", "AP8=", "AA//",
-            "-_8", "YWJj", "a b c d", "中文", "a?bc!", "AA=A", "YQ==abc", "Zm9v")) {
-            record("base64Decode") { js.base64Decode(input) }
-            record("base64Decode(GBK)") { js.base64Decode(input, "GBK") }
-            record("base64DecodeToByteArray") { js.base64DecodeToByteArray(input) }
-            record("base64DecodeToByteArray(8)") { js.base64DecodeToByteArray(input, 8) }
-        }
-        for (hex in listOf("", " ", "F", "abc", "00 Fe", "ZZ", "ＦＦ", "fF", "ff00",
-            "00", "e4b9a6f09f9880", "c080", "EDa080", "e4b9")) {
-            record("hexDecodeToString") { js.hexDecodeToString(hex) }
-            record("hexDecodeToByteArray") { js.hexDecodeToByteArray(hex) }
         }
     }
 }

@@ -213,6 +213,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
     @Test
+    fun scriptBridge() {
+        offlineScript()
+    }
+
+    @Test
     fun dictionaryLookup() {
         dictionaryFixture {}
     }
