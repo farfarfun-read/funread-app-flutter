@@ -339,6 +339,24 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
 
     }
 
+    // Resume the original scanner at the first malformed token or empty JSONPath result.
+    private fun expandInner(st: StringBuilder, json: Boolean, fr: (String) -> String?) {
+        if (pos != 0 || startX != 0 || !NativeCore.available) return
+        val ranges = NativeCore.innerRules(queue.toCharArray(), json) ?: return
+        val skip = if (json) 1 else 2
+        for (i in ranges.indices step 2) {
+            val left = ranges[i]
+            pos = ranges[i + 1]
+            val value = fr(queue.substring(left + skip, pos - skip))
+            if (json && value.isNullOrEmpty()) {
+                pos += 3
+                break
+            }
+            st.append(queue, startX, left).append(value)
+            startX = pos
+        }
+    }
+
     /**
      * 替换内嵌规则
      * @param inner 起始标志,如{$.
@@ -355,6 +373,9 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
     ): String {
         val st = StringBuilder()
 
+        if (inner == "{$." && startStep == 1 && endStep == 1 && queue.contains(inner)) {
+            expandInner(st, true, fr)
+        }
         while (consumeTo(inner)) { //拉取成功返回true，ruleAnalyzes里的字符序列索引变量pos后移相应位置，否则返回false,且isEmpty为true
             val posPre = pos //记录consumeTo匹配位置
             if (chompCodeBalanced('{', '}')) {
@@ -385,6 +406,7 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
     ): String {
 
         val st = StringBuilder()
+        if (startStr == "{{" && endStr == "}}") expandInner(st, false, fr)
         while (consumeTo(startStr)) { //拉取成功返回true，ruleAnalyzes里的字符序列索引变量pos后移相应位置，否则返回false,且isEmpty为true
             pos += startStr.length //跳过开始字符串
             val posPre = pos //记录consumeTo匹配位置

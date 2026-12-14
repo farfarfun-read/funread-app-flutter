@@ -165,7 +165,11 @@ fn ascii(unit: u16) -> u8 {
 
 fn balanced_end(input: &[u16], mut pos: usize, code: bool) -> Option<usize> {
     let open = ascii(input[pos]);
-    let close = if open == b'[' { b']' } else { b')' };
+    let close = match open {
+        b'[' => b']',
+        b'{' => b'}',
+        _ => b')',
+    };
     let mut depth = 0;
     let mut square = 0;
     let mut quote = None;
@@ -256,6 +260,37 @@ fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
         }
         start = pos;
     }
+}
+
+fn inner_rules(input: &[u16], json: bool) -> Vec<i32> {
+    let marker: &[u16] = if json { &[123, 36, 46] } else { &[123, 123] };
+    let mut found = Vec::new();
+    let mut pos = 0;
+    while let Some(i) = input[pos..].windows(marker.len()).position(|s| s == marker) {
+        let start = pos + i;
+        let end = if json {
+            balanced_end(input, start, true)
+        } else {
+            input[start + 2..]
+                .windows(2)
+                .position(|s| s == [125, 125])
+                .map(|i| start + i + 4)
+        };
+        let Some(end) = end else { break };
+        found.extend([start as i32, end as i32]);
+        pos = end;
+    }
+    found
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_innerRules(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    json: jboolean,
+) -> jintArray {
+    ranges(env, input, |rule| inner_rules(rule, json != 0))
 }
 
 fn put_ranges(input: &[u16]) -> Vec<i32> {

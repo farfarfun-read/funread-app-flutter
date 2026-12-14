@@ -23,6 +23,37 @@ import org.junit.Test
 
 class RuleParityTest {
     @Test
+    fun embeddedRulesPreserveCallbackOrderAndEmptyResultCursor() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("😀", "{$.a}", "{$.empty}", "{$.missing}", "{$.a['}']}", "{$.a[{b:1}]}",
+            "{$.x\\}y}", "{$.outer{$.a}}", "{$.bad", "{{a}}", "{{}}", "{{a{{b}}", "}}", "{{")
+        val blocks = Regex("\\{\\{([\\s\\S]*?)}}")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val input = a + b + c
+            fun json(original: Boolean): Pair<String, List<String>> {
+                val calls = mutableListOf<String>()
+                fun resolve(path: String): String? {
+                    calls.add(path)
+                    return when (path) {
+                        "$.empty" -> ""
+                        "$.missing" -> null
+                        else -> "[$path]"
+                    }
+                }
+                val analyzer = RuleAnalyzer(input, true)
+                val value = if (original) {
+                    analyzer.innerRule("{$.", 0, 0) { resolve(it.drop(1).dropLast(1)) }
+                } else analyzer.innerRule("{$.", fr = ::resolve)
+                return value to calls
+            }
+            assertEquals(input, json(true), json(false))
+            val expected = blocks.replace(input) { if (it.groupValues[1].isEmpty()) "null" else "[${it.groupValues[1]}]" }
+            val actual = RuleAnalyzer(input).innerRule("{{", "}}") { if (it.isEmpty()) null else "[$it]" }
+            assertEquals(input, expected, actual)
+        }
+    }
+
+    @Test
     fun putRangesAndReplacementDelimitersFollowTheOriginalMatcher() {
         assumeTrue(NativeCore.available)
         val pattern = java.util.regex.Pattern.compile("@put:(\\{[^}]+?\\})", java.util.regex.Pattern.CASE_INSENSITIVE)

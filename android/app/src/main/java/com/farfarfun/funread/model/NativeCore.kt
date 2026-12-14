@@ -51,6 +51,7 @@ internal object NativeCore {
     external fun cookieRanges(input: CharArray): IntArray?
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
+    external fun innerRules(rule: CharArray, json: Boolean): IntArray?
     external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
     external fun ruleParams(input: CharArray): IntArray?
