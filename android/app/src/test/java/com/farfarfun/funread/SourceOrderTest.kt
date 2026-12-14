@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.analyzeRule.RuleData
+import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookSource
 import org.junit.Assert.assertEquals
@@ -11,6 +13,50 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
+    @Test
+    fun variableNotesKeepOriginalWhitespaceAndUtf16() {
+        assumeTrue(NativeCore.available)
+        val book = BookSource()
+        val feed = RssSource()
+        val notes = listOf(null, "", "\n", "\u001c\u00a0\u3000", " a ", "\u0085", "雪😀", "\ud800")
+        for (note in notes) for (hint in listOf("", "内置说明", "x\n😀", "\udfff")) {
+            val expected = if (note.isNullOrBlank()) hint else "$note\n$hint"
+            book.variableComment = note
+            feed.variableComment = note
+            assertEquals(expected, book.getDisplayVariableComment(hint))
+            assertEquals(expected, feed.getDisplayVariableComment(hint))
+            if (note != null) {
+                val actual = NativeCore.variableComment(note.toCharArray(), hint.toCharArray())
+                assertEquals(expected, actual?.concatToString())
+            }
+        }
+    }
+
+    @Test
+    fun variableSizeChangesKeepBothStoresAndDirtyFlagConsistent() {
+        assumeTrue(NativeCore.available)
+        val values = listOf(null, "", "a", "😀".repeat(4999) + "雪", "😀".repeat(5000), "x".repeat(10001))
+        for (old in values) for (next in values) {
+            val data = object : RuleDataInterface {
+                override val variableMap = hashMapOf<String, String>()
+                var externalValue: String? = null
+                override fun putBigVariable(key: String, value: String?) { externalValue = value }
+                override fun getBigVariable(key: String) = externalValue
+            }
+            val temp = RuleData()
+            data.putVariable("x", old)
+            temp.putVariable("x", old)
+            val inline = next != null && next.length < 10000
+            assertEquals(inline, NativeCore.inlineVariable(next?.length ?: -1))
+            assertEquals(inline || (old != null && old.length < 10000), data.putVariable("x", next))
+            assertEquals(inline || old != null, temp.putVariable("x", next))
+            assertEquals(if (inline) next else null, data.variableMap["x"])
+            assertEquals(if (inline) null else next, data.externalValue)
+            assertEquals(next.orEmpty(), data.getVariable("x"))
+            assertEquals(next.orEmpty(), temp.getVariable("x"))
+        }
+    }
+
     @Test
     fun sourceCheckErrorNotesUseOriginalBlankAndParagraphRules() {
         assumeTrue(NativeCore.available)

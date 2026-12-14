@@ -3,6 +3,36 @@ use jni::objects::{JByteArray, JCharArray, JObject};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_inlineVariable(
+    _env: JNIEnv,
+    _object: JObject,
+    length: jint,
+) -> jboolean {
+    (0..10_000).contains(&length).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_variableComment(
+    env: JNIEnv,
+    _object: JObject,
+    comment: JCharArray,
+    hint: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let mut text = crate::content::read(&env, &comment)?;
+        if text.iter().copied().all(crate::content::kotlin_space) {
+            return Some(hint.into_raw());
+        }
+        text.push(u16::from(b'\n'));
+        text.extend(crate::content::read(&env, &hint)?);
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn has_prefix(input: &[u8], prefix: &[u8]) -> bool {
     input
         .get(..prefix.len())

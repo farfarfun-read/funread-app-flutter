@@ -223,13 +223,8 @@ data class BookSource(
         }?.joinToString() ?: ""
     }
 
-    fun getDisplayVariableComment(otherComment: String): String {
-        return if (variableComment.isNullOrBlank()) {
-            otherComment
-        } else {
-            "${variableComment}\n$otherComment"
-        }
-    }
+    fun getDisplayVariableComment(otherComment: String): String =
+        variableCommentText(variableComment, otherComment)
 
     fun equal(source: BookSource): Boolean {
         return equal(bookSourceName, source.bookSourceName)

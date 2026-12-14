@@ -14,6 +14,7 @@ import com.farfarfun.funread.help.crypto.SymmetricCryptoAndroid
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.help.source.sourceScriptEnd
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.fromJsonArray
@@ -247,4 +248,13 @@ interface BaseSource : JsExtensions {
         }
         return RhinoScriptEngine.eval(jsStr, scope)
     }
+}
+
+
+internal fun variableCommentText(comment: String?, hint: String): String {
+    if (comment == null) return hint
+    if (NativeCore.available) {
+        NativeCore.variableComment(comment.toCharArray(), hint.toCharArray())?.let { return it.concatToString() }
+    }
+    return if (comment.isBlank()) hint else "$comment\n$hint"
 }

@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.ContentRule
@@ -10,6 +12,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.RuleData
+import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.model.webBook.BookChapterList
 import com.farfarfun.funread.model.webBook.BookContent
 import com.farfarfun.funread.model.webBook.BookInfo
@@ -124,8 +127,44 @@ internal fun offlineSource(): String = runBlocking(IO) {
         assertTrue("文字😀" in text && "snow.png" in text)
         result.appendLine(text)
     }
+    result.appendLine(variableStorage())
     result.appendLine(pagedBookSource())
     result.toString()
+}
+
+private fun variableStorage(): String {
+    val origin = "https://variables.invalid"
+    val book = Book(bookUrl = "$origin/book")
+    val chapter = BookChapter(bookUrl = book.bookUrl, url = "$origin/c")
+    val article = RssArticle(origin = origin, link = "$origin/a")
+    val rows = listOf<RuleDataInterface>(book, chapter, article)
+    val key = "ci-variable"
+    check(rows.all { it.getBigVariable(key) == null })
+    val large = "😀".repeat(5000)
+    val small = "雪" + large.drop(2)
+    return try {
+        for ((index, row) in rows.withIndex()) {
+            row.putVariable(key, small)
+            assertEquals(small, row.variableMap[key])
+            assertEquals(null, row.getBigVariable(key))
+            row.putVariable(key, large)
+            assertEquals(false, row.variableMap.containsKey(key))
+            assertEquals(large, row.getBigVariable(key))
+            row.putVariable(key, "small $index")
+            assertEquals(null, row.getBigVariable(key))
+            row.putVariable(key, large + index)
+        }
+        val restored = listOf<RuleDataInterface>(book.copy(), chapter.copy(), article.copy())
+        restored.mapIndexed { i, row ->
+            assertEquals(large + i, row.getVariable(key))
+            row.putVariable(key, null)
+            assertEquals("", row.getVariable(key))
+            assertEquals(null, rows[i].getBigVariable(key))
+            row.variableMap.size
+        }.toString()
+    } finally {
+        rows.forEach { it.putVariable(key, null) }
+    }
 }
 
 private suspend fun pagedBookSource(): String {
