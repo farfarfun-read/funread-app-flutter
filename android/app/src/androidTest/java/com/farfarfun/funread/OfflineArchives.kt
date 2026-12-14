@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.hutool.core.util.HexUtil
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.lib.mobi.PDBFile
@@ -11,6 +12,8 @@ import com.farfarfun.funread.lib.mobi.KF8Book
 import com.farfarfun.funread.lib.mobi.MobiBook
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
+import com.farfarfun.funread.model.localBook.LocalBook
+import me.ag2s.umdlib.domain.UmdBook
 import org.junit.Assert.assertEquals
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -192,7 +195,53 @@ private fun kf8Fixture(): String {
     }
 }
 
+private fun umdFixture(): String {
+    val directory = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    val file = File.createTempFile("CI-umd", ".umd", directory)
+    val chapters = listOf(
+        "第一章 雪😀" to ("行\u2029".repeat(8191) + "甲😀乙"),
+        "第二章\u2029续" to "",
+        "终章" to "雪\u2028行\u2029\u2029结束"
+    )
+    val coverBytes = byteArrayOf(-1, -40, -1, -32, 0, 2, -1, -39)
+    try {
+        val sample = UmdBook()
+        sample.header.title = "离线 UMD 😀"
+        sample.header.author = "作者 雪"
+        sample.header.bookType = "样本"
+        sample.cover.coverData = coverBytes
+        for ((title, text) in chapters) sample.chapters.addChapter(title, text)
+        file.outputStream().use {
+            sample.buildUmd(it)
+            // The original reader looks for the next section even after the end record.
+            it.write(0)
+        }
+        val book = LocalBook.importFile(android.net.Uri.fromFile(file))
+        try {
+            assertEquals(sample.header.title, book.name)
+            assertEquals(sample.header.author, book.author)
+            assertEquals(sample.header.bookType, book.kind)
+            check(File(LocalBook.getCoverPath(book)).readBytes().contentEquals(coverBytes))
+            val toc = LocalBook.getChapterList(book)
+            assertEquals(chapters.map { it.first }, toc.map { it.title })
+            assertEquals(chapters.indices.map { it.toString() }, toc.map { it.url })
+            val sizes = toc.mapIndexed { index, chapter ->
+                val text = LocalBook.getContent(book, chapter)
+                assertEquals(chapters[index].second.replace('\u2029', '\n').ifEmpty { null }, text)
+                text?.length
+            }
+            return listOf(book.name, book.author, book.kind, toc.map { it.title }, sizes).toString()
+        } finally {
+            appDb.bookDao.delete(book)
+            File(LocalBook.getCoverPath(book)).delete()
+        }
+    } finally {
+        file.delete()
+    }
+}
+
 internal fun offlineArchives(): String = buildString {
+    appendLine("umd=${umdFixture()}")
     appendLine("kf8=${kf8Fixture()}")
     appendLine("pdb=${pdbFixture()}")
     for (compressed in listOf(false, true)) appendLine("kf6.$compressed=${mobiFixture(compressed)}")
