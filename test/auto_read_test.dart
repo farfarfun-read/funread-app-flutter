@@ -5,6 +5,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/auto_read.dart';
 
+Future<void> waitForPanel(WidgetTester tester, int count) async {
+  for (var i = 0; i < 100 && find.byType(Slider).evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+  final icons = find.descendant(of: find.byType(ImageIcon), matching: find.byType(RawImage));
+  expect(icons, findsNWidgets(count));
+  expect(tester.widgetList<RawImage>(icons).every((icon) => icon.image != null), isTrue);
+}
+
 void main() {
   testWidgets('read aloud rate, system switch, countdown and playback callbacks', (tester) async {
     const channel = MethodChannel('funread/readAloud');
@@ -31,7 +41,10 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.bottomCenter,
       child: SizedBox(width: 320, height: 221, child: AutoReadPanel.aloud()))));
-    await tester.pumpAndSettle();
+    await waitForPanel(tester, 11);
+    final timer = tester.widget<Slider>(find.byType(Slider).first);
+    expect(timer.semanticFormatterCallback!(10), 'saveTimer 10 min');
+    expect(find.text('10 min'), findsOneWidget);
     Slider speed() => tester.widget<Slider>(find.byType(Slider).last);
     expect(speed().onChanged, isNull);
     expect(tester.widget<IconButton>(find.byWidgetPredicate(
@@ -89,7 +102,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.bottomCenter,
       child: SizedBox(width: 320, height: 138, child: AutoReadPanel()))));
-    await tester.pumpAndSettle();
+    await waitForPanel(tester, 4);
     expect(find.text('46s'), findsOneWidget);
     final slider = tester.widget<Slider>(find.byType(Slider));
     expect(slider.min, 1);

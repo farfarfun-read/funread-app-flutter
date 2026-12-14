@@ -43,14 +43,19 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
     try {
       final config = (await _channel.invokeMapMethod('config'))!;
       if (!mounted) return;
+      if (widget.aloud) {
+        _timer = (config['timer'] as int).clamp(0, 180);
+        _follow = config['follow'];
+        _paused = config['paused'];
+      }
+      await Future.wait([
+        for (final bytes in (config['icons'] as Map).values)
+          precacheImage(MemoryImage(bytes), context),
+      ]);
+      if (!mounted) return;
       setState(() {
         _config = config;
         _speed = config['speed'];
-        if (widget.aloud) {
-          _timer = (config['timer'] as int).clamp(0, 180);
-          _follow = config['follow'];
-          _paused = config['paused'];
-        }
         _failed = false;
       });
     } on PlatformException {
@@ -122,11 +127,11 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
           Expanded(child: SizedBox(height: 30, child: Slider(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             value: _timer.toDouble(), max: 180, divisions: 180, activeColor: accent,
-            semanticFormatterCallback: (v) => minutes(v.round()),
+            semanticFormatterCallback: (v) => '${labels['saveTimer']} ${minutes(v.round())}',
             onChanged: (v) => setState(() => _timer = v.round()),
             onChangeEnd: (v) => _send('timer', v.round()),
           ))),
-          InkWell(onTap: _presets, child: Text(minutes(_timer))),
+          Semantics(button: true, child: InkWell(onTap: _presets, child: Text(minutes(_timer)))),
         ])),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 43),
