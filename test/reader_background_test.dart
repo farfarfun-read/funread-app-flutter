@@ -43,6 +43,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Switch), findsNWidgets(comic ? 1 : 2));
       expect(find.text('文字'), findsOneWidget);
+      expect(tester.getCenter(find.byTooltip('import')).dy, tester.getCenter(find.byTooltip('delete')).dy);
+      expect(tester.getBottomLeft(find.text('alpha')).dy, lessThan(tester.getCenter(find.byType(Slider)).dy));
+      if (!comic) {
+        final switches = find.byType(Switch);
+        expect(tester.getCenter(switches.first).dx, tester.getCenter(switches.last).dx);
+      }
       await tester.tap(find.byTooltip('edit'));
       await tester.pumpAndSettle();
       expect(calls.single.arguments, ' 夜间 ');

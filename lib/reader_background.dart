@@ -77,43 +77,59 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
       final secondary = Color(config['secondary']);
       final images = config['images'] as List;
       final name = config['name'] as String;
-      Widget icon(String key) => IconButton(
-        tooltip: labels[key],
-        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-        padding: const EdgeInsets.all(6),
+      Widget icon(String key) => SizedBox.square(dimension: key == 'edit' ? 20 : 36, child: IconButton(
+        tooltip: labels[key], iconSize: key == 'edit' ? 18 : 28, padding: EdgeInsets.zero,
         icon: ImageIcon(MemoryImage(config['icons'][key]), color: key == 'edit' ? secondary : text),
         onPressed: () => key == 'edit' ? _input(config, false) : _channel.invokeMethod(key),
-      );
-      Widget button(String key) => OutlinedButton(
-        style: OutlinedButton.styleFrom(foregroundColor: text,
-          padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 36)),
-        onPressed: () => key == 'restore' ? _restore(config) : _channel.invokeMethod(key),
-        child: Text(labels[key]),
-      );
-      Widget toggle(String key) => MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: Text(labels[key])),
-        Switch(value: config[key], activeThumbColor: accent, onChanged: (value) {
+      ));
+      Widget colorButton(String key) => Expanded(child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(foregroundColor: text, side: BorderSide(color: text),
+            padding: const EdgeInsets.all(6), minimumSize: const Size(0, 31),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap, shape: const RoundedRectangleBorder()),
+          onPressed: () => _channel.invokeMethod(key),
+          child: Text(labels[key], maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ));
+      Widget toggle(String key) {
+        void change(bool value) {
           setState(() => config[key] = value);
           _channel.invokeMethod(key, value);
-        }),
-      ]));
+        }
+        return MergeSemantics(child: InkWell(onTap: () => change(!config[key]), child: Row(children: [
+          Expanded(child: Text(labels[key])),
+          SizedBox(height: 32, child: Switch(value: config[key], activeThumbColor: accent, onChanged: change)),
+        ])));
+      }
       return ReaderTheme(config: config, child: Material(
         color: Color(config['background']), textStyle: TextStyle(color: text, fontSize: 14),
-        child: SingleChildScrollView(child: Padding(key: _content, padding: const EdgeInsets.all(12),
+        child: SingleChildScrollView(child: Padding(key: _content, padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Text(labels['name']), const SizedBox(width: 8),
-              Expanded(child: Text(_edited ?? (name.trim().isEmpty ? '文字' : name),
-                overflow: TextOverflow.ellipsis, style: TextStyle(color: secondary))),
-              icon('edit'), button('restore'),
-            ]),
-            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
-              children: [toggle('dark'), if (config['comic'] != true) toggle('underline')]),
-            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
-              children: [button('textColor'), button('bgColor'), icon('import'), icon('export'), icon('delete')]),
-            Row(children: [
-              Flexible(child: Text(labels['alpha'])),
-              Expanded(flex: 2, child: Slider(max: 100, divisions: 100, activeColor: accent,
+            ConstrainedBox(constraints: const BoxConstraints(minHeight: 34), child: Row(children: [
+              Text(labels['name'], style: const TextStyle(fontSize: 16)), const SizedBox(width: 6),
+              Expanded(child: Row(children: [
+                Flexible(child: Text(_edited ?? (name.trim().isEmpty ? '文字' : name),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: secondary))),
+                const SizedBox(width: 6), icon('edit'),
+              ])),
+              InkWell(onTap: () => _restore(config), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(labels['restore']))),
+            ])),
+            toggle('dark'),
+            if (config['comic'] != true) toggle('underline'),
+            Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+              colorButton('textColor'), colorButton('bgColor'),
+              for (final key in ['import', 'export', 'delete'])
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: icon(key)),
+            ])),
+            Text(labels['alpha']),
+            SliderTheme(data: SliderTheme.of(context).copyWith(
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+              trackHeight: 2, trackShape: const RectangularSliderTrackShape(),
+              tickMarkShape: SliderTickMarkShape.noTickMark,
+            ), child: SizedBox(height: 36, child: Slider(max: 100, divisions: 100, activeColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 value: (config['alpha'] as int).toDouble(),
                 semanticFormatterCallback: (v) => '${labels['alpha']} ${v.round()}',
                 onChanged: (v) {
@@ -121,8 +137,7 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
                   _channel.invokeMethod('alpha', v.round());
                 },
                 onChangeEnd: (_) => _channel.invokeMethod('release'),
-              )),
-            ]),
+            ))),
             Text(labels['images']),
             SizedBox(height: 100, child: ListView.builder(scrollDirection: Axis.horizontal,
               itemExtent: 66, itemCount: images.length + 1,
@@ -130,13 +145,13 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
                 onTap: () => i == 0 ? _channel.invokeMethod('image') : _channel.invokeMethod('background', i - 1),
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: i == 0 ? ImageIcon(MemoryImage(config['icons']['image']), color: text)
+                    Expanded(child: i == 0 ? ImageIcon(MemoryImage(config['icons']['image']), color: text, size: 62)
                       : FutureBuilder<Uint8List?>(
                           future: _previews.putIfAbsent(i, () => _channel.invokeMethod<Uint8List>('preview', i - 1)),
                           builder: (_, preview) => preview.hasData
                             ? Image.memory(preview.data!, fit: BoxFit.cover, cacheWidth: 200)
                             : const SizedBox.shrink())),
-                    Text(i == 0 ? labels['image'] : images[i - 1], maxLines: 1, textAlign: TextAlign.center,
+                    Text(i == 0 ? labels['image'] : images[i - 1], maxLines: 1, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: secondary)),
                   ])),
               ))),

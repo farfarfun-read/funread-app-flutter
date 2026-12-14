@@ -84,7 +84,7 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
       onPressed: () => _commit(i, _values[i] + by),
     ));
     return Row(children: [
-      SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1))),
+      SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
       step('minus', -1),
       Expanded(child: SizedBox(height: 28, child: Slider(
         activeColor: Color(config['accent']),

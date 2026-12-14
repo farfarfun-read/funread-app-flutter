@@ -44,12 +44,12 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
       child: InkWell(onTap: () => _open(key), child: Container(
         constraints: const BoxConstraints(minHeight: 36),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(border: Border.all(color: text.withValues(alpha: .5)),
+        decoration: BoxDecoration(border: Border.all(color: text),
           borderRadius: BorderRadius.circular(8)),
         child: Text.rich(TextSpan(children: [
           for (var i = 0; i < title.length; i++)
             TextSpan(text: title[i], style: i == active ? TextStyle(color: accent) : null),
-        ]), style: const TextStyle(fontSize: 13)),
+        ]), style: const TextStyle(fontSize: 13, letterSpacing: 0)),
       )));
   }
 
@@ -58,10 +58,12 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
     return Expanded(child: Semantics(selected: active, inMutuallyExclusiveGroup: true,
       child: InkWell(onTap: () { if (!active) widget.onAction('animation', index); },
         child: Container(alignment: Alignment.center, margin: const EdgeInsets.all(4),
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: active ? accent : text.withValues(alpha: .5))),
-          child: Text(label, textAlign: TextAlign.center, style: TextStyle(color: active ? accent : text)),
+          constraints: const BoxConstraints(minHeight: 29),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
+            color: active ? accent : null, border: Border.all(color: active ? accent : text, width: 2)),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center, style: TextStyle(color: active ? Colors.white : text)),
         ))));
   }
 
@@ -76,14 +78,15 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         onTap: () => widget.onAction(add ? 'add' : 'select', add ? null : i),
         onLongPress: add ? null : () => widget.onAction('edit', i),
         child: Container(width: 48, clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? accent : color)),
+          decoration: const BoxDecoration(shape: BoxShape.circle),
+          foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? accent : color)),
           child: add ? Icon(Icons.add, semanticLabel: labels['add'], color: color, size: 32)
               : Stack(fit: StackFit.expand, children: [
                   FutureBuilder<Uint8List?>(future: _images.putIfAbsent(i, () => widget.preview(i)),
                     builder: (_, image) => image.hasData
                         ? Image.memory(image.data!, fit: BoxFit.cover) : const SizedBox.shrink()),
-                  Center(child: Text(styles[i]['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: color, fontWeight: active ? FontWeight.bold : FontWeight.normal))),
+                  Center(child: Text(styles[i]['name'], maxLines: 1, softWrap: false,
+                    style: TextStyle(color: color, letterSpacing: 0, fontWeight: active ? FontWeight.bold : FontWeight.normal))),
                 ]),
         ),
       ))),
@@ -95,9 +98,12 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
     final rule = Divider(height: 17, indent: 16, endIndent: 16, color: Color(config['divider']));
     final List animations = config['animations'];
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Wrap(
-        alignment: WrapAlignment.spaceBetween, runSpacing: 4,
-        children: [for (final key in ['weight', 'font', 'indent', 'converter', 'padding', 'tips']) _button(key)],
+      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: LayoutBuilder(
+        builder: (context, bounds) => SingleChildScrollView(scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(constraints: BoxConstraints(minWidth: bounds.maxWidth),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final key in ['weight', 'font', 'indent', 'converter', 'padding', 'tips']) _button(key),
+            ]))),
       )),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: widget.sliders)),
       rule,
@@ -106,12 +112,16 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 11),
         child: Row(children: [for (var i = 0; i < animations.length; i++) _animation(i, animations[i])])),
       rule,
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 11, 12), child: Row(children: [
         Expanded(child: Text(labels['styles'], style: const TextStyle(fontSize: 12))),
         const SizedBox(width: 8),
-        Flexible(child: Text(labels['share'])),
-        Checkbox(value: config['share'], shape: const CircleBorder(), activeColor: accent,
-          semanticLabel: labels['share'], onChanged: (value) => widget.onAction('share', value)),
+        ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+          child: Text(labels['share'])),
+        const SizedBox(width: 4),
+        SizedBox.square(dimension: 32, child: Checkbox(value: config['share'],
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const CircleBorder(), activeColor: accent,
+          semanticLabel: labels['share'], onChanged: (value) => widget.onAction('share', value))),
       ])),
       SizedBox(height: 48, child: ListView.builder(scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12), itemExtent: 60,

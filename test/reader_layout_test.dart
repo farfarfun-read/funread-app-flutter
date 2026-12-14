@@ -42,6 +42,10 @@ void main() {
     for (final value in ['18', '-0.08', '-0.3', '1.7']) {
       expect(find.text(value), findsOneWidget);
     }
+    final indent = find.text('indent', findRichText: true);
+    final tips = find.text('tips', findRichText: true);
+    expect(tester.getCenter(indent).dy, tester.getCenter(tips).dy);
+    expect(tester.getCenter(find.text('Slide')).dy, tester.getCenter(find.text('Scroll')).dy);
     await tester.tap(find.byTooltip('plus').first);
     await tester.pumpAndSettle();
     expect(calls.single.arguments, {'index': 0, 'value': 14});
