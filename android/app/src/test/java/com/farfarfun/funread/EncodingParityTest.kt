@@ -80,12 +80,31 @@ class EncodingParityTest {
     }
 
     @Test
+    fun sourceUrlAndAlreadyEncodedInputsMatchJava() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val values = listOf("", "x", "abcd", "雪", "😀", "\uD800", "a:88", "[::1]", "a/b", "/q=x", "?a=b")
+        for (scheme in listOf("", "http://", "HTTPS://", "hTtPſ://", "//", "file://", "https:/")) {
+            for (host in values) for (suffix in values) {
+                val url = scheme + host + suffix
+                assertEquals(url, NetworkUtils.legacyBaseUrl(url), NetworkUtils.getBaseUrl(url))
+            }
+        }
+        fun check(value: String) {
+            assertEquals(value, NetworkUtils.legacyEncodedForm(value), NetworkUtils.encodedForm(value))
+            assertEquals(value, NetworkUtils.legacyEncodedQuery(value), NetworkUtils.encodedQuery(value))
+        }
+        for (unit in 0..65535) check(unit.toChar().toString())
+        val pieces = values + listOf("%", "%2", "%ae", "%G0", "%3b%00", "%f", "1+", "?", "#")
+        for (a in pieces) for (b in pieces) for (c in pieces) check(a + b + c)
+    }
+
+    @Test
     fun bookSourceQueryMatchesHutool() {
         org.junit.Assume.assumeTrue(NativeCore.available)
         val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
         val parts = listOf("", "雪", "😀", "𠮷", "%", "%2f", "a b+", "x=YQ==", "#'<>", "\u0000", "&", "~")
         fun checkQuery(query: String) {
-            val expected = if (NetworkUtils.encodedQuery(query)) query else codec.encode(query, Charsets.UTF_8)
+            val expected = if (NetworkUtils.legacyEncodedQuery(query)) query else codec.encode(query, Charsets.UTF_8)
             val result = NativeCore.convert(query.toByteArray(), NativeCore.SOURCE_QUERY)
             assertEquals(query, expected, result?.toString(Charsets.US_ASCII))
         }
@@ -104,7 +123,7 @@ class EncodingParityTest {
                     for (pair in input.split('&')) {
                         if (isNotEmpty()) append('&')
                         append(pair.split('=', limit = 2).joinToString("=") { field ->
-                            if (mode == NativeCore.FORM_FIELDS && NetworkUtils.encodedForm(field)) field
+                            if (mode == NativeCore.FORM_FIELDS && NetworkUtils.legacyEncodedForm(field)) field
                             else URLEncoder.encode(field, "UTF-8")
                         })
                     }

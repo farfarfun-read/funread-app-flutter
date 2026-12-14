@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import cn.hutool.core.lang.Validator
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.model.NativeCore
 import okhttp3.internal.publicsuffix.PublicSuffixDatabase
 import splitties.systemservices.connectivityManager
 import java.net.InetAddress
@@ -95,7 +96,10 @@ object NetworkUtils {
      * ! * ' ( ) ; : @ & = + $ , / ? # [ ] 保留
      * 其他字符转成%XX的格式，X是16进制的大写字符，范围是[0-9A-F]
      */
-    fun encodedQuery(str: String): Boolean {
+    fun encodedQuery(str: String): Boolean =
+        if (NativeCore.available) NativeCore.isEncoded(str.toCharArray(), true) else legacyEncodedQuery(str)
+
+    internal fun legacyEncodedQuery(str: String): Boolean {
         var needEncode = false
         var i = 0
         while (i < str.length) {
@@ -121,7 +125,10 @@ object NetworkUtils {
         return !needEncode
     }
 
-    fun encodedForm(str: String): Boolean {
+    fun encodedForm(str: String): Boolean =
+        if (NativeCore.available) NativeCore.isEncoded(str.toCharArray(), false) else legacyEncodedForm(str)
+
+    internal fun legacyEncodedForm(str: String): Boolean {
         var needEncode = false
         var i = 0
         while (i < str.length) {
@@ -190,6 +197,15 @@ object NetworkUtils {
 
     fun getBaseUrl(url: String?): String? {
         url ?: return null
+        // Java case folding also accepts the long s in the HTTPS scheme.
+        if (NativeCore.available && url.getOrNull(4) != 'ſ') {
+            val end = NativeCore.baseUrlEnd(url.toCharArray())
+            return if (end < 0) null else url.substring(0, end)
+        }
+        return legacyBaseUrl(url)
+    }
+
+    internal fun legacyBaseUrl(url: String): String? {
         if (url.startsWith("http://", true)
             || url.startsWith("https://", true)
         ) {

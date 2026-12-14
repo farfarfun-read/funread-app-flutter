@@ -2,7 +2,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jbyteArray, jint, jobjectArray};
+use jni::sys::{jboolean, jbyteArray, jint, jobjectArray};
 use std::fmt::Write;
 use std::ptr;
 
@@ -101,9 +101,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
     result.unwrap_or(ptr::null_mut())
 }
 
-fn encoded_field(mut field: &[u8]) -> bool {
+fn encoded_field(mut field: &[u8], query: bool) -> bool {
+    let safe: &[u8] = if query {
+        b"!$&()*+,-./:;=?@[\\]^_`{|}~"
+    } else {
+        b"*-._"
+    };
     while let Some((&byte, rest)) = field.split_first() {
-        if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || safe.contains(&byte) {
             field = rest;
         } else if byte == b'%' && rest.len() >= 2 && rest[..2].iter().all(u8::is_ascii_hexdigit) {
             field = &rest[2..];
@@ -112,6 +117,50 @@ fn encoded_field(mut field: &[u8]) -> bool {
         }
     }
     true
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_isEncoded(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    query: jboolean,
+) -> jboolean {
+    let Some(units) = crate::content::read(&env, &input) else {
+        return 0;
+    };
+    let bytes: Vec<_> = units
+        .into_iter()
+        .map(|c| u8::try_from(c).unwrap_or(0))
+        .collect();
+    encoded_field(&bytes, query != 0) as jboolean
+}
+
+fn base_url_end(url: &[u16]) -> i32 {
+    let matches = |scheme: &[u8]| {
+        url.len() >= scheme.len()
+            && url.iter().zip(scheme).all(|(&c, b)| {
+                u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b))
+            })
+    };
+    if !matches(b"http://") && !matches(b"https://") {
+        return -1;
+    }
+    // v1.3.1 starts at UTF-16 index nine even for one-letter hosts.
+    url.iter()
+        .enumerate()
+        .skip(9)
+        .find(|&(_, &c)| c == u16::from(b'/'))
+        .map_or(url.len(), |(i, _)| i) as i32
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_baseUrlEnd(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    crate::content::read(&env, &input).map_or(-1, |url| base_url_end(&url))
 }
 
 fn escape(input: &[u16]) -> String {
@@ -149,7 +198,7 @@ fn form_fields(input: &[u8], preserve: bool) -> Vec<u8> {
             if index == 1 {
                 out.push(b'=');
             }
-            if preserve && encoded_field(field) {
+            if preserve && encoded_field(field, false) {
                 out.extend_from_slice(field);
             } else {
                 out.extend(encode(field, Encoding::Form));
@@ -221,6 +270,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_url_boundaries_and_escape_validation() {
+        let end = |s: &str| base_url_end(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(end("http://x/a/b"), 10);
+        assert_eq!(end("HTTPS://😀/a"), 10);
+        assert_eq!(end("//example.org"), -1);
+        assert!(encoded_field(b"key=+%fF", true));
+        assert!(!encoded_field(b"key=+%fF", false));
+        assert!(!encoded_field(b"%f", true));
+    }
 
     #[test]
     fn query_values_decode_once_or_fall_back() {

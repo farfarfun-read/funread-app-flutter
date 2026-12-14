@@ -55,7 +55,7 @@ void main() {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(const MethodCall('cover', 'local.jpg')), null);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('local.jpg')), findsOneWidget);
+      expect(tester.widget<AndroidView>(find.byType(AndroidView)).creationParams, {'cover': 'local.jpg'});
       await tester.tap(find.text('确定'));
       expect(calls.last.arguments, {'name': '雪😀', 'sort': 1, 'refresh': false});
     });
