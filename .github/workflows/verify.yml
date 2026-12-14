@@ -54,7 +54,8 @@ jobs:
       group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && 90 || 65 }}
+    # Leave time for Gradle and for publishing partial results after an emulator timeout.
+    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && 115 || 65 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,6 +114,7 @@ jobs:
         run: sudo chmod a+rw /dev/kvm
       - name: Compare APKs on a clean Android emulator
         if: inputs.upgrade
+        timeout-minutes: ${{ (inputs.reader || inputs.sources) && 45 || 90 }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

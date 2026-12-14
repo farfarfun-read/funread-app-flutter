@@ -72,6 +72,7 @@ class UpgradeParityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val phase = InstrumentationRegistry.getArguments().getString("phase")
     private val directory = File(instrumentation.targetContext.filesDir, "comparison")
+    private val started = SystemClock.elapsedRealtime()
 
     private fun capture(screen: Class<out Activity>, name: String, vararg text: String, url: String? = null) {
         val intent = Intent(instrumentation.targetContext, screen)
@@ -90,6 +91,10 @@ class UpgradeParityTest {
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
         }
         bitmap.recycle()
+        val seconds = (SystemClock.elapsedRealtime() - started) / 1000
+        instrumentation.sendStatus(2, Bundle().apply {
+            putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\n$phase ${seconds}s $name\n")
+        })
         if (name in listOf("dictionary", "tocRules", "bookmarkEditor", "speechEngines")) {
             SystemClock.sleep(1000)
             screenshot("${name}Later")
