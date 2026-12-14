@@ -709,6 +709,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun welcomeOptions() {
+        welcomeFixture({})
+    }
+
+    @Test
     fun declineMaintenance() {
         maintenanceFixture({})
     }

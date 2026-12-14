@@ -15,6 +15,56 @@ import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
 
+internal fun welcomeFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val keys = listOf("customWelcome", "welcomeImagePath", "welcomeImagePathDark",
+        "welcomeShowText", "welcomeShowIcon", "welcomeShowTextDark", "welcomeShowIconDark")
+    val previous = prefs.all.filterKeys { it in keys }
+    val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.WELCOME_CONFIG)
+    val day = "CI day.png"
+    val dark = "CI night.png"
+    try {
+        check(prefs.edit().apply {
+            keys.filterNot { it.startsWith("welcomeImagePath") }.forEach { putBoolean(it, false) }
+            putString("welcomeImagePath", day)
+            putString("welcomeImagePathDark", dark)
+        }.commit())
+        ActivityScenario.launch<ConfigActivity>(intent).use {
+            val custom = context.getString(R.string.custom_welcome)
+            expectVisible(day, custom)
+            capture("welcomeConfig")
+            clickLabel(custom)
+            clickLabel(day)
+            val delete = context.getString(R.string.delete)
+            expectVisible(delete)
+            capture("welcomeImage")
+            clickLabel(delete)
+            expectVisible(context.getString(R.string.select_image), absent = day)
+        }
+        ActivityScenario.launch<ConfigActivity>(intent).use {
+            expectVisible(context.getString(R.string.select_image), absent = day)
+            assertEquals(true, prefs.getBoolean("customWelcome", false))
+            check(!prefs.contains("welcomeImagePath"))
+            assertEquals(dark, prefs.getString("welcomeImagePathDark", null))
+            for (name in listOf("welcomeShowText", "welcomeShowIcon")) {
+                assertEquals(true, prefs.getBoolean(name, false))
+                assertEquals(false, prefs.getBoolean(name + "Dark", true))
+            }
+        }
+    } finally {
+        check(prefs.edit().apply {
+            keys.forEach { remove(it) }
+            previous.forEach { (key, value) ->
+                when (value) {
+                    is String -> putString(key, value)
+                    is Boolean -> putBoolean(key, value)
+                }
+            }
+        }.commit())
+    }
+}
+
 internal fun maintenanceFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val prefs = context.defaultSharedPreferences
