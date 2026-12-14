@@ -118,13 +118,16 @@ class _WebLoginState extends State<WebLoginActions> {
   late final _channel = MethodChannel(widget.browser ? 'funread/browserActions' : 'funread/webLogin');
   late final _config = _channel.invokeMapMethod('config');
   String? _title;
+  String? _star;
 
   @override
   void initState() {
     super.initState();
     if (widget.browser) {
       _channel.setMethodCallHandler((call) async {
-        if (mounted && call.method == 'title') setState(() => _title = call.arguments as String);
+        if (!mounted) return;
+        if (call.method == 'title') setState(() => _title = call.arguments as String);
+        if (call.method == 'star') setState(() => _star = call.arguments as String);
       });
     }
   }
@@ -141,20 +144,25 @@ class _WebLoginState extends State<WebLoginActions> {
     if (config == null) return const SizedBox.shrink();
     final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
     final foreground = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    final star = _star ?? config['star'];
+    Widget action(String label, String icon, String method) => IconButton(
+      tooltip: config['labels'][label],
+      icon: Image.memory(config[icon], width: 24, height: 24, color: foreground),
+      onPressed: () => _channel.invokeMethod<void>(method),
+    );
     return Material(color: primary, child: Row(children: [
       if (!widget.browser) const SizedBox(width: 16),
       Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Flexible(child: Text(_title ?? config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(color: foreground, fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0))),
-        if (widget.browser && config['subtitle'] != '')
+        if ((config['subtitle'] as String?)?.isNotEmpty == true)
           Flexible(child: Text(config['subtitle'], maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(color: foreground, fontSize: 14, letterSpacing: 0))),
       ])),
-      IconButton(
-        tooltip: config['labels']['ok'],
-        icon: Image.memory(config['check'], width: 24, height: 24, color: foreground),
-        onPressed: () => _channel.invokeMethod<void>('confirm'),
-      ),
+      if (star == null) action('ok', 'check', 'confirm') else ...[
+        action('refresh', 'refresh', 'refresh'),
+        if (star != '') action(star, star, 'favorite'),
+      ],
     ]));
   });
 }

@@ -64,6 +64,10 @@ import com.farfarfun.funread.utils.textArray
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
+import com.farfarfun.funread.ui.browser.attachBrowserActions
+import com.farfarfun.funread.ui.browser.flutterBrowserActions
+import com.farfarfun.funread.ui.browser.updateArticleStar
+import com.farfarfun.funread.ui.browser.updateBrowserTitle
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.launch
@@ -101,7 +105,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         viewModel.upTtsMenuData.observe(this) { upTtsMenu(it) }
-        binding.titleBar.title = intent.getStringExtra("title")
+        attachBrowserActions(binding.titleBar, intent.getStringExtra("title"))
         initView()
         initWebView()
         initLiveData()
@@ -133,6 +137,10 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.rss_read, menu)
+        if (flutterBrowserActions) {
+            menu.removeItem(R.id.menu_rss_refresh)
+            menu.removeItem(R.id.menu_rss_star)
+        }
         return super.onCompatCreateOptionsMenu(menu)
     }
 
@@ -150,17 +158,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_rss_refresh -> viewModel.refresh {
-                binding.webView.reload()
-            }
-
-            R.id.menu_rss_star -> {
-                viewModel.addFavorite()
-                viewModel.rssArticle?.let {
-                    showDialogFragment(RssFavoritesDialog(it))
-                }
-            }
-
+            R.id.menu_rss_refresh -> refreshArticle()
+            R.id.menu_rss_star -> favoriteArticle()
             R.id.menu_share_it -> {
                 binding.webView.url?.let {
                     share(it)
@@ -315,7 +314,17 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         }
     }
 
+    internal fun refreshArticle() {
+        viewModel.refresh { binding.webView.reload() }
+    }
+
+    internal fun favoriteArticle() {
+        viewModel.addFavorite()
+        viewModel.rssArticle?.let { showDialogFragment(RssFavoritesDialog(it)) }
+    }
+
     private fun upStarMenu() {
+        updateArticleStar(viewModel.rssArticle != null, viewModel.rssStar != null)
         starMenuItem?.isVisible = viewModel.rssArticle != null
         if (viewModel.rssStar != null) {
             starMenuItem?.setIcon(R.drawable.ic_star)
@@ -453,9 +462,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                     && url != "about:blank"
                     && !url.contains(title)
                 ) {
-                    binding.titleBar.title = title
+                    updateBrowserTitle(binding.titleBar, title)
                 } else {
-                    binding.titleBar.title = intent.getStringExtra("title")
+                    updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
                 }
             }
             viewModel.rssSource?.injectJs?.let {

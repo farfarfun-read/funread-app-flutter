@@ -58,6 +58,36 @@ void main() {
     expect(actions, ['confirm']);
   });
 
+  testWidgets('RSS exposes favorite only after article load and tracks saved state', (tester) async {
+    const channel = MethodChannel('funread/browserActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <String>[];
+    final icon = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'primary': 0xff003344, 'title': '文章', 'star': '',
+          'labels': {'refresh': '刷新', 'save': '收藏', 'saved': '已收藏'},
+          'refresh': icon, 'save': icon, 'saved': icon};
+      }
+      actions.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
+      width: 152, height: 56, child: WebLoginActions.browser()))));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('收藏'), findsNothing);
+    await tester.tap(find.byTooltip('刷新'));
+    for (final entry in {'save': '收藏', 'saved': '已收藏'}.entries) {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall('star', entry.key)), null);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(entry.value));
+    }
+    expect(actions, ['refresh', 'favorite', 'favorite']);
+  });
+
   testWidgets('source login keeps duplicate names ordered, masks secrets and routes buttons', (tester) async {
     const channel = MethodChannel('funread/sourceLogin');
     final messenger = tester.binding.defaultBinaryMessenger;
