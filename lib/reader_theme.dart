@@ -59,9 +59,10 @@ class ReaderSearchHint extends StatelessWidget {
 }
 
 class ReaderListBar extends StatelessWidget {
-  const ReaderListBar({super.key, required this.config, required this.onClear});
+  const ReaderListBar({super.key, required this.config, required this.action, required this.onAction});
   final Map config;
-  final VoidCallback onClear;
+  final String action;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -72,8 +73,8 @@ class ReaderListBar extends StatelessWidget {
           const SizedBox(width: 16),
           Expanded(child: Text(config['labels']['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 20, color: onPrimary, fontWeight: FontWeight.w500))),
-          TextButton(onPressed: onClear,
-            child: Text((config['labels']['clear'] as String).toUpperCase(), style: TextStyle(color: onPrimary))),
+          TextButton(onPressed: onAction,
+            child: Text(action.toUpperCase(), style: TextStyle(color: onPrimary))),
         ])));
   }
 }

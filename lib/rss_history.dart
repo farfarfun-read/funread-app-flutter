@@ -91,7 +91,7 @@ class _RssHistoryState extends State<RssHistoryPanel> {
       color: Color(config['background']),
       textStyle: TextStyle(color: Color(config['secondary']), fontSize: 14, height: 1.35),
       child: Column(children: [
-        ReaderListBar(config: config, onClear: () => _channel.invokeMethod('clear')),
+        ReaderListBar(config: config, action: config['labels']['clear'], onAction: () => _channel.invokeMethod('clear')),
         Expanded(child: ListView.builder(
           padding: EdgeInsets.zero, itemExtent: extent, itemCount: _rows.length,
           itemBuilder: (_, i) => _record(i),

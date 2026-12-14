@@ -113,7 +113,7 @@ class _LogsState extends State<LogsPanel> {
       color: Color(config['background']),
       textStyle: TextStyle(color: color, fontSize: 14, height: config['crash'] ? 1.45 : 1.35),
       child: Column(children: [
-        ReaderListBar(config: config, onClear: () => _channel.invokeMethod('clear')),
+        ReaderListBar(config: config, action: config['labels']['clear'], onAction: () => _channel.invokeMethod('clear')),
         Expanded(child: Scrollbar(child: SingleChildScrollView(child: Column(
           key: _content, mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
           children: List.generate(_rows.length, _row),

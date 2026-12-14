@@ -44,6 +44,7 @@ import 'source_groups.dart';
 import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
+import 'themes.dart';
 import 'link_rule.dart';
 import 'verification.dart';
 import 'image_config.dart';
@@ -89,6 +90,7 @@ class FunRead extends StatelessWidget {
       "/effectiveRules" => const EffectiveRulesPanel(),
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const ConfirmationPanel('openUrl'),
+      "/themes" => const ThemesPanel(),
       "/imageConfig" => const ImageConfigPanel(),
       "/maintenance" => const ConfirmationPanel('maintenance'),
       "/verification" => const VerificationPanel(),
