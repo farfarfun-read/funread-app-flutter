@@ -62,6 +62,15 @@ class ReaderListBar extends StatelessWidget {
   }
 }
 
+InputDecoration ruleInput(String label, Color accent) => InputDecoration(
+  constraints: const BoxConstraints(minHeight: 52),
+  labelText: label,
+  labelStyle: TextStyle(color: accent, fontSize: 18),
+  floatingLabelStyle: TextStyle(color: accent, fontSize: 16),
+  contentPadding: const EdgeInsets.only(top: 1, bottom: 3),
+  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
+);
+
 class ReaderDivider extends StatelessWidget {
   const ReaderDivider({super.key, this.color});
   final Color? color;

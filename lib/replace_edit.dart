@@ -108,23 +108,20 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
     final labels = config['labels'] as Map;
     Widget field(String key) {
       final numeric = key == 'timeout';
-      return TextField(
+      return Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 5), child: TextField(
         controller: _fields[key], focusNode: _focus[key],
         maxLines: numeric ? 1 : null,
         keyboardType: numeric ? TextInputType.number : TextInputType.multiline,
         inputFormatters: numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
-        style: TextStyle(color: text, fontSize: 16), cursorColor: accent,
-        decoration: InputDecoration(
-          labelText: labels[key], floatingLabelStyle: TextStyle(color: accent),
-          contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(width: 2, color: accent)),
-        ),
-      );
+        style: TextStyle(color: text, fontSize: 18), cursorColor: accent,
+        textAlignVertical: TextAlignVertical.bottom,
+        decoration: ruleInput(labels[key], accent),
+      ));
     }
     Widget check(String key) {
       void toggle() => setState(() => _flags[key] = !_flags[key]!);
       return MergeSemantics(child: InkWell(onTap: toggle, child: Row(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(width: 32, height: 36, child: Checkbox(
+        SizedBox(width: 32, height: 32, child: Checkbox(
           activeColor: accent, value: _flags[key], onChanged: (_) => toggle(),
         )),
         Flexible(child: Text(labels[key], style: TextStyle(color: text))),
@@ -141,9 +138,9 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
           )),
         ]),
         field('replacement'),
-        Row(children: [
-          Flexible(child: check('title')), const SizedBox(width: 10), Flexible(child: check('content')),
-        ]),
+        Align(alignment: AlignmentDirectional.centerStart, child: Wrap(
+          spacing: 10, children: [check('title'), check('content')],
+        )),
         field('scope'), field('exclude'), field('timeout'),
       ])),
     ));

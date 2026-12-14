@@ -37,6 +37,9 @@ void main() {
     final field = find.byType(TextField);
     final input = tester.widget<TextField>(field);
     expect(input.maxLines, 10);
+    expect(input.style!.fontSize, 18);
+    expect(input.decoration!.labelStyle!.color, const Color(0xff444444));
+    expect(input.decoration!.floatingLabelStyle!.color, const Color(0xff444444));
     final controller = input.controller!;
     final span = controller.buildTextSpan(context: tester.element(field), withComposing: false);
     expect(span.toPlainText(), '@js:var 😃');

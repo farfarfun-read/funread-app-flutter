@@ -95,16 +95,12 @@ class _RuleEditState extends State<RuleEditPanel> {
               ],
             )),
             Flexible(child: SingleChildScrollView(padding: const EdgeInsets.only(top: 6), child: Column(children: [
-              for (final field in _fields.entries) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TextField(
+              for (final field in _fields.entries) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 5), child: TextField(
                 controller: field.value, maxLines: null, enabled: !_saving,
                 style: TextStyle(fontSize: 18, color: Color(config['text'])),
                 cursorColor: accent,
-                decoration: InputDecoration(
-                  constraints: const BoxConstraints(minHeight: 57),
-                  labelText: labels[field.key], labelStyle: TextStyle(color: accent),
-                  contentPadding: const EdgeInsets.only(top: 8, bottom: 10),
-                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
-                ),
+                textAlignVertical: TextAlignVertical.bottom,
+                decoration: ruleInput(labels[field.key], accent),
               )),
               if (_error != null) Text(_error!),
             ]))),

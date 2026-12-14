@@ -128,18 +128,15 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               ReaderDivider(color: Color(config['secondary'])),
             ]));
           }
-          return Padding(padding: const EdgeInsets.only(top: 3), child: TextField(
+          return Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 5), child: TextField(
             controller: input, focusNode: input.focus, onChanged: (value) => _change(index, value),
             keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
             smartDashesType: SmartDashesType.disabled, smartQuotesType: SmartQuotesType.disabled,
             minLines: 1, maxLines: config['maxLines'] == 2147483647 ? null : config['maxLines'],
             inputFormatters: [const SourceIndent()],
-            style: TextStyle(fontSize: 16, color: text), cursorColor: accent,
-            decoration: InputDecoration(
-              labelText: row['hint'], floatingLabelStyle: TextStyle(color: accent),
-              contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
-            ),
+            style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
+            textAlignVertical: TextAlignVertical.bottom,
+            decoration: ruleInput(row['hint'], accent),
           ));
         },
       ),
