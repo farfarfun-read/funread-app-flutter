@@ -54,16 +54,26 @@ private fun mobiFixture(compressed: Boolean): String {
     val second = "<p>第二节</p>"
     val text = (first + split + second).toByteArray()
     val title = "离线 MOBI".toByteArray()
-    val header = ByteBuffer.allocate(248 + title.size)
+    val fields = listOf(100 to "作者甲", 9999 to "ignored", 100 to "B", 503 to "First", 503 to "新标题😀")
+    val extra = if (compressed) 12 + fields.sumOf { 8 + it.second.toByteArray().size } else 0
+    val header = ByteBuffer.allocate(248 + extra + title.size)
     header.putShort((if (compressed) 2 else 1).toShort())
     header.putInt(4, text.size)
     header.putShort(8, 2)
     header.putShort(10, 4096)
     header.position(16)
     header.put("MOBI".toByteArray()).putInt(232).putInt(2).putInt(65001).putInt(123).putInt(6)
-    header.putInt(84, 248).putInt(88, title.size)
+    header.putInt(84, 248 + extra).putInt(88, title.size)
     header.putInt(108, 3).putInt(244, -1)
     header.position(248)
+    if (compressed) {
+        header.putInt(128, 64)
+        header.put("EXTH".toByteArray()).putInt(extra).putInt(fields.size)
+        for ((kind, value) in fields) {
+            val bytes = value.toByteArray()
+            header.putInt(kind).putInt(8 + bytes.size).put(bytes)
+        }
+    }
     header.put(title)
     fun encode(data: ByteArray): ByteArray {
         if (!compressed) return data
@@ -94,7 +104,8 @@ private fun mobiFixture(compressed: Boolean): String {
         val mobi = MobiReader().readMobi(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
         try {
             check(mobi is KF6Book)
-            assertEquals("离线 MOBI", mobi.metadata.title)
+            assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.metadata.title)
+            assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.metadata.author)
             assertEquals("123", mobi.metadata.identifier)
             assertEquals(listOf(first, second), mobi.sections.map { mobi.getSectionText(it) })
             val pos = (first + split).toByteArray().size

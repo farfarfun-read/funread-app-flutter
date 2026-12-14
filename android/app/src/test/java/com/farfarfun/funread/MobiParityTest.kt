@@ -13,6 +13,20 @@ import org.junit.Test
 
 class MobiParityTest {
     @Test
+    fun extendedMetadataReadsFromTheRecordSlice() {
+        assumeTrue(NativeCore.available)
+        val data = ByteBuffer.allocate(64)
+        data.position(19)
+        data.put("EXTH".toByteArray()).putInt(34).putInt(2)
+        data.putInt(100).putInt(10).putShort(1)
+        data.putInt(121).putInt(12).putInt(-1)
+        val bytes = data.array().copyOf(data.position())
+        assertArrayEquals(intArrayOf(100, 20, 2, 121, 30, 4), NativeCore.mobiExth(bytes, 19))
+        assertNull(NativeCore.mobiExth(bytes, 0))
+        assertNull(NativeCore.mobiExth(bytes.copyOf(bytes.size - 1), 19))
+    }
+
+    @Test
     fun kf6RecordSplitsPreserveRegexBytePositions() {
         assumeTrue(NativeCore.available)
         val tags = listOf("", "<PAGEBREAK>", "< MBP:pagebreak/>", "<\tpagebreak id='99'>",

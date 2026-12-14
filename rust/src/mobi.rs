@@ -3,6 +3,46 @@ use jni::objects::{JByteArray, JObject};
 use jni::sys::{jbyteArray, jint, jintArray};
 use std::ptr;
 
+fn exth_records(data: &[u8]) -> Option<Vec<i32>> {
+    if !data.starts_with(b"EXTH") {
+        return None;
+    }
+    let word = |pos| Some(i32::from_be_bytes(data.get(pos..pos + 4)?.try_into().ok()?));
+    let count = usize::try_from(word(8)?).ok()?;
+    if count > (data.len() - 12) / 8 {
+        return None;
+    }
+    let mut records = Vec::with_capacity(count * 3);
+    let mut pos = 12;
+    for _ in 0..count {
+        let kind = word(pos)?;
+        let size = usize::try_from(word(pos + 4)?).ok()?;
+        if size < 8 || size > data.len() - pos {
+            return None;
+        }
+        records.extend([kind, (pos + 8) as i32, (size - 8) as i32]);
+        pos += size;
+    }
+    Some(records)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiExth(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    start: jint,
+) -> jintArray {
+    let result = (|| {
+        let data = env.convert_byte_array(input).ok()?;
+        let fields = exth_records(data.get(start as usize..)?)?;
+        let output = env.new_int_array(fields.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &fields).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn pdb_offsets(table: &[u8]) -> Option<Vec<i32>> {
     let (records, tail) = table.as_chunks::<8>();
     if !tail.is_empty() || records.len() > u16::MAX as usize {
@@ -172,6 +212,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exth_offsets_preserve_order_and_reject_truncated_payloads() {
+        let data = b"EXTH\0\0\0\x1e\0\0\0\x02\0\0\0d\0\0\0\x09A\0\0\0d\0\0\0\x09B";
+        assert_eq!(exth_records(data), Some(vec![100, 20, 1, 100, 29, 1]));
+        for end in 0..data.len() {
+            assert_eq!(exth_records(&data[..end]), None);
+        }
+    }
 
     #[test]
     fn split_page_breaks_keep_byte_offsets() {

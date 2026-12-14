@@ -1,6 +1,7 @@
 package com.farfarfun.funread.lib.mobi
 
 import android.os.ParcelFileDescriptor
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.lib.mobi.entities.ExthRecordType
 import com.farfarfun.funread.lib.mobi.entities.KF8Header
 import com.farfarfun.funread.lib.mobi.entities.MobiEntryHeaders
@@ -70,18 +71,22 @@ class MobiReader {
         val magic = buffer.readString(0, 4)
         check(magic == "EXTH") { "Invalid EXTH header" }
         val count = buffer.readUInt32(8)
+        val fields = if (NativeCore.available && buffer.hasArray()) {
+            NativeCore.mobiExth(buffer.array(), buffer.arrayOffset())
+        } else null
         var offset = 12
         val map = HashMap<String, Any>()
         for (i in 0..<count) {
-            val type = buffer.readUInt32(offset)
-            val length = buffer.readUInt32(offset + 4)
+            val type = fields?.get(i * 3) ?: buffer.readUInt32(offset)
+            val start = fields?.get(i * 3 + 1) ?: (offset + 8)
+            val length = fields?.get(i * 3 + 2) ?: (buffer.readUInt32(offset + 4) - 8)
             if (type in exthRecordTypeMap) {
                 val exthRecordType = exthRecordTypeMap[type]!!
                 val name = exthRecordType.name
                 val data: Any = if (exthRecordType.type == "uint") {
-                    buffer.readUInt32(offset + 8)
+                    buffer.readUInt32(start)
                 } else {
-                    buffer.readString(offset + 8, length - 8)
+                    buffer.readString(start, length)
                 }
                 if (exthRecordType.many) {
                     if (!map.contains(name)) {
@@ -94,7 +99,7 @@ class MobiReader {
                     map[name] = data
                 }
             }
-            offset += length
+            offset = start + length
         }
         return map
     }
