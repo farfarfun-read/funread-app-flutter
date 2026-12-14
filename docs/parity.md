@@ -366,8 +366,10 @@
 
 [API 35 存储对照，6754416](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49162971482/job/151235963298) 的七个备份及升级阶段均通过。新增的 102 个键在 `PreferenceCases.kt` 中逐项列明存储名、类型、未设置时的值、非默认样本及 AppConfig 读取方法。检查旧版与新版写入、XML 包含情况、忽略分组、双向恢复、自恢复和覆盖升级。backupUri、defaultBookTreeUri、webDavDeviceName、bitmapCacheSize、audioPlayWakeLock 仅随安装保留，bookshelfLayout、showRss、threadCount 另测忽略恢复。总计验证 126 个键的存储行为，不涵盖具体 UI 或服务效果。该轮原版首轮 WebSocket 调试关闭帧失败，独立计入网络对照。
 
+[API 35 存储对照，74f8635](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49323208133) 的七份 backup 报告均通过。新增 19 个阅读、搜索、显示、导入与服务键，其中 webServiceWakeLock 和 readAloudWakeLock 仅在覆盖升级后保留，另 17 个参与双向备份。累计 145 个键通过存储对照。该轮原版三次服务器编辑框的无障碍文本都包含合成密码，升级版隐藏密码。此差异单列，编辑框仍待验收。
+
 - [ ] `language`
-- [ ] `fontScale`
+- [x] `fontScale`
 - [ ] `themeMode`
 - [ ] `userAgent`
 - [x] `showUnread`
@@ -390,15 +392,15 @@
 - [x] `clickActionBottomCenter`（`clickActionBC`）
 - [x] `clickActionBottomRight`（`clickActionBR`）
 - [x] `hideNavigationBar`
-- [ ] `precisionSearch`
-- [ ] `readAloudByPage`
+- [x] `precisionSearch`
+- [x] `readAloudByPage`
 - [x] `appTtsEngine`（`ttsEngine`）
 - [x] `ttsFollowSys`
 - [x] `ttsSpeechRate`
 - [x] `prevKeyCodes`（`prevKeys`）
 - [x] `nextKeyCodes`（`nextKeys`）
 - [x] `showDiscovery`
-- [ ] `enableReview`
+- [x] `enableReview`
 - [x] `showRss`
 - [x] `bookshelfLayout`
 - [x] `bookshelfSort`
@@ -414,7 +416,7 @@
 - [ ] `restoreIgnore`
 - [x] `threadCount`
 - [x] `webPort`
-- [ ] `keep_light`（`keepLight`）
+- [x] `keep_light`（`keepLight`）
 - [ ] `webService`
 - [ ] `web_dav_url`（`webDavUrl`）
 - [ ] `web_dav_account`（`webDavAccount`）
@@ -437,17 +439,17 @@
 - [x] `readStyleSelect`
 - [x] `system_typefaces`（`systemTypefaces`）
 - [ ] `readBodyToLh`
-- [ ] `textFullJustify`
-- [ ] `textBottomJustify`
+- [x] `textFullJustify`
+- [x] `textBottomJustify`
 - [x] `autoReadSpeed`
-- [ ] `barElevation`
+- [x] `barElevation`
 - [x] `transparentStatusBar`
 - [x] `immNavigationBar`
 - [ ] `defaultCover`
 - [ ] `defaultCoverDark`
 - [x] `replaceEnableDefault`
-- [ ] `showBrightnessView`
-- [ ] `autoClearExpired`
+- [x] `showBrightnessView`
+- [x] `autoClearExpired`
 - [x] `autoChangeSource`
 - [x] `importKeepName`
 - [x] `importKeepGroup`
@@ -471,13 +473,13 @@
 - [x] `disableHorizontalPageSnap`
 - [x] `enableMangaGray`
 - [x] `auto_refresh`（`autoRefresh`）
-- [ ] `defaultToRead`
-- [ ] `exportCharset`
+- [x] `defaultToRead`
+- [x] `exportCharset`
 - [x] `exportUseReplace`
 - [ ] `useZhLayout`
-- [ ] `brightness`
-- [ ] `nightBrightness`
-- [ ] `expandTextMenu`
+- [x] `brightness`
+- [x] `nightBrightness`
+- [x] `expandTextMenu`
 - [x] `doubleHorizontalPage`（`doublePageHorizontal`）
 - [x] `readUrlInBrowser`（`readUrlOpenInBrowser`）
 - [x] `defaultBookTreeUri`
@@ -486,7 +488,7 @@
 - [x] `tocUiUseReplace`
 - [x] `tocCountWords`
 - [x] `enableReadRecord`
-- [ ] `localBookImportSort`
+- [x] `localBookImportSort`
 - [ ] `customWelcome`
 - [x] `welcomeImagePath`（`welcomeImage`）
 - [x] `welcomeImagePathDark`（`welcomeImageDark`）
@@ -499,13 +501,13 @@
 - [x] `ignoreAudioFocus`
 - [x] `parallelExportBook`
 - [x] `progressBarBehavior`
-- [ ] `sourceEditMaxLine`
+- [x] `sourceEditMaxLine`
 - [x] `ttsTimer`
 - [x] `noAnimScrollPage`
 - [x] `webDavDeviceName`
-- [ ] `webServiceWakeLock`
+- [x] `webServiceWakeLock`
 - [x] `audioPlayWakeLock`
-- [ ] `readAloudWakeLock`
+- [x] `readAloudWakeLock`
 - [x] `showLastUpdateTime`
 - [x] `showWaitUpCount`
 - [ ] `clearWebViewData`

@@ -289,7 +289,9 @@ internal fun serversFixture(capture: (String) -> Unit) {
     }
 }
 
-internal fun serverEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+internal fun serverEditorFixture(
+    capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null, original: Boolean = false
+) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dao = appDb.serverDao
     val server = Server(id = 4611686018427387906L, name = "CI WebDAV", sortNumber = 23,
@@ -299,7 +301,10 @@ internal fun serverEditorFixture(capture: (String) -> Unit, edit: ((String, Stri
         dao.insert(server)
         ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
             scenario.onActivity { ServerConfigDialog(server.id).show(it.supportFragmentManager, "server") }
-            expectVisible(server.name, "WEBDAV", "https://ci.invalid/dav", "CI Reader", absent = "ci-sample")
+            expectVisible(server.name, "WEBDAV", "https://ci.invalid/dav", "CI Reader")
+            // The API 35 accessibility tree exposes v1.3.1's synthetic password.
+            val tree = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+            assertEquals("password exposed to accessibility", original, "ci-sample" in visibleText(tree))
             capture("serverEditor")
             val name = if (edit == null) server.name else "CI 雪😀"
             edit?.invoke(server.name, name)

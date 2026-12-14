@@ -173,7 +173,9 @@ class UpgradeParityTest {
         val replaceEdit = runCatching { replaceEditorFixture(::screenshot, ::changeField) }
         val sourceEditors = runCatching { sourceEditorsFixture(::screenshot, ::changeField) }
         val ttsEditor = runCatching { ttsEditorFixture(::screenshot, ::changeField) }
-        val serverEditor = runCatching { serverEditorFixture(::screenshot, ::changeField) }
+        val serverEditor = runCatching {
+            serverEditorFixture(::screenshot, ::changeField, original = phase != "upgrade")
+        }
         val servers = runCatching { serversFixture(::screenshot) }
         val localFiles = runCatching { bookFilesFixture(false, ::screenshot) }
         val remoteFiles = runCatching { bookFilesFixture(true, ::screenshot) }
