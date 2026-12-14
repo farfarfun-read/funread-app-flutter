@@ -12,6 +12,7 @@ import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.help.storage.BackupConfig
@@ -115,6 +116,22 @@ class BackupParityTest {
         }
     }
 
+    private fun checkInvalidNightBackground() {
+        val key = "colorBackgroundNight"
+        val previous = prefs.getInt(key, 0)
+        val mode = AppConfig.themeMode
+        try {
+            AppConfig.themeMode = "2"
+            check(prefs.edit().putInt(key, -203).commit())
+            ThemeConfig.applyTheme(context)
+            assertEquals(context.getColor(R.color.funread_bg_night), prefs.getInt(key, 0))
+        } finally {
+            check(prefs.edit().putInt(key, previous).commit())
+            AppConfig.themeMode = mode
+            ThemeConfig.applyTheme(context)
+        }
+    }
+
     private fun restore(zip: File) {
         AppLog.clear()
         runBlocking(IO) { Restore.restore(context, Uri.fromFile(zip)) }
@@ -169,6 +186,8 @@ class BackupParityTest {
         val zip = File(context.filesDir, "transfer.zip")
         if (mode == "write") {
             prefs.writeCases(clear = false)
+            instrumentation.waitForIdleSync()
+            checkInvalidNightBackground()
             prefs.checkCases(custom = true)
             for (action in -1..13) putGrid(List(9) { action })
             AppConfig.detectClickArea()

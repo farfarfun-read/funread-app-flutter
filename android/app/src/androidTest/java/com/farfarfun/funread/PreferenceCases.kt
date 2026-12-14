@@ -31,7 +31,7 @@ private val theme = listOf(
     PreferenceCase("backgroundImageBlurring", 0, 7) { appCtx.getPrefInt(PreferKey.bgImageBlurring) },
     colorCase("colorPrimaryNight", PreferKey.cNPrimary, R.color.funread_primary_night, -201),
     colorCase("colorAccentNight", PreferKey.cNAccent, R.color.funread_accent_night, -202),
-    colorCase("colorBackgroundNight", PreferKey.cNBackground, R.color.funread_bg_night, -203),
+    colorCase("colorBackgroundNight", PreferKey.cNBackground, R.color.funread_bg_night, 0xff132435.toInt()),
     colorCase("colorBottomBackgroundNight", PreferKey.cNBBackground, R.color.funread_bottom_bg_night, -204),
     PreferenceCase("backgroundImageNight", null, "night-😀.png") { appCtx.getPrefString(PreferKey.bgImageN) },
     PreferenceCase("backgroundImageNightBlurring", 0, 12) { appCtx.getPrefInt(PreferKey.bgImageNBlurring) },
