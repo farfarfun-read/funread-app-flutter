@@ -158,7 +158,7 @@ class RuleParityTest {
         assumeTrue(NativeCore.available)
         val parts = listOf("0", "1", "-1", "-3", "100", "-100", ":", "1:", ":-2", "2:0", "1:-1:2",
             "-1:0:3", "3:1:0", "-9:9:-2", "-9:9:-100", "-9:-8", "9:10", "1:2:100")
-        val rules = listOf("tag.p.0:-1:1", "tag.p!1:3:-1") + parts.flatMap { a ->
+        val rules = listOf("tag.p.0:-1:1", "tag.p!1:3:-1", "tag.p[ ! -1, 3 : -2 : -10, 2 ]") + parts.flatMap { a ->
             parts.flatMap { b -> listOf("tag.p[$a,$b]", "tag.p[!$a,$b]") }
         }
         for (size in listOf(1, 2, 3, 5, 8, 11, 32)) {
@@ -167,6 +167,9 @@ class RuleParityTest {
                 val selector = ElementsSingle().apply { findIndexSet(rule) }
                 val expected = selector.filterOriginal(root.select("p")).map { it.text().toInt() }
                 assertEquals("$rule length $size", expected, selector.nativeIndexes(size)?.toList())
+                val specs = checkNotNull(NativeCore.selectorSpecs(rule.toCharArray()))
+                assertEquals(rule, selector.beforeRule, rule.take(specs[0]))
+                assertEquals(rule, selector.split, specs[1].toChar())
                 val actual = ElementsSingle().getElementsSingle(root, rule)
                 assertEquals("$rule length $size", expected, actual.map { it.text().toInt() })
             }

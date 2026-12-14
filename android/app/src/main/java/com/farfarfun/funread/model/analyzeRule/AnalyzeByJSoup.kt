@@ -291,7 +291,16 @@ class AnalyzeByJSoup(doc: Any) {
          */
         fun getElementsSingle(temp: Element, rule: String): Elements {
 
-            findIndexSet(rule) //执行索引列表处理器
+            val trimmed = rule.trim { it <= ' ' }
+            val specs = if (NativeCore.available && trimmed.isNotEmpty() && trimmed.last() in "0123456789]" &&
+                split == '.' && indexes.isEmpty() && indexDefault.isEmpty()
+            ) NativeCore.selectorSpecs(trimmed.toCharArray())?.takeIf { it.isNotEmpty() } else null
+            if (specs == null) {
+                findIndexSet(rule)
+            } else {
+                beforeRule = trimmed.substring(0, specs[0])
+                split = specs[1].toChar()
+            }
 
             /**
              * 获取所有元素
@@ -312,13 +321,15 @@ class AnalyzeByJSoup(doc: Any) {
 
             val len = elements.size
             if (NativeCore.available && len > 0 && (split == '.' || split == '!')) {
-                val selected = nativeIndexes(len)
+                val selected = if (specs == null) nativeIndexes(len)
+                    else NativeCore.selectorIndexes(len, specs.copyOfRange(2, specs.size), split == '!')
                 if (selected != null) {
                     val result = Elements()
                     for (i in selected) result.add(elements[i])
                     return result
                 }
             }
+            if (specs != null) findIndexSet(rule)
             return filterOriginal(elements)
         }
 

@@ -510,6 +510,75 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_interleave(
 }
 
 // The selector parser stores indexes in reverse order. Missing range bounds use i32::MIN.
+fn selector_number(part: &[u16]) -> Option<i32> {
+    let mut value = None;
+    let mut negative = false;
+    for &c in part {
+        match c {
+            32 => continue,
+            45 => negative = true,
+            48..=57 => {
+                let n = value.unwrap_or(0i32).checked_mul(10)?;
+                value = Some(n.checked_add(i32::from(c - 48))?);
+            }
+            _ => return None,
+        }
+    }
+    Some(value.map_or(i32::MIN, |n| if negative { -n } else { n }))
+}
+
+// Prefix end, operator, then triples in the reverse order consumed by selector_indexes.
+fn selector_specs(rule: &[u16]) -> Option<Vec<i32>> {
+    if let Some(input) = rule.strip_suffix(&[93]) {
+        let open = input.iter().rposition(|&c| c == 91)?;
+        let mut start = open + 1;
+        while input.get(start) == Some(&32) {
+            start += 1;
+        }
+        let exclude = input.get(start) == Some(&33);
+        let mut specs = vec![open as i32, if exclude { 33 } else { 46 }];
+        for item in input[start + usize::from(exclude)..].rsplit(|&c| c == 44) {
+            let mut fields = item.split(|&c| c == 58);
+            let left = selector_number(fields.next()?)?;
+            if let Some(next) = fields.next() {
+                let right = selector_number(next)?;
+                let step = match fields.next() {
+                    None => 1,
+                    Some(part) => selector_number(part)?,
+                };
+                if fields.next().is_some() || step == i32::MIN {
+                    return None;
+                }
+                specs.extend([left, right, step]);
+            } else if left != i32::MIN {
+                specs.extend([left, left, 1]);
+            } else {
+                return None;
+            }
+        }
+        return Some(specs);
+    }
+    let open = rule.iter().rposition(|&c| matches!(c, 33 | 46))?;
+    let mut specs = vec![open as i32, i32::from(rule[open])];
+    for item in rule[open + 1..].rsplit(|&c| c == 58) {
+        let value = selector_number(item)?;
+        if value == i32::MIN {
+            return None;
+        }
+        specs.extend([value, value, 1]);
+    }
+    Some(specs)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorSpecs(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    ranges(env, input, |rule| selector_specs(rule).unwrap_or_default())
+}
+
 fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> {
     let (parts, remainder) = specs.as_chunks::<3>();
     if len <= 0 || !remainder.is_empty() {
