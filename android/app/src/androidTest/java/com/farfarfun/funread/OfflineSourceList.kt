@@ -64,6 +64,15 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             scenario.onActivity { manage.show(it.supportFragmentManager, "bookGroups") }
             expectVisible(context.getString(R.string.group_manage), first.groupName, second.groupName)
             capture("bookGroups")
+            clickLabel(context.getString(R.string.edit))
+            val refresh = context.getString(R.string.allow_drop_down_refresh)
+            expectVisible(context.getString(R.string.group_edit), first.groupName, refresh,
+                context.getString(R.string.delete))
+            capture("bookGroupEdit")
+            clickLabel(refresh)
+            clickLabel(context.getString(R.string.ok))
+            expectVisible(context.getString(R.string.group_manage), second.groupName)
+            assertEquals(first.copy(enableRefresh = false), groups.getByID(first.groupId))
             clickLabel(context.getString(R.string.ok))
             count(2)
             fun pick() {
