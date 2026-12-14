@@ -17,7 +17,7 @@ import com.farfarfun.funread.ui.login.SourceLoginViewModel
 import com.farfarfun.funread.utils.GSON
 import org.junit.Assert.assertEquals
 
-internal fun sourceLoginFixture(capture: (String) -> Unit) {
+internal fun sourceLoginFixture(original: Boolean = false, capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val source = BookSource(
         bookSourceUrl = "https://login-fixture.invalid", bookSourceName = "CI Login",
@@ -32,6 +32,12 @@ internal fun sourceLoginFixture(capture: (String) -> Unit) {
     check(dao.getBookSource(key) == null && source.getLoginInfo() == null && source.getVariable().isEmpty())
     val intent = Intent(context, SourceLoginActivity::class.java)
         .putExtra("type", "bookSource").putExtra("key", key)
+    fun expectForm(user: String) {
+        expectVisible(user, "Preview", "Pass")
+        // API 35 exposes native EditText's synthetic password in the original APK.
+        val tree = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+        assertEquals("password exposed to accessibility", original, before.getValue("Pass") in visibleText(tree))
+    }
     fun awaitVariable(value: String) {
         val until = SystemClock.elapsedRealtime() + 10000
         while (source.getVariable() != value && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
@@ -41,7 +47,7 @@ internal fun sourceLoginFixture(capture: (String) -> Unit) {
     try {
         check(source.putLoginInfo(GSON.toJson(before)))
         ActivityScenario.launch<SourceLoginActivity>(intent).use {
-            expectVisible("CI First", "Preview", absent = "demo")
+            expectForm("CI First")
             capture("sourceLogin")
             changeField("CI First", "CI Second")
             clickLabel("Preview")
@@ -52,7 +58,7 @@ internal fun sourceLoginFixture(capture: (String) -> Unit) {
             assertEquals(after, source.getLoginInfoMap())
         }
         ActivityScenario.launch<SourceLoginActivity>(intent).use {
-            expectVisible("CI Second", "Preview", absent = "demo")
+            expectForm("CI Second")
             changeField("CI Second", "discarded")
         }
         assertEquals(after, source.getLoginInfoMap())

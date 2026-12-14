@@ -108,7 +108,7 @@ class UpgradeParityTest {
                     runCatching { sourceListFixture(::screenshot) },
                     runCatching { rssListFixture(::screenshot) },
                     runCatching { webLoginFixture(::screenshot) },
-                    runCatching { sourceLoginFixture(::screenshot) },
+                    runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) },
                     runCatching { filePickerFixture(::screenshot) },
                     runCatching { directory.resolve("$phase-source.txt").writeText(offlineSource()) }
                 )
@@ -203,7 +203,7 @@ class UpgradeParityTest {
             serverEditorFixture(::screenshot, ::changeField, original = phase != "upgrade")
         }
         val webLogin = runCatching { webLoginFixture(::screenshot) }
-        val sourceLogin = runCatching { sourceLoginFixture(::screenshot) }
+        val sourceLogin = runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) }
         val themes = runCatching { themesFixture(::screenshot) }
         val covers = runCatching { coverConfigFixture(::screenshot) }
         val welcome = runCatching { welcomeFixture(::screenshot) }
