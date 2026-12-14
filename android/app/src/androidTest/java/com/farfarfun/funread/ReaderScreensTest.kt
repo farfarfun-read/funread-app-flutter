@@ -534,7 +534,8 @@ internal fun logDialogsFixture(capture: (String) -> Unit) {
     check(!first.exists() && !second.exists())
     try {
         first.writeText("first")
-        second.writeText("second")
+        val detail = "CI crash 雪😀\n<raw>sample</raw>"
+        second.writeText(detail)
         ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
             expectVisible("GPL-3.0")
             val logs = AppLogDialog()
@@ -551,6 +552,11 @@ internal fun logDialogsFixture(capture: (String) -> Unit) {
             val names = visibleText(checkNotNull(automation.rootInActiveWindow))
             check(names.indexOf(second.name) < names.indexOf(first.name))
             capture("crashes")
+            clickLabel(second.name)
+            expectVisible(second.name, "CI crash 雪😀", "<raw>sample</raw>")
+            capture("plainText")
+            clickLabel(context.getString(R.string.close), ignoreCase = true)
+            expectVisible(first.name, second.name, absent = "CI crash 雪😀")
             val list = TextListDialog("CI Text", arrayListOf("Line 1 雪", "😀 https://example.org/list", "Line 3"))
             scenario.onActivity {
                 crashes.dismissNow()

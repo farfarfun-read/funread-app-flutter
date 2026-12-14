@@ -134,3 +134,42 @@ class _LogsState extends State<LogsPanel> {
     );
   }
 }
+
+class PlainTextPanel extends StatefulWidget {
+  const PlainTextPanel({super.key});
+
+  @override
+  State<PlainTextPanel> createState() => _PlainTextState();
+}
+
+class _PlainTextState extends State<PlainTextPanel> {
+  static const _panel = MethodChannel('funread/plainText');
+  late Future<Map?> _config = _panel.invokeMapMethod('config');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
+    if (snapshot.hasError) {
+      return Material(child: Center(child: TextButton(
+        onPressed: () => setState(() => _config = _panel.invokeMapMethod('config')),
+        child: Text(snapshot.error.toString()),
+      )));
+    }
+    final config = snapshot.data;
+    if (config == null) return const SizedBox.shrink();
+    return ReaderTheme(config: config, child: Material(color: Color(config['background']), child: Column(children: [
+      SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
+        elevation: 0, title: Text(config['title'], overflow: TextOverflow.ellipsis),
+        actions: [
+          TextButton(onPressed: () => _panel.invokeMethod<void>('close'),
+            child: Text((config['labels']['close'] as String).toUpperCase(), style: TextStyle(
+              color: readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87,
+            ))),
+        ])),
+      Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: SelectableText(String.fromCharCodes((config['units'] as List).cast<int>()),
+          style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0, height: 1.35)),
+      )))),
+    ])));
+  });
+}

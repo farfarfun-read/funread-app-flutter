@@ -4,6 +4,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/logs.dart';
 
 void main() {
+  testWidgets('plain source view keeps literal markup, selection and close action', (tester) async {
+    const channel = MethodChannel('funread/plainText');
+    const text = '<p>雪😀</p>\n\nhttps://example.org';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'background': 0xffffffff, 'primary': 0xff000000, 'secondary': 0xff555555,
+          'title': 'html', 'units': text.codeUnits.toList(), 'labels': {'close': 'Close'}};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: PlainTextPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('html'), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, text);
+    await tester.tap(find.text('CLOSE'));
+    expect(calls.single.method, 'close');
+  });
+
   testWidgets('text lists preserve link offsets without log actions or automatic resizing', (tester) async {
     const channel = MethodChannel('funread/logs');
     const prefix = '😀 ';
