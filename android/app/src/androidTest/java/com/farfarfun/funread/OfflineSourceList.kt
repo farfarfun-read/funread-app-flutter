@@ -10,6 +10,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
+import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import org.junit.Assert.assertEquals
 
 internal fun sourceListFixture(capture: (String) -> Unit) {
@@ -72,6 +73,15 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
             assertEquals(false, dao.getBookSource(first.bookSourceUrl)?.enabledExplore)
             assertEquals(false, dao.getBookSource(third.bookSourceUrl)?.enabledExplore)
+            val dialog = GroupManageDialog()
+            scenario.onActivity { dialog.show(it.supportFragmentManager, "sourceGroups") }
+            expectVisible(context.getString(R.string.group_manage), context.getString(R.string.edit), "雪")
+            capture("sourceGroups")
+            clickLabel(context.getString(R.string.add_group))
+            expectVisible(context.getString(R.string.group_name), context.getString(R.string.cancel))
+            clickLabel(context.getString(R.string.cancel))
+            expectVisible(context.getString(R.string.group_manage))
+            scenario.onActivity { dialog.dismissAllowingStateLoss() }
         }
     } finally {
         Debug.debugMessageMap.remove(first.bookSourceUrl)
