@@ -160,6 +160,7 @@ class UpgradeParityTest {
             instrumentation.targetContext.getString(R.string.check_update),
             instrumentation.targetContext.getString(R.string.update_log))
         val logs = runCatching { logDialogsFixture { screenshot("crashes") } }
+        val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
@@ -176,7 +177,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOf(logs, export, editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
+        val failures = listOf(logs, lookup, export, editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first
@@ -194,18 +195,8 @@ class UpgradeParityTest {
         }))
         expectVisible(updated)
         val save = editor.getString(R.string.action_save)
-        fun click(node: AccessibilityNodeInfo): Boolean {
-            if (node.isClickable && (node.text?.toString() == save || node.contentDescription?.toString() == save)) {
-                return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                if (click(child)) return true
-            }
-            return false
-        }
         try {
-            check(click(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))) { "Missing save button: $save" }
+            clickLabel(save)
             val deadline = SystemClock.elapsedRealtime() + 10000
             while (dao.getByName(updated) == null && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(50)

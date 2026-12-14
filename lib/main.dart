@@ -9,6 +9,7 @@ import 'bookmarks.dart';
 import 'cache.dart';
 import 'chapters.dart';
 import 'dict_rules.dart';
+import 'dict.dart';
 import 'dict_edit.dart';
 import 'book_info.dart';
 import 'edit_book.dart';
@@ -56,6 +57,7 @@ class FunRead extends StatelessWidget {
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/dictRules" => const DictRulesScreen(),
+      "/dict" => const DictPanel(),
       "/dictEdit" => const DictEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),

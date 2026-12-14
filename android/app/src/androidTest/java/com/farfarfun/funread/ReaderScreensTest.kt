@@ -32,6 +32,7 @@ import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
+import com.farfarfun.funread.ui.dict.DictDialog
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.data.entities.SearchKeyword
@@ -81,6 +82,64 @@ internal fun expectVisible(vararg expected: String) {
         SystemClock.sleep(200)
     }
     throw AssertionError("Missing ${expected.toList()} in $actual")
+}
+
+internal fun clickLabel(label: String) {
+    fun click(node: AccessibilityNodeInfo, parent: AccessibilityNodeInfo? = null): Boolean {
+        val target = if (node.isClickable) node else parent
+        if (target != null && listOf(node.text, node.contentDescription).any { it?.lines()?.contains(label) == true }) {
+            return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (click(child, target)) return true
+        }
+        return false
+    }
+    check(click(checkNotNull(automation.rootInActiveWindow))) { "Missing button: $label" }
+}
+
+internal fun dictionaryFixture(capture: () -> Unit) {
+    val dao = appDb.dictRuleDao
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            val body = when (session.uri) {
+                "/one/snow" -> """<b>First 雪</b> <a href="https://example.invalid/word">More</a>"""
+                "/two/snow" -> "<p>Ignored</p><span>Second 雪</span>"
+                else -> "Unexpected query"
+            }
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", body)
+        }
+    }
+    server.start()
+    val origin = "http://127.0.0.1:${server.listeningPort}"
+    val rows = arrayOf(
+        DictRule("TWO", "$origin/two/{{key}}", "@CSS:span@text", sortNumber = -198),
+        DictRule("SKIP", enabled = false, sortNumber = -200),
+        DictRule("ONE", "$origin/one/{{key}}", sortNumber = -199)
+    )
+    try {
+        check(rows.all { dao.getByName(it.name) == null })
+        dao.insert(*rows)
+        try {
+            ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+                expectVisible("GPL-3.0")
+                val lookup = DictDialog("snow")
+                scenario.onActivity { lookup.show(it.supportFragmentManager, "lookup") }
+                expectVisible("ONE", "TWO", "First 雪", "More")
+                check("SKIP" !in visibleText(checkNotNull(automation.rootInActiveWindow)))
+                capture()
+                clickLabel("TWO")
+                expectVisible("Second 雪")
+                check("Ignored" !in visibleText(checkNotNull(automation.rootInActiveWindow)))
+                scenario.onActivity { lookup.dismissNow() }
+            }
+        } finally {
+            dao.delete(*rows)
+        }
+    } finally {
+        server.stop()
+    }
 }
 
 internal fun logDialogsFixture(captureCrash: () -> Unit) {
@@ -153,6 +212,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun dictionaryLookup() {
+        dictionaryFixture {}
+    }
+
     @Test
     fun logDialogs() {
         logDialogsFixture {}
