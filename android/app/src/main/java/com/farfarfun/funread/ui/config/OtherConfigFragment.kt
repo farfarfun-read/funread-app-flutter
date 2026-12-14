@@ -45,7 +45,7 @@ import splitties.init.appCtx
 class OtherConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
-    private val viewModel by activityViewModels<ConfigViewModel>()
+    internal val viewModel by activityViewModels<ConfigViewModel>()
     private val packageManager = appCtx.packageManager
     private val componentName = ComponentName(
         appCtx,
@@ -120,7 +120,7 @@ class OtherConfigFragment : PreferenceFragment(),
                     AppConfig.webPort = it
                 }
 
-            PreferKey.cleanCache -> clearCache()
+            PreferKey.cleanCache -> confirmMaintenance(Maintenance.CACHE)
             PreferKey.uploadRule -> showDialogFragment<DirectLinkUploadConfig>()
             PreferKey.checkSource -> showDialogFragment<CheckSourceConfig>()
             PreferKey.bitmapCacheSize -> {
@@ -154,9 +154,9 @@ class OtherConfigFragment : PreferenceFragment(),
                     }
             }
 
-            PreferKey.clearWebViewData -> clearWebViewData()
+            PreferKey.clearWebViewData -> confirmMaintenance(Maintenance.WEB)
             "localPassword" -> alertLocalPassword()
-            PreferKey.shrinkDatabase -> shrinkDatabase()
+            PreferKey.shrinkDatabase -> confirmMaintenance(Maintenance.DATABASE)
         }
         return super.onPreferenceTreeClick(preference)
     }
@@ -270,36 +270,6 @@ class OtherConfigFragment : PreferenceFragment(),
         }
     }
 
-    private fun clearCache() {
-        requireContext().alert(
-            titleResource = R.string.clear_cache,
-            messageResource = R.string.sure_del
-        ) {
-            okButton {
-                viewModel.clearCache()
-            }
-            noButton()
-        }
-    }
-
-    private fun shrinkDatabase() {
-        alert(R.string.sure, R.string.shrink_database) {
-            okButton {
-                viewModel.shrinkDatabase()
-            }
-            noButton()
-        }
-    }
-
-    private fun clearWebViewData() {
-        alert(R.string.clear_webview_data, R.string.sure_del) {
-            okButton {
-                viewModel.clearWebViewData()
-            }
-            noButton()
-        }
-    }
-
     private fun isProcessTextEnabled(): Boolean {
         return packageManager.getComponentEnabledSetting(componentName) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
@@ -333,4 +303,10 @@ class OtherConfigFragment : PreferenceFragment(),
         }
     }
 
+}
+
+internal enum class Maintenance(val title: Int, val message: Int, val run: (ConfigViewModel) -> Unit) {
+    CACHE(R.string.clear_cache, R.string.sure_del, ConfigViewModel::clearCache),
+    WEB(R.string.clear_webview_data, R.string.sure_del, ConfigViewModel::clearWebViewData),
+    DATABASE(R.string.sure, R.string.shrink_database, ConfigViewModel::shrinkDatabase)
 }

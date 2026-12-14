@@ -15,6 +15,43 @@ import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
 
+internal fun maintenanceFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val process = prefs.all["process_text"] as? Boolean
+    val marker = java.io.File.createTempFile("ci-maintenance", ".txt", context.cacheDir)
+    val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.OTHER_CONFIG)
+    try {
+        marker.writeText("keep")
+        ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
+            val title = context.getString(R.string.other_setting)
+            expectVisible(title)
+            for ((key, heading, message) in listOf(
+                Triple("cleanCache", R.string.clear_cache, R.string.sure_del),
+                Triple("clearWebViewData", R.string.clear_webview_data, R.string.sure_del),
+                Triple("shrinkDatabase", R.string.sure, R.string.shrink_database)
+            )) {
+                check(!prefs.contains(key))
+                scenario.onActivity {
+                    val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG) as OtherConfigFragment
+                    fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
+                }
+                expectVisible(context.getString(heading), context.getString(message))
+                capture(key)
+                clickLabel(context.getString(R.string.no), ignoreCase = true)
+                expectVisible(title)
+                check(!prefs.contains(key))
+                assertEquals("keep", marker.readText())
+            }
+        }
+    } finally {
+        marker.delete()
+        check(prefs.edit().apply {
+            if (process == null) remove("process_text") else putBoolean("process_text", process)
+        }.commit())
+    }
+}
+
 internal fun uploadRuleFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val prefs = context.defaultSharedPreferences

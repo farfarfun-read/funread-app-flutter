@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class OpenUrlPanel extends StatefulWidget {
-  const OpenUrlPanel({super.key});
+class ConfirmationPanel extends StatefulWidget {
+  const ConfirmationPanel(this.channel, {super.key});
+
+  final String channel;
 
   @override
-  State<OpenUrlPanel> createState() => _OpenUrlState();
+  State<ConfirmationPanel> createState() => _ConfirmationState();
 }
 
-class _OpenUrlState extends State<OpenUrlPanel> {
-  static const _channel = MethodChannel('funread/openUrl');
+class _ConfirmationState extends State<ConfirmationPanel> {
+  late final _channel = MethodChannel('funread/${widget.channel}');
   final _message = GlobalKey();
   final _actions = GlobalKey();
-  final _config = _channel.invokeMapMethod('config');
+  late final _config = _channel.invokeMapMethod('config');
   int _height = 0;
   bool _answered = false;
 
@@ -42,7 +44,12 @@ class _OpenUrlState extends State<OpenUrlPanel> {
         children: [
           Flexible(child: SingleChildScrollView(child: Padding(
             key: _message, padding: const EdgeInsets.all(16),
-            child: Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (config['labels']['title'] != null) Padding(padding: const EdgeInsets.only(bottom: 12),
+                child: Text(config['labels']['title'], style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w500, color: Color(config['text'])))),
+              Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']))),
+            ]),
           ))),
           Wrap(key: _actions, alignment: WrapAlignment.end, children: [
             for (final action in ['cancel', 'ok'])

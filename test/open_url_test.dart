@@ -1,9 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/open_url.dart';
+import 'package:funread_app_flutter/confirmation.dart';
 
 void main() {
+  testWidgets('maintenance shows a title and can decline without authorizing cleanup', (tester) async {
+    const channel = MethodChannel('funread/maintenance');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'labels': {'title': '清理缓存', 'ok': '确定', 'cancel': '否'}, 'message': '确定删除？',
+          'background': 0xffffffff, 'text': 0xff000000, 'accent': 0xff334455};
+      }
+      if (call.method != 'height') actions.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ConfirmationPanel('maintenance')));
+    await tester.pumpAndSettle();
+    expect(find.text('清理缓存'), findsOneWidget);
+    expect(find.text('确定删除？'), findsOneWidget);
+    await tester.tap(find.text('否'));
+    await tester.tap(find.text('确定'));
+    expect(actions, ['cancel']);
+  });
+
   for (final action in ['cancel', 'ok']) {
     testWidgets('show complete URL and send $action exactly once', (tester) async {
       const channel = MethodChannel('funread/openUrl');
@@ -23,7 +45,7 @@ void main() {
         }
         return null;
       });
-      await tester.pumpWidget(const MaterialApp(home: OpenUrlPanel()));
+      await tester.pumpWidget(const MaterialApp(home: ConfirmationPanel('openUrl')));
       await tester.pumpAndSettle();
       expect(find.text(message), findsOneWidget);
       expect(height, greaterThan(600));

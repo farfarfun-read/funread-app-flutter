@@ -709,6 +709,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun declineMaintenance() {
+        maintenanceFixture({})
+    }
+
+    @Test
     fun uploadRuleOptions() {
         uploadRuleFixture({})
     }
