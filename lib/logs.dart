@@ -111,7 +111,7 @@ class _LogsState extends State<LogsPanel> {
     final color = Color(config[config['crash'] ? 'text' : 'secondary']);
     return Material(
       color: Color(config['background']),
-      textStyle: TextStyle(color: color, fontSize: 14, height: 1.35),
+      textStyle: TextStyle(color: color, fontSize: 14, height: config['crash'] ? 1.45 : 1.35),
       child: Column(children: [
         ReaderListBar(config: config, onClear: () => _channel.invokeMethod('clear')),
         Expanded(child: Scrollbar(child: SingleChildScrollView(child: Column(

@@ -16,7 +16,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'primary': 0xff333333, 'accent': 0xff223344, 'background': 0xffffffff, 'text': 0xff111111,
-          'secondary': 0xff777777, 'card': 0xfff0f0f0, 'pill': 0x11000000,
+          'secondary': 0xff777777, 'summary': 0xff555555, 'card': 0xfff0f0f0, 'pill': 0x11000000,
           'version': 'V1.3.1', 'checking': false, 'icon': pixel, 'share': pixel, 'scoring': pixel, 'update': pixel,
           'labels': {
             'name': 'FunRead', 'description': 'Read in FunRead', 'title': 'About', 'license': 'GPL-3.0',

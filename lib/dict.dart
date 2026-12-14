@@ -83,6 +83,7 @@ class _DictState extends State<DictPanel> {
         fontSize: part['size'],
         fontWeight: part['bold'] == true ? FontWeight.bold : null,
         fontStyle: part['italic'] == true ? FontStyle.italic : null,
+        decorationColor: part['color'] == null ? null : Color(part['color']),
         decoration: TextDecoration.combine([
           if (part['underline'] == true) TextDecoration.underline,
           if (part['strike'] == true) TextDecoration.lineThrough,
@@ -121,15 +122,18 @@ class _DictState extends State<DictPanel> {
         SizedBox(height: header, child: Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: _rules.isEmpty ? null : DefaultTabController(length: _rules.length, child: TabBar(
-            indicatorColor: accent, labelColor: accent, unselectedLabelColor: Color(config['secondary']),
+            indicatorColor: accent, labelColor: Color(config['text']), unselectedLabelColor: Color(config['secondary']),
             isScrollable: _rules.length > 4, onTap: _search,
-            tabs: [for (final name in _rules) Tab(text: name)],
+            tabs: [for (final name in _rules) Tab(child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: _rules.length > 4 ? 40 : 0),
+              child: Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ))],
           )),
         )),
         Expanded(child: Stack(alignment: Alignment.topCenter, children: [
           SingleChildScrollView(child: Container(
             key: _content, width: double.infinity, constraints: const BoxConstraints(minHeight: 60),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16), alignment: Alignment.centerLeft,
             child: Text.rich(_result, style: TextStyle(fontSize: 14, height: 1.35, color: Color(config['secondary']))),
           )),
           if (_loading) SizedBox.square(dimension: 60, child: Center(

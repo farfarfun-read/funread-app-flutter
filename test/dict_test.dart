@@ -15,7 +15,7 @@ void main() {
           case 'config':
             return {
               'background': 0xffffffff, 'primary': 0xff111111,
-              'accent': 0xff2244ff, 'secondary': 0xff555555,
+              'accent': 0xff2244ff, 'text': 0xff111111, 'secondary': 0xff555555,
             };
           case 'rules':
             return List.generate(count, (i) => 'Dict $i');
@@ -35,6 +35,7 @@ void main() {
         return;
       }
       expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, count > 4);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).labelColor, const Color(0xff111111));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(searches, [0]);
       await tester.tap(find.text('Dict 0'));

@@ -128,7 +128,7 @@ class _AboutScreenState extends State<AboutScreen> {
   Widget _row(Map row) {
     if (row['key'] == null) {
       return Semantics(header: true, child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 21, 16, 6),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
         child: Text(row['title'], style: TextStyle(fontSize: 13, height: 1.4,
           fontWeight: FontWeight.bold, color: color('accent'))),
       ));
@@ -138,9 +138,11 @@ class _AboutScreenState extends State<AboutScreen> {
       constraints: const BoxConstraints(minHeight: 60),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(row['title'], style: TextStyle(fontSize: 16, height: 1.4, color: color('text'))),
+        Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 16, height: 1.4, color: color('text'))),
         if (row['description'] != null)
-          Text(row['description'], style: TextStyle(fontSize: 13, height: 1.4, color: color('secondary'))),
+          Padding(padding: const EdgeInsets.only(top: 3),
+            child: Text(row['description'], style: TextStyle(fontSize: 13, height: 1.4, color: color('summary')))),
       ]),
     ));
   }

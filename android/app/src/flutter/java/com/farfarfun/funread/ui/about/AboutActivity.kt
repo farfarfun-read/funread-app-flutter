@@ -22,6 +22,7 @@ class AboutActivity : ReaderFlutterActivity("about") {
     )
 
     override fun settings() = mapOf(
+        "summary" to getCompatColor(R.color.tv_text_summary),
         "version" to appInfo.versionName.trim(), "checking" to checking,
         "rows" to preferenceRows(R.xml.about), "card" to getCompatColor(R.color.background_card),
         "pill" to getCompatColor(R.color.transparent10), "icon" to drawableBytes(R.mipmap.ic_launcher),
