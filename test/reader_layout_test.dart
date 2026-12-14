@@ -6,6 +6,60 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_layout.dart';
 
 void main() {
+  testWidgets('reader styles send slider units and keep tap, edit and add distinct', (tester) async {
+    const channel = MethodChannel('funread/readStyle');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'values': [13, 42, 7, 17], 'text': 0xff222222, 'accent': 0xff00aa44,
+          'background': 0xffffffff, 'divider': 0xffdddddd, 'minus': pixel, 'plus': pixel,
+          'weight': 0, 'converter': 1, 'share': false, 'selected': 0, 'animation': 1,
+          'styles': [{'name': 'Paper', 'color': 0xff123456}],
+          'animations': ['Cover', 'Slide', 'Simulation', 'Scroll', 'None'],
+          'options': {'indent': ['Zero', 'Two']},
+          'labels': {for (final key in ['weight', 'weightText', 'font', 'indent', 'converter', 'padding',
+            'tips', 'size', 'letters', 'lines', 'paragraphs', 'animation', 'styles', 'share', 'minus',
+            'plus', 'add']) key: key},
+        };
+      }
+      if (call.method == 'preview') return pixel;
+      if (call.method != 'height') calls.add(call);
+      if (call.method == 'share') return {'share': true, 'values': [20, 50, 10, 0]};
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(
+      child: SizedBox(width: 320, height: 540, child: ReaderLayoutPanel.style()))));
+    await tester.pumpAndSettle();
+    for (final value in ['18', '-0.08', '-0.3', '1.7']) {
+      expect(find.text(value), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('plus').first);
+    await tester.pumpAndSettle();
+    expect(calls.single.arguments, {'index': 0, 'value': 14});
+    await tester.tap(find.text('indent', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Two'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, 1);
+    await tester.tap(find.text('Slide'));
+    await tester.tap(find.text('Scroll'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, 3);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(find.text('25'), findsOneWidget);
+    await tester.tap(find.text('Paper'));
+    await tester.longPress(find.text('Paper'));
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['edge', 'indent', 'animation', 'share', 'select', 'edit', 'add']);
+  });
+
   for (final values in [[199], [0, 10, 20, 30, 260]]) {
     testWidgets('manga panel commits only released sliders and step actions (${values.length})', (tester) async {
       const channel = MethodChannel('funread/mangaFilter');

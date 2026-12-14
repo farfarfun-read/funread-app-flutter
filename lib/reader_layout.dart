@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'read_style.dart';
+
 class ReaderLayoutPanel extends StatefulWidget {
-  const ReaderLayoutPanel({super.key, this.tips = false}) : manga = false;
-  const ReaderLayoutPanel.manga({super.key}) : manga = true, tips = false;
-  final bool tips;
-  final bool manga;
+  const ReaderLayoutPanel({super.key, bool tips = false}) : page = tips ? 'tips' : 'padding';
+  const ReaderLayoutPanel.manga({super.key}) : page = 'mangaFilter';
+  const ReaderLayoutPanel.style({super.key}) : page = 'readStyle';
+  final String page;
+  bool get manga => page == 'mangaFilter';
+  bool get tips => page == 'tips';
+  bool get style => page == 'readStyle';
 
   @override
   State<ReaderLayoutPanel> createState() => _ReaderLayoutPanelState();
@@ -17,10 +22,10 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
   Map? _config;
   bool _failed = false;
   late List<int> _values;
-  late final _channel = MethodChannel(widget.manga ? 'funread/mangaFilter'
-      : widget.tips ? 'funread/tips' : 'funread/padding');
+  late final _channel = MethodChannel('funread/${widget.page}');
 
-  int _max(int i) => widget.manga ? 255 : widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
+  int _max(int i) => widget.style ? const [45, 100, 20, 20][i]
+      : widget.manga ? 255 : widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
 
   @override
   void initState() {
@@ -65,6 +70,12 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     final config = _config!;
     final labels = config['labels'];
     final title = label ?? labels[widget.tips ? const ['size', 'top', 'bottom'][i] : const ['top', 'bottom', 'left', 'right'][i % 4]];
+    String format(int progress) => !widget.style ? '$progress' : switch (i) {
+      0 => '${progress + 5}',
+      1 => '${(progress - 50) / 100}',
+      2 => '${(progress - 10) / 10}',
+      _ => '${progress / 10}',
+    };
     Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
       tooltip: labels[key],
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
@@ -79,13 +90,28 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
         activeColor: Color(config['accent']),
         max: _max(i).toDouble(), divisions: _max(i), value: _values[i].toDouble(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        semanticFormatterCallback: (value) => '$title ${value.round()}',
+        semanticFormatterCallback: (value) => '$title ${format(value.round())}',
         onChanged: (value) => setState(() => _values[i] = value.round()),
         onChangeEnd: (value) => _commit(i, value.round()),
       ))),
       step('plus', 1),
-      SizedBox(width: 60, child: Text('${_values[i]}', textAlign: TextAlign.right)),
+      SizedBox(width: 60, child: Text(format(_values[i]), textAlign: TextAlign.right)),
     ]);
+  }
+
+  Future<void> _styleAction(String key, Object? value) async {
+    try {
+      final state = await _channel.invokeMapMethod(key, value);
+      if (!mounted || state == null) return;
+      setState(() {
+        _config!.addAll(state);
+        if (key == 'share' || key == 'select') {
+          _values = List.generate(4, (i) => (state['values'][i] as int).clamp(0, _max(i)));
+        }
+      });
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   Future<void> _choose(String field, int? slot) async {
@@ -223,8 +249,12 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
           trackShape: const RectangularSliderTrackShape(),
         ),
         child: SingleChildScrollView(child: Padding(
-          key: _content, padding: EdgeInsets.all(widget.tips || widget.manga ? 16 : 10),
-          child: widget.manga ? _manga(config) : widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
+          key: _content, padding: EdgeInsets.all(widget.style ? 0 : widget.tips || widget.manga ? 16 : 10),
+          child: widget.style ? ReadStyleControls(config: config, onAction: _styleAction,
+            preview: (i) => _channel.invokeMethod<Uint8List>('preview', i),
+            sliders: [for (final (i, key) in const ['size', 'letters', 'lines', 'paragraphs'].indexed)
+              _edge(i, config['labels'][key])],
+          ) : widget.manga ? _manga(config) : widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
             for (final (section, key) in const ['header', 'body', 'footer'].indexed) ...[
               _heading(key),
               for (var edge = 0; edge < 4; edge++) _edge(4 * section + edge),
