@@ -46,6 +46,9 @@ internal object NativeCore {
     external fun bottomOffsets(
         count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int
     ): FloatArray?
+    external fun pageBounds(
+        width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
+    ): IntArray?
     external fun columnEdges(
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean

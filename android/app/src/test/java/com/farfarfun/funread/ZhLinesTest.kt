@@ -14,6 +14,25 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun pageBoundsKeepTheFullScreenPaddingCheckInDoublePageMode() {
+        assumeTrue(NativeCore.available)
+        val sizes = listOf(1, 319, 320, 1081)
+        val margins = listOf(-1, 0, 5, 80, 160, 319, Int.MAX_VALUE)
+        for (width in sizes) for (height in sizes) for (double in listOf(false, true)) {
+            for (first in margins) for (second in margins) {
+                val input = intArrayOf(first, second, second, first)
+                val reset = first >= width - second || second >= second + (height - second - first)
+                val (left, top, right, bottom) = if (reset) intArrayOf(20, 5, 20, 5) else input
+                val column = if (double) width / 2 else width
+                val expected = intArrayOf(left, top, right, bottom, column - left - right,
+                    height - top - bottom, width - right, top + (height - top - bottom), if (reset) 1 else 0)
+                assertArrayEquals(expected, NativeCore.pageBounds(width, height, double, input, 20, 5))
+            }
+        }
+        assertEquals(null, NativeCore.pageBounds(360, 640, false, intArrayOf(4, 5), 20, 5))
+    }
+
+    @Test
     fun bottomJustificationRetainsJavaRoundingAndOneLineColumns() {
         assumeTrue(NativeCore.available)
         val random = Random(131)

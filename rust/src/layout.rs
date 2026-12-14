@@ -3,6 +3,49 @@ use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    double: jboolean,
+    padding: JIntArray,
+    horizontal: jint,
+    vertical: jint,
+) -> jintArray {
+    let result = (|| {
+        if env.get_array_length(&padding).ok()? != 4 {
+            return None;
+        }
+        let mut margins = [0; 4];
+        env.get_int_array_region(&padding, 0, &mut margins).ok()?;
+        let [left, top, right, bottom] = margins;
+        // v1.3.1 checks against the full screen even in two-column mode.
+        let reset = left >= width.wrapping_sub(right) || top >= height.wrapping_sub(bottom);
+        if reset {
+            margins = [horizontal, vertical, horizontal, vertical];
+        }
+        let [left, top, right, bottom] = margins;
+        let column = if double != 0 { width / 2 } else { width };
+        let values = [
+            left,
+            top,
+            right,
+            bottom,
+            column.wrapping_sub(left).wrapping_sub(right),
+            height.wrapping_sub(top).wrapping_sub(bottom),
+            width.wrapping_sub(right),
+            height.wrapping_sub(bottom),
+            i32::from(reset),
+        ];
+        let output = env.new_int_array(values.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &values).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
     let mut ends = Vec::new();
     for (i, (&unit, &advance)) in text.iter().zip(widths).enumerate().skip(1) {

@@ -18,6 +18,7 @@ import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.ImageProvider
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -954,20 +955,38 @@ object ChapterProvider {
         paddingTop = ReadBookConfig.paddingTop.dpToPx()
         paddingRight = ReadBookConfig.paddingRight.dpToPx()
         paddingBottom = ReadBookConfig.paddingBottom.dpToPx()
-        visibleWidth = if (doublePage) {
-            viewWidth / 2 - paddingLeft - paddingRight
+        val bounds = if (NativeCore.available) {
+            NativeCore.pageBounds(
+                viewWidth, viewHeight, doublePage,
+                intArrayOf(paddingLeft, paddingTop, paddingRight, paddingBottom),
+                20.dpToPx(), 5.dpToPx()
+            )
+        } else null
+        val reset = if (bounds != null) {
+            paddingLeft = bounds[0]
+            paddingTop = bounds[1]
+            paddingRight = bounds[2]
+            paddingBottom = bounds[3]
+            visibleWidth = bounds[4]
+            visibleHeight = bounds[5]
+            visibleRight = bounds[6]
+            visibleBottom = bounds[7]
+            bounds[8] != 0
         } else {
-            viewWidth - paddingLeft - paddingRight
+            val invalid = paddingLeft >= viewWidth - paddingRight || paddingTop >= viewHeight - paddingBottom
+            if (invalid) {
+                paddingLeft = 20.dpToPx()
+                paddingTop = 5.dpToPx()
+                paddingRight = paddingLeft
+                paddingBottom = paddingTop
+            }
+            visibleWidth = (if (doublePage) viewWidth / 2 else viewWidth) - paddingLeft - paddingRight
+            visibleHeight = viewHeight - paddingTop - paddingBottom
+            visibleRight = viewWidth - paddingRight
+            visibleBottom = paddingTop + visibleHeight
+            invalid
         }
-        //留1dp画最后一行下划线
-        visibleHeight = viewHeight - paddingTop - paddingBottom
-        visibleRight = viewWidth - paddingRight
-        visibleBottom = paddingTop + visibleHeight
-
-        if (paddingLeft >= visibleRight || paddingTop >= visibleBottom) {
-            AppLog.put("边距设置过大，请重新设置", toast = true)
-            setFallbackLayout()
-        }
+        if (reset) AppLog.put("边距设置过大，请重新设置", toast = true)
 
         visibleRect.set(
             paddingLeft.toFloat(),
@@ -977,21 +996,4 @@ object ChapterProvider {
         )
 
     }
-
-    private fun setFallbackLayout() {
-        paddingLeft = 20.dpToPx()
-        paddingTop = 5.dpToPx()
-        paddingRight = 20.dpToPx()
-        paddingBottom = 5.dpToPx()
-        visibleWidth = if (doublePage) {
-            viewWidth / 2 - paddingLeft - paddingRight
-        } else {
-            viewWidth - paddingLeft - paddingRight
-        }
-        //留1dp画最后一行下划线
-        visibleHeight = viewHeight - paddingTop - paddingBottom
-        visibleRight = viewWidth - paddingRight
-        visibleBottom = paddingTop + visibleHeight
-    }
-
 }
