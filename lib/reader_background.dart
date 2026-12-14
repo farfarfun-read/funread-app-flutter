@@ -63,7 +63,8 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
     ));
     if (!mounted || choice == null) return;
     final state = await _channel.invokeMapMethod('restore', choice);
-    if (mounted && state != null) setState(() {
+    if (!mounted || state == null) return;
+    setState(() {
       _edited = null;
       config.addAll(state);
     });
