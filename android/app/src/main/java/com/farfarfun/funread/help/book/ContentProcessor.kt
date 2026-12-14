@@ -3,6 +3,7 @@ package com.farfarfun.funread.help.book
 import android.os.Build
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern.spaceRegex
+import com.farfarfun.funread.constant.AppPattern.unicodeSpaces
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -105,26 +106,14 @@ class ContentProcessor private constructor(
             //去除重复标题
             val fileName = chapter.getFileName("nr")
             if (!removeSameTitleCache.contains(fileName)) try {
-                val name = Pattern.quote(book.name)
-                var title = chapter.title.escapeRegex().replace(spaceRegex, "\\\\s*")
-                var matcher = Pattern.compile("^(\\s|\\p{P}|${name})*${title}(\\s)*")
-                    .matcher(mContent)
-                if (matcher.find()) {
-                    mContent = mContent.substring(matcher.end())
+                var end = duplicateTitleEnd(mContent, book.name, chapter.title, flexible = true)
+                if (end < 0 && useReplace && book.getUseReplaceRule()) {
+                    val display = chapter.getDisplayTitle(titleReplaceRules, chineseConvert = false)
+                    end = duplicateTitleEnd(mContent, book.name, display, flexible = false)
+                }
+                if (end >= 0) {
+                    mContent = mContent.substring(end)
                     sameTitleRemoved = true
-                } else if (useReplace && book.getUseReplaceRule()) {
-                    title = Pattern.quote(
-                        chapter.getDisplayTitle(
-                            titleReplaceRules,
-                            chineseConvert = false
-                        )
-                    )
-                    matcher = Pattern.compile("^(\\s|\\p{P}|${name})*${title}(\\s)*")
-                        .matcher(mContent)
-                    if (matcher.find()) {
-                        mContent = mContent.substring(matcher.end())
-                        sameTitleRemoved = true
-                    }
                 }
             } catch (e: Exception) {
                 AppLog.put("去除重复标题出错\n${e.localizedMessage}", e)
@@ -191,6 +180,18 @@ class ContentProcessor private constructor(
         val contents = contentParagraphs(mContent, includeTitle, ReadBookConfig.paragraphIndent)
         return BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
     }
+}
+
+internal fun duplicateTitleEnd(text: String, book: String, title: String, flexible: Boolean): Int {
+    if (NativeCore.available) {
+        val end = NativeCore.titleEnd(
+            text.toCharArray(), book.toCharArray(), title.toCharArray(), flexible, unicodeSpaces
+        )
+        if (end != -2) return end
+    }
+    val pattern = if (flexible) title.escapeRegex().replace(spaceRegex, "\\\\s*") else Pattern.quote(title)
+    val matcher = Pattern.compile("^(\\s|\\p{P}|" + Pattern.quote(book) + ")*" + pattern + "(\\s)*").matcher(text)
+    return if (matcher.find()) matcher.end() else -1
 }
 
 internal fun normalizeRuleLines(text: String): String {

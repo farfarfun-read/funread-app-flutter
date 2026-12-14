@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jintArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 fn trim_unit(c: u16, before_rules: bool) -> bool {
@@ -135,6 +135,84 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
 fn regex_space(unit: u16, unicode: bool) -> bool {
     matches!(unit, 9..=13 | 32)
         || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
+}
+
+// Restrict the fast path to known Unicode punctuation. Android classifies other scripts.
+fn title_prefix(c: u16, unicode: bool) -> Option<bool> {
+    if regex_space(c, unicode) {
+        return Some(true);
+    }
+    if c < 128 {
+        return Some(br##"!"#%&'()*,-./:;?@[\]_{}"##.contains(&(c as u8)));
+    }
+    if matches!(c, 0x4e00..=0x9fff | 0xff10..=0xff19) {
+        return Some(false);
+    }
+    let punctuation = "《》“”‘’、。，！？：；【】（）…—";
+    punctuation.encode_utf16().any(|p| p == c).then_some(true)
+}
+
+fn duplicate_title(
+    text: &[u16],
+    book: &[u16],
+    title: &[u16],
+    flexible: bool,
+    unicode: bool,
+) -> Option<i32> {
+    let mut starts = vec![0];
+    let mut i = 0;
+    while i < text.len() {
+        let prefix = title_prefix(text[i], unicode)?;
+        if !book.is_empty() && text[i..].starts_with(book) {
+            if prefix {
+                return None; // The regex can also backtrack into a punctuation-led book name.
+            }
+            i += book.len();
+        } else if prefix {
+            i += 1;
+        } else {
+            break;
+        }
+        starts.push(i);
+    }
+    // The leading repetition is greedy, even when the title itself starts with punctuation.
+    'candidate: for mut pos in starts.into_iter().rev() {
+        for &c in title {
+            if flexible && regex_space(c, unicode) {
+                while pos < text.len() && regex_space(text[pos], unicode) {
+                    pos += 1;
+                }
+            } else if text.get(pos) == Some(&c) {
+                pos += 1;
+            } else {
+                continue 'candidate;
+            }
+        }
+        while pos < text.len() && regex_space(text[pos], unicode) {
+            pos += 1;
+        }
+        return Some(pos as i32);
+    }
+    Some(-1)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_titleEnd(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    book: JCharArray,
+    title: JCharArray,
+    flexible: jboolean,
+    unicode: jboolean,
+) -> jint {
+    let result = (|| {
+        let text = read(&env, &input)?;
+        let book = read(&env, &book)?;
+        let title = read(&env, &title)?;
+        duplicate_title(&text, &book, &title, flexible != 0, unicode != 0)
+    })();
+    result.unwrap_or(-2)
 }
 
 fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (bool, &'a [u16]) {
@@ -361,6 +439,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_title_preserves_literal_spaces_after_title_rules() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let text = units("《雪》 第1章\n\t正文");
+        let book = units("雪");
+        let title = units("第 1章");
+        let end = duplicate_title(&text, &book, &title, true, true).unwrap();
+        assert_eq!(&text[end as usize..], units("正文"));
+        assert_eq!(duplicate_title(&text, &book, &title, false, true), Some(-1));
+    }
 
     #[test]
     fn flags_distinguish_null_from_padded_null() {

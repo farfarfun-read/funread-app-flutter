@@ -262,6 +262,17 @@ class UpgradeParityTest {
         val updated = if (phase == "repeat" || phase == "upgrade") name else renamed
         assertEquals(if (updated == name) renamed else name, saved.name)
         assertEquals(text, BookHelp.getContent(saved, chapter))
+        val processor = com.farfarfun.funread.help.book.ContentProcessor.get(saved)
+        for (head in listOf("", "《Offline Reader》Offline text", "【Offlinetext", "  Offline\ttext",
+            "Offline　text", "书中 Offline text", "😀Offline text")) {
+            val processed = processor.getContent(
+                saved, chapter, "$head\n正文", includeTitle = false, useReplace = false,
+                chineseConvert = false, reSegment = false
+            )
+            val match = Regex("^(\\s|\\p{P}|Offline Reader)*Offline\\s*text\\s*").find("$head\n正文")
+            assertEquals(head, match != null, processed.sameTitleRemoved)
+            if (match != null) assertEquals("正文", processed.textList.single().trim())
+        }
         val context = instrumentation.targetContext
         val intent = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", url)
         ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->

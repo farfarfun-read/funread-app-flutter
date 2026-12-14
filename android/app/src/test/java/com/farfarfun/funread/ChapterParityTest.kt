@@ -4,6 +4,8 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
 import com.farfarfun.funread.help.book.contentParagraphs
+import com.farfarfun.funread.help.book.duplicateTitleEnd
+import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.StringUtils
@@ -15,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.Period
+import java.util.regex.Pattern
 
 class ChapterParityTest {
     @Before
@@ -167,6 +170,24 @@ class ChapterParityTest {
                 assertEquals(kotlin.math.abs(index + 1) - 1, NativeCore.pageIndex(input, position))
             }
             assertEquals(starts, input.toList())
+        }
+    }
+
+    @Test
+    fun duplicateTitleMatchesGreedyPunctuationAndLiteralDisplayTitle() {
+        val titles = listOf("", "第 1章", "第一章", "[序]", "。", "章节😀", "A B", "a+b?", "a\\E")
+        val starts = listOf("", " ", "《雪》", "雪 雪", "【】……", "!!!", "。", "\t\r\n", "😀", "x", "＃", "$")
+        for (book in listOf("", "雪", "。雪", "A", "x+y")) for (title in titles) {
+            for (flexible in listOf(true, false)) {
+                val token = if (flexible) title.escapeRegex().replace(Regex("\\s+"), "\\\\s*") else Pattern.quote(title)
+                val regex = Pattern.compile("^(\\s|\\p{P}|${Pattern.quote(book)})*$token(\\s)*")
+                for (prefix in starts) for (part in listOf(title, title.replace(" ", ""), "正文", book + title)) {
+                    val text = prefix + part + "\n \t正文"
+                    val matcher = regex.matcher(text)
+                    val expected = if (matcher.find()) matcher.end() else -1
+                    assertEquals("$book/$title/$text", expected, duplicateTitleEnd(text, book, title, flexible))
+                }
+            }
         }
     }
 
