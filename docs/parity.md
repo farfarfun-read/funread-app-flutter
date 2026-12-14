@@ -549,6 +549,14 @@
 
 ## JsExtensions 声明的方法名（59）
 
+[422039d 的 API 35 四轮回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49305179247) 原版三轮与升级版一轮的设备测试均通过。每轮 encoding.txt 为 105,482 字节，scriptHttp.txt 为 1,773 字节，三份编码差异和三份网络差异均为空。此次按样本新增十项。
+
+- 数字字体映射和缓存、无效字体异常、空值、过滤、反查替换到表情、Rhino 两个重载与旧方法共三项。Rust 执行码位映射及替换，Android 解析轮廓和缓存。
+- 后台 WebView 读取带引号正文、完整 HTML、回环页面、脚本资源匹配与页面跳转共三项。打开内置浏览器、等待结果共两项，覆盖重新请求、返回当前 DOM、取消及请求次数。页面由 Android 执行。
+- 外链确认两个重载核对来源、地址和 MIME 并取消，验证码核对图片、提交原文、取消异常和结果清理，共两项。未向外部应用实际发送跳转。仅使用测试数据和回环地址。
+
+该次作业仍失败。目录规则首张截图缺图标和正文，一秒后显示。浏览器四张截图相同，测试页正文位于取样区上方，原版深色像素也为零。朗读引擎组件测试没有等待真实图片解码，已在 b39adef 修正。字典首屏、书签编辑框及朗读引擎图标的早晚截图均可见，布局仍有像素差异。
+
 [83fa3e6 的 API 35 四轮对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49295287640) 中，encoding.txt 各 104,931 字节，三份差异均为空。增加七项样本。默认与指定来源的 androidId 符合各自派生规则，仅记录长度。getSource 直接调用与 Rhino 均核对空来源和指定来源。16 个随机 UUID 满足 v4 格式且互不重复。WebView UA、log、logType 的调用结果和日志回调一致。getFile 在 Android 返回文件、拒绝越界，Rhino 中返回 null，调用 getName 抛出相同 TypeError。以上均依赖 Android 和 Rhino。本次作业的词典首屏像素断言失败，脚本对照已独立完成。
 
 [5096431 的 API 35 四轮对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49288386217) 中，`scriptHttp.txt` 各 1,531 字节，三份差异均为空。Rhino 调用 cacheFile 的默认与显式时效重载后请求数保持 3，删除文件后重新下载已覆盖。downloadFile 的网络重载将次数增至 4，十六进制重载写入 `[0, 66]`。两项按样本勾选，仍由 Android 执行。该作业因旧包书签查询与漫画全屏提示失败，未将这两项纳入。
@@ -592,7 +600,7 @@
 - [x] `getRarStringContent` × 2
 - [x] `getSource`
 - [x] `getTxtInFolder`
-- [ ] `getVerificationCode`
+- [x] `getVerificationCode`
 - [x] `getWebViewUA`
 - [x] `getZipByteArrayContent`
 - [x] `getZipStringContent` × 2
@@ -605,17 +613,17 @@
 - [x] `log`
 - [x] `logType`
 - [ ] `longToast`
-- [ ] `openUrl` × 2
+- [x] `openUrl` × 2
 - [x] `post`
-- [ ] `queryBase64TTF`
-- [ ] `queryTTF` × 2
+- [x] `queryBase64TTF`
+- [x] `queryTTF` × 2
 - [x] `randomUUID`
 - [x] `readFile`
 - [x] `readTxtFile` × 2
-- [ ] `replaceFont` × 2
+- [x] `replaceFont` × 2
 - [x] `s2t`
-- [ ] `startBrowser`
-- [ ] `startBrowserAwait` × 2
+- [x] `startBrowser`
+- [x] `startBrowserAwait` × 2
 - [x] `strToBytes` × 2
 - [x] `t2s`
 - [x] `timeFormat`
@@ -627,9 +635,9 @@
 - [x] `unArchiveFile`
 - [x] `unrarFile`
 - [x] `unzipFile`
-- [ ] `webView`
-- [ ] `webViewGetOverrideUrl`
-- [ ] `webViewGetSource`
+- [x] `webView`
+- [x] `webViewGetOverrideUrl`
+- [x] `webViewGetSource`
 
 ## JsEncodeUtils 声明的方法名（27）
 

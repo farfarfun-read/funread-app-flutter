@@ -23,7 +23,8 @@ internal fun browserFixture(capture: (String) -> Unit) {
     val context = instrumentation.targetContext
     val source = BookSource(bookSourceName = "CI Web", bookSourceUrl = "https://ci.invalid/web")
     val requests = ConcurrentLinkedQueue<String>()
-    val page = """<html><head><title>CI Document</title></head><body><p>雪</p>""" +
+    val page = """<html><head><meta name="viewport" content="width=device-width">""" +
+        """<title>CI Document</title></head><body style="padding-top: 36px; font-size: 20px"><p>雪</p>""" +
         """<script>document.querySelector('p').textContent='Changed 😀'</script></body></html>"""
     val server = object : NanoHTTPD("127.0.0.1", 0) {
         override fun serve(session: IHTTPSession): Response {

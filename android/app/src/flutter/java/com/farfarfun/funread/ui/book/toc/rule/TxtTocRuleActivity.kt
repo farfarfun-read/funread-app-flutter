@@ -28,6 +28,10 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
     override fun revertSelection() = selectAll(false)
 
     class Rules : RuleListPane<TxtTocRule>(toc = true) {
+        init {
+            requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
+        }
+
         private val host get() = requireActivity() as TxtTocRuleActivity
         override fun id(row: TxtTocRule) = row.id.toString()
         override fun order(row: TxtTocRule) = row.serialNumber
