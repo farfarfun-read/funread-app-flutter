@@ -27,8 +27,13 @@ void main() {
     final editor = tester.widget<TextField>(field);
     expect(editor.controller!.text, text);
     expect(editor.scrollController!.offset, greaterThan(0));
-    await tester.showKeyboard(field);
-    final node = find.semantics.byAction(ui.SemanticsAction.setText).evaluate().single;
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+    final targets = find.semantics.byAction(ui.SemanticsAction.setText).evaluate();
+    expect(targets, hasLength(1), reason: tester.getSemantics(field).toStringDeep());
+    final node = targets.single;
     expect(node.value, text);
     node.owner!.performAction(node.id, ui.SemanticsAction.setText, '书😀\n第二段');
     await tester.pump();
