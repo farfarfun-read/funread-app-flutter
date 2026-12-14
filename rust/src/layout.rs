@@ -365,6 +365,34 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
+    if let Some(index) = bounds.chunks_exact(2).position(|b| x > b[0] && x < b[1]) {
+        return index as i32;
+    }
+    // In a gap the original drag snaps past the line, even between two letters.
+    if drag && bounds.first().is_some_and(|&left| x > left) {
+        (bounds.len() / 2) as i32
+    } else {
+        -1
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitColumn(
+    env: JNIEnv,
+    _object: JObject,
+    bounds: JFloatArray,
+    x: jfloat,
+    drag: jboolean,
+) -> jint {
+    let result = (|| {
+        let mut data = vec![0.0; env.get_array_length(&bounds).ok()? as usize];
+        env.get_float_array_region(&bounds, 0, &mut data).ok()?;
+        Some(hit_column(&data, x, drag != 0))
+    })();
+    result.unwrap_or(i32::MIN)
+}
+
 fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
     let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
         return None;
@@ -412,6 +440,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hit_test_uses_open_intervals_and_keeps_drag_sentinels() {
+        let bounds = [2.0, 4.0, 4.0, 8.0];
+        assert_eq!(hit_column(&bounds, 2.0, true), -1);
+        assert_eq!(hit_column(&bounds, 4.0, false), -1);
+        assert_eq!(hit_column(&bounds, 4.0, true), 2);
+        assert_eq!(hit_column(&bounds, 4.5, true), 1);
+    }
 
     #[test]
     fn selection_includes_line_breaks_at_cursor_boundaries() {

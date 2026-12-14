@@ -17,6 +17,20 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun columnHitUsesFirstMatchAndDifferentTapAndDragEdges() {
+        for (gap in listOf(-1f, 0f, 0.5f, 2f)) {
+            val bounds = FloatArray(32) { i -> i / 2 * 3f + if (i % 2 == 0) 0f else 3f - gap }
+            for (quarter in -4..200) {
+                val x = quarter / 4f
+                val hit = (0 until 16).indexOfFirst { x > bounds[2 * it] && x < bounds[2 * it + 1] }
+                assertEquals(hit, NativeCore.hitColumn(bounds, x, false))
+                val drag = if (hit < 0 && x > bounds.first()) 16 else hit
+                assertEquals(drag, NativeCore.hitColumn(bounds, x, true))
+            }
+        }
+    }
+
+    @Test
     fun selectionFlagsPreservePageLineAndColumnBoundaries() {
         val cursors = buildList {
             for (page in 0..2) for (row in -1..3) for (c in -1..4) add(TextPos(page, row, c))

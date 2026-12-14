@@ -318,10 +318,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
     }
 
-    /**
-     * 触碰位置信息
-     * @param touched 回调
-     */
+    private fun TextLine.hitColumn(x: Float, drag: Boolean): Int {
+        if (NativeCore.available) {
+            val bounds = FloatArray(columns.size * 2)
+            columns.forEachIndexed { i, column ->
+                bounds[i * 2] = column.start
+                bounds[i * 2 + 1] = column.end
+            }
+            val result = NativeCore.hitColumn(bounds, x, drag)
+            if (result != Int.MIN_VALUE) return result
+        }
+        val index = columns.indexOfFirst { it.isTouch(x) }
+        return if (index < 0 && drag && columns.first().start < x) columns.size else index
+    }
+
     private fun touch(
         x: Float,
         y: Float,
@@ -345,16 +355,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             val textPage = relativePage(relativePos)
             for ((lineIndex, textLine) in textPage.lines.withIndex()) {
                 if (textLine.isTouch(x, y, relativeOffset)) {
-                    for ((charIndex, textColumn) in textLine.columns.withIndex()) {
-                        if (textColumn.isTouch(x)) {
-                            touched.invoke(
-                                relativeOffset,
-                                TextPos(relativePos, lineIndex, charIndex),
-                                textPage, textLine, textColumn
-                            )
-                            return
-                        }
-                    }
+                    val charIndex = textLine.hitColumn(x, drag = false)
+                    if (charIndex < 0) return
+                    touched(relativeOffset, TextPos(relativePos, lineIndex, charIndex),
+                        textPage, textLine, textLine.columns[charIndex])
                     return
                 }
             }
@@ -399,20 +403,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                         }
                     }
                     val columns = textLine.columns
-                    for (charIndex in columns.indices) {
-                        val textColumn = columns[charIndex]
-                        if (textColumn.isTouch(x)) {
-                            touched.invoke(
-                                relativeOffset,
-                                TextPos(relativePos, lineIndex, charIndex),
-                                textPage, textLine, textColumn
-                            )
-                            return
-                        }
+                    val charIndex = textLine.hitColumn(x, drag = true)
+                    val textColumn = columns.getOrElse(charIndex) {
+                        if (charIndex < 0) columns.first() else columns.last()
                     }
-                    val isLast = columns.first().start < x
-                    val charIndex = if (isLast) columns.lastIndex + 1 else -1
-                    val textColumn = if (isLast) columns.last() else columns.first()
                     touched.invoke(
                         relativeOffset,
                         TextPos(relativePos, lineIndex, charIndex),

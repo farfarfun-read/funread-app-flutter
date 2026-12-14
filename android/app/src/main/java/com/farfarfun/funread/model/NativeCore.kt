@@ -81,6 +81,7 @@ internal object NativeCore {
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
     external fun columnPosition(parts: IntArray): Int
+    external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int
     external fun selectionActions(pageAndLines: IntArray): ByteArray?
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean

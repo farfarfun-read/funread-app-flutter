@@ -41,6 +41,10 @@ for phase in original repeat warm upgrade; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
     if [[ "$phase" != original ]]; then
+        adb exec-out run-as "$app" cat "files/comparison/$phase-selection.txt" > "$out/$phase-selection.txt" || failed=1
+        if [[ "$phase" != repeat ]]; then
+            diff -u "$out/repeat-selection.txt" "$out/$phase-selection.txt" > "$out/$phase-selection.diff" || failed=1
+        fi
         for panel in grid auto keys padding tips aloudConfig effective chapterEditor; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done

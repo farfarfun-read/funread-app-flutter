@@ -35,6 +35,8 @@ import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
+import com.farfarfun.funread.ui.book.read.page.ReadView
+import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
@@ -380,6 +382,53 @@ class UpgradeParityTest {
         TextFile.clear()
     }
 
+    private fun selectionReport(view: ReadView) = buildString {
+        val page = view.curPage
+        val lines = page.textPage.lines
+        val row = lines.indices.first { i ->
+            i < lines.lastIndex && lines[i].columns.any { it is TextColumn && "😀" in it.charData }
+        }
+        val columns = lines[row].columns
+        val next = lines[row + 1].columns
+        val text = lines.flatMap { it.columns }.filterIsInstance<TextColumn>()
+        appendLine("page ${page.textPage.index} row $row")
+        try {
+            val y = page.headerHeight + (lines[row].lineTop + lines[row].lineBottom) / 2
+            var drags = 0
+            for (column in columns) {
+                for (x in listOf(column.start, (column.start + column.end) / 2, column.end)) {
+                    append("x ${x.toRawBits()}")
+                    page.longPress(x, y) { append(" press ${it.lineIndex}:${it.columnIndex}") }
+                    page.selectText(x, y) {
+                        drags++
+                        append(" drag ${it.lineIndex}:${it.columnIndex}")
+                    }
+                    appendLine()
+                }
+            }
+            check(drags > 0)
+            page.cancelSelect()
+            fun select(start: Int, first: Int, end: Int, last: Int) {
+                page.selectStartMoveIndex(0, start, first)
+                page.selectEndMoveIndex(0, end, last)
+                val mark = checkNotNull(page.createBookmark())
+                assertEquals(page.selectedText, mark.bookText)
+                appendLine("$start:$first-$end:$last ${mark.chapterIndex}:${mark.chapterPos} ${mark.chapterName}")
+                appendLine(text.indices.filter { text[it].selected })
+                appendLine(page.selectedText.map { it.code })
+            }
+            select(row, 0, row, columns.lastIndex)
+            check("😀" in page.selectedText)
+            select(row, 1, row + 1, next.lastIndex)
+            select(row, columns.size, row + 1, 0)
+            select(row, 0, row + 1, -1)
+            select(row + 1, 0, row, 0)
+        } finally {
+            page.cancelSelect()
+        }
+        check(text.none { it.selected })
+    }
+
     private fun offlineReading(url: String) {
         val origin = url.substringBeforeLast('/')
         val text = (1..80).joinToString("\n") { "第${it}段，甲😀乙𠮷。A short sentence with punctuation." }
@@ -468,6 +517,11 @@ class UpgradeParityTest {
                 assertEquals(second, appDb.bookDao.getBook(url)?.durChapterPos)
                 savedPosition.writeText(second.toString())
             } else {
+                lateinit var selection: String
+                it.onActivity { activity ->
+                    selection = selectionReport(checkNotNull(activity.findViewById<ReadView>(R.id.read_view)))
+                }
+                directory.resolve("$phase-selection.txt").writeText(selection)
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences
                 if (phase == "repeat") {
