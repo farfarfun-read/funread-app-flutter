@@ -39,6 +39,19 @@ object AppPattern {
     //压缩文件支持类型
     val archiveFileRegex = Regex(".*\\.(zip|rar|7z)$", RegexOption.IGNORE_CASE)
 
+    enum class FileKind { UNKNOWN, BOOK, ARCHIVE }
+
+    fun fileKind(name: String): FileKind {
+        if (NativeCore.available) {
+            FileKind.entries.getOrNull(NativeCore.importFileKind(name.toCharArray()))?.let { return it }
+        }
+        return when {
+            bookFileRegex.matches(name) -> FileKind.BOOK
+            archiveFileRegex.matches(name) -> FileKind.ARCHIVE
+            else -> FileKind.UNKNOWN
+        }
+    }
+
     /**
      * 所有标点
      */

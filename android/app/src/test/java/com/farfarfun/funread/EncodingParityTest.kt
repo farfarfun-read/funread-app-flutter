@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import cn.hutool.core.util.HexUtil
 import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.RFC3986
+import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
@@ -18,6 +20,27 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun localAndRemoteImportFiltersMatchTheOriginalRegexes() {
+        val stems = listOf("", "file", "a.b", "a.zip/", "甲😀", "a\nb", "a\u000bb", "a\u2028b", "\ud800")
+        val extensions = listOf("txt", "epub", "umd", "pdf", "mobi", "azw3", "azw", "zip", "rar", "7z",
+            "zİp", "mobı", "cbz", "azw4", "")
+        for (stem in stems) for (ext in extensions) for (suffix in listOf("", ".", " ", "\n", "?x", ".zip")) {
+            for (ending in listOf(ext, ext.uppercase(), ext.replaceFirstChar { it.uppercase() })) {
+                val name = "$stem.$ending$suffix"
+                val expected = when {
+                    AppPattern.bookFileRegex.matches(name) -> FileKind.BOOK
+                    AppPattern.archiveFileRegex.matches(name) -> FileKind.ARCHIVE
+                    else -> FileKind.UNKNOWN
+                }
+                assertEquals(name, expected, AppPattern.fileKind(name))
+                if (NativeCore.available && name.all { it.code in 32..126 }) {
+                    assertEquals(name, expected.ordinal, NativeCore.importFileKind(name.toCharArray()))
+                }
+            }
+        }
     }
 
     @Test

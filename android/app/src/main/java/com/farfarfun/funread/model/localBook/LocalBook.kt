@@ -7,7 +7,8 @@ import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
@@ -302,7 +303,7 @@ object LocalBook {
         if (ArchiveUtils.isArchive(fileDoc.name)) {
             books.addAll(
                 importArchiveFile(uri) {
-                    it.matches(AppPattern.bookFileRegex)
+                    fileKind(it) == FileKind.BOOK
                 }
             )
         } else {
@@ -318,7 +319,7 @@ object LocalBook {
             kotlin.runCatching {
                 if (ArchiveUtils.isArchive(fileDoc.name)) {
                     importArchiveFile(uri) {
-                        it.matches(AppPattern.bookFileRegex)
+                        fileKind(it) == FileKind.BOOK
                     }
                 } else {
                     importFile(uri)

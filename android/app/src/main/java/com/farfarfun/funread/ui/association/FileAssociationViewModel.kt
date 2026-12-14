@@ -4,8 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.constant.AppPattern.bookFileRegex
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.*
@@ -22,9 +22,9 @@ class FileAssociationViewModel(application: Application) : BaseAssociationViewMo
             if (uri.isContentScheme() || uri.isFileScheme()) {
                 val fileDoc = FileDoc.fromUri(uri, false)
                 val fileName = fileDoc.name
-                if (fileName.matches(AppPattern.archiveFileRegex)) {
+                if (fileKind(fileName) == FileKind.ARCHIVE) {
                     ArchiveUtils.deCompress(fileDoc, ArchiveUtils.TEMP_PATH) {
-                        it.matches(bookFileRegex)
+                        fileKind(it) == FileKind.BOOK
                     }.forEach {
                         dispatch(FileDoc.fromFile(it))
                     }
@@ -52,7 +52,7 @@ class FileAssociationViewModel(application: Application) : BaseAssociationViewMo
             it.printOnDebug()
             AppLog.put("尝试导入为JSON文件失败\n${it.localizedMessage}", it)
         }
-        if (fileDoc.name.matches(bookFileRegex)) {
+        if (fileKind(fileDoc.name) == FileKind.BOOK) {
             importBookLiveData.postValue(fileDoc.uri)
             return
         }

@@ -1,8 +1,8 @@
 package com.farfarfun.funread.model.remote
 
 import android.net.Uri
-import com.farfarfun.funread.constant.AppPattern.archiveFileRegex
-import com.farfarfun.funread.constant.AppPattern.bookFileRegex
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -39,8 +39,7 @@ class RemoteBookWebDav(
         //转化远程文件信息到本地对象
         remoteWebDavFileList.forEach { webDavFile ->
             if (webDavFile.isDir
-                || bookFileRegex.matches(webDavFile.displayName)
-                || archiveFileRegex.matches(webDavFile.displayName)
+                || fileKind(webDavFile.displayName) != FileKind.UNKNOWN
             ) {
                 //扩展名符合阅读的格式则认为是书籍
                 remoteBooks.add(RemoteBook(webDavFile))

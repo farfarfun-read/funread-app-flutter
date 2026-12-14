@@ -2,7 +2,8 @@ package com.farfarfun.funread.utils
 
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import com.farfarfun.funread.constant.AppPattern.archiveFileRegex
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.utils.compress.LibArchiveUtils
 import splitties.init.appCtx
 import java.io.File
@@ -92,7 +93,7 @@ object ArchiveUtils {
     }
 
     fun isArchive(name: String): Boolean {
-        return archiveFileRegex.matches(name)
+        return fileKind(name) == FileKind.ARCHIVE
     }
 
     private fun checkAchieve(name: String) {

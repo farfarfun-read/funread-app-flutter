@@ -3,8 +3,8 @@ package com.farfarfun.funread.ui.book.import.local
 import android.app.Application
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern.archiveFileRegex
-import com.farfarfun.funread.constant.AppPattern.bookFileRegex
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.AlphanumComparator
@@ -122,7 +122,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                 when {
                     item.name.startsWith(".") -> false
                     item.isDir -> true
-                    else -> item.name.matches(bookFileRegex) || item.name.matches(archiveFileRegex)
+                    else -> fileKind(item.name) != FileKind.UNKNOWN
                 }
             }
             dataCallback?.setItems(docList!!)
@@ -147,9 +147,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                     if (it.isDir) {
                         n++
                         channel.trySend(it)
-                    } else if (it.name.matches(bookFileRegex)
-                        || it.name.matches(archiveFileRegex)
-                    ) {
+                    } else if (fileKind(it.name) != FileKind.UNKNOWN) {
                         list.add(it)
                     }
                 }

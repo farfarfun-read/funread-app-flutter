@@ -2,7 +2,7 @@ use crate::content::read;
 use crate::search::key_at;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JObjectArray, JString};
-use jni::sys::jstring;
+use jni::sys::{jint, jstring};
 use std::collections::HashSet;
 use std::ptr;
 
@@ -109,9 +109,47 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_appendImportG
     result.unwrap_or(ptr::null_mut())
 }
 
+fn file_kind(name: &str) -> jint {
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return 0;
+    };
+    // ICU and JVM regexes differ on line terminators and Unicode case folding.
+    if !extension.is_ascii()
+        || name.contains(['\n', '\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}'])
+    {
+        return -1;
+    }
+    match extension.to_ascii_lowercase().as_str() {
+        "txt" | "epub" | "umd" | "pdf" | "mobi" | "azw3" | "azw" => 1,
+        "zip" | "rar" | "7z" => 2,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importFileKind(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+) -> jint {
+    read(&env, &name)
+        .and_then(|units| String::from_utf16(&units).ok())
+        .map_or(-1, |name| file_kind(&name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_use_only_the_last_extension() {
+        assert_eq!(file_kind("雪😀.zip.ePub"), 1);
+        assert_eq!(file_kind(".7Z"), 2);
+        assert_eq!(file_kind("mobi"), 0);
+        assert_eq!(file_kind("book.txt "), 0);
+        assert_eq!(file_kind("book.zİp"), -1);
+        assert_eq!(file_kind("one\ntwo.rar"), -1);
+    }
 
     #[test]
     fn imported_groups_retain_insertion_order() {

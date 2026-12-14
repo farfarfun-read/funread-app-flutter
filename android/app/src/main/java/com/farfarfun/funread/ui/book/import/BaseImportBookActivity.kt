@@ -5,7 +5,8 @@ import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityImportBookBinding
@@ -88,7 +89,7 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
 
     protected fun onArchiveFileClick(fileDoc: FileDoc) {
         val fileNames = ArchiveUtils.getArchiveFilesName(fileDoc) {
-            it.matches(AppPattern.bookFileRegex)
+            fileKind(it) == FileKind.BOOK
         }
         if (fileNames.size == 1) {
             val name = fileNames[0]

@@ -8,7 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
@@ -330,7 +331,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     fun getArchiveFilesName(archiveFileUri: Uri, onSuccess: (List<String>) -> Unit) {
         execute {
             ArchiveUtils.getArchiveFilesName(archiveFileUri) {
-                AppPattern.bookFileRegex.matches(it)
+                fileKind(it) == FileKind.BOOK
             }
         }.onError {
             AppLog.put("getArchiveEntriesName Error:\n${it.localizedMessage}", it)
@@ -519,10 +520,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         val suffix: String = UrlUtil.getSuffix(name)
 
         // txt epub umd pdf等文件
-        val isSupported: Boolean = AppPattern.bookFileRegex.matches(name)
+        private val kind = fileKind(name)
+        val isSupported: Boolean = kind == FileKind.BOOK
 
         // 压缩包形式的txt epub umd pdf文件
-        val isSupportDecompress: Boolean = AppPattern.archiveFileRegex.matches(name)
+        val isSupportDecompress: Boolean = kind == FileKind.ARCHIVE
 
     }
 
