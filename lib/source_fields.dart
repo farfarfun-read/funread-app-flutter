@@ -60,8 +60,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     if (revision < _revision) return;
     final rows = List<Map>.from(data['fields']);
     final syntax = List<List>.from(_config!['syntax']);
-    final pattern = RegExp(syntax.map((entry) => '(${entry.first})').join('|'));
-    final colors = [for (final entry in syntax) Color(entry.last)];
+    final formats = _config!['fieldSyntax'] as Map?;
+    final patterns = <String?, RegExp>{};
     final old = _inputs;
     setState(() {
       _revision = revision;
@@ -69,7 +69,11 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       _inputs = List.generate(rows.length, (i) {
         final value = rows[i]['value'];
         if (value is bool) return null;
-        final input = _CodeController(value, pattern, colors);
+        final mode = formats?[rows[i]['key']] as String?;
+        final rules = mode == null ? syntax : syntax.where((rule) => rule[1] == mode);
+        final pattern = patterns.putIfAbsent(mode, () =>
+            RegExp(rules.map((entry) => '(${entry.first})').join('|')));
+        final input = _CodeController(value, pattern, [for (final entry in rules) Color(entry.last)], mode);
         input.focus.addListener(() {
           if (revision != _revision) return;
           _channel.invokeMethod<void>('focus', {'revision': revision, 'index': input.focus.hasFocus ? i : -1});
@@ -133,7 +137,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
             keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
             smartDashesType: SmartDashesType.disabled, smartQuotesType: SmartQuotesType.disabled,
             minLines: 1, maxLines: config['maxLines'] == 2147483647 ? null : config['maxLines'],
-            inputFormatters: [const SourceIndent()],
+            inputFormatters: input.mode == 'plain' ? null : [const SourceIndent()],
             style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
             textAlignVertical: TextAlignVertical.bottom,
             decoration: ruleInput(row['hint'], accent),
@@ -145,9 +149,10 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
 }
 
 class _CodeController extends TextEditingController {
-  _CodeController(String value, this.pattern, this.colors) : super(text: value);
+  _CodeController(String value, this.pattern, this.colors, this.mode) : super(text: value);
   final RegExp pattern;
   final List<Color> colors;
+  final String? mode;
   final focus = FocusNode();
 
   @override
@@ -158,8 +163,8 @@ class _CodeController extends TextEditingController {
 
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
-    if (withComposing && !value.composing.isCollapsed) {
-      return super.buildTextSpan(context: context, style: style, withComposing: true);
+    if (colors.isEmpty || (withComposing && !value.composing.isCollapsed)) {
+      return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     }
     var offset = 0;
     final spans = <TextSpan>[];

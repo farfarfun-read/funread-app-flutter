@@ -14,7 +14,7 @@ import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.isTrue
 import io.flutter.plugin.common.MethodCall
 
-class SourceFields : ReaderPane("sourceFields") {
+open class SourceFields : ReaderPane("sourceFields") {
     companion object {
         fun attach(activity: FragmentActivity, recycler: RecyclerView): SourceFields {
             recycler.visibility = View.GONE
@@ -43,7 +43,7 @@ class SourceFields : ReaderPane("sourceFields") {
 
     override fun shouldAttachEngineToActivity() = true
     override val labels = emptyMap<String, Int>()
-    override fun settings() = mapOf(
+    override fun settings(): Map<String, Any> = mapOf(
         "maxLines" to AppConfig.sourceEditMaxLine,
         "syntax" to listOf(
             funReadPattern to R.color.md_orange_900,
@@ -51,13 +51,21 @@ class SourceFields : ReaderPane("sourceFields") {
             wrapPattern to R.color.md_blue_grey_500,
             operationPattern to R.color.md_orange_900,
             jsPattern to R.color.md_light_blue_600
-        ).map { (pattern, color) -> listOf(pattern.pattern(), requireContext().getColor(color)) }
+        ).map { (pattern, color) ->
+            val syntax = when (pattern) {
+                funReadPattern -> "rule"
+                jsonPattern -> "json"
+                else -> "js"
+            }
+            listOf(pattern.pattern(), syntax, requireContext().getColor(color))
+        }
     )
 
     private fun snapshot() = mapOf(
         "revision" to revision,
         "fields" to editEntities.map { entity ->
             mapOf(
+                "key" to entity.key,
                 "hint" to entity.hint,
                 "value" to if (entity.viewType == EditEntity.ViewType.checkBox) entity.value.isTrue()
                     else entity.value.orEmpty()

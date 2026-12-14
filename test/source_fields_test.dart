@@ -4,6 +4,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 
 void main() {
+  testWidgets('HTTP TTS fields limit JSON and JS syntax and leave names plain', (tester) async {
+    const channel = MethodChannel('funread/sourceFields');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'text': 0xff111111,
+          'accent': 0xff444444, 'secondary': 0xff888888, 'maxLines': 2147483647,
+          'syntax': [['var', 'js', 0xff0000ff], ['title', 'json', 0xff00ff00]],
+          'fieldSyntax': {'name': 'plain', 'loginUi': 'json', 'loginCheckJs': 'js'},
+        };
+      }
+      if (call.method == 'ready') {
+        return {'revision': 1, 'fields': [
+          for (final key in ['name', 'url', 'loginUi', 'loginCheckJs'])
+            {'key': key, 'hint': key, 'value': 'var title'},
+        ]};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SourceFieldsPanel()));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    final colors = <List<Color?>>[];
+    for (final field in tester.widgetList<TextField>(fields)) {
+      expect(field.maxLines, isNull);
+      final span = field.controller!.buildTextSpan(context: tester.element(fields.first), withComposing: false);
+      expect(span.toPlainText(), 'var title');
+      colors.add([for (final part in span.children ?? <InlineSpan>[])
+        if (part.style?.color != null) part.style!.color]);
+    }
+    const js = Color(0xff0000ff), json = Color(0xff00ff00);
+    expect(colors, [[], [js, json], [json], [js]]);
+  });
+
   testWidgets('source code fields keep selected UTF-16 ranges and isolate tab edits', (tester) async {
     const channel = MethodChannel('funread/sourceFields');
     final messenger = tester.binding.defaultBinaryMessenger;

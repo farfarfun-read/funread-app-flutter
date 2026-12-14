@@ -171,6 +171,7 @@ class UpgradeParityTest {
         val replaceList = runCatching { replaceListFixture(::screenshot) }
         val replaceEdit = runCatching { replaceEditorFixture(::screenshot, ::changeField) }
         val sourceEditors = runCatching { sourceEditorsFixture(::screenshot, ::changeField) }
+        val ttsEditor = runCatching { ttsEditorFixture(::screenshot, ::changeField) }
         val imports = runCatching { importFixture(::screenshot) }
         val shelf = runCatching { shelfManageFixture(::screenshot) }
         val markEditor = runCatching { bookmarkEditorFixture(::screenshot, ::changeField) }
@@ -202,7 +203,7 @@ class UpgradeParityTest {
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
-            sourceEditors, imports, shelf, manga, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives, images)
+            sourceEditors, ttsEditor, imports, shelf, manga, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

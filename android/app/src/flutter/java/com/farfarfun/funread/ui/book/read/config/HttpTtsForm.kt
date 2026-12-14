@@ -1,0 +1,64 @@
+package com.farfarfun.funread.ui.book.read.config
+
+import android.os.Bundle
+import android.view.View
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.ViewModel
+import com.farfarfun.funread.R
+import com.farfarfun.funread.base.BaseDialogFragment
+import com.farfarfun.funread.base.SourceFields
+import com.farfarfun.funread.data.entities.HttpTTS
+import com.farfarfun.funread.ui.widget.text.EditEntity
+
+abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts, true) {
+    private lateinit var panel: Fields
+    private val draft by viewModels<Draft>()
+
+    class Draft : ViewModel() {
+        var rows = arrayListOf<EditEntity>()
+    }
+
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        panel = childFragmentManager.findFragmentById(R.id.source_fields) as? Fields ?: Fields().also {
+            childFragmentManager.beginTransaction().add(R.id.source_fields, it).commitNow()
+        }
+        if (draft.rows.isEmpty()) initView(HttpTTS(concurrentRate = ""))
+        else panel.editEntities = draft.rows
+    }
+
+    fun initView(httpTTS: HttpTTS) {
+        draft.rows = arrayListOf(
+            EditEntity("name", httpTTS.name, R.string.name),
+            EditEntity("url", httpTTS.url, "url"),
+            EditEntity("contentType", httpTTS.contentType, "Content-Type"),
+            EditEntity("concurrentRate", httpTTS.concurrentRate, R.string.concurrent_rate),
+            EditEntity("loginUrl", httpTTS.loginUrl, R.string.login_url),
+            EditEntity("loginUi", httpTTS.loginUi, R.string.login_ui),
+            EditEntity("loginCheckJs", httpTTS.loginCheckJs, R.string.login_check_js),
+            EditEntity("header", httpTTS.header, R.string.source_http_header)
+        )
+        panel.editEntities = draft.rows
+    }
+
+    protected fun formData(id: Long): HttpTTS {
+        val data = panel.editEntities.associate { it.key to it.value.orEmpty() }
+        return HttpTTS(
+            id = id, name = data.getValue("name"), url = data.getValue("url"),
+            contentType = data.getValue("contentType"), concurrentRate = data.getValue("concurrentRate"),
+            loginUrl = data.getValue("loginUrl"), loginUi = data.getValue("loginUi"),
+            loginCheckJs = data.getValue("loginCheckJs"), header = data.getValue("header")
+        )
+    }
+
+    class Fields : SourceFields() {
+        override fun shouldAttachEngineToActivity() = false
+
+        override fun settings() = super.settings() + mapOf(
+            "maxLines" to Int.MAX_VALUE,
+            "fieldSyntax" to mapOf(
+                "name" to "plain", "contentType" to "code", "concurrentRate" to "code",
+                "loginUi" to "json", "loginCheckJs" to "js"
+            )
+        )
+    }
+}

@@ -7,16 +7,10 @@ import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.databinding.DialogHttpTtsEditBinding
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.login.SourceLoginActivity
-import com.farfarfun.funread.ui.widget.code.addJsPattern
-import com.farfarfun.funread.ui.widget.code.addJsonPattern
-import com.farfarfun.funread.ui.widget.code.addFunReadPattern
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.sendToClip
@@ -25,9 +19,8 @@ import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, true),
+class HttpTtsEditDialog() : HttpTtsForm(),
     Toolbar.OnMenuItemClickListener {
 
     constructor(id: Long) : this() {
@@ -36,7 +29,7 @@ class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, tr
         }
     }
 
-    private val binding by viewBinding(DialogHttpTtsEditBinding::bind)
+    private val toolbar get() = checkNotNull(requireView().findViewById<Toolbar>(R.id.tool_bar))
     private val viewModel by viewModels<HttpTtsEditViewModel>()
 
     override fun onStart() {
@@ -45,24 +38,8 @@ class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, tr
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.tvUrl.run {
-            addFunReadPattern()
-            addJsonPattern()
-            addJsPattern()
-        }
-        binding.tvLoginUrl.run {
-            addFunReadPattern()
-            addJsonPattern()
-            addJsPattern()
-        }
-        binding.tvLoginUi.addJsonPattern()
-        binding.tvLoginCheckJs.addJsPattern()
-        binding.tvHeaders.run {
-            addFunReadPattern()
-            addJsonPattern()
-            addJsPattern()
-        }
+        super.onFragmentCreated(view, savedInstanceState)
+        toolbar.setBackgroundColor(primaryColor)
         viewModel.initData(arguments) {
             initView(httpTTS = it)
         }
@@ -70,20 +47,9 @@ class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, tr
     }
 
     fun initMenu() {
-        binding.toolBar.inflateMenu(R.menu.speak_engine_edit)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener(this)
-    }
-
-    fun initView(httpTTS: HttpTTS) {
-        binding.tvName.setText(httpTTS.name)
-        binding.tvUrl.setText(httpTTS.url)
-        binding.tvContentType.setText(httpTTS.contentType)
-        binding.tvConcurrentRate.setText(httpTTS.concurrentRate)
-        binding.tvLoginUrl.setText(httpTTS.loginUrl)
-        binding.tvLoginUi.setText(httpTTS.loginUi)
-        binding.tvLoginCheckJs.setText(httpTTS.loginCheckJs)
-        binding.tvHeaders.setText(httpTTS.header)
+        toolbar.inflateMenu(R.menu.speak_engine_edit)
+        toolbar.menu.applyTint(requireContext())
+        toolbar.setOnMenuItemClickListener(this)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
@@ -122,18 +88,5 @@ class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, tr
         return true
     }
 
-    private fun dataFromView(): HttpTTS {
-        return HttpTTS(
-            id = viewModel.id ?: System.currentTimeMillis(),
-            name = binding.tvName.text.toString(),
-            url = binding.tvUrl.text.toString(),
-            contentType = binding.tvContentType.text?.toString(),
-            concurrentRate = binding.tvConcurrentRate.text?.toString(),
-            loginUrl = binding.tvLoginUrl.text?.toString(),
-            loginUi = binding.tvLoginUi.text?.toString(),
-            loginCheckJs = binding.tvLoginCheckJs.text?.toString(),
-            header = binding.tvHeaders.text?.toString()
-        )
-    }
-
+    private fun dataFromView() = formData(viewModel.id ?: System.currentTimeMillis())
 }

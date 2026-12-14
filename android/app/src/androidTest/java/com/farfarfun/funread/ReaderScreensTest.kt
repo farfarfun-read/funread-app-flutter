@@ -32,6 +32,8 @@ import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
+import com.farfarfun.funread.data.entities.HttpTTS
+import com.farfarfun.funread.ui.book.read.config.HttpTtsEditDialog
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleActivity
 import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleDialog
@@ -213,6 +215,41 @@ internal fun dictionaryFixture(capture: () -> Unit) {
     }
 }
 
+internal fun ttsEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+    val dao = appDb.httpTTSDao
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val engine = HttpTTS(
+        id = 4611686018427387904L, name = "CI TTS", url = "/speak?q={{speakText}}",
+        contentType = "audio/mpeg", concurrentRate = "2/500", loginUrl = "/login",
+        loginUi = """[{"name":"test"}]""", loginCheckJs = "var ok = true", header = """{"X-Test":"雪"}"""
+    )
+    check(dao.get(engine.id) == null)
+    try {
+        dao.insert(engine)
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            scenario.onActivity { HttpTtsEditDialog(engine.id).show(it.supportFragmentManager, "tts") }
+            expectVisible(engine.name, engine.url, engine.contentType!!)
+            capture("ttsEditor")
+            val updated = if (edit == null) engine else engine.copy(name = "CI 语音😀", url = "/voice?q={{speakText}}")
+            edit?.invoke(engine.name, updated.name)
+            edit?.invoke(engine.url, updated.url)
+            if (edit == null) {
+                scenario.recreate()
+                expectVisible(engine.name, engine.url)
+            }
+            clickLabel(context.getString(R.string.action_save))
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (dao.get(engine.id)?.lastUpdateTime == engine.lastUpdateTime &&
+                SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+            val saved = checkNotNull(dao.get(engine.id))
+            check(saved.lastUpdateTime != engine.lastUpdateTime)
+            assertEquals(updated.copy(lastUpdateTime = saved.lastUpdateTime), saved)
+        }
+    } finally {
+        dao.delete(engine)
+    }
+}
+
 internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
     val dao = appDb.bookmarkDao
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -330,6 +367,11 @@ class ReaderScreensTest {
     @Test
     fun sourceEditors() {
         sourceEditorsFixture({})
+    }
+
+    @Test
+    fun httpTtsEditor() {
+        ttsEditorFixture({})
     }
 
     @Test
