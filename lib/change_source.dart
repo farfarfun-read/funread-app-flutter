@@ -42,7 +42,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       final config = await _channel.invokeMapMethod('config');
       if (!mounted) return;
       final rows = await _channel.invokeListMethod<Map>('ready');
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _config = config;
         _rows = rows!;
         _error = null;
@@ -88,7 +89,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     if (score != null) setState(() => row['score'] = score);
     try {
       await _channel.invokeMethod<void>(action, {
-        'url': row['url'], 'source': row['source'], if (score != null) 'score': score,
+        'url': row['url'], 'source': row['source'], 'score': ?score,
       });
     } on PlatformException catch (e) {
       if (!mounted) return;
