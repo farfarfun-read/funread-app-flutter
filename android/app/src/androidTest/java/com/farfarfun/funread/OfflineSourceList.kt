@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import android.content.Intent
 import android.os.SystemClock
 import android.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
@@ -12,6 +13,8 @@ import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.RssArticle
+import com.farfarfun.funread.ui.rss.read.ReadRssActivity
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.ui.book.group.GroupManageDialog as BookGroups
@@ -199,6 +202,55 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
     }
 }
 
+private fun rssReading(origin: String, capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val article = RssArticle(origin = origin, link = "$origin/entry", title = "CI Story", group = "News",
+        description = """<meta name="viewport" content="width=device-width"><h2>CI Offline RSS</h2><p>雪与风</p>""")
+    val articles = appDb.rssArticleDao
+    val stars = appDb.rssStarDao
+    fun saved() = stars.get(origin, article.link)
+    fun awaitTitle(title: String) {
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        while (saved()?.title != title && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+        assertEquals(title, saved()?.title)
+    }
+    check(articles.get(origin, article.link) == null && saved() == null)
+    articles.insert(article)
+    try {
+        val intent = Intent(context, ReadRssActivity::class.java)
+            .putExtra("origin", origin).putExtra("link", article.link).putExtra("title", article.title)
+        val add = context.getString(R.string.out_favorites)
+        val edit = context.getString(R.string.in_favorites)
+        val refresh = context.getString(R.string.refresh)
+        val delete = context.getString(R.string.delete)
+        ActivityScenario.launch<ReadRssActivity>(intent).use {
+            expectVisible(refresh, add, "CI Offline RSS")
+            capture("rssReading")
+            clickLabel(refresh)
+            expectVisible(add, "CI Offline RSS")
+            clickLabel(add)
+            expectVisible(article.title, article.group, delete)
+            awaitTitle(article.title)
+            capture("rssFavoriteEdit")
+            changeField(article.title, "CI Saved")
+            clickLabel(context.getString(R.string.ok))
+            expectVisible(edit, "CI Offline RSS", absent = add)
+            awaitTitle("CI Saved")
+        }
+        ActivityScenario.launch<ReadRssActivity>(intent).use {
+            expectVisible(edit, "CI Offline RSS", absent = add)
+            clickLabel(edit)
+            expectVisible("CI Saved", delete)
+            clickLabel(delete)
+            expectVisible(add, "CI Offline RSS")
+            check(saved() == null)
+        }
+    } finally {
+        stars.delete(origin, article.link)
+        articles.delete(origin)
+    }
+}
+
 internal fun rssListFixture(capture: (String) -> Unit) {
     val dao = appDb.rssSourceDao
     val first = RssSource(
@@ -233,6 +285,7 @@ internal fun rssListFixture(capture: (String) -> Unit) {
             clickLabel(context.getString(R.string.ok))
             expectVisible("CI RSS B (南)", context.getString(R.string.select_all_count, 1, 2))
         }
+        rssReading(first.sourceUrl, capture)
     } finally {
         dao.delete(first, second)
     }
