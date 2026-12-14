@@ -14,7 +14,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'card': 0xffffffff, 'primary': 0xff000000,
-          'text': 0xff111111, 'accent': 0xff444444, 'charsets': ['UTF-8', 'GBK'],
+          'text': 0xff111111, 'secondary': 0xff777777, 'accent': 0xff444444, 'charsets': ['UTF-8', 'GBK'],
           'labels': {'title': 'URL 参数', 'ok': '确定'},
         };
       }
@@ -24,9 +24,15 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: UrlOptionPanel()));
     await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('URL 参数')).style?.color, const Color(0xff777777));
+    expect(tester.getTopLeft(find.text('useWebView')).dx, 64);
     await tester.tap(find.text('useWebView'));
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(8));
+    expect(tester.getTopLeft(fields.first).dx, 36);
+    expect(tester.getSize(fields.first).width, 248);
+    expect(tester.widget<TextField>(fields.first).decoration?.enabledBorder?.borderSide.color,
+      const Color(0xff444444));
     for (final (i, prefix, choice) in [(0, 'po', 'POST'), (1, 'gb', 'GBK')]) {
       await tester.enterText(fields.at(i), prefix);
       await tester.pumpAndSettle();

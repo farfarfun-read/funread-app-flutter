@@ -43,18 +43,26 @@ class _UrlOptionState extends State<UrlOptionPanel> {
     if (config == null) return const SizedBox.shrink();
     final accent = Color(config['accent']);
     final text = Color(config['text']);
+    final secondary = Color(config['secondary']);
     final labels = config['labels'];
     final useWebView = _values['webView'] as bool;
     void toggle() => setState(() => _values['webView'] = !useWebView);
     Widget field(String key, [List<String>? suggestions]) {
       void change(String value) => _values[key] = value;
-      Widget input([TextEditingController? controller, FocusNode? focus]) => TextField(
-        controller: controller, focusNode: focus, onChanged: change, autocorrect: false,
-        style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
-        decoration: ruleInput(key, accent),
-        maxLines: suggestions != null || key == 'retry' ? 1 : null,
-        keyboardType: key == 'retry' ? TextInputType.number : null,
-        inputFormatters: key == 'retry' ? [FilteringTextInputFormatter.digitsOnly] : null,
+      Widget input([TextEditingController? controller, FocusNode? focus]) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        child: TextField(
+          controller: controller, focusNode: focus, onChanged: change, autocorrect: false,
+          style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
+          decoration: ruleInput(key, accent).copyWith(
+            constraints: const BoxConstraints(minHeight: 49),
+            contentPadding: const EdgeInsets.only(top: 5),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+          ),
+          maxLines: suggestions != null || key == 'retry' ? 1 : null,
+          keyboardType: key == 'retry' ? TextInputType.number : null,
+          inputFormatters: key == 'retry' ? [FilteringTextInputFormatter.digitsOnly] : null,
+        ),
       );
       if (suggestions == null) return input();
       return Autocomplete<String>(
@@ -71,18 +79,24 @@ class _UrlOptionState extends State<UrlOptionPanel> {
         child: Material(color: Color(config['card']), borderRadius: BorderRadius.circular(14),
           child: Padding(padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Expanded(child: Text(labels['title'], style: TextStyle(color: text,
+              Expanded(child: Text(labels['title'], style: TextStyle(color: secondary,
                 fontSize: 18, fontWeight: FontWeight.bold))),
-              Semantics(button: true, child: InkWell(onTap: () => _finish(true), child: Padding(
-                padding: const EdgeInsets.all(12), child: Text(labels['ok'], style: TextStyle(color: text)),
+              Semantics(button: true, child: InkWell(onTap: () => _finish(true), child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 43),
+                child: Padding(padding: const EdgeInsets.all(12), child: Text(labels['ok'],
+                  style: TextStyle(color: secondary))),
               ))),
             ]),
             const SizedBox(height: 10),
             Flexible(child: SingleChildScrollView(child: Column(children: [
-              InkWell(onTap: toggle, child: Row(children: [
-                Checkbox(value: useWebView, activeColor: accent, onChanged: (_) => toggle()),
-                Text('useWebView', style: TextStyle(color: text)),
-              ])),
+              Align(alignment: AlignmentDirectional.centerStart, child: MergeSemantics(
+                child: InkWell(onTap: toggle, child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox.square(dimension: 32, child: Checkbox(
+                    value: useWebView, activeColor: accent, onChanged: (_) => toggle(),
+                  )),
+                  Text('useWebView', style: TextStyle(color: text)),
+                ])),
+              )),
               field('method', const ['POST', 'GET']),
               field('charset', List<String>.from(config['charsets'])),
               for (final key in ['headers', 'body', 'type', 'retry', 'webJs', 'js']) field(key),
