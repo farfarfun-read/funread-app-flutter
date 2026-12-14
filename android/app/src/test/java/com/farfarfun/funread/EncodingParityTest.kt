@@ -48,10 +48,13 @@ class EncodingParityTest {
         val values = listOf("", "雪😀", "a+b", "%2b", "%00", "%E9%9b%AA", "x=y=", "%2520", "x;y", "%26")
         for (key in values) for (first in values) for (last in values) {
             val query = "&&bare&$key=$first&$key=$last&"
-            val a = URLDecoder.decode(first, "utf-8")
-            val b = URLDecoder.decode(last, "utf-8")
-            assertArrayEquals(arrayOf(key, a, key, b), NativeCore.queryFields(query.toCharArray()))
-            assertEquals(mapOf(key to b), js.toURL("item?$query#end", "https://example.invalid/").searchParams)
+            val expected = query.split('&').mapNotNull {
+                val pair = it.split("=", limit = 2)
+                if (pair.size == 2) pair[0] to URLDecoder.decode(pair[1], "utf-8") else null
+            }
+            val fields = expected.flatMap { listOf(it.first, it.second) }.toTypedArray()
+            assertArrayEquals(query, fields, NativeCore.queryFields(query.toCharArray()))
+            assertEquals(query, expected.toMap(), js.toURL("item?$query#end", "https://example.invalid/").searchParams)
         }
         for (value in listOf("%", "%1", "%zz", "%ff", "%ed%a0%80", "\uD800")) {
             assertEquals(null, NativeCore.queryFields("k=$value".toCharArray()))
