@@ -1,16 +1,22 @@
 package com.farfarfun.funread.ui.book.changecover
 
-import android.content.Context
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.base.adapter.DiffRecyclerAdapter
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.databinding.ItemCoverBinding
 
 
-class CoverAdapter(context: Context, val callBack: CallBack) :
-    DiffRecyclerAdapter<SearchBook, ItemCoverBinding>(context) {
+class CoverAdapter(private val callBack: ChangeCoverDialog) :
+    DiffRecyclerAdapter<SearchBook, ItemCoverBinding>(callBack.requireContext()) {
+
+    fun attach(view: RecyclerView) {
+        view.layoutManager = GridLayoutManager(context, 3)
+        view.adapter = this
+    }
 
     override val diffItemCallback: DiffUtil.ItemCallback<SearchBook>
         get() = object : DiffUtil.ItemCallback<SearchBook>() {
@@ -47,9 +53,5 @@ class CoverAdapter(context: Context, val callBack: CallBack) :
                 }
             }
         }
-    }
-
-    interface CallBack {
-        fun changeTo(coverUrl: String)
     }
 }

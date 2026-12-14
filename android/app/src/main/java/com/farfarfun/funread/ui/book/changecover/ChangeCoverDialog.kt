@@ -8,7 +8,6 @@ import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.databinding.DialogChangeCoverBinding
@@ -25,8 +24,7 @@ import kotlinx.coroutines.launch
  * 换封面
  */
 class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
-    Toolbar.OnMenuItemClickListener,
-    CoverAdapter.CallBack {
+    Toolbar.OnMenuItemClickListener {
 
     constructor(name: String, author: String) : this() {
         arguments = Bundle().apply {
@@ -38,7 +36,7 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
     private val binding by viewBinding(DialogChangeCoverBinding::bind)
     private val callBack: CallBack? get() = activity as? CallBack
     private val viewModel: ChangeCoverViewModel by viewModels()
-    private val adapter by lazy { CoverAdapter(requireContext(), this) }
+    internal val adapter by lazy { CoverAdapter(this) }
 
     private val startStopMenuItem: MenuItem?
         get() = binding.toolBar.menu.findItem(R.id.menu_start_stop)
@@ -53,7 +51,7 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
         binding.toolBar.setTitle(R.string.change_cover_source)
         viewModel.initData(arguments)
         initMenu()
-        initView()
+        adapter.attach(binding.recyclerView)
         initData()
     }
 
@@ -61,11 +59,6 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
         binding.toolBar.inflateMenu(R.menu.change_cover)
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener(this)
-    }
-
-    private fun initView() {
-        binding.recyclerView.layoutManager = GridLayoutManager(requireContext(), 3)
-        binding.recyclerView.adapter = adapter
     }
 
     private fun initData() {
@@ -105,7 +98,7 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
         return false
     }
 
-    override fun changeTo(coverUrl: String) {
+    internal fun changeTo(coverUrl: String) {
         callBack?.coverChangeTo(coverUrl)
         dismissAllowingStateLoss()
     }
