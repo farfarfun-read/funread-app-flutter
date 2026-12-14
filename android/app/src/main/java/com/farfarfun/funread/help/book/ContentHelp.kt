@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.book
 
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import java.util.regex.Pattern
 import kotlin.math.max
@@ -16,15 +17,22 @@ object ContentHelp {
      * @return
      */
     fun reSegment(content: String, chapterName: String): String {
-        var content1 = content
-        val p = content1
+        if (NativeCore.available) {
+            NativeCore.reflow(content.toCharArray(), chapterName.toCharArray(), AppPattern.unicodeSpaces, null)
+                ?.let { return it.concatToString() }
+        }
+        return legacySegment(content, chapterName, Math::random)
+    }
+
+    internal fun legacySegment(content: String, chapterName: String, draw: () -> Double): String {
+        val p = content
             .replace("&quot;".toRegex(), "“")
             .replace("[:：]['\"‘”“]+".toRegex(), "：“")
             .replace("[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .split("\n(\\s*)".toRegex()).toTypedArray()
 
         //初始化StringBuilder的长度,在原content的长度基础上做冗余
-        val buffer = StringBuilder((content1.length * 1.15).toInt())
+        val buffer = StringBuilder((content.length * 1.15).toInt())
         //          章节的文本格式为章节标题-空行-首段，所以处理段落时需要略过第一行文本。
         buffer.append("  ")
         if (chapterName.trim { it <= ' ' } != p[0].trim { it <= ' ' }) {
@@ -56,17 +64,12 @@ object ContentHelp {
                 "([问说喊唱叫骂道着答])[\\.。]".toRegex(),
                 "$1。\n"
             )
-        val reduced = if (NativeCore.available) {
-            NativeCore.reflow(prepared.toCharArray(), content.toCharArray(), null)
-                ?.concatToString()
-        } else null
-        content1 = ((reduced ?: legacyReflow(prepared, makeDict(content))) //         处理章节头部空格和换行
+        return legacyReflow(prepared, makeDict(content), draw)
             .replaceFirst("^\\s+".toRegex(), "")
             .replace("\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .replace("[:：][”“\"\\s]+".toRegex(), "：“")
             .replace("\n[\"“”]([^\n\"“”]+)([,:，：][\"”“])([^\n\"“”]+)".toRegex(), "\n$1：“$3")
-            .replace("\n(\\s*)".toRegex(), "\n"))
-        return content1
+            .replace("\n(\\s*)".toRegex(), "\n")
     }
 
     /**
@@ -181,7 +184,7 @@ object ContentHelp {
     }
 
     // 对内容重新划分段落.输入参数str已经使用换行符预分割
-    internal fun legacyReflow(text: String, dict: List<String>, draw: () -> Double = Math::random): String {
+    private fun legacyReflow(text: String, dict: List<String>, draw: () -> Double): String {
         val buffer = StringBuilder(text.length)
         for (line in text.split('\n')) {
             buffer.append('\n')
@@ -506,7 +509,7 @@ object ContentHelp {
      * @param str
      * @return 词条列表
      */
-    internal fun makeDict(str: String): List<String> {
+    private fun makeDict(str: String): List<String> {
 
         // 引号中间不包含任何标点
         val patten = Pattern.compile(

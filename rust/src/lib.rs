@@ -19,6 +19,7 @@ mod records;
 mod reflow;
 mod rules;
 mod search;
+mod segment;
 mod shelf;
 mod sources;
 mod text_file;

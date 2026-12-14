@@ -594,7 +594,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reduceDialogu
     result.unwrap_or(ptr::null_mut())
 }
 
-fn replace_literal(text: &[u16], pattern: &[u16], replacement: &[u16]) -> Option<Vec<u16>> {
+pub(crate) fn replace_literal(
+    text: &[u16],
+    pattern: &[u16],
+    replacement: &[u16],
+) -> Option<Vec<u16>> {
     let positions = find_positions(text, pattern);
     let retained = text.len() - positions.len() * pattern.len();
     let size = retained.checked_add(positions.len().checked_mul(replacement.len())?)?;

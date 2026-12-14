@@ -79,33 +79,34 @@ class ChapterParityTest {
     @Test
     fun reflowMatchesOriginalQuoteGroupsDictionaryAndRandomDraws() {
         val generator = java.util.Random(131)
-        val dict = listOf("锅", "苹果", "甲😀")
-        val source = dict.joinToString("，") { "“$it”、“$it”" }.toCharArray()
         val pieces = listOf("甲", "😀", "问", "说", "。", "，", "、", "：", ":", "和", "或", "与", "的",
-            "\"","“", "”", "/", "“锅”", "“甲😀”", "“苹果”", "。！", "𠮷", "\n", "?", "一。二。三。四。五。六。")
-        repeat(3000) { seed ->
+            "\"","“", "”", "/", "“锅”", "“甲😀”", "“苹果”", "。！", "𠮷", "\n", "?", "一。二。三。四。五。六。",
+            "说.", "“？。!~”", "“？。！!~乙", "&quot;", "'", "‘", " ", "\t", "\r\n", "\n\n", "　", "\u00a0")
+        repeat(5000) { seed ->
             val text = buildString {
+                if (seed % 2 == 0) append(" 首章 \r\n")
                 repeat(generator.nextInt(80)) { append(pieces[generator.nextInt(pieces.size)]) }
             }
-            val original = java.util.Random(seed.toLong())
-            val native = java.util.Random(seed.toLong())
-            val expected = ContentHelp.legacyReflow(text, dict, original::nextDouble)
-            val result = checkNotNull(NativeCore.reflow(text.toCharArray(), source, native))
-            assertEquals(text, expected, result.concatToString())
-            assertEquals(text, original.nextLong(), native.nextLong())
+            compareReflow(text, seed)
         }
+    }
+
+    private fun compareReflow(text: String, seed: Int) {
+        val original = java.util.Random(seed.toLong())
+        val native = java.util.Random(seed.toLong())
+        val expected = ContentHelp.legacySegment(text, "首章", original::nextDouble)
+        val result = NativeCore.reflow(text.toCharArray(), "首章".toCharArray(), false, native)
+        assertEquals("seed=$seed $text", expected, checkNotNull(result).concatToString())
+        assertEquals("seed=$seed $text", original.nextLong(), native.nextLong())
     }
 
     @Test
     fun dictionaryFiltersRepeatedQuotedWordsUsingPlatformPunctuation() {
         val parts = listOf("甲", "𠮷😀", "\uD800", "甲\n乙", "甲\r乙", "a_b", "中。文", "1+2", "《书》",
             "甲،乙", "甲\u2019乙", "甲\u00a0乙", "甲\uD800\uDD00乙", "甲".repeat(14), "乙".repeat(15))
-        for (word in parts) for (mark in "\"'”“") for (copies in 1..3) {
+        for (word in parts) for (mark in "\"'”“") for (copies in 0..2) {
             val source = ("$mark$word$mark，").repeat(copies)
-            val text = "他说：“$word”旁白"
-            val expected = ContentHelp.legacyReflow(text, ContentHelp.makeDict(source)) { 0.5 }
-            val result = NativeCore.reflow(text.toCharArray(), source.toCharArray(), java.util.Random(0))
-            assertEquals(source, expected, checkNotNull(result).concatToString())
+            compareReflow("${source}他说：“$word”旁白", copies)
         }
     }
 

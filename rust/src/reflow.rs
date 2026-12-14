@@ -1,11 +1,12 @@
 use crate::content::{merge_dialogue, quote, read, reduce_dialogue, split_candidates};
+use crate::segment::{finish, is_speech_verb, prepare};
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JValue};
-use jni::sys::jcharArray;
+use jni::sys::{jboolean, jcharArray};
 use std::collections::HashSet;
 use std::ptr;
 
-fn sentence_end(c: u16) -> bool {
+pub(crate) fn sentence_end(c: u16) -> bool {
     matches!(c, 0xff1f | 0x3002 | 0xff01 | 63 | 33 | 126)
 }
 
@@ -159,10 +160,7 @@ impl Paragraph {
                     self.modes[n - 2] = 4;
                 }
                 self.modes[n - 1] = -4;
-            } else if !"问说喊唱叫骂道着答"
-                .encode_utf16()
-                .any(|c| c == self.text[self.text.len() - 2])
-            {
+            } else if !is_speech_verb(self.text[self.text.len() - 2]) {
                 self.text.push(0x201d);
             }
         }
@@ -259,13 +257,14 @@ fn force(
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reflow(
     mut env: JNIEnv,
     _object: JObject,
-    text: JCharArray,
     source: JCharArray,
+    title: JCharArray,
+    unicode: jboolean,
     random: JObject,
 ) -> jcharArray {
     let result = (|| {
-        let text = read(&env, &text)?;
         let source = read(&env, &source)?;
+        let text = prepare(&source, &read(&env, &title)?, unicode != 0)?;
         let dictionary = dictionary(&mut env, &source)?;
         let math = env.find_class("java/lang/Math").ok()?;
         let mut draw = || {
@@ -281,7 +280,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reflow(
             buffer.push(10);
             buffer.extend(Paragraph::analyze(line, &dictionary).finish(&mut draw)?);
         }
-        let output = reduce_dialogue(&buffer);
+        let output = finish(&reduce_dialogue(&buffer), unicode != 0);
         let result = env.new_char_array(output.len().try_into().ok()?).ok()?;
         env.set_char_array_region(&result, 0, &output).ok()?;
         Some(result.into_raw())
