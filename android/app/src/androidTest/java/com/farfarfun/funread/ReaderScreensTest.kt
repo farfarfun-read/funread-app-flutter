@@ -709,6 +709,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun uploadRuleOptions() {
+        uploadRuleFixture({})
+    }
+
+    @Test
     fun restoreIgnoreOptions() {
         restoreIgnoreFixture({})
     }
