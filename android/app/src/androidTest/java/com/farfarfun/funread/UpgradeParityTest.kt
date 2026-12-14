@@ -41,7 +41,9 @@ import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.config.MoreConfigDialog
+import com.farfarfun.funread.ui.book.read.config.ReadStyleDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -595,6 +597,35 @@ class UpgradeParityTest {
                     val restore = prefs.edit()
                     if (oldConverter == null) restore.remove(converter) else restore.putInt(converter, oldConverter)
                     check(restore.commit())
+                }
+                val style = ReadStyleDialog()
+                val oldIndent = ReadBookConfig.paragraphIndent
+                try {
+                    it.onActivity { activity -> style.show(activity.supportFragmentManager, "readStyle") }
+                    val indent = context.getString(R.string.text_indent)
+                    val animation = context.getString(R.string.page_anim)
+                    expectVisible(indent, animation, context.getString(R.string.text_size))
+                    screenshot("readerStyle")
+                    val options = context.resources.getStringArray(R.array.indent)
+                    val next = if (oldIndent == "　") 2 else 1
+                    clickLabel(indent)
+                    expectVisible(options[1], options[2])
+                    screenshot("readerIndent")
+                    clickLabel(options[next])
+                    expectVisible(indent, animation, absent = options[next])
+                    assertEquals("　".repeat(next), ReadBookConfig.paragraphIndent)
+                    if (oldIndent.length in options.indices && oldIndent.all { c -> c == '　' }) {
+                        clickLabel(indent)
+                        expectVisible(options[oldIndent.length], options[1])
+                        clickLabel(options[oldIndent.length])
+                        expectVisible(indent, animation, absent = options[1])
+                        assertEquals(oldIndent, ReadBookConfig.paragraphIndent)
+                    }
+                } finally {
+                    it.onActivity {
+                        ReadBookConfig.paragraphIndent = oldIndent
+                        if (style.isAdded) style.dismissNow()
+                    }
                 }
                 val more = MoreConfigDialog()
                 val lightKey = "keep_light"
