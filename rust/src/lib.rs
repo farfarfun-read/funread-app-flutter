@@ -3,6 +3,7 @@ mod backup;
 mod book_type;
 mod bookmarks;
 mod chapters;
+mod complete;
 mod content;
 mod encoding;
 mod epub;

@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.utils.EncoderUtils
 import android.util.Base64
@@ -48,6 +49,12 @@ internal fun offlineScript(): String = buildString {
             record("bytesToStr($charset)") { js.bytesToStr(text.toByteArray(), charset) }
         }
         record("hexEncodeToString") { js.hexEncodeToString(text) }
+    }
+    for (field in listOf(null, "", "a", "a@text||img&&p", "img.cover-1", "img.书", "img[@id]",
+        "//a%%img", "@Xpath://img//text()", "a,{}##tail", "a##x##b", "a@js:x", "a\n", "\uD800")) {
+        for (previous in listOf(null, "$.list")) for (kind in 1..3) {
+            record("autoComplete($kind,$previous)") { RuleComplete.autoComplete(field, previous, kind) }
+        }
     }
     val analyzer = AnalyzeRule()
     val base = "https://books.invalid:8080/path/to/book"

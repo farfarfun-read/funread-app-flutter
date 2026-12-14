@@ -35,6 +35,7 @@ internal object NativeCore {
     external fun pageUrl(input: CharArray, page: Int): CharArray?
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
+    external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?
     external fun debugTarget(input: ByteArray): Int
     external fun moveOrders(orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0): IntArray?
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?

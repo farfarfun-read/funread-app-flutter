@@ -547,6 +547,8 @@
 
 字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。[8d415b3 覆盖升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 增加时间函数的 Rhino 调用，直接对照包含负时间、跨 2038 年、三个时区偏移和错误格式。
 
+[40c2b80 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49212096324) 四轮各 619 行，增加文件读取、目录文本拼接、删除、ZIP 字节和文本共六项，含 Rhino 调用、GBK、非法字符集、缺失路径、越界拒绝、删除结果及 ZIP 偶数项被跳过的兼容行为。文件及归档仍用原实现。Rhino 中 getFile 返回空值，importScript 只覆盖本地脚本，这两项未勾选。
+
 按名称合并重载。共 79 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
 
 [API 35 覆盖安装对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145056209/job/151178687841) 在原版 100160 两轮以及升级版 100390 一轮均调用 APK 内 BookSource，逐字节比较 [测试输入与输出](../android/app/src/androidTest/java/com/farfarfun/funread/UpgradeParityTest.kt) 的记录。以下 7 项共 12 个重载的 191 次调用输出一致，包含 UTF-16 码元、字节数组、空值或异常类型及消息。此结果只表示样本通过。尚未覆盖所有字符集、超长输入、Rhino 参数转换与设备差异。
@@ -566,7 +568,7 @@
 - [x] `bytesToStr` × 2
 - [ ] `cacheFile` × 2
 - [ ] `connect` × 2
-- [ ] `deleteFile`
+- [x] `deleteFile`
 - [ ] `downloadFile` × 2
 - [x] `encodeURI` × 2
 - [ ] `get`
@@ -577,11 +579,11 @@
 - [ ] `getRarByteArrayContent`
 - [ ] `getRarStringContent` × 2
 - [ ] `getSource`
-- [ ] `getTxtInFolder`
+- [x] `getTxtInFolder`
 - [ ] `getVerificationCode`
 - [ ] `getWebViewUA`
-- [ ] `getZipByteArrayContent`
-- [ ] `getZipStringContent` × 2
+- [x] `getZipByteArrayContent`
+- [x] `getZipStringContent` × 2
 - [ ] `head`
 - [x] `hexDecodeToByteArray`
 - [x] `hexDecodeToString`
@@ -596,8 +598,8 @@
 - [ ] `queryBase64TTF`
 - [ ] `queryTTF` × 2
 - [ ] `randomUUID`
-- [ ] `readFile`
-- [ ] `readTxtFile` × 2
+- [x] `readFile`
+- [x] `readTxtFile` × 2
 - [ ] `replaceFont` × 2
 - [x] `s2t`
 - [ ] `startBrowser`

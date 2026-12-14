@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.model.NativeCore
 
 @Suppress("RegExpRedundantEscape")
 object RuleComplete {
@@ -34,6 +35,14 @@ object RuleComplete {
         preRule: String? = null,
         type: Int = 1
     ): String? {
+        if (!rules.isNullOrEmpty() && NativeCore.available) {
+            NativeCore.completeRule(rules.toCharArray(), preRule.orEmpty().toCharArray(), type)
+                ?.let { return it }
+        }
+        return original(rules, preRule, type)
+    }
+
+    internal fun original(rules: String?, preRule: String?, type: Int): String? {
         if (rules.isNullOrEmpty() || rules.contains(notComplete) || preRule?.contains(notComplete) == true) {
             return rules
         }
@@ -83,6 +92,4 @@ object RuleComplete {
             else -> rules
         }
     }
-
-
 }
