@@ -9,13 +9,68 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertEquals
+
+private fun ActivityScenario<Activity>.variableMenu(id: Int) {
+    onActivity { activity ->
+        val menu = PopupMenu(activity, activity.window.decorView).menu
+        (activity as BaseActivity<*>).onCompatOptionsItemSelected(menu.add(0, id, 0, ""))
+    }
+}
+
+private fun bookVariables(source: BookSource, capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val url = "${source.bookSourceUrl}/variable"
+    val book = Book(bookUrl = url, name = "CI Variable", author = "Tester",
+        origin = source.bookSourceUrl, originName = source.bookSourceName, tocUrl = "$url/chapters",
+        totalChapterNum = 1, durChapterPos = 7, durChapterTitle = "Only chapter",
+        variable = """{"custom":"Initial book","extra":"Keep"}""")
+    val books = appDb.bookDao
+    check(books.getBook(url) == null)
+    books.insert(book)
+    try {
+        appDb.bookChapterDao.insert(BookChapter(bookUrl = url, url = "$url/1", title = "Only chapter"))
+        val intent = Intent(context, BookInfoActivity::class.java).putExtra("bookUrl", url)
+        val save = context.getString(R.string.action_save)
+        val hint = """book.getVariable("custom")"""
+        ActivityScenario.launch<Activity>(intent).use { scenario ->
+            expectVisible(book.name, source.bookSourceName)
+            scenario.variableMenu(R.id.menu_set_book_variable)
+            expectVisible(hint, "Initial book", save)
+            capture("bookVariable")
+            changeField("Initial book", "Book 雪😀")
+            clickLabel(save)
+            expectVisible(book.name, absent = hint)
+            val until = SystemClock.elapsedRealtime() + 10000
+            while (books.getBook(url)?.getCustomVariable() != "Book 雪😀" && SystemClock.elapsedRealtime() < until) {
+                SystemClock.sleep(50)
+            }
+            assertEquals("Book 雪😀", books.getBook(url)?.getCustomVariable())
+            assertEquals("Book value", source.getVariable())
+            scenario.variableMenu(R.id.menu_set_source_variable)
+            expectVisible("source.getVariable()", "Book value", save)
+            changeField("Book value", "Changed source")
+            clickLabel(save)
+            expectVisible(book.name, absent = "source.getVariable()")
+            assertEquals("Changed source", source.getVariable())
+        }
+        val stored = checkNotNull(books.getBook(url))
+        assertEquals(7, stored.durChapterPos)
+        assertEquals("Book 雪😀", stored.getCustomVariable())
+        assertEquals("Keep", stored.getVariable("extra"))
+    } finally {
+        books.delete(book)
+    }
+}
 
 internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -37,6 +92,8 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
         LocalConfig.edit().putInt(key, 1).apply()
         books.insert(book)
         feeds.insert(rss)
+        book.setVariable("Book value")
+        bookVariables(book, capture)
         book.setVariable("Book value")
         rss.setVariable("RSS value")
         for (feed in listOf(false, true)) {
@@ -60,11 +117,7 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
                 expectVisible(name, url)
                 capture(if (feed) "rssEdit" else "sourceEdit")
                 fun openVariable(expected: String) {
-                    scenario.onActivity { activity ->
-                        val menu = PopupMenu(activity, activity.window.decorView).menu
-                        val item = menu.add(0, R.id.menu_set_source_variable, 0, "")
-                        (activity as BaseActivity<*>).onCompatOptionsItemSelected(item)
-                    }
+                    scenario.variableMenu(R.id.menu_set_source_variable)
                     expectVisible(expected, "source.getVariable()", context.getString(R.string.variable_comment))
                 }
                 val initial = if (feed) "RSS value" else "Book value"
