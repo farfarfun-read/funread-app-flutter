@@ -32,7 +32,7 @@ import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.ui.widget.dialog.UrlOptionDialog
+import com.farfarfun.funread.ui.widget.dialog.showUrlOptions
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.ui.widget.text.EditEntity
@@ -605,7 +605,7 @@ class BookSourceEditActivity :
     override fun onHelpActionSelect(action: String) {
         when (action) {
             "addGroup" -> alertGroups()
-            "urlOption" -> UrlOptionDialog(this) { sendText(it) }.show()
+            "urlOption" -> showUrlOptions()
             "ruleHelp" -> showHelp("ruleHelp")
             "jsHelp" -> showHelp("jsHelp")
             "regexHelp" -> showHelp("regexHelp")

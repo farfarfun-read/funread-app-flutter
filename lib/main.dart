@@ -54,6 +54,7 @@ import 'tap_grid.dart';
 import 'themes.dart';
 import 'fonts.dart';
 import 'link_rule.dart';
+import 'url_option.dart';
 import 'verification.dart';
 import 'settings.dart';
 
@@ -95,6 +96,7 @@ class FunRead extends StatelessWidget {
       "/sourceGroups" => const SourceGroupsPanel(),
       "/sourceFields" => const SourceFieldsPanel(),
       "/codeEditor" => const CodeEditorPanel(),
+      "/urlOption" => const UrlOptionPanel(),
       "/dict" => const DictPanel(),
       "/ruleEdit" => const RuleEditPanel(),
       "/replaceEdit" => const ReplaceEditPanel(),

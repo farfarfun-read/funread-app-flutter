@@ -967,7 +967,7 @@ private fun field(value: String): AccessibilityNodeInfo? {
     return InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow?.let { find(it, value) }
 }
 
-private fun focusField(value: String): AccessibilityNodeInfo {
+internal fun focusField(value: String): AccessibilityNodeInfo {
     val input = checkNotNull(field(value))
     fun writable(node: AccessibilityNodeInfo) = node.isFocused &&
         node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }

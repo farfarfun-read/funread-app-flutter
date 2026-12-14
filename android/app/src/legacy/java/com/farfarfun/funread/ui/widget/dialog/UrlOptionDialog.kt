@@ -8,8 +8,13 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.databinding.DialogUrlOptionEditBinding
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.setLayout
+
+internal fun <T> T.showUrlOptions() where T : Context, T : KeyboardToolPop.CallBack {
+    UrlOptionDialog(this) { sendText(it) }.show()
+}
 
 class UrlOptionDialog(context: Context, private val success: (String) -> Unit) : Dialog(context) {
 

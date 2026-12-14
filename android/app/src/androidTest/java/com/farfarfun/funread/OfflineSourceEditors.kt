@@ -2,7 +2,9 @@ package com.farfarfun.funread
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.PopupMenu
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +19,7 @@ import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
+import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertEquals
 
@@ -136,7 +139,19 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
                 edit?.invoke(name, "$name edited")
                 tab(1)
                 expectVisible(original)
-                edit?.invoke(original, changed)
+                val input = focusField(original)
+                check(input.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, original.length)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, original.length)
+                }))
+                scenario.onActivity { (it as KeyboardToolPop.CallBack).onHelpActionSelect("urlOption") }
+                expectVisible(context.getString(R.string.url_option), "useWebView", "method", "charset")
+                if (!feed) capture("urlOption")
+                clickLabel("useWebView")
+                clickLabel(context.getString(R.string.ok))
+                val withOptions = original + """{"webView":true}"""
+                expectVisible(withOptions)
+                changeField(withOptions, if (edit == null) original else changed)
                 if (feed) {
                     tab(2)
                     expectVisible(context.getString(R.string.enable_js))
