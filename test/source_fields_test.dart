@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/source_fields.dart';
+
+void main() {
+  testWidgets('source code fields keep selected UTF-16 ranges and isolate tab edits', (tester) async {
+    const channel = MethodChannel('funread/sourceFields');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'text': 0xff111111, 'accent': 0xff444444,
+          'secondary': 0xff888888, 'maxLines': 10, 'syntax': [
+            ['@js:', 0xff00ff00], ['var', 0xff0000ff],
+          ],
+        };
+      }
+      if (call.method == 'ready') {
+        return {'revision': 1, 'fields': [
+          {'hint': 'Name', 'value': '@js:var 😃'},
+          {'hint': 'Enable JS', 'value': false},
+        ]};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> send(String method, Object value) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, value)), (_) {});
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const MaterialApp(home: SourceFieldsPanel()));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    final input = tester.widget<TextField>(field);
+    expect(input.maxLines, 10);
+    final controller = input.controller!;
+    final span = controller.buildTextSpan(context: tester.element(field), withComposing: false);
+    expect(span.toPlainText(), '@js:var 😃');
+    expect(span.children![1].style!.color, const Color(0xff0000ff));
+    await tester.showKeyboard(field);
+    expect(calls.last.method, 'focus');
+    controller.selection = const TextSelection(baseOffset: 10, extentOffset: 8);
+    await send('insert', '雪');
+    expect(calls.last.arguments, {'revision': 1, 'index': 0, 'value': '@js:var 雪'});
+    await tester.tap(find.text('Enable JS'));
+    expect(calls.last.arguments, {'revision': 1, 'index': 1, 'value': 'true'});
+    await send('fields', {'revision': 2, 'fields': [{'hint': 'Title', 'value': 'Title selector'}]});
+    expect(find.text('Enable JS'), findsNothing);
+    await send('fields', {'revision': 1, 'fields': []});
+    await send('insert', 'ignored');
+    expect(tester.widget<TextField>(field).controller!.text, 'Title selector');
+    await tester.enterText(field, 'h1@text');
+    expect(calls.last.arguments, {'revision': 2, 'index': 0, 'value': 'h1@text'});
+  });
+
+  test('source indentation is added only inside existing text', () {
+    String enter(String text, int at) {
+      final old = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: at));
+      final next = TextEditingValue(text: text.replaceRange(at, at, '\n'),
+        selection: TextSelection.collapsed(offset: at + 1));
+      return const SourceIndent().formatEditUpdate(old, next).text;
+    }
+    expect(enter('a\n  if(x){z', 10), 'a\n  if(x){\n  \tz');
+    expect(enter('a\n// test!', 9), 'a\n// test\n//!');
+    expect(enter('abc(', 4), 'abc(\n');
+    expect(enter('(a)', 2), '(a\n\t)');
+  });
+}

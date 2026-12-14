@@ -29,6 +29,7 @@ import 'search_content.dart';
 import 'shelf.dart';
 import 'source_debug.dart';
 import 'source_groups.dart';
+import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
 
@@ -61,6 +62,7 @@ class FunRead extends StatelessWidget {
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
       "/sourceGroups" => const SourceGroupsPanel(),
+      "/sourceFields" => const SourceFieldsPanel(),
       "/dict" => const DictPanel(),
       "/ruleEdit" => const RuleEditPanel(),
       "/replaceEdit" => const ReplaceEditPanel(),

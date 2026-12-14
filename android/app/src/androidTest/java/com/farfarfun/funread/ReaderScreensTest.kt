@@ -283,6 +283,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
     @Test
+    fun sourceEditors() {
+        sourceEditorsFixture({})
+    }
+
+    @Test
     fun replaceEditor() {
         replaceEditorFixture({})
     }

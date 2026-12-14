@@ -1,6 +1,11 @@
-package com.farfarfun.funread.ui.rss.source.edit
+package com.farfarfun.funread.base
 
 import android.annotation.SuppressLint
+import android.widget.EditText
+import androidx.fragment.app.FragmentActivity
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.ui.widget.recycler.NoChildScrollLinearLayoutManager
+import com.farfarfun.funread.utils.setEdgeEffectColor
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -17,7 +22,27 @@ import com.farfarfun.funread.ui.widget.code.addFunReadPattern
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.isTrue
 
-class RssSourceEditAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+class SourceFields(private val recycler: RecyclerView) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    companion object {
+        fun attach(activity: FragmentActivity, recycler: RecyclerView) = SourceFields(recycler).also {
+            recycler.setEdgeEffectColor(activity.primaryColor)
+            recycler.layoutManager = NoChildScrollLinearLayoutManager(activity)
+            recycler.adapter = it
+        }
+    }
+
+    private val input get() = recycler.rootView.findFocus() as? EditText
+    val focusedKey get() = input?.getTag(R.id.tag) as? String
+
+    fun insert(text: String) {
+        val view = input ?: return
+        val start = view.selectionStart
+        val end = view.selectionEnd
+        val edit = view.editableText
+        if (start < 0 || start >= edit.length) edit.append(text)
+        else edit.replace(minOf(start, end), maxOf(start, end), text)
+    }
+
 
     val editEntityMaxLine = AppConfig.sourceEditMaxLine
 
@@ -26,6 +51,7 @@ class RssSourceEditAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         set(value) {
             field = value
             notifyDataSetChanged()
+            recycler.scrollToPosition(0)
         }
 
     override fun getItemViewType(position: Int): Int {
@@ -67,6 +93,7 @@ class RssSourceEditAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(editEntity: EditEntity) = binding.run {
+            editText.setTag(R.id.tag, editEntity.key)
             editText.maxLines = editEntityMaxLine
             if (editText.getTag(R.id.tag1) == null) {
                 val listener = object : View.OnAttachStateChangeListener {

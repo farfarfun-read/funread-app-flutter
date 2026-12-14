@@ -63,12 +63,17 @@
         android:elevation="3dp"
         tools:ignore="SpeakableTextPresentCheck" />
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recycler_view"
+    <FrameLayout
+        android:id="@+id/source_fields"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        app:layoutManager="com.farfarfun.funread.ui.widget.recycler.NoChildScrollLinearLayoutManager"
-        tools:listitem="@layout/item_source_edit" />
+        android:layout_height="match_parent">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recycler_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            tools:listitem="@layout/item_source_edit" />
+    </FrameLayout>
 
 </LinearLayout>

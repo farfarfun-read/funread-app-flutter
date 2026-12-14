@@ -4,7 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.EditText
+import com.farfarfun.funread.base.SourceFields
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.tabs.TabLayout
@@ -26,7 +26,6 @@ import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.search.SearchScope
 import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
@@ -36,7 +35,6 @@ import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.dialog.UrlOptionDialog
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
-import com.farfarfun.funread.ui.widget.recycler.NoChildScrollLinearLayoutManager
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.imeHeight
@@ -44,7 +42,6 @@ import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.shareWithQr
@@ -65,7 +62,7 @@ class BookSourceEditActivity :
     override val binding by viewBinding(ActivityBookSourceEditBinding::inflate)
     override val viewModel by viewModels<BookSourceEditViewModel>()
 
-    private val adapter by lazy { BookSourceEditAdapter() }
+    private val fields by lazy { SourceFields.attach(this, binding.recyclerView) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
     private val searchEntities: ArrayList<EditEntity> = ArrayList()
     private val exploreEntities: ArrayList<EditEntity> = ArrayList()
@@ -183,9 +180,6 @@ class BookSourceEditActivity :
         binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
             setText(R.string.source_tab_content)
         })
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
-        binding.recyclerView.layoutManager = NoChildScrollLinearLayoutManager(this)
-        binding.recyclerView.adapter = adapter
         binding.tabLayout.setBackgroundColor(backgroundColor)
         binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -201,7 +195,7 @@ class BookSourceEditActivity :
                 setEditEntities(tab?.position)
             }
         })
-        binding.recyclerView.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        binding.sourceFields.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
             view.bottomPadding = if (imeHeight == 0) navigationBarHeight else 0
@@ -231,7 +225,7 @@ class BookSourceEditActivity :
     }
 
     private fun setEditEntities(tabPosition: Int?) {
-        adapter.editEntities = when (tabPosition) {
+        fields.editEntities = when (tabPosition) {
             1 -> searchEntities
             2 -> exploreEntities
             3 -> infoEntities
@@ -240,7 +234,6 @@ class BookSourceEditActivity :
 //            6 -> reviewEntities
             else -> sourceEntities
         }
-        binding.recyclerView.scrollToPosition(0)
     }
 
     private fun upSourceView(bookSource: BookSource?) {
@@ -591,9 +584,8 @@ class BookSourceEditActivity :
             SelectItem("js教程", "jsHelp"),
             SelectItem("正则教程", "regexHelp"),
         )
-        val view = window.decorView.findFocus()
-        if (view is EditText) {
-            when (view.getTag(R.id.tag)) {
+        fields.focusedKey?.let { key ->
+            when (key) {
                 "bookSourceGroup" -> {
                     helpActions.add(
                         SelectItem("插入分组", "addGroup")
@@ -624,20 +616,7 @@ class BookSourceEditActivity :
     }
 
     override fun sendText(text: String) {
-        if (text.isBlank()) return
-        val view = window.decorView.findFocus()
-        if (view is EditText) {
-            val start = view.selectionStart
-            val end = view.selectionEnd
-            val edit = view.editableText//获取EditText的文字
-            if (start < 0 || start >= edit.length) {
-                edit.append(text)
-            } else if (start > end) {
-                edit.replace(end, start, text)
-            } else {
-                edit.replace(start, end, text)//光标所在位置插入文字
-            }
-        }
+        if (text.isNotBlank()) fields.insert(text)
     }
 
     private fun setSourceVariable() {

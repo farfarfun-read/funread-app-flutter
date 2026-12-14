@@ -3,7 +3,7 @@ package com.farfarfun.funread.ui.rss.source.edit
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.EditText
+import com.farfarfun.funread.base.SourceFields
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.tabs.TabLayout
@@ -17,7 +17,6 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
@@ -33,7 +32,6 @@ import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.shareWithQr
@@ -56,7 +54,7 @@ class RssSourceEditActivity :
     private val softKeyboardTool by lazy {
         KeyboardToolPop(this, lifecycleScope, binding.root, this)
     }
-    private val adapter by lazy { RssSourceEditAdapter() }
+    private val fields by lazy { SourceFields.attach(this, binding.recyclerView) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
     private val listEntities: ArrayList<EditEntity> = ArrayList()
     private val webViewEntities: ArrayList<EditEntity> = ArrayList()
@@ -171,8 +169,6 @@ class RssSourceEditActivity :
         binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
             text = "WEB_VIEW"
         })
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
-        binding.recyclerView.adapter = adapter
         binding.tabLayout.setBackgroundColor(backgroundColor)
         binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -188,7 +184,7 @@ class RssSourceEditActivity :
                 setEditEntities(tab?.position)
             }
         })
-        binding.recyclerView.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        binding.sourceFields.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
             view.bottomPadding = if (imeHeight == 0) navigationBarHeight else 0
@@ -199,11 +195,10 @@ class RssSourceEditActivity :
 
     private fun setEditEntities(tabPosition: Int?) {
         when (tabPosition) {
-            1 -> adapter.editEntities = listEntities
-            2 -> adapter.editEntities = webViewEntities
-            else -> adapter.editEntities = sourceEntities
+            1 -> fields.editEntities = listEntities
+            2 -> fields.editEntities = webViewEntities
+            else -> fields.editEntities = sourceEntities
         }
-        binding.recyclerView.scrollToPosition(0)
     }
 
     private fun upSourceView(rssSource: RssSource?) {
@@ -388,20 +383,7 @@ class RssSourceEditActivity :
     }
 
     override fun sendText(text: String) {
-        if (text.isBlank()) return
-        val view = window.decorView.findFocus()
-        if (view is EditText) {
-            val start = view.selectionStart
-            val end = view.selectionEnd
-            val edit = view.editableText//获取EditText的文字
-            if (start < 0 || start >= edit.length) {
-                edit.append(text)
-            } else if (start > end) {
-                edit.replace(end, start, text)
-            } else {
-                edit.replace(start, end, text)//光标所在位置插入文字
-            }
-        }
+        if (text.isNotBlank()) fields.insert(text)
     }
 
 }

@@ -1,0 +1,228 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'reader_theme.dart';
+
+const _channel = MethodChannel('funread/sourceFields');
+
+class SourceFieldsPanel extends StatefulWidget {
+  const SourceFieldsPanel({super.key});
+
+  @override
+  State<SourceFieldsPanel> createState() => _SourceFieldsState();
+}
+
+class _SourceFieldsState extends State<SourceFieldsPanel> {
+  Map? _config;
+  String? _error;
+  int _revision = -1;
+  List<Map> _rows = [];
+  List<_CodeController?> _inputs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'fields') _display(call.arguments);
+      if (call.method == 'insert') {
+        for (final (index, input) in _inputs.indexed) {
+          if (input == null || !input.focus.hasFocus) continue;
+          final selection = input.selection;
+          final start = selection.isValid ? selection.start : input.text.length;
+          final end = selection.isValid ? selection.end : start;
+          final insert = call.arguments as String;
+          input.value = TextEditingValue(
+            text: input.text.replaceRange(start, end, insert),
+            selection: TextSelection.collapsed(offset: start + insert.length),
+          );
+          _change(index, input.text);
+          return;
+        }
+      }
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      _config = await _channel.invokeMapMethod('config');
+      final data = await _channel.invokeMapMethod('ready');
+      _error = null;
+      if (mounted) _display(data!);
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? e.code);
+    }
+  }
+
+  void _display(Map data) {
+    final revision = data['revision'] as int;
+    if (revision < _revision) return;
+    final rows = List<Map>.from(data['fields']);
+    final syntax = List<List>.from(_config!['syntax']);
+    final pattern = RegExp(syntax.map((entry) => '(${entry.first})').join('|'));
+    final colors = [for (final entry in syntax) Color(entry.last)];
+    final old = _inputs;
+    setState(() {
+      _revision = revision;
+      _rows = rows;
+      _inputs = List.generate(rows.length, (i) {
+        final value = rows[i]['value'];
+        if (value is bool) return null;
+        final input = _CodeController(value, pattern, colors);
+        input.focus.addListener(() {
+          if (revision != _revision) return;
+          _channel.invokeMethod<void>('focus', {'revision': revision, 'index': input.focus.hasFocus ? i : -1});
+        });
+        return input;
+      });
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final input in old) {
+        input?.dispose();
+      }
+    });
+  }
+
+  void _change(int index, Object value) {
+    _channel.invokeMethod<void>('change', {
+      'revision': _revision, 'index': index, 'value': value.toString(),
+    });
+  }
+
+  @override
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    for (final input in _inputs) {
+      input?.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+    final config = _config;
+    if (config == null) return const SizedBox.shrink();
+    final accent = Color(config['accent']);
+    final text = Color(config['text']);
+    return ReaderTheme(config: config, child: Material(
+      color: Color(config['background']),
+      child: ListView.builder(
+        key: ValueKey(_revision), padding: EdgeInsets.zero, itemCount: _rows.length,
+        itemBuilder: (_, index) {
+          final row = _rows[index];
+          final input = _inputs[index];
+          if (input == null) {
+            void toggle() {
+              setState(() => row['value'] = !(row['value'] as bool));
+              _change(index, row['value']);
+            }
+            return Padding(padding: const EdgeInsets.all(3), child: Column(children: [
+              MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
+                SizedBox(width: 32, height: 48, child: Checkbox(
+                  value: row['value'], activeColor: accent, onChanged: (_) => toggle(),
+                )),
+                Expanded(child: Text(row['hint'], style: TextStyle(color: text))),
+              ]))),
+              ReaderDivider(color: Color(config['secondary'])),
+            ]));
+          }
+          return Padding(padding: const EdgeInsets.only(top: 3), child: TextField(
+            controller: input, focusNode: input.focus, onChanged: (value) => _change(index, value),
+            keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
+            smartDashesType: SmartDashesType.disabled, smartQuotesType: SmartQuotesType.disabled,
+            minLines: 1, maxLines: config['maxLines'] == 2147483647 ? null : config['maxLines'],
+            inputFormatters: [const SourceIndent()],
+            style: TextStyle(fontSize: 16, color: text), cursorColor: accent,
+            decoration: InputDecoration(
+              labelText: row['hint'], floatingLabelStyle: TextStyle(color: accent),
+              contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
+            ),
+          ));
+        },
+      ),
+    ));
+  }
+}
+
+class _CodeController extends TextEditingController {
+  _CodeController(String value, this.pattern, this.colors) : super(text: value);
+  final RegExp pattern;
+  final List<Color> colors;
+  final focus = FocusNode();
+
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    if (withComposing && !value.composing.isCollapsed) {
+      return super.buildTextSpan(context: context, style: style, withComposing: true);
+    }
+    var offset = 0;
+    final spans = <TextSpan>[];
+    for (final match in pattern.allMatches(text)) {
+      if (match.start > offset) spans.add(TextSpan(text: text.substring(offset, match.start)));
+      var group = 1;
+      while (group < colors.length && match[group] == null) {
+        group++;
+      }
+      final color = colors[group - 1];
+      spans.add(TextSpan(text: match[0], style: TextStyle(color: color)));
+      offset = match.end;
+    }
+    if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
+    return TextSpan(style: style, children: spans);
+  }
+}
+
+class SourceIndent extends TextInputFormatter {
+  const SourceIndent();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final selection = oldValue.selection;
+    final text = oldValue.text;
+    if (!selection.isValid || selection.start >= text.length ||
+        newValue.text.length != text.length - (selection.end - selection.start) + 1 ||
+        newValue.text[selection.start] != '\n') {
+      return newValue;
+    }
+    final start = selection.start;
+    var i = start - 1;
+    var depth = 0;
+    var last = true;
+    while (i >= 0 && text[i] != '\n') {
+      final char = text[i--];
+      if (char == ' ' || char == '\t') continue;
+      if (last && '{+-*/='.contains(char)) depth--;
+      last = false;
+      if (char == '(') depth--;
+      if (char == ')') depth++;
+    }
+    var indent = '';
+    if (i >= 0) {
+      final begin = ++i;
+      while (i < selection.end) {
+        if (text[start] != '\n' && text[i] == '/' && i + 1 < selection.end) {
+          i += 2;
+          break;
+        }
+        if (text[i] != ' ' && text[i] != '\t') break;
+        i++;
+      }
+      indent = text.substring(begin, i);
+    }
+    if (depth < 0) indent += '\t';
+    if (indent.isEmpty) return newValue;
+    return TextEditingValue(
+      text: newValue.text.replaceRange(start + 1, start + 1, indent),
+      selection: TextSelection.collapsed(offset: start + 1 + indent.length),
+    );
+  }
+}
