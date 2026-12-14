@@ -24,6 +24,7 @@ import com.farfarfun.funread.ui.rss.article.ReadRecordDialog
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
+import com.farfarfun.funread.ui.dict.rule.DictRuleEditDialog
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
@@ -110,7 +111,8 @@ class UpgradeParityTest {
             appDb.rssReadRecordDao.insertRecord(*history.reversed().toTypedArray())
             appDb.dictRuleDao.insert(
                 DictRule("词典 雪😀", sortNumber = -100),
-                DictRule("Disabled dictionary", enabled = false, sortNumber = -99)
+                DictRule("Disabled dictionary", "https://dict.invalid/{{key}}", "@CSS:span@text",
+                    enabled = false, sortNumber = -99)
             )
             appDb.ruleSubDao.insert(*(0..2).map {
                 RuleSub(id = stamp + it, name = "Fixture $it 雪", url = "https://offline.invalid/rule/$it",
@@ -138,7 +140,15 @@ class UpgradeParityTest {
             scenario.onActivity { dialog.dismissNow() }
         }
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
-        capture(DictRuleActivity::class.java, "dictionary", "词典 雪😀", "Disabled dictionary")
+        ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
+            expectVisible("词典 雪😀", "Disabled dictionary")
+            screenshot("dictionary")
+            val editor = DictRuleEditDialog("Disabled dictionary")
+            scenario.onActivity { editor.show(it.supportFragmentManager, "dictionaryEditor") }
+            expectVisible("Disabled dictionary", "dict.invalid", "@CSS:span@text")
+            screenshot("dictEdit")
+            scenario.onActivity { editor.dismissAllowingStateLoss() }
+        }
         capture(AboutActivity::class.java, "about", "GPL-3.0",
             instrumentation.targetContext.getString(R.string.check_update),
             instrumentation.targetContext.getString(R.string.update_log))
