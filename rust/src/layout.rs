@@ -366,12 +366,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
 }
 
 fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
-    if let Some(index) = bounds.chunks_exact(2).position(|b| x > b[0] && x < b[1]) {
+    let (columns, _) = bounds.as_chunks::<2>();
+    if let Some(index) = columns.iter().position(|b| x > b[0] && x < b[1]) {
         return index as i32;
     }
     // In a gap the original drag snaps past the line, even between two letters.
     if drag && bounds.first().is_some_and(|&left| x > left) {
-        (bounds.len() / 2) as i32
+        columns.len() as i32
     } else {
         -1
     }
