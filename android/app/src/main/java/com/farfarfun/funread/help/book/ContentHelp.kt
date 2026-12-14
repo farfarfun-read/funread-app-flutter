@@ -17,7 +17,6 @@ object ContentHelp {
      */
     fun reSegment(content: String, chapterName: String): String {
         var content1 = content
-        val dict = makeDict(content1)
         val p = content1
             .replace("&quot;".toRegex(), "“")
             .replace("[:：]['\"‘”“]+".toRegex(), "：“")
@@ -58,10 +57,10 @@ object ContentHelp {
                 "$1。\n"
             )
         val reduced = if (NativeCore.available) {
-            NativeCore.reflow(prepared.toCharArray(), Array(dict.size) { dict[it].toCharArray() }, null)
+            NativeCore.reflow(prepared.toCharArray(), content.toCharArray(), null)
                 ?.concatToString()
         } else null
-        content1 = ((reduced ?: legacyReflow(prepared, dict)) //         处理章节头部空格和换行
+        content1 = ((reduced ?: legacyReflow(prepared, makeDict(content))) //         处理章节头部空格和换行
             .replaceFirst("^\\s+".toRegex(), "")
             .replace("\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .replace("[:：][”“\"\\s]+".toRegex(), "：“")
@@ -507,7 +506,7 @@ object ContentHelp {
      * @param str
      * @return 词条列表
      */
-    private fun makeDict(str: String): List<String> {
+    internal fun makeDict(str: String): List<String> {
 
         // 引号中间不包含任何标点
         val patten = Pattern.compile(

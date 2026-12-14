@@ -1,6 +1,6 @@
 use crate::content::{merge_dialogue, quote, read, reduce_dialogue, split_candidates};
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JObject, JObjectArray};
+use jni::objects::{JCharArray, JObject, JValue};
 use jni::sys::jcharArray;
 use std::collections::HashSet;
 use std::ptr;
@@ -13,6 +13,41 @@ fn dictionary_quote(c: &u16) -> bool {
     quote(c) || *c == 39
 }
 
+fn dictionary<'a>(env: &mut JNIEnv, text: &'a [u16]) -> Option<HashSet<&'a [u16]>> {
+    let mut seen = HashSet::new();
+    let mut repeated = HashSet::new();
+    let mut words = text.split(dictionary_quote);
+    words.next();
+    words.next_back();
+    let character = env.find_class("java/lang/Character").ok()?;
+    'word: for word in words {
+        if word.is_empty() || word.len() > 32 || seen.insert(word) || repeated.contains(word) {
+            continue;
+        }
+        // The regex counts code points, while the later lookback counts UTF-16 units.
+        for (i, unit) in char::decode_utf16(word.iter().copied()).enumerate() {
+            if i >= 16 || matches!(unit, Ok('\n')) {
+                continue 'word;
+            }
+            let Ok(c) = unit else { continue };
+            if c.is_ascii_alphanumeric() || ('一'..='鿿').contains(&c) {
+                continue;
+            }
+            let kind = env
+                .call_static_method(&character, "getType", "(I)I", &[JValue::Int(c as i32)])
+                .ok()?
+                .i()
+                .ok()?;
+            // Character.DASH_PUNCTUATION through OTHER_PUNCTUATION, plus initial/final quotes.
+            if matches!(kind, 20..=24 | 29 | 30) {
+                continue 'word;
+            }
+        }
+        repeated.insert(word);
+    }
+    Some(repeated)
+}
+
 struct Paragraph {
     text: Vec<u16>,
     quotes: Vec<i32>,
@@ -21,7 +56,7 @@ struct Paragraph {
 }
 
 impl Paragraph {
-    fn analyze(raw: &[u16], dictionary: &HashSet<Vec<u16>>) -> Self {
+    fn analyze(raw: &[u16], dictionary: &HashSet<&[u16]>) -> Self {
         let mut text = raw.to_vec();
         let mut quotes = Vec::new();
         let mut modes = vec![0; raw.len()];
@@ -225,17 +260,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reflow(
     mut env: JNIEnv,
     _object: JObject,
     text: JCharArray,
-    words: JObjectArray,
+    source: JCharArray,
     random: JObject,
 ) -> jcharArray {
     let result = (|| {
         let text = read(&env, &text)?;
-        let mut dictionary = HashSet::new();
-        for i in 0..env.get_array_length(&words).ok()? {
-            let word = JCharArray::from(env.get_object_array_element(&words, i).ok()?);
-            dictionary.insert(read(&env, &word)?);
-            env.delete_local_ref(word).ok()?;
-        }
+        let source = read(&env, &source)?;
+        let dictionary = dictionary(&mut env, &source)?;
         let math = env.find_class("java/lang/Math").ok()?;
         let mut draw = || {
             let value = if random.is_null() {
