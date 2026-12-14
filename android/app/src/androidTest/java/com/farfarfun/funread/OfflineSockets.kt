@@ -34,7 +34,8 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
         Socket("127.0.0.1", server.listeningPort).use { socket ->
             socket.soTimeout = 10000
             val input = socket.getInputStream().source().buffer()
-            val output = socket.getOutputStream()
+            // Frame.write emits the opcode, lengths, mask and payload in separate writes.
+            val output = socket.getOutputStream().buffered()
             val key = Base64.encodeToString(bytes(16), Base64.NO_WRAP)
             val headers = listOf(
                 "GET /$path HTTP/1.1", "Host: 127.0.0.1:${server.listeningPort}", "Origin: $origin",
@@ -42,6 +43,7 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
                 "Sec-WebSocket-Key: $key", "", ""
             )
             output.write(headers.joinToString("\r\n").toByteArray())
+            output.flush()
             val status = input.readUtf8Line()
             if (expected == null) {
                 check(status == null || !status.contains(" 101 ")) { "Unexpected connection to $path" }
@@ -63,7 +65,9 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             assertEquals(OpCode.Ping, ping.opCode)
             assertEquals("ping", ping.textPayload)
             WebSocketFrame(OpCode.Pong, true, "ping", bytes(4)).write(output)
+            output.flush()
             WebSocketFrame(OpCode.Text, true, payload, bytes(4)).write(output)
+            output.flush()
             val frames = mutableListOf<String>()
             var frame = read()
             while (frame.opCode == OpCode.Text) {
@@ -77,6 +81,7 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             assertEquals(WebSocketFrame.CloseCode.NormalClosure, close.closeCode)
             assertEquals(reason, close.closeReason)
             WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
+            output.flush()
             assertEquals("Unexpected frame after $path close: $payload", -1, stream.read())
             val message = normalize(frames)
             assertEquals(expected, message)

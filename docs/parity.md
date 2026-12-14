@@ -543,6 +543,10 @@
 
 ## JsExtensions 声明的方法名（59）
 
+[c96aa69 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49204762661) 中原版三轮与升级版一轮的 encoding.txt 各 492 行且差异为空，包含 22 个成功的 Rhino 调用。此轮 WebSocket 回复关闭帧时报 Broken pipe，脚本报告此前已完整写入。下方 14 项和下一节 2 项勾选范围为 [OfflineScript.kt](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineScript.kt) 中直接调用与 Rhino 的全部对应重载，含编码、解码、转义、相对地址、简繁、章节数字和 HTML 样本。未覆盖全部字符集、语言环境和脚本。
+
+字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。时间接口只完成直接调用对照，暂不勾选。
+
 按名称合并重载。共 79 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
 
 [API 35 覆盖安装对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49145056209/job/151178687841) 在原版 100160 两轮以及升级版 100390 一轮均调用 APK 内 BookSource，逐字节比较 [测试输入与输出](../android/app/src/androidTest/java/com/farfarfun/funread/UpgradeParityTest.kt) 的记录。以下 7 项共 12 个重载的 191 次调用输出一致，包含 UTF-16 码元、字节数组、空值或异常类型及消息。此结果只表示样本通过。尚未覆盖所有字符集、超长输入、Rhino 参数转换与设备差异。
@@ -556,15 +560,15 @@
 - [ ] `ajax`
 - [ ] `ajaxAll`
 - [ ] `androidId`
-- [ ] `base64Decode` × 3
-- [ ] `base64DecodeToByteArray` × 2
-- [ ] `base64Encode` × 2
-- [ ] `bytesToStr` × 2
+- [x] `base64Decode` × 3
+- [x] `base64DecodeToByteArray` × 2
+- [x] `base64Encode` × 2
+- [x] `bytesToStr` × 2
 - [ ] `cacheFile` × 2
 - [ ] `connect` × 2
 - [ ] `deleteFile`
 - [ ] `downloadFile` × 2
-- [ ] `encodeURI` × 2
+- [x] `encodeURI` × 2
 - [ ] `get`
 - [ ] `get7zByteArrayContent`
 - [ ] `get7zStringContent` × 2
@@ -579,10 +583,10 @@
 - [ ] `getZipByteArrayContent`
 - [ ] `getZipStringContent` × 2
 - [ ] `head`
-- [ ] `hexDecodeToByteArray`
-- [ ] `hexDecodeToString`
-- [ ] `hexEncodeToString`
-- [ ] `htmlFormat`
+- [x] `hexDecodeToByteArray`
+- [x] `hexDecodeToString`
+- [x] `hexEncodeToString`
+- [x] `htmlFormat`
 - [ ] `importScript`
 - [ ] `log`
 - [ ] `logType`
@@ -595,15 +599,15 @@
 - [ ] `readFile`
 - [ ] `readTxtFile` × 2
 - [ ] `replaceFont` × 2
-- [ ] `s2t`
+- [x] `s2t`
 - [ ] `startBrowser`
 - [ ] `startBrowserAwait` × 2
-- [ ] `strToBytes` × 2
-- [ ] `t2s`
+- [x] `strToBytes` × 2
+- [x] `t2s`
 - [ ] `timeFormat`
 - [ ] `timeFormatUTC`
-- [ ] `toNumChapter`
-- [ ] `toURL` × 2
+- [x] `toNumChapter`
+- [x] `toURL` × 2
 - [ ] `toast`
 - [ ] `un7zFile`
 - [ ] `unArchiveFile`
@@ -614,6 +618,8 @@
 - [ ] `webViewGetSource`
 
 ## JsEncodeUtils 声明的方法名（27）
+
+同一份报告核对了 27 个方法名、30 个重载的直接调用，MD5 两项也通过 Rhino。AES、DES、3DES 使用固定样本，原版名称为 aesEncodeToString 的方法实际执行解密。随机 RSA 只记录单个 APK 内的往返和验签，四轮均为 true。其余接口未完成 Rhino 调用与新旧 APK 之间的密文交换，暂不勾选。摘要与加解密仍使用 Hutool 和平台密码服务。
 
 按名称合并重载。共 30 条函数声明，逐重载验证输入、输出、异常、取消和副作用。还需覆盖 AnalyzeRule、AnalyzeUrl、source、book、chapter、cookie 和 cache 暴露的能力。
 
@@ -638,8 +644,8 @@
 - [ ] `desEncodeToString`
 - [ ] `digestBase64Str`
 - [ ] `digestHex`
-- [ ] `md5Encode`
-- [ ] `md5Encode16`
+- [x] `md5Encode`
+- [x] `md5Encode16`
 - [ ] `tripleDESDecodeArgsBase64Str`
 - [ ] `tripleDESDecodeStr`
 - [ ] `tripleDESEncodeArgsBase64Str`
