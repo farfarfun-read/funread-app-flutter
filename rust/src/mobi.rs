@@ -1,7 +1,35 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JObject};
-use jni::sys::{jbyteArray, jint};
+use jni::sys::{jbyteArray, jint, jintArray};
 use std::ptr;
+
+fn pdb_offsets(table: &[u8]) -> Option<Vec<i32>> {
+    let (records, tail) = table.as_chunks::<8>();
+    if !tail.is_empty() || records.len() > u16::MAX as usize {
+        return None;
+    }
+    // Each record stores the big-endian offset followed by attributes and a 24-bit ID.
+    let mut offsets = Vec::with_capacity(records.len());
+    for &[a, b, c, d, ..] in records {
+        offsets.push(i32::from_be_bytes([a, b, c, d]));
+    }
+    Some(offsets)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdbOffsets(
+    env: JNIEnv,
+    _object: JObject,
+    table: JByteArray,
+) -> jintArray {
+    let result = (|| {
+        let offsets = pdb_offsets(&env.convert_byte_array(table).ok()?)?;
+        let output = env.new_int_array(offsets.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &offsets).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn decompress(mut data: &[u8], limit: usize) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(limit.min(data.len()));
@@ -89,6 +117,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pdb_records_ignore_attributes_and_retain_signed_offsets() {
+        let data = [0, 0, 1, 0, 1, 2, 3, 4, 255, 255, 255, 255, 5, 6, 7, 8];
+        assert_eq!(pdb_offsets(&data), Some(vec![256, -1]));
+        assert_eq!(pdb_offsets(&data[..15]), None);
+        assert_eq!(pdb_offsets(&[]), Some(vec![]));
+    }
 
     #[test]
     fn overlapping_references_truncated_literals_and_limits() {

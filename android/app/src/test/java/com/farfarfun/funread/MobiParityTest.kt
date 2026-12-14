@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
 import com.farfarfun.funread.model.NativeCore
+import java.nio.ByteBuffer
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -10,6 +11,20 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MobiParityTest {
+    @Test
+    fun pdbRecordDirectory() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        for (count in listOf(0, 1, 2, 13, 256, 65535)) {
+            val bytes = random.nextBytes(count * 8)
+            val buffer = ByteBuffer.wrap(bytes)
+            val expected = IntArray(count) { buffer.getInt(it * 8) }
+            assertArrayEquals(expected, NativeCore.pdbOffsets(bytes))
+            assertNull(NativeCore.pdbOffsets(bytes + 0.toByte()))
+        }
+        assertNull(NativeCore.pdbOffsets(ByteArray(65536 * 8)))
+    }
+
     @Test
     fun compressedRecords() {
         assumeTrue(NativeCore.available)

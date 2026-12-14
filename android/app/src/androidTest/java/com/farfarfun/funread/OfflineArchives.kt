@@ -1,13 +1,53 @@
 package com.farfarfun.funread
 
+import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.lib.mobi.PDBFile
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import org.junit.Assert.assertEquals
+import java.io.File
+import java.nio.ByteBuffer
+
+private fun pdbFixture(): String {
+    val directory = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    val file = File.createTempFile("sample", ".mobi", directory)
+    val payload = "雪😀".toByteArray()
+    val data = ByteBuffer.allocate(108 + payload.size)
+    data.put("Book".toByteArray())
+    data.position(60)
+    data.put("BOOKMOBI".toByteArray())
+    data.position(76)
+    data.putShort(3)
+    for (offset in listOf(104, 108, 108)) data.putInt(offset).putInt(-1)
+    data.position(104)
+    data.putInt(0x00424344).put(payload)
+    try {
+        file.writeBytes(data.array())
+        val book = PDBFile(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+        try {
+            assertEquals("BOOK", book.type)
+            assertEquals("MOBI", book.creator)
+            assertEquals(3, book.recordCount)
+            val records = List(book.recordCount) { book.getRecordData(it).array().contentToString() }
+            assertEquals(listOf("[0, 66, 67, 68]", "[]", payload.contentToString()), records)
+            for (index in listOf(-1, 3)) {
+                val error = runCatching { book.getRecordData(index) }.exceptionOrNull()
+                check(error is IndexOutOfBoundsException && error.message == "Record index out of bounds")
+            }
+            return records.joinToString("|")
+        } finally {
+            book.close()
+        }
+    } finally {
+        file.delete()
+    }
+}
 
 internal fun offlineArchives(): String = buildString {
+    appendLine("pdb=${pdbFixture()}")
     val assets = InstrumentationRegistry.getInstrumentation().context.assets
     val js: JsExtensions = BookSource()
     val analyzer = AnalyzeRule()

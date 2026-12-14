@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import com.farfarfun.funread.lib.mobi.utils.readString
 import com.farfarfun.funread.lib.mobi.utils.readUInt16
 import com.farfarfun.funread.lib.mobi.utils.readUInt32
+import com.farfarfun.funread.model.NativeCore
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -26,9 +27,8 @@ class PDBFile(private val pfd: ParcelFileDescriptor) {
 
         buffer = ByteBuffer.allocate(recordCount * 8)
         fc.read(buffer, 78)
-        offsets = IntArray(recordCount) {
-            buffer.readUInt32(it * 8)
-        }
+        val parsed = if (NativeCore.available) NativeCore.pdbOffsets(buffer.array()) else null
+        offsets = parsed ?: IntArray(recordCount) { buffer.readUInt32(it * 8) }
     }
 
     fun getRecordData(index: Int): ByteBuffer {
