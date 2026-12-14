@@ -670,6 +670,45 @@ internal fun photoFixture(capture: (String) -> Unit) {
             }
             centered()
             capture("photo")
+            animate {
+                check(!photo.isRotateEnable)
+                val initial = bounds().width()
+                val start = SystemClock.uptimeMillis() - 240
+                val fingers = Array(2) { index ->
+                    MotionEvent.PointerProperties().apply {
+                        id = index
+                        toolType = MotionEvent.TOOL_TYPE_FINGER
+                    }
+                }
+                fun pinch(elapsed: Long, action: Int, span: Float) {
+                    val points = Array(2) { index ->
+                        MotionEvent.PointerCoords().apply {
+                            x = photo.width * (0.5f + (index - 0.5f) * span)
+                            y = photo.height / 2f
+                            pressure = 1f
+                            size = 1f
+                        }
+                    }
+                    val event = MotionEvent.obtain(start, start + elapsed, action, 2, fingers, points,
+                        0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+                    try {
+                        check(photo.dispatchTouchEvent(event))
+                    } finally {
+                        event.recycle()
+                    }
+                }
+                val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+                touch(start, 0, MotionEvent.ACTION_DOWN, 0.375f)
+                pinch(20, MotionEvent.ACTION_POINTER_DOWN or second, 0.25f)
+                pinch(60, MotionEvent.ACTION_MOVE, 0.5f)
+                pinch(100, MotionEvent.ACTION_MOVE, 0.75f)
+                assertEquals(initial * 1.5f, bounds().width(), 1f)
+                pinch(160, MotionEvent.ACTION_MOVE, 0.25f)
+                assertEquals(initial * 0.5f, bounds().width(), 1f)
+                pinch(200, MotionEvent.ACTION_POINTER_UP or second, 0.25f)
+                touch(start, 240, MotionEvent.ACTION_UP, 0.375f)
+            }
+            centered()
             doubleTap()
             animate {
                 val rect = bounds()
