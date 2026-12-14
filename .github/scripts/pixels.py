@@ -15,8 +15,12 @@ for screen in sys.argv[2:] or screens:
         baseline = "repeat" if resumed else "original"
         if phase == baseline:
             continue
-        original = Image.open(root / f"{baseline}-{screen}.png").convert("RGB")
-        other = Image.open(root / f"{phase}-{screen}.png").convert("RGB")
+        try:
+            original = Image.open(root / f"{baseline}-{screen}.png").convert("RGB")
+            other = Image.open(root / f"{phase}-{screen}.png").convert("RGB")
+        except OSError as error:
+            failures.append(f"{phase} missing or unreadable {screen}: {error}")
+            continue
         if other.size != original.size:
             raise ValueError(f"{screen} size changed from {original.size} to {other.size}")
         diff = ImageChops.difference(original, other)

@@ -115,6 +115,8 @@ check_backup original-self read || failed=1
 rm -f "$RUNNER_TEMP/hybrid.crypto" "$RUNNER_TEMP/original.crypto"
 
 # Run the comic separately so its saved position cannot affect shelf or backup fixtures.
+# SystemUI otherwise overlays and dims all four captures with its immersive tutorial.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell pm clear "$app" | grep -q Success
 for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then

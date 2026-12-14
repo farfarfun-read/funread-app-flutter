@@ -291,7 +291,8 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val mark = Bookmark(time = 1700000000042L, bookName = "CI Book", bookAuthor = "Tester",
         chapterIndex = 7, chapterPos = 88, chapterName = "CI chapter 雪", bookText = "甲😀乙", content = "CI note")
-    check(dao.findByTime(mark.time) == null)
+    fun stored() = dao.all.singleOrNull { it.time == mark.time }
+    check(stored() == null)
     try {
         ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
             fun show(value: Bookmark, position: Int = -1) {
@@ -302,7 +303,7 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
             fun finish(button: Int, expected: Bookmark?) {
                 clickLabel(context.getString(button))
                 expectVisible("GPL-3.0", absent = mark.chapterName)
-                assertEquals(expected, dao.findByTime(mark.time))
+                assertEquals(expected, stored())
             }
             show(mark)
             capture("bookmarkEditor")
@@ -316,7 +317,7 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
             finish(R.string.delete, null)
         }
     } finally {
-        dao.findByTime(mark.time)?.let { dao.delete(it) }
+        stored()?.let { dao.delete(it) }
     }
 }
 
