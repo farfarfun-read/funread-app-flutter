@@ -16,6 +16,18 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun mangaListPositionAccountsForLoadedChapterAndTitle() {
+        val positions = listOf(Int.MIN_VALUE, -1, 0, 1, 2, 35, 901, Int.MAX_VALUE)
+        for (previous in listOf(0, 1, 53, 1024)) for (index in positions) for (count in positions) {
+            for (hide in listOf(false, true)) {
+                val page = if (count <= 0) 0 else index.coerceIn(0, count - 1)
+                val row = previous + page + if (hide || count <= 0) 0 else 1
+                assertEquals(listOf(page, row), NativeCore.mangaPosition(previous, index, count, hide)?.toList())
+            }
+        }
+    }
+
+    @Test
     fun mangaPercentRetainsFloatRoundingAndLocalizedCompletion() {
         val inputs = listOf(-1, 0, 1, 2, 3, 7, 998, 999, 1000, Int.MAX_VALUE)
         for (locale in listOf(Locale.US, Locale.FRANCE)) {

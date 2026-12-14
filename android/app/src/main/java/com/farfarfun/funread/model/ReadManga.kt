@@ -251,14 +251,17 @@ object ReadManga : CoroutineScope by MainScope() {
         curMangaChapter?.let {
             curFinish = true
             items.addAll(it.pages)
-            durChapterPos = if (it.imageCount > 0) {
-                durChapterPos.coerceIn(0, it.imageCount - 1)
+            val hidden = AppConfig.hideMangaTitle
+            val position = if (NativeCore.available) {
+                NativeCore.mangaPosition(pos, durChapterPos, it.imageCount, hidden)
+            } else null
+            if (position != null) {
+                durChapterPos = position[0]
+                pos = position[1]
             } else {
-                0
-            }
-            pos += durChapterPos
-            if (!AppConfig.hideMangaTitle && it.imageCount > 0) {
-                pos++
+                durChapterPos = if (it.imageCount > 0) durChapterPos.coerceIn(0, it.imageCount - 1) else 0
+                pos += durChapterPos
+                if (!hidden && it.imageCount > 0) pos++
             }
         }
         nextMangaChapter?.let {

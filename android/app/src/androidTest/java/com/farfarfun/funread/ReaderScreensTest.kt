@@ -324,6 +324,7 @@ class ReaderScreensTest {
 
     @Test
     fun mangaSettings() {
+        mangaPositions()
         mangaSettingsFixture {}
     }
 

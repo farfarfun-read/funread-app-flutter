@@ -189,10 +189,13 @@ class UpgradeParityTest {
         val archives = runCatching {
             directory.resolve("$phase-archives.txt").writeText(offlineArchives())
         }
+        val images = runCatching {
+            directory.resolve("$phase-manga.txt").writeText(mangaPositions())
+        }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit,
-            sourceEditors, imports, shelf, manga, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives)
+            sourceEditors, imports, shelf, manga, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

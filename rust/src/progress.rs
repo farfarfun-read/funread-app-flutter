@@ -1,7 +1,34 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
-use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jlong};
+use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong};
 use std::ptr;
+
+fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
+    if count <= 0 {
+        return [0, previous];
+    }
+    let page = index.clamp(0, count - 1);
+    let offset = page + i32::from(!hide_title);
+    [page, previous.wrapping_add(offset)]
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPosition(
+    env: JNIEnv,
+    _object: JObject,
+    previous: jint,
+    index: jint,
+    count: jint,
+    hide_title: jboolean,
+) -> jintArray {
+    let position = manga_position(previous, index, count, hide_title != 0);
+    let result = (|| {
+        let array = env.new_int_array(2).ok()?;
+        env.set_int_array_region(&array, 0, &position).ok()?;
+        Some(array.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn manga_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
     if total == 0 || (count == 0 && chapter == 0) {
@@ -246,6 +273,13 @@ fn transform_name(env: JNIEnv, key: JCharArray, transform: fn(&[u16]) -> Vec<u16
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_rows_shift_only_nonempty_chapters_in_the_view() {
+        assert_eq!(manga_position(6, 19, 4, false), [3, 10]);
+        assert_eq!(manga_position(6, -1, 4, true), [0, 6]);
+        assert_eq!(manga_position(6, 19, 0, false), [0, 6]);
+    }
 
     #[test]
     fn manga_pages_include_the_current_image() {

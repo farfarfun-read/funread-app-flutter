@@ -3,6 +3,12 @@ package com.farfarfun.funread
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.EventBus
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
+import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
+import com.farfarfun.funread.ui.book.manga.entities.MangaPage
+import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
@@ -17,6 +23,56 @@ import com.farfarfun.funread.utils.eventObservable
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+
+internal fun mangaPositions() = buildString {
+    val prefs = InstrumentationRegistry.getInstrumentation().targetContext.defaultSharedPreferences
+    val key = "hideMangaTitle"
+    val original = prefs.all[key] as? Boolean
+    val prior = ReadManga.prevMangaChapter
+    val current = ReadManga.curMangaChapter
+    val next = ReadManga.nextMangaChapter
+    val position = ReadManga.durChapterPos
+    try {
+        for (hidden in listOf(false, true)) {
+            AppConfig.hideMangaTitle = hidden
+            fun chapter(index: Int, count: Int): MangaChapter {
+                val pages = buildList<BaseMangaPage> {
+                    if (count == 0 || !hidden) add(ReaderLoading(index, -1, "start", count == 0))
+                    repeat(count) { add(MangaPage(index, 3, index = it, imageCount = count)) }
+                    if (count > 0 && !hidden) add(ReaderLoading(index, count, "end"))
+                }
+                return MangaChapter(BookChapter(index = index), pages, count)
+            }
+            for (prev in listOf(null, chapter(0, 2))) for (cur in listOf(null, chapter(1, 0), chapter(1, 4))) {
+                for (following in listOf(null, chapter(2, 1))) for (page in listOf(-1, 0, 2, 3, 8)) {
+                    ReadManga.prevMangaChapter = prev
+                    ReadManga.curMangaChapter = cur
+                    ReadManga.nextMangaChapter = following
+                    ReadManga.durChapterPos = page
+                    val result = ReadManga.mangaContents
+                    assertEquals(listOfNotNull(prev, cur, following).flatMap { it.pages }, result.items)
+                    assertEquals(cur != null, result.curFinish)
+                    assertEquals(following != null, result.nextFinish)
+                    val target = result.items.getOrNull(result.pos)
+                    if (cur != null && cur.imageCount > 0) {
+                        assertEquals(1, (target as MangaPage).chapterIndex)
+                        assertEquals(page.coerceIn(0, 3), target.index)
+                    }
+                    appendLine("$hidden ${prev != null} ${cur?.imageCount} ${following != null} $page " +
+                        "${ReadManga.durChapterPos} ${result.pos} $target")
+                }
+            }
+        }
+    } finally {
+        ReadManga.prevMangaChapter = prior
+        ReadManga.curMangaChapter = current
+        ReadManga.nextMangaChapter = next
+        ReadManga.durChapterPos = position
+        val restore = prefs.edit()
+        if (original == null) restore.remove(key) else restore.putBoolean(key, original)
+        check(restore.commit())
+    }
+}
 
 internal fun mangaSettingsFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
