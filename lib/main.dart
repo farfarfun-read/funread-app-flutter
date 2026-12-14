@@ -31,6 +31,7 @@ import 'page_keys.dart';
 import 'reader_layout.dart';
 import 'records.dart';
 import 'replace_edit.dart';
+import 'restore_ignore.dart';
 import 'rule_subscriptions.dart';
 import 'rss_history.dart';
 import 'search.dart';
@@ -74,6 +75,7 @@ class FunRead extends StatelessWidget {
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
+      "/restoreIgnore" => const RestoreIgnorePanel(),
       "/checkSource" => const CheckSourcePanel(),
       "/sourceGroups" => const SourceGroupsPanel(),
       "/sourceFields" => const SourceFieldsPanel(),

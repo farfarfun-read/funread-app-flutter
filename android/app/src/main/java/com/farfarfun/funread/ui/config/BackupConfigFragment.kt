@@ -23,9 +23,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.storage.Backup
-import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
@@ -232,24 +230,6 @@ class BackupConfigFragment : PreferenceFragment(),
         }
         return super.onPreferenceTreeClick(preference)
     }
-
-    /**
-     * 备份忽略设置
-     */
-    private fun backupIgnore() {
-        val checkedItems = BooleanArray(BackupConfig.ignoreKeys.size) {
-            BackupConfig.ignoreConfig[BackupConfig.ignoreKeys[it]] ?: false
-        }
-        alert(R.string.restore_ignore) {
-            multiChoiceItems(BackupConfig.ignoreTitle, checkedItems) { _, which, isChecked ->
-                BackupConfig.ignoreConfig[BackupConfig.ignoreKeys[which]] = isChecked
-            }
-            onDismiss {
-                BackupConfig.saveIgnoreConfig()
-            }
-        }
-    }
-
 
     fun backup() {
         val backupPath = AppConfig.backupPath
