@@ -59,11 +59,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceOrder(
 
 // Return customOrder in the original id order. Equal neighbours trigger
 // RuleSubAdapter.upOrder(), then the moved items are written on drag end.
-fn move_orders(orders: &mut [i32], from: usize, to: usize) -> Option<()> {
+fn move_orders(orders: &mut [i32], from: usize, to: usize, direction: i32) -> Option<()> {
     let range = from.min(to)..=from.max(to);
-    let segment = orders.get_mut(range.clone())?;
+    let segment = orders.get(range.clone())?;
     let renumber = segment.windows(2).any(|pair| pair[0] == pair[1]);
-    let original = renumber.then(|| segment.to_vec());
+    let original = (renumber && direction == 0).then(|| segment.to_vec());
+    if renumber && direction != 0 {
+        // Book sources with tied order values are reindexed in display order.
+        for (index, value) in orders.iter_mut().enumerate() {
+            *value = direction.signum() * index as i32;
+        }
+    }
+    let segment = &mut orders[range.clone()];
     if from < to {
         segment.rotate_right(1);
     } else {
@@ -86,12 +93,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
     input: JIntArray,
     from: jint,
     to: jint,
+    direction: jint,
 ) -> jintArray {
     let result = (|| {
         let len = env.get_array_length(&input).ok()?;
         let mut orders = vec![0; len as usize];
         env.get_int_array_region(&input, 0, &mut orders).ok()?;
-        move_orders(&mut orders, from as usize, to as usize)?;
+        move_orders(&mut orders, from as usize, to as usize, direction)?;
         let output = env.new_int_array(len).ok()?;
         env.set_int_array_region(&output, 0, &orders).ok()?;
         Some(output.into_raw())
@@ -106,14 +114,17 @@ mod tests {
     #[test]
     fn drag_preserves_order_gaps_and_repairs_duplicates() {
         let mut values = [-3, 2, 8, 11];
-        move_orders(&mut values, 0, 2).unwrap();
+        move_orders(&mut values, 0, 2, 0).unwrap();
         assert_eq!(values, [8, -3, 2, 11]);
-        move_orders(&mut values, 2, 0).unwrap();
+        move_orders(&mut values, 2, 0, 0).unwrap();
         assert_eq!(values, [-3, 2, 8, 11]);
         let mut tied = [7, 7, 10];
-        move_orders(&mut tied, 1, 0).unwrap();
+        move_orders(&mut tied, 1, 0, 0).unwrap();
         assert_eq!(tied, [1, 2, 3]);
-        assert!(move_orders(&mut tied, 0, 3).is_none());
+        assert!(move_orders(&mut tied, 0, 3, 0).is_none());
+        let mut sources = [10, 8, 8, -5];
+        move_orders(&mut sources, 2, 0, -1).unwrap();
+        assert_eq!(sources, [-1, -2, 0, -3]);
     }
 
     #[test]

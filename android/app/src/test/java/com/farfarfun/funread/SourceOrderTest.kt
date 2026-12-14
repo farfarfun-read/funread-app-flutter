@@ -33,6 +33,18 @@ class SourceOrderTest {
                 }
                 if (renumber) for (i in expected.indices) if (i !in changed) expected[i] = i + 1
                 assertArrayEquals(expected, NativeCore.moveOrders(orders, from, to))
+                for (direction in listOf(1, -1)) {
+                    val source = IntArray(orders.size) { orders[it] * direction }
+                    val ids = source.indices.toMutableList()
+                    ids.add(to, ids.removeAt(from))
+                    val moved = (minOf(from, to)..maxOf(from, to))
+                    val ties = moved.map { source[it] }.distinct().size < moved.count()
+                    val result = IntArray(ids.size)
+                    for ((index, id) in ids.withIndex()) {
+                        result[id] = if (ties) index * direction else source[index]
+                    }
+                    assertArrayEquals(result, NativeCore.moveOrders(source, from, to, direction))
+                }
             }
         }
     }
