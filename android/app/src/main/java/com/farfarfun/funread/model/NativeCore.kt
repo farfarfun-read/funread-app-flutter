@@ -74,6 +74,11 @@ internal object NativeCore {
     external fun pageBounds(
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?
+    // 0 stays put, 1 turns a page, 2 changes chapter. Missing chapter has -1 pages.
+    external fun pageTurn(
+        forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
+        loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
+    ): Int
     external fun turnDelta(
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean

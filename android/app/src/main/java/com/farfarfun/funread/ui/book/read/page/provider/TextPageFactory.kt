@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
 import com.farfarfun.funread.ui.book.read.page.api.PageFactory
@@ -37,46 +38,28 @@ class TextPageFactory(dataSource: DataSource) : PageFactory<TextPage>(dataSource
         } ?: ReadBook.setPageIndex(0)
     }
 
-    override fun moveToNext(upContent: Boolean): Boolean = with(dataSource) {
-        return if (hasNext()) {
-            val pageIndex = pageIndex
-            if (currentChapter == null || currentChapter?.isLastIndex(pageIndex) == true) {
-                if ((currentChapter == null || isScroll) && nextChapter == null) {
-                    return@with false
-                }
-                ReadBook.moveToNextChapter(upContent, false)
-            } else {
-                if (pageIndex < 0 || currentChapter?.isLastIndexCurrent(pageIndex) == true) {
-                    return@with false
-                }
-                ReadBook.setPageIndex(pageIndex.plus(1))
-            }
-            if (upContent) upContent(resetPageOffset = false)
-            true
-        } else
-            false
-    }
+    override fun moveToNext(upContent: Boolean) = move(true, upContent)
 
-    override fun moveToPrev(upContent: Boolean): Boolean = with(dataSource) {
-        return if (hasPrev()) {
-            if (pageIndex <= 0) {
-                if (currentChapter == null && prevChapter == null) {
-                    return@with false
-                }
-                if (prevChapter != null && prevChapter?.isCompleted == false) {
-                    return@with false
-                }
-                ReadBook.moveToPrevChapter(upContent, upContentInPlace = false)
-            } else {
-                if (currentChapter == null) {
-                    return@with false
-                }
-                ReadBook.setPageIndex(pageIndex.minus(1))
-            }
-            if (upContent) upContent(resetPageOffset = false)
-            true
-        } else
-            false
+    override fun moveToPrev(upContent: Boolean) = move(false, upContent)
+
+    private fun move(forward: Boolean, update: Boolean): Boolean = with(dataSource) {
+        val index = pageIndex
+        val current = currentChapter
+        val neighbor = if (forward) nextChapter else prevChapter
+        val hasNeighbor = if (forward) hasNextChapter() else hasPrevChapter()
+        val action = if (NativeCore.available) {
+            NativeCore.pageTurn(forward, index, current?.pageSize ?: -1, current?.isCompleted == true,
+                hasNeighbor, neighbor != null, neighbor?.isCompleted == true, isScroll)
+        } else legacyPageTurn(forward, index, current?.pageSize ?: -1, current?.isCompleted == true,
+            hasNeighbor, neighbor != null, neighbor?.isCompleted == true, isScroll)
+        when (action) {
+            1 -> ReadBook.setPageIndex(if (forward) index + 1 else index - 1)
+            2 -> if (forward) ReadBook.moveToNextChapter(update, false)
+                 else ReadBook.moveToPrevChapter(update, upContentInPlace = false)
+            else -> return@with false
+        }
+        if (update) upContent(resetPageOffset = false)
+        true
     }
 
     override val curPage: TextPage
@@ -157,4 +140,29 @@ class TextPageFactory(dataSource: DataSource) : PageFactory<TextPage>(dataSource
             }
             return TextPage().format()
         }
+}
+
+
+internal fun legacyPageTurn(
+    forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
+    loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
+): Int {
+    val missing = pages < 0
+    if (forward) {
+        val last = complete && index >= pages - 1
+        if (!hasNeighbor && (missing || last)) return 0
+        if (missing || last) {
+            if ((missing || scroll) && !loaded) return 0
+            return 2
+        }
+        if (index < 0 || index >= pages - 1) return 0
+        return 1
+    }
+    if (!hasNeighbor && index <= 0) return 0
+    if (index <= 0) {
+        if (missing && !loaded) return 0
+        if (loaded && !neighborComplete) return 0
+        return 2
+    }
+    return if (missing) 0 else 1
 }

@@ -36,6 +36,7 @@ import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.ReadView
+import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
@@ -530,7 +531,14 @@ class UpgradeParityTest {
             } else {
                 lateinit var selection: String
                 it.onActivity { activity ->
-                    selection = selectionReport(checkNotNull(activity.findViewById<ReadView>(R.id.read_view)))
+                    val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
+                    selection = selectionReport(view)
+                    check(view.fillPage(PageDirection.PREV))
+                    assertEquals(0, ReadBook.durChapterPos)
+                    check(!view.fillPage(PageDirection.PREV))
+                    assertEquals(0, ReadBook.durChapterPos)
+                    check(view.fillPage(PageDirection.NEXT))
+                    assertEquals(expectedPosition, ReadBook.durChapterPos)
                 }
                 directory.resolve("$phase-selection.txt").writeText(selection)
                 val context = instrumentation.targetContext

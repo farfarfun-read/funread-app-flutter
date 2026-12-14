@@ -3,6 +3,44 @@ use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
+// -1 pages means there is no chapter. A chapter with zero pages may still be laying out.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
+    _env: JNIEnv,
+    _object: JObject,
+    forward: jboolean,
+    index: jint,
+    pages: jint,
+    complete: jboolean,
+    has_neighbor: jboolean,
+    loaded: jboolean,
+    neighbor_complete: jboolean,
+    scroll: jboolean,
+) -> jint {
+    if pages < -1 {
+        return 0;
+    }
+    if forward != 0 {
+        if pages >= 0 && index < pages - 1 {
+            return i32::from(index >= 0);
+        }
+        if has_neighbor == 0 || (pages >= 0 && complete == 0) {
+            return 0;
+        }
+        if loaded == 0 && (pages < 0 || scroll != 0) {
+            return 0;
+        }
+    } else if index > 0 {
+        return i32::from(pages >= 0);
+    } else if has_neighbor == 0
+        || (loaded == 0 && pages < 0)
+        || (loaded != 0 && neighbor_complete == 0)
+    {
+        return 0;
+    }
+    2
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
     env: JNIEnv,
