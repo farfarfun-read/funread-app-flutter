@@ -60,6 +60,9 @@ import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.config.CheckSourceConfig
+import com.farfarfun.funread.model.CheckSource
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.about.CrashLogsDialog
 import java.io.File
@@ -255,6 +258,58 @@ internal fun speechEngineFixture(capture: (String) -> Unit) {
         AppConfig.ttsEngine = initial
         ReadAloud.upReadAloudClass()
         dao.delete(engine)
+    }
+}
+
+internal fun checkSourceFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val dao = appDb.cacheDao
+    val keys = listOf("checkSourceTimeout", "checkSearch", "checkDiscovery", "checkInfo", "checkCategory", "checkContent")
+    val cached = keys.associateWith { dao.get(it) }
+    val summary = prefs.getString("checkSource", null)
+    fun flags() = with(CheckSource) { listOf(checkSearch, checkDiscovery, checkInfo, checkCategory, checkContent) }
+    fun setup(time: Long, values: List<Boolean>) = with(CheckSource) {
+        timeout = time
+        checkSearch = values[0]
+        checkDiscovery = values[1]
+        checkInfo = values[2]
+        checkCategory = values[3]
+        checkContent = values[4]
+    }
+    val previous = flags()
+    val timeout = CheckSource.timeout
+    val initial = List(5) { true }
+    try {
+        setup(180000L, initial)
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            for (save in listOf(false, true)) {
+                scenario.onActivity { CheckSourceConfig().show(it.supportFragmentManager, "checkSource") }
+                expectVisible(context.getString(R.string.check_source_config), "180", context.getString(R.string.main_body))
+                if (!save) capture("checkSource")
+                clickLabel(context.getString(R.string.search))
+                clickLabel(context.getString(R.string.source_tab_info))
+                changeField("180", "37")
+                clickLabel(context.getString(if (save) R.string.ok else R.string.cancel))
+                expectVisible("GPL-3.0", absent = context.getString(R.string.check_source_config))
+                if (!save) {
+                    assertEquals(initial, flags())
+                    assertEquals(180000L, CheckSource.timeout)
+                    assertEquals(summary, prefs.getString("checkSource", null))
+                    assertEquals(cached, keys.associateWith { dao.get(it) })
+                }
+            }
+            val expected = listOf(false, true, false, false, false)
+            assertEquals(expected, flags())
+            assertEquals(37000L, CheckSource.timeout)
+            assertEquals(listOf("37000") + expected.map { it.toString() }, keys.map { dao.get(it)?.value })
+            val label = context.getString(R.string.check_source_config_summary, "37", " " + context.getString(R.string.discovery))
+            assertEquals(label, prefs.getString("checkSource", null))
+        }
+    } finally {
+        setup(timeout, previous)
+        cached.forEach { (key, row) -> if (row == null) dao.delete(key) else dao.insert(row) }
+        check(prefs.edit().putString("checkSource", summary).commit())
     }
 }
 
@@ -597,6 +652,11 @@ class ReaderScreensTest {
     @Test
     fun remoteFiles() {
         bookFilesFixture(true) {}
+    }
+
+    @Test
+    fun sourceCheckOptions() {
+        checkSourceFixture({})
     }
 
     @Test
