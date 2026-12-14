@@ -637,8 +637,8 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             fun bounds() = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()).also {
                 photo.imageMatrix.mapRect(it)
             }
-            fun touch(down: Long, elapsed: Long, action: Int, x: Float) {
-                val event = MotionEvent.obtain(down, down + elapsed, action, photo.width * x, photo.height / 2f, 0)
+            fun touch(down: Long, elapsed: Long, action: Int, x: Float, y: Float = 0.5f) {
+                val event = MotionEvent.obtain(down, down + elapsed, action, photo.width * x, photo.height * y, 0)
                 try {
                     check(photo.dispatchTouchEvent(event))
                 } finally {
@@ -692,8 +692,9 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 fun pinch(elapsed: Long, action: Int, span: Float) {
                     val points = Array(2) { index ->
                         MotionEvent.PointerCoords().apply {
-                            x = photo.width * (0.5f + (index - 0.5f) * span)
-                            y = photo.height / 2f
+                            val fraction = 0.5f + (index - 0.5f) * span
+                            x = photo.width * fraction
+                            y = photo.height * fraction
                             pressure = 1f
                             size = 1f
                         }
@@ -707,15 +708,21 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                     }
                 }
                 val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
-                touch(start, 0, MotionEvent.ACTION_DOWN, 0.375f)
-                pinch(20, MotionEvent.ACTION_POINTER_DOWN or second, 0.25f)
-                pinch(60, MotionEvent.ACTION_MOVE, 0.5f)
-                pinch(100, MotionEvent.ACTION_MOVE, 0.75f)
+                // Use the diagonal to keep even the contracted span above Android's scaling threshold.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val min = android.view.ViewConfiguration.get(photo.context).scaledMinimumScalingSpan
+                    val span = kotlin.math.hypot(photo.width.toFloat(), photo.height.toFloat()) * 0.32f
+                    check(span >= min) { "Pinch span $span below minimum $min" }
+                }
+                touch(start, 0, MotionEvent.ACTION_DOWN, 0.34f, 0.34f)
+                pinch(20, MotionEvent.ACTION_POINTER_DOWN or second, 0.32f)
+                pinch(60, MotionEvent.ACTION_MOVE, 0.64f)
+                pinch(100, MotionEvent.ACTION_MOVE, 0.96f)
                 assertEquals(initial * 1.5f, bounds().width(), 1f)
-                pinch(160, MotionEvent.ACTION_MOVE, 0.25f)
+                pinch(160, MotionEvent.ACTION_MOVE, 0.32f)
                 assertEquals(initial * 0.5f, bounds().width(), 1f)
-                pinch(200, MotionEvent.ACTION_POINTER_UP or second, 0.25f)
-                touch(start, 240, MotionEvent.ACTION_UP, 0.375f)
+                pinch(200, MotionEvent.ACTION_POINTER_UP or second, 0.32f)
+                touch(start, 240, MotionEvent.ACTION_UP, 0.34f, 0.34f)
             }
             centered()
             doubleTap()
