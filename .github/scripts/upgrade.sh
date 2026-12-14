@@ -2,6 +2,14 @@
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$(adb shell getprop ro.boot.qemu | tr -d '\r')" == 1 ]]
 app=com.farfarfun.funread.debug
+# Retain host resource readings in the Actions log even if the runner is stopped.
+while true; do
+    free --mebi | grep '^Mem:'
+    df -h "$RUNNER_TEMP" | tail -1
+    sleep 45
+done >&2 &
+monitor=$!
+trap 'kill "$monitor" 2>/dev/null || true' EXIT
 if [[ "${1:-}" == screens ]]; then
     adb install -t build/app/outputs/apk/app/debug/*.apk
 else
@@ -48,11 +56,15 @@ maintenance() {
 }
 
 if [[ "${1:-}" == screens ]]; then
-    adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
-        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/screens.txt"
-    grep -Eq '^OK \([1-9][0-9]* tests\)' "$RUNNER_TEMP/screens.txt"
-    maintenance "$RUNNER_TEMP/maintenance.txt"
-    exit
+    failed=0
+    for shard in 0 1; do
+        log="$RUNNER_TEMP/screens-$shard.txt"
+        adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
+            -e numShards 2 -e shardIndex "$shard" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
+        grep -Eq '^OK \([1-9][0-9]* tests\)' "$log" || failed=1
+    done
+    maintenance "$RUNNER_TEMP/maintenance.txt" || failed=1
+    exit "$failed"
 fi
 suite=com.farfarfun.funread.UpgradeParityTest
 out="$RUNNER_TEMP/comparison"

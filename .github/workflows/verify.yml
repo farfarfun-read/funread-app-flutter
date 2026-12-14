@@ -114,9 +114,11 @@ jobs:
           python3 .github/scripts/archives.py
           args=(-p android ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} :app:assembleAppDebugAndroidTest)
           android/gradlew "${args[@]}" || android/gradlew "${args[@]}" --refresh-dependencies
-      - name: Allow the runner to use KVM
+      - name: Release build memory and allow KVM
         if: github.event_name == 'workflow_dispatch'
-        run: sudo chmod a+rw /dev/kvm
+        run: |
+          android/gradlew -p android --stop
+          sudo chmod a+rw /dev/kvm
       - name: Compare APKs on a clean Android emulator
         if: inputs.upgrade
         timeout-minutes: ${{ (inputs.reader || inputs.sources || inputs.dialogs) && 45 || 90 }}
