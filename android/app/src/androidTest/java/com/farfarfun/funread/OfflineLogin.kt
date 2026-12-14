@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.content.Intent
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.farfarfun.funread.help.http.CookieStore
 import fi.iki.elonen.NanoHTTPD
@@ -12,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.ui.login.SourceLoginActivity
+import com.farfarfun.funread.ui.login.SourceLoginViewModel
 import com.farfarfun.funread.utils.GSON
 import org.junit.Assert.assertEquals
 
@@ -68,7 +70,8 @@ internal fun webLoginFixture(capture: (String) -> Unit) {
     val server = object : NanoHTTPD("127.0.0.1", 0) {
         override fun serve(session: IHTTPSession): Response {
             if (session.uri != path) return newFixedLengthResponse("")
-            requests.add(session.headers)
+            // NanoHTTPD reuses a session's header map on keep-alive connections.
+            requests.add(session.headers.toMap())
             val html = """<meta name="viewport" content="width=device-width"><h2>CI Login Document</h2>"""
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html).apply {
                 addHeader("Cache-Control", "no-store")
@@ -88,15 +91,20 @@ internal fun webLoginFixture(capture: (String) -> Unit) {
         val intent = Intent(context, SourceLoginActivity::class.java)
             .putExtra("type", "bookSource").putExtra("key", key)
         ActivityScenario.launch<SourceLoginActivity>(intent).use { scenario ->
-            fun request(): Map<String, String> {
-                val headers = checkNotNull(requests.poll(10, TimeUnit.SECONDS))
-                assertEquals("CI-WebView", headers["user-agent"])
-                assertEquals("offline", headers["x-reader"])
+            fun request(stage: String): Map<String, String> {
+                val headers = checkNotNull(requests.poll(10, TimeUnit.SECONDS)) { "Missing $stage" }
+                assertEquals(stage, "CI-WebView", headers["user-agent"])
+                assertEquals("$stage header names: ${headers.keys}", "offline", headers["x-reader"])
                 return headers
             }
-            request()
             val ok = context.getString(R.string.ok)
             expectVisible("CI Page", ok)
+            scenario.onActivity {
+                val headers = ViewModelProvider(it)[SourceLoginViewModel::class.java].headerMap
+                assertEquals("login config", "CI-WebView", headers["User-Agent"])
+                assertEquals("login config", "offline", headers["X-Reader"])
+            }
+            request("initial")
             val ready = SystemClock.elapsedRealtime() + 10000
             while (CookieStore.getKey(key, "ci_signin") != "ok" && SystemClock.elapsedRealtime() < ready) {
                 SystemClock.sleep(50)
@@ -104,7 +112,7 @@ internal fun webLoginFixture(capture: (String) -> Unit) {
             assertEquals("ok", CookieStore.getKey(key, "ci_signin"))
             capture("webLogin")
             clickLabel(ok, ignoreCase = true)
-            check(request()["cookie"].orEmpty().contains("ci_signin=ok"))
+            check(request("confirm")["cookie"].orEmpty().contains("ci_signin=ok"))
             val end = SystemClock.elapsedRealtime() + 10000
             while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(50)
