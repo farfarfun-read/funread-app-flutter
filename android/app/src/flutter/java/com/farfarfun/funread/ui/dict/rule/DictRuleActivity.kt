@@ -8,10 +8,12 @@ import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.model.NativeCore
 import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
+import kotlinx.coroutines.CompletableDeferred
 
 class DictRuleActivity : DictRuleHost() {
     private val panel get() = supportFragmentManager.findFragmentById(R.id.dict_rule_body) as? Rules
     private var rows = emptyList<DictRule>()
+    private val initialRows = CompletableDeferred<Unit>()
     private val selected = mutableSetOf<String>()
     override val selection get() = rows.filter { it.name in selected }
 
@@ -24,6 +26,7 @@ class DictRuleActivity : DictRuleHost() {
 
     override fun displayRules(rows: List<DictRule>) {
         this.rows = rows
+        initialRows.complete(Unit)
         refresh()
     }
 
@@ -76,6 +79,7 @@ class DictRuleActivity : DictRuleHost() {
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
                 "ready" -> {
+                    host.initialRows.await()
                     ready = true
                     return snapshot()
                 }

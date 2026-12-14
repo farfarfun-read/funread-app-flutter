@@ -31,7 +31,10 @@ class _DictRulesState extends State<DictRulesScreen> {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'rows') _display(List<Map>.from(call.arguments));
     });
-    _load();
+    // Send the populated list as the first frame of the embedded surface.
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    _load().whenComplete(binding.allowFirstFrame);
   }
 
   void _display(List<Map> rows) {

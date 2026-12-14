@@ -93,6 +93,7 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
         lifecycleScope.launch {
             appDb.dictRuleDao.flowAll().catch {
                 AppLog.put("字典规则获取数据失败\n${it.localizedMessage}", it)
+                emit(emptyList())
             }.flowOn(IO).collect {
                 displayRules(it)
             }

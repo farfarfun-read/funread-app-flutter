@@ -43,10 +43,19 @@ internal fun offlineExport(): String {
         while (SystemClock.elapsedRealtime() < deadline) {
             SystemClock.sleep(100)
             val files = directory.listFiles().orEmpty().filter { it.extension == type }
-            if (files.size == (if (type == "epub") 2 else 1) && files.all { it.length() > 0 } &&
-                !ExportBookService.exportProgress.containsKey(book.bookUrl)) return
+            // The two APKs expose different desugared map types. Wait for the actual output.
+            if (type == "txt") {
+                val file = files.singleOrNull() ?: continue
+                if ("段落5" in file.readText(charset(AppConfig.exportCharset))) return
+            } else if (files.size == 2 && files.all { file ->
+                    try {
+                        ZipFile(file).use { it.size() > 0 }
+                    } catch (_: java.io.IOException) {
+                        false
+                    }
+                }) return
         }
-        error("Export $type failed: ${directory.list()?.toList()} ${ExportBookService.exportMsg[book.bookUrl]}")
+        error("Export $type failed: ${directory.list()?.toList()}")
     }
     try {
         appDb.bookDao.insert(book)
