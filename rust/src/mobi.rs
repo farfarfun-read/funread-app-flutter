@@ -1,7 +1,48 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject};
+use jni::objects::{JByteArray, JIntArray, JObject};
 use jni::sys::{jbyteArray, jint, jintArray};
 use std::ptr;
+
+fn kf8_section(data: &[u8], size: usize, parts: &[i32]) -> Option<Vec<u8>> {
+    let (parts, extra) = parts.as_chunks::<3>();
+    if !extra.is_empty() {
+        return None;
+    }
+    let mut output = Vec::with_capacity(data.len());
+    output.extend_from_slice(data.get(..size)?);
+    let content = &data[size..];
+    for &[insert, offset, len] in parts {
+        let insert = usize::try_from(insert).ok()?;
+        let len = usize::try_from(len).ok()?;
+        let bytes = content.get(offset as usize..)?.get(..len)?;
+        let used = output.len();
+        if insert > used || len > data.len() - used {
+            return None;
+        }
+        output.resize(used + len, 0);
+        output.copy_within(insert..used, insert + len);
+        output[insert..insert + len].copy_from_slice(bytes);
+    }
+    Some(output)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_kf8Section(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    size: jint,
+    parts: JIntArray,
+) -> jbyteArray {
+    let result = (|| {
+        let data = env.convert_byte_array(input).ok()?;
+        let mut entries = vec![0; env.get_array_length(&parts).ok()? as usize];
+        env.get_int_array_region(&parts, 0, &mut entries).ok()?;
+        let out = kf8_section(&data, size as usize, &entries)?;
+        Some(env.byte_array_from_slice(&out).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn entry_header(data: &[u8]) -> Option<Vec<i32>> {
     if data.get(16..20)? != b"MOBI" {
@@ -256,6 +297,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kf8_fragment_offsets_reference_the_growing_skeleton() {
+        let data = "<p></p>雪😀".as_bytes();
+        let full = kf8_section(data, 7, &[3, 0, 3, 6, 3, 4]).unwrap();
+        assert_eq!(full, "<p>雪😀</p>".as_bytes());
+        let part = kf8_section(data, 7, &[3, 0, 3]).unwrap();
+        assert_eq!(part, "<p>雪</p>".as_bytes());
+        for parts in [&[8, 0, 3], &[3, -1, 0], &[0, 0, 8], &[0, 0, -1]] {
+            assert!(kf8_section(data, 7, parts).is_none());
+        }
+    }
 
     #[test]
     fn entry_header_bounds_and_kf8_extension() {

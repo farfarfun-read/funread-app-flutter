@@ -14,6 +14,27 @@ import org.junit.Test
 
 class MobiParityTest {
     @Test
+    fun kf8FragmentsUseByteOffsetsAndCanBeInsertedOutOfOrder() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(500) {
+            val size = random.nextInt(1, 100)
+            val input = random.nextBytes(size + 128)
+            val expected = input.take(size).toMutableList()
+            val parts = mutableListOf<Int>()
+            repeat(8) {
+                val at = random.nextInt(expected.size + 1)
+                val length = random.nextInt(17)
+                val offset = random.nextInt(129 - length)
+                parts.addAll(listOf(at, offset, length))
+                expected.addAll(at, input.copyOfRange(size + offset, size + offset + length).asList())
+            }
+            assertArrayEquals(expected.toByteArray(), NativeCore.kf8Section(input, size, parts.toIntArray()))
+        }
+        assertNull(NativeCore.kf8Section(byteArrayOf(1), 1, intArrayOf(0, 0)))
+    }
+
+    @Test
     fun recordHeadersMatchByteBufferForBothBookVersions() {
         assumeTrue(NativeCore.available)
         val reader = MobiReader()

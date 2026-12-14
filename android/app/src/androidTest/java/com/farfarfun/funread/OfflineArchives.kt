@@ -7,6 +7,8 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.lib.mobi.PDBFile
 import com.farfarfun.funread.lib.mobi.KF6Book
+import com.farfarfun.funread.lib.mobi.KF8Book
+import com.farfarfun.funread.lib.mobi.MobiBook
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import org.junit.Assert.assertEquals
@@ -89,29 +91,38 @@ private fun mobiFixture(compressed: Boolean): String {
     val midpoint = first.toByteArray().size + 5
     val left = encode(text.copyOf(midpoint))
     val right = encode(text.copyOfRange(midpoint, text.size))
-    val start = 104 + header.capacity()
-    val book = ByteBuffer.allocate(start + left.size + right.size)
+    return readMobi(listOf(header.array(), left, right)) { mobi ->
+        check(mobi is KF6Book)
+        assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.metadata.title)
+        assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.metadata.author)
+        assertEquals("123", mobi.metadata.identifier)
+        assertEquals(listOf(first, second), mobi.sections.map { mobi.getSectionText(it) })
+        val pos = (first + split).toByteArray().size
+        assertEquals(mobi.sections[1], mobi.getSectionByHref("filepos:$pos"))
+        mobi.sections.joinToString("|") { "${it.start}-${it.end}=${mobi.getSectionText(it)}" }
+    }
+}
+
+private fun readMobi(records: List<ByteArray>, inspect: (MobiBook) -> String): String {
+    var offset = 80 + records.size * 8
+    val book = ByteBuffer.allocate(offset + records.sumOf { it.size })
     book.position(60)
     book.put("BOOKMOBI".toByteArray())
     book.position(76)
-    book.putShort(3)
-    for (offset in listOf(104, start, start + left.size)) book.putInt(offset).putInt(0)
-    book.position(104)
-    book.put(header.array()).put(left).put(right)
+    book.putShort(records.size.toShort())
+    for (record in records) {
+        book.putInt(offset).putInt(0)
+        offset += record.size
+    }
+    book.putShort(0)
+    for (record in records) book.put(record)
     val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
     val file = File.createTempFile("offline", ".mobi", folder)
     try {
         file.writeBytes(book.array())
         val mobi = MobiReader().readMobi(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
         try {
-            check(mobi is KF6Book)
-            assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.metadata.title)
-            assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.metadata.author)
-            assertEquals("123", mobi.metadata.identifier)
-            assertEquals(listOf(first, second), mobi.sections.map { mobi.getSectionText(it) })
-            val pos = (first + split).toByteArray().size
-            assertEquals(mobi.sections[1], mobi.getSectionByHref("filepos:$pos"))
-            return mobi.sections.joinToString("|") { "${it.start}-${it.end}=${mobi.getSectionText(it)}" }
+            return inspect(mobi)
         } finally {
             mobi.close()
         }
@@ -120,7 +131,69 @@ private fun mobiFixture(compressed: Boolean): String {
     }
 }
 
+private fun kf8Fixture(): String {
+    val body = "<p></p>雪😀".toByteArray()
+    val title = "离线 AZW3".toByteArray()
+    val header = ByteBuffer.allocate(280 + title.size)
+    header.putShort(1).putInt(4, body.size).putShort(8, 1).putShort(10, 4096)
+    header.position(16)
+    header.put("MOBI".toByteArray()).putInt(264).putInt(2).putInt(65001).putInt(456).putInt(8)
+    header.putInt(84, 280).putInt(88, title.size).putInt(108, 11)
+    header.putInt(192, 2).putInt(196, 1).putInt(244, 8).putInt(248, 5).putInt(252, 3)
+    header.position(280)
+    header.put(title)
+    val fdst = ByteBuffer.allocate(20).put("FDST".toByteArray()).putInt(12).putInt(1).putInt(0).putInt(body.size)
+    val records = mutableListOf(header.array(), body, fdst.array())
+    // Each table has a TAGX definition, a single IDXT entry and optional CNCX text.
+    fun index(label: String, tags: List<Int>, values: List<Int>, text: String? = null) {
+        val root = ByteBuffer.allocate(68 + tags.size * 4)
+        root.put("INDX".toByteArray()).putInt(56).putInt(24, 1).putInt(52, if (text == null) 0 else 1)
+        root.position(56)
+        root.put("TAGX".toByteArray()).putInt(root.capacity() - 56).putInt(1)
+        for ((i, tag) in tags.withIndex()) {
+            root.put(tag.toByte()).put((if (tag == 6) 2 else 1).toByte()).put((1 shl i).toByte()).put(0)
+        }
+        val bytes = label.toByteArray()
+        val offset = 58 + bytes.size + values.size
+        val entry = ByteBuffer.allocate(offset + 6)
+        entry.put("INDX".toByteArray()).putInt(56).putInt(20, offset).putInt(24, 1)
+        entry.position(56)
+        entry.put(bytes.size.toByte()).put(bytes).put(((1 shl tags.size) - 1).toByte())
+        for (value in values) entry.put((128 or value).toByte())
+        entry.put("IDXT".toByteArray()).putShort(56)
+        records.add(root.array())
+        records.add(entry.array())
+        if (text != null) {
+            val string = text.toByteArray()
+            records.add(byteArrayOf((128 or string.size).toByte()) + string)
+        }
+    }
+    index("part", listOf(1, 6), listOf(1, 0, 7))
+    index("3", listOf(2, 4, 6), listOf(0, 32, 0, 7), "p")
+    index("chapter", listOf(3, 4, 6), listOf(0, 0, 32, 0), "第一章😀")
+    records.add(byteArrayOf(1, 2, 3))
+    return readMobi(records) { mobi ->
+        check(mobi is KF8Book)
+        val href = "kindle:pos:fid:0010:off:0000000000"
+        val section = mobi.sections.single()
+        val chapter = checkNotNull(mobi.toc).single()
+        assertEquals("离线 AZW3", mobi.metadata.title)
+        assertEquals("第一章😀", chapter.label)
+        assertEquals(href, chapter.href)
+        assertEquals(href, section.href)
+        assertEquals(section, mobi.getSectionByHref(href))
+        assertEquals(chapter, mobi.sectionIdMap[0]?.single())
+        assertEquals("p", section.frags.single().selector)
+        assertEquals("<p>雪😀</p>", mobi.getSectionText(section))
+        assertEquals("<p>雪</p>", mobi.getTextByHref(href, href.dropLast(1) + "3"))
+        check(mobi.getResourceByHref("kindle:embed:0001?mime=image/png").contentEquals(byteArrayOf(1, 2, 3)))
+        check(mobi.getResourceByHref("kindle:flow:0001") == null)
+        "${chapter.label} $href ${mobi.getSectionText(section)}"
+    }
+}
+
 internal fun offlineArchives(): String = buildString {
+    appendLine("kf8=${kf8Fixture()}")
     appendLine("pdb=${pdbFixture()}")
     for (compressed in listOf(false, true)) appendLine("kf6.$compressed=${mobiFixture(compressed)}")
     val assets = InstrumentationRegistry.getInstrumentation().context.assets

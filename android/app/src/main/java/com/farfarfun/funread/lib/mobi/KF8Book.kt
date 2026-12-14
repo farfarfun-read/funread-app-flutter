@@ -11,6 +11,7 @@ import com.farfarfun.funread.lib.mobi.entities.Skeleton
 import com.farfarfun.funread.lib.mobi.entities.TOC
 import com.farfarfun.funread.lib.mobi.utils.readString
 import com.farfarfun.funread.lib.mobi.utils.readUInt32
+import com.farfarfun.funread.model.NativeCore
 import java.nio.ByteBuffer
 import java.util.Locale
 
@@ -115,6 +116,7 @@ class KF8Book(
         val raw = getRaw(skel.offset, section.length)
         val lastFragDroppedLength =
             if (index == nextIndex) frags.last().length - nextPos.offset else 0
+        assemble(raw, skel, frags, droppedFragsLength, pos.offset, lastFragDroppedLength)?.let { return it }
         val skeleton = ByteArray(length - pos.offset - lastFragDroppedLength)
         var leftBytes = skeleton.size
         raw.copyInto(skeleton, 0, 0, skel.length)
@@ -148,11 +150,25 @@ class KF8Book(
         return String(skeleton, charset)
     }
 
+    private fun assemble(raw: ByteArray, skel: Skeleton, frags: List<Fragment>,
+                         dropped: Int = 0, start: Int = 0, tail: Int = 0): String? {
+        if (!NativeCore.available) return null
+        val parts = IntArray(frags.size * 3)
+        for ((i, frag) in frags.withIndex()) {
+            val skip = if (i == 0) start else 0
+            parts[3 * i] = frag.insertOffset - skel.offset - dropped - (start - skip)
+            parts[3 * i + 1] = frag.offset + skip
+            parts[3 * i + 2] = frag.length - skip - (if (i == frags.lastIndex) tail else 0)
+        }
+        return NativeCore.kf8Section(raw, skel.length, parts)?.let { String(it, charset) }
+    }
+
     fun getSectionText(section: KF8Section): String {
         val skel = section.skeleton
         val frags = section.frags
         val length = section.length
         val raw = getRaw(skel.offset, length)
+        assemble(raw, skel, frags)?.let { return it }
         val skeleton = ByteArray(raw.size)
         var leftBytes = raw.size
         raw.copyInto(skeleton, 0, 0, skel.length)
