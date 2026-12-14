@@ -35,6 +35,30 @@ class ChapterParityTest {
         }
     }
 
+    @Test
+    fun forcedSplitsKeepPunctuationRunsAndTheOriginalRandomDrawOrder() {
+        val random = java.util.Random(131)
+        val parts = listOf("甲", "😀", "𠮷", "。", "？", "！", "?", "!", "~", ".", "，", "、", ",", "—", "…")
+        repeat(2000) { offset ->
+            val text = buildString {
+                repeat(random.nextInt(90)) { append(parts[random.nextInt(parts.size)]) }
+            }
+            for (quoted in listOf(false, true)) {
+                fun run(native: Boolean): Pair<List<Int>, Int> {
+                    var count = 0
+                    val draws = java.util.Random(offset.toLong())
+                    val positions = ContentHelp.forceSplit(text, offset, if (quoted) 2 else 0,
+                        if (quoted) 4 else 3, if (quoted) 4 else 2, native) {
+                        count++
+                        draws.nextDouble()
+                    }
+                    return positions to count
+                }
+                assertEquals(text, run(false), run(true))
+            }
+        }
+    }
+
     @Before
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

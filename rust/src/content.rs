@@ -384,6 +384,60 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn punctuation(input: &[u16], marks: &[u16]) -> Vec<i32> {
+    let mut positions = Vec::new();
+    for (index, unit) in input.iter().enumerate() {
+        if marks.contains(unit) {
+            let i = index as i32;
+            if positions.last() == Some(&(i - 1)) {
+                positions.pop();
+            }
+            positions.push(i);
+        }
+    }
+    positions
+}
+
+fn split_candidates(input: &[u16], minimum: usize, trigger: usize) -> Vec<i32> {
+    // seekIndexes treats a nonpositive upper bound as the full length.
+    let text = if input.len() > 2 {
+        &input[..input.len() - 2]
+    } else {
+        input
+    };
+    let mut ends = punctuation(text, &[46, 0xff1f, 0x3002, 0xff01, 63, 33, 126]);
+    if ends.len() <= minimum {
+        return Vec::new();
+    }
+    let middle = punctuation(text, &[46, 0xff0c, 0x3001, 44, 0x2014, 0x2026]);
+    if ends.len() < trigger && middle.len() < trigger.saturating_mul(3) {
+        return Vec::new();
+    }
+    // The original mid-sentence cursor is exhausted by the first draw.
+    let weight = middle.partition_point(|&i| i < ends[minimum]);
+    ends.insert(0, weight as i32);
+    ends
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_splitCandidates(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    minimum: jint,
+    trigger: jint,
+) -> jintArray {
+    let result = (|| {
+        let input = read(&env, &text)?;
+        let minimum = minimum.try_into().ok()?;
+        let candidates = split_candidates(&input, minimum, trigger.try_into().ok()?);
+        let result = env.new_int_array(candidates.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &candidates).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn quote(c: &u16) -> bool {
     matches!(*c, 0x22 | 0x201c | 0x201d)
 }

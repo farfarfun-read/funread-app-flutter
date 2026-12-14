@@ -142,14 +142,30 @@ object ContentHelp {
      * @param gain 倍率。每个句子插入换行的数学期望 = 1 / gain , gain越大越不容易插入换行
      * @return
      */
-    private fun forceSplit(
+    internal fun forceSplit(
         str: String,
         offset: Int,
         min: Int,
         gain: Int,
-        tigger: Int
+        tigger: Int,
+        native: Boolean = NativeCore.available,
+        draw: () -> Double = Math::random
     ): ArrayList<Int> {
         val result = ArrayList<Int>()
+        if (native) {
+            NativeCore.splitCandidates(str.toCharArray(), min, tigger)?.let { candidates ->
+                var index = min + 1
+                while (index < candidates.size) {
+                    val weight = if (index == min + 1) candidates[0] else 0
+                    if (draw() * gain < 0.8 + weight / 2.5) {
+                        result.add(candidates[index] + offset)
+                        index += min
+                    }
+                    index++
+                }
+                return result
+            }
+        }
         val arrayEnd = seekIndexes(str, MARK_SENTENCES_END_P, 0, str.length - 2, true)
         val arrayMid = seekIndexes(str, MARK_SENTENCES_MID, 0, str.length - 2, true)
         if (arrayEnd.size < tigger && arrayMid.size < tigger * 3) return result
@@ -161,7 +177,7 @@ object ContentHelp {
                 if (arrayMid[j] < arrayEnd[i]) k++
                 j++
             }
-            if (Math.random() * gain < 0.8 + k / 2.5) {
+            if (draw() * gain < 0.8 + k / 2.5) {
                 result.add(arrayEnd[i] + offset)
                 i = max(i + min, i)
             }
