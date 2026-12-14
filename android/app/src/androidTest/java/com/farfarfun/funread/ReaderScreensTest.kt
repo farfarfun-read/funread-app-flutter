@@ -279,6 +279,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
     @Test
+    fun sourceList() {
+        sourceListFixture {}
+    }
+
+    @Test
     fun tocRules() {
         tocRulesFixture({})
     }

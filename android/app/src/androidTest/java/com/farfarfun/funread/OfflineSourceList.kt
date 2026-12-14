@@ -1,0 +1,83 @@
+package com.farfarfun.funread
+
+import android.os.SystemClock
+import android.widget.PopupMenu
+import androidx.appcompat.widget.SearchView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.model.Debug
+import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
+import org.junit.Assert.assertEquals
+
+internal fun sourceListFixture(capture: (String) -> Unit) {
+    val dao = appDb.bookSourceDao
+    val first = BookSource(
+        bookSourceUrl = "https://alpha.invalid/first", bookSourceName = "CI-1",
+        bookSourceGroup = "雪", customOrder = -700, lastUpdateTime = 2L,
+        loginUrl = "https://alpha.invalid/login", exploreUrl = "https://alpha.invalid/books"
+    )
+    val second = BookSource(
+        bookSourceUrl = "https://beta.invalid/second", bookSourceName = "CI-2",
+        customOrder = -699, enabled = false
+    )
+    val third = first.copy(
+        bookSourceUrl = "https://alpha.invalid/third", bookSourceName = "CI-3",
+        customOrder = -698, lastUpdateTime = 1L, enabledExplore = false, loginUrl = null
+    )
+    val fixtures = arrayOf(first, second, third)
+    check(fixtures.all { dao.getBookSource(it.bookSourceUrl) == null })
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val helpKey = "bookSourceHelpVersion"
+    val savedHelp = LocalConfig.all[helpKey] as? Int
+    dao.insert(*fixtures)
+    try {
+        LocalConfig.edit().putInt(helpKey, 1).apply()
+        Debug.debugMessageMap[first.bookSourceUrl] = "[00:01.000] 校验成功"
+        ActivityScenario.launch(BookSourceActivity::class.java).use { scenario ->
+            fun filter(text: String, selected: Int, total: Int) {
+                scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery(text, false) }
+                val label = if (selected == total) R.string.select_cancel_count else R.string.select_all_count
+                expectVisible(context.getString(label, selected, total))
+            }
+            filter("CI-", 0, 3)
+            expectVisible("CI-1 (雪)", "CI-2", "CI-3 (雪)", "校验成功")
+            clickLabel("CI-1 (雪)")
+            expectVisible(context.getString(R.string.select_all_count, 1, 3))
+            clickLabel("CI-3 (雪)")
+            expectVisible(context.getString(R.string.select_all_count, 2, 3))
+            filter("CI-2", 0, 1)
+            filter("group:雪", 2, 2)
+            filter("CI-", 2, 3)
+            scenario.onActivity { activity ->
+                val menu = PopupMenu(activity, activity.window.decorView).menu
+                activity.onMenuItemClick(menu.add(0, R.id.menu_check_selected_interval, 0, ""))
+            }
+            expectVisible(context.getString(R.string.select_cancel_count, 3, 3))
+            scenario.onActivity { it.revertSelection() }
+            expectVisible(context.getString(R.string.select_all_count, 0, 3))
+            scenario.onActivity { activity ->
+                val menu = PopupMenu(activity, activity.window.decorView).menu
+                activity.onCompatOptionsItemSelected(menu.add(0, R.id.menu_group_sources_by_domain, 0, ""))
+            }
+            expectVisible("alpha.invalid", "beta.invalid", "校验成功")
+            capture("sourceList")
+            clickLabel(context.getString(R.string.more_menu))
+            expectVisible(context.getString(R.string.login), context.getString(R.string.disable_explore))
+            clickLabel(context.getString(R.string.disable_explore))
+            val deadline = SystemClock.elapsedRealtime() + 8000
+            while (dao.getBookSource(first.bookSourceUrl)?.enabledExplore == true &&
+                SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
+            assertEquals(false, dao.getBookSource(first.bookSourceUrl)?.enabledExplore)
+            assertEquals(false, dao.getBookSource(third.bookSourceUrl)?.enabledExplore)
+        }
+    } finally {
+        Debug.debugMessageMap.remove(first.bookSourceUrl)
+        LocalConfig.edit().apply {
+            if (savedHelp == null) remove(helpKey) else putInt(helpKey, savedHelp)
+        }.apply()
+        dao.delete(*fixtures)
+    }
+}
