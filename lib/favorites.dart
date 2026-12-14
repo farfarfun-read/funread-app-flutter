@@ -251,7 +251,8 @@ class _FavoriteEditorState extends State<FavoriteEditorPanel> {
         await _editor.invokeMethod<void>(method, method == 'save' ? favoriteEdit(_config!, _draft) : null);
       }
     } on Exception catch (error) {
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _busy = false;
         _error = error.toString();
       });

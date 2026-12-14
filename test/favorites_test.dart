@@ -31,6 +31,8 @@ void main() {
   });
 
   testWidgets('RSS favorite editor sends only confirmed edits and allows cancellation', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     const channel = MethodChannel('funread/favoriteEditor');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
@@ -49,8 +51,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     for (final action in {'取消': 'cancel', '确定': 'save', '删除': 'delete', 'outside': 'cancel'}.entries) {
       calls.clear();
-      await tester.pumpWidget(MaterialApp(home: SizedBox(width: 320, height: 480,
-        child: FavoriteEditorPanel(key: ValueKey(action.key)))));
+      await tester.pumpWidget(MaterialApp(home: FavoriteEditorPanel(key: ValueKey(action.key))));
       await tester.pumpAndSettle();
       expect(find.text('Old'), findsOneWidget);
       expect(find.text('News'), findsOneWidget);
