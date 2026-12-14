@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import android.media.AudioManager
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.receiver.MediaButtonReceiver
+import com.farfarfun.funread.receiver.MediaButtonReceiver.Action
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,6 +12,27 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class AloudParityTest {
+    @Test
+    fun mediaKeysPreferPlayingServicesBeforeCheckingReaderPreferences() {
+        assumeTrue(NativeCore.available)
+        val flags = listOf(false, true)
+        for (speech in 0..2) for (audio in 0..2) for (key in flags) for (enabled in flags) {
+            for (reader in flags) for (afterExit in flags) for (activity in flags) {
+                val expected = when {
+                    speech == 1 -> Action.PauseBoth
+                    speech == 2 -> Action.ResumeBoth
+                    audio == 2 -> Action.ResumeAudio
+                    audio == 1 -> Action.PauseAudio
+                    key && !enabled -> Action.Ignore
+                    reader -> Action.NotifyReader
+                    afterExit || activity || !key -> Action.Start
+                    else -> Action.Ignore
+                }
+                assertEquals(expected, MediaButtonReceiver.mediaButton(speech, audio, key, enabled, reader, afterExit || activity))
+            }
+        }
+    }
+
     @Test
     fun focusLossAndRegainRespectPauseAndPendingResume() {
         assumeTrue(NativeCore.available)

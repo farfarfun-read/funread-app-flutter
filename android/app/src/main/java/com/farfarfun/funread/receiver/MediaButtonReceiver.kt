@@ -9,6 +9,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.LifecycleHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.AudioPlay
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.AudioPlayService
@@ -31,6 +32,8 @@ class MediaButtonReceiver : BroadcastReceiver() {
             abortBroadcast()
         }
     }
+
+    internal enum class Action { Ignore, PauseBoth, ResumeBoth, PauseAudio, ResumeAudio, NotifyReader, Start }
 
     companion object {
 
@@ -70,37 +73,47 @@ class MediaButtonReceiver : BroadcastReceiver() {
             return true
         }
 
+        internal fun mediaButton(
+            speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, canStart: Boolean
+        ): Action {
+            if (NativeCore.available) {
+                return Action.entries[NativeCore.mediaButton(speech, audio, key, enabled, reader, canStart)]
+            }
+            return when {
+                speech != 0 -> if (speech == 1) Action.PauseBoth else Action.ResumeBoth
+                audio != 0 -> if (audio == 1) Action.PauseAudio else Action.ResumeAudio
+                key && !enabled -> Action.Ignore
+                reader -> Action.NotifyReader
+                canStart || !key -> Action.Start
+                else -> Action.Ignore
+            }
+        }
+
         fun readAloud(context: Context, isMediaKey: Boolean = true) {
-            when {
-                BaseReadAloudService.isRun -> {
-                    if (BaseReadAloudService.isPlay()) {
-                        ReadAloud.pause(context)
-                        AudioPlay.pause(context)
-                    } else {
-                        ReadAloud.resume(context)
-                        AudioPlay.resume(context)
-                    }
+            fun state(running: Boolean, paused: Boolean) = if (!running) 0 else if (paused) 2 else 1
+            val speech = state(BaseReadAloudService.isRun, BaseReadAloudService.pause)
+            val audio = state(AudioPlayService.isRun, AudioPlayService.pause)
+            val idle = speech == 0 && audio == 0
+            val enabled = idle && isMediaKey && AppConfig.readAloudByMediaButton
+            val reader = idle && (!isMediaKey || enabled) && (
+                LifecycleHelp.isExistActivity(ReadBookActivity::class.java) ||
+                    LifecycleHelp.isExistActivity(AudioPlayActivity::class.java)
+                )
+            val canStart = enabled && !reader && (AppConfig.mediaButtonOnExit || LifecycleHelp.activitySize() > 0)
+            when (mediaButton(speech, audio, isMediaKey, enabled, reader, canStart)) {
+                Action.Ignore -> return
+                Action.PauseBoth -> {
+                    ReadAloud.pause(context)
+                    AudioPlay.pause(context)
                 }
-
-                AudioPlayService.isRun -> {
-                    if (AudioPlayService.pause) {
-                        AudioPlay.resume(context)
-                    } else {
-                        AudioPlay.pause(context)
-                    }
+                Action.ResumeBoth -> {
+                    ReadAloud.resume(context)
+                    AudioPlay.resume(context)
                 }
-
-                isMediaKey && !AppConfig.readAloudByMediaButton -> {
-                    // break
-                }
-
-                LifecycleHelp.isExistActivity(ReadBookActivity::class.java) ->
-                    postEvent(EventBus.MEDIA_BUTTON, true)
-
-                LifecycleHelp.isExistActivity(AudioPlayActivity::class.java) ->
-                    postEvent(EventBus.MEDIA_BUTTON, true)
-
-                else -> if (AppConfig.mediaButtonOnExit || LifecycleHelp.activitySize() > 0 || !isMediaKey) {
+                Action.PauseAudio -> AudioPlay.pause(context)
+                Action.ResumeAudio -> AudioPlay.resume(context)
+                Action.NotifyReader -> postEvent(EventBus.MEDIA_BUTTON, true)
+                Action.Start -> {
                     ReadAloud.upReadAloudClass()
                     if (ReadBook.book != null) {
                         ReadBook.readAloud()

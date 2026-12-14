@@ -27,6 +27,34 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudio(
     next_audio(mode, current, count, draw)
 }
 
+// MediaButtonReceiver.Action order. A running speech service also controls audio.
+fn media_button(tts: i32, audio: i32, key: bool, enabled: bool, reader: bool, open: bool) -> i32 {
+    match (tts, audio) {
+        (1, _) => 1,
+        (2, _) => 2,
+        (0, 1) => 3,
+        (0, 2) => 4,
+        _ if key && !enabled => 0,
+        _ if reader => 5,
+        _ if open || !key => 6,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaButton(
+    _env: JNIEnv,
+    _object: JObject,
+    speech: jint,
+    audio: jint,
+    key: jboolean,
+    enabled: jboolean,
+    reader: jboolean,
+    open: jboolean,
+) -> jint {
+    media_button(speech, audio, key != 0, enabled != 0, reader != 0, open != 0)
+}
+
 // Reuse Android's focus constants as actions. Zero leaves playback untouched.
 fn focus_action(change: i32, paused: bool, resume: bool) -> i32 {
     match change {
@@ -266,6 +294,14 @@ mod tests {
         for category in 1..=11 {
             assert!(!silent_paragraph(&[24, category, 15]));
         }
+    }
+
+    #[test]
+    fn media_button_prefers_speech_and_allows_a_direct_start() {
+        assert_eq!(media_button(1, 2, true, false, false, false), 1);
+        assert_eq!(media_button(0, 2, true, false, false, false), 4);
+        assert_eq!(media_button(0, 0, true, false, true, true), 0);
+        assert_eq!(media_button(0, 0, false, false, false, false), 6);
     }
 
     #[test]
