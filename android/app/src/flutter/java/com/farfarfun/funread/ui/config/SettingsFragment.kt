@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.fragment.app.DialogFragment
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -94,6 +97,11 @@ abstract class SettingsFragment : PreferenceFragment() {
             channel.invokeMethod("themeOption", info)
         }
         private val host get() = requireParentFragment() as SettingsFragment
+        private val pickerBack = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                channel.invokeMethod("dismissPicker", null)
+            }
+        }
         private val adapter get() = host.listView.adapter as PreferenceGroupAdapter
         private val observer = object : RecyclerView.AdapterDataObserver() {
             override fun onChanged() = refresh()
@@ -102,6 +110,9 @@ abstract class SettingsFragment : PreferenceFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
+            val dialog = (host.parentFragment as? DialogFragment)?.dialog
+            val owner = (dialog as? OnBackPressedDispatcherOwner) ?: requireActivity()
+            owner.onBackPressedDispatcher.addCallback(viewLifecycleOwner, pickerBack)
             adapter.registerAdapterDataObserver(observer)
         }
 
@@ -116,7 +127,7 @@ abstract class SettingsFragment : PreferenceFragment() {
 
         override fun settings(): Map<String, Any> = buildMap {
             put("rows", rows())
-            if (host.parentFragment is androidx.fragment.app.DialogFragment) {
+            if (host.parentFragment is DialogFragment) {
                 val context = requireContext()
                 val light = ColorUtils.isColorLight(context.bottomBackground)
                 put("background", context.bottomBackground)
@@ -149,12 +160,17 @@ abstract class SettingsFragment : PreferenceFragment() {
         }
 
         override suspend fun handle(call: MethodCall): Any? {
+            if (call.method == "pickerClosed") {
+                pickerBack.isEnabled = false
+                return null
+            }
             val key = call.argument<String>("key") ?: return null
             val item = host.findPreference<Preference>(key) ?: return null
             if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
             when (call.method) {
                 "tap" -> if (item is ListPreference) {
                     val values = item.entryValues.map { it.toString() }
+                    pickerBack.isEnabled = true
                     return mapOf(
                         "title" to item.title.toString(), "value" to item.value, "values" to values,
                         "entries" to item.entries.map { it.toString() },

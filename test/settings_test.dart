@@ -8,6 +8,7 @@ void main() {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;
     final choices = <Map>[];
+    var closed = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
@@ -28,6 +29,7 @@ void main() {
           if (launcher) 'icons': [null, null],
         };
       }
+      if (call.method == 'pickerClosed') closed++;
       if (call.method == 'choose') choices.add(call.arguments);
       return null;
     });
@@ -46,7 +48,14 @@ void main() {
     await tap('中文');
     await tap('图标');
     expect(find.text('取消'), findsNothing);
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('dismissPicker')), (_) {});
+    await tester.pumpAndSettle();
+    expect(find.text('Light'), findsNothing);
+    expect(choices, hasLength(1));
+    await tap('图标');
     await tap('Light');
+    expect(closed, 4);
     expect(choices, [
       {'key': 'language', 'value': 'zh'},
       {'key': 'launcherIcon', 'value': 'launcher1'},

@@ -19,6 +19,9 @@ class _SettingsState extends State<SettingsPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'dismissPicker' && mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
       if (call.method == 'rows') setState(() => _rows = call.arguments);
       if (call.method == 'themeOption' || call.method == 'edit') {
         final config = await _config;
@@ -100,7 +103,7 @@ class _SettingsState extends State<SettingsPanel> {
               fontSize: 20, fontWeight: FontWeight.w500))),
           Flexible(child: choices),
         ]));
-    });
+    }).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
     if (choice != null && mounted) await _channel.invokeMethod('choose', {'key': key, 'value': choice});
   }
 
