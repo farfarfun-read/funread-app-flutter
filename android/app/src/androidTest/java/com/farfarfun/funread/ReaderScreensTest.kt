@@ -60,6 +60,9 @@ import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.config.BackupConfigFragment
+import com.farfarfun.funread.ui.config.ConfigActivity
+import com.farfarfun.funread.ui.config.ConfigTag
 import com.farfarfun.funread.ui.config.CheckSourceConfig
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -258,6 +261,57 @@ internal fun speechEngineFixture(capture: (String) -> Unit) {
         AppConfig.ttsEngine = initial
         ReadAloud.upReadAloudClass()
         dao.delete(engine)
+    }
+}
+
+internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val prefs = context.defaultSharedPreferences
+    val path = File(context.filesDir, "restoreIgnore.json")
+    val original = path.takeIf { it.exists() }?.readBytes()
+    val previous = BackupConfig.ignoreConfig.toMap()
+    val version = "backupHelpVersion"
+    val help = LocalConfig.all[version] as? Int
+    val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.BACKUP_CONFIG)
+    try {
+        check(!prefs.contains("restoreIgnore"))
+        check(LocalConfig.edit().putInt(version, 1).commit())
+        val groups = BackupConfig.ignoreConfig
+        groups.clear()
+        groups["themeMode"] = true
+        groups["unknown"] = true
+        ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
+            expectVisible(context.getString(R.string.backup_restore))
+            repeat(2) { pass ->
+                scenario.onActivity {
+                    val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.BACKUP_CONFIG) as BackupConfigFragment
+                    val pref = checkNotNull(fragment.findPreference<androidx.preference.Preference>("restoreIgnore"))
+                    fragment.onPreferenceTreeClick(pref)
+                }
+                val read = context.getString(R.string.read_config)
+                val theme = context.getString(R.string.theme_mode)
+                expectVisible(read, theme)
+                if (pass == 0) capture("restoreIgnore")
+                clickLabel(read)
+                clickLabel(theme)
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                expectVisible(context.getString(R.string.backup_restore), absent = read)
+                instrumentation.waitForIdleSync()
+                val expected = mapOf("readConfig" to (pass == 0), "themeMode" to (pass != 0), "unknown" to true)
+                assertEquals(expected, groups)
+                val stored = org.json.JSONObject(path.readText())
+                assertEquals(expected.size, stored.length())
+                expected.forEach { (key, value) -> assertEquals(value, stored.getBoolean(key)) }
+                check(!prefs.contains("restoreIgnore"))
+            }
+        }
+    } finally {
+        BackupConfig.ignoreConfig.apply { clear(); putAll(previous) }
+        if (original == null) path.delete() else path.writeBytes(original)
+        check(LocalConfig.edit().apply {
+            if (help == null) remove(version) else putInt(version, help)
+        }.commit())
     }
 }
 
@@ -652,6 +706,11 @@ class ReaderScreensTest {
     @Test
     fun remoteFiles() {
         bookFilesFixture(true) {}
+    }
+
+    @Test
+    fun restoreIgnoreOptions() {
+        restoreIgnoreFixture({})
     }
 
     @Test
