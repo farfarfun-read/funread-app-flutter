@@ -171,7 +171,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         text = text.substring(paragraphStartPos)
                     }
                     val fileName = md5SpeakFileName(text)
-                    val speakText = text.replace(AppPattern.notReadAloudRegex, "")
+                    val speakText = AppPattern.speechText(text)
                     if (speakText.isEmpty()) {
                         AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$text")
                         createSilentSound(fileName)
@@ -210,7 +210,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         contentList.forEach { content ->
             currentCoroutineContext().ensureActive()
             val fileName = md5SpeakFileName(content, textChapter)
-            val speakText = content.replace(AppPattern.notReadAloudRegex, "")
+            val speakText = AppPattern.speechText(content)
             if (speakText.isEmpty()) {
                 createSilentSound(fileName)
             } else if (!hasSpeakFile(fileName)) {
@@ -246,7 +246,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     if (paragraphStartPos > 0 && index == nowSpeak) {
                         text = text.substring(paragraphStartPos)
                     }
-                    val speakText = text.replace(AppPattern.notReadAloudRegex, "")
+                    val speakText = AppPattern.speechText(text)
                     if (speakText.isEmpty()) {
                         AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$speakText")
                     }
@@ -275,7 +275,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         contentList.forEach { content ->
             currentCoroutineContext().ensureActive()
             val fileName = md5SpeakFileName(content, textChapter)
-            val speakText = content.replace(AppPattern.notReadAloudRegex, "")
+            val speakText = AppPattern.speechText(content)
             val dataSourceFactory = createDataSourceFactory(httpTts, speakText)
             val downloader = createDownloader(dataSourceFactory, fileName)
             downloaderChannel.send(downloader)

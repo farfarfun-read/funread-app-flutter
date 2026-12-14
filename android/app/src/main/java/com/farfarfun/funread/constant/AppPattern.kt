@@ -99,6 +99,15 @@ object AppPattern {
      */
     val notReadAloudRegex = Regex("^(\\s|\\p{C}|\\p{P}|\\p{Z}|\\p{S})+$")
 
+    internal fun silentParagraph(text: String): Boolean {
+        if (!NativeCore.available) return text.matches(notReadAloudRegex)
+        // Use the device's Unicode version. A trailing low surrogate has type Cs, also silent.
+        val types = ByteArray(text.length) { Character.getType(text.codePointAt(it)).toByte() }
+        return NativeCore.silentParagraph(types)
+    }
+
+    internal fun speechText(text: String) = if (silentParagraph(text)) "" else text
+
     val xmlContentTypeRegex = "(application|text)/\\w*\\+?xml.*".toRegex()
 
     val semicolonRegex = ";".toRegex()

@@ -80,6 +80,7 @@ internal object NativeCore {
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
+    external fun silentParagraph(types: ByteArray): Boolean
     external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun timerMinutes(minutes: Int, add: Boolean): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?

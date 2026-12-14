@@ -106,7 +106,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 if (paragraphStartPos > 0 && i == nowSpeak) {
                     text = text.substring(paragraphStartPos)
                 }
-                if (text.matches(AppPattern.notReadAloudRegex)) {
+                if (AppPattern.silentParagraph(text)) {
                     continue
                 }
                 if (!isAddedText) {
@@ -196,7 +196,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         override fun onStart(s: String) {
             LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
             textChapter?.let {
-                if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                if (AppPattern.silentParagraph(contentList[nowSpeak])) {
                     nextParagraph()
                 }
                 if (pageIndex + 1 < it.pageSize
@@ -248,7 +248,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                     nextChapter()
                     return
                 }
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+            } while (AppPattern.silentParagraph(contentList[nowSpeak]))
         }
 
         @Deprecated("Deprecated in Java")

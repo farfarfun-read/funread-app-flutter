@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
@@ -53,6 +53,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudText(
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
+}
+
+fn silent_paragraph(types: &[u8]) -> bool {
+    // Android Character types 1..=11 are letters, marks and numbers.
+    !types.is_empty() && !types.iter().any(|t| (1..=11).contains(t))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_silentParagraph(
+    env: JNIEnv,
+    _object: JObject,
+    types: JByteArray,
+) -> jboolean {
+    env.convert_byte_array(&types)
+        .is_ok_and(|data| silent_paragraph(&data))
+        .into()
 }
 
 fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
@@ -189,6 +205,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_and_numbers_interrupt_silent_paragraphs() {
+        assert!(!silent_paragraph(&[]));
+        assert!(silent_paragraph(&[12, 27, 0, 19]));
+        for category in 1..=11 {
+            assert!(!silent_paragraph(&[24, category, 15]));
+        }
+    }
 
     #[test]
     fn playback_timer_cycles_and_only_expires_once() {

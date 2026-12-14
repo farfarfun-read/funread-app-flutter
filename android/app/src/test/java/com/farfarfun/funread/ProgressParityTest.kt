@@ -18,6 +18,17 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun silentSpeechMatchesRegexForBmpAndSupplementaryCharacters() {
+        fun compare(text: String) {
+            assertEquals(text.matches(AppPattern.notReadAloudRegex), AppPattern.silentParagraph(text))
+            assertEquals(text.replace(AppPattern.notReadAloudRegex, ""), AppPattern.speechText(text))
+        }
+        for (c in Char.MIN_VALUE..Char.MAX_VALUE) compare(c.toString())
+        for (cp in 0x10000..0x10ffff step 67) compare("。 " + String(Character.toChars(cp)) + "…")
+        listOf("", "😀", "𠮷", "\uD800😀\uDFFF", "\r\n", "！️", "…甲…", "⚡️").forEach(::compare)
+    }
+
+    @Test
     fun playbackTimerMatchesBothServiceCounters() {
         for (minutes in (-20..200).toList() + listOf(Int.MAX_VALUE, Int.MIN_VALUE)) {
             var added = minutes
