@@ -365,9 +365,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
+    let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
+        return None;
+    };
+    let start = (*sp, *sl, *sc);
+    let end = (*ep, *el, *ec);
+    let mut actions = Vec::new();
+    for (row, &length) in lines.iter().enumerate() {
+        let row = row as i32;
+        let size = if length < 0 { !length } else { length };
+        // One bit includes the text, the other adds a newline after this column.
+        for column in 0..size {
+            let pos = (*page, row, column);
+            let last = column + 1 == size;
+            let action = if (*page, row) == (*sp, *sl) && column < *sc {
+                u8::from(last && *sc == size) * 2
+            } else if (*page, row) == (*ep, *el) && column > *ec {
+                u8::from(column == 0 && *ec == -1) * 2
+            } else if start <= pos && pos <= end {
+                1 + u8::from(length < 0 && last && pos != end) * 2
+            } else {
+                0
+            };
+            actions.push(action);
+        }
+    }
+    Some(actions)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActions(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+) -> jni::sys::jbyteArray {
+    let result = (|| {
+        let mut data = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut data).ok()?;
+        let actions = selection_actions(&data)?;
+        Some(env.byte_array_from_slice(&actions).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_includes_line_breaks_at_cursor_boundaries() {
+        let input = [0, 0, 0, 2, 0, 2, -1, 2, !2, 2];
+        assert_eq!(selection_actions(&input).unwrap(), [0, 2, 1, 3, 2, 0]);
+        let input = [1, 0, 0, 0, 1, 0, 1, !2, 1];
+        assert_eq!(selection_actions(&input).unwrap(), [1, 1, 0]);
+    }
 
     #[test]
     fn overflow_keeps_the_original_integer_and_float_paths() {

@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
+import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -15,6 +16,37 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun selectionFlagsPreservePageLineAndColumnBoundaries() {
+        val cursors = buildList {
+            for (page in 0..2) for (row in -1..3) for (c in -1..4) add(TextPos(page, row, c))
+        }
+        val sizes = listOf(0, 2, 3, 1)
+        for (start in cursors) for (end in cursors) {
+            val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
+                end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
+            val flags = checkNotNull(NativeCore.selectionActions(input))
+            var i = 0
+            sizes.forEachIndexed { row, size ->
+                repeat(size) { c ->
+                    val pos = TextPos(1, row, c)
+                    val from = pos.compare(start)
+                    val to = pos.compare(end)
+                    val selected = from >= 0 && to <= 0
+                    val newline = when {
+                        from == -1 -> start.columnIndex == size && c == size - 1
+                        to == 1 -> end.columnIndex == -1 && c == 0
+                        else -> selected && row % 2 == 1 && c == size - 1 && to != 0
+                    }
+                    val action = flags[i++].toInt()
+                    assertEquals(selected, action and 1 != 0)
+                    assertEquals(newline, action and 2 != 0)
+                }
+            }
+            assertEquals(i, flags.size)
+        }
+    }
+
     @Test
     fun bookmarkAndAloudStartIncludeParagraphBreaksButSkipImageColumns() {
         val values = listOf("", "雪", "😀", "a\u0301", "👩‍💻", "A😀乙")

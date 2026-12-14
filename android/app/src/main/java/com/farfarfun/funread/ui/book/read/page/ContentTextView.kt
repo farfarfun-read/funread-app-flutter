@@ -9,6 +9,7 @@ import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -523,30 +524,53 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectEndMoveIndex(relativePagePos, lineIndex, columnIndex)
     }
 
-    private fun upSelectChars() {
-        if (!selectStart.isSelected() && !selectEnd.isSelected()) {
-            return
-        }
-        val last = if (callBack.isScroll) 2 else 0
-        val textPos = TextPos(0, 0, 0)
-        for (relativePos in 0..last) {
-            textPos.relativePagePos = relativePos
-            val textPage = relativePage(relativePos)
-            for ((lineIndex, textLine) in textPage.lines.withIndex()) {
-                textPos.lineIndex = lineIndex
-                for ((charIndex, column) in textLine.columns.withIndex()) {
-                    textPos.columnIndex = charIndex
-                    if (column is TextColumn) {
-                        val compareStart = textPos.compare(selectStart)
-                        val compareEnd = textPos.compare(selectEnd)
-                        column.selected = compareStart >= 0 && compareEnd <= 0
-                        column.isSearchResult =
-                            column.selected && callBack.isSelectingSearchResult
-                        if (column.isSearchResult) {
-                            textPage.searchResult.add(column)
-                        }
+    private inline fun visitSelection(pageIndex: Int, visit: (TextPage, TextColumn, Int) -> Unit) {
+        val page = relativePage(pageIndex)
+        val actions = if (NativeCore.available) {
+            val input = IntArray(7 + page.lines.size)
+            input[0] = pageIndex
+            input[1] = selectStart.relativePagePos
+            input[2] = selectStart.lineIndex
+            input[3] = selectStart.columnIndex
+            input[4] = selectEnd.relativePagePos
+            input[5] = selectEnd.lineIndex
+            input[6] = selectEnd.columnIndex
+            page.lines.forEachIndexed { i, line ->
+                input[i + 7] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
+            }
+            NativeCore.selectionActions(input)
+        } else null
+        val pos = TextPos(pageIndex, 0, 0)
+        var offset = 0
+        for ((row, line) in page.lines.withIndex()) {
+            for ((index, column) in line.columns.withIndex()) {
+                if (column !is TextColumn) continue
+                val action = actions?.get(offset + index)?.toInt() ?: run {
+                    pos.upData(pageIndex, row, index)
+                    val start = pos.compare(selectStart)
+                    val end = pos.compare(selectEnd)
+                    val last = index == line.columns.lastIndex
+                    when {
+                        start == -1 -> if (last && selectStart.columnIndex == line.columns.size) 2 else 0
+                        end == 1 -> if (index == 0 && selectEnd.columnIndex == -1) 2 else 0
+                        start >= 0 && end <= 0 -> if (line.isParagraphEnd && last && end != 0) 3 else 1
+                        else -> 0
                     }
                 }
+                visit(page, column, action)
+            }
+            offset += line.columns.size
+        }
+    }
+
+    private fun upSelectChars() {
+        if (!selectStart.isSelected() && !selectEnd.isSelected()) return
+        val last = if (callBack.isScroll) 2 else 0
+        for (relativePos in 0..last) {
+            visitSelection(relativePos) { page, column, action ->
+                column.selected = action and 1 != 0
+                column.isSearchResult = column.selected && callBack.isSelectingSearchResult
+                if (column.isSearchResult) page.searchResult.add(column)
             }
         }
         postInvalidate()
@@ -591,47 +615,13 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         callBack.onCancelSelect()
     }
 
-    fun getSelectedText(): String {
-        val textPos = TextPos(0, 0, 0)
-        val builder = StringBuilder()
+    fun getSelectedText(): String = buildString {
         for (relativePos in selectStart.relativePagePos..selectEnd.relativePagePos) {
-            val textPage = relativePage(relativePos)
-            textPos.relativePagePos = relativePos
-            textPage.lines.forEachIndexed { lineIndex, textLine ->
-                textPos.lineIndex = lineIndex
-                textLine.columns.forEachIndexed { charIndex, column ->
-                    textPos.columnIndex = charIndex
-                    val compareStart = textPos.compare(selectStart)
-                    val compareEnd = textPos.compare(selectEnd)
-                    if (column is TextColumn) {
-                        when {
-                            compareStart == -1 -> if (
-                                selectStart.columnIndex == textLine.columns.size
-                                && charIndex == textLine.columns.lastIndex
-                            ) {
-                                builder.append("\n")
-                            }
-
-                            compareEnd == 1 -> if (selectEnd.columnIndex == -1 && charIndex == 0) {
-                                builder.append("\n")
-                            }
-
-                            compareStart >= 0 && compareEnd <= 0 -> {
-                                builder.append(column.charData)
-                                if (
-                                    textLine.isParagraphEnd
-                                    && charIndex == textLine.columns.lastIndex
-                                    && compareEnd != 0
-                                ) {
-                                    builder.append("\n")
-                                }
-                            }
-                        }
-                    }
-                }
+            visitSelection(relativePos) { _, column, action ->
+                if (action and 1 != 0) append(column.charData)
+                if (action and 2 != 0) append('\n')
             }
         }
-        return builder.toString()
     }
 
     fun createBookmark(): Bookmark? {
