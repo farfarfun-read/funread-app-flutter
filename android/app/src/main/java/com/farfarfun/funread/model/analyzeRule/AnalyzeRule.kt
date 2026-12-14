@@ -444,6 +444,12 @@ class AnalyzeRule(
         if (rule.replaceRegex.isEmpty()) return result
         val replaceRegex = rule.replaceRegex
         val replacement = rule.replacement
+        if (NativeCore.available && '$' !in replacement && '\\' !in replacement &&
+            replaceRegex.none { it.isSurrogate() || it in "{}()[].+*?^$\\|" }
+        ) {
+            NativeCore.replaceLiteral(result.toCharArray(), replaceRegex.toCharArray(),
+                replacement.toCharArray(), rule.replaceFirst)?.let { return it.concatToString() }
+        }
         val regex = compileRegexCache(replaceRegex)
         if (rule.replaceFirst) {
             /* ##match##replace### 获取第一个匹配到的结果并进行替换 */

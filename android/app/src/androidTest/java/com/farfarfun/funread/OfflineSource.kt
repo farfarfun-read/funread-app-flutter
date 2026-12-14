@@ -72,6 +72,10 @@ internal fun offlineSource(): String = runBlocking(IO) {
     analyzer.put("marker", "雪😀")
     for (rule in listOf("@get:{marker}", "{{1+2}}@GET:{marker}", "@CSS:b@text##雪##风",
         "{{'abc'}}##(b)##[\$1]", "@CSS:i@text##作者：##", "{{'雪'}}##雪##@get:{marker}",
+        "{{'a雪b雪'}}##雪##风###", "{{'a雪b雪'}}##空##风###", "{{'a雪b雪'}}##雪##风",
+        "{{'a雪b雪'}}##(雪)##[\$1]###", "{{'a雪b雪'}}##雪####", "{{'aa'}}##a##\$0",
+        "@CSS:b@text@put:{\"saved\":\"@CSS:i@text\"}", "@get:{saved}",
+        "@PUT:{more:'@CSS:b@text'}@get:{more}", "@put:{\"dup\":\"@CSS:b@text\"}@put:{\"dup\":\"@CSS:i@text\"}@get:{dup}",
         "tag.article[-1:0]@tag.b@text", "tag.article[!1]@tag.i@text", "tag.article.2:0@tag.b@text")) {
         result.appendLine(listOf(rule, analyzer.getString(rule)))
     }

@@ -83,7 +83,9 @@ internal object NativeCore {
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
     external fun paragraphNumber(ranges: IntArray, position: Int): Int
-    external fun replaceLiteral(text: CharArray, pattern: CharArray, replacement: CharArray): CharArray?
+    external fun replaceLiteral(
+        text: CharArray, pattern: CharArray, replacement: CharArray, extractFirst: Boolean = false
+    ): CharArray?
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean): Boolean
     external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?

@@ -224,6 +224,13 @@ class RuleParityTest {
                 assertEquals(expected, rule.replaceLiteral(text))
                 val result = NativeCore.replaceLiteral(text.toCharArray(), from.toCharArray(), to.toCharArray())
                 assertEquals(expected, result?.concatToString())
+                val first = when {
+                    from.isEmpty() -> text
+                    text.contains(from) -> to
+                    else -> ""
+                }
+                val extracted = NativeCore.replaceLiteral(text.toCharArray(), from.toCharArray(), to.toCharArray(), true)
+                assertEquals(first, extracted?.concatToString())
             }
         }
     }

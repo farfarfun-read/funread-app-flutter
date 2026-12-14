@@ -624,13 +624,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replaceLitera
     text: JCharArray,
     pattern: JCharArray,
     replacement: JCharArray,
+    extract_first: jboolean,
 ) -> jcharArray {
     let result = (|| {
-        let replaced = replace_literal(
-            &read(&env, &text)?,
-            &read(&env, &pattern)?,
-            &read(&env, &replacement)?,
-        )?;
+        let text = read(&env, &text)?;
+        let pattern = read(&env, &pattern)?;
+        let replacement = read(&env, &replacement)?;
+        let replaced = if extract_first == 0 {
+            replace_literal(&text, &pattern, &replacement)?
+        } else if pattern.is_empty() {
+            text
+        } else if text.windows(pattern.len()).any(|part| part == pattern) {
+            replacement
+        } else {
+            Vec::new()
+        };
         let result = env.new_char_array(replaced.len() as i32).ok()?;
         env.set_char_array_region(&result, 0, &replaced).ok()?;
         Some(result.into_raw())
