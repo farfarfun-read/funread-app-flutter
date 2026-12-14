@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JObject};
+use jni::objects::{JCharArray, JIntArray, JObject};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
@@ -380,6 +380,92 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
         let output = env.new_char_array(value.len() as i32).ok()?;
         env.set_char_array_region(&output, 0, &value).ok()?;
         Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+fn merge_dialogue(
+    mut text: Vec<u16>,
+    quotes: &[i32],
+    modes: &[i32],
+    mut breaks: Vec<i32>,
+) -> Option<Vec<u16>> {
+    if quotes.len() != modes.len() {
+        return None;
+    }
+    let mut opened = false;
+    let mut insert = Vec::with_capacity(quotes.len());
+    for (&index, &mode) in quotes.iter().zip(modes) {
+        insert.push(opened && mode > 0);
+        opened = mode > 0 || (mode == 0 && !opened);
+        *text.get_mut(index as usize)? = if opened { 0x201c } else { 0x201d };
+    }
+    breaks.sort_unstable();
+    breaks.dedup();
+    let mut output = Vec::with_capacity(text.len() + breaks.len());
+    let mut start = 0;
+    let mut j = 0;
+    let mut previous = breaks.first().copied().unwrap_or(-1);
+    for (&index, close) in quotes.iter().zip(insert) {
+        // v1.3.1 compares the previously consumed break before reading the next one.
+        while j < breaks.len() && previous < index {
+            previous = breaks[j];
+            let end = previous.checked_add(1)? as usize;
+            output.extend_from_slice(text.get(start..end)?);
+            output.push(10);
+            start = end;
+            j += 1;
+        }
+        let position = index as usize;
+        if start < position {
+            output.extend_from_slice(text.get(start..=position)?);
+            start = position + 1;
+        }
+        if close && output.len() > 2 {
+            if output.last() == Some(&10) {
+                output.push(0x201c);
+            } else {
+                let last = output.pop()?;
+                output.extend([0x201d, 10, last]);
+            }
+        }
+    }
+    for &index in &breaks[j..] {
+        let end = index.checked_add(1)? as usize;
+        if start < end {
+            output.extend_from_slice(text.get(start..end)?);
+            output.push(10);
+            start = end;
+        }
+    }
+    output.extend_from_slice(text.get(start..)?);
+    Some(output)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeDialogue(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    quotes: JIntArray,
+    modes: JIntArray,
+    breaks: JIntArray,
+) -> jcharArray {
+    let integers = |array: &JIntArray| {
+        let mut values = vec![0; env.get_array_length(array).ok()? as usize];
+        env.get_int_array_region(array, 0, &mut values).ok()?;
+        Some(values)
+    };
+    let result = (|| {
+        let output = merge_dialogue(
+            read(&env, &text)?,
+            &integers(&quotes)?,
+            &integers(&modes)?,
+            integers(&breaks)?,
+        )?;
+        let result = env.new_char_array(output.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&result, 0, &output).ok()?;
+        Some(result.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }

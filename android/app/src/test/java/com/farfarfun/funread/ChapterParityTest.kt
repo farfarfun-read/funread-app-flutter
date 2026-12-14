@@ -59,6 +59,23 @@ class ChapterParityTest {
         }
     }
 
+    @Test
+    fun paragraphAssemblyPreservesQuotesAndBreaksAtAdjacentUtf16Positions() {
+        val random = java.util.Random(131)
+        val parts = listOf("甲", "😀", "？", "。", "“", "”", "\"", "乙", "𠮷")
+        repeat(3000) {
+            val text = buildString {
+                repeat(random.nextInt(40)) { append(parts[random.nextInt(parts.size)]) }
+            }
+            val quotes = text.indices.filter { text[it] in "“”\"" }
+            val modes = IntArray(quotes.size) { random.nextInt(9) - 4 }
+            val breaks = if (text.isEmpty()) emptyList() else List(random.nextInt(12)) { random.nextInt(text.length) }
+            val expected = ContentHelp.mergeDialogue(StringBuilder(text), quotes, modes, breaks)
+            val actual = NativeCore.mergeDialogue(text.toCharArray(), quotes.toIntArray(), modes, breaks.toIntArray())
+            assertEquals(text, expected, checkNotNull(actual).concatToString())
+        }
+    }
+
     @Before
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

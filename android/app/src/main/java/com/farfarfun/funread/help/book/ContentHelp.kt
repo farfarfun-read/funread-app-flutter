@@ -421,10 +421,23 @@ object ContentHelp {
             }
         }
 
+        if (size == 0 && insN.isEmpty()) return string.toString()
+        if (NativeCore.available) {
+            NativeCore.mergeDialogue(
+                string.toString().toCharArray(), arrayQuote.toIntArray(), mod.copyOf(size), insN.toIntArray()
+            )?.let { return it.concatToString() }
+        }
+        return mergeDialogue(string, arrayQuote, mod, insN)
+    }
+
+    internal fun mergeDialogue(
+        string: StringBuilder, arrayQuote: List<Int>, mod: IntArray, breaks: List<Int>
+    ): String {
+        val size = arrayQuote.size
 //     根据段落状态修正引号方向、计算需要插入引号的位置
 //     ins_quote跟随array_quote   ins_quote[i]!=0,则array_quote.get(i)的引号前需要前插入'”'
         val insQuote = BooleanArray(size)
-        opend = false
+        var opend = false
         for (i in 0 until size) {
             val p = arrayQuote[i]
             if (mod[i] > 0) {
@@ -439,13 +452,12 @@ object ContentHelp {
                 if (opend) string.setCharAt(p, '“') else string.setCharAt(p, '”')
             }
         }
-        insN = ArrayList(HashSet(insN))
-        insN.sort()
+        val insN = breaks.distinct().sorted()
 
 //     完成字符串拼接（从string复制、插入引号和换行
 //     ins_quote 在引号前插入一个引号。   ins_quote[i]!=0,则array_quote.get(i)的引号前需要前插入'”'
 //     ins_n 插入换行。数组的值表示插入换行符的位置
-        val buffer = StringBuilder((str.length * 1.15).toInt())
+        val buffer = StringBuilder((string.length * 1.15).toInt())
         var j = 0
         var progress = 0
         var nextLine = -1
