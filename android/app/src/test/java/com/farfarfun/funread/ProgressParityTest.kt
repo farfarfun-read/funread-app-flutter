@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.speechQueue
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
@@ -17,6 +18,21 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun nextAudioMatchesTheFourListModesIncludingRandomRepeats() {
+        for (size in 1..24) for (index in 0 until size) for (draw in 0 until size) {
+            for (mode in AudioPlay.PlayMode.entries) {
+                val expected = when (mode) {
+                    AudioPlay.PlayMode.LIST_END_STOP -> if (index + 1 < size) index + 1 else -1
+                    AudioPlay.PlayMode.SINGLE_LOOP -> index
+                    AudioPlay.PlayMode.RANDOM -> draw
+                    AudioPlay.PlayMode.LIST_LOOP -> (index + 1) % size
+                }
+                assertEquals(expected, NativeCore.nextAudio(mode.ordinal, index, size, draw))
+            }
+        }
+    }
+
     @Test
     fun silentSpeechMatchesRegexForBmpAndSupplementaryCharacters() {
         fun compare(text: String) {

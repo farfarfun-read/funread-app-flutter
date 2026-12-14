@@ -3,6 +3,30 @@ use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
+// AudioPlay.PlayMode order. The device supplies the draw for random play.
+fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 {
+    let next = current.wrapping_add(1);
+    match mode {
+        0 if next < count => next,
+        1 => current,
+        2 => draw,
+        3 if count > 0 => next % count,
+        _ => -1,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudio(
+    _env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+    current: jint,
+    count: jint,
+    draw: jint,
+) -> jint {
+    next_audio(mode, current, count, draw)
+}
+
 fn timer_minutes(minutes: i32, add: bool) -> i32 {
     match (add, minutes) {
         (true, 180) => 0,
@@ -205,6 +229,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_list_end_depends_on_mode() {
+        assert_eq!(next_audio(0, 3, 4, 1), -1);
+        assert_eq!(next_audio(1, 3, 4, 1), 3);
+        assert_eq!(next_audio(2, 3, 4, 1), 1);
+        assert_eq!(next_audio(3, 3, 4, 1), 0);
+    }
 
     #[test]
     fn marks_and_numbers_interrupt_silent_paragraphs() {

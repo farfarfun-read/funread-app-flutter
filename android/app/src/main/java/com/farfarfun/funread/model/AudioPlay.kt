@@ -295,40 +295,23 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun next() {
         stopPlay()
-        when (playMode) {
-            PlayMode.LIST_END_STOP -> {
-                if (durChapterIndex + 1 < simulatedChapterSize) {
-                    durChapterIndex += 1
-                    durChapterPos = 0
-                    durPlayUrl = ""
-                    saveRead()
-                    loadPlayUrl()
-                }
-            }
-
-            PlayMode.SINGLE_LOOP -> {
-                durChapterPos = 0
-                durPlayUrl = ""
-                saveRead()
-                loadPlayUrl()
-            }
-
-            PlayMode.RANDOM -> {
-                durChapterIndex = (0 until simulatedChapterSize).random()
-                durChapterPos = 0
-                durPlayUrl = ""
-                saveRead()
-                loadPlayUrl()
-            }
-
-            PlayMode.LIST_LOOP -> {
-                durChapterIndex = (durChapterIndex + 1) % simulatedChapterSize
-                durChapterPos = 0
-                durPlayUrl = ""
-                saveRead()
-                loadPlayUrl()
-            }
+        val mode = playMode
+        val index = durChapterIndex
+        val count = simulatedChapterSize
+        val draw = if (mode == PlayMode.RANDOM) (0 until count).random() else 0
+        val target = if (NativeCore.available && index in 0 until count) {
+            NativeCore.nextAudio(mode.ordinal, index, count, draw).also { if (it == -1) return }
+        } else when (mode) {
+            PlayMode.LIST_END_STOP -> if (index + 1 < count) index + 1 else return
+            PlayMode.SINGLE_LOOP -> index
+            PlayMode.RANDOM -> draw
+            PlayMode.LIST_LOOP -> (index + 1) % count
         }
+        durChapterIndex = target
+        durChapterPos = 0
+        durPlayUrl = ""
+        saveRead()
+        loadPlayUrl()
     }
 
     fun setTimer(minute: Int) {

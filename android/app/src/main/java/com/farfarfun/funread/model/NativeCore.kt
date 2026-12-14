@@ -83,6 +83,7 @@ internal object NativeCore {
     external fun silentParagraph(types: ByteArray): Boolean
     external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun timerMinutes(minutes: Int, add: Boolean): Int
+    external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
     external fun columnPosition(parts: IntArray): Int
     external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int
