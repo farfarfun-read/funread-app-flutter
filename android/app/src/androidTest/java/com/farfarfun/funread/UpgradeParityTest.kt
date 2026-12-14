@@ -653,6 +653,7 @@ class UpgradeParityTest {
                         expectVisible(name, restore, alpha)
                         assertEquals(name, savedStyle.name)
                     }
+                    readerStyleArchive(background)
                 } finally {
                     it.onActivity {
                         savedStyle.name = originalName

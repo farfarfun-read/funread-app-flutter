@@ -19,6 +19,7 @@ internal object NativeCore {
     const val BASE64_DECODE = 32
 
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
+    external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?
     external fun colorLight(argb: Int): Boolean
     external fun sourceComment(previous: CharArray, error: CharArray?): String?
     external fun sourceType(kind: Int): Int

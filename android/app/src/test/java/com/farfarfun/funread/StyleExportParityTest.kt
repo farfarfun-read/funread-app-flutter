@@ -10,6 +10,31 @@ import org.junit.Test
 
 class StyleExportParityTest {
     @Test
+    fun importedFilesUseDevicePathsWithoutMovingBundledImagesOrColors() {
+        assumeTrue(NativeCore.available)
+        val root = "/device/阅读😀"
+        val gson = Gson()
+        fun paths(style: Config, hasFont: Boolean) = NativeCore.styleAssets(
+            gson.toJson(style).toCharArray(), root.toCharArray(), hasFont
+        )?.let { gson.fromJson(it.decodeToString(), Array<String>::class.java).toList() }
+        val names = listOf("#123456", "纸😀.jpg", "/old/dir/纸😀.jpg", "/old/", "C:\\paper.jpg")
+        for (name in names) for (type in listOf(-1, 0, 1, 2, 3)) {
+            val picture = if (type == 2) "$root/bg" + name.substringAfterLast('/').let {
+                if (it.isEmpty()) "" else "/$it"
+            } else name
+            val style = Config(textFont = "雪/繁体.ttf", bgType = type, bgTypeNight = type,
+                bgTypeEInk = type, bgStr = name, bgStrNight = name, bgStrEInk = name)
+            for (exists in listOf(false, true)) {
+                val font = if (exists) "$root/font/雪/繁体.ttf" else ""
+                assertEquals(listOf(font, picture, picture, picture), paths(style, exists))
+            }
+        }
+        assertNull(paths(Config(textFont = "../file"), true))
+        assertNull(paths(Config(bgTypeNight = 2, bgStrNight = "dir/.."), false))
+        assertNull(NativeCore.styleAssets(charArrayOf('\uD800'), root.toCharArray(), false))
+    }
+
+    @Test
     fun sharedLayoutExportsOnlyTypographySpacingAndHeaderFooterOptions() {
         assumeTrue(NativeCore.available)
         val gson = Gson()

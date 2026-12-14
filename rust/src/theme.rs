@@ -64,6 +64,54 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportStyle(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn style_assets(json: &str, root: &str, has_font: bool) -> Option<Vec<u8>> {
+    let style: Value = serde_json::from_str(json).ok()?;
+    let font = style.get("textFont")?.as_str()?;
+    if font.split('/').any(|part| part == "..") {
+        return None;
+    }
+    let font_path = if has_font && !font.is_empty() {
+        format!("{root}/font/{font}")
+    } else {
+        String::new()
+    };
+    let mut paths = vec![font_path];
+    for suffix in ["", "Night", "EInk"] {
+        let kind = style.get(format!("bgType{suffix}"))?.as_i64()?;
+        let path = style.get(format!("bgStr{suffix}"))?.as_str()?;
+        let value = if kind == 2 {
+            // Unlike fonts, even a missing picture keeps its new device path.
+            let name = path.rsplit('/').next()?;
+            match name {
+                "." | ".." => return None,
+                "" => format!("{root}/bg"),
+                _ => format!("{root}/bg/{name}"),
+            }
+        } else {
+            path.to_owned()
+        };
+        paths.push(value);
+    }
+    serde_json::to_vec(&paths).ok()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_styleAssets(
+    env: JNIEnv,
+    _object: JObject,
+    json: JCharArray,
+    root: JCharArray,
+    has_font: jboolean,
+) -> jbyteArray {
+    let result = (|| {
+        let json = String::from_utf16(&crate::content::read(&env, &json)?).ok()?;
+        let root = String::from_utf16(&crate::content::read(&env, &root)?).ok()?;
+        let output = style_assets(&json, &root, has_font != 0)?;
+        Some(env.byte_array_from_slice(&output).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn linear(channel: u8) -> f64 {
     let value = f64::from(channel) / 255.0;
     if value < 0.04045 {
