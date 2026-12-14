@@ -203,10 +203,7 @@ data class TextPage(
     fun upPageAloudSpan(aloudSpanStart: Int) {
         removePageAloudSpan()
         if (NativeCore.available) {
-            val lengths = IntArray(lineSize) { i ->
-                val line = textLines[i]
-                if (line.isParagraphEnd) line.charSize.inv() else line.charSize
-            }
+            val lengths = IntArray(lineSize, ::encodedLineLength)
             NativeCore.aloudSpan(lengths, aloudSpanStart)?.let { span ->
                 for (i in span[0] until span[1]) textLines[i].isReadAloud = true
                 return
@@ -257,6 +254,11 @@ data class TextPage(
             return percent
         }
 
+    private fun encodedLineLength(index: Int): Int {
+        val line = textLines[index]
+        return if (line.isParagraphEnd) line.charSize.inv() else line.charSize
+    }
+
     /**
      * 根据行和列返回字符在本页的位置
      * @param lineIndex 字符在第几行
@@ -264,15 +266,23 @@ data class TextPage(
      * @return 字符在本页位置
      */
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
-        var length = 0
         val maxIndex = min(lineIndex, lineSize - 1)
+        val columns = textLines[maxIndex].columns
+        if (NativeCore.available && columnIndex <= columns.size) {
+            val parts = IntArray(maxIndex + columnIndex.coerceAtLeast(0)) { i ->
+                if (i < maxIndex) encodedLineLength(i)
+                else (columns[i - maxIndex] as? TextColumn)?.charData?.length ?: 0
+            }
+            val offset = NativeCore.columnPosition(parts)
+            if (offset != Int.MIN_VALUE) return offset
+        }
+        var length = 0
         for (index in 0 until maxIndex) {
             length += textLines[index].charSize
             if (textLines[index].isParagraphEnd) {
                 length++
             }
         }
-        val columns = textLines[maxIndex].columns
         for (index in 0 until columnIndex) {
             val column = columns[index]
             if (column is TextColumn) {

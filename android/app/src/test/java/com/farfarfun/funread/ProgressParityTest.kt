@@ -16,6 +16,21 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun bookmarkAndAloudStartIncludeParagraphBreaksButSkipImageColumns() {
+        val values = listOf("", "雪", "😀", "a\u0301", "👩‍💻", "A😀乙")
+        for (a in values) for (b in values) for (ends in 0..3) {
+            val first = if (ends and 1 != 0) a.length.inv() else a.length
+            val second = if (ends and 2 != 0) b.length.inv() else b.length
+            val columns = listOf("😀", null, a, "", b)
+            for (count in 0..columns.size) {
+                val parts = intArrayOf(first, second) + columns.take(count).map { it?.length ?: 0 }
+                val expected = a.length + b.length + Integer.bitCount(ends) + columns.take(count).sumOf { it?.length ?: 0 }
+                assertEquals(expected, NativeCore.columnPosition(parts))
+            }
+        }
+    }
+
+    @Test
     fun chapterImagesMatchOriginalTagsOffsetsAndInlineText() {
         val pieces = listOf("", "甲😀", "\ud800", "▩", "<IMG src='X'>", "<img", " src='", " src=\"",
             " data-src='雪'", " src=\"\"", "src='a' src='b'", ">", "\"", "'>", "}'", "a>b",

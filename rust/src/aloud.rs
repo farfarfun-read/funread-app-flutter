@@ -62,6 +62,27 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphNumb
 }
 
 // Each line stores its UTF-16 length, complemented for a paragraph-ending line.
+// Columns following the complete lines contain text lengths, or zero for images.
+fn column_position(parts: &[i32]) -> i32 {
+    parts
+        .iter()
+        .fold(0i32, |offset, n| offset.wrapping_add(n.wrapping_abs()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnPosition(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+) -> jint {
+    let result = (|| {
+        let mut parts = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut parts).ok()?;
+        Some(column_position(&parts))
+    })();
+    result.unwrap_or(i32::MIN)
+}
+
 fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
     let mut first = 0;
     let mut offset = 0;
@@ -98,6 +119,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_columns_count_utf16_and_paragraph_breaks() {
+        assert_eq!(column_position(&[!3, 2, 0, 2, 1]), 9);
+        assert_eq!(column_position(&[!0, 0]), 1);
+        assert_eq!(column_position(&[]), 0);
+    }
 
     #[test]
     fn paragraph_at_a_shared_boundary_belongs_to_the_first_range() {

@@ -415,11 +415,12 @@ class UpgradeParityTest {
             val positions = buildString {
                 for (page in layout.pages) {
                     appendLine("page ${page.index} ${page.chapterPosition} ${page.charSize}")
-                    for (line in page.lines) {
+                    for ((row, line) in page.lines.withIndex()) {
                         appendLine("line ${line.paragraphNum} ${line.chapterPosition} ${line.pagePosition} " +
                             "${line.lineTop} ${line.lineBase} ${line.lineBottom} ${line.indentWidth} " +
                             "${line.wordSpacing} ${line.extraLetterSpacing} ${line.extraLetterSpacingOffsetX}")
                         appendLine(line.columns.joinToString(" ") { "${it.start.toRawBits()}:${it.end.toRawBits()}" })
+                        appendLine((-1..line.columns.size).joinToString(" ") { page.getPosByLineColumn(row, it).toString() })
                     }
                     for (position in listOf(page.chapterPosition - 1, page.chapterPosition,
                         page.chapterPosition + 1, page.chapterPosition + page.charSize)) {
