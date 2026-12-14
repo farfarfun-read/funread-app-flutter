@@ -24,17 +24,17 @@ class _RestoreIgnoreState extends State<RestoreIgnorePanel> {
       final text = Color(config['text']);
       final items = config['items'] as List;
       final checked = config['checked'] as List;
-      return ReaderTheme(config: config, child: Material(color: Color(config['card']),
+      return ReaderTheme(config: config, child: Material(color: Color(config['background']),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
             child: Text(config['labels']['title'], style: TextStyle(color: text,
-              fontSize: 20, fontWeight: FontWeight.w500))),
-          Expanded(child: ListView.builder(padding: EdgeInsets.zero, itemCount: items.length,
+              fontSize: 20, height: 1.2, fontWeight: FontWeight.w500))),
+          Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8), itemCount: items.length,
             itemBuilder: (_, index) => CheckboxListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               controlAffinity: ListTileControlAffinity.leading, dense: true,
               activeColor: Color(config['accent']), value: checked[index],
-              title: Text(items[index], style: TextStyle(color: text, fontSize: 16)),
+              title: Text(items[index], style: TextStyle(color: text, fontSize: 18)),
               onChanged: (value) {
                 setState(() => checked[index] = value!);
                 _channel.invokeMethod('check', {'index': index, 'value': value});

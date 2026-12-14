@@ -12,7 +12,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'primary': 0xff333333, 'text': 0xff111111, 'accent': 0xff0000ff,
-          'card': 0xffffffff, 'background': 0xffffffff, 'labels': {'title': '恢复忽略'},
+          'background': 0xffffffff, 'labels': {'title': '恢复忽略'},
           'items': ['主题', '主题', '本地书籍'], 'checked': [false, true, false],
         };
       }
@@ -22,6 +22,9 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: RestoreIgnorePanel()));
     await tester.pumpAndSettle();
+    final first = tester.getRect(find.byType(CheckboxListTile).first);
+    expect(first.top, 54);
+    expect(first.height, 48);
     await tester.tap(find.text('主题').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('本地书籍'));

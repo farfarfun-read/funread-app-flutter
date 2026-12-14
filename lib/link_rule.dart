@@ -100,10 +100,13 @@ class _LinkRuleState extends State<LinkRulePanel> {
         }
       });
       Widget button(String key, VoidCallback? action) => TextButton(
-        onPressed: action, child: Text(labels[key], style: TextStyle(color: accent)));
-      final option = CheckboxListTile(value: _checked, onChanged: (value) => setState(() => _checked = value!),
-        contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
-        activeColor: accent, dense: true, title: Text(labels[_option], style: TextStyle(color: text)));
+        onPressed: action, style: TextButton.styleFrom(minimumSize: const Size(40, 40),
+          padding: const EdgeInsets.all(12)), child: Text(labels[key], style: TextStyle(color: accent)));
+      final option = ListTileTheme.merge(minLeadingWidth: 32, horizontalTitleGap: 0,
+        child: CheckboxListTile(value: _checked, onChanged: (value) => setState(() => _checked = value!),
+          contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+          activeColor: accent, dense: true,
+          title: Text(labels[_option], style: TextStyle(color: text, fontSize: 14))));
       return ReaderTheme(config: config, child: Material(color: Color(config['background']),
         child: Column(children: [
           SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
@@ -116,18 +119,18 @@ class _LinkRuleState extends State<LinkRulePanel> {
           Expanded(child: SingleChildScrollView(child: Padding(key: _form, padding: const EdgeInsets.all(16),
             child: Column(children: [
               if (widget.cover) option,
-              for (final field in _fields.entries) Padding(padding: const EdgeInsets.only(top: 3), child: TextField(
+              for (final field in _fields.entries) Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 1), child: TextField(
                 controller: field.value, maxLines: null, cursorColor: accent, autocorrect: false,
-                style: TextStyle(fontSize: 18, color: text), decoration: ruleInput(labels[field.key], accent))),
+                style: TextStyle(fontSize: 18, height: 1.17, color: text), decoration: ruleInput(labels[field.key], accent))),
               if (!widget.cover) option,
             ])))),
-          Row(children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
             if (widget.cover) button('reset', () => _channel.invokeMethod('reset'))
             else button('test', _testing ? null : () => _test(labels)),
             const Spacer(),
             button('cancel', () => _channel.invokeMethod('cancel')),
             button('ok', () => _channel.invokeMethod('save', _values)),
-          ]),
+          ])),
         ])));
     },
   );
