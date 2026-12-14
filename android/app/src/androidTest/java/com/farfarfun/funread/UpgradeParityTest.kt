@@ -197,6 +197,7 @@ class UpgradeParityTest {
             instrumentation.targetContext.getString(R.string.check_update),
             instrumentation.targetContext.getString(R.string.update_log))
         val logs = runCatching { logDialogsFixture(::screenshot) }
+        val photo = runCatching { photoFixture(::screenshot) }
         val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
         val tocRules = runCatching { tocRulesFixture(::screenshot, ::changeField) }
         val sources = runCatching { sourceListFixture(::screenshot) }
@@ -265,7 +266,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(listOf(logs, photo, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))

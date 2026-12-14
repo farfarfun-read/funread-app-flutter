@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -59,6 +60,9 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
+import com.farfarfun.funread.model.ImageProvider
+import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
+import com.farfarfun.funread.ui.widget.image.PhotoView
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.config.BackupConfigFragment
 import com.farfarfun.funread.ui.config.ConfigActivity
@@ -525,6 +529,91 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
     }
 }
 
+internal fun photoFixture(capture: (String) -> Unit) {
+    val key = "offline://ci/photo"
+    check(ImageProvider.get(key) == null)
+    val bitmap = Bitmap.createBitmap(640, 240, Bitmap.Config.ARGB_8888)
+    bitmap.eraseColor(Color.BLUE)
+    bitmap.setPixels(IntArray(160 * 240) { Color.YELLOW }, 0, 160, 0, 0, 160, 240)
+    ImageProvider.put(key, bitmap)
+    try {
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            expectVisible("GPL-3.0")
+            val dialog = PhotoDialog(key)
+            lateinit var photo: PhotoView
+            scenario.onActivity {
+                dialog.showNow(it.supportFragmentManager, "photo")
+                photo = dialog.requireView().findViewById(R.id.photo_view)
+            }
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.waitForIdleSync()
+            fun bounds() = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()).also {
+                photo.imageMatrix.mapRect(it)
+            }
+            fun touch(down: Long, elapsed: Long, action: Int, x: Float) {
+                val event = MotionEvent.obtain(down, down + elapsed, action, photo.width * x, photo.height / 2f, 0)
+                try {
+                    check(photo.dispatchTouchEvent(event))
+                } finally {
+                    event.recycle()
+                }
+            }
+            fun animate(gesture: () -> Unit) {
+                var duration = 0
+                scenario.onActivity {
+                    duration = photo.getAnimDuring()
+                    gesture()
+                }
+                SystemClock.sleep(duration + 100L)
+                instrumentation.waitForIdleSync()
+            }
+            fun doubleTap() = animate {
+                val start = SystemClock.uptimeMillis() - 140
+                for (down in listOf(start, start + 100)) {
+                    touch(down, 0, MotionEvent.ACTION_DOWN, 0.1f)
+                    touch(down, 40, MotionEvent.ACTION_UP, 0.1f)
+                }
+            }
+            fun centered() = scenario.onActivity {
+                val rect = bounds()
+                check(photo.width > 0 && photo.height > 0)
+                assertEquals(minOf(bitmap.width, photo.width).toFloat(), rect.width(), 1f)
+                assertEquals(photo.width / 2f, rect.centerX(), 1f)
+                assertEquals(photo.height / 2f, rect.centerY(), 1f)
+            }
+            centered()
+            capture("photo")
+            doubleTap()
+            animate {
+                val rect = bounds()
+                assertEquals(minOf(bitmap.width, photo.width) * 2.5f, rect.width(), 1f)
+                check(rect.left < 0 && rect.right > photo.width)
+                val start = SystemClock.uptimeMillis() - 300
+                touch(start, 0, MotionEvent.ACTION_DOWN, 0.1f)
+                touch(start, 80, MotionEvent.ACTION_MOVE, 0.45f)
+                val over = bounds().left
+                check(over > 0)
+                touch(start, 150, MotionEvent.ACTION_MOVE, 0.55f)
+                val delta = bounds().left - over
+                check(delta > 0 && delta < photo.width * 0.1f)
+                touch(start, 300, MotionEvent.ACTION_UP, 0.55f)
+            }
+            scenario.onActivity {
+                val rect = bounds()
+                assertEquals(0f, rect.left, 1f)
+                assertEquals(photo.height / 2f, rect.centerY(), 1f)
+                check(rect.right > photo.width)
+            }
+            capture("photoZoom")
+            doubleTap()
+            centered()
+            scenario.onActivity { dialog.dismissNow() }
+        }
+    } finally {
+        ImageProvider.remove(key)
+    }
+}
+
 internal fun logDialogsFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dir = File(checkNotNull(context.externalCacheDir), "crash")
@@ -877,6 +966,11 @@ class ReaderScreensTest {
     @Test
     fun dictionaryLookup() {
         dictionaryFixture {}
+    }
+
+    @Test
+    fun photoGestures() {
+        photoFixture {}
     }
 
     @Test

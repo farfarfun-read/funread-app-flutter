@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 failures = []
-screens = ("records", "bookmarks", "bookmarkEditor", "bookmarkEditorLater", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "plainText", "textList", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceLogin", "webLogin", "sourceGroups", "pickSource", "rssList", "rssReading", "rssFavoriteEdit", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "sourceVariable", "rssVariable", "bookVariable", "urlOption", "ttsEditor", "serverEditor", "servers", "checkSource", "restoreIgnore", "backupSettings", "webDavDevice", "uploadRule", "coverConfig", "coverRule", "themes", "themeSettings", "iconPicker", "fontScale", "backgroundActions", "backgroundBlur", "themeName", "welcomeConfig", "welcomeImage", "cleanCache", "otherSettings", "languagePicker", "clearWebViewData", "shrinkDatabase", "localFiles", "remoteFiles", "fileManager", "filePicker", "fileActions", "qrScan", "manualPath", "folderPicker", "speechEngines", "speechEnginesLater", "audio", "audioTimer", "importSources", "importCode", "openUrl", "verification", "browser", "scopeGroups", "scopeSources", "searchHistory", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "edit", "edited")
+screens = ("records", "bookmarks", "bookmarkEditor", "bookmarkEditorLater", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "plainText", "textList", "photo", "photoZoom", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceLogin", "webLogin", "sourceGroups", "pickSource", "rssList", "rssReading", "rssFavoriteEdit", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "sourceVariable", "rssVariable", "bookVariable", "urlOption", "ttsEditor", "serverEditor", "servers", "checkSource", "restoreIgnore", "backupSettings", "webDavDevice", "uploadRule", "coverConfig", "coverRule", "themes", "themeSettings", "iconPicker", "fontScale", "backgroundActions", "backgroundBlur", "themeName", "welcomeConfig", "welcomeImage", "cleanCache", "otherSettings", "languagePicker", "clearWebViewData", "shrinkDatabase", "localFiles", "remoteFiles", "fileManager", "filePicker", "fileActions", "qrScan", "manualPath", "folderPicker", "speechEngines", "speechEnginesLater", "audio", "audioTimer", "importSources", "importCode", "openUrl", "verification", "browser", "scopeGroups", "scopeSources", "searchHistory", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "edit", "edited")
 for screen in sys.argv[2:] or screens:
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
@@ -30,6 +30,14 @@ for screen in sys.argv[2:] or screens:
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        if screen in ("photo", "photoZoom"):
+            body = (0, original.height // 5, original.width, original.height * 4 // 5)
+            colors = original.crop(body).getcolors(maxcolors=body[2] * body[3])
+            if not {(255, 255, 0), (0, 0, 255)}.issubset({rgb for n, rgb in colors if n > 100}):
+                failures.append(f"{baseline} missing photo bands on {screen}")
+            if diff.crop(body).getbbox():
+                failures.append(f"{phase} changed image pixels on {screen}")
+            continue
         if screen in ("mangaView", "mangaTint"):
             # The clock and battery footer is dynamic. Require every comic pixel above it.
             body = (0, 0, original.width, original.height * 9 // 10)
