@@ -35,6 +35,8 @@ import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditViewModel
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
+import com.farfarfun.funread.ui.book.read.SearchMenu
+import com.farfarfun.funread.ui.book.searchContent.SearchResult
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
@@ -607,6 +609,30 @@ class UpgradeParityTest {
                     if (oldConverter == null) restore.remove(converter) else restore.putInt(converter, oldConverter)
                     check(restore.commit())
                 }
+                val results = listOf(SearchResult(query = "甲"), SearchResult(query = "雪"))
+                it.onActivity { activity ->
+                    val menu = checkNotNull(activity.findViewById<SearchMenu>(R.id.search_menu))
+                    activity.isShowingSearchResult = true
+                    menu.upSearchResultList(results)
+                    menu.updateSearchResultIndex(-1)
+                    assertEquals(results.first(), menu.selectedSearchResult)
+                    menu.updateSearchResultIndex(results.size)
+                    assertEquals(results.first(), menu.previousSearchResult)
+                    assertEquals(results.last(), menu.selectedSearchResult)
+                    menu.runMenuIn()
+                }
+                val mainMenu = context.getString(R.string.main_menu)
+                expectVisible("结果", mainMenu, "退出", "当前章节", "Offline text")
+                screenshot("readerSearch")
+                clickLabel("退出")
+                val exitDeadline = SystemClock.elapsedRealtime() + 5000
+                var showing = true
+                while (showing && SystemClock.elapsedRealtime() < exitDeadline) {
+                    SystemClock.sleep(50)
+                    it.onActivity { activity -> showing = activity.isShowingSearchResult }
+                }
+                check(!showing)
+                assertEquals(expectedPosition, ReadBook.durChapterPos)
                 val style = ReadStyleDialog()
                 val oldIndent = ReadBookConfig.paragraphIndent
                 try {
