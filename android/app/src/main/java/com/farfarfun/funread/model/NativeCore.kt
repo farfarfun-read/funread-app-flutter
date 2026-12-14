@@ -67,6 +67,7 @@ internal object NativeCore {
     external fun progressFileName(key: CharArray): CharArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
+    external fun exportChapters(input: ByteArray, count: Int): IntArray?
     external fun mergeSearch(input: ByteArray): IntArray?
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?

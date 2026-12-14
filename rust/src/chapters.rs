@@ -1,7 +1,44 @@
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::jint;
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
+use jni::sys::{jint, jintArray};
 use std::collections::HashSet;
+
+fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
+    let mut selected = HashSet::new();
+    let mut indices = Vec::new();
+    for item in text.split(',') {
+        let (first, last) = item.split_once('-').unwrap_or((item, item));
+        let start = first.parse::<i32>().ok()?;
+        let end = last.parse::<i32>().ok()?;
+        if start < 0 || start > end {
+            // Android reports reversed ranges in the app log.
+            return None;
+        }
+        for chapter in start..=end.min(count) {
+            if selected.insert(chapter) {
+                indices.push(chapter - 1);
+            }
+        }
+    }
+    Some(indices)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportChapters(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    count: jint,
+) -> jintArray {
+    let result = (|| {
+        let bytes = env.convert_byte_array(&input).ok()?;
+        let indices = export_chapters(std::str::from_utf8(&bytes).ok()?, count)?;
+        let result = env.new_int_array(indices.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &indices).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
 
 fn month_length(year: i32, month: i32) -> i32 {
     match month {
@@ -199,6 +236,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_matchChapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_export_clips_before_materializing_ranges() {
+        let indices = export_chapters("3,0-2,2-2147483647", 4);
+        assert_eq!(indices, Some(vec![2, -1, 0, 1, 3]));
+        assert_eq!(export_chapters("5-2", 9), None);
+        assert_eq!(export_chapters("1,", 9), None);
+    }
 
     #[test]
     fn serial_releases_use_remaining_days_in_either_direction() {

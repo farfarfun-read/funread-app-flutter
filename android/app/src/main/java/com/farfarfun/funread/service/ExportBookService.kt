@@ -24,6 +24,7 @@ import com.farfarfun.funread.help.book.getExportFileName
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.FileDoc
@@ -641,9 +642,9 @@ class ExportBookService : BaseService() {
      * @param scope 导出范围
      * @param size epub 文件包含最大章节数
      */
-    inner class CustomExporter(scopeStr: String, private val size: Int) {
+    inner class CustomExporter(private val scopeStr: String, private val size: Int) {
 
-        private var scope = parseScope(scopeStr)
+        private lateinit var scope: Set<Int>
 
         /**
          * 导出Epub
@@ -659,7 +660,7 @@ class ExportBookService : BaseService() {
             postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
             val currentTimeMillis = System.currentTimeMillis()
             val count = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-            scope = scope.filter { it < count }.toHashSet()
+            scope = parseScope(scopeStr, count)
 
             val fileDoc = FileDoc.fromDir(path)
 
@@ -853,14 +854,18 @@ class ExportBookService : BaseService() {
          * @since 2023/5/22
          * @author Discut
          */
-        private fun parseScope(scope: String): Set<Int> {
+        private fun parseScope(scope: String, count: Int): Set<Int> {
+            if (NativeCore.available) {
+                NativeCore.exportChapters(scope.toByteArray(), count)?.let { return it.toHashSet() }
+            }
             val split = scope.split(",")
 
             val result = linkedSetOf<Int>()
             for (s in split) {
                 val v = s.split("-")
                 if (v.size != 2) {
-                    result.add(s.toInt() - 1)
+                    val index = s.toInt() - 1
+                    if (index < count) result.add(index)
                     continue
                 }
                 val left = v[0].toInt()
@@ -869,7 +874,7 @@ class ExportBookService : BaseService() {
                     AppLog.put("Error expression : $s; left > right")
                     continue
                 }
-                for (i in left..right)
+                for (i in left..min(right, count))
                     result.add(i - 1)
             }
             return result

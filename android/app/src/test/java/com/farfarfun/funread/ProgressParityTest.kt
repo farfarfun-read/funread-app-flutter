@@ -12,6 +12,24 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun customExportFiltersAfterResolvingOverlaps() {
+        val parts = listOf("0", "1", "03", "1-3", "2-5", "0-2", "4-4", "12")
+        for (a in parts) for (b in parts) for (c in parts) for (count in listOf(0, 1, 3, 4, 10)) {
+            val field = "$a,$b,$c"
+            val expected = linkedSetOf<Int>()
+            for (part in field.split(',')) {
+                val ends = part.split('-')
+                for (i in ends.first().toInt()..ends.last().toInt()) expected.add(i - 1)
+            }
+            val actual = NativeCore.exportChapters(field.toByteArray(), count)
+            assertEquals(field, expected.filter { it < count }, actual?.toList())
+        }
+        for (input in listOf("2-1", "1,", "3-5-7", "2147483648", "１２")) {
+            assertEquals(null, NativeCore.exportChapters(input.toByteArray(), 5))
+        }
+    }
+
+    @Test
     fun cachedChaptersIncludeVolumesOnlyWhenCacheExists() {
         val names = arrayOf("a.nb", "A.nb", "雪😀.nb", "a.nb", "\uD800.nb", "b.nb")
         for (mask in 0 until (1 shl names.size)) {
