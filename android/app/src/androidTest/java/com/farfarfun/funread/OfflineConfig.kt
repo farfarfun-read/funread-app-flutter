@@ -41,7 +41,9 @@ internal fun themesFixture(capture: (String) -> Unit) {
         ThemeConfig.configList.clear()
         ThemeConfig.addConfig(day)
         ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
-            expectVisible(context.getString(R.string.theme_setting))
+            expectVisible(context.getString(R.string.theme_setting), context.getString(R.string.welcome_style),
+                context.getString(R.string.immersion_status_bar))
+            capture("themeSettings")
             scenario.onActivity {
                 val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
                 fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>("themeList")))
@@ -180,13 +182,26 @@ internal fun maintenanceFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val prefs = context.defaultSharedPreferences
     val process = prefs.all["process_text"] as? Boolean
+    val auto = prefs.all["auto_refresh"] as? Boolean
     val marker = java.io.File.createTempFile("ci-maintenance", ".txt", context.cacheDir)
     val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.OTHER_CONFIG)
     try {
         marker.writeText("keep")
         ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
             val title = context.getString(R.string.other_setting)
-            expectVisible(title)
+            val toggle = context.getString(R.string.pt_auto_refresh)
+            expectVisible(title, context.getString(R.string.language), toggle)
+            capture("otherSettings")
+            for (expected in listOf(auto != true, auto == true)) {
+                clickLabel(toggle)
+                val limit = android.os.SystemClock.elapsedRealtime() + 5000
+                while (prefs.getBoolean("auto_refresh", false) != expected && android.os.SystemClock.elapsedRealtime() < limit) {
+                    android.os.SystemClock.sleep(50)
+                }
+                assertEquals(expected, prefs.getBoolean("auto_refresh", false))
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                android.os.SystemClock.sleep(200)
+            }
             for ((key, heading, message) in listOf(
                 Triple("cleanCache", R.string.clear_cache, R.string.sure_del),
                 Triple("clearWebViewData", R.string.clear_webview_data, R.string.sure_del),
@@ -208,6 +223,7 @@ internal fun maintenanceFixture(capture: (String) -> Unit) {
     } finally {
         marker.delete()
         check(prefs.edit().apply {
+            if (auto == null) remove("auto_refresh") else putBoolean("auto_refresh", auto)
             if (process == null) remove("process_text") else putBoolean("process_text", process)
         }.commit())
     }

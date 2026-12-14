@@ -269,6 +269,8 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
     val prefs = context.defaultSharedPreferences
+    val password = prefs.getString("web_dav_password", null)
+    val synthetic = "ci-pass-131"
     val path = File(context.filesDir, "restoreIgnore.json")
     val original = path.takeIf { it.exists() }?.readBytes()
     val previous = BackupConfig.ignoreConfig.toMap()
@@ -277,13 +279,16 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
     val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.BACKUP_CONFIG)
     try {
         check(!prefs.contains("restoreIgnore"))
+        check(prefs.edit().putString("web_dav_password", synthetic).commit())
         check(LocalConfig.edit().putInt(version, 1).commit())
         val groups = BackupConfig.ignoreConfig
         groups.clear()
         groups["themeMode"] = true
         groups["unknown"] = true
         ActivityScenario.launch<ConfigActivity>(intent).use { scenario ->
-            expectVisible(context.getString(R.string.backup_restore))
+            expectVisible(context.getString(R.string.backup_restore), context.getString(R.string.web_dav_pw),
+                "*".repeat(synthetic.length), absent = synthetic)
+            capture("backupSettings")
             repeat(2) { pass ->
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.BACKUP_CONFIG) as BackupConfigFragment
@@ -308,6 +313,7 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
             }
         }
     } finally {
+        check(prefs.edit().putString("web_dav_password", password).commit())
         BackupConfig.ignoreConfig.apply { clear(); putAll(previous) }
         if (original == null) path.delete() else path.writeBytes(original)
         check(LocalConfig.edit().apply {
