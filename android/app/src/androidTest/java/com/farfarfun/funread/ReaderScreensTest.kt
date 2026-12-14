@@ -72,6 +72,7 @@ private val automation get() = InstrumentationRegistry.getInstrumentation().uiAu
 private fun visibleText(node: AccessibilityNodeInfo): String = buildString {
     appendLine(node.text)
     appendLine(node.contentDescription)
+    if (android.os.Build.VERSION.SDK_INT >= 26 && node.isEditable) appendLine(node.hintText)
     for (i in 0 until node.childCount) {
         node.getChild(i)?.let { append(visibleText(it)) }
     }
@@ -88,10 +89,13 @@ internal fun expectVisible(vararg expected: String) {
     throw AssertionError("Missing ${expected.toList()} in $actual")
 }
 
-internal fun clickLabel(label: String) {
+internal fun clickLabel(label: String, ignoreCase: Boolean = false) {
     fun click(node: AccessibilityNodeInfo, parent: AccessibilityNodeInfo? = null): Boolean {
         val target = if (node.isClickable) node else parent
-        if (target != null && listOf(node.text, node.contentDescription).any { it?.lines()?.contains(label) == true }) {
+        val matches = listOf(node.text, node.contentDescription).any { value ->
+            value?.lines()?.any { it.equals(label, ignoreCase) } == true
+        }
+        if (target != null && matches) {
             return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {

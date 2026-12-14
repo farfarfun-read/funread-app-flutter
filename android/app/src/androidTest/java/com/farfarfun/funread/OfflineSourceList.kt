@@ -85,8 +85,8 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             expectVisible(context.getString(R.string.group_manage), context.getString(R.string.edit), "雪")
             capture("sourceGroups")
             clickLabel(context.getString(R.string.add_group))
-            expectVisible(context.getString(R.string.group_name), context.getString(R.string.cancel))
-            clickLabel(context.getString(R.string.cancel))
+            expectVisible(context.getString(R.string.group_name))
+            clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
             expectVisible(context.getString(R.string.group_manage))
             scenario.onActivity {
                 dialog.dismissAllowingStateLoss()
