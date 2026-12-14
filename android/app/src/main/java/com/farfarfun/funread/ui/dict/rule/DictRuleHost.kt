@@ -7,8 +7,6 @@ import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
@@ -18,20 +16,15 @@ import com.farfarfun.funread.databinding.ActivityDictRuleBinding
 import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.association.ImportDictRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
-import com.farfarfun.funread.ui.widget.recycler.ItemTouchCallback
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.splitNotBlank
@@ -41,15 +34,16 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
-class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewModel>(),
+abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack,
-    DictRuleAdapter.CallBack {
+    SelectActionBar.CallBack {
 
     override val viewModel by viewModels<DictRuleViewModel>()
     override val binding by viewBinding(ActivityDictRuleBinding::inflate)
     private val importRecordKey = "dictRuleUrls"
-    private val adapter by lazy { DictRuleAdapter(this, this) }
+    protected abstract val selection: List<DictRule>
+    protected abstract fun initRules()
+    protected abstract fun displayRules(rows: List<DictRule>)
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
         showDialogFragment(ImportDictRuleDialog(it))
@@ -78,7 +72,7 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        initRecyclerView()
+        initRules()
         initSelectActionView()
         observeDictRuleData()
     }
@@ -87,24 +81,6 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
         menuInflater.inflate(R.menu.dict_rule, menu)
         return super.onCompatCreateOptionsMenu(menu)
     }
-
-    private fun initRecyclerView() {
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
-        binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.adapter = adapter
-        binding.recyclerView.addItemDecoration(VerticalDivider(this))
-        val itemTouchCallback = ItemTouchCallback(adapter)
-        itemTouchCallback.isCanDrag = true
-        val dragSelectTouchHelper: DragSelectTouchHelper =
-            DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 50)
-        dragSelectTouchHelper.attachToRecyclerView(binding.recyclerView)
-        // When this page is opened, it is in selection mode
-        dragSelectTouchHelper.activeSlideSelect()
-
-        // Note: need judge selection first, so add ItemTouchHelper after it.
-        ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
-    }
-
 
     private fun initSelectActionView() {
         binding.selectActionBar.setMainActionText(R.string.delete)
@@ -118,7 +94,7 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
             appDb.dictRuleDao.flowAll().catch {
                 AppLog.put("字典规则获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).collect {
-                adapter.setItems(it, adapter.diffItemCallBack)
+                displayRules(it)
             }
         }
     }
@@ -142,18 +118,18 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_enable_selection -> {
-                viewModel.enableSelection(*adapter.selection.toTypedArray())
+                viewModel.enableSelection(*selection.toTypedArray())
             }
 
             R.id.menu_disable_selection -> {
-                viewModel.disableSelection(*adapter.selection.toTypedArray())
+                viewModel.disableSelection(*selection.toTypedArray())
             }
 
             R.id.menu_export_selection -> exportResult.launch {
                 mode = HandleFileContract.EXPORT
                 fileData = HandleFileContract.FileData(
                     "exportDictRule.json",
-                    GSON.toJson(adapter.selection).toByteArray(),
+                    GSON.toJson(selection).toByteArray(),
                     "application/json"
                 )
             }
@@ -162,26 +138,14 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
     }
 
     override fun onClickSelectBarMainAction() {
-        viewModel.delete(*adapter.selection.toTypedArray())
+        viewModel.delete(*selection.toTypedArray())
     }
 
-    override fun selectAll(selectAll: Boolean) {
-        if (selectAll) {
-            adapter.selectAll()
-        } else {
-            adapter.revertSelection()
-        }
-    }
-
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
-    override fun update(vararg rule: DictRule) {
+    fun update(vararg rule: DictRule) {
         viewModel.update(*rule)
     }
 
-    override fun delete(rule: DictRule) {
+    fun delete(rule: DictRule) {
         alert(R.string.draw) {
             setMessage(getString(R.string.sure_del) + "\n" + rule.name)
             noButton()
@@ -191,19 +155,8 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
         }
     }
 
-    override fun edit(rule: DictRule) {
+    fun edit(rule: DictRule) {
         showDialogFragment(DictRuleEditDialog(rule.name))
-    }
-
-    override fun upOrder() {
-        viewModel.upSortNumber()
-    }
-
-    override fun upCountView() {
-        binding.selectActionBar.upCountView(
-            adapter.selection.size,
-            adapter.itemCount
-        )
     }
 
     @SuppressLint("InflateParams")

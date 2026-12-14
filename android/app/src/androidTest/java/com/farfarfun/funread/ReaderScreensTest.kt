@@ -26,6 +26,8 @@ import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar
 import com.farfarfun.funread.data.entities.RuleSub
+import com.farfarfun.funread.data.entities.DictRule
+import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.data.entities.SearchKeyword
 import com.farfarfun.funread.data.entities.rule.SearchRule
@@ -180,6 +182,29 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.rssStarDao.delete(origin)
+        }
+    }
+
+    @Test
+    fun dictionarySelectionFollowsRoom() {
+        val dao = appDb.dictRuleDao
+        val row = DictRule("CI dictionary 雪", sortNumber = -100)
+        val second = DictRule("Second dictionary", enabled = false, sortNumber = -99)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        dao.insert(row)
+        try {
+            ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
+                expectVisible(row.name)
+                scenario.onActivity { it.selectAll(true) }
+                val size = dao.all.size
+                expectVisible(context.getString(R.string.select_cancel_count, size, size))
+                dao.insert(second)
+                expectVisible(second.name, context.getString(R.string.select_all_count, size, size + 1))
+                scenario.onActivity { it.revertSelection() }
+                expectVisible(context.getString(R.string.select_all_count, 1, size + 1))
+            }
+        } finally {
+            dao.delete(row, second)
         }
     }
 
