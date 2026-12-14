@@ -20,7 +20,7 @@ responses = {
 }
 
 
-def replay(browser, version, checkout):
+def replay(browser, version, checkout, *, diagnostic):
     assets = checkout / "android/app/src/main/assets/web/vue"
     errors = []
     requests = []
@@ -34,6 +34,12 @@ def replay(browser, version, checkout):
             if path.startswith("/vue/"):
                 file = (assets / path[5:]).resolve()
                 if file.is_relative_to(assets.resolve()) and file.is_file():
+                    if diagnostic and file.name == "index-CXXNiQcN.js":
+                        # Defer the circular Pinia lookup in memory, only after recording the unmodified APK.
+                        code = file.read_text()
+                        assert code.count("d=Be(P),we=") == 1 and code.count("d.setConnect") == 6
+                        code = code.replace("d=Be(P),we=", "d=()=>Be(P),we=").replace("d.setConnect", "d().setConnect")
+                        return route.fulfill(body=code, content_type="text/javascript")
                     return route.fulfill(path=file)
             if path == "/cover":
                 return route.fulfill(content_type="image/svg+xml", body=(
@@ -51,7 +57,7 @@ def replay(browser, version, checkout):
                             timezone_id="Asia/Shanghai", service_workers="block")
     page.route("**/*", serve)
     page.route_web_socket("**/*", lambda ws: None)
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.set_default_timeout(10000)
 
     def capture(name, route):
@@ -64,6 +70,17 @@ def replay(browser, version, checkout):
         page.screenshot(path=out / f"{version}-{name}.png", animations="disabled", caret="hide")
 
     try:
+        if not diagnostic:
+            for route in ["/", "/chapter", "/bookSource", "/rssSource"]:
+                page.goto("about:blank")
+                with page.expect_event("pageerror") as error:
+                    page.goto(base + "/vue/index.html#" + route)
+                assert "Cannot access 'Be' before initialization" in str(error.value)
+                assert not page.locator("#app").inner_text() and not requests
+                name = route[1:] or "shelf"
+                page.screenshot(path=out / f"{version}-{name}.png")
+                snapshots[name] = str(error.value)
+            return snapshots
         page.goto(base + "/vue/index.html#/")
         item = page.locator(".book").filter(has_text=book["name"])
         expect(item).to_contain_text(book["author"])
@@ -92,7 +109,7 @@ def replay(browser, version, checkout):
         assert not errors, errors
         return snapshots
     finally:
-        if len(snapshots) != 5:
+        if len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
             dict(pages=snapshots, requests=requests, errors=errors), ensure_ascii=False, indent=2))
@@ -101,10 +118,13 @@ def replay(browser, version, checkout):
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome")
-    original = replay(browser, "original", root / "original")
-    current = replay(browser, "current", Path.cwd())
+    stock = replay(browser, "original", root / "original", diagnostic=False)
+    assert stock == replay(browser, "current", Path.cwd(), diagnostic=False)
+    print("Both unmodified bundles fail before rendering. Testing deferred initialization separately.")
+    original = replay(browser, "original-diagnostic", root / "original", diagnostic=True)
+    current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
     browser.close()
     assert original == current, "Page content changed"
     for name in original:
-        assert (out / f"original-{name}.png").read_bytes() == (out / f"current-{name}.png").read_bytes(), name
-        print(name, "text and screenshot match")
+        assert (out / f"original-diagnostic-{name}.png").read_bytes() == (out / f"current-diagnostic-{name}.png").read_bytes(), name
+        print(name, "diagnostic text and screenshot match")
