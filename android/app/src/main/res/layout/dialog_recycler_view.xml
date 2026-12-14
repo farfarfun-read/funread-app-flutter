@@ -26,6 +26,12 @@
             android:scrollbars="none"
             tools:ignore="SpeakableTextPresentCheck" />
 
+        <FrameLayout
+            android:id="@+id/import_preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
         <com.farfarfun.funread.ui.widget.anima.RotateLoading
             android:id="@+id/rotate_loading"
             android:layout_width="36dp"

@@ -2,8 +2,6 @@ package com.farfarfun.funread.ui.association
 
 import android.app.Application
 import androidx.core.net.toUri
-import androidx.lifecycle.MutableLiveData
-import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
@@ -23,44 +21,17 @@ import com.farfarfun.funread.utils.readText
 import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
-class ImportReplaceRuleViewModel(app: Application) : BaseViewModel(app) {
+class ImportReplaceRuleViewModel(app: Application) : ImportViewModel<ReplaceRule, ReplaceRule>(app) {
     var isAddGroup = false
     var groupName: String? = null
-    val errorLiveData = MutableLiveData<String>()
-    val successLiveData = MutableLiveData<Int>()
 
-    val allRules = arrayListOf<ReplaceRule>()
-    val checkRules = arrayListOf<ReplaceRule?>()
-    val selectStatus = arrayListOf<Boolean>()
-
-    val isSelectAll: Boolean
-        get() {
-            selectStatus.forEach {
-                if (!it) {
-                    return false
-                }
-            }
-            return true
-        }
-
-    val selectCount: Int
-        get() {
-            var count = 0
-            selectStatus.forEach {
-                if (it) {
-                    count++
-                }
-            }
-            return count
-        }
-
-    fun importSelect(finally: () -> Unit) {
+    override fun importSelect(finally: () -> Unit) {
         execute {
             val group = groupName?.trim()
             val selectRules = arrayListOf<ReplaceRule>()
             selectStatus.forEachIndexed { index, b ->
                 if (b) {
-                    val rule = allRules[index]
+                    val rule = allSources[index]
                     if (!group.isNullOrEmpty()) {
                         if (isAddGroup) {
                             val groups = linkedSetOf<String>()
@@ -82,7 +53,7 @@ class ImportReplaceRuleViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun import(text: String) {
+    override fun importSource(text: String) {
         execute {
             importAwait(text.trim())
         }.onError {
@@ -98,12 +69,12 @@ class ImportReplaceRuleViewModel(app: Application) : BaseViewModel(app) {
             text.isAbsUrl() -> importUrl(text)
             text.isJsonArray() -> {
                 val rules = ReplaceAnalyzer.jsonToReplaceRules(text).getOrThrow()
-                allRules.addAll(rules)
+                allSources.addAll(rules)
             }
 
             text.isJsonObject() -> {
                 val rule = ReplaceAnalyzer.jsonToReplaceRule(text).getOrThrow()
-                allRules.add(rule)
+                allSources.add(rule)
             }
 
             text.isUri() -> {
@@ -129,13 +100,13 @@ class ImportReplaceRuleViewModel(app: Application) : BaseViewModel(app) {
 
     private fun comparisonSource() {
         execute {
-            allRules.forEach {
+            allSources.forEach {
                 val rule = appDb.replaceRuleDao.findById(it.id)
-                checkRules.add(rule)
+                checkSources.add(rule)
                 selectStatus.add(rule == null)
             }
         }.onSuccess {
-            successLiveData.postValue(allRules.size)
+            successLiveData.postValue(allSources.size)
         }
     }
 }

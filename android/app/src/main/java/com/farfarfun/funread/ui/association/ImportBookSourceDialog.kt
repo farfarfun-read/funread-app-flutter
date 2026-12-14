@@ -1,47 +1,26 @@
 package com.farfarfun.funread.ui.association
 
 import android.annotation.SuppressLint
-import android.content.Context
-import android.content.DialogInterface
 import android.os.Bundle
 import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.base.adapter.ItemViewHolder
-import com.farfarfun.funread.base.adapter.RecyclerAdapter
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.DialogCustomGroupBinding
-import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
-import com.farfarfun.funread.databinding.ItemSourceImportBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.widget.dialog.CodeDialog
-import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.putPrefBoolean
-import com.farfarfun.funread.utils.setLayout
-import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import com.farfarfun.funread.utils.visible
-import splitties.views.onClick
 
-
-/**
- * 导入书源弹出窗口
- */
-class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
-    Toolbar.OnMenuItemClickListener,
-    CodeDialog.Callback {
+class ImportBookSourceDialog() : ImportDialog<BookSource, BookSourcePart>(R.string.import_book_source),
+    Toolbar.OnMenuItemClickListener, CodeDialog.Callback {
 
     constructor(source: String, finishOnDismiss: Boolean = false) : this() {
         arguments = Bundle().apply {
@@ -50,98 +29,11 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
         }
     }
 
-    private val binding by viewBinding(DialogRecyclerViewBinding::bind)
-    private val viewModel by viewModels<ImportBookSourceViewModel>()
-    private val adapter by lazy { SourcesAdapter(requireContext()) }
+    override val viewModel by viewModels<ImportBookSourceViewModel>()
+    override fun name(item: BookSource) = item.bookSourceName
+    override fun updated(item: BookSource, local: BookSourcePart) = item.lastUpdateTime > local.lastUpdateTime
 
-    override fun onStart() {
-        super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    override fun onDismiss(dialog: DialogInterface) {
-        super.onDismiss(dialog)
-        if (arguments?.getBoolean("finishOnDismiss") == true) {
-            activity?.finish()
-        }
-    }
-
-    @SuppressLint("NotifyDataSetChanged")
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.setTitle(R.string.import_book_source)
-        binding.rotateLoading.visible()
-        initMenu()
-        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerView.adapter = adapter
-        binding.tvCancel.visible()
-        binding.tvCancel.setOnClickListener {
-            dismissAllowingStateLoss()
-        }
-        binding.tvOk.visible()
-        binding.tvOk.setOnClickListener {
-            val waitDialog = WaitDialog(requireContext())
-            waitDialog.show()
-            viewModel.importSelect {
-                waitDialog.dismiss()
-                dismissAllowingStateLoss()
-            }
-        }
-        binding.tvFooterLeft.visible()
-        binding.tvFooterLeft.setOnClickListener {
-            val selectAll = viewModel.isSelectAll
-            viewModel.selectStatus.forEachIndexed { index, b ->
-                if (b != !selectAll) {
-                    viewModel.selectStatus[index] = !selectAll
-                }
-            }
-            adapter.notifyDataSetChanged()
-            upSelectText()
-        }
-        viewModel.errorLiveData.observe(this) {
-            binding.rotateLoading.gone()
-            binding.tvMsg.apply {
-                text = it
-                visible()
-            }
-        }
-        viewModel.successLiveData.observe(this) {
-            binding.rotateLoading.gone()
-            if (it > 0) {
-                adapter.setItems(viewModel.allSources)
-                upSelectText()
-            } else {
-                binding.tvMsg.apply {
-                    setText(R.string.wrong_format)
-                    visible()
-                }
-            }
-        }
-        val source = arguments?.getString("source")
-        if (source.isNullOrEmpty()) {
-            dismiss()
-            return
-        }
-        viewModel.importSource(source)
-    }
-
-    private fun upSelectText() {
-        if (viewModel.isSelectAll) {
-            binding.tvFooterLeft.text = getString(
-                R.string.select_cancel_count,
-                viewModel.selectCount,
-                viewModel.allSources.size
-            )
-        } else {
-            binding.tvFooterLeft.text = getString(
-                R.string.select_all_count,
-                viewModel.selectCount,
-                viewModel.allSources.size
-            )
-        }
-    }
-
-    private fun initMenu() {
+    override fun initMenu() {
         binding.toolBar.setOnMenuItemClickListener(this)
         binding.toolBar.inflateMenu(R.menu.import_source)
         binding.toolBar.menu.findItem(R.id.menu_keep_original_name)
@@ -152,7 +44,7 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
             ?.isChecked = AppConfig.importKeepEnable
     }
 
-    @SuppressLint("InflateParams", "NotifyDataSetChanged")
+    @SuppressLint("InflateParams")
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_new_group -> alertCustomGroup(item)
@@ -163,8 +55,7 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
                         viewModel.selectStatus[index] = !selectAllNew
                     }
                 }
-                adapter.notifyDataSetChanged()
-                upSelectText()
+                refresh()
             }
 
             R.id.menu_select_update_source -> {
@@ -174,8 +65,7 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
                         viewModel.selectStatus[index] = !selectAllUpdate
                     }
                 }
-                adapter.notifyDataSetChanged()
-                upSelectText()
+                refresh()
             }
 
             R.id.menu_keep_original_name -> {
@@ -229,60 +119,8 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
         requestId?.toInt()?.let {
             GSON.fromJsonObject<BookSource>(code).getOrNull()?.let { source ->
                 viewModel.allSources[it] = source
-                adapter.setItem(it, source)
+                refresh(it)
             }
         }
     }
-
-    inner class SourcesAdapter(context: Context) :
-        RecyclerAdapter<BookSource, ItemSourceImportBinding>(context) {
-
-        override fun getViewBinding(parent: ViewGroup): ItemSourceImportBinding {
-            return ItemSourceImportBinding.inflate(inflater, parent, false)
-        }
-
-        override fun convert(
-            holder: ItemViewHolder,
-            binding: ItemSourceImportBinding,
-            item: BookSource,
-            payloads: MutableList<Any>
-        ) {
-            binding.apply {
-                cbSourceName.isChecked = viewModel.selectStatus[holder.layoutPosition]
-                cbSourceName.text = item.bookSourceName
-                val localSource = viewModel.checkSources[holder.layoutPosition]
-                tvSourceState.text = when {
-                    localSource == null -> "新增"
-                    item.lastUpdateTime > localSource.lastUpdateTime -> "更新"
-                    else -> "已有"
-                }
-            }
-        }
-
-        override fun registerListener(holder: ItemViewHolder, binding: ItemSourceImportBinding) {
-            binding.apply {
-                cbSourceName.setOnUserCheckedChangeListener { isChecked ->
-                    viewModel.selectStatus[holder.layoutPosition] = isChecked
-                    upSelectText()
-                }
-                root.onClick {
-                    cbSourceName.isChecked = !cbSourceName.isChecked
-                    viewModel.selectStatus[holder.layoutPosition] = cbSourceName.isChecked
-                    upSelectText()
-                }
-                tvOpen.setOnClickListener {
-                    val source = viewModel.allSources[holder.layoutPosition]
-                    showDialogFragment(
-                        CodeDialog(
-                            GSON.toJson(source),
-                            disableEdit = false,
-                            requestId = holder.layoutPosition.toString()
-                        )
-                    )
-                }
-            }
-        }
-
-    }
-
 }

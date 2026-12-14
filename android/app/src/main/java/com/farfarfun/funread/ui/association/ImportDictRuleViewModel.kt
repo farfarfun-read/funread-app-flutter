@@ -2,9 +2,7 @@ package com.farfarfun.funread.ui.association
 
 import android.app.Application
 import androidx.core.net.toUri
-import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
@@ -24,37 +22,10 @@ import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.readText
 import splitties.init.appCtx
 
-class ImportDictRuleViewModel(app: Application) : BaseViewModel(app) {
+class ImportDictRuleViewModel(app: Application) : ImportViewModel<DictRule, DictRule>(app) {
 
-    val errorLiveData = MutableLiveData<String>()
-    val successLiveData = MutableLiveData<Int>()
 
-    val allSources = arrayListOf<DictRule>()
-    val checkSources = arrayListOf<DictRule?>()
-    val selectStatus = arrayListOf<Boolean>()
-
-    val isSelectAll: Boolean
-        get() {
-            selectStatus.forEach {
-                if (!it) {
-                    return false
-                }
-            }
-            return true
-        }
-
-    val selectCount: Int
-        get() {
-            var count = 0
-            selectStatus.forEach {
-                if (it) {
-                    count++
-                }
-            }
-            return count
-        }
-
-    fun importSelect(finally: () -> Unit) {
+    override fun importSelect(finally: () -> Unit) {
         execute {
             val selectSource = arrayListOf<DictRule>()
             selectStatus.forEachIndexed { index, b ->
@@ -68,7 +39,7 @@ class ImportDictRuleViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun importSource(text: String) {
+    override fun importSource(text: String) {
         execute {
             importSourceAwait(text.trim())
         }.onError {

@@ -2,10 +2,8 @@ package com.farfarfun.funread.ui.association
 
 import android.app.Application
 import androidx.core.net.toUri
-import androidx.lifecycle.MutableLiveData
 import com.jayway.jsonpath.JsonPath
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
@@ -29,38 +27,11 @@ import com.farfarfun.funread.utils.readText
 import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
-class ImportRssSourceViewModel(app: Application) : BaseViewModel(app) {
+class ImportRssSourceViewModel(app: Application) : ImportViewModel<RssSource, RssSource>(app) {
     var isAddGroup = false
     var groupName: String? = null
-    val errorLiveData = MutableLiveData<String>()
-    val successLiveData = MutableLiveData<Int>()
 
-    val allSources = arrayListOf<RssSource>()
-    val checkSources = arrayListOf<RssSource?>()
-    val selectStatus = arrayListOf<Boolean>()
-
-    val isSelectAll: Boolean
-        get() {
-            selectStatus.forEach {
-                if (!it) {
-                    return false
-                }
-            }
-            return true
-        }
-
-    val selectCount: Int
-        get() {
-            var count = 0
-            selectStatus.forEach {
-                if (it) {
-                    count++
-                }
-            }
-            return count
-        }
-
-    fun importSelect(finally: () -> Unit) {
+    override fun importSelect(finally: () -> Unit) {
         execute {
             val group = groupName?.trim()
             val keepName = AppConfig.importKeepName
@@ -103,7 +74,7 @@ class ImportRssSourceViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun importSource(text: String) {
+    override fun importSource(text: String) {
         execute {
             importSourceAwait(text)
         }.onError {

@@ -14,6 +14,7 @@ import 'rule_edit.dart';
 import 'book_info.dart';
 import 'edit_book.dart';
 import 'effective_rules.dart';
+import 'import_rows.dart';
 import 'explore_books.dart';
 import 'favorites.dart';
 import 'my.dart';
@@ -67,6 +68,7 @@ class FunRead extends StatelessWidget {
       "/ruleEdit" => const RuleEditPanel(),
       "/replaceEdit" => const ReplaceEditPanel(),
       "/effectiveRules" => const EffectiveRulesPanel(),
+      "/importRows" => const ImportRowsPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),

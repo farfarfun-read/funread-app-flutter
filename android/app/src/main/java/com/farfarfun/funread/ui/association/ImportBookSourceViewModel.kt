@@ -2,10 +2,8 @@ package com.farfarfun.funread.ui.association
 
 import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.MutableLiveData
 import com.jayway.jsonpath.JsonPath
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
@@ -30,27 +28,11 @@ import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.splitNotBlank
 
 
-class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
+class ImportBookSourceViewModel(app: Application) : ImportViewModel<BookSource, BookSourcePart>(app) {
     var isAddGroup = false
     var groupName: String? = null
-    val errorLiveData = MutableLiveData<String>()
-    val successLiveData = MutableLiveData<Int>()
-
-    val allSources = arrayListOf<BookSource>()
-    val checkSources = arrayListOf<BookSourcePart?>()
-    val selectStatus = arrayListOf<Boolean>()
     val newSourceStatus = arrayListOf<Boolean>()
     val updateSourceStatus = arrayListOf<Boolean>()
-
-    val isSelectAll: Boolean
-        get() {
-            selectStatus.forEach {
-                if (!it) {
-                    return false
-                }
-            }
-            return true
-        }
 
     val isSelectAllNew: Boolean
         get() {
@@ -72,18 +54,7 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
             return true
         }
 
-    val selectCount: Int
-        get() {
-            var count = 0
-            selectStatus.forEach {
-                if (it) {
-                    count++
-                }
-            }
-            return count
-        }
-
-    fun importSelect(finally: () -> Unit) {
+    override fun importSelect(finally: () -> Unit) {
         execute {
             val group = groupName?.trim()
             val keepName = AppConfig.importKeepName
@@ -137,7 +108,7 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun importSource(text: String) {
+    override fun importSource(text: String) {
         execute {
             val mText = unwrapDeepLink(text)
             when {
