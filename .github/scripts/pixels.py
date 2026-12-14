@@ -25,6 +25,21 @@ for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        # Semantics can expose a working button before the Android icon has been decoded.
+        icon_centers = {
+            "dictionary": [(258, 106), (294, 106)],
+            "tocRules": [(250, 114)],
+            "sourceList": [(250, 140)],
+            "rssList": [(250, 114)],
+            "replaceList": [(250, 106)],
+        }
+        for x, y in icon_centers.get(screen, []):
+            region = ((x - 12) * original.width // 320, (y - 12) * original.height // 640,
+                      (x + 12) * original.width // 320, (y + 12) * original.height // 640)
+            ink = [sum(frame.crop(region).convert("L").histogram()[:170]) for frame in (original, other)]
+            print(f"{phase} {screen} icon {x} dark pixels {ink[1]}, original {ink[0]}")
+            if not ink[0] or ink[1] < ink[0] / 2:
+                failures.append(f"{phase} missing icon on {screen} at ({x}, {y})")
         if screen in ("edit", "edited"):
             # The default cover must include the fixture's title and author.
             region = (original.width // 40, original.height * 14 // 100,

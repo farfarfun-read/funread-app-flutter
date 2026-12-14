@@ -64,6 +64,11 @@ class _RuleListState extends State<RuleListScreen> {
   Future<void> _load() async {
     try {
       _config = await _channel.invokeMapMethod('config');
+      if (!mounted) return;
+      await Future.wait([
+        for (final key in ['edit', 'delete']) precacheImage(MemoryImage(_config![key]), context),
+      ]);
+      if (!mounted) return;
       final rows = await _channel.invokeListMethod<Map>('ready');
       _error = null;
       _display(rows!.toList());
@@ -165,7 +170,7 @@ class _RuleListState extends State<RuleListScreen> {
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (row['host'] != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16))),
+            child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16, height: 1.375))),
           Padding(padding: row['compact'] == true ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
               : toc || source ? EdgeInsets.fromLTRB(16, 16, 16, source && status == null ? 16 : 0)
               : const EdgeInsets.all(8),
@@ -180,7 +185,7 @@ class _RuleListState extends State<RuleListScreen> {
             ])))),
             Padding(padding: EdgeInsets.symmetric(horizontal: picker ? 0 : 6), child: Semantics(
               label: labels['enable'],
-              child: SizedBox(width: 52, height: 36, child: Switch(value: row['enabled'], activeThumbColor: accent,
+              child: SizedBox(width: 46, height: 36, child: Switch(value: row['enabled'], activeThumbColor: accent,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: (value) => _send('enable', {'id': id, 'enabled': value}))),
             )),
@@ -220,7 +225,7 @@ class _RuleListState extends State<RuleListScreen> {
             ])),
           if (toc) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Text(row['example'] ?? '', style: TextStyle(
-              color: Color(_config!['secondary']), fontSize: 12, height: 1.4,
+              color: Color(_config!['secondary']), fontSize: 12, height: 1.5,
             ))),
           const ReaderDivider(),
         ]),
