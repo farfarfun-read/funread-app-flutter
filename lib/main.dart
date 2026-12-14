@@ -28,6 +28,7 @@ import 'logs.dart';
 import 'manga_footer.dart';
 import 'confirmation.dart';
 import 'page_keys.dart';
+import 'number_picker.dart';
 import 'reader_layout.dart';
 import 'records.dart';
 import 'replace_edit.dart';
@@ -91,6 +92,7 @@ class FunRead extends StatelessWidget {
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const ConfirmationPanel('openUrl'),
       "/themes" => const ThemesPanel(),
+      "/numberPicker" => const NumberPickerPanel(),
       "/settings" => const SettingsPanel(),
       "/maintenance" => const ConfirmationPanel('maintenance'),
       "/verification" => const VerificationPanel(),

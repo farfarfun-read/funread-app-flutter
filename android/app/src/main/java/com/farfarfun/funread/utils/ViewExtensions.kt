@@ -47,7 +47,7 @@ import splitties.views.topPadding
 import java.lang.reflect.Field
 
 
-private tailrec fun getCompatActivity(context: Context?): AppCompatActivity? {
+internal tailrec fun getCompatActivity(context: Context?): AppCompatActivity? {
     return when (context) {
         is AppCompatActivity -> context
         is androidx.appcompat.view.ContextThemeWrapper -> getCompatActivity(context.baseContext)
@@ -318,4 +318,3 @@ fun View.setOnApplyWindowInsetsListenerCompat(listener: (View, WindowInsetsCompa
         windowInsets
     }
 }
-
