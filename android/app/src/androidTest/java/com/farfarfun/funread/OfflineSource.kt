@@ -14,6 +14,7 @@ import com.farfarfun.funread.model.webBook.BookContent
 import com.farfarfun.funread.model.webBook.BookInfo
 import com.farfarfun.funread.model.webBook.BookList
 import com.farfarfun.funread.model.webBook.WebBook
+import com.farfarfun.funread.utils.HtmlFormatter
 import fi.iki.elonen.NanoHTTPD
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers.IO
@@ -47,6 +48,10 @@ internal fun offlineSource(): String = runBlocking(IO) {
         <article><b>重复</b><i>丙</i><a href="/book">读</a></article>
     """.trimIndent()
     val result = StringBuilder()
+    for (raw in listOf("<p>雪&nbsp;&nbsp;风</p>尾", "<h１>标题</h１>甲", " <img src='a.jpg'>",
+        "\u3000<br/>甲&thinsp;\u200d乙\r\n \t丁", "A<!--<p>-->B", "　", "\n\n", "a\u0085\n\u2028b")) {
+        result.appendLine(listOf(HtmlFormatter.format(raw), HtmlFormatter.formatKeepImg(raw)))
+    }
     for (label in listOf("雪　作者：甲", "作者：　甲 著", " 作\t者:乙", "山 张三 著", "作者传", "　甲 作 者\u2028乙")) {
         result.appendLine(listOf(BookHelp.formatBookName(label), BookHelp.formatBookAuthor(label)))
     }

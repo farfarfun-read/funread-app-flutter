@@ -17,7 +17,7 @@ object AppPattern {
 
     val nameRegex = Regex("\\s+作\\s*者.*|\\s+\\S+\\s+著")
     val authorRegex = Regex("^\\s*作\\s*者[:：\\s]+|\\s+著")
-    private val unicodeSpaces = Regex("\\s").matches("　")
+    internal val unicodeSpaces = Regex("\\s").matches("　")
 
     internal fun stripCredit(text: String, author: Boolean): String {
         if ('著' !in text && '作' !in text) return text

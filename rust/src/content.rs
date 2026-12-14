@@ -118,7 +118,7 @@ fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
     positions
 }
 
-fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
+pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
     let mut units = vec![0; env.get_array_length(array).ok()? as usize];
     env.get_char_array_region(array, 0, &mut units).ok()?;
     Some(units)

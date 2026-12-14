@@ -6,6 +6,7 @@ mod chapters;
 mod content;
 mod encoding;
 mod favorites;
+mod html;
 mod layout;
 mod mobi;
 mod progress;

@@ -8,6 +8,7 @@ import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isTrue
+import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.data.entities.rule.ExploreKind
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.source.parseExploreKinds
@@ -20,6 +21,27 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun htmlFormattingMatchesOrderedJavaReplacements() {
+        assumeTrue(NativeCore.available)
+        val pieces = listOf("", "甲😀", " ", "\u3000", "\u0085", "\u2028", "\n", " \n\r\n\t",
+            "&nbsp;&nbsp;", "&ensp;&emsp;", "&thinsp;&zwnj;&zwj;", "\u2009\u200c\u200d",
+            "<p>", "</pre>", "<h7>", "<br/>", "<!--x-->", "<!--", "-->", "<span title='t'>",
+            "<img src='x'>", "</img>", "<IMG>", "<x/>")
+        val image = Regex("</?(?!img)[a-zA-Z]+(?=[ >])[^<>]*>")
+        for (first in pieces) for (second in pieces) for (third in pieces) {
+            val html = first + second + third
+            for (keep in listOf(false, true)) {
+                val expected = if (keep) HtmlFormatter.formatOriginal(html, image) else HtmlFormatter.formatOriginal(html)
+                val result = NativeCore.formatHtml(html.toCharArray(), keep, false)
+                assertEquals("keep=$keep html=$html", expected, result?.concatToString())
+                if (!keep) assertEquals(expected, HtmlFormatter.format(html))
+            }
+        }
+        assertEquals("a<b>b", HtmlFormatter.format("a<b>b</b>", Regex("</b>")))
+        assertEquals("\uD800", HtmlFormatter.format("\uD800"))
+    }
+
     @Test
     fun flagsForVolumesVipPaymentAndFeedRules() {
         assumeTrue(NativeCore.available)
