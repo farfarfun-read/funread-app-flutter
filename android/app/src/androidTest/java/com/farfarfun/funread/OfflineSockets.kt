@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -27,7 +29,7 @@ internal fun offlineSockets(): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val empty = context.getString(R.string.cannot_empty)
 
-    fun exchange(path: String, payload: String, expected: String?, normalize: (String) -> String = { it }) {
+    fun exchange(path: String, payload: String, expected: String?, normalize: (List<String>) -> String = { it.single() }) {
         val origin = if (expected == null) "https://remote.invalid" else "http://localhost:1122"
         Socket("127.0.0.1", server.listeningPort).use { socket ->
             socket.soTimeout = 10000
@@ -51,24 +53,33 @@ internal fun offlineSockets(): String = buildString {
                 .associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
             assertEquals(NanoWSD.makeAcceptKey(key), response["sec-websocket-accept"])
             val stream = input.inputStream()
-            fun read(code: OpCode): WebSocketFrame {
+            fun read(): WebSocketFrame {
                 val frame = WebSocketFrame.read(stream)
-                assertEquals("$path $payload", code, frame.opCode)
                 check(frame.isFin && !frame.isMasked)
                 return frame
             }
             // v1.3.1 can close while processing a late pong. Answer the opening ping first.
-            assertEquals("ping", read(OpCode.Ping).textPayload)
+            val ping = read()
+            assertEquals(OpCode.Ping, ping.opCode)
+            assertEquals("ping", ping.textPayload)
             WebSocketFrame(OpCode.Pong, true, "ping", bytes(4)).write(output)
             WebSocketFrame(OpCode.Text, true, payload, bytes(4)).write(output)
-            val message = normalize(read(OpCode.Text).textPayload)
-            assertEquals(expected, message)
-            val close = read(OpCode.Close) as WebSocketFrame.CloseFrame
+            val frames = mutableListOf<String>()
+            var frame = read()
+            while (frame.opCode == OpCode.Text) {
+                check(frames.size < 100)
+                frames.add(frame.textPayload)
+                frame = read()
+            }
+            assertEquals("$path $payload", OpCode.Close, frame.opCode)
+            val close = frame as WebSocketFrame.CloseFrame
             val reason = if (path == "searchBook") "Search finish" else "调试结束"
             assertEquals(WebSocketFrame.CloseCode.NormalClosure, close.closeCode)
             assertEquals(reason, close.closeReason)
             WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
             assertEquals(-1, stream.read())
+            val message = normalize(frames)
+            assertEquals(expected, message)
             appendLine("WS $path ping [$message] 1000 $reason")
         }
     }
@@ -83,6 +94,9 @@ internal fun offlineSockets(): String = buildString {
         val fixture = object : NanoHTTPD("127.0.0.1", 0) {
             override fun serve(session: IHTTPSession): Response {
                 val term = session.uri.substringAfterLast('/')
+                if (term == "content") return newFixedLengthResponse(
+                    Response.Status.OK, "text/html; charset=utf-8", "<main><p>正文 雪😀</p></main>")
+                if (term == "rss") return newFixedLengthResponse("<html><body>No articles</body></html>")
                 return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
                     """<article><b>$term 雪😀</b><i>作者：甲</i><a href="/book/$term">读</a></article>""")
             }
@@ -91,16 +105,20 @@ internal fun offlineSockets(): String = buildString {
         val base = "http://127.0.0.1:${fixture.listeningPort}"
         val source = BookSource(bookSourceUrl = base, bookSourceName = "WS Fixture",
             searchUrl = "$base/search/{{key}}",
+            ruleContent = ContentRule(content = "@CSS:main@html"),
             ruleSearch = SearchRule(bookList = "@CSS:article", name = "@CSS:b@text",
                 author = "@CSS:i@text", bookUrl = "@CSS:a@href"))
+        val feed = RssSource(sourceUrl = "$base/rss", sourceName = "WS Feed", ruleArticles = "@CSS:article",
+            ruleTitle = "@CSS:b@text", ruleLink = "@CSS:a@href")
         val preferences = context.defaultSharedPreferences
         val previous = preferences.getString("searchScope", null)
         try {
             appDb.bookSourceDao.insert(source)
+            appDb.rssSourceDao.insert(feed)
             AppConfig.searchScope = "${source.bookSourceName}::$base"
             for (term in listOf("spring", "winter")) {
                 exchange("searchBook", """{"key":"$term"}""", "$term 雪😀 甲 WS Fixture /book/$term") { text ->
-                    val rows = JSONArray(text)
+                    val rows = JSONArray(text.single())
                     assertEquals(1, rows.length())
                     val row = rows.getJSONObject(0)
                     assertEquals(base, row.getString("origin"))
@@ -113,10 +131,21 @@ internal fun offlineSockets(): String = buildString {
                         .joinToString(" ")
                 }
             }
+            // Log dispatches run on independent IO jobs. Compare milestones, excluding timestamps and ports.
+            fun debug(path: String, command: String, start: String, end: String) {
+                exchange(path, command, "$start → $end") { frames ->
+                    check(frames.any { start in it } && frames.any { end in it }) { "$path $frames" }
+                    check(frames.none { "<main>" in it || "<html>" in it })
+                    "$start → $end"
+                }
+            }
+            debug("bookSourceDebug", """{"tag":"$base","key":"--$base/content"}""", "开始解析正文页", "正文页解析完成")
+            debug("rssSourceDebug", """{"tag":"$base/rss"}""", "开始解析", "解析完成")
         } finally {
             fixture.stop()
             preferences.edit().putString("searchScope", previous).commit()
             appDb.bookSourceDao.delete(source)
+            appDb.rssSourceDao.delete(feed)
         }
     } finally {
         server.stop()
