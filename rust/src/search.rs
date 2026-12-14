@@ -6,7 +6,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ptr;
 
-fn key_at(env: &mut JNIEnv, values: &JObjectArray, index: i32) -> Option<Vec<u8>> {
+pub(crate) fn key_at(env: &mut JNIEnv, values: &JObjectArray, index: i32) -> Option<Vec<u8>> {
     let key = JString::from(env.get_object_array_element(values, index).ok()?);
     // Compare modified UTF-8 verbatim, including embedded NUL and isolated surrogates.
     let bytes = env.get_string(&key).ok()?.to_bytes().to_vec();

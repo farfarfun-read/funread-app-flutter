@@ -19,7 +19,16 @@ fn operator(c: u8) -> bool {
 fn has_result(rule: &str) -> bool {
     let rule = rule.strip_suffix("()").unwrap_or(rule);
     let names = [
-        "attr", "text", "ownText", "textNodes", "href", "content", "html", "alt", "all", "value",
+        "attr",
+        "text",
+        "ownText",
+        "textNodes",
+        "href",
+        "content",
+        "html",
+        "alt",
+        "all",
+        "value",
         "src",
     ];
     names.iter().any(|&name| {
@@ -46,8 +55,8 @@ fn image_alt(rule: &str, xpath: bool) -> Option<String> {
             return None; // Preserve the greedy cross-selector attribute match on Android.
         }
         if let Some(class) = rest.strip_prefix('.') {
-            rest =
-                class.trim_start_matches(|c: char| c == '-' || c == '_' || c.is_ascii_alphanumeric());
+            rest = class
+                .trim_start_matches(|c: char| c == '-' || c == '_' || c.is_ascii_alphanumeric());
             if !rest.is_empty() && !rest.as_bytes()[0].is_ascii() {
                 return None;
             }

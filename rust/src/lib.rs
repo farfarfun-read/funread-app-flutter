@@ -9,6 +9,7 @@ mod encoding;
 mod epub;
 mod favorites;
 mod html;
+mod imports;
 mod layout;
 mod mobi;
 mod progress;

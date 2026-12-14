@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.base.BaseViewModel
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.jsonPath
 
@@ -19,30 +20,11 @@ abstract class BaseAssociationViewModel(application: Application) : BaseViewMode
             jsonPath.parse(it).read("$")
         }
 
-        when {
-            map.containsKey("bookSourceUrl") ->
-                successLive.postValue("bookSource" to uri.toString())
-
-            map.containsKey("sourceUrl") ->
-                successLive.postValue("rssSource" to uri.toString())
-
-            map.containsKey("pattern") ->
-                successLive.postValue("replaceRule" to uri.toString())
-
-            map.containsKey("themeName") ->
-                successLive.postValue("theme" to uri.toString())
-
-            map.containsKey("showRule") ->
-                successLive.postValue("dictRule" to uri.toString())
-
-            map.containsKey("name") && map.containsKey("rule") ->
-                successLive.postValue("txtRule" to uri.toString())
-
-            map.containsKey("name") && map.containsKey("url") ->
-                successLive.postValue("httpTts" to uri.toString())
-
-            else -> errorLive.postValue("格式不对")
-        }
+        val keys = map.keys
+        val native = if (NativeCore.available) NativeCore.importKind(keys.toTypedArray()) else null
+        val kind = native ?: legacyImportKind(keys)
+        if (kind.isEmpty()) errorLive.postValue("格式不对")
+        else successLive.postValue(kind to uri.toString())
     }
 
 }

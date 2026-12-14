@@ -6,7 +6,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.utils.showDialogFragment
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
@@ -21,29 +21,7 @@ class OnLineImportActivity :
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.successLive.observe(this) {
-            when (it.first) {
-                "bookSource" -> showDialogFragment(
-                    ImportBookSourceDialog(it.second, true)
-                )
-                "rssSource" -> showDialogFragment(
-                    ImportRssSourceDialog(it.second, true)
-                )
-                "replaceRule" -> showDialogFragment(
-                    ImportReplaceRuleDialog(it.second, true)
-                )
-                "httpTts" -> showDialogFragment(
-                    ImportHttpTtsDialog(it.second, true)
-                )
-                "theme" -> showDialogFragment(
-                    ImportThemeDialog(it.second, true)
-                )
-                "txtRule" -> showDialogFragment(
-                    ImportTxtTocRuleDialog(it.second, true)
-                )
-                "dictRule" -> showDialogFragment(
-                    ImportDictRuleDialog(it.second, true)
-                )
-            }
+            showImport(it.first, it.second)
         }
         viewModel.errorLive.observe(this) {
             finallyDialog(getString(R.string.error), it)
@@ -54,55 +32,19 @@ class OnLineImportActivity :
                 finish()
                 return
             }
-            when (it.path) {
-                "/bookSource" -> showDialogFragment(
-                    ImportBookSourceDialog(url, true)
-                )
-
-                "/rssSource" -> showDialogFragment(
-                    ImportRssSourceDialog(url, true)
-                )
-
-                "/replaceRule" -> showDialogFragment(
-                    ImportReplaceRuleDialog(url, true)
-                )
-                "/textTocRule" -> showDialogFragment(
-                    ImportTxtTocRuleDialog(url, true)
-                )
-                "/httpTTS" -> showDialogFragment(
-                    ImportHttpTtsDialog(url, true)
-                )
-                "/dictRule" -> showDialogFragment(
-                    ImportDictRuleDialog(url, true)
-                )
-                "/theme" -> showDialogFragment(
-                    ImportThemeDialog(url, true)
-                )
-                "/readConfig" -> confirmOnlineImport(url) {
+            val kind = if (NativeCore.available) {
+                NativeCore.importRoute(it.path.orEmpty(), it.host.orEmpty())
+            } else null
+            when (val target = kind ?: legacyImportRoute(it.path, it.host)) {
+                "readConfig" -> confirmOnlineImport(url) {
                     viewModel.getBytes(url) { bytes ->
                         viewModel.importReadConfig(bytes, this::finallyDialog)
                     }
                 }
-                "/addToBookshelf" -> showDialogFragment(
-                    AddToBookshelfDialog(url, true)
-                )
-                "/importonline" -> when (it.host) {
-                    "booksource" -> showDialogFragment(
-                        ImportBookSourceDialog(url, true)
-                    )
-                    "rsssource" -> showDialogFragment(
-                        ImportRssSourceDialog(url, true)
-                    )
-                    "replace" -> showDialogFragment(
-                        ImportReplaceRuleDialog(url, true)
-                    )
-                    else -> confirmOnlineImport(url) {
-                        viewModel.determineType(url, this::finallyDialog)
-                    }
-                }
-                else -> confirmOnlineImport(url) {
+                "detect" -> confirmOnlineImport(url) {
                     viewModel.determineType(url, this::finallyDialog)
                 }
+                else -> showImport(target, url)
             }
         }
     }

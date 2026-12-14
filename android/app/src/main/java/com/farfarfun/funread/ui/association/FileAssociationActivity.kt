@@ -23,7 +23,6 @@ import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.readUri
-import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
@@ -71,15 +70,7 @@ class FileAssociationActivity :
             finish()
         }
         viewModel.successLive.observe(this) {
-            when (it.first) {
-                "bookSource" -> showDialogFragment(ImportBookSourceDialog(it.second, true))
-                "rssSource" -> showDialogFragment(ImportRssSourceDialog(it.second, true))
-                "replaceRule" -> showDialogFragment(ImportReplaceRuleDialog(it.second, true))
-                "httpTts" -> showDialogFragment(ImportHttpTtsDialog(it.second, true))
-                "theme" -> showDialogFragment(ImportThemeDialog(it.second, true))
-                "txtRule" -> showDialogFragment(ImportTxtTocRuleDialog(it.second, true))
-                "dictRule" -> showDialogFragment(ImportDictRuleDialog(it.second, true))
-            }
+            showImport(it.first, it.second)
         }
         viewModel.errorLive.observe(this) {
             binding.rotateLoading.gone()
