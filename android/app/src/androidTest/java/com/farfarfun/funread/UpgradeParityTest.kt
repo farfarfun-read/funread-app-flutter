@@ -333,6 +333,16 @@ class UpgradeParityTest {
     }
 
     private fun localText(): String = buildString {
+        val samples = listOf(
+            "第一章\n\n　甲 😀\n乙𠮷", "第一章\r\n问：\"早安\"\r\n答：\"好\"",
+            "“锅”、“碗”和“筷子”", "“我来了”\n“请进”\n“谢谢”她说",
+            "“甲”\n“乙”\n他回答：“甲”", "“漏了闭引号的内容😀", "甲的“山海”和“山海”",
+            "A &quot;B&quot; C", "说：\"甲\"，又道：\"乙\"", "　\n\t\n"
+        )
+        samples.forEachIndexed { i, input ->
+            val output = com.farfarfun.funread.help.book.ContentHelp.reSegment(input, "第一章")
+            appendLine("reflow-$i " + output.map { it.code })
+        }
         val digest = MessageDigest.getInstance("SHA-256")
         for (stem in listOf("《雪😀》作者：雨", "山 by 风", "开头《书》后记", "山 by 河 by 海", "雪 作者：风")) {
             val file = directory.resolve("$stem.txt")
