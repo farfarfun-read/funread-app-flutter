@@ -27,6 +27,8 @@
 
 ## 首轮优先验证的完整流程
 
+[83fa3e6 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49295287640) 中，漫画原图、滤镜图四轮的整屏差异均为 0/204800。续读页原版重启、热启、升级的选区记录各 1,783 字节，拖选、跨行、表情、复制、书签及边界结果一致。漫画和正文仍用 Android 绘制。词典首张截图正文深色像素为 0，稍后截图为 5,207，原版为 4,681，首屏检查失败。朗读引擎编辑和书签编辑的截图也仍有差异。
+
 [77a54e9 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49202272242) 在原版三轮和升级版一轮中，五章 TXT、两个 EPUB 文件名和其中第 1、2、4 章的 HTML 内容一致。导出由原服务发起，未比较 ZIP 元数据和时间戳。应用和崩溃日志可读，选词后自动加载首项、过滤禁用词典、切换至第二项 CSS 规则成功。字典列表 11952、选词弹窗 25406、崩溃日志 32937 像素存在差异，后两项含背景的关于页。仍需校准样式、复杂 HTML 和交互。
 
 [1bfd82e 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49197940372) 在原版三轮与升级版一轮核对相同的离线书源。动态页号进入搜索地址，详情得到目录地址，目录第二页回链后停止，正文第二页遇下一章停止，六次请求头一致，正文和缓存回读一致。对默认与显式 UTF-8 表单、含空格和已有转义的查询串做了回环比对。未覆盖真实站点登录、取消和并发。
@@ -547,6 +549,8 @@
 
 ## JsExtensions 声明的方法名（59）
 
+[83fa3e6 的 API 35 四轮对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49295287640) 中，encoding.txt 各 104,931 字节，三份差异均为空。增加七项样本。默认与指定来源的 androidId 符合各自派生规则，仅记录长度。getSource 直接调用与 Rhino 均核对空来源和指定来源。16 个随机 UUID 满足 v4 格式且互不重复。WebView UA、log、logType 的调用结果和日志回调一致。getFile 在 Android 返回文件、拒绝越界，Rhino 中返回 null，调用 getName 抛出相同 TypeError。以上均依赖 Android 和 Rhino。本次作业的词典首屏像素断言失败，脚本对照已独立完成。
+
 [5096431 的 API 35 四轮对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49288386217) 中，`scriptHttp.txt` 各 1,531 字节，三份差异均为空。Rhino 调用 cacheFile 的默认与显式时效重载后请求数保持 3，删除文件后重新下载已覆盖。downloadFile 的网络重载将次数增至 4，十六进制重载写入 `[0, 66]`。两项按样本勾选，仍由 Android 执行。该作业因旧包书签查询与漫画全屏提示失败，未将这两项纳入。
 
 [cbadc96 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49282900464) 中 scriptHttp.txt 和 archives.txt 的三份差异均为空。按样本新增八个网络方法和八个归档方法。回环请求覆盖乱序完成、批量结果顺序、重定向、请求头、Cookie、表单原文及脚本导入。该轮只覆盖下载与缓存的直接调用。归档覆盖 ZIP、RAR 4、7z 落盘读取、缺失条目、拒绝越界路径、无效后缀及 Rhino。7z 文件解压成功，按条目读取内存中 7z 的三个重载都抛出不可定位的 ArchiveException，Rhino 的包装异常链也一致。相同接口读取 ZIP 字节可返回原文。这是对原版限制的复现。网络执行、CookieStore、Rhino、LibArchive 与设备文件系统仍为旧实现。
@@ -569,7 +573,7 @@
 
 - [x] `ajax`
 - [x] `ajaxAll`
-- [ ] `androidId`
+- [x] `androidId`
 - [x] `base64Decode` × 3
 - [x] `base64DecodeToByteArray` × 2
 - [x] `base64Encode` × 2
@@ -583,13 +587,13 @@
 - [x] `get7zByteArrayContent`
 - [x] `get7zStringContent` × 2
 - [x] `getCookie` × 2
-- [ ] `getFile`
+- [x] `getFile`
 - [x] `getRarByteArrayContent`
 - [x] `getRarStringContent` × 2
-- [ ] `getSource`
+- [x] `getSource`
 - [x] `getTxtInFolder`
 - [ ] `getVerificationCode`
-- [ ] `getWebViewUA`
+- [x] `getWebViewUA`
 - [x] `getZipByteArrayContent`
 - [x] `getZipStringContent` × 2
 - [x] `head`
@@ -598,14 +602,14 @@
 - [x] `hexEncodeToString`
 - [x] `htmlFormat`
 - [x] `importScript`
-- [ ] `log`
-- [ ] `logType`
+- [x] `log`
+- [x] `logType`
 - [ ] `longToast`
 - [ ] `openUrl` × 2
 - [x] `post`
 - [ ] `queryBase64TTF`
 - [ ] `queryTTF` × 2
-- [ ] `randomUUID`
+- [x] `randomUUID`
 - [x] `readFile`
 - [x] `readTxtFile` × 2
 - [ ] `replaceFont` × 2

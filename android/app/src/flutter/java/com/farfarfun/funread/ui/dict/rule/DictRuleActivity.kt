@@ -28,6 +28,11 @@ class DictRuleActivity : DictRuleHost() {
     override fun revertSelection() = selectAll(false)
 
     class Rules : RuleListPane<DictRule>(toc = false) {
+        init {
+            // Present the toolbar and list together once the Flutter surface has a frame.
+            requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
+        }
+
         private val host get() = requireActivity() as DictRuleActivity
         override fun id(row: DictRule) = row.name
         override fun order(row: DictRule) = row.sortNumber
