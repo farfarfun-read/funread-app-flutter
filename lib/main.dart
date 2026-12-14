@@ -44,7 +44,7 @@ import 'source_groups.dart';
 import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
-import 'upload_rule.dart';
+import 'link_rule.dart';
 import 'verification.dart';
 import 'image_config.dart';
 
@@ -77,7 +77,8 @@ class FunRead extends StatelessWidget {
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
-      "/uploadRule" => const UploadRulePanel(),
+      "/uploadRule" => const LinkRulePanel(),
+      "/coverRule" => const LinkRulePanel(cover: true),
       "/restoreIgnore" => const RestoreIgnorePanel(),
       "/checkSource" => const CheckSourcePanel(),
       "/sourceGroups" => const SourceGroupsPanel(),

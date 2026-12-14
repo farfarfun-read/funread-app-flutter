@@ -3,30 +3,34 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-class UploadRulePanel extends StatefulWidget {
-  const UploadRulePanel({super.key});
+class LinkRulePanel extends StatefulWidget {
+  const LinkRulePanel({super.key, this.cover = false});
+
+  final bool cover;
 
   @override
-  State<UploadRulePanel> createState() => _UploadRuleState();
+  State<LinkRulePanel> createState() => _LinkRuleState();
 }
 
-class _UploadRuleState extends State<UploadRulePanel> {
-  static const _channel = MethodChannel('funread/uploadRule');
-  final _fields = {for (final key in ['url', 'rule', 'summary']) key: TextEditingController()};
+class _LinkRuleState extends State<LinkRulePanel> {
+  late final _channel = MethodChannel(widget.cover ? 'funread/coverRule' : 'funread/uploadRule');
+  late final _option = widget.cover ? 'enable' : 'compress';
+  final _fields = <String, TextEditingController>{};
   final _form = GlobalKey();
-  bool _compress = false;
+  bool _checked = false;
   bool _testing = false;
   int _height = 0;
-  late final _config = _channel.invokeMapMethod('config').then((config) {
-    if (mounted && config != null) _fill(config['current']);
+  late final _config = _channel.invokeMapMethod('config').then((config) async {
+    final row = widget.cover ? await _channel.invokeMapMethod('load') : config?['current'];
+    if (mounted && row != null) _fill(row);
     return config;
   });
 
   void _fill(Map row) {
-    for (final field in _fields.entries) {
-      field.value.text = row[field.key] ?? '';
+    for (final key in ['url', 'rule', if (!widget.cover) 'summary']) {
+      _fields.putIfAbsent(key, TextEditingController.new).text = row[key] ?? '';
     }
-    _compress = row['compress'] == true;
+    _checked = row[_option] == true;
   }
 
   @override
@@ -39,7 +43,7 @@ class _UploadRuleState extends State<UploadRulePanel> {
 
   Map get _values => {
     for (final field in _fields.entries) field.key: field.value.text,
-    'compress': _compress,
+    _option: _checked,
   };
 
   Future<void> _menu(String action, List defaults) async {
@@ -97,26 +101,29 @@ class _UploadRuleState extends State<UploadRulePanel> {
       });
       Widget button(String key, VoidCallback? action) => TextButton(
         onPressed: action, child: Text(labels[key], style: TextStyle(color: accent)));
+      final option = CheckboxListTile(value: _checked, onChanged: (value) => setState(() => _checked = value!),
+        contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+        activeColor: accent, dense: true, title: Text(labels[_option], style: TextStyle(color: text)));
       return ReaderTheme(config: config, child: Material(color: Color(config['background']),
         child: Column(children: [
           SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
             title: Text(labels['title']), actions: [
-              PopupMenuButton<String>(tooltip: labels['more'], onSelected: (key) => _menu(key, config['defaults']),
+              if (!widget.cover) PopupMenuButton<String>(tooltip: labels['more'], onSelected: (key) => _menu(key, config['defaults']),
                 itemBuilder: (_) => [
                   for (final key in ['copy', 'paste', 'defaults']) PopupMenuItem(value: key, child: Text(labels[key])),
                 ]),
             ])),
           Expanded(child: SingleChildScrollView(child: Padding(key: _form, padding: const EdgeInsets.all(16),
             child: Column(children: [
+              if (widget.cover) option,
               for (final field in _fields.entries) Padding(padding: const EdgeInsets.only(top: 3), child: TextField(
                 controller: field.value, maxLines: null, cursorColor: accent, autocorrect: false,
                 style: TextStyle(fontSize: 18, color: text), decoration: ruleInput(labels[field.key], accent))),
-              CheckboxListTile(value: _compress, onChanged: (value) => setState(() => _compress = value!),
-                contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
-                activeColor: accent, dense: true, title: Text(labels['compress'], style: TextStyle(color: text))),
+              if (!widget.cover) option,
             ])))),
           Row(children: [
-            button('test', _testing ? null : () => _test(labels)),
+            if (widget.cover) button('reset', () => _channel.invokeMethod('reset'))
+            else button('test', _testing ? null : () => _test(labels)),
             const Spacer(),
             button('cancel', () => _channel.invokeMethod('cancel')),
             button('ok', () => _channel.invokeMethod('save', _values)),
