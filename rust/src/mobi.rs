@@ -3,6 +3,51 @@ use jni::objects::{JByteArray, JIntArray, JObject};
 use jni::sys::{jbyteArray, jint, jintArray};
 use std::ptr;
 
+fn int_array(env: &JNIEnv, values: &[i32]) -> Option<jintArray> {
+    let output = env.new_int_array(values.len().try_into().ok()?).ok()?;
+    env.set_int_array_region(&output, 0, values).ok()?;
+    Some(output.into_raw())
+}
+
+fn index_number(data: &[u8], pos: &mut usize) -> Option<usize> {
+    let mut value = 0;
+    for _ in 0..4 {
+        let byte = *data.get(*pos)?;
+        *pos += 1;
+        value = (value << 7) | usize::from(byte & 127);
+        if byte & 128 != 0 {
+            break;
+        }
+    }
+    Some(value)
+}
+
+fn cncx_offsets(data: &[u8]) -> Option<Vec<i32>> {
+    let mut fields = Vec::new();
+    let mut pos = 0;
+    while pos < data.len() {
+        let key = pos;
+        let len = index_number(data, &mut pos)?;
+        data.get(pos..)?.get(..len)?;
+        fields.extend([key as i32, pos as i32, len as i32]);
+        pos += len;
+    }
+    Some(fields)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiCncx(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jintArray {
+    let result = (|| {
+        let fields = cncx_offsets(&env.convert_byte_array(input).ok()?)?;
+        int_array(&env, &fields)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn kf8_section(data: &[u8], size: usize, parts: &[i32]) -> Option<Vec<u8>> {
     let (parts, extra) = parts.as_chunks::<3>();
     if !extra.is_empty() {
@@ -81,9 +126,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHeader(
 ) -> jintArray {
     let result = (|| {
         let fields = entry_header(&env.convert_byte_array(input).ok()?)?;
-        let output = env.new_int_array(fields.len() as i32).ok()?;
-        env.set_int_array_region(&output, 0, &fields).ok()?;
-        Some(output.into_raw())
+        int_array(&env, &fields)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -121,9 +164,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiExth(
     let result = (|| {
         let data = env.convert_byte_array(input).ok()?;
         let fields = exth_records(data.get(start as usize..)?)?;
-        let output = env.new_int_array(fields.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &fields).ok()?;
-        Some(output.into_raw())
+        int_array(&env, &fields)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -149,9 +190,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdbOffsets(
 ) -> jintArray {
     let result = (|| {
         let offsets = pdb_offsets(&env.convert_byte_array(table).ok()?)?;
-        let output = env.new_int_array(offsets.len() as i32).ok()?;
-        env.set_int_array_region(&output, 0, &offsets).ok()?;
-        Some(output.into_raw())
+        int_array(&env, &offsets)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -204,9 +243,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiPageBreak
     let result = (|| {
         let data = env.convert_byte_array(input).ok()?;
         let ranges = page_breaks(&data, base, state as usize, start)?;
-        let output = env.new_int_array(ranges.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &ranges).ok()?;
-        Some(output.into_raw())
+        int_array(&env, &ranges)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -297,6 +334,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cncx_uses_the_length_prefix_position_as_key() {
+        let data = [128, 131, 1, 2, 3, 0, 0, 0, 129, 4];
+        let expected = vec![0, 1, 0, 1, 2, 3, 5, 9, 1];
+        assert_eq!(cncx_offsets(&data), Some(expected));
+        for end in [2, 3, 4, 6, 7, 8, 9] {
+            assert!(cncx_offsets(&data[..end]).is_none());
+        }
+    }
 
     #[test]
     fn kf8_fragment_offsets_reference_the_growing_skeleton() {

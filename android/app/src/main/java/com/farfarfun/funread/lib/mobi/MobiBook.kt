@@ -376,10 +376,17 @@ abstract class MobiBook(
 
     private fun readCncx(indxIndex: Int, indx: IndxHeader): SparseArray<String> {
         val cncx = SparseArray<String>()
-        var cncxRecordOffset = 0
         for (i in 0..<indx.numCncx) {
+            val cncxRecordOffset = i * 0x10000
             val record = getRecord(indxIndex + indx.numRecords + i + 1)
             val array = record.array()
+            val entries = if (NativeCore.available) NativeCore.mobiCncx(array) else null
+            if (entries != null) {
+                for (j in entries.indices step 3) {
+                    cncx[cncxRecordOffset + entries[j]] = String(array, entries[j + 1], entries[j + 2], charset)
+                }
+                continue
+            }
             var pos = 0
             while (pos < array.size) {
                 val index = pos
@@ -396,7 +403,6 @@ abstract class MobiBook(
                 pos += value
                 cncx[cncxRecordOffset + index] = result
             }
-            cncxRecordOffset += 0x10000
         }
 
         return cncx

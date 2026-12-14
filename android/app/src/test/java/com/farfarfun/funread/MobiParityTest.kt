@@ -14,6 +14,23 @@ import org.junit.Test
 
 class MobiParityTest {
     @Test
+    fun cncxOffsetsPreserveVariableLengthPrefixes() {
+        assumeTrue(NativeCore.available)
+        val bytes = ByteBuffer.allocate(40000)
+        val expected = mutableListOf<Int>()
+        for (size in listOf(0, 1, 127, 128, 129, 16383, 16384)) {
+            val key = bytes.position()
+            if (size >= 16384) bytes.put((size shr 14).toByte())
+            if (size >= 128) bytes.put(((size shr 7) and 127).toByte())
+            bytes.put((128 or (size and 127)).toByte())
+            expected.addAll(listOf(key, bytes.position(), size))
+            bytes.put(ByteArray(size))
+        }
+        assertArrayEquals(expected.toIntArray(), NativeCore.mobiCncx(bytes.array().copyOf(bytes.position())))
+        assertNull(NativeCore.mobiCncx(bytes.array().copyOf(bytes.position() - 1)))
+    }
+
+    @Test
     fun kf8FragmentsUseByteOffsetsAndCanBeInsertedOutOfOrder() {
         assumeTrue(NativeCore.available)
         val random = Random(131)
