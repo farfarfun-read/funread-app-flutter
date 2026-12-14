@@ -184,6 +184,9 @@ class UpgradeParityTest {
         val engines = runCatching { speechEngineFixture(::screenshot) }
         val audio = runCatching { audioFixture(::screenshot) }
         val imports = runCatching { importFixture(::screenshot) }
+        val shared = runCatching {
+            directory.resolve("$phase-shared.txt").writeText(sharedTextFixture())
+        }
         val openUrl = runCatching { openUrlFixture(::screenshot) }
         val verification = runCatching { verificationFixture(::screenshot, ::changeField) }
         val browser = runCatching { browserFixture(::screenshot) }
@@ -225,7 +228,7 @@ class UpgradeParityTest {
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
-            web, sockets, dav, provider, encoding, scriptHttp, archives, images)
+            web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

@@ -690,6 +690,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun sharedText() {
+        sharedTextFixture()
+    }
+
+    @Test
     fun webDavFileOperations() {
         offlineWebDav()
     }

@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
@@ -14,10 +16,13 @@ import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
+import com.farfarfun.funread.receiver.SharedReceiverActivity
 import com.farfarfun.funread.ui.association.AddToBookshelfDialog
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.association.OpenUrlConfirmActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
+import com.farfarfun.funread.ui.book.search.SearchActivity
+import com.farfarfun.funread.ui.main.MainActivity
 import com.script.rhino.runScriptWithContext
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
@@ -28,6 +33,44 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
+
+internal fun sharedTextFixture(): String = buildString {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val search = SearchActivity::class.java.name
+    val main = MainActivity::class.java.name
+    val sent = ConcurrentLinkedQueue<Intent>()
+    // Stop the launch before a real search can change book history or query a source.
+    val monitor = object : Instrumentation.ActivityMonitor() {
+        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+            if (intent.component?.className !in listOf(search, main)) return null
+            sent.add(Intent(intent))
+            return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+        }
+    }
+    instrumentation.addMonitor(monitor)
+    try {
+        for (action in listOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT)) {
+            val field = if (action == Intent.ACTION_SEND) Intent.EXTRA_TEXT else Intent.EXTRA_PROCESS_TEXT
+            for ((text, target) in listOf(
+                "  书😀  " to search, "http" to search, "HTTP://ci.invalid" to search,
+                "书名\nhttps://ci.invalid" to main, "书名　httpx" to main, " \t" to null
+            )) {
+                val share = Intent(instrumentation.targetContext, SharedReceiverActivity::class.java)
+                    .setAction(action).setType("text/plain").putExtra(field, text)
+                ActivityScenario.launch<SharedReceiverActivity>(share).use {
+                    instrumentation.waitForIdleSync()
+                    val launch = sent.poll()
+                    assertEquals(action, target, launch?.component?.className)
+                    assertEquals(if (target == search) text else null, launch?.getStringExtra("key"))
+                    check(sent.isEmpty())
+                    appendLine("$action ${text.toByteArray().contentToString()} $target")
+                }
+            }
+        }
+    } finally {
+        instrumentation.removeMonitor(monitor)
+    }
+}
 
 internal fun openUrlFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
