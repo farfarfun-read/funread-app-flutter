@@ -12,6 +12,23 @@ import kotlin.random.Random
 
 class FontParityTest {
     @Test
+    fun fontFinderOnlyHidesLocalNamesAlreadyInTheSelectedFolder() {
+        assumeTrue(NativeCore.available)
+        val names = listOf(".ttf", "山.ttf", "山.ttf", "山.TTF", "雪.OtF", "a.otc", "临时.ttf.bak",
+            "a\nb.ttf", "\u0085.otf", "\u2029.Ttf", "🔤.otf", "\uD800.ttf", "雪.OtF")
+        val regex = Regex("(?i).*\\.[ot]tf")
+        val chars = Array(names.size) { names[it].toCharArray() }
+        for (firstLocal in 0..names.size) {
+            val expected = names.indices.filter { i ->
+                names[i].matches(regex) && (i < firstLocal || names[i] !in names.take(firstLocal))
+            }
+            assertArrayEquals(expected.toIntArray(), NativeCore.fontFiles(chars, firstLocal))
+        }
+        assertNull(NativeCore.fontFiles(chars, -1))
+        assertNull(NativeCore.fontFiles(arrayOf("甲\u000b乙.ttf".toCharArray()), 0))
+    }
+
+    @Test
     fun replacementUsesQueryTtfSpacesAndUtf16() {
         assumeTrue(NativeCore.available)
         val font = QueryTTF(File("src/main/assets/font/number.ttf").readBytes())

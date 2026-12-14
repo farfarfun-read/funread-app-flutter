@@ -1,7 +1,51 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JIntArray, JObject};
-use jni::sys::{jboolean, jcharArray, jintArray};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray};
+use std::collections::HashSet;
 use std::ptr;
+
+fn font_name(name: &[u16]) -> bool {
+    matches!(name, [.., 46, 79 | 111 | 84 | 116, 84 | 116, 70 | 102])
+        && !name.iter().any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontFiles(
+    mut env: JNIEnv,
+    _object: JObject,
+    names: JObjectArray,
+    local_start: jint,
+) -> jintArray {
+    let result = (|| {
+        let count = env.get_array_length(&names).ok()?;
+        if !(0..=count).contains(&local_start) {
+            return None;
+        }
+        let mut selected = Vec::new();
+        let mut external = HashSet::new();
+        for i in 0..count {
+            let chars = JCharArray::from(env.get_object_array_element(&names, i).ok()?);
+            let name = crate::content::read(&env, &chars)?;
+            env.delete_local_ref(chars).ok()?;
+            if name.iter().any(|&c| matches!(c, 11 | 12)) {
+                return None; // The platform regex decides which vertical whitespace matches dot.
+            }
+            if font_name(&name) {
+                // Preserve duplicates within each folder, only suppress shadowed local names.
+                if i < local_start {
+                    external.insert(name);
+                } else if external.contains(&name) {
+                    continue;
+                }
+                selected.push(i);
+            }
+        }
+        let output = env.new_int_array(selected.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &selected).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn cmap(table: &[u8]) -> Option<Vec<i32>> {
     let word = |i: usize| {

@@ -40,6 +40,7 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
+    external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
     external fun fontMap(table: ByteArray): IntArray?
     external fun webViewString(json: CharArray, trimQuotes: Boolean): String?
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?

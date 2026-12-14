@@ -19,6 +19,7 @@ import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
@@ -134,9 +135,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     private fun getLocalFonts(): ArrayList<FileDoc> {
         val path = FileUtils.getPath(requireContext().externalFiles, "font")
-        return File(path).listFileDocs {
-            it.name.matches(fontRegex)
-        }
+        return File(path).listFileDocs()
     }
 
     private fun loadFontFilesByPermission(path: String) {
@@ -153,9 +152,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     private fun loadFontFiles(fileDoc: FileDoc) {
         execute {
-            val fontItems = fileDoc.list {
-                it.name.matches(fontRegex)
-            } ?: ArrayList()
+            val fontItems = fileDoc.list() ?: ArrayList()
             mergeFontItems(fontItems, getLocalFonts())
         }.onSuccess {
             adapter.setItems(it)
@@ -169,18 +166,12 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         items1: ArrayList<FileDoc>,
         items2: ArrayList<FileDoc>
     ): List<FileDoc> {
-        val items = ArrayList(items1)
-        items2.forEach { item2 ->
-            var isInFirst = false
-            items1.forEach for1@{ item1 ->
-                if (item2.name == item1.name) {
-                    isInFirst = true
-                    return@for1
-                }
-            }
-            if (!isInFirst) {
-                items.add(item2)
-            }
+        val all = items1 + items2
+        val selected = if (NativeCore.available) {
+            NativeCore.fontFiles(Array(all.size) { all[it].name.toCharArray() }, items1.size)
+        } else null
+        val items = selected?.map { all[it] } ?: all.filterIndexed { index, item ->
+            item.name.matches(fontRegex) && (index < items1.size || items1.none { it.name == item.name })
         }
         return items.sortedWith { o1, o2 ->
             o1.name.cnCompare(o2.name)
