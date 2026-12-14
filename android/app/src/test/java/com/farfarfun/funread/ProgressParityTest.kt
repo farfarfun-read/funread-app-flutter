@@ -82,6 +82,38 @@ class ProgressParityTest {
     }
 
     @Test
+    fun visibleTextAndImagesMatchScrollAndAloudClipping() {
+        val lines = buildList {
+            for (y in -25..125) for (height in listOf(0f, 5f, 10f, 21.5f, 160f)) {
+                for (image in listOf(0f, 1f)) {
+                    add(y.toFloat())
+                    add(y + height)
+                    add(image)
+                }
+            }
+        }.toFloatArray()
+        for (offset in listOf(-100f, -1.25f, 0f, .5f, 6f)) {
+            val flags = checkNotNull(NativeCore.visibleLines(lines, offset, 5, 105))
+            assertEquals(lines.size / 3, flags.size)
+            flags.indices.forEach { i ->
+                val top = lines[3 * i] + offset
+                val bottom = lines[3 * i + 1] + offset
+                val image = lines[3 * i + 2] != 0f
+                val height = bottom - top
+                val expected = when {
+                    top >= 5 && bottom <= 105 -> true
+                    top <= 5 && bottom >= 105 -> true
+                    top < 5 && bottom > 5 && bottom < 105 -> image || (bottom - 5) / height > 0.6
+                    top > 5 && top < 105 && bottom > 105 -> image || (105 - top) / height > 0.6
+                    else -> false
+                }
+                assertEquals("top=$top bottom=$bottom image=$image", expected, flags[i].toInt() != 0)
+            }
+        }
+        assertEquals(null, NativeCore.visibleLines(floatArrayOf(1f, 2f), 0f, 0, 100))
+    }
+
+    @Test
     fun columnHitUsesFirstMatchAndDifferentTapAndDragEdges() {
         for (gap in listOf(-1f, 0f, 0.5f, 2f)) {
             val bounds = FloatArray(32) { i -> i / 2 * 3f + if (i % 2 == 0) 0f else 3f - gap }

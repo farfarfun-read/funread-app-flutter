@@ -365,6 +365,50 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -> bool {
+    let top = line[0] + offset;
+    let bottom = line[1] + offset;
+    if (top >= start && bottom <= end) || (top <= start && bottom >= end) {
+        return true;
+    }
+    let visible = if top < start && bottom > start && bottom < end {
+        bottom - start
+    } else if top > start && top < end && bottom > end {
+        end - top
+    } else {
+        return false;
+    };
+    // Kotlin divides Floats before comparing the result to the Double literal 0.6.
+    line[2] != 0.0 || f64::from(visible / (bottom - top)) > 0.6
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_visibleLines(
+    env: JNIEnv,
+    _object: JObject,
+    lines: JFloatArray,
+    offset: jfloat,
+    start: jint,
+    end: jint,
+) -> jni::sys::jbyteArray {
+    let result = (|| {
+        let len = env.get_array_length(&lines).ok()?;
+        if len % 3 != 0 {
+            return None;
+        }
+        let mut data = vec![0.0; len as usize];
+        env.get_float_array_region(&lines, 0, &mut data).ok()?;
+        let flags: Vec<u8> = data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|line| u8::from(visible_line(line, offset, start as f32, end as f32)))
+            .collect();
+        Some(env.byte_array_from_slice(&flags).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
     let (columns, _) = bounds.as_chunks::<2>();
     if let Some(index) = columns.iter().position(|b| x > b[0] && x < b[1]) {
@@ -441,6 +485,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipped_lines_use_different_thresholds_for_text_and_images() {
+        let shown = |line| visible_line(&line, -10.0, 0.0, 100.0);
+        assert!(shown([6.0, 16.0, 0.0]));
+        assert!(!shown([5.0, 15.0, 0.0]));
+        assert!(shown([109.0, 119.0, 1.0]));
+        assert!(!shown([110.0, 120.0, 1.0]));
+        assert!(shown([0.0, 200.0, 0.0]));
+    }
 
     #[test]
     fn hit_test_uses_open_intervals_and_keeps_drag_sentinels() {

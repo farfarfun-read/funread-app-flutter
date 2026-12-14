@@ -418,54 +418,42 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
     }
 
-    fun getCurVisiblePage(): TextPage {
-        val visiblePage = TextPage()
-        var relativeOffset: Float
+    private inline fun visitVisibleLines(visit: (Int, TextLine) -> Unit) {
         for (relativePos in 0..2) {
-            relativeOffset = relativeOffset(relativePos)
-            if (relativePos > 0) {
-                //滚动翻页
-                if (!callBack.isScroll) break
-                if (relativeOffset >= ChapterProvider.visibleHeight) break
-            }
-            val textPage = relativePage(relativePos)
-            val lines = textPage.lines
-            for (i in lines.indices) {
-                val textLine = lines[i]
-                if (textLine.isVisible(relativeOffset)) {
-                    val visibleLine = textLine.copy().apply {
-                        lineTop += relativeOffset
-                        lineBottom += relativeOffset
-                    }
-                    visiblePage.addLine(visibleLine)
+            val offset = relativeOffset(relativePos)
+            if (relativePos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) break
+            val page = relativePage(relativePos)
+            val lines = page.lines
+            if (lines.isEmpty()) continue
+            val flags = if (NativeCore.available) {
+                val bounds = FloatArray(lines.size * 3)
+                lines.forEachIndexed { i, line ->
+                    bounds[i * 3] = line.lineTop
+                    bounds[i * 3 + 1] = line.lineBottom
+                    bounds[i * 3 + 2] = if (line.isImage) 1f else 0f
+                }
+                NativeCore.visibleLines(bounds, offset, ChapterProvider.paddingTop, ChapterProvider.visibleBottom)
+            } else null
+            lines.forEachIndexed { i, line ->
+                val visible = if (flags == null) line.isVisible(offset) else flags[i].toInt() != 0
+                if (visible) {
+                    visit(page.chapterIndex, line.copy().apply {
+                        lineTop += offset
+                        lineBottom += offset
+                    })
                 }
             }
         }
+    }
+
+    fun getCurVisiblePage(): TextPage {
+        val visiblePage = TextPage()
+        visitVisibleLines { _, line -> visiblePage.addLine(line) }
         return visiblePage
     }
 
     fun getReadAloudPos(): Pair<Int, TextLine>? {
-        var relativeOffset: Float
-        for (relativePos in 0..2) {
-            relativeOffset = relativeOffset(relativePos)
-            if (relativePos > 0) {
-                //滚动翻页
-                if (!callBack.isScroll) break
-                if (relativeOffset >= ChapterProvider.visibleHeight) break
-            }
-            val textPage = relativePage(relativePos)
-            val lines = textPage.lines
-            for (i in lines.indices) {
-                val textLine = lines[i]
-                if (textLine.isVisible(relativeOffset)) {
-                    val visibleLine = textLine.copy().apply {
-                        lineTop += relativeOffset
-                        lineBottom += relativeOffset
-                    }
-                    return textPage.chapterIndex to visibleLine
-                }
-            }
-        }
+        visitVisibleLines { chapter, line -> return chapter to line }
         return null
     }
 
