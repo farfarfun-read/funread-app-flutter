@@ -10,6 +10,7 @@ class ReaderChoicePanel extends StatefulWidget {
 
 class _ChoiceState extends State<ReaderChoicePanel> {
   static const _channel = MethodChannel('funread/readerChoice');
+  String? _value;
   final _config = _channel.invokeMapMethod('config');
 
   @override
@@ -21,6 +22,33 @@ class _ChoiceState extends State<ReaderChoicePanel> {
     final radio = selected != -2;
     final color = Color(config['text']);
     final accent = Color(config['accent']);
+    final initial = config['initial'] as String?;
+    if (initial != null) {
+      return Material(color: Color(config['background']), child: SingleChildScrollView(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+            child: Text(config['title'], style: TextStyle(fontSize: 20, color: color,
+              height: 1.2, fontWeight: FontWeight.w500))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextFormField(
+            initialValue: initial, onChanged: (value) => _value = value,
+            style: TextStyle(fontSize: 18, color: color),
+            decoration: InputDecoration(hintText: config['hint'],
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2))),
+          )),
+          Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 6), child: Row(
+            mainAxisAlignment: MainAxisAlignment.end, children: [
+              for (final key in ['cancel', 'ok'])
+                TextButton(
+                  onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _value ?? initial)
+                      : _channel.invokeMethod<void>('cancel'),
+                  child: Text((config['labels'][key] as String).toUpperCase(), style: TextStyle(color: accent)),
+                ),
+            ],
+          )),
+        ],
+      )));
+    }
     return Material(color: Color(config['background']), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),

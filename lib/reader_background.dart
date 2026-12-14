@@ -35,18 +35,11 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
 
   Future<void> _input(Map config, bool url) async {
     final labels = config['labels'];
-    String value = url ? '' : config['name'];
-    final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text(url ? '输入地址' : labels['name']),
-      scrollable: true,
-      content: TextFormField(initialValue: value,
-        decoration: InputDecoration(hintText: url ? null : 'name'),
-        onChanged: (input) => value = input),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
-        TextButton(onPressed: () => Navigator.pop(context, value), child: Text(labels['ok'])),
-      ],
-    ));
+    final result = await _channel.invokeMethod<String>('pickOption', {
+      'title': url ? '输入地址' : labels['name'],
+      'initial': url ? '' : config['name'],
+      if (!url) 'hint': 'name',
+    });
     if (!mounted || result == null) return;
     if (!url) setState(() => _edited = config['name'] = result);
     await _channel.invokeMethod(url ? 'url' : 'edit', result);
@@ -54,13 +47,7 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
 
   Future<void> _restore(Map config) async {
     final presets = config['presets'] as List;
-    final choice = await showDialog<int>(context: context, builder: (context) => SimpleDialog(
-      title: const Text('选择预设布局'),
-      children: [
-        for (var i = 0; i < presets.length; i++)
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, i), child: Text(presets[i])),
-      ],
-    ));
+    final choice = await _channel.invokeMethod<int>('pickOption', {'title': '选择预设布局', 'items': presets});
     if (!mounted || choice == null) return;
     final state = await _channel.invokeMapMethod('restore', choice);
     if (!mounted || state == null) return;

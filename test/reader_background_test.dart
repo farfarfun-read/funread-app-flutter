@@ -24,6 +24,14 @@ void main() {
               'bgColor', 'import', 'export', 'delete', 'alpha', 'images', 'image', 'cancel', 'ok']) key: key},
           };
         }
+        if (call.method == 'pickOption') {
+          if (call.arguments.containsKey('initial')) {
+            expect(call.arguments, {'title': 'name', 'initial': '', 'hint': 'name'});
+            return ' 夜间 ';
+          }
+          expect(call.arguments['items'], ['纸张']);
+          return 0;
+        }
         if (call.method == 'preview') return pixel;
         if (call.method != 'height') calls.add(call);
         if (call.method == 'restore') return {'name': '纸张', 'alpha': 91, 'dark': false, 'underline': true};
@@ -37,9 +45,6 @@ void main() {
       expect(find.text('文字'), findsOneWidget);
       await tester.tap(find.byTooltip('edit'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), ' 夜间 ');
-      await tester.tap(find.text('ok'));
-      await tester.pumpAndSettle();
       expect(calls.single.arguments, ' 夜间 ');
       final alpha = tester.widget<Slider>(find.byType(Slider));
       alpha.onChanged!(39);
@@ -49,8 +54,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.last.arguments, 0);
       await tester.tap(find.text('restore'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('纸张'));
       await tester.pumpAndSettle();
       expect(tester.widget<Slider>(find.byType(Slider)).value, 91);
       expect(calls.map((c) => c.method), ['edit', 'alpha', 'release', 'background', 'restore']);
