@@ -198,7 +198,7 @@ internal fun importFixture(capture: (String) -> Unit) {
                 dao.insert(direct, pattern, explicit)
                 launch(link, "$base/cancel") {
                     check(pending.await(10, TimeUnit.SECONDS))
-                    expectVisible(context.getString(R.string.add_to_bookshelf))
+                    expectVisible(context.getString(R.string.add_to_bookshelf), context.getString(R.string.cancel))
                     clickLabel(context.getString(R.string.cancel))
                 }
                 release.countDown()

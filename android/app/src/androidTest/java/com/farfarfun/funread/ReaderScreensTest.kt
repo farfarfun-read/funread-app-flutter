@@ -325,6 +325,7 @@ class ReaderScreensTest {
     @Test
     fun scriptBridge() {
         offlineScript()
+        offlineScriptHttp()
     }
 
     @Test
