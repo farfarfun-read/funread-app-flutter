@@ -185,10 +185,13 @@ class UpgradeParityTest {
         val scriptHttp = runCatching {
             directory.resolve("$phase-scriptHttp.txt").writeText(offlineScriptHttp())
         }
+        val archives = runCatching {
+            directory.resolve("$phase-archives.txt").writeText(offlineArchives())
+        }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit,
-            sourceEditors, imports, shelf, export, titles, reading, editor, web, sockets, provider, scriptHttp)
+            sourceEditors, imports, shelf, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

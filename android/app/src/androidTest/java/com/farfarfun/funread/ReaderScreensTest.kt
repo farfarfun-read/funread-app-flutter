@@ -323,6 +323,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun scriptArchives() {
+        offlineArchives()
+    }
+
+    @Test
     fun scriptBridge() {
         offlineScript()
         offlineScriptHttp()
