@@ -27,29 +27,34 @@ class _FileActionsState extends State<FileActionsPanel> {
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
       final items = List<String>.from(config['items']);
+      final manual = config['manual'] == true;
+      final accent = Color(config['accent']);
       final text = Color(config['text']);
       return ReaderTheme(config: config, child: Material(
         color: Color(config['card']),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Semantics(header: true, child: Container(height: 60,
+          Semantics(header: true, child: Container(height: manual ? 52 : 55,
             alignment: AlignmentDirectional.centerStart,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: EdgeInsets.fromLTRB(24, manual ? 12 : 10, 24, 0),
             child: Text(config['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w500)))),
-          if (config['manual'] == true) ...[
-            Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: TextField(onChanged: (text) => _path = text, style: TextStyle(color: text),
-                decoration: InputDecoration(hintText: config['labels']['hint'])))),
-            Padding(padding: const EdgeInsets.all(8),
+          if (manual) ...[
+            Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(onChanged: (text) => _path = text, style: TextStyle(color: text, fontSize: 18),
+                cursorColor: accent, decoration: InputDecoration(hintText: config['labels']['hint'],
+                  isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)))))),
+            Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
               child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 TextButton(onPressed: () => _channel.invokeMethod('cancel'),
-                  child: Text(config['labels']['cancel'])),
+                  child: Text((config['labels']['cancel'] as String).toUpperCase(), style: TextStyle(color: accent))),
                 TextButton(onPressed: () => _channel.invokeMethod('confirm', _path),
-                  child: Text(config['labels']['ok'])),
+                  child: Text((config['labels']['ok'] as String).toUpperCase(), style: TextStyle(color: accent))),
               ]),
             ),
           ] else Expanded(child: ListView.builder(itemCount: items.length, itemExtent: 48,
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 7),
             itemBuilder: (context, i) => InkWell(
               onTap: () => _channel.invokeMethod('select', i),
               child: Container(padding: const EdgeInsets.symmetric(horizontal: 24),

@@ -1,12 +1,16 @@
 package com.farfarfun.funread.ui.file
 
 import android.content.DialogInterface
+import android.graphics.drawable.GradientDrawable
 import androidx.core.os.bundleOf
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.utils.getCompatColor
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.lib.theme.backgroundColor
+import com.farfarfun.funread.utils.dpToPx
+import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 
 internal fun HandleFileActivity.showFileActions(title: String, actions: List<SelectItem<Int>>) {
@@ -30,7 +34,18 @@ class FileActionsDialog : ReaderListDialog() {
 
     override fun onStart() {
         super.onStart()
-        resize(if (manual) 184 else 72 + 48 * titles.size)
+        val window = dialog?.window ?: return
+        val size = requireActivity().windowManager.windowSize
+        if (!AppConfig.isEInkMode) {
+            window.setBackgroundDrawable(GradientDrawable().apply {
+                setColor(requireContext().backgroundColor)
+                cornerRadius = 12.dpToPx().toFloat()
+            })
+            window.decorView.clipToOutline = true
+        }
+        val width = if (manual) (size.widthPixels * 0.95f).toInt() else size.widthPixels
+        val height = if (manual) 150 else 62 + 48 * titles.size
+        window.setLayout(width, height.dpToPx().coerceAtMost(size.heightPixels))
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -45,7 +60,7 @@ class FileActionsDialog : ReaderListDialog() {
             "title" to menu.requireArguments().getString("title").orEmpty(),
             "items" to menu.titles.toList(),
             "manual" to menu.manual,
-            "card" to requireContext().getCompatColor(R.color.background_card)
+            "card" to requireContext().backgroundColor
         )
 
         override suspend fun handle(call: MethodCall): Any? {

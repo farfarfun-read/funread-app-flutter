@@ -14,15 +14,16 @@ void main() {
       if (call.method == 'config') {
         return {'title': '手动输入', 'manual': true, 'items': [],
           'labels': {'hint': '路径', 'ok': '确定', 'cancel': '取消'},
-          'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
+          'accent': 0xff0000ff, 'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
       }
       calls.add(call);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(
-      child: SizedBox(width: 288, height: 184, child: FileActionsPanel()))));
+      child: SizedBox(width: 304, height: 150, child: FileActionsPanel()))));
     await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(TextField)).width, 264);
     const path = '/storage/emulated/0/书 目录 ';
     await tester.enterText(find.byType(TextField), path);
     await tester.tap(find.text('确定'));
@@ -42,14 +43,14 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {'title': '选择文件', 'items': ['系统', '应用', '系统'],
-          'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
+          'accent': 0xff0000ff, 'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
       }
       selected.add(call.arguments as int);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Material(child: Center(
-      child: SizedBox(width: 288, height: 216, child: FileActionsPanel())))));
+      child: SizedBox(width: 320, height: 206, child: FileActionsPanel())))));
     await tester.pumpAndSettle();
     expect(find.text('选择文件'), findsOneWidget);
     expect(find.text('系统'), findsNWidgets(2));
