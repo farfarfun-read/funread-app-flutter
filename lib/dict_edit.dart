@@ -52,10 +52,12 @@ class _DictEditState extends State<DictEditPanel> {
           method == 'cancel' ? null : _fields.map((key, value) => MapEntry(key, value.text)));
       }
     } on PlatformException catch (e) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = e.message ?? e.code;
-      });
+      if (!mounted) return;
+      if (method == 'save') {
+        await _channel.invokeMethod<void>('cancel');
+        return;
+      }
+      setState(() => _error = e.message ?? e.code);
     }
   }
 

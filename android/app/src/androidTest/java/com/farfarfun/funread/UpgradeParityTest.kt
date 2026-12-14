@@ -147,7 +147,7 @@ class UpgradeParityTest {
             scenario.onActivity { editor.show(it.supportFragmentManager, "dictionaryEditor") }
             expectVisible("Disabled dictionary", "dict.invalid", "@CSS:span@text")
             screenshot("dictEdit")
-            scenario.onActivity { editor.dismissAllowingStateLoss() }
+            renameDictionary(editor)
         }
         capture(AboutActivity::class.java, "about", "GPL-3.0",
             instrumentation.targetContext.getString(R.string.check_update),
@@ -172,6 +172,45 @@ class UpgradeParityTest {
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first
+        }
+    }
+
+    private fun renameDictionary(editor: DictRuleEditDialog) {
+        val dao = appDb.dictRuleDao
+        val original = checkNotNull(dao.getByName("Disabled dictionary"))
+        val updated = "改名 dictionary 😀"
+        check(dao.getByName(updated) == null)
+        val focused = focusField(original.name)
+        check(focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+        }))
+        expectVisible(updated)
+        val save = editor.getString(R.string.action_save)
+        fun click(node: AccessibilityNodeInfo): Boolean {
+            if (node.isClickable && (node.text?.toString() == save || node.contentDescription?.toString() == save)) {
+                return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                if (click(child)) return true
+            }
+            return false
+        }
+        try {
+            check(click(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))) { "Missing save button: $save" }
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (dao.getByName(updated) == null && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(50)
+            }
+            val saved = checkNotNull(dao.getByName(updated))
+            assertEquals(null, dao.getByName(original.name))
+            assertEquals(original.enabled, saved.enabled)
+            assertEquals(original.sortNumber, saved.sortNumber)
+            assertEquals(original.urlRule, saved.urlRule)
+            assertEquals(original.showRule, saved.showRule)
+        } finally {
+            dao.delete(original.copy(name = updated))
+            dao.insert(original)
         }
     }
 

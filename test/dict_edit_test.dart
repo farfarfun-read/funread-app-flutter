@@ -6,14 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/dict_edit.dart';
 
 void main() {
-  testWidgets('dictionary edit copies unsaved text, ignores invalid paste and retries a failed save', (tester) async {
+  testWidgets('dictionary edit copies drafts, ignores invalid paste and closes after a failed save', (tester) async {
     const channel = MethodChannel('funread/dictEdit');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     final original = {'name': '雪', 'url': '{{key}}', 'show': ''};
     final pasted = {'name': '山海', 'url': '{{key}}\n😀', 'show': '@CSS:span@text'};
     bool valid = false;
-    bool fail = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
@@ -27,7 +26,7 @@ void main() {
       if (call.method == 'load') return original;
       if (call.method == 'paste') return valid ? pasted : null;
       calls.add(call);
-      if (call.method == 'save' && fail) throw PlatformException(code: 'disk full');
+      if (call.method == 'save') throw PlatformException(code: 'disk full');
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -50,11 +49,7 @@ void main() {
     await menu('paste');
     await tester.tap(find.byTooltip('save'));
     await tester.pumpAndSettle();
-    expect(find.text('disk full'), findsOneWidget);
-    fail = false;
-    await tester.tap(find.byTooltip('save'));
-    await tester.pumpAndSettle();
-    expect(calls.where((c) => c.method == 'save').length, 2);
-    expect(calls.last.arguments, pasted);
+    expect(calls.singleWhere((call) => call.method == 'save').arguments, pasted);
+    expect(calls.last.method, 'cancel');
   });
 }
