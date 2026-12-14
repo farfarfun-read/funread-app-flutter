@@ -10,8 +10,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.databinding.DialogTextViewBinding
 import com.farfarfun.funread.help.IntentData
-import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setHtml
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -62,19 +60,15 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.inflateMenu(R.menu.dialog_text)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_close -> dismissAllowingStateLoss()
-            }
-            true
-        }
-        arguments?.let {
-            binding.toolBar.title = it.getString("title")
-            val content = IntentData.get(it.getString("content")) ?: ""
-            when (it.getString("mode")) {
+        val args = arguments
+        if (args == null) {
+            showTextPanel(binding, "")
+        } else {
+            val content = IntentData.get(args.getString("content")) ?: ""
+            val mode = args.getString("mode")
+            val rich = mode == Mode.MD.name || mode == Mode.HTML.name
+            showTextPanel(binding, if (rich) null else plainTextPreview(content))
+            when (mode) {
                 Mode.MD.name -> viewLifecycleOwner.lifecycleScope.launch {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         binding.textView.setTextClassifier(TextClassifier.NO_OP)
@@ -92,9 +86,8 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
                 }
 
                 Mode.HTML.name -> binding.textView.setHtml(content)
-                else -> showPlainText(binding, plainTextPreview(content))
             }
-            time = it.getLong("time", 0L)
+            time = args.getLong("time", 0L)
         }
         if (time > 0) {
             binding.badgeView.setBadgeCount((time / 1000).toInt())

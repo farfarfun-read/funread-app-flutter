@@ -4,6 +4,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/logs.dart';
 
 void main() {
+  testWidgets('rich text leaves selection and scrolling to the native view under the bar', (tester) async {
+    const channel = MethodChannel('funread/plainText');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'background': 0xffffffff, 'primary': 0xff222222,
+          'title': '帮助', 'labels': {'close': '关闭'}};
+      }
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(
+      child: SizedBox(width: 268, height: 56, child: PlainTextPanel()))));
+    await tester.pumpAndSettle();
+    expect(find.text('帮助'), findsOneWidget);
+    expect(find.byType(SelectableText), findsNothing);
+    expect(tester.getSize(find.byType(AppBar)), const Size(268, 56));
+    await tester.tap(find.text('关闭'));
+    expect(calls, ['close']);
+  });
+
   testWidgets('plain source view keeps literal markup, selection and close action', (tester) async {
     const channel = MethodChannel('funread/plainText');
     const text = '<p>雪😀</p>\n\nhttps://example.org';

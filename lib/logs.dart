@@ -165,7 +165,7 @@ class _PlainTextState extends State<PlainTextPanel> {
               color: readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87,
             ))),
         ])),
-      Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(
+      if (config['units'] != null) Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(
         padding: const EdgeInsets.all(12),
         child: SelectableText(String.fromCharCodes((config['units'] as List).cast<int>()),
           style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0, height: 1.35)),

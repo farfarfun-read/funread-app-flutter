@@ -193,6 +193,7 @@ class UpgradeParityTest {
             renameDictionary(editor)
         }
         val about = runCatching { aboutFixture(::screenshot) }
+        val richText = runCatching { richTextFixture(::screenshot) }
         val logs = runCatching { logDialogsFixture(::screenshot) }
         val photo = runCatching { photoFixture(::screenshot) }
         val waiting = runCatching { waitDialogFixture(::screenshot) }
@@ -264,7 +265,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(listOf(about, logs, photo, waiting, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(listOf(about, richText, logs, photo, waiting, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))

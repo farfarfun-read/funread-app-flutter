@@ -76,6 +76,7 @@ import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.about.CrashLogsDialog
 import com.farfarfun.funread.ui.widget.dialog.TextListDialog
+import com.farfarfun.funread.ui.widget.dialog.TextDialog
 import java.io.File
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.bookmark.BookmarkDialog
@@ -551,6 +552,27 @@ internal fun aboutFixture(capture: (String) -> Unit) {
         expectVisible(info.tagName, page, download)
         instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         expectVisible("GPL-3.0", absent = info.tagName)
+    }
+}
+
+internal fun richTextFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val close = instrumentation.targetContext.getString(R.string.close)
+    ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+        expectVisible("GPL-3.0")
+        val markdown = TextDialog("CI Help", "## Heading\n\n**Bold** 雪😀", TextDialog.Mode.MD)
+        scenario.onActivity { markdown.show(it.supportFragmentManager, "markdown") }
+        expectVisible("CI Help", "Heading", "Bold", "雪😀", absent = "**Bold**")
+        capture("markdown")
+        clickLabel(close, ignoreCase = true)
+        expectVisible("GPL-3.0", absent = "CI Help")
+        val html = TextDialog("CI HTML", "<b>Formatted</b> 雪", TextDialog.Mode.HTML, 4000L, true)
+        scenario.onActivity { html.show(it.supportFragmentManager, "html") }
+        expectVisible("CI HTML", "Formatted", "雪", absent = "<b>")
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        instrumentation.waitForIdleSync()
+        scenario.onActivity { check(html.dialog?.isShowing == true) }
+        expectVisible("GPL-3.0", absent = "CI HTML")
     }
 }
 
@@ -1031,6 +1053,11 @@ class ReaderScreensTest {
     @Test
     fun dictionaryLookup() {
         dictionaryFixture {}
+    }
+
+    @Test
+    fun formattedHelpAndTimedHtml() {
+        richTextFixture {}
     }
 
     @Test
