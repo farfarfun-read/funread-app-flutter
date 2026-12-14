@@ -13,6 +13,7 @@ class FileActionsPanel extends StatefulWidget {
 class _FileActionsState extends State<FileActionsPanel> {
   static const _channel = MethodChannel('funread/fileActions');
   late var _config = _channel.invokeMapMethod('config');
+  String _path = '';
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
@@ -35,7 +36,19 @@ class _FileActionsState extends State<FileActionsPanel> {
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Text(config['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w500)))),
-          Expanded(child: ListView.builder(itemCount: items.length, itemExtent: 48,
+          if (config['manual'] == true) ...[
+            Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: TextField(onChanged: (text) => _path = text, style: TextStyle(color: text),
+                decoration: InputDecoration(hintText: config['labels']['hint'])))),
+            Padding(padding: const EdgeInsets.all(8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                TextButton(onPressed: () => _channel.invokeMethod('cancel'),
+                  child: Text(config['labels']['cancel'])),
+                TextButton(onPressed: () => _channel.invokeMethod('confirm', _path),
+                  child: Text(config['labels']['ok'])),
+              ]),
+            ),
+          ] else Expanded(child: ListView.builder(itemCount: items.length, itemExtent: 48,
             padding: const EdgeInsets.only(bottom: 12),
             itemBuilder: (context, i) => InkWell(
               onTap: () => _channel.invokeMethod('select', i),

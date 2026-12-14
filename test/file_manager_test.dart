@@ -6,6 +6,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/file_manager.dart';
 
 void main() {
+  testWidgets('manual input keeps spaces and cancel does not submit a directory', (tester) async {
+    const channel = MethodChannel('funread/fileActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'title': '手动输入', 'manual': true, 'items': [],
+          'labels': {'hint': '路径', 'ok': '确定', 'cancel': '取消'},
+          'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(
+      child: SizedBox(width: 288, height: 184, child: FileActionsPanel()))));
+    await tester.pumpAndSettle();
+    const path = '/storage/emulated/0/书 目录 ';
+    await tester.enterText(find.byType(TextField), path);
+    await tester.tap(find.text('确定'));
+    await tester.pump();
+    expect(calls.single.method, 'confirm');
+    expect(calls.single.arguments, path);
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    expect(calls.last.method, 'cancel');
+    expect(calls.last.arguments, isNull);
+  });
+
   testWidgets('file action titles keep their original indices even when duplicated', (tester) async {
     const channel = MethodChannel('funread/fileActions');
     final messenger = tester.binding.defaultBinaryMessenger;

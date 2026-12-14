@@ -10,19 +10,27 @@ import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
 
 internal fun HandleFileActivity.showFileActions(title: String, actions: List<SelectItem<Int>>) {
-    if (supportFragmentManager.findFragmentByTag("fileActions") != null) return
+    if (supportFragmentManager.fragments.any { it is FileActionsDialog || it is FilePickerDialog }) return
     FileActionsDialog().apply {
         arguments = bundleOf("title" to title, "items" to actions.map { it.title }.toTypedArray())
     }.show(supportFragmentManager, "fileActions")
 }
 
+internal fun HandleFileActivity.showInputDirectoryDialog() {
+    val title = getString(R.string.manual_input)
+    FileActionsDialog().apply {
+        arguments = bundleOf("title" to title, "manual" to true)
+    }.show(supportFragmentManager, "manualPath")
+}
+
 class FileActionsDialog : ReaderListDialog() {
+    private val manual get() = requireArguments().getBoolean("manual")
     private val titles get() = requireArguments().getStringArray("items").orEmpty()
     override fun panel() = Panel()
 
     override fun onStart() {
         super.onStart()
-        resize(72 + 48 * titles.size)
+        resize(if (manual) 184 else 72 + 48 * titles.size)
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -32,18 +40,26 @@ class FileActionsDialog : ReaderListDialog() {
 
     class Panel : ReaderPane("fileActions") {
         private val menu get() = requireParentFragment() as FileActionsDialog
-        override val labels = emptyMap<String, Int>()
+        override val labels = mapOf("hint" to R.string.enter_directory_path)
         override fun settings() = mapOf(
             "title" to menu.requireArguments().getString("title").orEmpty(),
             "items" to menu.titles.toList(),
+            "manual" to menu.manual,
             "card" to requireContext().getCompatColor(R.color.background_card)
         )
 
         override suspend fun handle(call: MethodCall): Any? {
+            val owner = requireActivity() as HandleFileActivity
+            if (menu.manual) {
+                require(call.method == "confirm" || call.method == "cancel")
+                if (call.method == "confirm") owner.acceptDirectory(call.arguments as String)
+                menu.dismissAllowingStateLoss()
+                owner.finish()
+                return null
+            }
             require(call.method == "select")
             val index = call.arguments as Int
             require(index in menu.titles.indices)
-            val owner = requireActivity() as HandleFileActivity
             menu.dismissAllowingStateLoss()
             owner.chooseFileAction(index)
             return null

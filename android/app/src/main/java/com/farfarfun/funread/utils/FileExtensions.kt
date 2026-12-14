@@ -72,8 +72,8 @@ fun File.createFolderReplace(): File {
 fun File.checkWrite(): Boolean {
     var file: File? = null
     return try {
-        val filename = System.currentTimeMillis().toString()
-        file = FileUtils.createFileIfNotExist(this, filename)
+        file = File.createTempFile("funread-write-", ".tmp", this)
+        val filename = file.name
         file.outputStream().bufferedWriter().use { it.write(filename) }
         file.inputStream().bufferedReader().use { it.readText() == filename }
     } catch (e: Exception) {

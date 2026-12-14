@@ -13,10 +13,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.utils.SelectImageContract
@@ -182,34 +180,16 @@ class HandleFileActivity :
         }
     }
 
-    private fun showInputDirectoryDialog() {
-        val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-            editView.hint = getString(R.string.enter_directory_path)
+    internal fun acceptDirectory(inputPath: String) {
+        if (inputPath.isBlank()) {
+            toastOnUi(getString(R.string.empty_directory_input))
+            return
         }
-
-        alert(getString(R.string.manual_input)) {
-            customView { alertBinding.root }
-            okButton {
-                val inputPath = alertBinding.editView.text.toString()
-                if (inputPath.isBlank()) {
-                    toastOnUi(getString(R.string.empty_directory_input))
-                    return@okButton
-                }
-                val file = File(inputPath)
-                if (file.exists() &&
-                    file.isDirectory &&
-                    isExternalStorage(file) &&
-                    file.checkWrite()
-                ) {
-                    onResult(Intent().setData(Uri.fromFile(file)))
-                } else {
-                    toastOnUi(getString(R.string.invalid_directory))
-                }
-            }
-            onDismiss {
-                finish()
-            }
-            cancelButton()
+        val file = File(inputPath)
+        if (file.exists() && file.isDirectory && isExternalStorage(file) && file.checkWrite()) {
+            onResult(Intent().setData(Uri.fromFile(file)))
+        } else {
+            toastOnUi(getString(R.string.invalid_directory))
         }
     }
 

@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import cn.hutool.crypto.symmetric.AES
 import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.utils.MD5Utils
+import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.compress.ZipUtils
 import com.farfarfun.funread.web.HttpServer
 import com.script.rhino.ClassNameMatcher
@@ -20,6 +21,21 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class SecurityRegressionTest {
+
+    @Test
+    fun writableDirectoryProbeRemovesOnlyItsOwnFile() {
+        val directory = Files.createTempDirectory("picker").toFile()
+        try {
+            val existing = File(directory, System.currentTimeMillis().toString())
+            existing.writeText("keep")
+            assertTrue(directory.checkWrite())
+            assertFalse(existing.checkWrite())
+            assertEquals(existing, directory.listFiles()!!.single())
+            assertEquals("keep", existing.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     @Test
     fun classNameMatcher_blocksSubpackagesAndInnerClassesEvenWhenSpecificClassAlsoListed() {
