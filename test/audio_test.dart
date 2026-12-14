@@ -61,6 +61,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byTooltip('faster'), const Offset(-100, 0));
     await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byTooltip('pause')).dx, 182);
+    await tester.binding.setSurfaceSize(const Size(400, 640));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byTooltip('pause')).dx, 200);
     await tester.tap(find.byTooltip('chapters'));
     expect(calls.last.method, 'chapters');
   });

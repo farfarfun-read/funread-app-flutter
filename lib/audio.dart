@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -159,9 +161,10 @@ class _AudioState extends State<AudioScreen> {
               ))),
               Text(_values['durationText'] ?? '00:00'),
             ])),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: LayoutBuilder(
-              builder: (_, box) => SingleChildScrollView(scrollDirection: Axis.horizontal, child: SizedBox(
-                width: box.maxWidth < 352 ? 352 : box.maxWidth,
+            SizedBox(height: 76, child: ClipRect(child: OverflowBox(
+              alignment: AlignmentDirectional.centerStart, minWidth: 364,
+              maxWidth: math.max(364.0, MediaQuery.sizeOf(context).width),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Row(children: [
                   button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),
                   SizedBox.square(dimension: 76, child: Stack(alignment: Alignment.center, children: [
@@ -176,8 +179,8 @@ class _AudioState extends State<AudioScreen> {
                   ])),
                   button('next'), const Spacer(), button('faster'), const Spacer(), button('chapters'),
                 ]),
-              )),
-            )),
+              ),
+            ))),
           ],
         ))),
       ]),
