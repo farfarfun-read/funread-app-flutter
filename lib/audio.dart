@@ -56,6 +56,17 @@ class _AudioState extends State<AudioScreen> {
     }
   }
 
+  Widget _seekBar(Slider slider) => SizedBox(height: 25, child: SliderTheme(
+    data: SliderThemeData(
+      trackHeight: 2,
+      trackShape: const RectangularSliderTrackShape(),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+      tickMarkShape: SliderTickMarkShape.noTickMark,
+    ),
+    child: slider,
+  ));
+
   void _timer(int minutes) {
     final config = _config!;
     final String template = config['labels']['minutes'];
@@ -64,17 +75,17 @@ class _AudioState extends State<AudioScreen> {
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       transitionDuration: Duration.zero,
       pageBuilder: (_, animation, secondary) => Align(alignment: Alignment.bottomCenter,
-        child: Padding(padding: const EdgeInsets.only(bottom: 45), child: Material(
-          color: Color(config['background']), borderRadius: BorderRadius.circular(6),
+        child: Padding(padding: const EdgeInsets.only(bottom: 56), child: Material(
+          color: Color(config['card'] ?? config['background']), borderRadius: BorderRadius.circular(14),
           child: StatefulBuilder(builder: (_, refresh) => Padding(
             padding: const EdgeInsets.all(8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(template.replaceFirst('%d', '$minutes'), style: TextStyle(color: Color(config['secondary']))),
-              Slider(value: minutes.toDouble(), max: 180, divisions: 180, activeColor: Color(config['accent']),
+              _seekBar(Slider(value: minutes.toDouble(), max: 180, divisions: 180, activeColor: Color(config['accent']),
                 onChanged: (v) {
                   refresh(() => minutes = v.round());
                   _send('minutes', minutes);
-                }),
+                })),
             ]),
           )),
         )),
@@ -101,14 +112,14 @@ class _AudioState extends State<AudioScreen> {
     final playing = _values['playing'] == true;
     final play = playing ? 'pause' : 'play';
     final int minutes = _values['minutes'] ?? 0;
-    Widget icon(String key, [Color color = Colors.white]) =>
-        ImageIcon(MemoryImage(icons[key]), color: color, size: 24);
+    Widget icon(String key, [Color color = Colors.white, double size = 24]) =>
+        ImageIcon(MemoryImage(icons[key]), color: color, size: size);
     Widget button(String action) {
       final enabled = _values[action] != false;
       final String key = action == 'mode' ? _values['mode'] ?? 'LIST_END_STOP' : action;
       return SizedBox.square(dimension: 46, child: IconButton(
-        padding: const EdgeInsets.all(5), tooltip: labels[action],
-        icon: icon(key, enabled ? Colors.white : Colors.white38),
+        padding: const EdgeInsets.all(5), iconSize: 36, tooltip: labels[action],
+        icon: icon(key, enabled ? Colors.white : Colors.white38, 36),
         onPressed: enabled ? () => _send(action) : null,
       ));
     }
@@ -127,10 +138,10 @@ class _AudioState extends State<AudioScreen> {
           crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Text(_values['title'] ?? '')),
+              child: Center(child: Text(_values['title'] ?? '', textAlign: TextAlign.center))),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
               Text(_drag == null ? _values['positionText'] ?? '00:00' : _time(_drag!)),
-              Expanded(child: SizedBox(height: 24, child: Slider(
+              Expanded(child: _seekBar(Slider(
                 max: max, activeColor: accent, inactiveColor: Colors.white24,
                 secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
                 value: position(_drag ?? _values['position']),
@@ -149,7 +160,7 @@ class _AudioState extends State<AudioScreen> {
               Text(_values['durationText'] ?? '00:00'),
             ])),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: LayoutBuilder(
-              builder: (_, box) => FittedBox(fit: BoxFit.scaleDown, child: SizedBox(
+              builder: (_, box) => SingleChildScrollView(scrollDirection: Axis.horizontal, child: SizedBox(
                 width: box.maxWidth < 352 ? 352 : box.maxWidth,
                 child: Row(children: [
                   button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),

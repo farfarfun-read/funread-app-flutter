@@ -27,8 +27,14 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: SizedBox(width: 320, child: AudioScreen())));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: AudioScreen()));
     await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('音频')).dx, 160);
+    expect(tester.getSize(find.byTooltip('play')).width, 56);
+    expect(tester.getCenter(find.byTooltip('play')).dx, 182);
+    expect(tester.getSize(find.byType(Slider)).height, 25);
     Slider seek() => tester.widget<Slider>(find.byType(Slider).first);
     expect(seek().secondaryTrackValue, 23456);
     expect(find.text('00:12'), findsOneWidget);
@@ -51,5 +57,11 @@ void main() {
     expect(find.text('34 min'), findsOneWidget);
     expect(calls.last.method, 'minutes');
     expect(calls.last.arguments, 34);
+    await tester.tapAt(const Offset(80, 200));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byTooltip('faster'), const Offset(-100, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('chapters'));
+    expect(calls.last.method, 'chapters');
   });
 }

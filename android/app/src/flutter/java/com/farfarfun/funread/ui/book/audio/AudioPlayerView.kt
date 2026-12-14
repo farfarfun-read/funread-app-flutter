@@ -84,6 +84,7 @@ abstract class AudioPlayerView :
                 AudioPlay.PlayMode.entries.associate { it.name to it.iconRes }
             ready = true
             return mapOf("icons" to icons.mapValues { host.drawableBytes(it.value) },
+                "card" to host.getColor(R.color.background_card),
                 "values" to host.values.toMap())
         }
 
