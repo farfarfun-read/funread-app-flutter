@@ -290,7 +290,7 @@ class ReaderScreensTest {
     fun searchOverWebSocket() {
         ActivityScenario.launch(AboutActivity::class.java).use {
             expectVisible("GPL-3.0")
-            offlineSockets()
+        offlineSockets(debugRounds = 5)
         }
     }
 

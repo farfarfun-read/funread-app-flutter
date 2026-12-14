@@ -22,6 +22,8 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     Debug.Callback {
 
     private val notPrintState = arrayOf(10, 20, 30, 40)
+    // A terminal log must follow all earlier frames on this connection.
+    private val logWriter = IO.limitedParallelism(1)
 
     override fun onOpen() {
         launch(IO) {
@@ -85,7 +87,8 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
         if (state in notPrintState) {
             return
         }
-        runOnIO {
+        launch(logWriter) {
+            if (!isOpen) return@launch
             runCatching {
                 send(msg)
                 if (state == -1 || state == 1000) {

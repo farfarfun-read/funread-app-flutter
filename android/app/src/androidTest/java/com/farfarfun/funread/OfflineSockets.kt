@@ -22,7 +22,7 @@ import org.json.JSONArray
 import java.net.Socket
 import java.security.SecureRandom
 
-internal fun offlineSockets(): String = buildString {
+internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
     val server = WebSocketServer(0)
     val random = SecureRandom()
     fun bytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
@@ -77,7 +77,7 @@ internal fun offlineSockets(): String = buildString {
             assertEquals(WebSocketFrame.CloseCode.NormalClosure, close.closeCode)
             assertEquals(reason, close.closeReason)
             WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
-            assertEquals(-1, stream.read())
+            assertEquals("Unexpected frame after $path close: $payload", -1, stream.read())
             val message = normalize(frames)
             assertEquals(expected, message)
             appendLine("WS $path ping [$message] 1000 $reason")
@@ -131,7 +131,7 @@ internal fun offlineSockets(): String = buildString {
                         .joinToString(" ")
                 }
             }
-            // Log dispatches run on independent IO jobs. Compare milestones, excluding timestamps and ports.
+            // Compare milestones, excluding timestamps and ports.
             fun debug(path: String, command: String, start: String, end: String) {
                 exchange(path, command, "$start → $end") { frames ->
                     check(frames.any { start in it } && frames.any { end in it }) { "$path $frames" }
@@ -139,8 +139,10 @@ internal fun offlineSockets(): String = buildString {
                     "$start → $end"
                 }
             }
-            debug("bookSourceDebug", """{"tag":"$base","key":"--$base/content"}""", "开始解析正文页", "正文页解析完成")
-            debug("rssSourceDebug", """{"tag":"$base/rss"}""", "开始解析", "解析完成")
+            repeat(debugRounds) {
+                debug("bookSourceDebug", """{"tag":"$base","key":"--$base/content"}""", "开始解析正文页", "正文页解析完成")
+                debug("rssSourceDebug", """{"tag":"$base/rss"}""", "开始解析", "解析完成")
+            }
         } finally {
             fixture.stop()
             preferences.edit().putString("searchScope", previous).commit()
