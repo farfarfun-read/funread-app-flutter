@@ -36,6 +36,57 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudText(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for line in text.split(|&c| c == 10) {
+        if ranges.len() / 2 == limit {
+            break;
+        }
+        let end = start + line.len();
+        if start < end {
+            ranges.extend([start as i32, end as i32]);
+        }
+        start = end + 1;
+    }
+    ranges
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    limit: jint,
+) -> jintArray {
+    crate::rules::ranges(env, input, |text| speech_ranges(text, limit as usize))
+}
+
+fn speech_offset(lengths: &[i32], mut position: i32) -> i32 {
+    for &length in lengths {
+        if position <= length {
+            break;
+        }
+        position -= length + 1;
+    }
+    position
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechOffset(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    position: jint,
+) -> jint {
+    let result = (|| {
+        let mut lengths = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut lengths).ok()?;
+        Some(speech_offset(&lengths, position))
+    })();
+    result.unwrap_or(i32::MIN)
+}
+
 // Paragraph boundaries are inclusive. A page split can leave two matching ranges.
 fn paragraph_number(ranges: &[i32], position: i32) -> i32 {
     ranges
@@ -119,6 +170,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_skips_empty_lines_but_keeps_whitespace_and_utf16_offsets() {
+        let text: Vec<_> = "\n😃\n\n \r\n甲".encode_utf16().collect();
+        assert_eq!(speech_ranges(&text, 2), [1, 3, 5, 7]);
+        assert_eq!(speech_ranges(&text, 10), [1, 3, 5, 7, 8, 9]);
+        assert_eq!(speech_offset(&[2, 2], 2), 2);
+        assert_eq!(speech_offset(&[2, 2], 3), 0);
+        assert_eq!(speech_offset(&[2, 2], 7), 1);
+    }
 
     #[test]
     fn selected_columns_count_utf16_and_paragraph_breaks() {

@@ -79,6 +79,8 @@ internal object NativeCore {
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
+    external fun speechRanges(text: CharArray, limit: Int): IntArray?
+    external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
     external fun columnPosition(parts: IntArray): Int
     external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int

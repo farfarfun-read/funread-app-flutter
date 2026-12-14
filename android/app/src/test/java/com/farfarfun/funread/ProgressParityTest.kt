@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.service.speechQueue
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import java.text.DecimalFormat
@@ -16,6 +17,28 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun speechQueueAndOffsetsPreserveOriginalParagraphs() {
+        val parts = listOf("", "雪😀", "\r", "  ", "\uD800", "。", "\n", "a\nb")
+        val random = kotlin.random.Random(31)
+        repeat(500) {
+            val text = List(random.nextInt(32)) { parts.random(random) }.joinToString("\n")
+            val lines = text.split("\n").filter { it.isNotEmpty() }
+            assertEquals(lines, text.speechQueue())
+            assertEquals(lines.take(10), text.speechQueue(10))
+            val lengths = IntArray(lines.size) { lines[it].length }
+            for (position in 0..text.length + 1) {
+                var expected = position
+                for (line in lines) {
+                    val tmp = expected - line.length - 1
+                    if (tmp < 0) break
+                    expected = tmp
+                }
+                assertEquals(expected, NativeCore.speechOffset(lengths, position))
+            }
+        }
+    }
+
     @Test
     fun columnHitUsesFirstMatchAndDifferentTapAndDragEdges() {
         for (gap in listOf(-1f, 0f, 0.5f, 2f)) {

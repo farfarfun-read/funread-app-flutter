@@ -43,6 +43,7 @@ import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.model.ReadAloud
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -67,6 +68,12 @@ import splitties.systemservices.notificationManager
 import splitties.systemservices.powerManager
 import splitties.systemservices.telephonyManager
 import splitties.systemservices.wifiManager
+
+internal fun String.speechQueue(limit: Int = Int.MAX_VALUE): List<String> {
+    val ranges = if (NativeCore.available) NativeCore.speechRanges(toCharArray(), limit) else null
+    if (ranges == null) return splitToSequence("\n").filter { it.isNotEmpty() }.take(limit).toList()
+    return List(ranges.size / 2) { i -> substring(ranges[2 * i], ranges[2 * i + 1]) }
+}
 
 /**
  * 朗读服务
@@ -242,16 +249,18 @@ abstract class BaseReadAloudService : BaseService(),
             }
             readAloudNumber = textChapter.getReadLength(pageIndex) + startPos
             readAloudByPage = getPrefBoolean(PreferKey.readAloudByPage)
-            contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0)
-                .split("\n")
-                .filter { it.isNotEmpty() }
+            contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0).speechQueue()
             var pos = startPos
             val page = textChapter.getPage(pageIndex)!!
             if (pos > 0) {
-                for (paragraph in page.paragraphs) {
-                    val tmp = pos - paragraph.length - 1
-                    if (tmp < 0) break
-                    pos = tmp
+                val paragraphs = page.paragraphs
+                val offset = if (NativeCore.available) {
+                    NativeCore.speechOffset(IntArray(paragraphs.size) { paragraphs[it].length }, pos)
+                } else Int.MIN_VALUE
+                if (offset != Int.MIN_VALUE) pos = offset
+                else for (paragraph in paragraphs) {
+                    if (pos <= paragraph.length) break
+                    pos -= paragraph.length + 1
                 }
             }
             nowSpeak = textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1
