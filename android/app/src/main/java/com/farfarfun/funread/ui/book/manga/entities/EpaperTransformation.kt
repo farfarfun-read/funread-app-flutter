@@ -9,6 +9,7 @@ import android.graphics.Paint
 import androidx.annotation.IntRange
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
+import com.farfarfun.funread.model.NativeCore
 import java.security.MessageDigest
 
 /**
@@ -45,11 +46,10 @@ class EpaperTransformation(
         val pixels = IntArray(outWidth * outHeight)
         resultBitmap.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 
-        for (i in pixels.indices) {
-            val pixel = pixels[i]
-            val gray = Color.red(pixel)
-            pixels[i] =
-                if (gray < threshold) Color.BLACK else Color.WHITE
+        if (!NativeCore.available || !NativeCore.mangaInk(pixels, threshold)) {
+            for (i in pixels.indices) {
+                pixels[i] = if (Color.red(pixels[i]) < threshold) Color.BLACK else Color.WHITE
+            }
         }
         resultBitmap.setPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 

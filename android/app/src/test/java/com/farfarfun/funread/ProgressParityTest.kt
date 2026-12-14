@@ -16,6 +16,30 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun mangaInkAndRgbaMatchAndroidChannelArithmetic() {
+        val pixels = IntArray(65536) { (it shl 16) or (65535 - it) }
+        for (threshold in -1..256) {
+            val transformed = pixels.copyOf()
+            assertTrue(NativeCore.mangaInk(transformed, threshold))
+            for (i in pixels.indices) {
+                val red = pixels[i] ushr 16 and 255
+                assertEquals(if (red < threshold) -0x1000000 else -1, transformed[i])
+            }
+        }
+        for (value in 0..255) {
+            val channels = listOf(value, 255 - value, value xor 85, value xor 170)
+            val matrix = checkNotNull(NativeCore.mangaMatrix(channels[0], channels[1], channels[2], channels[3]))
+            assertEquals(20, matrix.size)
+            for (i in matrix.indices) {
+                val expected = if (i % 6 == 0) (255 - channels[i / 6]) / 255f else 0f
+                assertEquals(expected.toBits(), matrix[i].toBits())
+            }
+        }
+        assertEquals(null, NativeCore.mangaMatrix(0, 0, 0, -1))
+        assertEquals(null, NativeCore.mangaMatrix(0, 256, 0, 0))
+    }
+
+    @Test
     fun mangaListPositionAccountsForLoadedChapterAndTitle() {
         val positions = listOf(Int.MIN_VALUE, -1, 0, 1, 2, 35, 901, Int.MAX_VALUE)
         for (previous in listOf(0, 1, 53, 1024)) for (index in positions) for (count in positions) {

@@ -26,6 +26,7 @@ import com.farfarfun.funread.help.glide.progress.ProgressManager
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation
 import com.farfarfun.funread.ui.book.manga.entities.GrayscaleTransformation
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
@@ -118,7 +119,10 @@ class MangaAdapter(private val context: Context) :
             ) {
                 "ARGB values must be between 0-255"
             }
-            val matrix = floatArrayOf(
+            val native = if (NativeCore.available) {
+                NativeCore.mangaMatrix(mConfig.r, mConfig.g, mConfig.b, mConfig.a)
+            } else null
+            val matrix = native ?: floatArrayOf(
                 (255 - mConfig.r) / 255f, 0f, 0f, 0f, 0f,
                 0f, (255 - mConfig.g) / 255f, 0f, 0f, 0f,
                 0f, 0f, (255 - mConfig.b) / 255f, 0f, 0f,

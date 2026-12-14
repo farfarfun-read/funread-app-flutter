@@ -11,6 +11,7 @@ mod favorites;
 mod html;
 mod imports;
 mod layout;
+mod manga;
 mod mobi;
 mod progress;
 mod records;

@@ -1,5 +1,10 @@
 package com.farfarfun.funread
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.bitmap.BitmapResource
+import com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.EventBus
@@ -25,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 
 internal fun mangaPositions() = buildString {
+    append(inkPixels())
     val prefs = InstrumentationRegistry.getInstrumentation().targetContext.defaultSharedPreferences
     val key = "hideMangaTitle"
     val original = prefs.all[key] as? Boolean
@@ -71,6 +77,43 @@ internal fun mangaPositions() = buildString {
         val restore = prefs.edit()
         if (original == null) restore.remove(key) else restore.putBoolean(key, original)
         check(restore.commit())
+    }
+}
+
+private fun inkPixels() = buildString {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val width = 256
+    val height = 16
+    val input = IntArray(width * height) {
+        val n = it % width
+        when (it / width) {
+            0 -> Color.rgb(n, n, n)
+            1 -> Color.rgb(n, 0, 0)
+            2 -> Color.rgb(0, n, 0)
+            3 -> Color.rgb(0, 0, n)
+            else -> Color.argb((it / width - 4) * 23, 255 - n, n, n xor 85)
+        }
+    }
+    val bitmap = Bitmap.createBitmap(input, width, height, Bitmap.Config.ARGB_8888)
+    val resource = checkNotNull(BitmapResource.obtain(bitmap, Glide.get(context).bitmapPool))
+    try {
+        for (threshold in listOf(0, 1, 63, 127, 128, 150, 254, 255)) {
+            val result = EpaperTransformation(threshold).transform(context, resource, width, height)
+            try {
+                val pixels = IntArray(input.size)
+                result.get().getPixels(pixels, 0, width, 0, 0, width, height)
+                check(pixels.all { it == Color.BLACK || it == Color.WHITE })
+                if (threshold == 0) check(pixels.all { it == Color.WHITE })
+                else check(pixels.first() == Color.BLACK && pixels[255] == Color.WHITE)
+                append("ink $threshold ")
+                for (pixel in pixels) append(if (pixel == Color.WHITE) '1' else '0')
+                appendLine()
+            } finally {
+                if (result !== resource) result.recycle()
+            }
+        }
+    } finally {
+        resource.recycle()
     }
 }
 

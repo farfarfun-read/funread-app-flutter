@@ -91,6 +91,8 @@ internal object NativeCore {
     external fun fileCredits(stem: CharArray): IntArray?
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun mangaRatio(chapter: Int, total: Int, page: Int, count: Int): Double
+    external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
+    external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun cachePrefix(title: CharArray): CharArray?
