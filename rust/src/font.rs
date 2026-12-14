@@ -6,7 +6,9 @@ use std::ptr;
 
 fn font_name(name: &[u16]) -> bool {
     matches!(name, [.., 46, 79 | 111 | 84 | 116, 84 | 116, 70 | 102])
-        && !name.iter().any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
+        && !name
+            .iter()
+            .any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
 }
 
 #[unsafe(no_mangle)]
