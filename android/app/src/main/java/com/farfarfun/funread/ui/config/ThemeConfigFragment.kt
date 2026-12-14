@@ -9,7 +9,6 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.widget.SeekBar
 import androidx.core.view.MenuProvider
 import androidx.preference.Preference
 import com.farfarfun.funread.R
@@ -17,31 +16,24 @@ import com.farfarfun.funread.base.AppContextWrapper
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.databinding.DialogImageBlurringBinding
 import com.farfarfun.funread.help.LauncherIconHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
-import com.farfarfun.funread.ui.widget.seekbar.SeekBarChangeListener
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.externalFiles
-import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefInt
 import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.readUri
-import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
@@ -193,11 +185,8 @@ class ThemeConfigFragment : SettingsFragment(),
                     recreateActivities()
                 }
 
-            PreferKey.bgImage -> selectBgAction(false)
-            PreferKey.bgImageN -> selectBgAction(true)
             "themeList" -> ThemeListDialog().show(childFragmentManager, "themeList")
-            "saveDayTheme",
-            "saveNightTheme" -> alertSaveTheme(key)
+            PreferKey.bgImage, PreferKey.bgImageN, "saveDayTheme", "saveNightTheme" -> themeOption(key)
 
             "coverConfig" -> startActivity<ConfigActivity> {
                 putExtra("configTag", ConfigTag.COVER_CONFIG)
@@ -210,97 +199,14 @@ class ThemeConfigFragment : SettingsFragment(),
         return super.onPreferenceTreeClick(preference)
     }
 
-    @SuppressLint("InflateParams")
-    private fun alertSaveTheme(key: String) {
-        alert(R.string.theme_name) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "name"
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let { themeName ->
-                    when (key) {
-                        "saveDayTheme" -> {
-                            ThemeConfig.saveDayTheme(requireContext(), themeName)
-                        }
-
-                        "saveNightTheme" -> {
-                            ThemeConfig.saveNightTheme(requireContext(), themeName)
-                        }
-                    }
-                }
-            }
-            cancelButton()
+    internal fun chooseBackground(isNight: Boolean) {
+        selectImage.launch {
+            requestCode = if (isNight) requestCodeBgDark else requestCodeBgLight
+            mode = HandleFileContract.IMAGE
         }
     }
 
-    private fun selectBgAction(isNight: Boolean) {
-        val bgKey = if (isNight) PreferKey.bgImageN else PreferKey.bgImage
-        val blurringKey = if (isNight) PreferKey.bgImageNBlurring else PreferKey.bgImageBlurring
-        val actions = arrayListOf(
-            getString(R.string.background_image_blurring),
-            getString(R.string.select_image)
-        )
-        if (!getPrefString(bgKey).isNullOrEmpty()) {
-            actions.add(getString(R.string.delete))
-        }
-        context?.selector(items = actions) { _, i ->
-            when (i) {
-                0 -> alertImageBlurring(blurringKey) {
-                    upTheme(isNight)
-                }
-
-                1 -> {
-                    if (isNight) {
-                        selectImage.launch {
-                            requestCode = requestCodeBgDark
-                            mode = HandleFileContract.IMAGE
-                        }
-                    } else {
-                        selectImage.launch {
-                            requestCode = requestCodeBgLight
-                            mode = HandleFileContract.IMAGE
-                        }
-                    }
-                }
-
-                2 -> {
-                    removePref(bgKey)
-                    upTheme(isNight)
-                }
-            }
-        }
-    }
-
-    private fun alertImageBlurring(preferKey: String, success: () -> Unit) {
-        alert(R.string.background_image_blurring) {
-            val alertBinding = DialogImageBlurringBinding.inflate(layoutInflater).apply {
-                getPrefInt(preferKey, 0).let {
-                    seekBar.progress = it
-                    textViewValue.text = it.toString()
-                }
-                seekBar.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-                    override fun onProgressChanged(
-                        seekBar: SeekBar,
-                        progress: Int,
-                        fromUser: Boolean
-                    ) {
-                        textViewValue.text = progress.toString()
-                    }
-                })
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.seekBar.progress.let {
-                    putPrefInt(preferKey, it)
-                    success.invoke()
-                }
-            }
-            cancelButton()
-        }
-    }
-
-    private fun upTheme(isNightTheme: Boolean) {
+    internal fun upTheme(isNightTheme: Boolean) {
         if (AppConfig.isNightTheme == isNightTheme) {
             view?.post {
                 ThemeConfig.applyTheme(requireContext())

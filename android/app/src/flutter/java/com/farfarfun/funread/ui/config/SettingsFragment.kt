@@ -18,6 +18,12 @@ import com.farfarfun.funread.lib.prefs.IconListPreference
 import com.farfarfun.funread.lib.prefs.NameListPreference
 import com.farfarfun.funread.lib.prefs.Preference as ActionPreference
 import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.ThemeConfig
+import com.farfarfun.funread.utils.getPrefInt
+import com.farfarfun.funread.utils.getPrefString
+import com.farfarfun.funread.utils.putPrefInt
+import com.farfarfun.funread.utils.removePref
 import io.flutter.plugin.common.MethodCall
 
 @SuppressLint("RestrictedApi")
@@ -36,7 +42,19 @@ abstract class SettingsFragment : PreferenceFragment() {
     }
 
     class Panel : ReaderPane("settings") {
-        override val labels = emptyMap<String, Int>()
+        override val labels = mapOf(
+            "select" to R.string.select_image, "name" to R.string.theme_name,
+            "blur" to R.string.background_image_blurring, "hint" to R.string.background_image_hint
+        )
+
+        fun themeOption(key: String) {
+            val info = mutableMapOf<String, Any>("key" to key)
+            if (key == PreferKey.bgImage || key == PreferKey.bgImageN) {
+                info["selected"] = !getPrefString(key).isNullOrEmpty()
+                info["blur"] = getPrefInt(blurKey(key)).coerceIn(0, 25)
+            }
+            channel.invokeMethod("themeOption", info)
+        }
         private val host get() = requireParentFragment() as SettingsFragment
         private val adapter get() = host.listView.adapter as PreferenceGroupAdapter
         private val observer = object : RecyclerView.AdapterDataObserver() {
@@ -86,6 +104,29 @@ abstract class SettingsFragment : PreferenceFragment() {
             if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
             when (call.method) {
                 "tap" -> item.performClick()
+                "saveTheme" -> {
+                    val name = call.argument<String>("name") ?: return null
+                    when (key) {
+                        "saveDayTheme" -> ThemeConfig.saveDayTheme(requireContext(), name)
+                        "saveNightTheme" -> ThemeConfig.saveNightTheme(requireContext(), name)
+                    }
+                }
+                "blur", "delete", "select" -> {
+                    val theme = host as? ThemeConfigFragment ?: return null
+                    if (key != PreferKey.bgImage && key != PreferKey.bgImageN) return null
+                    val night = key == PreferKey.bgImageN
+                    if (call.method == "select") {
+                        theme.chooseBackground(night)
+                    } else {
+                        if (call.method == "delete") removePref(key)
+                        else {
+                            val value = call.argument<Int>("value") ?: return null
+                            require(value in 0..25)
+                            putPrefInt(blurKey(key), value)
+                        }
+                        theme.upTheme(night)
+                    }
+                }
                 "toggle" -> if (item is TwoStatePreference) {
                     val value = call.argument<Boolean>("value") ?: return null
                     if (item.isChecked != value && item.callChangeListener(value)) item.isChecked = value
@@ -95,4 +136,12 @@ abstract class SettingsFragment : PreferenceFragment() {
             return null
         }
     }
+}
+
+private fun blurKey(key: String) =
+    if (key == PreferKey.bgImageN) PreferKey.bgImageNBlurring else PreferKey.bgImageBlurring
+
+internal fun ThemeConfigFragment.themeOption(key: String) {
+    val panel = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as SettingsFragment.Panel
+    panel.themeOption(key)
 }

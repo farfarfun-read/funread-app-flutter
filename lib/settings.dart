@@ -20,6 +20,10 @@ class _SettingsState extends State<SettingsPanel> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'rows') setState(() => _rows = call.arguments);
+      if (call.method == 'themeOption') {
+        final config = await _config;
+        if (mounted && config != null) _themeOption(call.arguments, config);
+      }
     });
   }
 
@@ -29,15 +33,60 @@ class _SettingsState extends State<SettingsPanel> {
     super.dispose();
   }
 
+  Future<void> _themeOption(Map option, Map config) async {
+    final labels = config['labels'] as Map;
+    final key = option['key'];
+    if (option.containsKey('blur')) {
+      await _image(option, labels);
+      return;
+    }
+    var name = '';
+    final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: Text(labels['name']),
+      content: TextField(decoration: const InputDecoration(hintText: 'name'), onChanged: (value) => name = value),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
+        TextButton(onPressed: () => Navigator.pop(context, name), child: Text(labels['ok'])),
+      ],
+    ));
+    if (mounted && result != null) await _channel.invokeMethod('saveTheme', {'key': key, 'name': result});
+  }
+
   Future<void> _image(Map row, Map labels) async {
-    final action = row['selected'] == true
+    final theme = row.containsKey('blur');
+    final actions = theme
+        ? ['blur', 'select', if (row['selected'] == true) 'delete']
+        : ['delete', 'select'];
+    final action = theme || row['selected'] == true
         ? await showDialog<String>(context: context, builder: (context) => SimpleDialog(
             children: [
-              for (final key in ['delete', 'select']) SimpleDialogOption(
+              for (final key in actions) SimpleDialogOption(
                 onPressed: () => Navigator.pop(context, key), child: Text(labels[key])),
             ]))
         : 'select';
-    if (action != null && mounted) await _channel.invokeMethod(action, {'key': row['key']});
+    if (action == null || !mounted) return;
+    if (action != 'blur') {
+      await _channel.invokeMethod(action, {'key': row['key']});
+      return;
+    }
+    int blur = row['blur'];
+    final value = await showDialog<int>(context: context, builder: (context) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(
+        title: Text(labels['blur']),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('$blur', style: const TextStyle(fontSize: 17)),
+          Slider(value: blur.toDouble(), max: 25, divisions: 25,
+            onChanged: (v) => update(() => blur = v.round())),
+          Text(labels['hint']),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
+          TextButton(onPressed: () => Navigator.pop(context, blur), child: Text(labels['ok'])),
+        ],
+      ),
+    ));
+    if (mounted && value != null) await _channel.invokeMethod('blur', {'key': row['key'], 'value': value});
   }
 
   @override

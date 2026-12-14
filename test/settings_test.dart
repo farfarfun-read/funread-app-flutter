@@ -4,6 +4,60 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/settings.dart';
 
 void main() {
+  testWidgets('theme names, image actions and blur are committed only on confirmation', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'primary': 0xff333333, 'accent': 0xff0000ff, 'background': 0xffffffff, 'rows': [],
+          'labels': {'name': '主题名', 'select': '选择', 'delete': '删除', 'blur': '模糊度',
+            'ok': '确定', 'cancel': '取消', 'hint': '背景图模糊'},
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    Future<void> show(Map option) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall('themeOption', option)), null);
+      await tester.pumpAndSettle();
+    }
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await show({'key': 'saveDayTheme'});
+    await tap('取消');
+    await show({'key': 'saveNightTheme'});
+    await tester.enterText(find.byType(TextField), ' 夜间 😀 ');
+    await tap('确定');
+    expect(calls.single.arguments, {'key': 'saveNightTheme', 'name': ' 夜间 😀 '});
+    const day = {'key': 'backgroundImage', 'blur': 9, 'selected': false};
+    const night = {'key': 'backgroundImageNight', 'blur': 21, 'selected': true};
+    await show(day);
+    expect(find.text('删除'), findsNothing);
+    await tap('模糊度');
+    expect(find.text('9'), findsOneWidget);
+    await tap('取消');
+    await show(night);
+    await tap('模糊度');
+    expect(find.text('21'), findsOneWidget);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(25);
+    await tester.pumpAndSettle();
+    await tap('确定');
+    expect(calls.last.arguments, {'key': 'backgroundImageNight', 'value': 25});
+    await show(night);
+    await tap('删除');
+    await show(day);
+    await tap('选择');
+    expect(calls.map((call) => call.method), ['saveTheme', 'blur', 'delete', 'select']);
+  });
+
   testWidgets('settings dispatch native actions, restore holds and switch changes by preference key', (tester) async {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;
