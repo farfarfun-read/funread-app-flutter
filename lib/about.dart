@@ -61,13 +61,14 @@ class _AboutScreenState extends State<AboutScreen> {
   Widget _card() {
     final accent = color('accent');
     final onAccent = accent.computeLuminance() > .22 ? Colors.black : Colors.white;
+    final tinted = accent.withValues(alpha: color('pill').a);
     final String version = _config!['version'];
     final name = label('name');
     final description = label('description');
     final start = description.indexOf(name);
     Widget pill(String text, bool primary) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
-      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? accent : color('pill')),
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? tinted : color('pill')),
       child: Text(text, style: TextStyle(fontSize: 12, height: 1.4,
         color: primary ? onAccent : color('secondary'), fontWeight: primary ? FontWeight.bold : FontWeight.normal)),
     );
@@ -75,7 +76,7 @@ class _AboutScreenState extends State<AboutScreen> {
       final key = update ? 'check_update' : 'update_log';
       final busy = update && _checking;
       return Opacity(opacity: busy ? .65 : 1, child: Material(
-        color: update ? accent : color('pill'), shape: const StadiumBorder(), clipBehavior: Clip.antiAlias,
+        color: update ? tinted : color('pill'), shape: const StadiumBorder(), clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: busy ? null : () => _invoke(key), child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           padding: EdgeInsets.symmetric(horizontal: update ? 20 : 18),
@@ -94,7 +95,8 @@ class _AboutScreenState extends State<AboutScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-      decoration: BoxDecoration(color: color('card'), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: color('card'), borderRadius: BorderRadius.circular(14),
+        boxShadow: kElevationToShadow[1]),
       child: Column(children: [
         ClipRRect(borderRadius: BorderRadius.circular(16),
           child: Image.memory(_config!['icon'], width: 68, height: 68, excludeFromSemantics: true)),
@@ -117,7 +119,7 @@ class _AboutScreenState extends State<AboutScreen> {
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Flexible(flex: 3, child: button(true)),
           const SizedBox(width: 10),
-          Flexible(flex: 2, child: button(false)),
+          Flexible(child: button(false)),
         ]),
       ]),
     );

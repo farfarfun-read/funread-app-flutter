@@ -223,6 +223,8 @@
 
 ## HTTP 业务路由（26）
 
+[a6a2d56 Android 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 补齐 multipart 上传、文件内容回读、刷新两章目录和缓存图片 PNG。原版三轮、升级一轮的 HTTP 报告一致，上传只用临时文件夹。此轮 Android 任务通过，独立核心任务在环境准备时失败，[同提交推送验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169309280) 通过。
+
 核对参数、上传、状态码、来源检查、错误及写入。JSON 响应检查 isSuccess、errorMsg、data，图片检查 PNG 内容。另测 OPTIONS 和静态资源。
 
 [API 35 对照，a205ce4](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49166350851) 的原版三轮和升级版一轮 HTTP 报告一致。勾选范围包括单个及批量书源和订阅源写入、空名与缺参、特殊字符和列表排序、覆盖和删除、书架保存与进度、章节与缓存正文、净化规则、配置、84×112 PNG 封面。列表取合成记录比较，其余请求核对状态码、响应头和正文 SHA-256。另测外部 Origin、预检、首页和资源缺失。刷新、正文图和传书仅测错误输入。WebSocket 关闭帧和历史库在此轮失败，单独记录。服务端仍由原实现处理大部分请求。
@@ -231,10 +233,10 @@
 - [x] `GET /getBookSources`
 - [x] `GET /getBookshelf`
 - [x] `GET /getChapterList`
-- [ ] `GET /refreshToc`
+- [x] `GET /refreshToc`
 - [x] `GET /getBookContent`
 - [x] `GET /cover`
-- [ ] `GET /image`
+- [x] `GET /image`
 - [x] `GET /getReadConfig`
 - [x] `GET /getRssSource`
 - [x] `GET /getRssSources`
@@ -245,7 +247,7 @@
 - [x] `POST /saveBook`
 - [x] `POST /deleteBook`
 - [x] `POST /saveBookProgress`
-- [ ] `POST /addLocalBook`
+- [x] `POST /addLocalBook`
 - [x] `POST /saveReadConfig`
 - [x] `POST /saveRssSource`
 - [x] `POST /saveRssSources`
@@ -258,11 +260,15 @@
 
 核对握手、消息格式、顺序、调试日志、取消、断开和重连。
 
+[a6a2d56 安卓对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 通过三条路由的开场 ping、非法 JSON、空字段和拒绝外部 Origin。客户端在业务消息前应答 ping，核对正常关闭码与原因。早期客户端即时发送时两版均曾丢失关闭帧，仍需验证并发、成功调试、取消及重连。
+
 - [ ] `/bookSourceDebug`
 - [ ] `/rssSourceDebug`
 - [ ] `/searchBook`
 
 ## ReaderProvider 路径（16）
+
+[a6a2d56 Android 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 补齐本地书成功刷新、两章目录和正文回读。封面游标仍待验证。
 
 核对应用内部访问、查询参数和 Cursor，保持非导出。
 
@@ -280,7 +286,7 @@
 - [x] `content://com.farfarfun.funread.readerProvider/rssSources/query`
 - [x] `content://com.farfarfun.funread.readerProvider/book/insert`
 - [x] `content://com.farfarfun.funread.readerProvider/books/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/book/refreshToc/query`
+- [x] `content://com.farfarfun.funread.readerProvider/book/refreshToc/query`
 - [x] `content://com.farfarfun.funread.readerProvider/book/chapter/query`
 - [x] `content://com.farfarfun.funread.readerProvider/book/content/query`
 - [ ] `content://com.farfarfun.funread.readerProvider/book/cover/query`
@@ -301,6 +307,8 @@
 - [ ] `/importonline`
 
 ## Room 75 数据表（21）
+
+[a6a2d56 Android 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 分别以原版和升级版核对 5 种失败的原库完整性、表结构和书籍进度，未改变原库。另按 25→26、29→30、29→31、34→35 先执行原迁移，再升至 75，4 条路径均保留进度。1–9 版清库风险依旧。
 
 [原版和升级版的 1–74 版合成库对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49166350851) 发现 60 份导出结构可以带测试书籍与进度迁入 75。1–9 触发原版清库配置。16 缺少迁移路径。26 的 rssSources 已有 singleUrl，30 的 readRecord 缺少 androidId，31 缺少 epubChapters，35 的 book_sources 已有 loginUi。这四份导出结构在原版和升级版上均遇到相同 SQLite 错误，需与从相邻版本实际迁移的数据库区分。此项不计入 75 版表的通过数，不能据此保证历史用户数据无损。
 

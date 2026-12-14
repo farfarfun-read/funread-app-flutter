@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import android.content.ContentValues
 import android.database.Cursor
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.BookType
@@ -25,10 +26,12 @@ internal fun offlineProvider(readerUrl: String): String = buildString {
     fun insert(path: String, body: String) {
         assertNull(resolver.insert(uri("$path/insert"), ContentValues().apply { put("json", body) }))
     }
-    fun query(path: String, url: String? = null, index: String? = null, success: Boolean = true): JSONObject {
+    fun query(path: String, url: String? = null, index: String? = null, success: Boolean = true,
+              cover: String? = null): JSONObject {
         val address = uri("$path/query").buildUpon()
         if (url != null) address.appendQueryParameter("url", url)
         if (index != null) address.appendQueryParameter("index", index)
+        if (cover != null) address.appendQueryParameter("path", cover)
         val cursor = checkNotNull(resolver.query(address.build(), null, null, null, null))
         return cursor.use {
             assertEquals(listOf("result"), it.columnNames.toList())
@@ -38,7 +41,16 @@ internal fun offlineProvider(readerUrl: String): String = buildString {
             val result = JSONObject(it.getString(0))
             assertEquals("$path $url $index", success, result.getBoolean("isSuccess"))
             if (!success) check(result.getString("errorMsg").isNotEmpty())
-            if (path !in listOf("books", "bookSources", "rssSources")) appendLine("$path $result")
+            if (path == "book/cover") {
+                // The platform's Bitmap JSON can contain process-specific native handles.
+                val data = result.getJSONObject("data")
+                val fields = data.keys().asSequence().sorted().toList()
+                val size = listOf("mWidth" to 84, "mHeight" to 112).map { (field, expected) ->
+                    if (data.has(field)) data.getInt(field).also { assertEquals(expected, it) } else null
+                }
+                assertEquals("", result.getString("errorMsg"))
+                appendLine("$path $fields $size")
+            } else if (path !in listOf("books", "bookSources", "rssSources")) appendLine("$path $result")
             result
         }
     }
@@ -97,6 +109,17 @@ internal fun offlineProvider(readerUrl: String): String = buildString {
             query(path, success = false)
         }
         query("book/refreshToc", books.first().bookUrl, success = false)
+        val cover = File(context.cacheDir, "provider 雪 &+.png")
+        val image = Bitmap.createBitmap(84, 112, Bitmap.Config.ARGB_8888)
+        try {
+            image.eraseColor(0xff336699.toInt())
+            cover.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            query("book/cover", cover = cover.canonicalPath)
+            query("book/cover")
+        } finally {
+            image.recycle()
+            cover.delete()
+        }
         val file = File(context.filesDir, "provider test.txt")
         file.writeText("\uFEFF第一章 起\n" + "雪😀\n".repeat(500) + "第二章 终\n" + "山\n".repeat(500))
         val local = Book(bookUrl = file.absolutePath, type = BookType.local or BookType.text,
