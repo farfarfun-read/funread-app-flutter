@@ -50,7 +50,9 @@ fn compare(a: &str, b: &str) -> i32 {
                 .bytes()
                 .zip(b.bytes())
                 .find(|(x, y)| x != y)
-                .map_or(a.len() as i32 - b.len() as i32, |(x, y)| x as i32 - y as i32),
+                .map_or(a.len() as i32 - b.len() as i32, |(x, y)| {
+                    x as i32 - y as i32
+                }),
         };
         if diff != 0 {
             return diff;
