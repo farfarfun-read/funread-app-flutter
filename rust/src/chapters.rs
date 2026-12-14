@@ -1,7 +1,64 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::{jint, jintArray, jstring};
+use jni::sys::{jboolean, jint, jintArray, jstring};
 use std::collections::HashSet;
+
+// Inclusive gaps avoid allocating one JNI element per chapter in a large book.
+fn cache_gaps(mut start: i32, end: i32, running: &mut [i32]) -> Vec<i32> {
+    let mut ranges = Vec::new();
+    running.sort_unstable();
+    for &index in running.iter() {
+        if index < start || index > end {
+            continue;
+        }
+        if index > start {
+            ranges.extend([start, index - 1]);
+        }
+        if index == end {
+            return ranges;
+        }
+        start = index + 1;
+    }
+    if start <= end {
+        ranges.extend([start, end]);
+    }
+    ranges
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheGaps(
+    env: JNIEnv,
+    _object: JObject,
+    start: jint,
+    end: jint,
+    running: JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&running).ok()?;
+        let mut active = vec![0; len as usize];
+        env.get_int_array_region(&running, 0, &mut active).ok()?;
+        let gaps = cache_gaps(start, end, &mut active);
+        let output = env.new_int_array(gaps.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &gaps).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+fn cache_retry(stopped: bool, cancelled: bool, failures: i32) -> bool {
+    !stopped && (cancelled || failures < 3)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheRetry(
+    _env: JNIEnv,
+    _object: JObject,
+    stopped: jboolean,
+    cancelled: jboolean,
+    failures: jint,
+) -> jboolean {
+    cache_retry(stopped != 0, cancelled != 0, failures).into()
+}
 
 fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
     let mut selected = HashSet::new();
@@ -282,6 +339,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_matchChapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_excludes_in_flight_chapters_without_wrapping_the_range() {
+        assert_eq!(cache_gaps(2, 9, &mut [5, 2, 5, 8, 10]), [3, 4, 6, 7, 9, 9]);
+        assert!(cache_gaps(3, 1, &mut []).is_empty());
+        assert!(cache_gaps(i32::MAX, i32::MAX, &mut [i32::MAX]).is_empty());
+        assert!(cache_gaps(i32::MIN, i32::MIN, &mut [i32::MIN]).is_empty());
+        assert!(cache_retry(false, false, 2));
+        assert!(!cache_retry(false, false, 3));
+        assert!(cache_retry(false, true, 3));
+        assert!(!cache_retry(true, true, 0));
+    }
 
     #[test]
     fn custom_export_clips_before_materializing_ranges() {

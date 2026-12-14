@@ -39,6 +39,22 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 
+internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<Int>) {
+    val gaps = if (NativeCore.available) NativeCore.cacheGaps(start, end, running.toIntArray()) else null
+    if (gaps == null) {
+        for (i in start..end) if (i !in running) add(i)
+    } else {
+        for (pair in gaps.indices step 2) {
+            for (i in gaps[pair]..gaps[pair + 1]) add(i)
+        }
+    }
+}
+
+internal fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean {
+    if (NativeCore.available) return NativeCore.cacheRetry(stopped, cancelled, failures)
+    return !stopped && (cancelled || failures < 3)
+}
+
 object CacheBook {
 
     val cacheBookMap = ConcurrentHashMap<String, CacheBookModel>()
@@ -238,11 +254,7 @@ object CacheBook {
         @Synchronized
         fun addDownload(start: Int, end: Int) {
             isStopped = false
-            for (i in start..end) {
-                if (!onDownloadSet.contains(i)) {
-                    waitDownloadSet.add(i)
-                }
-            }
+            waitDownloadSet.enqueueChapters(start, end, onDownloadSet)
             cacheBookMap[book.bookUrl] = this
             isLoading = false
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
@@ -268,7 +280,7 @@ object CacheBook {
         @Synchronized
         private fun onPostError(chapter: BookChapter, error: Throwable) {
             //重试3次
-            if ((errorDownloadMap[chapter.primaryStr()] ?: 0) < 3 && !isStopped) {
+            if (cacheRetry(isStopped, false, errorDownloadMap[chapter.primaryStr()] ?: 0)) {
                 waitDownloadSet.add(chapter.index)
             } else {
                 AppLog.put(
@@ -288,7 +300,7 @@ object CacheBook {
         @Synchronized
         private fun onCancel(index: Int) {
             onDownloadSet.remove(index)
-            if (!isStopped) waitDownloadSet.add(index)
+            if (cacheRetry(isStopped, true, 0)) waitDownloadSet.add(index)
         }
 
         @Synchronized

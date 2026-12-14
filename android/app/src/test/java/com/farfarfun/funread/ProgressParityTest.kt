@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.enqueueChapters
+import com.farfarfun.funread.model.cacheRetry
 import com.farfarfun.funread.model.PrefetchAction
 import com.farfarfun.funread.model.prefetchAction
 import com.farfarfun.funread.model.prefetchRange
@@ -330,6 +332,30 @@ class ProgressParityTest {
         }
         for (input in listOf("2-1", "1,", "3-5-7", "2147483648", "１２")) {
             assertEquals(null, NativeCore.exportChapters(input.toByteArray(), 5))
+        }
+    }
+
+    @Test
+    fun overlappingOfflineRequestsSkipRunningChaptersAndKeepOriginalQueueOrder() {
+        assumeTrue(NativeCore.available)
+        for (mask in 0..63) {
+            val active = (5 downTo 0).filter { mask and (1 shl it) != 0 }.toSet()
+            val expected = linkedSetOf(8, -2)
+            val actual = expected.toMutableSet()
+            for (range in listOf(2..5, -1..8, 8..3, 1..5, Int.MAX_VALUE..Int.MAX_VALUE)) {
+                for (index in range) if (index !in active) expected.add(index)
+                actual.enqueueChapters(range.first, range.last, active)
+                assertEquals(expected.toList(), actual.toList())
+            }
+        }
+    }
+
+    @Test
+    fun retryChecksTheUpdatedErrorCountAndNeverRequeuesAfterStop() {
+        assumeTrue(NativeCore.available)
+        for (errors in listOf(-1, 0, 1, 2, 3, 4, Int.MAX_VALUE)) for (stopped in listOf(true, false)) {
+            assertEquals(!stopped, cacheRetry(stopped, true, errors))
+            assertEquals(errors < 3 && !stopped, cacheRetry(stopped, false, errors))
         }
     }
 
