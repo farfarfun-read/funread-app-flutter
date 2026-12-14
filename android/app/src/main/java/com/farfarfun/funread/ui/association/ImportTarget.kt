@@ -1,7 +1,19 @@
 package com.farfarfun.funread.ui.association
 
 import androidx.appcompat.app.AppCompatActivity
+import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.showDialogFragment
+import com.farfarfun.funread.utils.splitNotBlank
+
+internal fun importGroup(old: String?, group: String, append: Boolean): String {
+    if (!append || old == null) return group
+    if (NativeCore.available) {
+        NativeCore.appendImportGroup(old.toCharArray(), group.toCharArray())?.let { return it }
+    }
+    return old.splitNotBlank(AppPattern.splitGroupRegex).toMutableSet()
+        .apply { add(group) }.joinToString(",")
+}
 
 internal fun AppCompatActivity.showImport(kind: String, source: String) {
     val dialog = when (kind) {

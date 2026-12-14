@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.association.importGroup
 import com.farfarfun.funread.ui.association.legacyImportKind
 import com.farfarfun.funread.ui.association.legacyImportRoute
 import org.junit.Assert.assertEquals
@@ -8,6 +9,26 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ImportParityTest {
+    @Test
+    fun appendedGroupIsOneUnsplitValueAfterTrimmedUniqueExistingGroups() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "a", "a ", " 中文", "\u001C雪\u0085", "😀", "a;b", "\u00a0", "\u3000")
+        for (first in parts) for (second in parts) for (separator in listOf(",", ";", "，", "；")) {
+            val current = "$first$separator$second$separator$first"
+            for (group in listOf("a", "a;b", "雪", "😀")) {
+                val names = linkedSetOf<String>()
+                current.split(Regex("[,;，；]")).map { it.trim() }.filterTo(names) { it.isNotBlank() }
+                names.add(group)
+                val expected = names.joinToString(",")
+                assertEquals(expected, NativeCore.appendImportGroup(current.toCharArray(), group.toCharArray()))
+                assertEquals(expected, importGroup(current, group, true))
+                assertEquals(group, importGroup(current, group, false))
+            }
+        }
+        assertEquals("a", importGroup(null, "a", true))
+        assertEquals("\uD800,a", importGroup("\uD800", "a", true))
+    }
+
     @Test
     fun modernPathsAndLegacyHostsAreCaseSensitive() {
         assumeTrue(NativeCore.available)

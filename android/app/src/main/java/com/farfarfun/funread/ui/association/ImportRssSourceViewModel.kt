@@ -6,7 +6,6 @@ import com.jayway.jsonpath.JsonPath
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -24,7 +23,6 @@ import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.jsonPath
 import com.farfarfun.funread.utils.readText
-import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
 class ImportRssSourceViewModel(app: Application) : ImportViewModel<RssSource, RssSource>(app) {
@@ -54,16 +52,7 @@ class ImportRssSourceViewModel(app: Application) : ImportViewModel<RssSource, Rs
                         source.customOrder = it.customOrder
                     }
                     if (!group.isNullOrEmpty()) {
-                        if (isAddGroup) {
-                            val groups = linkedSetOf<String>()
-                            source.sourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.let {
-                                groups.addAll(it)
-                            }
-                            groups.add(group)
-                            source.sourceGroup = groups.joinToString(",")
-                        } else {
-                            source.sourceGroup = group
-                        }
+                        source.sourceGroup = importGroup(source.sourceGroup, group, isAddGroup)
                     }
                     selectSource.add(source)
                 }

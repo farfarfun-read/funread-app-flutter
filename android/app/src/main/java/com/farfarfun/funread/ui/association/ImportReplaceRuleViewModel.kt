@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.core.net.toUri
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -18,7 +17,6 @@ import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.readText
-import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
 class ImportReplaceRuleViewModel(app: Application) : ImportViewModel<ReplaceRule, ReplaceRule>(app) {
@@ -33,16 +31,7 @@ class ImportReplaceRuleViewModel(app: Application) : ImportViewModel<ReplaceRule
                 if (b) {
                     val rule = allSources[index]
                     if (!group.isNullOrEmpty()) {
-                        if (isAddGroup) {
-                            val groups = linkedSetOf<String>()
-                            rule.group?.splitNotBlank(AppPattern.splitGroupRegex)?.let {
-                                groups.addAll(it)
-                            }
-                            groups.add(group)
-                            rule.group = groups.joinToString(",")
-                        } else {
-                            rule.group = group
-                        }
+                        rule.group = importGroup(rule.group, group, isAddGroup)
                     }
                     selectRules.add(rule)
                 }

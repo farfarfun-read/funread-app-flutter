@@ -6,7 +6,6 @@ import com.jayway.jsonpath.JsonPath
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
@@ -25,7 +24,6 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.isUri
-import com.farfarfun.funread.utils.splitNotBlank
 
 
 class ImportBookSourceViewModel(app: Application) : ImportViewModel<BookSource, BookSourcePart>(app) {
@@ -78,16 +76,7 @@ class ImportBookSourceViewModel(app: Application) : ImportViewModel<BookSource, 
                         source.customOrder = it.customOrder
                     }
                     if (!group.isNullOrEmpty()) {
-                        if (isAddGroup) {
-                            val groups = linkedSetOf<String>()
-                            source.bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.let {
-                                groups.addAll(it)
-                            }
-                            groups.add(group)
-                            source.bookSourceGroup = groups.joinToString(",")
-                        } else {
-                            source.bookSourceGroup = group
-                        }
+                        source.bookSourceGroup = importGroup(source.bookSourceGroup, group, isAddGroup)
                     }
                     selectSource.add(source)
                 }
