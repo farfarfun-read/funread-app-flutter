@@ -2,6 +2,10 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.book.manga.entities.MangaPage
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.normalizeFileName
 import org.junit.Assert.assertEquals
@@ -11,6 +15,28 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun mangaPercentRetainsFloatRoundingAndLocalizedCompletion() {
+        val inputs = listOf(-1, 0, 1, 2, 3, 7, 998, 999, 1000, Int.MAX_VALUE)
+        for (locale in listOf(Locale.US, Locale.FRANCE)) {
+            val format = DecimalFormat("0.0%", DecimalFormatSymbols(locale))
+            for (chapter in inputs) for (total in inputs) for (index in inputs) for (count in inputs) {
+                val empty = total == 0 || count == 0 && chapter == 0
+                val expected = when {
+                    empty -> 0.0
+                    count == 0 -> (chapter + 1.0f) / total.toDouble()
+                    else -> chapter * 1.0f / total + 1.0f / total * (index + 1) / count.toDouble()
+                }
+                val ratio = NativeCore.mangaRatio(chapter, total, index, count)
+                assertEquals(expected.toBits(), ratio.toBits())
+                val page = MangaPage(chapterIndex = chapter, chapterSize = total, index = index, imageCount = count)
+                var label = if (empty) "0.0%" else format.format(expected)
+                if (count != 0 && label == "100.0%" && (chapter + 1 != total || index + 1 != count)) label = "99.9%"
+                assertEquals(page.toString(), label, page.progressLabel(format))
+            }
+        }
+    }
+
     @Test
     fun downloadTypesAndUrlSuffixesPreserveOriginalDelimiters() {
         val units = CharArray(65536) { it.toChar() }.concatToString()

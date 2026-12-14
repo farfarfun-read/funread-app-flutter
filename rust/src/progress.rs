@@ -1,7 +1,32 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
-use jni::sys::{jboolean, jcharArray, jfloat, jint, jlong};
+use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jlong};
 use std::ptr;
+
+fn manga_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
+    if total == 0 || (count == 0 && chapter == 0) {
+        return 0.0;
+    }
+    if count == 0 {
+        return f64::from(chapter as f32 + 1.0) / f64::from(total);
+    }
+    // The original rounds both partial terms to Float before the final division.
+    let completed = chapter as f32 / total as f32;
+    let current = 1.0 / total as f32 * page.wrapping_add(1) as f32;
+    f64::from(completed) + f64::from(current) / f64::from(count)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRatio(
+    _env: JNIEnv,
+    _object: JObject,
+    chapter: jint,
+    total: jint,
+    page: jint,
+    count: jint,
+) -> jdouble {
+    manga_ratio(chapter, total, page, count)
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder(
@@ -221,6 +246,15 @@ fn transform_name(env: JNIEnv, key: JCharArray, transform: fn(&[u16]) -> Vec<u16
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manga_pages_include_the_current_image() {
+        assert_eq!(manga_ratio(0, 2, 0, 0), 0.0);
+        assert_eq!(manga_ratio(1, 4, 0, 0), 0.5);
+        assert_eq!(manga_ratio(1, 4, 0, 2), 0.375);
+        assert_eq!(manga_ratio(0, 0, 2, 3), 0.0);
+        assert_eq!(manga_ratio(1, 2, 2, 3), 1.0);
+    }
 
     #[test]
     fn cache_prefix_cuts_after_nine_utf16_units_even_inside_a_pair() {
