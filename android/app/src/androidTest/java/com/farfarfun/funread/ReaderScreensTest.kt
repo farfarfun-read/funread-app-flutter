@@ -271,6 +271,8 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
     val prefs = context.defaultSharedPreferences
     val password = prefs.getString("web_dav_password", null)
     val synthetic = "ci-pass-131"
+    val previousDevice = prefs.getString("webDavDeviceName", null)
+    val device = "CI Reader"
     val path = File(context.filesDir, "restoreIgnore.json")
     val original = path.takeIf { it.exists() }?.readBytes()
     val previous = BackupConfig.ignoreConfig.toMap()
@@ -279,7 +281,7 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
     val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.BACKUP_CONFIG)
     try {
         check(!prefs.contains("restoreIgnore"))
-        check(prefs.edit().putString("web_dav_password", synthetic).commit())
+        check(prefs.edit().putString("web_dav_password", synthetic).putString("webDavDeviceName", device).commit())
         check(LocalConfig.edit().putInt(version, 1).commit())
         val groups = BackupConfig.ignoreConfig
         groups.clear()
@@ -289,6 +291,21 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
             expectVisible(context.getString(R.string.backup_restore), context.getString(R.string.web_dav_pw),
                 "*".repeat(synthetic.length), absent = synthetic)
             capture("backupSettings")
+            val editor = context.getString(R.string.webdav_device_name)
+            val title = context.getString(R.string.backup_restore)
+            for (save in listOf(false, true)) {
+                expectVisible(editor, device)
+                clickLabel(editor)
+                expectVisible(device, context.getString(R.string.ok))
+                if (!save) capture("webDavDevice")
+                val changed = "CI Device 雪"
+                changeField(device, changed)
+                clickLabel(context.getString(if (save) R.string.ok else R.string.cancel), ignoreCase = true)
+                val expectedDevice = if (save) changed else device
+                expectVisible(title, context.getString(R.string.web_dav_pw), expectedDevice, absent = synthetic)
+                assertEquals(expectedDevice, prefs.getString("webDavDeviceName", null))
+                assertEquals(synthetic, prefs.getString("web_dav_password", null))
+            }
             repeat(2) { pass ->
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.BACKUP_CONFIG) as BackupConfigFragment
@@ -313,7 +330,7 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
             }
         }
     } finally {
-        check(prefs.edit().putString("web_dav_password", password).commit())
+        check(prefs.edit().putString("web_dav_password", password).putString("webDavDeviceName", previousDevice).commit())
         BackupConfig.ignoreConfig.apply { clear(); putAll(previous) }
         if (original == null) path.delete() else path.writeBytes(original)
         check(LocalConfig.edit().apply {
