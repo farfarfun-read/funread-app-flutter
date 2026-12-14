@@ -11,6 +11,8 @@ import com.farfarfun.funread.help.update.parseReleaseTagFromRedirectLocation
 import com.farfarfun.funread.help.update.selectBestReleaseForAbis
 import com.farfarfun.funread.help.update.compareVersionNamesJvm
 import com.farfarfun.funread.help.update.isNewerReleaseVersionJvm
+import com.farfarfun.funread.help.update.parseRedirectTagJvm
+import com.farfarfun.funread.help.update.selectBestReleaseForAbisJvm
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +21,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VersionCompareTest {
+
+    @Test
+    fun releaseRedirectsPreserveEncodedAndUtf16Tags() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        for (prefix in listOf("/tag/", "/tag// /", "/TAG/", "//a/b/tag/\u3000/", "/?tag/", "/tag#tag/"))
+            for (tag in listOf("v1.2.3", "雪😀%20", "\uD800", " v1 ", "", "tag"))
+                for (suffix in listOf("", "/other", "?v=2", "#tag/v2")) {
+                    val raw = (prefix + tag + suffix).trim()
+                    val expected = parseRedirectTagJvm(raw)
+                    val native = checkNotNull(NativeCore.redirectTag(raw.toCharArray()))
+                    assertEquals(raw, expected.orEmpty(), String(native))
+                    assertEquals(raw, expected, parseReleaseTagFromRedirectLocation("  $raw  "))
+                }
+    }
+
+    @Test
+    fun rustKeepsFirstMatchingAssetWithPlatformFallbacks() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val names = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal", "unspecified")
+        for (a in names) for (b in names) for (c in names) {
+            val items = listOf(a, b, c).mapIndexed { index, name ->
+                AppReleaseInfo(AppVariant.OFFICIAL, index.toLong(), "", "book_$name.apk", "", "")
+            }
+            for (device in listOf(emptyList(), listOf("x86", "x86_64"), listOf("ARM64-V8A", "armeabi-v7a"),
+                listOf("riscv64"), listOf("", "universal"), listOf("x86_64", "arm64-v8a"))) {
+                val best = checkNotNull(selectBestReleaseForAbisJvm(items, device))
+                val native = NativeCore.releaseIndex(Array(3) { items[it].abi.orEmpty() }, device.toTypedArray())
+                assertEquals(items.indexOf(best), native)
+                assertEquals(best, selectBestReleaseForAbis(items, device))
+            }
+        }
+    }
 
     @Test
     fun rustMatchesVersionOrderingAndUpdatePrompts() {

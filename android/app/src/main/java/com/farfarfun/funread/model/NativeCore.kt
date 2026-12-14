@@ -18,6 +18,8 @@ internal object NativeCore {
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
 
+    external fun redirectTag(location: CharArray): CharArray?
+    external fun releaseIndex(assets: Array<String>, supported: Array<String>): Int
     external fun releaseVersion(remote: String, local: String, offer: Boolean): Int
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
     external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?

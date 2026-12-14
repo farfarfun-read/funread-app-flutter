@@ -46,6 +46,18 @@ fun selectBestReleaseForAbis(
     supportedAbis: List<String>
 ): AppReleaseInfo? {
     if (releases.isEmpty()) return null
+    if (NativeCore.available) {
+        val assets = Array(releases.size) { releases[it].abi.orEmpty() }
+        val index = NativeCore.releaseIndex(assets, supportedAbis.toTypedArray())
+        releases.getOrNull(index)?.let { return it }
+    }
+    return selectBestReleaseForAbisJvm(releases, supportedAbis)
+}
+
+internal fun selectBestReleaseForAbisJvm(
+    releases: List<AppReleaseInfo>,
+    supportedAbis: List<String>
+): AppReleaseInfo? {
     for (abi in supportedAbis) {
         releases.firstOrNull { it.abi.equals(abi, ignoreCase = true) }?.let { return it }
     }
@@ -158,6 +170,13 @@ internal fun isNewerReleaseVersionJvm(remoteVersion: String, localVersion: Strin
  */
 fun parseReleaseTagFromRedirectLocation(location: String?): String? {
     val raw = location?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    if (NativeCore.available) {
+        NativeCore.redirectTag(raw.toCharArray())?.let { return if (it.isEmpty()) null else String(it) }
+    }
+    return parseRedirectTagJvm(raw)
+}
+
+internal fun parseRedirectTagJvm(raw: String): String? {
     val path = raw.substringBefore("?").substringBefore("#")
     val segments = path.split("/").filter { it.isNotBlank() }
     val tagIdx = segments.indexOf("tag")

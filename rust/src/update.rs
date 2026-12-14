@@ -1,6 +1,6 @@
 use jni::JNIEnv;
-use jni::objects::{JObject, JString};
-use jni::sys::{jboolean, jint};
+use jni::objects::{JCharArray, JObject, JObjectArray, JString};
+use jni::sys::{jboolean, jcharArray, jint};
 
 fn trim(s: &str) -> &str {
     s.trim_matches(|c: char| crate::content::kotlin_space(c as u16))
@@ -101,9 +101,87 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_releaseVersio
     result.unwrap_or(i32::MIN)
 }
 
+fn redirect_tag(location: &[u16]) -> &[u16] {
+    let path = location.split(|&c| c == 63 || c == 35).next().unwrap();
+    let mut parts = path
+        .split(|&c| c == 47)
+        .filter(|part| !part.iter().copied().all(crate::content::kotlin_space));
+    if parts.any(|part| part.iter().copied().eq("tag".encode_utf16())) {
+        return parts.next().unwrap_or_default();
+    }
+    &[]
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_redirectTag(
+    env: JNIEnv,
+    _object: JObject,
+    location: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let text = crate::content::read(&env, &location)?;
+        let tag = redirect_tag(&text);
+        let output = env.new_char_array(tag.len() as i32).ok()?;
+        env.set_char_array_region(&output, 0, tag).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+fn release_index(assets: &[Vec<u8>], supported: &[Vec<u8>]) -> usize {
+    for abi in supported.iter().filter(|name| !name.is_empty()) {
+        if let Some(index) = assets.iter().position(|name| name.eq_ignore_ascii_case(abi)) {
+            return index;
+        }
+    }
+    assets
+        .iter()
+        .position(|name| name == b"universal")
+        .or_else(|| assets.iter().position(Vec::is_empty))
+        .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_releaseIndex(
+    mut env: JNIEnv,
+    _object: JObject,
+    assets: JObjectArray,
+    supported: JObjectArray,
+) -> jint {
+    let mut names = |array: &JObjectArray| -> Option<Vec<Vec<u8>>> {
+        (0..env.get_array_length(array).ok()?)
+            .map(|i| crate::search::key_at(&mut env, array, i))
+            .collect()
+    };
+    let result = (|| {
+        let assets = names(&assets)?;
+        let supported = names(&supported)?;
+        if assets.is_empty() || supported.iter().any(|abi| !abi.is_ascii()) {
+            return None;
+        }
+        Some(release_index(&assets, &supported) as i32)
+    })();
+    result.unwrap_or(-1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirect_keeps_the_tag_verbatim() {
+        let text: Vec<_> = "/tag// /雪😀%20/?q=x".encode_utf16().collect();
+        assert_eq!(String::from_utf16_lossy(redirect_tag(&text)), "雪😀%20");
+    }
+
+    #[test]
+    fn asset_priority_respects_device_order_then_universal_then_untagged() {
+        let assets = [b"x86".to_vec(), vec![], b"universal".to_vec()];
+        assert_eq!(release_index(&assets, &[b"X86".to_vec()]), 0);
+        assert_eq!(release_index(&assets, &[]), 2);
+        assert_eq!(release_index(&assets[..2], &[vec![]]), 1);
+        assert_eq!(release_index(&assets[..1], &[]), 0);
+    }
 
     #[test]
     fn version_segments_and_offer_policy_are_distinct() {
