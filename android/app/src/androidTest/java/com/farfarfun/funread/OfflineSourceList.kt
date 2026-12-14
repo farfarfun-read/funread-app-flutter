@@ -8,6 +8,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.SearchBook
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.config.SourceConfig
+import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
+import com.farfarfun.funread.ui.book.changesource.ChangeChapterSourceDialog
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
@@ -105,6 +111,59 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
     }
 }
 
+private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val dao = appDb.searchBookDao
+    val group = AppConfig.searchGroup
+    val details = AppConfig.changeSourceLoadWordCount
+    val books = sources.mapIndexed { i, source ->
+        SearchBook(bookUrl = "${source.bookSourceUrl}/ci", name = "CI Alternative", author = "CI Writer",
+            origin = source.bookSourceUrl, originName = "CI Option $i", latestChapterTitle = "Part $i",
+            chapterWordCountText = "[${30 + i}] 1200", chapterWordCount = 1200, respondTime = 12 + i)
+    }
+    check(books.all { dao.getSearchBook(it.bookUrl) == null })
+    val first = books.last()
+    val preferences = context.getSharedPreferences("SourceConfig", android.content.Context.MODE_PRIVATE)
+    val scoreKey = "${first.origin}_${first.name}_${first.author}"
+    check(!preferences.contains(first.origin) && !preferences.contains(scoreKey))
+    try {
+        AppConfig.searchGroup = ""
+        AppConfig.changeSourceLoadWordCount = true
+        dao.insert(*books.toTypedArray())
+        for (chapter in listOf(false, true)) {
+            ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+                val dialog = if (chapter) ChangeChapterSourceDialog(first.name, first.author, 1, "Part 1")
+                    else ChangeBookSourceDialog(first.name, first.author)
+                scenario.onActivity { dialog.showNow(it.supportFragmentManager, "ciSwitch") }
+                expectVisible("CI Option 0", "CI Option 2", "[32] 1200",
+                    context.getString(R.string.respondTime, 14), absent = "CI Option 1")
+                val labels = visibleText(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))
+                check(labels.indexOf("CI Option 2") < labels.indexOf("CI Option 0"))
+                capture(if (chapter) "changeChapter" else "changeBook")
+                for (score in listOf(1, 0)) {
+                    clickLabel(context.getString(R.string.like_source))
+                    val deadline = SystemClock.elapsedRealtime() + 5000
+                    while (SourceConfig.getBookScore(first.origin, first.name, first.author) != score &&
+                        SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+                    assertEquals(score, SourceConfig.getBookScore(first.origin, first.name, first.author))
+                    assertEquals(score, SourceConfig.getSourceScore(first.origin))
+                }
+                clickLabel("CI Option 0", hold = true)
+                expectVisible(context.getString(R.string.edit_source), context.getString(R.string.delete_source))
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                expectVisible("CI Option 0")
+                scenario.onActivity { dialog.dismissNow() }
+            }
+        }
+    } finally {
+        preferences.edit().remove(first.origin).remove(scoreKey).apply()
+        dao.delete(*books.toTypedArray())
+        AppConfig.searchGroup = group
+        AppConfig.changeSourceLoadWordCount = details
+    }
+}
+
 internal fun sourceListFixture(capture: (String) -> Unit) {
     val dao = appDb.bookSourceDao
     val first = BookSource(
@@ -193,6 +252,7 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             clickLabel("CI-3 (雪)")
             expectVisible("CI-2")
         }
+        changeSourceFixture(fixtures, capture)
     } finally {
         Debug.debugMessageMap.remove(first.bookSourceUrl)
         LocalConfig.edit().apply {
