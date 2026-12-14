@@ -14,6 +14,9 @@ import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
 import com.farfarfun.funread.ui.rss.source.manage.GroupManageDialog as RssGroups
+import com.farfarfun.funread.data.entities.ReplaceRule
+import com.farfarfun.funread.ui.replace.ReplaceRuleActivity
+import com.farfarfun.funread.ui.replace.GroupManageDialog as RuleGroups
 import org.junit.Assert.assertEquals
 
 internal fun sourceListFixture(capture: (String) -> Unit) {
@@ -133,6 +136,43 @@ internal fun rssListFixture(capture: (String) -> Unit) {
             expectVisible(context.getString(R.string.group_manage), context.getString(R.string.ok), "南", "北")
             clickLabel(context.getString(R.string.ok))
             expectVisible("CI RSS B (南)", context.getString(R.string.select_all_count, 1, 2))
+        }
+    } finally {
+        dao.delete(first, second)
+    }
+}
+
+internal fun replaceListFixture(capture: (String) -> Unit) {
+    val dao = appDb.replaceRuleDao
+    val first = ReplaceRule(
+        id = -9007199254740992L, name = "CI Rule", group = "A", pattern = "ci-before",
+        replacement = "ci-after", isEnabled = false, order = -701
+    )
+    val second = first.copy(id = first.id - 1L, group = "B", order = -700)
+    check(dao.findById(first.id) == null && dao.findById(second.id) == null)
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    dao.insert(first, second)
+    try {
+        ActivityScenario.launch(ReplaceRuleActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery("CI Rule", false) }
+            expectVisible("CI Rule (A)", "CI Rule (B)", context.getString(R.string.select_all_count, 0, 2))
+            clickLabel("CI Rule (B)")
+            expectVisible(context.getString(R.string.select_all_count, 1, 2))
+            capture("replaceList")
+            scenario.onActivity { activity ->
+                val menu = PopupMenu(activity, activity.window.decorView).menu
+                activity.onMenuItemClick(menu.add(0, R.id.menu_enable_selection, 0, ""))
+            }
+            val deadline = SystemClock.elapsedRealtime() + 8000
+            while (dao.findById(second.id)?.isEnabled == false &&
+                SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
+            assertEquals(true, dao.findById(second.id)?.isEnabled)
+            assertEquals(first, dao.findById(first.id))
+            assertEquals(false, dao.findById(first.id)?.isEnabled)
+            val dialog = RuleGroups()
+            scenario.onActivity { dialog.show(it.supportFragmentManager, "ruleGroups") }
+            expectVisible(context.getString(R.string.group_manage), context.getString(R.string.edit))
+            scenario.onActivity { dialog.dismissAllowingStateLoss() }
         }
     } finally {
         dao.delete(first, second)

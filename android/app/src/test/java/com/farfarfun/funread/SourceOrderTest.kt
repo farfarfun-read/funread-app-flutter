@@ -2,7 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.ui.rss.source.manage.rssTieOrders
+import com.farfarfun.funread.model.filteredTieOrders
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assume.assumeTrue
@@ -35,11 +35,11 @@ class SourceOrderTest {
                     changed.add(next)
                 }
             }
-            val moved = rssTieOrders(visible, from, to)
+            val moved = filteredTieOrders(visible, from, to, RssSource::customOrder)
             check(tied == (moved != null))
             if (moved == null) continue
             for (j in all.indices) if (j !in changed) expected[j] = j + 1
-            assertArrayEquals(expected, IntArray(all.size) { moved[it.toString()] ?: (it + 1) })
+            assertArrayEquals(expected, IntArray(all.size) { moved[all[it]] ?: (it + 1) })
         }
     }
 

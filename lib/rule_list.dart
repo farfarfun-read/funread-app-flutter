@@ -166,7 +166,8 @@ class _RuleListState extends State<RuleListScreen> {
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (row['host'] != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16))),
-          Padding(padding: toc || source ? EdgeInsets.fromLTRB(16, 16, 16, source && status == null ? 16 : 0)
+          Padding(padding: row['compact'] == true ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              : toc || source ? EdgeInsets.fromLTRB(16, 16, 16, source && status == null ? 16 : 0)
               : const EdgeInsets.all(8),
             child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [

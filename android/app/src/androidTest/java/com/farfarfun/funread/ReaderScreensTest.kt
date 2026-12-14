@@ -279,6 +279,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
     @Test
+    fun replaceList() {
+        replaceListFixture {}
+    }
+
+    @Test
     fun rssList() {
         rssListFixture {}
     }

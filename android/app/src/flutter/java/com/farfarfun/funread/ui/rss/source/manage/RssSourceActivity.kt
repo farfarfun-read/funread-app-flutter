@@ -4,6 +4,7 @@ import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.model.filteredTieOrders
 import io.flutter.plugin.common.MethodCall
 
 class RssSourceActivity : RssSourceHost() {
@@ -40,7 +41,7 @@ class RssSourceActivity : RssSourceHost() {
         )
 
         override fun move(from: Int, to: Int) {
-            val moved = rssTieOrders(rows, from, to)
+            val moved = filteredTieOrders(rows, from, to, ::order)
             if (moved == null) super.move(from, to) else host.viewModel.upOrder(moved)
         }
 

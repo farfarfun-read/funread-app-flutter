@@ -59,11 +59,11 @@ class ReplaceRuleViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    fun upOrder() {
+    fun upOrder(moved: Map<ReplaceRule, Int>) {
         execute {
             val rules = appDb.replaceRuleDao.all
             for ((index, rule) in rules.withIndex()) {
-                rule.order = index + 1
+                rule.order = moved[rule] ?: (index + 1)
             }
             appDb.replaceRuleDao.update(*rules.toTypedArray())
         }
