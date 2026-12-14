@@ -8,6 +8,7 @@ mod content;
 mod encoding;
 mod epub;
 mod favorites;
+mod font;
 mod html;
 mod imports;
 mod layout;

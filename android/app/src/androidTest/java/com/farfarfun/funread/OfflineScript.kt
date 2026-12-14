@@ -9,6 +9,7 @@ import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.utils.EncoderUtils
 import android.util.Base64
+import androidx.test.platform.app.InstrumentationRegistry
 import cn.hutool.core.util.HexUtil
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -132,6 +133,41 @@ internal fun offlineScript(): String = buildString {
     cryptoCases(js, analyzer, ::record)
     fileCases(js, analyzer, ::record)
     environmentCases(analyzer, ::record)
+    fontCases(js, analyzer, ::record)
+}
+
+@Suppress("DEPRECATION")
+private fun fontCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, () -> Any?) -> Unit) {
+    val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+    val bytes = assets.open("font/number.ttf").use { it.readBytes() }
+    val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    val font = checkNotNull(js.queryTTF(bytes))
+    check(font === js.queryTTF(bytes, true) && font !== js.queryTTF(bytes, false))
+    val copy = checkNotNull(js.queryBase64TTF(encoded))
+    check(copy === js.queryTTF(encoded) && copy !== js.queryTTF(encoded, false))
+    check(font.unicodeToGlyphId.isNotEmpty() && font.unicodeToGlyphId == copy.unicodeToGlyphId)
+    record("queryTTF.map") { font.unicodeToGlyphId.toSortedMap() }
+    record("queryTTF.null") { js.queryTTF(null) }
+    record("queryTTF.invalid") { js.queryTTF(byteArrayOf(1), false) }
+    record("queryBase64TTF.null") { js.queryBase64TTF(null) }
+    val text = "0 12\t3\n雪😀\u200b\u3000"
+    record("replaceFont") { js.replaceFont(text, font, copy) }
+    record("replaceFont.filter") { js.replaceFont(text, font, copy, true) }
+    record("replaceFont.null") { js.replaceFont(text, null, copy, true) }
+    val edited = checkNotNull(js.queryTTF(bytes, false))
+    val old = font.unicodeToGlyph.keys.first { font.getGlyfByUnicode(it) != null && !font.isBlankUnicode(it) }
+    val input = String(Character.toChars(old))
+    edited.glyphToUnicode[font.getGlyfByUnicode(old)] = 0x1f600
+    check(js.replaceFont(input, font, edited) == "😀")
+    record("replaceFont.remap") { js.replaceFont(input, font, edited, true) }
+    for (call in listOf("queryTTF(result)", "queryTTF(result, false)", "queryBase64TTF(result)")) {
+        record("rhino.$call") { analyzer.evalJS("java.$call.getGlyfIdByUnicode(48)", encoded) }
+    }
+    for (args in listOf("", ", true")) {
+        record("rhino.replaceFont($args)") {
+            analyzer.evalJS("var f=java.queryTTF(result); java.replaceFont('12 雪😀', f, f$args)", encoded).toString()
+        }
+    }
 }
 
 private fun environmentCases(plain: AnalyzeRule, record: (String, () -> Any?) -> Unit) {

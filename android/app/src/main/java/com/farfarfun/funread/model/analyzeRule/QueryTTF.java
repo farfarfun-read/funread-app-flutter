@@ -1,10 +1,12 @@
 package com.farfarfun.funread.model.analyzeRule;
 
 import androidx.annotation.Keep;
+import com.farfarfun.funread.model.NativeCore;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedList;
 
@@ -681,6 +683,17 @@ public class QueryTTF {
             f.format = reader.ReadUInt16();
             f.length = reader.ReadUInt16();
             f.language = reader.ReadUInt16();
+            int start = reader.position() - 6;
+            if (NativeCore.INSTANCE.getAvailable() && f.length >= 6 && f.length <= buffer.length - start) {
+                int[] pairs = NativeCore.INSTANCE.fontMap(Arrays.copyOfRange(buffer, start, start + f.length));
+                if (pairs != null) {
+                    for (int i = 0; i < pairs.length; i += 2) {
+                        unicodeToGlyphId.put(pairs[i], pairs[i + 1]);
+                    }
+                    Cmap.tables.put(fmtOffset, f);
+                    continue;
+                }
+            }
             switch (f.format) {
                 case 0: {
                     f.glyphIdArray = reader.ReadUInt8Array(f.length - 6);
