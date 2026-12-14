@@ -191,7 +191,7 @@ class UpgradeParityTest {
         capture(AboutActivity::class.java, "about", "GPL-3.0",
             instrumentation.targetContext.getString(R.string.check_update),
             instrumentation.targetContext.getString(R.string.update_log))
-        val logs = runCatching { logDialogsFixture { screenshot("crashes") } }
+        val logs = runCatching { logDialogsFixture(::screenshot) }
         val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
         val tocRules = runCatching { tocRulesFixture(::screenshot, ::changeField) }
         val sources = runCatching { sourceListFixture(::screenshot) }

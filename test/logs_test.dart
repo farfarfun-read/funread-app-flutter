@@ -4,6 +4,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/logs.dart';
 
 void main() {
+  testWidgets('text lists preserve link offsets without log actions or automatic resizing', (tester) async {
+    const channel = MethodChannel('funread/logs');
+    const prefix = '😀 ';
+    const link = 'https://example.org/list';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'secondary': 0xff555555, 'listTitle': 'Text list'};
+      }
+      if (call.method == 'ready') {
+        return [
+          {'message': 'First', 'links': []},
+          {'message': '$prefix$link', 'links': [[prefix.length, prefix.length + link.length]]},
+        ];
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: LogsPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('Text list'), findsOneWidget);
+    expect(find.byType(SelectionArea), findsNWidgets(2));
+    expect(find.byType(TextButton), findsNothing);
+    await tester.tapAt(tester.getTopLeft(find.text('$prefix$link')) + const Offset(92, 9));
+    expect(calls.single.method, 'link');
+    expect(calls.single.arguments, {'row': 1, 'link': 0});
+  });
+
   for (final crash in [false, true]) {
     testWidgets('log selection, links and clearing (crash=$crash)', (tester) async {
       const channel = MethodChannel('funread/logs');

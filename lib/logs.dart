@@ -99,6 +99,18 @@ class _LogsState extends State<LogsPanel> {
     final config = _config;
     if (_failed) return Material(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh)));
     if (config == null) return const SizedBox.shrink();
+    final title = config['listTitle'] as String?;
+    if (title != null) {
+      return ReaderTheme(config: config, child: Material(color: Color(config['background']),
+        textStyle: TextStyle(color: Color(config['secondary']), fontSize: 14, height: 1.35, letterSpacing: 0),
+        child: Column(children: [
+          SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
+            elevation: 0, title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
+          Expanded(child: Scrollbar(child: ListView.builder(padding: EdgeInsets.zero,
+            itemCount: _rows.length, itemBuilder: (_, i) => _message(i, _rows[i])))),
+        ]),
+      ));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final size = _content.currentContext?.size;
       if (size == null) return;

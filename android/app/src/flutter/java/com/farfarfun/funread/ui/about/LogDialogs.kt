@@ -11,6 +11,7 @@ import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
+import com.farfarfun.funread.ui.widget.dialog.TextListDialog
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.showDialogFragment
@@ -39,7 +40,9 @@ class LogPanel : ReaderPane("logs") {
         "title" to if (crash) R.string.crash_log else R.string.log,
         "clear" to R.string.clear
     )
-    override fun settings() = mapOf("crash" to crash)
+    override fun settings() = if (host is TextListDialog) {
+        mapOf("listTitle" to host.arguments?.getString("title").orEmpty())
+    } else mapOf("crash" to crash)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -54,23 +57,30 @@ class LogPanel : ReaderPane("logs") {
 
     private fun fileNames() = files.map { mapOf("message" to it.name) }
 
+    private fun messageRow(message: String): Map<String, Any> {
+        val text = SpannableString(message)
+        Linkify.addLinks(text, Linkify.WEB_URLS)
+        val spans = text.getSpans(0, text.length, URLSpan::class.java).sortedBy { text.getSpanStart(it) }
+        links.add(spans)
+        return mapOf(
+            "message" to message,
+            "links" to spans.map { listOf(text.getSpanStart(it), text.getSpanEnd(it)) }
+        )
+    }
+
     private fun appRows(): List<Map<String, Any>> {
-        logs = AppLog.logs
         links.clear()
+        if (host is TextListDialog) {
+            return host.arguments?.getStringArrayList("values").orEmpty().map(::messageRow)
+        }
+        logs = AppLog.logs
         return logs.map { (time, message, error) ->
-            val text = SpannableString(message)
-            Linkify.addLinks(text, Linkify.WEB_URLS)
-            val spans = text.getSpans(0, text.length, URLSpan::class.java).sortedBy { text.getSpanStart(it) }
-            links.add(spans)
-            mapOf(
-                "message" to message, "time" to LogUtils.logTimeFormat.format(Date(time)),
-                "error" to (error != null),
-                "links" to spans.map { listOf(text.getSpanStart(it), text.getSpanEnd(it)) }
-            )
+            messageRow(message) + mapOf("time" to LogUtils.logTimeFormat.format(Date(time)), "error" to (error != null))
         }
     }
 
     override suspend fun handle(call: MethodCall): Any? {
+        if (host is TextListDialog && call.method !in listOf("ready", "link")) return null
         when (call.method) {
             "ready" -> {
                 ready = true

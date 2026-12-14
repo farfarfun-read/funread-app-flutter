@@ -68,6 +68,7 @@ import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.about.CrashLogsDialog
+import com.farfarfun.funread.ui.widget.dialog.TextListDialog
 import java.io.File
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.bookmark.BookmarkDialog
@@ -524,7 +525,7 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
     }
 }
 
-internal fun logDialogsFixture(captureCrash: () -> Unit) {
+internal fun logDialogsFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dir = File(checkNotNull(context.externalCacheDir), "crash")
     check(dir.isDirectory || dir.mkdirs())
@@ -549,8 +550,17 @@ internal fun logDialogsFixture(captureCrash: () -> Unit) {
             expectVisible(first.name, second.name)
             val names = visibleText(checkNotNull(automation.rootInActiveWindow))
             check(names.indexOf(second.name) < names.indexOf(first.name))
-            captureCrash()
-            scenario.onActivity { crashes.dismissNow() }
+            capture("crashes")
+            val list = TextListDialog("CI Text", arrayListOf("Line 1 雪", "😀 https://example.org/list", "Line 3"))
+            scenario.onActivity {
+                crashes.dismissNow()
+                list.show(it.supportFragmentManager, "textList")
+            }
+            expectVisible("CI Text", "Line 1 雪", "example.org/list", "Line 3", absent = second.name)
+            val text = visibleText(checkNotNull(automation.rootInActiveWindow))
+            check(text.indexOf("Line 1") < text.indexOf("example.org/list") && text.indexOf("example.org/list") < text.indexOf("Line 3"))
+            capture("textList")
+            scenario.onActivity { list.dismissNow() }
         }
     } finally {
         first.delete()
