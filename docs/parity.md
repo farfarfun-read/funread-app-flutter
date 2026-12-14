@@ -374,6 +374,8 @@
 
 [b8a404c 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49352986728/job/151879056612) 主流程、漫画、Room 和七份备份均通过，累计 179/182。恢复忽略项反复切换后核对 restoreIgnore.json、内存值及未知分组。上传规则验证取消、保存、回环 POST、JSON 及 ZIP 内文件名和内容、响应字段提取。两项均未生成同名偏好。仅验收这些操作与存储样本，弹窗截图分别仍有 163155 和 40135 个像素差异（每屏 204800）。文件操作菜单和手工路径窗口差异降至 2377 和 3275。
 
+[5ef71a0 阅读与维护专项回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49380766782/job/151978509284) 中，两版独立清理临时缓存并核对保留文件，压缩 SQLite 后检查记录，清除两种 WebView 目录后核对欢迎页和进程切换。原版进程从 3513 变成 3606，升级版从 3228 变成 3351。三项操作均未写入同名偏好，配置样本累计 182/182。原版三轮和覆盖升级一轮的阅读位置报告含 30 个正文搜索命中样本，三份位置和两份选区差异均为空。样式 ZIP 往返、缺失文件和同名保护也通过。正文像素差为 0/204800，仍由 Android 绘制。缩进、样式命名和屏幕常亮弹窗均有超过 20 万个不同像素，继续单独核对。
+
 - [x] `language`
 - [x] `fontScale`
 - [x] `themeMode`
@@ -415,7 +417,7 @@
 - [x] `episodeExportFileName`
 - [x] `recordLog`
 - [x] `process_text`（`processText`）
-- [ ] `cleanCache`
+- [x] `cleanCache`
 - [x] `saveTabPosition`
 - [x] `fontFolder`
 - [x] `backupUri`（`backupPath`）
@@ -516,10 +518,10 @@
 - [x] `readAloudWakeLock`
 - [x] `showLastUpdateTime`
 - [x] `showWaitUpCount`
-- [ ] `clearWebViewData`
+- [x] `clearWebViewData`
 - [x] `onlyLatestBackup`
 - [x] `brightnessVwPos`
-- [ ] `shrinkDatabase`
+- [x] `shrinkDatabase`
 - [x] `batchChangeSourceDelay`
 - [x] `openBookInfoByClickTitle`
 - [x] `defaultHomePage`
