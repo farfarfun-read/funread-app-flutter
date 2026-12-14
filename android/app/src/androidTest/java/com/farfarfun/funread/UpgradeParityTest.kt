@@ -527,6 +527,26 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
                 screenshot("grid")
+                val editor = com.farfarfun.funread.ui.book.read.ContentEditDialog()
+                it.onActivity { activity -> editor.show(activity.supportFragmentManager, "chapterEditor") }
+                expectVisible("甲😀乙𠮷", "Offline text")
+                screenshot("chapterEditor")
+                val modified = "$text\n手工编辑😀"
+                try {
+                    changeField("甲😀乙𠮷", modified)
+                    if (phase == "warm") {
+                        it.onActivity { editor.requireDialog().cancel() }
+                    } else {
+                        clickLabel(context.getString(R.string.action_save))
+                    }
+                    val until = SystemClock.elapsedRealtime() + 10000
+                    while (BookHelp.getContent(saved, chapter) != modified && SystemClock.elapsedRealtime() < until) {
+                        SystemClock.sleep(100)
+                    }
+                    assertEquals(modified, BookHelp.getContent(saved, chapter))
+                } finally {
+                    BookHelp.saveText(saved, chapter, text)
+                }
             }
         }
     }

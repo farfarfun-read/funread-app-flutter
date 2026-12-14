@@ -38,6 +38,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
 
     val binding by viewBinding(DialogContentEditBinding::bind)
     val viewModel by viewModels<ContentEditViewModel>()
+    private lateinit var editor: ChapterEditor
 
     override fun onStart() {
         super.onStart()
@@ -47,6 +48,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.title = ReadBook.curTextChapter?.title
+        editor = ChapterEditor.attach(this)
         initMenu()
         binding.toolBar.setOnClickListener {
             lifecycleScope.launch {
@@ -65,14 +67,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
             }
         }
         viewModel.initContent {
-            binding.contentView.setText(it)
-            binding.contentView.post {
-                binding.contentView.apply {
-                    val lineIndex = layout.getLineForOffset(ReadBook.durChapterPos)
-                    val lineHeight = layout.getLineTop(lineIndex)
-                    scrollTo(0, lineHeight)
-                }
-            }
+            editor.display(it, ReadBook.durChapterPos)
         }
     }
 
@@ -86,11 +81,11 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
                     dismiss()
                 }
                 R.id.menu_reset -> viewModel.initContent(true) { content ->
-                    binding.contentView.setText(content)
+                    editor.display(content, 0)
                     ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
                 }
                 R.id.menu_copy_all -> requireContext()
-                    .sendToClip("${binding.toolBar.title}\n${binding.contentView.text}")
+                    .sendToClip("${binding.toolBar.title}\n${editor.text.orEmpty()}")
             }
             return@setOnMenuItemClickListener true
         }
@@ -121,7 +116,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     }
 
     private fun save() {
-        val content = binding.contentView.text?.toString() ?: return
+        val content = editor.text ?: return
         Coroutine.async {
             val book = ReadBook.book ?: return@async
             val chapter = appDb.bookChapterDao

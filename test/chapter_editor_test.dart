@@ -1,0 +1,43 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/chapter_editor.dart';
+
+void main() {
+  testWidgets('chapter editor restores the current line and rejects stale reloads', (tester) async {
+    const channel = MethodChannel('funread/chapterEditor');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final changes = <Map>[];
+    final text = 'line 😀\n' * 120;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff003366, 'text': 0xff111111};
+      }
+      if (call.method == 'ready') return {'revision': 1, 'offset': text.length ~/ 2, 'text': text};
+      expect(call.method, 'edit');
+      changes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ChapterEditorPanel()));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    final editor = tester.widget<TextField>(field);
+    expect(editor.controller!.text, text);
+    expect(editor.scrollController!.offset, greaterThan(0));
+    await tester.enterText(field, '书😀\n第二段');
+    expect(changes.single, {'revision': 1, 'text': '书😀\n第二段'});
+    Future<void> reload(int revision, String value) async {
+      final data = {'revision': revision, 'text': value, 'offset': 0};
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall('content', data)), (_) {});
+      await tester.pumpAndSettle();
+    }
+    await reload(2, '重置');
+    await reload(1, 'old');
+    expect(editor.controller!.text, '重置');
+    expect(changes, hasLength(1));
+    await tester.enterText(field, '');
+    expect(changes.last, {'revision': 2, 'text': ''});
+  });
+}

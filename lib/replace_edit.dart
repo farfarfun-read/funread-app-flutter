@@ -108,7 +108,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
     final labels = config['labels'] as Map;
     Widget field(String key) {
       final numeric = key == 'timeout';
-      return Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 5), child: TextField(
+      return Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TextField(
         controller: _fields[key], focusNode: _focus[key],
         maxLines: numeric ? 1 : null,
         keyboardType: numeric ? TextInputType.number : TextInputType.multiline,

@@ -95,7 +95,7 @@ class _RuleEditState extends State<RuleEditPanel> {
               ],
             )),
             Flexible(child: SingleChildScrollView(padding: const EdgeInsets.only(top: 6), child: Column(children: [
-              for (final field in _fields.entries) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 5), child: TextField(
+              for (final field in _fields.entries) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TextField(
                 controller: field.value, maxLines: null, enabled: !_saving,
                 style: TextStyle(fontSize: 18, color: Color(config['text'])),
                 cursorColor: accent,

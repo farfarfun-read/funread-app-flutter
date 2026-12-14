@@ -6,11 +6,11 @@ from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 failures = []
-for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictEdit", "about", "crashes", "lookup", "tocRules", "tocEdit", "tocPicker", "sourceList", "sourceGroups", "rssList", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "importSources", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective", "edit", "edited"):
+for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictEdit", "about", "crashes", "lookup", "tocRules", "tocEdit", "tocPicker", "sourceList", "sourceGroups", "rssList", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "importSources", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective", "chapterEditor", "edit", "edited"):
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
     for phase in ("repeat", "warm", "upgrade"):
-        resumed = screen in ("reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective") or (screen in ("edit", "edited") and phase != "warm")
+        resumed = screen in ("reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective", "chapterEditor") or (screen in ("edit", "edited") and phase != "warm")
         baseline = "repeat" if resumed else "original"
         if phase == baseline:
             continue
@@ -48,7 +48,7 @@ for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
-        if screen in ("rssHistory", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective", "edit", "edited"):
+        if screen in ("rssHistory", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "effective", "chapterEditor", "edit", "edited"):
             continue
         # The fixture contains text on a light surface. A white-on-white regression
         # can pass the accessibility checks while leaving all labels unreadable.
