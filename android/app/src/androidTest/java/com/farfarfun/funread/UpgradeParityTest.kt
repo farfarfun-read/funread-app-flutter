@@ -159,6 +159,7 @@ class UpgradeParityTest {
         capture(AboutActivity::class.java, "about", "GPL-3.0",
             instrumentation.targetContext.getString(R.string.check_update),
             instrumentation.targetContext.getString(R.string.update_log))
+        val logs = runCatching { logDialogsFixture { screenshot("crashes") } }
         val result = encodings()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
@@ -175,7 +176,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOf(export, editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
+        val failures = listOf(logs, export, editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first

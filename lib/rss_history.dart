@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
+
 const _channel = MethodChannel('funread/rssHistory');
 
 class RssHistoryPanel extends StatefulWidget {
@@ -76,9 +78,6 @@ class _RssHistoryState extends State<RssHistoryPanel> {
     if (_failed) return Material(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh)));
     final config = _config;
     if (config == null) return const SizedBox.shrink();
-    final primary = Color(config['primary']);
-    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.light
-        ? Colors.black87 : Colors.white;
     final lineHeight = (MediaQuery.textScalerOf(context).scale(14) * 1.35).ceilToDouble();
     final extent = 2 * lineHeight + 12;
     final height = (kToolbarHeight + extent * _rows.length).ceil();
@@ -92,13 +91,7 @@ class _RssHistoryState extends State<RssHistoryPanel> {
       color: Color(config['background']),
       textStyle: TextStyle(color: Color(config['secondary']), fontSize: 14, height: 1.35),
       child: Column(children: [
-        Material(color: primary, child: SizedBox(height: kToolbarHeight, child: Row(children: [
-          const SizedBox(width: 16),
-          Expanded(child: Text(config['labels']['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 20, color: onPrimary, fontWeight: FontWeight.w500))),
-          TextButton(onPressed: () => _channel.invokeMethod('clear'),
-            child: Text((config['labels']['clear'] as String).toUpperCase(), style: TextStyle(color: onPrimary))),
-        ]))),
+        ReaderListBar(config: config, onClear: () => _channel.invokeMethod('clear')),
         Expanded(child: ListView.builder(
           padding: EdgeInsets.zero, itemExtent: extent, itemCount: _rows.length,
           itemBuilder: (_, i) => _record(i),

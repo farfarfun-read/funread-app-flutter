@@ -15,6 +15,7 @@ import 'edit_book.dart';
 import 'explore_books.dart';
 import 'favorites.dart';
 import 'my.dart';
+import 'logs.dart';
 import 'page_keys.dart';
 import 'reader_layout.dart';
 import 'records.dart';
@@ -59,6 +60,7 @@ class FunRead extends StatelessWidget {
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),
+      "/logs" => const LogsPanel(),
       "/about" => const AboutScreen(),
       "/shelf" => const ShelfScreen(),
       "/sourceDebug" => const SourceDebugScreen(),

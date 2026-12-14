@@ -42,6 +42,26 @@ class ReaderTheme extends StatelessWidget {
   }
 }
 
+class ReaderListBar extends StatelessWidget {
+  const ReaderListBar({super.key, required this.config, required this.onClear});
+  final Map config;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Color(config['primary']);
+    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.light
+        ? Colors.black87 : Colors.white;
+    return Material(color: primary, child: SizedBox(height: kToolbarHeight, child: Row(children: [
+          const SizedBox(width: 16),
+          Expanded(child: Text(config['labels']['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 20, color: onPrimary, fontWeight: FontWeight.w500))),
+          TextButton(onPressed: onClear,
+            child: Text((config['labels']['clear'] as String).toUpperCase(), style: TextStyle(color: onPrimary))),
+        ])));
+  }
+}
+
 class ReaderDivider extends StatelessWidget {
   const ReaderDivider({super.key, this.color});
   final Color? color;

@@ -1,45 +1,22 @@
 package com.farfarfun.funread.ui.rss.article
 
-import android.os.Bundle
 import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
-import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
+import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ReadRecordDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
-    private var height = 56
-
-    override fun onStart() {
-        super.onStart()
-        resize(height)
-    }
-
-    private fun resize(dp: Int) {
-        height = dp
-        val decor = dialog?.window?.decorView ?: return
-        val available = requireActivity().windowManager.windowSize.heightPixels
-        setLayout(0.9f, (dp.dpToPx() + decor.paddingTop + decor.paddingBottom).coerceAtMost(available))
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
-        }
-    }
+class ReadRecordDialog : ReaderListDialog() {
+    override fun panel() = Panel()
 
     class Panel : ReaderPane("rssHistory") {
         override fun shouldAttachEngineToActivity() = false

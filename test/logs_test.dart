@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/logs.dart';
+
+void main() {
+  for (final crash in [false, true]) {
+    testWidgets('log selection, links and clearing (crash=$crash)', (tester) async {
+      const channel = MethodChannel('funread/logs');
+      const message = 'https://example.invalid';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+            'text': 0xff111111, 'secondary': 0xff555555, 'crash': crash,
+            'labels': {'title': 'Log', 'clear': 'Clear'},
+          };
+        }
+        if (call.method == 'ready') {
+          if (crash) return [{'message': '错误😀.txt'}];
+          return [
+            {'time': '09:00', 'message': message, 'error': true, 'links': [[0, message.length]]},
+            {'time': '08:00', 'message': 'No exception', 'error': false, 'links': []},
+          ];
+        }
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: LogsPanel()));
+      await tester.pumpAndSettle();
+      if (crash) {
+        await tester.tap(find.text('错误😀.txt'));
+        expect(calls.last.arguments, '错误😀.txt');
+      } else {
+        await tester.tap(find.text('08:00'));
+        expect(calls.last.method, 'height');
+        await tester.tap(find.text('09:00'));
+        expect(calls.last.arguments, 0);
+        await tester.tapAt(tester.getTopLeft(find.text(message)) + const Offset(10, 9));
+        expect(calls.last.method, 'link');
+        expect(calls.last.arguments, {'row': 0, 'link': 0});
+      }
+      await tester.tap(find.text('CLEAR'));
+      await tester.pumpAndSettle();
+      expect(calls.last.method, 'clear');
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('rows', [])), null);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments, kToolbarHeight.toInt());
+    });
+  }
+}

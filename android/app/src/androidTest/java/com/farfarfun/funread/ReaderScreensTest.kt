@@ -11,6 +11,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.constant.PreferKey
@@ -44,6 +45,9 @@ import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.about.AppLogDialog
+import com.farfarfun.funread.ui.about.CrashLogsDialog
+import java.io.File
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
@@ -77,6 +81,40 @@ internal fun expectVisible(vararg expected: String) {
         SystemClock.sleep(200)
     }
     throw AssertionError("Missing ${expected.toList()} in $actual")
+}
+
+internal fun logDialogsFixture(captureCrash: () -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dir = File(checkNotNull(context.externalCacheDir), "crash")
+    check(dir.isDirectory || dir.mkdirs())
+    val first = File(dir, "zz-CI-001.txt")
+    val second = File(dir, "zz-CI-002-雪.txt")
+    check(!first.exists() && !second.exists())
+    try {
+        first.writeText("first")
+        second.writeText("second")
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            expectVisible("GPL-3.0")
+            val logs = AppLogDialog()
+            AppLog.putNotSave("CI failure 雪", IllegalStateException("Fixture"))
+            AppLog.putNotSave("https://example.invalid/log")
+            scenario.onActivity { logs.show(it.supportFragmentManager, "app-log") }
+            expectVisible("CI failure 雪", "example.invalid/log")
+            val crashes = CrashLogsDialog()
+            scenario.onActivity {
+                logs.dismissNow()
+                crashes.show(it.supportFragmentManager, "crashes")
+            }
+            expectVisible(first.name, second.name)
+            val names = visibleText(checkNotNull(automation.rootInActiveWindow))
+            check(names.indexOf(second.name) < names.indexOf(first.name))
+            captureCrash()
+            scenario.onActivity { crashes.dismissNow() }
+        }
+    } finally {
+        first.delete()
+        second.delete()
+    }
 }
 
 internal fun cacheBooksFixture(capture: () -> Unit) {
@@ -115,6 +153,11 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun logDialogs() {
+        logDialogsFixture {}
+    }
+
     @Test
     fun cacheBooksExcludeAudio() {
         cacheBooksFixture { offlineExport() }
