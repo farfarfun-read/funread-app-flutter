@@ -8,8 +8,14 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.association.OnLineImportActivity
+import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal fun importFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -82,6 +88,68 @@ internal fun importFixture(capture: (String) -> Unit) {
                 expectVisible("确认在线导入", url)
                 clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
             }
+        }
+        val requests = ConcurrentLinkedQueue<String>()
+        val configName = "CI layout 雪"
+        val configs = ReadBookConfig.configList
+        check(configs.none { it.name == configName })
+        val server = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession): Response {
+                val path = session.uri
+                requests.add(path)
+                val json = when (path) {
+                    "/rss" -> rss
+                    "/unknown" -> """[{"invalid":true}]"""
+                    "/rules" -> replace
+                    else -> null
+                }
+                if (json != null) return newFixedLengthResponse(Response.Status.OK, "application/json", json)
+                val color = if (path == "/layout") "#aaaabb" else "#ddddcc"
+                val bytes = ByteArrayOutputStream()
+                ZipOutputStream(bytes).use { zip ->
+                    zip.putNextEntry(ZipEntry("readConfig.json"))
+                    zip.write("""{"name":"$configName","bgStr":"$color"}""".toByteArray())
+                }
+                return newFixedLengthResponse(Response.Status.OK, "application/zip",
+                    bytes.toByteArray().inputStream(), bytes.size().toLong())
+            }
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.listeningPort}"
+            val ok = context.getString(android.R.string.ok)
+            fun confirm(link: String, path: String, checkResult: () -> Unit) {
+                val before = requests.size
+                launch(link, base + path) {
+                    expectVisible("确认在线导入", base + path)
+                    assertEquals(before, requests.size)
+                    clickLabel(ok, ignoreCase = true)
+                    checkResult()
+                }
+                assertEquals(before + 1, requests.size)
+                assertEquals(path, requests.last())
+            }
+            preview("rsssource/importonline", "$base/rss#requestWithoutUA", "CI RSS")
+            assertEquals(listOf("/rss"), requests.toList())
+            confirm("unknown/importonline", "/rules") {
+                expectVisible("CI replace", count(1, 1))
+                clickLabel(context.getString(R.string.cancel))
+            }
+            confirm("import/unknown", "/unknown") {
+                expectVisible("格式不对")
+                clickLabel(ok, ignoreCase = true)
+            }
+            for ((link, path) in listOf("import/readConfig" to "/layout", "import/unknown" to "/overwrite")) {
+                confirm(link, path) {
+                    expectVisible("导入排版成功")
+                    val stored = configs.single { it.name == configName }
+                    assertEquals(if (path == "/layout") "#aaaabb" else "#ddddcc", stored.bgStr)
+                    clickLabel(ok, ignoreCase = true)
+                }
+            }
+        } finally {
+            server.stop()
+            configs.removeAll { it.name == configName }
         }
     } finally {
         dao.delete(existing, unchanged)

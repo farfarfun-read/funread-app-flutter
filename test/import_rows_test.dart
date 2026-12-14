@@ -22,6 +22,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel()));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Same').first).dx, 40);
     await tester.tap(find.text('Same').last);
     await tester.tap(find.text('Open').first);
     await tester.tap(find.byType(Checkbox).first);

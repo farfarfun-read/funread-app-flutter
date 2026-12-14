@@ -72,8 +72,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             Expanded(child: MergeSemantics(child: InkWell(
               onTap: toggle,
               child: Row(children: [
-                Checkbox(value: row[2], activeColor: Color(config['accent']),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, onChanged: (_) => toggle()),
+                SizedBox(width: 32, height: 40, child: Checkbox(
+                  value: row[2], activeColor: Color(config['accent']),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                  onChanged: (_) => toggle(),
+                )),
                 Flexible(child: Text(row[0], maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Color(config['text']), fontSize: 14))),
                 Padding(padding: const EdgeInsets.all(8), child: Text(row[1], style: secondary)),
