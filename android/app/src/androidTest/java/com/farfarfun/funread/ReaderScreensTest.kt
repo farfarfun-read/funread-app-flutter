@@ -46,6 +46,7 @@ import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.data.entities.SearchKeyword
 import com.farfarfun.funread.data.entities.Server
 import com.farfarfun.funread.ui.book.import.remote.ServerConfigDialog
+import com.farfarfun.funread.ui.book.import.remote.ServersDialog
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.ui.book.explore.ExploreShowActivity
 import fi.iki.elonen.NanoHTTPD
@@ -251,6 +252,37 @@ internal fun speechEngineFixture(capture: (String) -> Unit) {
         AppConfig.ttsEngine = initial
         ReadAloud.upReadAloudClass()
         dao.delete(engine)
+    }
+}
+
+internal fun serversFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dao = appDb.serverDao
+    val id = 4611686018427387907L
+    val rows = arrayOf(Server(id = id, name = "CI North", sortNumber = -200),
+        Server(id = id + 1, name = "CI South", sortNumber = -199))
+    val original = AppConfig.remoteServerId
+    check(rows.all { dao.get(it.id) == null })
+    try {
+        dao.insert(*rows)
+        AppConfig.remoteServerId = id
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            fun select(button: Int, expected: Long) {
+                scenario.onActivity { ServersDialog().show(it.supportFragmentManager, "servers") }
+                expectVisible("CI North", "CI South")
+                if (button == R.string.cancel) capture("servers")
+                clickLabel("CI South")
+                clickLabel(context.getString(button))
+                expectVisible("GPL-3.0", absent = "CI South")
+                assertEquals(expected, AppConfig.remoteServerId)
+            }
+            select(R.string.cancel, id)
+            select(R.string.ok, id + 1)
+            select(R.string.text_default, -1L)
+        }
+    } finally {
+        AppConfig.remoteServerId = original
+        dao.delete(*rows)
     }
 }
 
@@ -523,6 +555,11 @@ class ReaderScreensTest {
     @Test
     fun sourceEditors() {
         sourceEditorsFixture({})
+    }
+
+    @Test
+    fun serverSelection() {
+        serversFixture({})
     }
 
     @Test

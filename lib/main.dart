@@ -33,6 +33,7 @@ import 'rss_history.dart';
 import 'search.dart';
 import 'search_content.dart';
 import 'search_scope.dart';
+import 'servers.dart';
 import 'shelf.dart';
 import 'source_debug.dart';
 import 'source_groups.dart';
@@ -80,6 +81,7 @@ class FunRead extends StatelessWidget {
       "/openUrl" => const OpenUrlPanel(),
       "/verification" => const VerificationPanel(),
       "/searchScope" => const SearchScopePanel(),
+      "/servers" => const ServersPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),

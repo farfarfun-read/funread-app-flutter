@@ -174,6 +174,7 @@ class UpgradeParityTest {
         val sourceEditors = runCatching { sourceEditorsFixture(::screenshot, ::changeField) }
         val ttsEditor = runCatching { ttsEditorFixture(::screenshot, ::changeField) }
         val serverEditor = runCatching { serverEditorFixture(::screenshot, ::changeField) }
+        val servers = runCatching { serversFixture(::screenshot) }
         val engines = runCatching { speechEngineFixture(::screenshot) }
         val audio = runCatching { audioFixture(::screenshot) }
         val imports = runCatching { importFixture(::screenshot) }
@@ -214,7 +215,7 @@ class UpgradeParityTest {
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
-            toasts, scopes, export, titles, reading, editor,
+            toasts, scopes, servers, export, titles, reading, editor,
             web, sockets, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
