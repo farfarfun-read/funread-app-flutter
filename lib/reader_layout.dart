@@ -117,20 +117,7 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
   Future<void> _choose(String field, int? slot) async {
     final config = _config!;
     final options = config['options'][field] as List;
-    final index = await showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        backgroundColor: Color(config['background']),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        children: [
-          for (var i = 0; i < options.length; i++)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, i),
-              child: Text(options[i], style: TextStyle(fontSize: 16, color: Color(config['text']))),
-            ),
-        ],
-      ),
-    );
+    final index = await _channel.invokeMethod<int>('pickOption', {'items': options});
     if (index == null || !mounted) return;
     try {
       final choices = await _channel.invokeMapMethod('select', {

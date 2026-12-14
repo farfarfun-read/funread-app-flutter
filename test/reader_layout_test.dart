@@ -126,6 +126,10 @@ void main() {
           'choices': choices, 'options': {'slots': ['-', 'time'], 'dividerColor': ['follow', 'default', 'custom']},
         };
       }
+      if (call.method == 'pickOption') {
+        final items = call.arguments['items'] as List;
+        return items.contains('time') ? items.indexOf('time') : items.indexOf('custom');
+      }
       if (call.method != 'height') calls.add(call);
       if (call.method == 'select' && call.arguments['field'] == 'slots') {
         return {...choices, 'slots': ['-', '-', '-', '-', '-', 'time']};
@@ -147,14 +151,10 @@ void main() {
     await tester.ensureVisible(find.text('right').last);
     await tester.tap(find.text('right').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text('time')));
-    await tester.pumpAndSettle();
     expect(calls.last.arguments, {'field': 'slots', 'index': 1, 'slot': 5});
     expect(tester.getTopLeft(find.text('time')).dy, greaterThan(tester.getTopLeft(find.text('footer')).dy));
     await tester.ensureVisible(find.text('#123456'));
     await tester.tap(find.text('#123456'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('custom'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, {'field': 'dividerColor', 'index': 2});
   });

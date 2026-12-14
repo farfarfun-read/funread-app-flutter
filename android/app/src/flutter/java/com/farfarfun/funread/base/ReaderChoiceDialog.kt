@@ -46,7 +46,8 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             return
         }
         val radio = requireArguments().getInt("selected", -2) != -2
-        resize((if (radio) 110 else 62) + items.size * 48)
+        val title = if (requireArguments().getString("title").isNullOrEmpty()) 0 else 54
+        resize(8 + title + (if (radio) 48 else 0) + items.size * 48)
     }
 
     override fun onDismiss(dialog: DialogInterface) {

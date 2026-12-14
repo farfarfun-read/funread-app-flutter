@@ -73,6 +73,7 @@ internal object NativeCore {
     external fun bottomOffsets(
         count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int
     ): FloatArray?
+    external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun pageBounds(
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?

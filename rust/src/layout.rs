@@ -3,6 +3,36 @@ use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
+    env: JNIEnv,
+    _object: JObject,
+    current: JIntArray,
+    index: jint,
+    value: jint,
+) -> jintArray {
+    let result = (|| {
+        let mut slots = [0; 6];
+        if env.get_array_length(&current).ok()? != 6 || !(0..6).contains(&index) {
+            return None;
+        }
+        env.get_int_array_region(&current, 0, &mut slots).ok()?;
+        // A non-empty item may appear only once across both the header and the footer.
+        if value != 0 {
+            for slot in &mut slots {
+                if *slot == value {
+                    *slot = 0;
+                }
+            }
+        }
+        slots[index as usize] = value;
+        let out = env.new_int_array(6).ok()?;
+        env.set_int_array_region(&out, 0, &slots).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 // -1 pages means there is no chapter. A chapter with zero pages may still be laying out.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(

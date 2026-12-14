@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -119,10 +120,18 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                             "header" -> headerMode = getHeaderModes(requireContext()).keys.elementAt(i)
                             "footer" -> footerMode = getFooterModes(requireContext()).keys.elementAt(i)
                             "slots" -> {
-                                val target = slots[requireNotNull(call.argument<Int>("slot"))]
+                                val index = requireNotNull(call.argument<Int>("slot"))
+                                require(index in slots.indices)
                                 val value = tipValues[i]
-                                if (value != none) slots.forEach { if (it.get() == value) it.set(none) }
-                                target.set(value)
+                                val updated = if (NativeCore.available) {
+                                    NativeCore.tipSlots(IntArray(slots.size) { slots[it].get() }, index, value)
+                                } else null
+                                if (updated != null) {
+                                    slots.forEachIndexed { j, slot -> slot.set(updated[j]) }
+                                } else {
+                                    if (value != none) slots.forEach { if (it.get() == value) it.set(none) }
+                                    slots[index].set(value)
+                                }
                             }
                             "color", "dividerColor" -> {
                                 val text = field == "color"
