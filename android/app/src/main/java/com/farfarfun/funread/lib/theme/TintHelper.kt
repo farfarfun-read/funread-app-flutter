@@ -344,7 +344,15 @@ object TintHelper {
         thumb: Boolean,
         compatSwitch: Boolean,
         useDarker: Boolean
-    ): Drawable? {
+    ): Drawable? = createTintedDrawable(from, switchColors(context, tint, thumb, compatSwitch, useDarker))
+
+    internal fun switchColors(
+        context: Context,
+        @ColorInt tint: Int,
+        thumb: Boolean,
+        compatSwitch: Boolean,
+        useDarker: Boolean
+    ): ColorStateList {
         var tint1 = tint
         if (useDarker) {
             tint1 = ColorUtils.shiftColor(tint1, 1.1f)
@@ -377,7 +385,7 @@ object TintHelper {
             normal = ColorUtils.stripAlpha(normal)
         }
 
-        val sl = ColorStateList(
+        return ColorStateList(
             arrayOf(
                 intArrayOf(-android.R.attr.state_enabled),
                 intArrayOf(
@@ -390,7 +398,6 @@ object TintHelper {
             ),
             intArrayOf(disabled, normal, tint1, tint1)
         )
-        return createTintedDrawable(from, sl)
     }
 
     fun setTint(

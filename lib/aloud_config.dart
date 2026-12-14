@@ -130,6 +130,11 @@ class _AloudConfigState extends State<AloudConfigPanel> {
         _channel.invokeMethod('height', height);
       }
     });
+    WidgetStateProperty<Color> colors(String part) => WidgetStateProperty.resolveWith((states) {
+      final key = states.contains(WidgetState.disabled) ? 'disabled'
+        : states.contains(WidgetState.selected) ? 'on' : 'off';
+      return Color(config[part][key]);
+    });
     Widget preference(Map item) {
       final enabled = item['key'] != 'pauseReadAloudWhilePhoneCalls' || ignoreFocus;
       final bool? value = item['value'];
@@ -143,14 +148,17 @@ class _AloudConfigState extends State<AloudConfigPanel> {
               crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(item['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 16, height: 22 / 16, letterSpacing: 0, color: Color(config['text']))),
-                const SizedBox(height: 3),
-                Text(item['summary'], style: TextStyle(fontSize: 13, letterSpacing: 0, color: Color(config['summary']))),
+                if ((item['summary'] as String).isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(item['summary'], style: TextStyle(fontSize: 13, letterSpacing: 0,
+                    height: 15 / 13, color: Color(config['summary']))),
+                ],
               ],
             )),
             if (value != null) ...[
               const SizedBox(width: 8),
-              SizedBox(width: 48, child: Switch(value: value, activeThumbColor: accent,
-                activeTrackColor: accent.withValues(alpha: .5),
+              SizedBox(width: 48, child: Switch(value: value,
+                thumbColor: colors('thumb'), trackColor: colors('track'),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: enabled ? (_) => _activate(item) : null)),
             ],
@@ -161,13 +169,15 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     final background = Color(config['background']);
     return Theme(
       data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
-      child: Material(color: background, child: SingleChildScrollView(
-        child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(config['labels']['title'], style: TextStyle(
-              color: accent, fontSize: 13, letterSpacing: 0, height: 16 / 13, fontWeight: FontWeight.w500))),
-          for (final item in items) preference(item),
-        ]),
+      child: Material(color: background, child: Scrollbar(thickness: 4, radius: Radius.zero,
+        child: SingleChildScrollView(
+          child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+              child: Text(config['labels']['title'], style: TextStyle(
+                color: accent, fontSize: 13, letterSpacing: 0, height: 16 / 13, fontWeight: FontWeight.w500))),
+            for (final item in items) preference(item),
+          ]),
+        ),
       )),
     );
   }

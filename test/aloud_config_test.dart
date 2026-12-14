@@ -64,11 +64,13 @@ void main() {
         return {
           'background': 0xffffffff, 'accent': 0xff006622, 'text': 0xff222222, 'summary': 0xff333333,
           'labels': {'title': '朗读设置'},
+          'thumb': {'on': 0xff006622, 'off': 0xfffafafa, 'disabled': 0xffbdbdbd},
+          'track': {'on': 0x80006622, 'off': 0x43000000, 'disabled': 0x1f000000},
           'items': [
             {'key': 'ignoreAudioFocus', 'title': '忽略焦点', 'summary': '焦点', 'value': ignore},
             {'key': 'pauseReadAloudWhilePhoneCalls', 'title': '来电暂停', 'summary': '电话', 'value': true},
             {'key': 'appTtsEngine', 'title': '引擎', 'summary': '系统'},
-            {'key': 'sysTtsConfig', 'title': '系统设置', 'summary': '设置'},
+            {'key': 'sysTtsConfig', 'title': '系统设置', 'summary': ''},
           ],
         };
       }
@@ -79,7 +81,13 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AloudConfigPanel()));
     await tester.pumpAndSettle();
     final pause = find.byType(Switch).last;
-    expect(tester.widget<Switch>(pause).onChanged, isNull);
+    final toggle = tester.widget<Switch>(pause);
+    expect(toggle.onChanged, isNull);
+    expect(toggle.thumbColor!.resolve({WidgetState.disabled, WidgetState.selected}), const Color(0xffbdbdbd));
+    expect(toggle.trackColor!.resolve({}), const Color(0x43000000));
+    expect(toggle.trackColor!.resolve({WidgetState.selected}), const Color(0x80006622));
+    expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thickness, 4);
+    expect(find.text(''), findsNothing);
     expect(tester.getSize(find.text('来电暂停')).height, 22);
     expect(find.ancestor(of: find.text('来电暂停'), matching: find.byType(Opacity)), findsNothing);
     await tester.tap(find.text('来电暂停'));

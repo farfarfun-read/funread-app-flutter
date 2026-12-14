@@ -12,6 +12,9 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.IntentHelp
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.lib.theme.TintHelper
+import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -92,7 +95,18 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             }
             defaults.apply()
             ready = true
-            return mapOf("items" to rows, "summary" to requireContext().getCompatColor(R.color.tv_text_summary))
+            val context = requireContext()
+            fun switchColors(thumb: Boolean): Map<String, Int> {
+                val colors = TintHelper.switchColors(context, context.accentColor, thumb, true, AppConfig.isNightTheme)
+                val enabled = android.R.attr.state_enabled
+                return mapOf(
+                    "disabled" to colors.getColorForState(intArrayOf(-enabled), 0),
+                    "off" to colors.getColorForState(intArrayOf(enabled), 0),
+                    "on" to colors.getColorForState(intArrayOf(enabled, android.R.attr.state_checked), 0)
+                )
+            }
+            return mapOf("items" to rows, "summary" to context.getCompatColor(R.color.tv_text_summary),
+                "thumb" to switchColors(true), "track" to switchColors(false))
         }
 
         override fun onResume() {
