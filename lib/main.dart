@@ -9,6 +9,7 @@ import 'auto_read.dart';
 import 'bookmarks.dart';
 import 'cache.dart';
 import 'chapters.dart';
+import 'check_source.dart';
 import 'rule_list.dart';
 import 'dict.dart';
 import 'rule_edit.dart';
@@ -73,6 +74,7 @@ class FunRead extends StatelessWidget {
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
+      "/checkSource" => const CheckSourcePanel(),
       "/sourceGroups" => const SourceGroupsPanel(),
       "/sourceFields" => const SourceFieldsPanel(),
       "/dict" => const DictPanel(),

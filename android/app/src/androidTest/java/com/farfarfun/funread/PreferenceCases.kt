@@ -38,6 +38,7 @@ private val theme = listOf(
 )
 
 private val cases = listOf(
+    PreferenceCase("checkSource", null, "37s 搜索 详情 目录") { appCtx.getPrefString(PreferKey.checkSource) },
     PreferenceCase("language", null, "tw") { appCtx.getPrefString(PreferKey.language) },
     PreferenceCase("themeMode", "0", "2") { appCtx.getPrefString(PreferKey.themeMode, "0") },
     PreferenceCase("userAgent", null, "CI/1.3.1") { appCtx.getPrefString(PreferKey.userAgent) },
