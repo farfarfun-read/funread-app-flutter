@@ -27,16 +27,17 @@ class _ChoiceState extends State<ReaderChoicePanel> {
       return Material(color: Color(config['background']), child: SingleChildScrollView(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-            child: Text(config['title'], style: TextStyle(fontSize: 20, color: color,
+            child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
               height: 1.2, fontWeight: FontWeight.w500))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextFormField(
             initialValue: initial, onChanged: (value) => _value = value,
-            style: TextStyle(fontSize: 18, color: color),
-            decoration: InputDecoration(hintText: config['hint'],
+            style: TextStyle(fontSize: 18, color: color, letterSpacing: 0),
+            decoration: InputDecoration(hintText: config['hint'], isDense: true,
+              contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
               enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
               focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2))),
           )),
-          Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 6), child: Row(
+          Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 14), child: Row(
             mainAxisAlignment: MainAxisAlignment.end, children: [
               for (final key in ['cancel', 'ok'])
                 TextButton(
@@ -53,7 +54,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if ((config['title'] as String).isNotEmpty)
           Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
-          child: Text(config['title'], style: TextStyle(fontSize: 20, color: color,
+          child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
             height: 1.2, fontWeight: FontWeight.w500))),
         Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),
           itemCount: items.length, itemBuilder: (context, index) => Semantics(

@@ -466,6 +466,53 @@ class UpgradeParityTest {
         check(text.none { it.selected })
     }
 
+    private fun speechSettings(scenario: ActivityScenario<ReadBookActivity>) {
+        val context = instrumentation.targetContext
+        val prefs = context.defaultSharedPreferences
+        val focus = "ignoreAudioFocus"
+        val phone = "pauseReadAloudWhilePhoneCalls"
+        val initial = prefs.all
+        val focusTitle = context.getString(R.string.ignore_audio_focus_title)
+        val phoneTitle = context.getString(R.string.pause_read_aloud_while_phone_calls_title)
+        fun toggle(title: String, key: String, expected: Boolean) {
+            clickLabel(title)
+            val end = SystemClock.elapsedRealtime() + 5000
+            while (prefs.all[key] != expected && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+            assertEquals(key, expected, prefs.all[key])
+        }
+        try {
+            check(prefs.edit().putBoolean(focus, false).putBoolean(phone, false).commit())
+            for (reopen in listOf(false, true)) {
+                val dialog = ReadAloudConfigDialog()
+                scenario.onActivity { dialog.show(it.supportFragmentManager, "aloudConfig") }
+                try {
+                    expectVisible(context.getString(R.string.aloud_config), focusTitle, phoneTitle)
+                    assertEquals(reopen, prefs.all[focus])
+                    assertEquals(reopen, prefs.all[phone])
+                    if (reopen) {
+                        toggle(focusTitle, focus, false)
+                        screenshot("aloudDisabled")
+                        assertEquals(true, prefs.all[phone])
+                    } else {
+                        screenshot("aloudConfig")
+                        toggle(focusTitle, focus, true)
+                        screenshot("aloudEnabled")
+                        toggle(phoneTitle, phone, true)
+                    }
+                } finally {
+                    scenario.onActivity { dialog.dismissNow() }
+                }
+            }
+        } finally {
+            val restore = prefs.edit()
+            for (key in listOf(focus, phone)) {
+                val saved = initial[key]
+                if (saved is Boolean) restore.putBoolean(key, saved) else restore.remove(key)
+            }
+            check(restore.commit())
+        }
+    }
+
     private fun pageKeys(scenario: ActivityScenario<ReadBookActivity>) {
         val context = instrumentation.targetContext
         val prefs = context.defaultSharedPreferences
@@ -818,11 +865,7 @@ class UpgradeParityTest {
                     context.getString(R.string.title_font_size))
                 screenshot("tips")
                 it.onActivity { tips.dismissNow() }
-                val aloudConfig = ReadAloudConfigDialog()
-                it.onActivity { activity -> aloudConfig.show(activity.supportFragmentManager, "aloudConfig") }
-                expectVisible(context.getString(R.string.aloud_config), context.getString(R.string.ignore_audio_focus_title))
-                screenshot("aloudConfig")
-                it.onActivity { aloudConfig.dismissNow() }
+                speechSettings(it)
                 it.onActivity { activity -> activity.showClickRegionalConfig() }
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))

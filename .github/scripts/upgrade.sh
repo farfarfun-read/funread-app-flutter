@@ -73,7 +73,7 @@ compare_room() {
 # Keep the schema comparison independent of any screen or permission failure.
 failed=0
 mode=${1:-full}
-reader_panels=(grid auto playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig effective chapterEditor)
+reader_panels=(grid auto playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig aloudEnabled aloudDisabled effective chapterEditor)
 source_panels=(sourceList sourceLogin webLogin sourceGroups pickSource rssList filePicker fileActions qrScan manualPath folderPicker)
 if [[ "$mode" == full ]]; then
     compare_room original || failed=1
