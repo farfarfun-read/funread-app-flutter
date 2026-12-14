@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
 import 'source_buttons.dart';
 
 class SourceLoginFields extends StatefulWidget {
@@ -102,4 +103,34 @@ class _LoginState extends State<SourceLoginFields> {
       ),
     ));
   }
+}
+
+class WebLoginActions extends StatefulWidget {
+  const WebLoginActions({super.key});
+
+  @override
+  State<WebLoginActions> createState() => _WebLoginState();
+}
+
+class _WebLoginState extends State<WebLoginActions> {
+  static const _channel = MethodChannel('funread/webLogin');
+  final _config = _channel.invokeMapMethod('config');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
+    final config = snapshot.data;
+    if (config == null) return const SizedBox.shrink();
+    final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
+    final foreground = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    return Material(color: primary, child: Row(children: [
+      const SizedBox(width: 16),
+      Expanded(child: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: foreground, fontSize: 20, fontWeight: FontWeight.w500))),
+      IconButton(
+        tooltip: config['labels']['ok'],
+        icon: Image.memory(config['check'], width: 24, height: 24, color: foreground),
+        onPressed: () => _channel.invokeMethod<void>('confirm'),
+      ),
+    ]));
+  });
 }

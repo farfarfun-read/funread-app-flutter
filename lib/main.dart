@@ -116,6 +116,7 @@ class FunRead extends StatelessWidget {
       "/about" => const AboutScreen(),
       "/shelf" => const ShelfScreen(),
       "/sourceDebug" => const SourceDebugScreen(),
+      "/webLogin" => const WebLoginActions(),
       "/sourceLogin" => const SourceLoginFields(),
       "/readerSearch" => const ReaderSearchPanel(),
       "/search" => const SearchScreen(),

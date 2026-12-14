@@ -33,15 +33,15 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
 
-    private val binding by viewBinding(FragmentWebViewLoginBinding::bind)
+    internal val binding by viewBinding(FragmentWebViewLoginBinding::bind)
     private val viewModel by activityViewModels<SourceLoginViewModel>()
 
     private var checking = false
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        setSupportToolbar(binding.titleBar.toolbar)
         viewModel.source?.let {
             binding.titleBar.title = getString(R.string.login_source, it.getTag())
+            attachLoginActions()
             initWebView(it)
         }
     }
@@ -51,17 +51,14 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem) {
-        when (item.itemId) {
-            R.id.menu_ok -> {
-                if (!checking) {
-                    checking = true
-                    binding.titleBar.snackbar(R.string.check_host_cookie)
-                    viewModel.source?.let {
-                        loadUrl(it)
-                    }
-                }
-            }
-        }
+        if (item.itemId == R.id.menu_ok) confirmLogin()
+    }
+
+    internal fun confirmLogin() {
+        if (checking) return
+        checking = true
+        binding.titleBar.snackbar(R.string.check_host_cookie)
+        viewModel.source?.let(::loadUrl)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

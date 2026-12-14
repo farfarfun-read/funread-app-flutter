@@ -1,9 +1,34 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
+  testWidgets('web login confirms the active source with the original check icon', (tester) async {
+    const channel = MethodChannel('funread/webLogin');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'primary': 0xff003344, 'title': '登录 雪😀', 'labels': {'ok': 'OK'},
+          'check': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
+      }
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
+      width: 288, height: 56, child: WebLoginActions()))));
+    await tester.pumpAndSettle();
+    expect(find.text('登录 雪😀'), findsOneWidget);
+    await tester.tap(find.byTooltip('OK'));
+    await tester.pumpAndSettle();
+    expect(calls, ['confirm']);
+  });
+
   testWidgets('source login keeps duplicate names ordered, masks secrets and routes buttons', (tester) async {
     const channel = MethodChannel('funread/sourceLogin');
     final messenger = tester.binding.defaultBinaryMessenger;
