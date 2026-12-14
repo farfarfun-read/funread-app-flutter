@@ -305,6 +305,8 @@
 
 ## 在线导入分支（10）
 
+[cbadc96 的 API 35 四轮回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49282900464) 通过了缺少参数、空值、无效地址、加载中取消和三种书源匹配。取消后搜索记录和书架均无新增。按站点、显式 origin 及详情正则找到的书均写入 SearchBook，打开详情，未直接加入书架。该作业另外报告升级版词典与 TXT 目录规则列表空白，这两页保持未验收。
+
 在 [f09cf7f 的四轮离线回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49221441553) 中，原版三轮与升级一轮均执行完 [导入样本](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineImports.kt)。核对七类预览、勾选和取消，书源重复状态、TXT 写入、三种旧链接、确认前零请求、自动识别及未知格式、排版 ZIP 导入和同名覆盖。各阶段单独收集失败，原版重复回放的选源、升级版长章编辑失败另计。勾选范围限于这些路径，尚未覆盖每种导入的全部存储结果和无效参数。
 
 - [x] `/bookSource`
@@ -315,7 +317,7 @@
 - [x] `/dictRule`
 - [x] `/theme`
 - [x] `/readConfig`
-- [ ] `/addToBookshelf`
+- [x] `/addToBookshelf`
 - [x] `/importonline`
 
 ## Room 75 数据表（21）
@@ -545,6 +547,8 @@
 
 ## JsExtensions 声明的方法名（59）
 
+[cbadc96 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49282900464) 中 scriptHttp.txt 和 archives.txt 的三份差异均为空。按样本新增八个网络方法和八个归档方法。回环请求覆盖乱序完成、批量结果顺序、重定向、请求头、Cookie、表单原文及脚本导入。下载与缓存的直接调用已通过，等待 Rhino 显式调用后再勾选。归档覆盖 ZIP、RAR 4、7z 落盘读取、缺失条目、拒绝越界路径、无效后缀及 Rhino。7z 文件解压成功，按条目读取内存中 7z 的三个重载都抛出不可定位的 ArchiveException，Rhino 的包装异常链也一致。相同接口读取 ZIP 字节可返回原文。这是对原版限制的复现。网络执行、CookieStore、Rhino、LibArchive 与设备文件系统仍为旧实现。
+
 [c96aa69 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49204762661) 中原版三轮与升级版一轮的 encoding.txt 各 492 行且差异为空，包含 22 个成功的 Rhino 调用。此轮 WebSocket 回复关闭帧时报 Broken pipe，脚本报告此前已完整写入。下方 14 项和下一节 2 项勾选范围为 [OfflineScript.kt](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineScript.kt) 中直接调用与 Rhino 的全部对应重载，含编码、解码、转义、相对地址、简繁、章节数字和 HTML 样本。未覆盖全部字符集、语言环境和脚本。
 
 字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。[8d415b3 覆盖升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 增加时间函数的 Rhino 调用，直接对照包含负时间、跨 2038 年、三个时区偏移和错误格式。
@@ -561,42 +565,42 @@
 | hexEncodeToString、hexDecodeToByteArray、hexDecodeToString | 7 个编码样本，14 个解码样本含奇数长度、全角、无效十六进制与错误 UTF-8 序列 | 特殊输入回退 Hutool，字节转文本由 Android 完成 |
 | base64Encode、base64Decode、base64DecodeToByteArray | 0 至 15 的 flags，默认和 GBK 解码，空值、填充、换行、URL 安全字符及错误输入 | 字符集和不规范编码继续使用平台与 Hutool 兼容路径 |
 
-- [ ] `ajax`
-- [ ] `ajaxAll`
+- [x] `ajax`
+- [x] `ajaxAll`
 - [ ] `androidId`
 - [x] `base64Decode` × 3
 - [x] `base64DecodeToByteArray` × 2
 - [x] `base64Encode` × 2
 - [x] `bytesToStr` × 2
 - [ ] `cacheFile` × 2
-- [ ] `connect` × 2
+- [x] `connect` × 2
 - [x] `deleteFile`
 - [ ] `downloadFile` × 2
 - [x] `encodeURI` × 2
-- [ ] `get`
-- [ ] `get7zByteArrayContent`
-- [ ] `get7zStringContent` × 2
-- [ ] `getCookie` × 2
+- [x] `get`
+- [x] `get7zByteArrayContent`
+- [x] `get7zStringContent` × 2
+- [x] `getCookie` × 2
 - [ ] `getFile`
-- [ ] `getRarByteArrayContent`
-- [ ] `getRarStringContent` × 2
+- [x] `getRarByteArrayContent`
+- [x] `getRarStringContent` × 2
 - [ ] `getSource`
 - [x] `getTxtInFolder`
 - [ ] `getVerificationCode`
 - [ ] `getWebViewUA`
 - [x] `getZipByteArrayContent`
 - [x] `getZipStringContent` × 2
-- [ ] `head`
+- [x] `head`
 - [x] `hexDecodeToByteArray`
 - [x] `hexDecodeToString`
 - [x] `hexEncodeToString`
 - [x] `htmlFormat`
-- [ ] `importScript`
+- [x] `importScript`
 - [ ] `log`
 - [ ] `logType`
 - [ ] `longToast`
 - [ ] `openUrl` × 2
-- [ ] `post`
+- [x] `post`
 - [ ] `queryBase64TTF`
 - [ ] `queryTTF` × 2
 - [ ] `randomUUID`
@@ -613,10 +617,10 @@
 - [x] `toNumChapter`
 - [x] `toURL` × 2
 - [ ] `toast`
-- [ ] `un7zFile`
-- [ ] `unArchiveFile`
-- [ ] `unrarFile`
-- [ ] `unzipFile`
+- [x] `un7zFile`
+- [x] `unArchiveFile`
+- [x] `unrarFile`
+- [x] `unzipFile`
 - [ ] `webView`
 - [ ] `webViewGetOverrideUrl`
 - [ ] `webViewGetSource`
