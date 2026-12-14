@@ -326,12 +326,9 @@ class ExportBookService : BaseService() {
             //txt导出图片文件
             val srcList = arrayListOf<SrcData>()
             content?.split("\n")?.forEachIndexed { index, text ->
-                val matcher = AppPattern.imgPattern.matcher(text)
-                while (matcher.find()) {
-                    matcher.group(1)?.let {
-                        val src = NetworkUtils.getAbsoluteURL(chapter.url, it)
-                        srcList.add(SrcData(chapter.title, index, src))
-                    }
+                for (image in AppPattern.images(text)) {
+                    val src = NetworkUtils.getAbsoluteURL(chapter.url, image.src)
+                    srcList.add(SrcData(chapter.title, index, src))
                 }
             }
             return Pair("\n\n$content1", srcList)
@@ -619,22 +616,19 @@ class ExportBookService : BaseService() {
         val resources = arrayListOf<Resource>()
         content.split("\n").forEach { text ->
             var text1 = text
-            val matcher = AppPattern.imgPattern.matcher(text)
-            while (matcher.find()) {
-                matcher.group(1)?.let {
-                    val src = NetworkUtils.getAbsoluteURL(chapter.url, it)
-                    val originalHref =
-                        "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val href =
-                        "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val vFile = BookHelp.getImage(book, src)
-                    val fp = FileResourceProvider(vFile.parent)
-                    if (vFile.exists()) {
-                        val img = LazyResource(fp, href, originalHref)
-                        resources.add(img)
-                    }
-                    text1 = text1.replace(src, "../${href}")
+            for (image in AppPattern.images(text)) {
+                val src = NetworkUtils.getAbsoluteURL(chapter.url, image.src)
+                val originalHref =
+                    "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
+                val href =
+                    "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
+                val vFile = BookHelp.getImage(book, src)
+                val fp = FileResourceProvider(vFile.parent)
+                if (vFile.exists()) {
+                    val img = LazyResource(fp, href, originalHref)
+                    resources.add(img)
                 }
+                text1 = text1.replace(src, "../${href}")
             }
             data.append(text1).append("\n")
         }

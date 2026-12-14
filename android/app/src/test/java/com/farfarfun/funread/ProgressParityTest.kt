@@ -16,6 +16,25 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun chapterImagesMatchOriginalTagsOffsetsAndInlineText() {
+        val pieces = listOf("", "甲😀", "\ud800", "▩", "<IMG src='X'>", "<img", " src='", " src=\"",
+            " data-src='雪'", " src=\"\"", "src='a' src='b'", ">", "\"", "'>", "}'", "a>b",
+            "<img src='img.png,{\"headers\":{\"A\":1}}'>", "<img src=\"a,b\">", "\n", " alt='{}'")
+        for (a in pieces) for (b in pieces) for (c in pieces) {
+            val raw = "$a<img$b$c>尾<img src='next'>"
+            val text = raw.replace("▩", "▣")
+            val matcher = AppPattern.imgPattern.matcher(text)
+            val tags = mutableListOf<AppPattern.ImageTag>()
+            while (matcher.find()) tags.add(AppPattern.ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
+            assertEquals(text, tags, AppPattern.images(text).toList())
+            val sources = mutableListOf<String>()
+            assertEquals(text, matcher.replaceAll("▩"), AppPattern.inlineImages(raw, sources, "▩"))
+            assertEquals(text, tags.map { it.src }, sources)
+        }
+        assertEquals(listOf(2, 15, 12, 13), NativeCore.imageRanges("😀<img src='x'>".toCharArray())?.toList())
+    }
+
+    @Test
     fun mangaInkAndRgbaMatchAndroidChannelArithmetic() {
         val pixels = IntArray(65536) { (it shl 16) or (65535 - it) }
         for (threshold in -1..256) {

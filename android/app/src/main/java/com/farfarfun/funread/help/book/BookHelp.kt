@@ -133,9 +133,7 @@ object BookHelp {
         chapterList.forEach {
             val content = getContent(book, it)
             if (content != null) {
-                val matcher = AppPattern.imgPattern.matcher(content)
-                while (matcher.find()) {
-                    val src = matcher.group(1) ?: continue
+                for ((_, _, src) in AppPattern.images(content)) {
                     val mSrc = NetworkUtils.getAbsoluteURL(it.url, src)
                     imgNames.add("${MD5Utils.md5Encode16(mSrc)}.${getImageSuffix(mSrc)}")
                 }
@@ -190,9 +188,7 @@ object BookHelp {
 
     fun flowImages(bookChapter: BookChapter, content: String): Flow<String> {
         return flow {
-            val matcher = AppPattern.imgPattern.matcher(content)
-            while (matcher.find()) {
-                val src = matcher.group(1) ?: continue
+            for ((_, _, src) in AppPattern.images(content)) {
                 val mSrc = NetworkUtils.getAbsoluteURL(bookChapter.url, src)
                 emit(mSrc)
             }
@@ -358,9 +354,7 @@ object BookHelp {
         val op = BitmapFactory.Options()
         op.inJustDecodeBounds = true
         getContent(book, bookChapter)?.let {
-            val matcher = AppPattern.imgPattern.matcher(it)
-            while (matcher.find()) {
-                val src = matcher.group(1)!!
+            for ((_, _, src) in AppPattern.images(it)) {
                 val image = getImage(book, src)
                 if (!image.exists()) {
                     ret = false

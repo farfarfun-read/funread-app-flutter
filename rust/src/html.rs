@@ -1,7 +1,7 @@
 use crate::content::read;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray};
+use jni::sys::{jboolean, jcharArray, jintArray};
 use std::ptr;
 
 fn entities(mut text: &str) -> String {
@@ -127,9 +127,68 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formatHtml(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn image_ranges(text: &[u16]) -> Option<Vec<i32>> {
+    let img = b"<img".map(u16::from);
+    let key = b"src=".map(u16::from);
+    let quote = |c: u16| c == u16::from(b'"') || c == u16::from(b'\'');
+    let mut ranges = Vec::new();
+    let mut pos = 0;
+    while let Some(offset) = text[pos..].windows(4).position(|s| s == img) {
+        let start = pos + offset;
+        let attrs = start + 4;
+        let Some(len) = text[attrs..].iter().position(|&c| c == u16::from(b'>')) else {
+            break;
+        };
+        let end = attrs + len;
+        pos = end + 1;
+        // The legacy pattern greedily chooses the last src, including data-src.
+        let Some(src) = text[attrs..end]
+            .windows(5)
+            .rposition(|s| s[..4] == key && quote(s[4]))
+        else {
+            continue;
+        };
+        let value = attrs + src + 5;
+        // A missing quote may cause Java to match across tags. Defer the whole input.
+        let first = value + text[value..end].iter().position(|&c| quote(c))?;
+        let close = text[first..end]
+            .windows(2)
+            .rposition(|s| s[0] == u16::from(b'}') && quote(s[1]))
+            .filter(|&i| i >= 2)
+            .map_or(first, |i| first + i + 1);
+        ranges.extend([start as i32, pos as i32, value as i32, close as i32]);
+    }
+    Some(ranges)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    let result = (|| {
+        let ranges = image_ranges(&read(&env, &input)?)?;
+        let output = env.new_int_array(ranges.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &ranges).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_offsets_preserve_utf16_and_inline_options() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let text = units("😀<img src='a' data-src='雪,{\"x\":1}'>");
+        let r = image_ranges(&text).unwrap();
+        assert_eq!(r[0], 2);
+        assert_eq!(&text[r[2] as usize..r[3] as usize], units("雪,{\"x\":1}"));
+        assert_eq!(image_ranges(&units("<img src='broken>next'>")), None);
+    }
 
     #[test]
     fn html_replacements_preserve_order_and_indent() {

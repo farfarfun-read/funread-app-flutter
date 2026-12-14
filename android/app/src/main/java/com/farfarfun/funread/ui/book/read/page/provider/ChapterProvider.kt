@@ -200,18 +200,8 @@ object ChapterProvider {
         contents.forEach { content ->
             if (book.getImageStyle().equals(Book.imgStyleText, true)) {
                 //图片样式为文字嵌入类型
-                var text = content.replace(srcReplaceChar, "▣")
                 val srcList = LinkedList<String>()
-                val sb = StringBuffer()
-                val matcher = AppPattern.imgPattern.matcher(text)
-                while (matcher.find()) {
-                    matcher.group(1)?.let { src ->
-                        srcList.add(src)
-                        matcher.appendReplacement(sb, srcReplaceChar)
-                    }
-                }
-                matcher.appendTail(sb)
-                text = sb.toString()
+                val text = AppPattern.inlineImages(content, srcList, srcReplaceChar)
                 setTypeText(
                     book,
                     absStartX,
@@ -228,10 +218,9 @@ object ChapterProvider {
                     durY = it.second
                 }
             } else {
-                val matcher = AppPattern.imgPattern.matcher(content)
                 var start = 0
-                while (matcher.find()) {
-                    val text = content.substring(start, matcher.start())
+                for (image in AppPattern.images(content)) {
+                    val text = content.substring(start, image.start)
                     if (text.isNotBlank()) {
                         setTypeText(
                             book,
@@ -250,7 +239,7 @@ object ChapterProvider {
                     }
                     setTypeImage(
                         book,
-                        matcher.group(1)!!,
+                        image.src,
                         absStartX,
                         durY,
                         textPages,
@@ -261,7 +250,7 @@ object ChapterProvider {
                         absStartX = it.first
                         durY = it.second
                     }
-                    start = matcher.end()
+                    start = image.end
                 }
                 if (start < content.length) {
                     val text = content.substring(start, content.length)

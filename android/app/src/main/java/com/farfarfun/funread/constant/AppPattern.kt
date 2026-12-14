@@ -12,6 +12,38 @@ object AppPattern {
     //匹配格式化后的图片格式
     val imgPattern: Pattern = Pattern.compile("<img[^>]*src=['\"]([^'\"]*(?:['\"][^>]+\\})?)['\"][^>]*>")
 
+    internal data class ImageTag(val start: Int, val end: Int, val src: String)
+
+    internal fun images(text: String): Sequence<ImageTag> {
+        if ("<img" !in text) return emptySequence()
+        return sequence {
+            val ranges = if (NativeCore.available) NativeCore.imageRanges(text.toCharArray()) else null
+            if (ranges == null) {
+                val matcher = imgPattern.matcher(text)
+                while (matcher.find()) yield(ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
+            } else {
+                for (i in ranges.indices step 4) {
+                    yield(ImageTag(ranges[i], ranges[i + 1], text.substring(ranges[i + 2], ranges[i + 3])))
+                }
+            }
+        }
+    }
+
+    internal fun inlineImages(content: String, sources: MutableList<String>, marker: String): String {
+        val text = content.replace(marker, "▣")
+        if ("<img" !in text) return text
+        return buildString {
+            var offset = 0
+            for (image in images(text)) {
+                append(text, offset, image.start)
+                append(marker)
+                sources.add(image.src)
+                offset = image.end
+            }
+            append(text, offset, text.length)
+        }
+    }
+
     //dataURL图片类型
     val dataUriRegex = Regex("^data:.*?;base64,(.*)")
 

@@ -227,24 +227,13 @@ class TextChapterLayout(
             }
         }
 
-        val sb = StringBuffer()
         var isSetTypedImage = false
         contents.forEach { content ->
             currentCoroutineContext().ensureActive()
             if (isTextImageStyle) {
                 //图片样式为文字嵌入类型
-                var text = content.replace(ChapterProvider.srcReplaceChar, "▣")
                 val srcList = LinkedList<String>()
-                sb.setLength(0)
-                val matcher = AppPattern.imgPattern.matcher(text)
-                while (matcher.find()) {
-                    matcher.group(1)?.let { src ->
-                        srcList.add(src)
-                        matcher.appendReplacement(sb, ChapterProvider.srcReplaceChar)
-                    }
-                }
-                matcher.appendTail(sb)
-                text = sb.toString()
+                val text = AppPattern.inlineImages(content, srcList, ChapterProvider.srcReplaceChar)
                 setTypeText(
                     book,
                     text,
@@ -261,10 +250,9 @@ class TextChapterLayout(
                 }
                 var start = 0
                 if (content.contains("<img")) {
-                    val matcher = AppPattern.imgPattern.matcher(content)
-                    while (matcher.find()) {
+                    for (image in AppPattern.images(content)) {
                         currentCoroutineContext().ensureActive()
-                        val text = content.substring(start, matcher.start())
+                        val text = content.substring(start, image.start)
                         if (text.isNotBlank()) {
                             setTypeText(
                                 book,
@@ -278,12 +266,12 @@ class TextChapterLayout(
                         }
                         setTypeImage(
                             book,
-                            matcher.group(1)!!,
+                            image.src,
                             contentPaintTextHeight,
                             imageStyle
                         )
                         isSetTypedImage = true
-                        start = matcher.end()
+                        start = image.end
                     }
                 }
                 if (start < content.length) {
