@@ -149,7 +149,7 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
                 if (!feed) capture("urlOption")
                 clickLabel("useWebView")
                 clickLabel(context.getString(R.string.ok))
-                val withOptions = original + """{"webView":true}"""
+                val withOptions = original + "{\n  \"webView\": true\n}"
                 expectVisible(withOptions)
                 changeField(withOptions, if (edit == null) original else changed)
                 if (feed) {
