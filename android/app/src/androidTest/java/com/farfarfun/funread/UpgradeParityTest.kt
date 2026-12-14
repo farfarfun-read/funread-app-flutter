@@ -177,8 +177,9 @@ class UpgradeParityTest {
         val shelf = runCatching { shelfManageFixture(::screenshot) }
         val markEditor = runCatching { bookmarkEditorFixture(::screenshot, ::changeField) }
         val manga = runCatching { mangaSettingsFixture(::screenshot) }
-        val result = offlineScript()
-        directory.resolve("$phase-encoding.txt").writeText(result)
+        val encoding = runCatching {
+            directory.resolve("$phase-encoding.txt").writeText(offlineScript())
+        }
         val readerUrl = "https://offline.invalid/reader"
         val titles = runCatching { duplicateTitleCases() }
         val reading = runCatching { offlineReading(readerUrl) }
@@ -204,7 +205,8 @@ class UpgradeParityTest {
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
-            sourceEditors, ttsEditor, engines, imports, shelf, manga, export, titles, reading, editor, web, sockets, provider, scriptHttp, archives, images)
+            sourceEditors, ttsEditor, engines, imports, shelf, manga, export, titles, reading, editor,
+            web, sockets, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

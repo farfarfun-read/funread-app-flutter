@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.model.Debug
+import java.util.UUID
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
@@ -128,6 +131,55 @@ internal fun offlineScript(): String = buildString {
     }
     cryptoCases(js, analyzer, ::record)
     fileCases(js, analyzer, ::record)
+    environmentCases(analyzer, ::record)
+}
+
+private fun environmentCases(plain: AnalyzeRule, record: (String, () -> Any?) -> Unit) {
+    val source = BookSource(bookSourceName = "测试 雪", bookSourceUrl = "https://identity.invalid")
+    val scoped = AnalyzeRule(source = source)
+    check(plain.getSource() == null && scoped.getSource() === source)
+    check(plain.androidId() != scoped.androidId())
+    for ((scope, analyzer) in listOf("default" to plain, source.getKey() to scoped)) {
+        val id = analyzer.androidId()
+        check(id == analyzer.md5Encode16("${AppConst.androidId}:$scope"))
+        check(id == analyzer.evalJS("java.androidId()").toString())
+        record("androidId($scope)") { id.length }
+        record("getSource($scope)") { analyzer.getSource()?.getKey() }
+        record("rhino.getSource($scope)") {
+            analyzer.evalJS("java.getSource() == null ? 'null' : java.getSource().getKey()").toString()
+        }
+    }
+    val ids = List(16) { index ->
+        val raw = if (index % 2 == 0) plain.randomUUID() else plain.evalJS("java.randomUUID()").toString()
+        val uuid = UUID.fromString(raw)
+        check(uuid.version() == 4 && uuid.variant() == 2 && uuid.toString() == raw)
+        uuid
+    }
+    check(ids.toSet().size == ids.size)
+    record("randomUUID(v4)") { ids.size }
+    val ua = plain.getWebViewUA()
+    check(ua.isNotBlank() && plain.evalJS("java.getWebViewUA()").toString() == ua)
+    record("getWebViewUA") { ua }
+    val previous = Debug.callback
+    val messages = mutableListOf<String>()
+    try {
+        Debug.callback = object : Debug.Callback {
+            override fun printLog(state: Int, msg: String) {
+                messages.add("$state:" + msg.substringAfter("] "))
+            }
+        }
+        val text = "调试 雪😀"
+        check(plain.log(text) == text)
+        plain.logType(null)
+        plain.logType(text)
+        check(plain.evalJS("java.log(result)", text).toString() == text)
+        plain.evalJS("java.logType(result)", text)
+        check(messages.take(4) == listOf("1:$text", "1:null", "1:java.lang.String", "1:$text"))
+        check(messages.size == 5)
+        record("log+logType") { messages.joinToString("|") }
+    } finally {
+        Debug.callback = previous
+    }
 }
 
 private fun fileCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, () -> Any?) -> Unit) {
@@ -142,6 +194,7 @@ private fun fileCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, 
         File(folder, "gb.txt").writeBytes("编码".toByteArray(charset("GBK")))
         for (name in listOf(path, "/$path", "$base/gb.txt", "$base/empty.js", "$base/missing")) {
             record("getFile") { js.getFile(name).name }
+            record("rhino.getFile(null)") { analyzer.evalJS("java.getFile(result) == null", name) }
             record("readFile") { js.readFile(name) }
             record("readTxtFile") { js.readTxtFile(name) }
             record("readTxtFile(GBK)") { js.readTxtFile(name, "GBK") }
