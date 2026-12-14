@@ -1,5 +1,6 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.model.NativeCore
 
 /**
  * 排序比较
@@ -78,4 +79,26 @@ object AlphanumComparator : Comparator<String> {
     private fun isDigit(ch: Char): Boolean {
         return ch in '0'..'9'
     }
+}
+
+
+internal fun <T> List<T>.fileOrder(
+    directory: (T) -> Boolean = { false },
+    key: (T) -> Long = { 0L },
+    descending: Boolean = false,
+    name: ((T) -> String)? = null
+): List<T> {
+    if (size < 2) return this
+    if (NativeCore.available) {
+        val metadata = LongArray(size * 2)
+        forEachIndexed { i, item ->
+            metadata[2 * i] = if (directory(item)) 0L else 1L
+            metadata[2 * i + 1] = key(item)
+        }
+        val names = name?.let { read -> Array(size) { read(get(it)).toCharArray() } }
+        NativeCore.fileOrder(metadata, names, descending)?.let { order -> return order.map { get(it) } }
+    }
+    val byKey = compareBy<T> { key(it) }
+    val within = if (name == null) byKey else byKey then compareBy(AlphanumComparator, name)
+    return sortedWith(compareBy<T> { !directory(it) } then if (descending) within.reversed() else within)
 }

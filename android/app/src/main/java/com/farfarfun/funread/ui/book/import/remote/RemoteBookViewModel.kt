@@ -14,7 +14,7 @@ import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
-import com.farfarfun.funread.utils.AlphanumComparator
+import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -68,27 +68,11 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
             dataCallback = null
         }
     }.map { list ->
-        if (sortAscending) when (sortKey) {
-            RemoteBookSort.Name -> list.sortedWith(compareBy<RemoteBook> { !it.isDir }
-                    then compareBy(AlphanumComparator) { it.filename })
-
-            else -> list.sortedWith(compareBy({ !it.isDir }, { it.lastModify }))
-        } else when (sortKey) {
-            RemoteBookSort.Name -> list.sortedWith { o1, o2 ->
-                val compare = -compareValues(o1.isDir, o2.isDir)
-                if (compare == 0) {
-                    return@sortedWith -AlphanumComparator.compare(o1.filename, o2.filename)
-                }
-                return@sortedWith compare
-            }
-
-            else -> list.sortedWith { o1, o2 ->
-                val compare = -compareValues(o1.isDir, o2.isDir)
-                if (compare == 0) {
-                    return@sortedWith -compareValues(o1.lastModify, o2.lastModify)
-                }
-                return@sortedWith compare
-            }
+        val snapshot = list.toList()
+        if (sortKey == RemoteBookSort.Name) {
+            snapshot.fileOrder({ it.isDir }, descending = !sortAscending, name = { it.filename })
+        } else {
+            snapshot.fileOrder({ it.isDir }, { it.lastModify }, descending = !sortAscending)
         }
     }.flowOn(Dispatchers.IO)
 

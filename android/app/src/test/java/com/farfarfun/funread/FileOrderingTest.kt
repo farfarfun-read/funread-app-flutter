@@ -1,0 +1,42 @@
+package com.farfarfun.funread
+
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.utils.AlphanumComparator
+import com.farfarfun.funread.utils.fileOrder
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class FileOrderingTest {
+    private data class Row(val id: Int, val dir: Boolean, val name: String, val value: Long)
+
+    @Test
+    fun localAndWebDavOrderingMatchLegacyComparators() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        val parts = listOf("", "0", "1", "01", "23", "９", "😀", "\uE000", "卷", ".txt", "b", "A", "\uD800")
+        val byName = compareBy<Row, String>(AlphanumComparator) { it.name }
+        val byFolder = compareBy<Row> { !it.dir }
+        val byTime = compareBy<Row> { it.value }
+        val bySize = compareBy<Row> { -it.value }
+        repeat(100) {
+            val rows = List(100) { i ->
+                val name = List(random.nextInt(6)) { parts.random(random) }.joinToString("")
+                Row(i, random.nextBoolean(), name, listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE).random(random))
+            }
+            assertEquals(rows.sortedWith(byName).reversed(), rows.fileOrder(name = Row::name).asReversed())
+            assertEquals(rows.sortedWith(byFolder then bySize then byName),
+                rows.fileOrder(Row::dir, { -it.value }, name = Row::name))
+            for (reverse in listOf(true, false)) {
+                assertEquals(rows.sortedWith(byFolder then if (reverse) byName.reversed() else byName),
+                    rows.fileOrder(Row::dir, descending = reverse, name = Row::name))
+                assertEquals(rows.sortedWith(byFolder then if (reverse) byTime.reversed() else byTime),
+                    rows.fileOrder(Row::dir, Row::value, reverse))
+            }
+        }
+        assertNull(NativeCore.fileOrder(longArrayOf(1), null, false))
+        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), emptyArray(), true))
+    }
+}

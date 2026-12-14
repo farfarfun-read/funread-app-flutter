@@ -7,7 +7,7 @@ import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.localBook.LocalBook
-import com.farfarfun.funread.utils.AlphanumComparator
+import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.delete
 import com.farfarfun.funread.utils.getPrefInt
@@ -80,14 +80,16 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         val docList = docList.toList()
         val filterKey = filterKey
         val skipFilter = filterKey.isNullOrBlank()
-        val comparator = when (sort) {
-            2 -> compareBy<ImportBook>({ !it.isDir }, { -it.lastModified })
-            1 -> compareBy({ !it.isDir }, { -it.size })
-            else -> compareBy { !it.isDir }
-        } then compareBy(AlphanumComparator) { it.name }
-        docList.asSequence().filter {
-            skipFilter || it.name.contains(filterKey)
-        }.sortedWith(comparator).toList()
+        val mode = sort
+        docList.filter { skipFilter || it.name.contains(filterKey) }.fileOrder(
+            directory = { it.isDir },
+            key = { when (mode) {
+                2 -> -it.lastModified
+                1 -> -it.size
+                else -> 0L
+            } },
+            name = { it.name }
+        )
     }.flowOn(IO)
 
     fun addToBookshelf(bookList: HashSet<ImportBook>, finally: () -> Unit) {

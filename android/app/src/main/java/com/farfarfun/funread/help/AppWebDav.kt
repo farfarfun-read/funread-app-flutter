@@ -16,7 +16,7 @@ import com.farfarfun.funread.lib.webdav.WebDav
 import com.farfarfun.funread.lib.webdav.WebDavException
 import com.farfarfun.funread.lib.webdav.WebDavFile
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
-import com.farfarfun.funread.utils.AlphanumComparator
+import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
@@ -105,10 +105,8 @@ object AppWebDav {
     suspend fun getBackupNames(): ArrayList<String> {
         val names = arrayListOf<String>()
         authorization?.let {
-            var files = WebDav(rootWebDavUrl, it).listFiles()
-            files = files.sortedWith { o1, o2 ->
-                AlphanumComparator.compare(o1.displayName, o2.displayName)
-            }.reversed()
+            val files = WebDav(rootWebDavUrl, it).listFiles()
+                .fileOrder(name = { it.displayName }).asReversed()
             files.forEach { webDav ->
                 val name = webDav.displayName
                 if (name.startsWith("backup")) {

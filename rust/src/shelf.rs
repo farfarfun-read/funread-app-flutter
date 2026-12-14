@@ -1,8 +1,78 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JLongArray, JObject, JObjectArray};
+use jni::objects::{JByteArray, JCharArray, JLongArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray, jlong};
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::ptr;
+
+fn filename(mut a: &[u16], mut b: &[u16]) -> Ordering {
+    let digit = |unit: &u16| (48..=57).contains(unit);
+    while !a.is_empty() && !b.is_empty() {
+        let a_digit = digit(&a[0]);
+        let b_digit = digit(&b[0]);
+        let left = a.iter().take_while(|c| digit(c) == a_digit).count();
+        let right = b.iter().take_while(|c| digit(c) == b_digit).count();
+        if a_digit && b_digit && left != right {
+            return left.cmp(&right);
+        }
+        let result = a[..left].cmp(&b[..right]);
+        if !result.is_eq() {
+            return result;
+        }
+        a = &a[left..];
+        b = &b[right..];
+    }
+    a.len().cmp(&b.len())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
+    mut env: JNIEnv,
+    _object: JObject,
+    metadata: JLongArray,
+    names: JObjectArray,
+    descending: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let mut values = vec![0; env.get_array_length(&metadata).ok()? as usize];
+        env.get_long_array_region(&metadata, 0, &mut values).ok()?;
+        let (rows, tail) = values.as_chunks::<2>();
+        if !tail.is_empty() {
+            return None;
+        }
+        let mut keys = Vec::new();
+        if !names.is_null() {
+            if env.get_array_length(&names).ok()? as usize != rows.len() {
+                return None;
+            }
+            for i in 0..rows.len() as i32 {
+                let name = JCharArray::from(env.get_object_array_element(&names, i).ok()?);
+                let mut units = vec![0; env.get_array_length(&name).ok()? as usize];
+                env.get_char_array_region(&name, 0, &mut units).ok()?;
+                env.delete_local_ref(name).ok()?;
+                keys.push(units);
+            }
+        }
+        let mut indices: Vec<_> = (0..rows.len() as i32).collect();
+        indices.sort_by(|&a, &b| {
+            let (a, b) = (a as usize, b as usize);
+            let folders = rows[a][0].cmp(&rows[b][0]);
+            if !folders.is_eq() {
+                return folders;
+            }
+            let (a, b) = if descending != 0 { (b, a) } else { (a, b) };
+            let order = rows[a][1].cmp(&rows[b][1]);
+            if order.is_eq() && !keys.is_empty() {
+                filename(&keys[a], &keys[b])
+            } else {
+                order
+            }
+        });
+        let result = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&result, 0, &indices).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 fn unused_group(used: i64) -> i64 {
     // Keep the sign bit available for v1.3.1's 64th user group.
@@ -96,6 +166,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfOrder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filename_groups_only_ascii_digits_and_keeps_leading_zeroes() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        for (a, b) in [("2", "01"), ("卷9", "卷10"), ("x", "x2")] {
+            assert!(filename(&units(a), &units(b)).is_lt());
+        }
+        assert!(filename(&units("😀"), &units("\u{e000}")).is_lt());
+        assert!(filename(&units("９"), &units("10")).is_gt());
+    }
 
     #[test]
     fn group_selection_preserves_other_bits_and_reuses_holes() {
