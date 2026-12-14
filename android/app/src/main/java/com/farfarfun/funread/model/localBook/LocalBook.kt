@@ -8,6 +8,7 @@ import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
@@ -359,14 +360,17 @@ object LocalBook {
             }
         }
         if (name.isBlank()) {
-            for (pattern in nameAuthorPatterns) {
-                pattern.matcher(tempFileName).takeIf { it.find() }?.run {
-                    name = group(2)!!
-                    val group1 = group(1) ?: ""
-                    val group3 = group(3) ?: ""
-                    author = BookHelp.formatBookAuthor(group1 + group3)
-                    return Pair(name, author)
+            val fields = if (NativeCore.available) NativeCore.fileCredits(tempFileName.toCharArray()) else null
+            if (fields == null) {
+                for (pattern in nameAuthorPatterns) {
+                    pattern.matcher(tempFileName).takeIf { it.find() }?.run {
+                        val credit = group(1).orEmpty() + group(3).orEmpty()
+                        return group(2)!! to BookHelp.formatBookAuthor(credit)
+                    }
                 }
+            } else if (fields.isNotEmpty()) {
+                val credit = tempFileName.take(fields[0]) + tempFileName.substring(fields[3])
+                return tempFileName.substring(fields[1], fields[2]) to BookHelp.formatBookAuthor(credit)
             }
             name = BookHelp.formatBookName(tempFileName)
             author = BookHelp.formatBookAuthor(tempFileName.replace(name, ""))

@@ -171,6 +171,63 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_textBody(
     result.unwrap_or(ptr::null_mut())
 }
 
+// Return UTF-16 boundaries of the author prefix, title and author suffix.
+fn file_credits(text: &[u16]) -> Option<Vec<i32>> {
+    if text
+        .iter()
+        .any(|c| matches!(c, 10 | 13 | 0x85 | 0x2028 | 0x2029))
+    {
+        return None;
+    }
+    let mut open = None;
+    for (i, &c) in text.iter().enumerate() {
+        if c == '《' as u16 {
+            open = Some(i);
+        } else if c == '》' as u16
+            && let Some(left) = open.take().filter(|&p| p + 1 < i)
+        {
+            let suffix = &text[i + 1..];
+            let label = ['作' as u16, '者' as u16, '：' as u16];
+            let skip = suffix
+                .windows(3)
+                .position(|s| s == label)
+                .map_or(0, |p| p + 3);
+            return Some(vec![
+                left as i32,
+                (left + 1) as i32,
+                i as i32,
+                (i + 1 + skip) as i32,
+            ]);
+        }
+    }
+    for marker in [" 作者：", " by "] {
+        let units: Vec<_> = marker.encode_utf16().collect();
+        if text.len() > units.len() + 1
+            && let Some(pos) = text[1..text.len() - 1]
+                .windows(units.len())
+                .rposition(|s| s == units)
+        {
+            return Some(vec![0, 0, (pos + 1) as i32, (pos + 1 + units.len()) as i32]);
+        }
+    }
+    Some(Vec::new())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileCredits(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    let result = (|| {
+        let fields = file_credits(&read(&env, &input)?)?;
+        let array = env.new_int_array(fields.len() as i32).ok()?;
+        env.set_int_array_region(&array, 0, &fields).ok()?;
+        Some(array.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn strip_credit(text: &[u16], author: bool, unicode: bool) -> Vec<u16> {
     let space = |unit| regex_space(unit, unicode);
     let skip = |mut i: usize| {

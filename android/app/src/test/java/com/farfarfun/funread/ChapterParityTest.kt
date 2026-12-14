@@ -54,6 +54,24 @@ class ChapterParityTest {
     }
 
     @Test
+    fun localImportUsesFirstValidTitleAndLastAuthorSeparator() {
+        val patterns = listOf("(.*?)《([^《》]+)》.*?作者：(.*)", "(.*?)《([^《》]+)》(.*)",
+            "(^)(.+) 作者：(.+)$", "(^)(.+) by (.+)$").map { Regex(it) }
+        val parts = listOf("", " ", "雪", "𠮷😀", "《", "》", "《山》", " by ", " 作者：", "作者：", "著", "《》")
+        for (a in parts) for (b in parts) for (c in parts) for (d in parts) {
+            val stem = a + b + c + d
+            val match = patterns.firstNotNullOfOrNull { it.find(stem) }
+            val expected = match?.groupValues?.let { it[2] to (it[1] + it[3]) }
+            val fields = checkNotNull(NativeCore.fileCredits(stem.toCharArray()))
+            val actual = if (fields.isEmpty()) null else {
+                stem.substring(fields[1], fields[2]) to (stem.take(fields[0]) + stem.substring(fields[3]))
+            }
+            assertEquals(stem, expected, actual)
+        }
+        assertEquals(null, NativeCore.fileCredits("雪 by 雨\n".toCharArray()))
+    }
+
+    @Test
     fun localTextRemovesOnlyTheFirstTitleAndNormalizesLeadingSpace() {
         val parts = listOf("", "\r\n", "雪", "😀", "  \t", "　", "\u00a0", "\u2028", "\uD800", "ababa")
         for (unicode in listOf(false, true)) {

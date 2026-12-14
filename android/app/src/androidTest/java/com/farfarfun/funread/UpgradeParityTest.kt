@@ -289,6 +289,21 @@ class UpgradeParityTest {
 
     private fun localText(): String = buildString {
         val digest = MessageDigest.getInstance("SHA-256")
+        for (stem in listOf("《雪😀》作者：雨", "山 by 风", "开头《书》后记", "山 by 河 by 海", "雪 作者：风")) {
+            val file = directory.resolve("$stem.txt")
+            check(!file.exists())
+            file.writeText("测试本地导入")
+            try {
+                val book = LocalBook.importFile(android.net.Uri.fromFile(file))
+                try {
+                    appendLine(listOf(stem, book.name, book.author, book.originName))
+                } finally {
+                    appDb.bookDao.delete(book)
+                }
+            } finally {
+                file.delete()
+            }
+        }
         for (encoding in listOf("UTF-8", "GB18030")) for (headings in listOf(false, true)) {
             val file = directory.resolve("local-$encoding-$headings.txt")
             val line = "雪乡原野𠮷😀abc123\r\n"
