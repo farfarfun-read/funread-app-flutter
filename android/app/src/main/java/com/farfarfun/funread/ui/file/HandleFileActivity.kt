@@ -71,18 +71,18 @@ class HandleFileActivity :
             toastOnUi(it)
             finish()
         }
-        val selectList: ArrayList<SelectItem<Int>> = when (mode) {
-            HandleFileContract.DIR_SYS -> getDirActions(true)
-            HandleFileContract.DIR -> getDirActions()
-            HandleFileContract.FILE -> getFileActions()
-            HandleFileContract.EXPORT -> arrayListOf(
-                SelectItem(getString(R.string.upload_url), 111)
-            ).apply {
-                addAll(getDirActions())
+        val selectList = pickerActions(mode).mapTo(arrayListOf()) { action ->
+            val label = when (action) {
+                HandleFileContract.DIR -> R.string.sys_folder_picker
+                HandleFileContract.FILE -> R.string.sys_file_picker
+                HandleFileContract.IMAGE -> R.string.sys_image_picker
+                10 -> R.string.app_folder_picker
+                11 -> R.string.app_file_picker
+                111 -> R.string.upload_url
+                112 -> R.string.manual_input
+                else -> error("Unknown picker action")
             }
-
-            HandleFileContract.IMAGE -> getImageActions()
-            else -> arrayListOf()
+            SelectItem(getString(label), action)
         }
         intent.getJsonArray<SelectItem<Int>>("otherActions")?.let {
             selectList.addAll(it)
@@ -119,7 +119,9 @@ class HandleFileActivity :
             }
 
             HandleFileContract.FILE -> kotlin.runCatching {
-                selectDoc.launch(typesOfExtensions(allowExtensions))
+                selectDoc.launch(typesOfExtensions(allowExtensions) {
+                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
+                })
             }.onFailure {
                 AppLog.put(getString(R.string.open_sys_dir_picker_error), it, true)
                 checkPermissions {
@@ -224,36 +226,6 @@ class HandleFileActivity :
         return null
     }
 
-    private fun getDirActions(onlySys: Boolean = false): ArrayList<SelectItem<Int>> {
-        return if (onlySys) {
-            arrayListOf(
-                SelectItem(getString(R.string.sys_folder_picker), HandleFileContract.DIR),
-                SelectItem(getString(R.string.manual_input), 112) // 添加手动输入选项
-            )
-        } else {
-            arrayListOf(
-                SelectItem(getString(R.string.sys_folder_picker), HandleFileContract.DIR),
-                SelectItem(getString(R.string.app_folder_picker), 10),
-                SelectItem(getString(R.string.manual_input), 112) // 添加手动输入选项
-            )
-        }
-    }
-
-    private fun getFileActions(): ArrayList<SelectItem<Int>> {
-        return arrayListOf(
-            SelectItem(getString(R.string.sys_file_picker), HandleFileContract.FILE),
-            SelectItem(getString(R.string.app_file_picker), 11)
-        )
-    }
-
-    private fun getImageActions(): ArrayList<SelectItem<Int>> {
-        return arrayListOf(
-            SelectItem(getString(R.string.sys_image_picker), HandleFileContract.IMAGE)
-        ).apply {
-            addAll(getFileActions())
-        }
-    }
-
     private fun checkPermissions(success: (() -> Unit)? = null) {
         PermissionsCompat.Builder()
             .addPermissions(*Permissions.Group.STORAGE)
@@ -268,27 +240,6 @@ class HandleFileActivity :
                 finish()
             }
             .request()
-    }
-
-    private fun typesOfExtensions(allowExtensions: Array<String>?): Array<String> {
-        val types = hashSetOf<String>()
-        if (allowExtensions.isNullOrEmpty()) {
-            types.add("*/*")
-        } else {
-            allowExtensions.forEach {
-                when (it) {
-                    "*" -> types.add("*/*")
-                    "txt", "xml" -> types.add("text/*")
-                    else -> {
-                        val mime = MimeTypeMap.getSingleton()
-                            .getMimeTypeFromExtension(it)
-                            ?: "application/octet-stream"
-                        types.add(mime)
-                    }
-                }
-            }
-        }
-        return types.toTypedArray()
     }
 
     override fun onResult(data: Intent) {

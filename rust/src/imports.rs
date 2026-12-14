@@ -2,7 +2,7 @@ use crate::content::{read, regex_space};
 use crate::search::key_at;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jint, jstring};
+use jni::sys::{jboolean, jint, jintArray, jstring};
 use std::collections::HashSet;
 use std::ptr;
 
@@ -128,6 +128,54 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shareHasLink(
     unicode: jboolean,
 ) -> jboolean {
     read(&env, &text).is_some_and(|s| share_has_link(&s, unicode != 0)) as jboolean
+}
+
+// HandleFileContract mode and action IDs also appear in custom Android intents.
+fn picker_actions(mode: i32) -> &'static [i32] {
+    match mode {
+        0 => &[0, 10, 112],
+        1 => &[1, 11],
+        2 => &[0, 112],
+        3 => &[111, 0, 10, 112],
+        4 => &[4, 1, 11],
+        _ => &[],
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pickerActions(
+    env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+) -> jintArray {
+    let actions = picker_actions(mode);
+    let result = (|| {
+        let output = env.new_int_array(actions.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, actions).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pickerTypes(
+    mut env: JNIEnv,
+    _object: JObject,
+    extensions: JObjectArray,
+) -> jni::sys::jbyteArray {
+    let result = (|| {
+        let count = env.get_array_length(&extensions).ok()?;
+        let mut types = Vec::with_capacity(count as usize);
+        for index in 0..count {
+            types.push(match key_at(&mut env, &extensions, index)?.as_slice() {
+                b"*" => 1,
+                b"txt" | b"xml" => 2,
+                _ => 0,
+            });
+        }
+        Some(env.byte_array_from_slice(&types).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 fn file_kind(name: &str) -> jint {

@@ -9,6 +9,9 @@ import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.file.HandleFileContract
+import com.farfarfun.funread.ui.file.pickerActions
+import com.farfarfun.funread.ui.file.typesOfExtensions
 import java.net.URLEncoder
 import java.net.URLDecoder
 import me.ag2s.epublib.util.ResourceUtil
@@ -20,6 +23,37 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun fileModesAndMimeOverridesMatchOriginalPicker() {
+        val modes = mapOf(
+            HandleFileContract.DIR to intArrayOf(0, 10, 112),
+            HandleFileContract.DIR_SYS to intArrayOf(0, 112),
+            HandleFileContract.FILE to intArrayOf(1, 11),
+            HandleFileContract.EXPORT to intArrayOf(111, 0, 10, 112),
+            HandleFileContract.IMAGE to intArrayOf(4, 1, 11),
+            -1 to intArrayOf()
+        )
+        modes.forEach { (mode, actions) ->
+            assertArrayEquals(actions, pickerActions(mode))
+            if (NativeCore.available) assertArrayEquals(actions, NativeCore.pickerActions(mode))
+        }
+        val values = listOf("*", "txt", "xml", "TXT", "json", "", "中文", "jpg")
+        val mime = mapOf("json" to "application/json", "jpg" to "image/jpeg")
+        for (first in values) for (second in values) for (third in values) {
+            val extensions = arrayOf(first, second, third)
+            val expected = extensions.mapTo(hashSetOf()) {
+                when (it) {
+                    "*" -> "*/*"
+                    "txt", "xml" -> "text/*"
+                    else -> mime[it] ?: "application/octet-stream"
+                }
+            }
+            assertArrayEquals(expected.toTypedArray(), typesOfExtensions(extensions) { mime[it] })
+        }
+        assertEquals("*/*", typesOfExtensions(null) { error(it) }.single())
+        assertEquals("*/*", typesOfExtensions(emptyArray()) { error(it) }.single())
     }
 
     @Test

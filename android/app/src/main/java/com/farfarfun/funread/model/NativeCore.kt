@@ -26,6 +26,8 @@ internal object NativeCore {
     external fun backupIncludes(key: ByteArray, ignored: Int): Boolean
     external fun importRoute(path: String, host: String): String?
     external fun importKind(keys: Array<String>): String?
+    external fun pickerActions(mode: Int): IntArray?
+    external fun pickerTypes(extensions: Array<String>): ByteArray?
     external fun importFileKind(name: CharArray): Int
     external fun shareHasLink(text: CharArray, unicodeSpaces: Boolean): Boolean
     external fun appendImportGroup(old: CharArray, group: CharArray): String?
