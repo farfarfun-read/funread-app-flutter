@@ -431,6 +431,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun cancelImagePrompt() {
+        verificationFixture({})
+    }
+
+    @Test
     fun confirmScriptUrl() {
         openUrlFixture({})
     }

@@ -15,8 +15,6 @@ import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.databinding.DialogVerificationCodeViewBinding
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import com.farfarfun.funread.help.source.SourceVerificationHelp
@@ -27,7 +25,6 @@ import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
  * 图片验证码对话框
@@ -35,7 +32,7 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
  * val key = "${sourceOrigin ?: ""}_verificationResult"
  * CacheManager.get(key)
  */
-class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification_code_view),
+class VerificationCodeDialog() : VerificationPrompt(),
     Toolbar.OnMenuItemClickListener {
 
     constructor(
@@ -52,7 +49,6 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
         }
     }
 
-    val binding by viewBinding(DialogVerificationCodeViewBinding::bind)
     val viewModel by viewModels<VerificationCodeViewModel>()
 
     override fun onStart() {
@@ -71,9 +67,6 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
         sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run
         loadImage(imageUrl, sourceOrigin)
-        verificationCodeImageView.setOnClickListener {
-            showDialogFragment(PhotoDialog(imageUrl, sourceOrigin))
-        }
     }
 
     private fun initMenu() {
@@ -85,7 +78,7 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
     @SuppressLint("CheckResult")
     private fun loadImage(url: String, sourceUrl: String?) {
         ImageProvider.remove(url)
-        ImageLoader.loadBitmap(requireContext(), url).apply {
+        val request = ImageLoader.loadBitmap(requireContext(), url).apply {
             sourceUrl?.let {
                 apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, it))
             }
@@ -114,17 +107,19 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
                     return false
                 }
             })
-            .into(binding.verificationCodeImageView)
+        showPrompt(request) { showDialogFragment(PhotoDialog(url, sourceUrl)) }
+    }
+
+    override fun submit(code: String) {
+        if (dialog?.isShowing != true) return
+        SourceVerificationHelp.setResult(sourceOrigin!!, code)
+        dismiss()
     }
 
     @SuppressLint("InflateParams")
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_ok -> {
-                val verificationCode = binding.verificationCode.text.toString()
-                SourceVerificationHelp.setResult(sourceOrigin!!, verificationCode)
-                dismiss()
-            }
+            R.id.menu_ok -> confirmInput()
 
             R.id.menu_disable_source -> {
                 viewModel.disableSource {

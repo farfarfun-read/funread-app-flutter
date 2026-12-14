@@ -177,6 +177,7 @@ class UpgradeParityTest {
         val audio = runCatching { audioFixture(::screenshot) }
         val imports = runCatching { importFixture(::screenshot) }
         val openUrl = runCatching { openUrlFixture(::screenshot) }
+        val verification = runCatching { verificationFixture(::screenshot, ::changeField) }
         val shelf = runCatching { shelfManageFixture(::screenshot) }
         val markEditor = runCatching { bookmarkEditorFixture(::screenshot, ::changeField) }
         val manga = runCatching { mangaSettingsFixture(::screenshot) }
@@ -208,7 +209,7 @@ class UpgradeParityTest {
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
-            sourceEditors, ttsEditor, engines, audio, imports, openUrl, shelf, manga, export, titles, reading, editor,
+            sourceEditors, ttsEditor, engines, audio, imports, openUrl, verification, shelf, manga, export, titles, reading, editor,
             web, sockets, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
@@ -251,7 +252,7 @@ class UpgradeParityTest {
 
     private fun field(value: String): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
-            if (node.isEditable && node.text?.contains(value) == true) return node
+            if (node.isEditable && node.text?.toString().orEmpty().contains(value)) return node
             for (i in 0 until node.childCount) {
                 val child = node.getChild(i) ?: continue
                 find(child, value)?.let { return it }

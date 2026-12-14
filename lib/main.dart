@@ -38,6 +38,7 @@ import 'source_groups.dart';
 import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
+import 'verification.dart';
 
 void main() => runApp(const FunRead());
 
@@ -76,6 +77,7 @@ class FunRead extends StatelessWidget {
       "/effectiveRules" => const EffectiveRulesPanel(),
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const OpenUrlPanel(),
+      "/verification" => const VerificationPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
