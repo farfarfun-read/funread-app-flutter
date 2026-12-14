@@ -6,6 +6,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.rule.RowUi
 import com.farfarfun.funread.utils.dpToPx
+import com.farfarfun.funread.utils.getCompatColor
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
 class LoginFields : ReaderPane("sourceLogin") {
@@ -24,12 +26,17 @@ class LoginFields : ReaderPane("sourceLogin") {
     }
 
     private val host get() = requireParentFragment() as SourceLoginDialog
+    override fun getTransparencyMode() = TransparencyMode.transparent
     override fun shouldAttachEngineToActivity() = false
     override val labels = emptyMap<String, Int>()
 
     override fun settings(): Map<String, Any> {
         val saved = host.source?.getLoginInfoMap()
-        return mapOf("rows" to host.rows.mapIndexed { index, row ->
+        val context = requireContext()
+        return mapOf("background" to context.getCompatColor(R.color.background_card),
+            "button" to context.getCompatColor(R.color.btn_bg_press),
+            "pressed" to context.getCompatColor(R.color.btn_bg_press_2),
+            "rows" to host.rows.mapIndexed { index, row ->
             val style = row.style()
             val input = row.type == RowUi.Type.text || row.type == RowUi.Type.password
             mapOf("index" to index, "type" to row.type, "title" to row.name,

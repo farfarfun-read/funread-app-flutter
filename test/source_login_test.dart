@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/source_login.dart';
@@ -95,7 +96,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
-          'text': 0xff333333, 'background': 0xffeeeeee,
+          'text': 0xff333333, 'background': 0xffffffff, 'primary': 0xff223344,
+          'accent': 0xff2244aa, 'button': 0x63acacac, 'pressed': 0x63858585,
           'rows': [
             {'index': 0, 'type': 'text', 'title': 'User', 'value': '雪'},
             {'index': 1, 'type': 'password', 'title': 'Pass', 'value': 'demo'},
@@ -114,6 +116,15 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.byType(EditableText);
     expect(fields, findsNWidgets(3));
+    expect(tester.getTopLeft(find.byType(TextFormField).first).dx, 7);
+    expect(tester.widget<EditableText>(fields.first).style.fontSize, 18);
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.decoration!.floatingLabelStyle!.color, const Color(0xff2244aa));
+    final button = tester.widget<Material>(find.byWidgetPredicate(
+      (widget) => widget is Material && widget.color == const Color(0x63acacac)).last);
+    expect(button.borderRadius, BorderRadius.circular(16));
+    expect(button.color, const Color(0x63acacac));
+    expect(tester.renderObject<RenderParagraph>(find.text('Help')).didExceedMaxLines, isFalse);
     expect(tester.widget<EditableText>(fields.at(1)).obscureText, isTrue);
     expect(tester.getCenter(find.text('Help')).dy, greaterThan(tester.getCenter(find.text('Check')).dy));
     await tester.enterText(fields.first, '一\n二');

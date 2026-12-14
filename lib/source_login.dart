@@ -61,8 +61,11 @@ class _LoginState extends State<SourceLoginFields> {
     final config = _config;
     if (config == null) return const SizedBox.shrink();
     final text = Color(config['text']);
+    final accent = Color(config['accent']);
     _measure();
-    return Material(color: Color(config['background']), child: SingleChildScrollView(
+    return ReaderTheme(config: config, child: Material(color: Color(config['background']),
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+      clipBehavior: Clip.antiAlias, child: SingleChildScrollView(
       child: NotificationListener<SizeChangedLayoutNotification>(
         onNotification: (_) {
           _measure();
@@ -76,7 +79,7 @@ class _LoginState extends State<SourceLoginFields> {
             void flush() {
               if (buttons.isEmpty) return;
               controls.add(sourceButtons(context, bounds.maxWidth, buttons, text,
-                (row) => _send(row['index']), login: true));
+                (row) => _send(row['index']), loginColor: Color(config['button']), pressed: Color(config['pressed'])));
               buttons.clear();
             }
             for (final row in config['rows']) {
@@ -88,11 +91,11 @@ class _LoginState extends State<SourceLoginFields> {
               if (!secret && row['type'] != 'text') continue;
               flush();
               final index = row['index'] as int;
-              controls.add(Padding(padding: const EdgeInsets.only(top: 3), child: TextFormField(
+              controls.add(Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 0), child: TextFormField(
                 key: ValueKey(index), initialValue: _values[index], obscureText: secret,
                 autocorrect: false, enableSuggestions: !secret, maxLines: secret ? 1 : null,
-                style: TextStyle(color: text),
-                decoration: InputDecoration(labelText: row['title']),
+                cursorColor: accent, style: TextStyle(fontSize: 18, height: 1.17, color: text, letterSpacing: 0),
+                decoration: ruleInput(row['title'], accent),
                 onChanged: (value) => _values[index] = value,
               )));
             }
@@ -101,7 +104,7 @@ class _LoginState extends State<SourceLoginFields> {
           }),
         )),
       ),
-    ));
+    )));
   }
 }
 

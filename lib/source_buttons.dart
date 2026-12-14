@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 Widget sourceButtons(BuildContext context, double width, List kinds, Color text,
-  void Function(Map item) onTap, {bool login = false}) {
-  final style = TextStyle(fontSize: 14, color: text);
+  void Function(Map item) onTap, {Color? loginColor, Color? pressed}) {
+  final login = loginColor != null;
+  final style = TextStyle(inherit: false, fontSize: 14, color: text, letterSpacing: 0,
+    height: login ? 19 / 14 : null);
+  final radius = BorderRadius.circular(login ? 16 : 6);
   final rows = <Widget>[];
   final line = <({Map kind, double width, double grow})>[];
   var used = 0.0;
@@ -20,8 +23,9 @@ Widget sourceButtons(BuildContext context, double width, List kinds, Color text,
           child: Padding(
             padding: const EdgeInsets.all(3),
             child: Material(
-              color: const Color(0x10000000), borderRadius: BorderRadius.circular(6),
+              color: loginColor ?? const Color(0x10000000), borderRadius: radius,
               child: InkWell(
+                borderRadius: radius, highlightColor: pressed,
                 onTap: login || (item.kind['url'] as String?)?.trim().isNotEmpty == true
                     ? () => onTap(item.kind) : null,
                 child: Padding(
