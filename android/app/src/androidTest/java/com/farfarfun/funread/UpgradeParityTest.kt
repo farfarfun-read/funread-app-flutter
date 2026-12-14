@@ -169,7 +169,8 @@ class UpgradeParityTest {
         val result = offlineScript()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
-        offlineReading(readerUrl)
+        val titles = runCatching { duplicateTitleCases() }
+        val reading = runCatching { offlineReading(readerUrl) }
         val editor = runCatching { renameOfflineBook() }
         val web = runCatching {
             directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
@@ -183,7 +184,7 @@ class UpgradeParityTest {
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit,
-            sourceEditors, imports, export, editor, web, sockets, provider)
+            sourceEditors, imports, export, titles, reading, editor, web, sockets, provider)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
@@ -247,6 +248,22 @@ class UpgradeParityTest {
         return checkNotNull(field(value)).also { check(it.isFocused) { "Field did not acquire input focus" } }
     }
 
+    private fun duplicateTitleCases() {
+        val book = Book(bookUrl = "https://offline.invalid/titles", name = "Offline Reader")
+        val chapter = BookChapter(bookUrl = book.bookUrl, url = "${book.bookUrl}/1", title = "Offline text")
+        val processor = com.farfarfun.funread.help.book.ContentProcessor.get(book)
+        for (head in listOf("", "《Offline Reader》Offline text", "【Offlinetext", "  Offline\ttext",
+            "Offline　text", "书中 Offline text", "😀Offline text")) {
+            val processed = processor.getContent(
+                book, chapter, "$head\n正文", includeTitle = false, useReplace = false,
+                chineseConvert = false, reSegment = false
+            )
+            val match = Regex("^(\\s|\\p{P}|Offline Reader)*Offline\\s*text\\s*").find("$head\n正文")
+            assertEquals(head, match != null, processed.sameTitleRemoved)
+            if (match != null) assertEquals("正文", processed.textList.single().trim())
+        }
+    }
+
     private fun renameOfflineBook() {
         val url = "https://edit.invalid/test"
         val name = "Cache test"
@@ -264,17 +281,6 @@ class UpgradeParityTest {
         val updated = if (phase == "repeat" || phase == "upgrade") name else renamed
         assertEquals(if (updated == name) renamed else name, saved.name)
         assertEquals(text, BookHelp.getContent(saved, chapter))
-        val processor = com.farfarfun.funread.help.book.ContentProcessor.get(saved)
-        for (head in listOf("", "《Offline Reader》Offline text", "【Offlinetext", "  Offline\ttext",
-            "Offline　text", "书中 Offline text", "😀Offline text")) {
-            val processed = processor.getContent(
-                saved, chapter, "$head\n正文", includeTitle = false, useReplace = false,
-                chineseConvert = false, reSegment = false
-            )
-            val match = Regex("^(\\s|\\p{P}|Offline Reader)*Offline\\s*text\\s*").find("$head\n正文")
-            assertEquals(head, match != null, processed.sameTitleRemoved)
-            if (match != null) assertEquals("正文", processed.textList.single().trim())
-        }
         val context = instrumentation.targetContext
         val intent = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", url)
         ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->
@@ -483,8 +489,11 @@ class UpgradeParityTest {
                 try {
                     check(prefs.edit().putInt(converter, 1).commit())
                     it.onActivity { activity -> effective.show(activity.supportFragmentManager, "effective") }
-                    expectVisible(context.getString(R.string.effective_replaces), "繁简转换")
-                    screenshot("effective")
+                    try {
+                        expectVisible(context.getString(R.string.effective_replaces), "繁简转换")
+                    } finally {
+                        screenshot("effective")
+                    }
                     clickLabel("繁简转换")
                     val current = context.resources.getStringArray(R.array.chinese_mode)[1]
                     expectVisible(context.getString(R.string.chinese_converter), current)

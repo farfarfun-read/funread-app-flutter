@@ -16,7 +16,9 @@ class EffectiveReplacesDialog : EffectiveReplacesHost(R.layout.dialog_flutter_co
         super.onStart()
         val metrics = resources.displayMetrics
         val row = 12 + 20 * resources.configuration.fontScale
-        val height = ((56 + row * rules.size) * metrics.density).roundToInt()
+        val decor = dialog?.window?.decorView ?: return
+        val height = ((56 + row * rules.size) * metrics.density).roundToInt() +
+            decor.paddingTop + decor.paddingBottom
         setLayout(0.9f, height.coerceAtMost(metrics.heightPixels))
     }
 
