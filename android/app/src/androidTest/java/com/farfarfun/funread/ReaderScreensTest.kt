@@ -54,6 +54,7 @@ import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.about.CrashLogsDialog
 import java.io.File
 import com.farfarfun.funread.ui.book.bookmark.AllBookmarkActivity
+import com.farfarfun.funread.ui.book.bookmark.BookmarkDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
@@ -212,6 +213,40 @@ internal fun dictionaryFixture(capture: () -> Unit) {
     }
 }
 
+internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+    val dao = appDb.bookmarkDao
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val mark = Bookmark(time = 1700000000042L, bookName = "CI Book", bookAuthor = "Tester",
+        chapterIndex = 7, chapterPos = 88, chapterName = "CI chapter 雪", bookText = "甲😀乙", content = "CI note")
+    check(dao.findByTime(mark.time) == null)
+    try {
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            fun show(value: Bookmark, position: Int = -1) {
+                scenario.onActivity { BookmarkDialog(value.copy(), position).show(it.supportFragmentManager, "bookmark") }
+                expectVisible(value.chapterName, value.bookText, value.content, context.getString(R.string.ok),
+                    absent = if (position < 0) context.getString(R.string.delete) else null)
+            }
+            fun finish(button: Int, expected: Bookmark?) {
+                clickLabel(context.getString(button))
+                expectVisible("GPL-3.0", absent = mark.chapterName)
+                assertEquals(expected, dao.findByTime(mark.time))
+            }
+            show(mark)
+            capture("bookmarkEditor")
+            finish(R.string.cancel, null)
+            show(mark)
+            val saved = if (edit == null) mark else mark.copy(bookText = "改写😀", content = "修改笔记")
+            edit?.invoke(mark.bookText, saved.bookText)
+            edit?.invoke(mark.content, saved.content)
+            finish(R.string.ok, saved)
+            show(saved, 0)
+            finish(R.string.delete, null)
+        }
+    } finally {
+        dao.findByTime(mark.time)?.let { dao.delete(it) }
+    }
+}
+
 internal fun logDialogsFixture(captureCrash: () -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dir = File(checkNotNull(context.externalCacheDir), "crash")
@@ -320,6 +355,11 @@ class ReaderScreensTest {
     @Test
     fun tocRules() {
         tocRulesFixture({})
+    }
+
+    @Test
+    fun readerBookmarkEditor() {
+        bookmarkEditorFixture({})
     }
 
     @Test

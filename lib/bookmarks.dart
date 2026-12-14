@@ -190,10 +190,42 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 }
 
+class BookmarkEditorPanel extends StatefulWidget {
+  const BookmarkEditorPanel({super.key});
+
+  @override
+  State<BookmarkEditorPanel> createState() => _BookmarkEditorPanelState();
+}
+
+class _BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
+  static const _channel = MethodChannel('funread/bookmarkEditor');
+  late Future<Map<String, dynamic>?> _config = _channel.invokeMapMethod('config');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _config,
+    builder: (context, result) {
+      if (result.hasError) {
+        return Center(child: Material(child: TextButton(
+          onPressed: () => setState(() => _config = _channel.invokeMapMethod('config')),
+          child: Text(result.error.toString()),
+        )));
+      }
+      final config = result.data;
+      if (config == null) return const SizedBox.shrink();
+      return ReaderTheme(config: config, child: _BookmarkDialog(
+        item: config, label: (key) => config['labels'][key], embedded: true,
+        write: (action, data) => _channel.invokeMethod<void>(action, data),
+      ));
+    },
+  );
+}
+
 class _BookmarkDialog extends StatefulWidget {
-  const _BookmarkDialog({required this.item, required this.label, required this.write});
+  const _BookmarkDialog({required this.item, required this.label, required this.write, this.embedded = false});
 
   final Map<String, dynamic> item;
+  final bool embedded;
   final String Function(String) label;
   final Future<void> Function(String, Map<String, dynamic>) write;
 
@@ -216,7 +248,7 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
         'bookText': _text,
         'content': _note,
       });
-      if (mounted) Navigator.pop(context);
+      if (mounted && !widget.embedded) Navigator.pop(context);
     } on PlatformException catch (e) {
       if (mounted) {
         setState(() {
@@ -230,15 +262,24 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
   @override
   Widget build(BuildContext context) {
     final label = widget.label;
-    return Dialog(
+    void cancel() {
+      if (_saving) return;
+      if (widget.embedded) {
+        _submit('cancel');
+      } else {
+        Navigator.pop(context);
+      }
+    }
+    final dialog = Dialog(
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AppBar(title: Text(label('bookmark')), automaticallyImplyLeading: false),
+        AppBar(title: Text(label('bookmark')), primary: false, automaticallyImplyLeading: false),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(
+          alignment: AlignmentDirectional.centerStart, child: Text(widget.item['chapterName']))),
         Flexible(child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(widget.item['chapterName']),
             TextFormField(
               initialValue: _text, maxLines: null,
               decoration: InputDecoration(labelText: label('content')),
@@ -253,12 +294,18 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
           ]),
         )),
         Row(children: [
-          TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(label('delete'))),
+          if (widget.item['canDelete'] != false)
+            TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(label('delete'))),
           const Spacer(),
-          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: Text(label('cancel'))),
+          TextButton(onPressed: _saving ? null : cancel, child: Text(label('cancel'))),
           TextButton(onPressed: _saving ? null : () => _submit('save'), child: Text(label('ok'))),
         ]),
       ]),
     );
+    if (!widget.embedded) return dialog;
+    return Stack(children: [
+      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: cancel)),
+      dialog,
+    ]);
   }
 }

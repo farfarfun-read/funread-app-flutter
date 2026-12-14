@@ -22,6 +22,36 @@ void main() {
     expect(() => bookmarkSections('[{}]'), throwsFormatException);
   });
 
+  testWidgets('reader saves a new bookmark without allowing deletion', (tester) async {
+    const channel = MethodChannel('funread/bookmarkEditor');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          ...bookmark, 'canDelete': false, 'primary': 0xff004400, 'background': 0xffffffff,
+          'labels': {'bookmark': '书签', 'content': '内容', 'note': '备注',
+            'delete': '删除', 'ok': '确认', 'cancel': '取消'},
+        };
+      }
+      calls.add(call);
+      if (calls.length == 1) throw PlatformException(code: '写入失败');
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: BookmarkEditorPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('删除'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).first, '甲😀乙');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('写入失败'), findsOneWidget);
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['save', 'save']);
+    expect(calls.last.arguments, {'time': bookmark['time'], 'bookText': '甲😀乙', 'content': '笔记'});
+  });
+
   testWidgets('bookmarks in the chapter list open on tap and edit on long press', (tester) async {
     const channel = MethodChannel('funread/chapterBookmarks');
     final messenger = tester.binding.defaultBinaryMessenger;
