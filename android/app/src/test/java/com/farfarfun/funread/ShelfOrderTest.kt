@@ -7,6 +7,32 @@ import org.junit.Test
 
 class ShelfOrderTest {
     @Test
+    fun manualDragRenumbersBeforeSwappingTies() {
+        assumeTrue(NativeCore.available)
+        for (mask in 0 until 81) for (from in 0..3) for (to in 0..3) {
+            val orders = intArrayOf(mask % 3, mask / 3 % 3, mask / 9 % 3, mask / 27)
+            val expected = orders.copyOf()
+            val shown = mutableListOf(0, 1, 2, 3)
+            var position = from
+            while (position != to) {
+                val next = if (position < to) position + 1 else position - 1
+                val a = shown[position]
+                val b = shown[next]
+                if (expected[a] == expected[b]) {
+                    shown.forEachIndexed { index, id -> expected[id] = index + 1 }
+                } else {
+                    val old = expected[a]
+                    expected[a] = expected[b]
+                    expected[b] = old
+                }
+                java.util.Collections.swap(shown, position, next)
+                position = next
+            }
+            assertArrayEquals(expected, NativeCore.moveOrders(orders, from, to, books = true))
+        }
+    }
+
+    @Test
     fun unsignedCollationAndTimestampOrdering() {
         assumeTrue(NativeCore.available)
         val keys = arrayOf(byteArrayOf(-1), byteArrayOf(2), byteArrayOf(2, 0), byteArrayOf(2))

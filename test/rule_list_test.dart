@@ -6,6 +6,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
+  testWidgets('bookshelf management keeps actions on the matching URL', (tester) async {
+    const channel = MethodChannel('funread/rules');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'text': 0xff111111, 'secondary': 0xff444444, 'books': true,
+          'labels': {'assign': 'Group', 'noGroup': 'None', 'delete': 'Delete'},
+        };
+      }
+      if (call.method == 'ready') {
+        return [
+          for (final key in ['first', 'second'])
+            {'name': '同名', 'author': key, 'id': key, 'origin': 'CI', 'selected': false,
+              'openTitle': key == 'first', 'groups': key == 'first' ? 'A,B' : '', 'drag': true},
+        ];
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('CI  A,B'), findsOneWidget);
+    expect(find.text('CI  None'), findsOneWidget);
+    await tester.tap(find.text('同名').first);
+    expect(calls.last.method, 'open');
+    await tester.tap(find.text('同名').last);
+    expect(calls.last.arguments, {'ids': ['second'], 'checked': true});
+    await tester.tap(find.text('Group').last);
+    expect(calls.last.method, 'assign');
+    expect(calls.last.arguments['id'], 'second');
+    await tester.tap(find.text('Delete').first);
+    expect(calls.last.method, 'delete');
+    expect(calls.last.arguments['id'], 'first');
+  });
+
   for (final mode in ['dict', 'toc', 'picker', 'sources']) {
     final picker = mode == 'picker', source = mode == 'sources';
     final toc = mode == 'toc' || picker;

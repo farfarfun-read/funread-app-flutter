@@ -11,6 +11,7 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
     var rows = emptyList<T>()
         private set
     protected open val dragDirection: Int? get() = 0
+    protected open val bookOrder = false
     protected val selected = mutableSetOf<String>()
     private val initialRows = CompletableDeferred<Unit>()
     protected var ready = false
@@ -78,7 +79,7 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
         val direction = dragDirection ?: return
         // The reading picker rewrites all serial numbers, while management preserves gaps.
         val orders = IntArray(rows.size) { if (picker) it + 1 else order(rows[it]) }
-        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to, direction))
+        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to, direction, books = bookOrder))
         val changes = rows.mapIndexedNotNull { i, row ->
             if (!picker && orders[i] == moved[i]) null else row to moved[i]
         }.toMap()

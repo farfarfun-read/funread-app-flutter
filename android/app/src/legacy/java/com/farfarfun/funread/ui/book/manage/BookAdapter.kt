@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.manage
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.os.bundleOf
@@ -10,7 +9,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookGroup
+import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
 import com.farfarfun.funread.databinding.ItemArrangeBookBinding
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
@@ -18,11 +17,38 @@ import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
 import com.farfarfun.funread.ui.widget.recycler.ItemTouchCallback
 import java.util.Collections
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.setEdgeEffectColor
 
-class BookAdapter(context: Context, val callBack: CallBack) :
-    RecyclerAdapter<Book, ItemArrangeBookBinding>(context),
+class BookAdapter(private val callBack: BookshelfManageActivity) :
+    RecyclerAdapter<Book, ItemArrangeBookBinding>(callBack),
 
     ItemTouchCallback.Callback {
+    private val touch = ItemTouchCallback(this)
+
+    companion object {
+        fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding) = BookAdapter(activity).apply {
+            val recycler = binding.recyclerView
+            recycler.setEdgeEffectColor(activity.primaryColor)
+            recycler.layoutManager = LinearLayoutManager(activity)
+            recycler.addItemDecoration(VerticalDivider(activity))
+            recycler.adapter = this
+            setDrag(AppConfig.bookshelfSort == 3)
+            val select = DragSelectTouchHelper(dragSelectCallback).setSlideArea(16, 50)
+            select.attachToRecyclerView(recycler)
+            select.activeSlideSelect()
+            ItemTouchHelper(touch).attachToRecyclerView(recycler)
+        }
+    }
+
+    fun setDrag(enabled: Boolean) { touch.isCanDrag = enabled }
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun redraw() = notifyDataSetChanged()
+
     val groupRequestCode = 12
     private val selectedBooks: HashSet<Book> = hashSetOf()
     var actionItem: Book? = null
@@ -108,7 +134,7 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     }
 
     @SuppressLint("NotifyDataSetChanged")
-    fun selectAll(selectAll: Boolean) {
+    fun selectBooks(selectAll: Boolean) {
         if (selectAll) {
             getItems().forEach {
                 selectedBooks.add(it)
@@ -222,18 +248,4 @@ class BookAdapter(context: Context, val callBack: CallBack) :
                 return false
             }
         }
-
-    interface CallBack {
-        val groupList: List<BookGroup>
-
-        fun upSelectCount()
-
-        fun updateBook(vararg book: Book)
-
-        fun deleteBook(book: Book)
-
-        fun selectGroup(requestCode: Int, groupId: Long)
-
-        fun openBook(book: Book)
-    }
 }

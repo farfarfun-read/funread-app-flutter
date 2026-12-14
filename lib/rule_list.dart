@@ -66,7 +66,8 @@ class _RuleListState extends State<RuleListScreen> {
       _config = await _channel.invokeMapMethod('config');
       if (!mounted) return;
       final icons = Future.wait([
-        for (final key in ['edit', 'delete']) precacheImage(MemoryImage(_config![key]), context),
+        for (final key in ['edit', 'delete'])
+          if (_config![key] != null) precacheImage(MemoryImage(_config![key]), context),
       ]);
       final rows = await _channel.invokeListMethod<Map>('ready');
       _error = null;
@@ -146,6 +147,44 @@ class _RuleListState extends State<RuleListScreen> {
     });
   }
 
+  Widget _book(Map row, VoidCallback toggle) {
+    final config = _config!;
+    final secondary = Color(config['secondary']);
+    final labels = config['labels'] as Map;
+    final small = TextStyle(fontSize: 12, color: secondary);
+    void send(String method) => _send(method, {'id': row['id']});
+    Widget action(String key) => Semantics(button: true, child: InkWell(
+      onTap: () => send(key),
+      child: Padding(padding: const EdgeInsets.all(10),
+        child: Text(labels[key], style: TextStyle(color: secondary))),
+    ));
+    return Column(children: [
+      InkWell(onTap: toggle, child: Padding(padding: const EdgeInsets.all(6), child: Row(children: [
+        SizedBox(width: 52, child: Checkbox(value: row['selected'], activeColor: Color(config['accent']),
+          semanticLabel: row['name'], onChanged: (_) => toggle())),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Flexible(child: InkWell(onTap: row['openTitle'] == true ? () => send('open') : null,
+              child: Padding(padding: const EdgeInsets.all(3), child: Text(row['name'],
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15, color: Color(config['text'])))))),
+            if (row['author'] != '') Flexible(child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 8),
+              child: Text(row['author'], maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+            )),
+          ]),
+          Row(children: [
+            Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(3, 8, 3, 0),
+              child: Text("${row['origin']}  ${row['groups'] == '' ? labels['noGroup'] : row['groups']}",
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: small))),
+            action('assign'), action('delete'),
+          ]),
+        ])),
+      ]))),
+      const ReaderDivider(),
+    ]);
+  }
+
   Widget _row(BuildContext context, int index) {
     final row = _rows[index];
     final id = row['id'] as String;
@@ -168,7 +207,8 @@ class _RuleListState extends State<RuleListScreen> {
     return ReorderableDelayedDragStartListener(
       key: ValueKey(id), index: index, enabled: row['drag'] != false,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_config!['books'] == true) _book(row, toggle)
+        else Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (row['host'] != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16, height: 1.375))),
           Padding(padding: row['compact'] == true ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)

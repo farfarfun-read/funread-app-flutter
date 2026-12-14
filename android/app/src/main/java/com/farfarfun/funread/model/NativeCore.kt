@@ -40,7 +40,9 @@ internal object NativeCore {
     external fun interleave(lengths: IntArray): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?
     external fun debugTarget(input: ByteArray): Int
-    external fun moveOrders(orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0): IntArray?
+    external fun moveOrders(
+        orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
+    ): IntArray?
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?
     external fun clusterEnds(text: CharArray, widths: FloatArray, start: Int, splitJoiners: Boolean): IntArray?
     external fun bottomOffsets(

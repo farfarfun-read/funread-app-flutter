@@ -10,8 +10,6 @@ import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
@@ -27,7 +25,6 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.book.group.GroupManageDialog
 import com.farfarfun.funread.ui.book.group.GroupSelectDialog
@@ -35,15 +32,11 @@ import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
-import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
-import com.farfarfun.funread.ui.widget.recycler.ItemTouchCallback
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -63,17 +56,15 @@ class BookshelfManageActivity :
     VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
     PopupMenu.OnMenuItemClickListener,
     SelectActionBar.CallBack,
-    BookAdapter.CallBack,
     SourcePickerDialog.Callback,
     GroupSelectDialog.CallBack {
 
     override val binding by viewBinding(ActivityArrangeBookBinding::inflate)
     override val viewModel by viewModels<BookshelfManageViewModel>()
-    override val groupList: ArrayList<BookGroup> = arrayListOf()
+    val groupList: ArrayList<BookGroup> = arrayListOf()
     private val groupRequestCode = 22
     private val addToGroupRequestCode = 34
-    private val adapter by lazy { BookAdapter(this, this) }
-    private val itemTouchCallback by lazy { ItemTouchCallback(adapter) }
+    private lateinit var adapter: BookAdapter
     private var booksFlowJob: Job? = null
     private var menu: Menu? = null
     private val searchView: SearchView by lazy {
@@ -108,8 +99,8 @@ class BookshelfManageActivity :
             }
             upTitle()
         }
+        adapter = BookAdapter.attach(this, binding)
         initSearchView()
-        initRecyclerView()
         initOtherView()
         initGroupData()
         upBookDataByGroupId()
@@ -143,7 +134,7 @@ class BookshelfManageActivity :
     }
 
     override fun selectAll(selectAll: Boolean) {
-        adapter.selectAll(selectAll)
+        adapter.selectBooks(selectAll)
     }
 
     override fun revertSelection() {
@@ -174,21 +165,6 @@ class BookshelfManageActivity :
         })
     }
 
-    private fun initRecyclerView() {
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
-        binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.addItemDecoration(VerticalDivider(this))
-        binding.recyclerView.adapter = adapter
-        itemTouchCallback.isCanDrag = AppConfig.bookshelfSort == 3
-        val dragSelectTouchHelper: DragSelectTouchHelper =
-            DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 50)
-        dragSelectTouchHelper.attachToRecyclerView(binding.recyclerView)
-        // When this page is opened, it is in selection mode
-        dragSelectTouchHelper.activeSlideSelect()
-        // Note: need judge selection first, so add ItemTouchHelper after it.
-        ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
-    }
-
     private fun initOtherView() {
         binding.selectActionBar.setMainActionText(R.string.move_to_group)
         binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)
@@ -207,7 +183,7 @@ class BookshelfManageActivity :
             }.flowOn(IO).conflate().collect {
                 groupList.clear()
                 groupList.addAll(it)
-                adapter.notifyDataSetChanged()
+                adapter.redraw()
                 upMenu()
             }
         }
@@ -224,8 +200,8 @@ class BookshelfManageActivity :
             }.flowOn(IO)
                 .conflate().collect {
                     books = it
+                    adapter.setDrag(bookSort == 3)
                     upBookData()
-                    itemTouchCallback.isCanDrag = bookSort == 3
                 }
         }
     }
@@ -250,7 +226,7 @@ class BookshelfManageActivity :
             R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_open_book_info_by_click_title -> {
                 AppConfig.openBookInfoByClickTitle = !item.isChecked
-                adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                adapter.redraw()
             }
 
             R.id.menu_export_all_use_book_source -> viewModel.saveAllUseBookSourceToFile { file ->
@@ -320,7 +296,7 @@ class BookshelfManageActivity :
         }
     }
 
-    override fun selectGroup(requestCode: Int, groupId: Long) {
+    fun selectGroup(requestCode: Int, groupId: Long) {
         showDialogFragment(
             GroupSelectDialog(groupId, requestCode)
         )
@@ -351,15 +327,15 @@ class BookshelfManageActivity :
         }
     }
 
-    override fun upSelectCount() {
+    fun upSelectCount() {
         binding.selectActionBar.upCountView(adapter.selection.size, adapter.getItems().size)
     }
 
-    override fun updateBook(vararg book: Book) {
+    fun updateBook(vararg book: Book) {
         viewModel.updateBook(*book)
     }
 
-    override fun deleteBook(book: Book) {
+    fun deleteBook(book: Book) {
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
             var checkBox: CheckBox? = null
             if (book.isLocal) {
@@ -382,7 +358,7 @@ class BookshelfManageActivity :
         }
     }
 
-    override fun openBook(book: Book) {
+    fun openBook(book: Book) {
         startActivity<BookInfoActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)

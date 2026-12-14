@@ -86,6 +86,28 @@ fn move_orders(orders: &mut [i32], from: usize, to: usize, direction: i32) -> Op
     Some(())
 }
 
+fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<()> {
+    orders.get(from)?;
+    orders.get(to)?;
+    let mut ids: Vec<_> = (0..orders.len()).collect();
+    let mut pos = from;
+    while pos != to {
+        let next = if pos < to { pos + 1 } else { pos - 1 };
+        let other = ids[next];
+        if orders[from] == orders[other] {
+            // The original numbers the visible list before swapping the tied rows.
+            for (index, &id) in ids.iter().enumerate() {
+                orders[id] = index as i32 + 1;
+            }
+        } else {
+            orders.swap(from, other);
+        }
+        ids.swap(pos, next);
+        pos = next;
+    }
+    Some(())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
     env: JNIEnv,
@@ -94,12 +116,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
     from: jint,
     to: jint,
     direction: jint,
+    books: jboolean,
 ) -> jintArray {
     let result = (|| {
         let len = env.get_array_length(&input).ok()?;
         let mut orders = vec![0; len as usize];
         env.get_int_array_region(&input, 0, &mut orders).ok()?;
-        move_orders(&mut orders, from as usize, to as usize, direction)?;
+        if books != 0 {
+            move_books(&mut orders, from as usize, to as usize)?;
+        } else {
+            move_orders(&mut orders, from as usize, to as usize, direction)?;
+        }
         let output = env.new_int_array(len).ok()?;
         env.set_int_array_region(&output, 0, &orders).ok()?;
         Some(output.into_raw())

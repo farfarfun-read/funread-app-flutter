@@ -12,6 +12,8 @@ import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.ui.book.manage.BookshelfManageActivity
 import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
 import com.farfarfun.funread.ui.rss.source.manage.GroupManageDialog as RssGroups
 import com.farfarfun.funread.data.entities.ReplaceRule
@@ -19,6 +21,44 @@ import com.farfarfun.funread.ui.replace.ReplaceRuleActivity
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.replace.GroupManageDialog as RuleGroups
 import org.junit.Assert.assertEquals
+
+internal fun shelfManageFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dao = appDb.bookDao
+    val books = (1..3).map {
+        Book(bookUrl = "https://manage.invalid/$it", name = "CI-Shelf-$it", author = "Snow $it",
+            origin = "https://manage.invalid", originName = "Source $it", durChapterTime = 100L - it)
+    }.toTypedArray()
+    check(books.all { dao.getBook(it.bookUrl) == null })
+    dao.insert(*books)
+    try {
+        ActivityScenario.launch(BookshelfManageActivity::class.java).use { scenario ->
+            fun count(n: Int, total: Int = 3) {
+                val label = if (n == total) R.string.select_cancel_count else R.string.select_all_count
+                expectVisible(context.getString(label, n, total))
+            }
+            fun filter(query: String) {
+                scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery(query, false) }
+            }
+            filter("CI-Shelf")
+            count(0)
+            expectVisible("CI-Shelf-1", "Snow 2", "Source 3")
+            capture("shelfManage")
+            scenario.onActivity { it.selectAll(true) }
+            count(3)
+            filter("Snow 2")
+            count(1, 1)
+            scenario.onActivity { it.revertSelection() }
+            count(0, 1)
+            filter("CI-Shelf")
+            count(2)
+            scenario.onActivity { it.selectAll(false) }
+            count(0)
+        }
+    } finally {
+        dao.delete(*books)
+    }
+}
 
 internal fun sourceListFixture(capture: (String) -> Unit) {
     val dao = appDb.bookSourceDao
