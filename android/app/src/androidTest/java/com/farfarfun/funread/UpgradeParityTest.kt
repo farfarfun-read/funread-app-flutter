@@ -475,6 +475,26 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
                 screenshot("auto")
                 it.onActivity { auto.dismissNow() }
+                val converter = "chineseConverterType"
+                val oldConverter = prefs.all[converter] as? Int
+                val effective = com.farfarfun.funread.ui.book.read.EffectiveReplacesDialog()
+                try {
+                    check(prefs.edit().putInt(converter, 1).commit())
+                    it.onActivity { activity -> effective.show(activity.supportFragmentManager, "effective") }
+                    expectVisible(context.getString(R.string.effective_replaces), "繁简转换")
+                    screenshot("effective")
+                    clickLabel("繁简转换")
+                    val current = context.resources.getStringArray(R.array.chinese_mode)[1]
+                    expectVisible(context.getString(R.string.chinese_converter), current)
+                    clickLabel(current)
+                    expectVisible(context.getString(R.string.effective_replaces))
+                    assertEquals(1, prefs.all[converter])
+                } finally {
+                    it.onActivity { if (effective.isAdded) effective.dismissNow() }
+                    val restore = prefs.edit()
+                    if (oldConverter == null) restore.remove(converter) else restore.putInt(converter, oldConverter)
+                    check(restore.commit())
+                }
                 val padding = PaddingConfigDialog()
                 it.onActivity { activity -> padding.show(activity.supportFragmentManager, "padding") }
                 expectVisible(context.getString(R.string.header), context.getString(R.string.showLine),

@@ -65,13 +65,13 @@ class _RuleListState extends State<RuleListScreen> {
     try {
       _config = await _channel.invokeMapMethod('config');
       if (!mounted) return;
-      await Future.wait([
+      final icons = Future.wait([
         for (final key in ['edit', 'delete']) precacheImage(MemoryImage(_config![key]), context),
       ]);
-      if (!mounted) return;
       final rows = await _channel.invokeListMethod<Map>('ready');
       _error = null;
       _display(rows!.toList());
+      await icons;
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
     }
