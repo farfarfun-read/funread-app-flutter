@@ -33,8 +33,8 @@ fn index_entries(data: &[u8], tagx: &[u8], controls: usize) -> Option<Vec<i32>> 
     let data = data.get(..start)?;
     let mut fields = Vec::new();
     let mut sizes = Vec::new();
-    for pair in offsets.chunks_exact(2) {
-        let offset = usize::from(u16::from_be_bytes(pair.try_into().ok()?));
+    for &pair in offsets.as_chunks::<2>().0 {
+        let offset = usize::from(u16::from_be_bytes(pair));
         let label_end = offset + 1 + usize::from(*data.get(offset)?);
         let mut pos = label_end.checked_add(controls)?;
         let flags = data.get(label_end..pos)?;
