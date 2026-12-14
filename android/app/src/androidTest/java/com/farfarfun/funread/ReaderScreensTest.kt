@@ -101,14 +101,15 @@ internal fun expectVisible(vararg expected: String, absent: String? = null) {
     throw AssertionError("Expected ${expected.toList()}, excluded $absent in $actual")
 }
 
-internal fun clickLabel(label: String, ignoreCase: Boolean = false) {
+internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolean = false) {
     fun click(node: AccessibilityNodeInfo, parent: AccessibilityNodeInfo? = null): Boolean {
-        val target = if (node.isClickable) node else parent
+        val actionable = if (hold) node.isLongClickable else node.isClickable
+        val target = if (actionable) node else parent
         val matches = listOf(node.text, node.contentDescription).any { value ->
             value?.lines()?.any { it.equals(label, ignoreCase) } == true
         }
         if (target != null && matches) {
-            return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return target.performAction(if (hold) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
@@ -571,6 +572,11 @@ class ReaderScreensTest {
     @Test
     fun sourceEditors() {
         sourceEditorsFixture({})
+    }
+
+    @Test
+    fun fileManager() {
+        fileManagerFixture {}
     }
 
     @Test

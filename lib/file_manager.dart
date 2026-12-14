@@ -130,14 +130,14 @@ class _FileManagerState extends State<FileManagerScreen> {
               final index = visible[i];
               final file = files[index];
               final up = file['icon'] == 'up';
-              return InkWell(
+              return Builder(builder: (row) => InkWell(
                 onTap: () => _action('open', index),
-                onLongPress: up ? null : () => _menu(context, index),
+                onLongPress: up ? () {} : () => _menu(row, index),
                 child: Padding(padding: const EdgeInsets.all(5), child: Row(children: [
                   Image.memory(config[file['icon']], width: 24, height: 24),
                   Expanded(child: Text(up ? '..' : file['name'], style: style)),
                 ])),
-              );
+              ));
             },
           ))),
         ])),

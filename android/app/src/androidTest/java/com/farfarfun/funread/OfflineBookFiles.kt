@@ -10,7 +10,47 @@ import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookViewModel
+import com.farfarfun.funread.ui.file.FileManageActivity
 import java.io.File
+
+internal fun fileManagerFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val root = checkNotNull(context.getExternalFilesDir(null)?.parentFile)
+    val folder = File(root, "CI Manager")
+    check(folder.mkdir())
+    try {
+        val child = File(folder, "CI Nested")
+        check(child.mkdir())
+        val first = File(folder, "CI 10.txt")
+        val second = File(folder, "CI 2.txt")
+        first.writeText("雪😀")
+        second.writeText("keep")
+        File(child, "inside.txt").writeText("child")
+        ActivityScenario.launch(FileManageActivity::class.java).use {
+            expectVisible(folder.name)
+            clickLabel(folder.name)
+            expectVisible("..", child.name, first.name, second.name)
+            val labels = visibleText(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))
+            check(labels.indexOf(child.name) < labels.indexOf(first.name) && labels.indexOf(first.name) < labels.indexOf(second.name))
+            capture("fileManager")
+            clickLabel(child.name)
+            expectVisible("inside.txt", absent = second.name)
+            clickLabel("..")
+            expectVisible(first.name, second.name, absent = "inside.txt")
+            clickLabel(first.name, hold = true)
+            val delete = context.getString(R.string.delete)
+            expectVisible(delete)
+            clickLabel(delete)
+            expectVisible(second.name, absent = first.name)
+            check(!first.exists() && second.readText() == "keep")
+            clickLabel("root")
+            expectVisible(folder.name, absent = second.name)
+        }
+    } finally {
+        folder.deleteRecursively()
+    }
+}
 
 internal fun bookFilesFixture(remote: Boolean, capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
