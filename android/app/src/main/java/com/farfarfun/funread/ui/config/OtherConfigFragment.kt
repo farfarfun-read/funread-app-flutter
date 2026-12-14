@@ -20,7 +20,6 @@ import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.ImageProvider
@@ -42,7 +41,7 @@ import splitties.init.appCtx
 /**
  * 其它设置
  */
-class OtherConfigFragment : PreferenceFragment(),
+class OtherConfigFragment : SettingsFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
     internal val viewModel by activityViewModels<ConfigViewModel>()
@@ -198,15 +197,15 @@ class OtherConfigFragment : PreferenceFragment(),
             }
 
             PreferKey.showDiscovery, PreferKey.showRss -> postEvent(EventBus.NOTIFY_MAIN, true)
-            PreferKey.language -> listView.postDelayed(1000) {
+            PreferKey.language -> view?.postDelayed(1000) {
                 appCtx.restart()
             }
 
-            PreferKey.userAgent -> listView.post {
+            PreferKey.userAgent -> view?.post {
                 upPreferenceSummary(PreferKey.userAgent, AppConfig.userAgent)
             }
 
-            PreferKey.checkSource -> listView.post {
+            PreferKey.checkSource -> view?.post {
                 upPreferenceSummary(PreferKey.checkSource, CheckSource.summary)
             }
 

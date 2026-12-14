@@ -3,15 +3,15 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-class ImageConfigPanel extends StatefulWidget {
-  const ImageConfigPanel({super.key});
+class SettingsPanel extends StatefulWidget {
+  const SettingsPanel({super.key});
 
   @override
-  State<ImageConfigPanel> createState() => _ImageConfigState();
+  State<SettingsPanel> createState() => _SettingsState();
 }
 
-class _ImageConfigState extends State<ImageConfigPanel> {
-  static const _channel = MethodChannel('funread/imageConfig');
+class _SettingsState extends State<SettingsPanel> {
+  static const _channel = MethodChannel('funread/settings');
   final _config = _channel.invokeMapMethod('config');
   List? _rows;
 
@@ -55,19 +55,24 @@ class _ImageConfigState extends State<ImageConfigPanel> {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 6),
             ReaderDivider(color: Color(config['divider'])),
-            Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: Text(row['title'],
-              style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 13))),
+            if ((row['title'] as String).isNotEmpty)
+              Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 6), child: Text(row['title'],
+                style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 13))),
           ]);
         }
         final bool? checked = row['checked'];
         final enabled = row['enabled'] != false;
         void toggle(bool value) => _channel.invokeMethod('toggle', {'key': key, 'value': value});
         return MergeSemantics(child: InkWell(
+          onLongPress: enabled && row['hold'] == true
+              ? () => _channel.invokeMethod('hold', {'key': key}) : null,
           onTap: !enabled ? null : () {
             if (key == 'coverRule') {
               _channel.invokeMethod('coverRule', {'key': key});
-            } else if (checked == null) {
+            } else if (row.containsKey('selected')) {
               _image(row, config['labels']);
+            } else if (checked == null) {
+              _channel.invokeMethod('tap', {'key': key});
             } else {
               toggle(!checked);
             }
@@ -78,9 +83,23 @@ class _ImageConfigState extends State<ImageConfigPanel> {
               Expanded(child: Opacity(opacity: enabled ? 1 : .5, child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(row['title'], style: TextStyle(color: Color(config['text']), fontSize: 16)),
-                  const SizedBox(height: 3),
-                  Text(row['description'], style: TextStyle(color: Color(config['secondary']), fontSize: 13)),
+                  if ((row['description'] as String?)?.isNotEmpty == true) ...[
+                    const SizedBox(height: 3),
+                    Text(row['description'], style: TextStyle(color: Color(config['secondary']), fontSize: 13)),
+                  ],
                 ]))),
+              if (row['color'] != null) Container(width: 30, height: 30,
+                margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: Color(row['color']),
+                  border: Border.all(color: Color(config['divider'])))),
+              if (row['icon'] != null) Padding(padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                child: Image.memory(row['icon'], width: 50, height: 50)),
+              if (row['entry'] != null) Flexible(child: Container(
+                margin: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(color: Color(config['divider']), borderRadius: BorderRadius.circular(4)),
+                child: Text(row['entry'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: Color(config['text']))))),
               if (checked != null) Switch(value: checked, activeThumbColor: accent,
                 onChanged: enabled ? toggle : null),
             ])),

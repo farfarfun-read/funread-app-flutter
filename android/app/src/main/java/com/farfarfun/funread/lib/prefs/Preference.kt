@@ -23,7 +23,8 @@ import kotlin.math.roundToInt
 open class Preference(context: Context, attrs: AttributeSet) :
     androidx.preference.Preference(context, attrs) {
 
-    private var onLongClick: ((preference: Preference) -> Boolean)? = null
+    internal var onLongClick: ((preference: Preference) -> Boolean)? = null
+        private set
     private val isBottomBackground: Boolean
 
     init {

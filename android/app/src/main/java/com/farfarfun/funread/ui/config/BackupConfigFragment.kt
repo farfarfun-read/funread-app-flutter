@@ -28,7 +28,6 @@ import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
-import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -53,7 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 
-class BackupConfigFragment : PreferenceFragment(),
+class BackupConfigFragment : SettingsFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener,
     MenuProvider {
 
@@ -172,7 +171,7 @@ class BackupConfigFragment : PreferenceFragment(),
             PreferKey.webDavUrl,
             PreferKey.webDavAccount,
             PreferKey.webDavPassword,
-            PreferKey.webDavDir -> listView.post {
+            PreferKey.webDavDir -> view?.post {
                 upPreferenceSummary(key, appCtx.getPrefString(key))
                 viewModel.upWebDavConfig()
             }
@@ -331,7 +330,7 @@ class BackupConfigFragment : PreferenceFragment(),
                     items = names
                 ) { _, index ->
                     if (index in 0 until names.size) {
-                        listView.post {
+                        view?.post {
                             restoreWebDav(names[index])
                         }
                     }

@@ -25,7 +25,6 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.prefs.ColorPreference
-import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
@@ -51,7 +50,7 @@ import java.io.FileOutputStream
 
 
 @Suppress("SameParameterValue")
-class ThemeConfigFragment : PreferenceFragment(),
+class ThemeConfigFragment : SettingsFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener,
     MenuProvider {
 
@@ -303,7 +302,7 @@ class ThemeConfigFragment : PreferenceFragment(),
 
     private fun upTheme(isNightTheme: Boolean) {
         if (AppConfig.isNightTheme == isNightTheme) {
-            listView.post {
+            view?.post {
                 ThemeConfig.applyTheme(requireContext())
                 recreateActivities()
             }

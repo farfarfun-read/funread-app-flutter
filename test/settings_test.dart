@@ -1,11 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/image_config.dart';
+import 'package:funread_app_flutter/settings.dart';
 
 void main() {
+  testWidgets('settings dispatch native actions, restore holds and switch changes by preference key', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'primary': 0xff333333, 'text': 0xff111111, 'secondary': 0xff888888,
+          'accent': 0xff0000ff, 'background': 0xffffffff, 'divider': 0xffdddddd,
+          'rows': [
+            {'title': '配置'},
+            {'title': '主色', 'key': 'colorPrimary', 'color': 0xff0000ff},
+            {'title': '语言', 'key': 'language', 'entry': '跟随系统'},
+            {'title': '恢复', 'key': 'web_dav_restore', 'hold': true},
+            {'title': '同步', 'key': 'syncBookProgress', 'checked': false},
+            {'title': '不可用', 'key': 'syncBookProgressPlus', 'checked': false, 'enabled': false},
+            {'title': '密码', 'key': 'web_dav_password', 'description': '******'},
+          ],
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('******'), findsOneWidget);
+    await tester.tap(find.text('主色'));
+    await tester.tap(find.text('跟随系统'));
+    await tester.longPress(find.text('恢复'));
+    await tester.tap(find.text('恢复'));
+    await tester.tap(find.text('同步'));
+    await tester.tap(find.text('不可用'));
+    expect(calls.map((call) => call.method), ['tap', 'tap', 'hold', 'tap', 'toggle']);
+    expect(calls.map((call) => call.arguments['key']),
+      ['colorPrimary', 'language', 'web_dav_restore', 'web_dav_restore', 'syncBookProgress']);
+    expect(calls.last.arguments['value'], isTrue);
+  });
+
   testWidgets('welcome image actions and switches address the right theme', (tester) async {
-    const channel = MethodChannel('funread/imageConfig');
+    const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -28,7 +67,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: ImageConfigPanel()));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('文字').last);
     expect(calls, isEmpty);

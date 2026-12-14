@@ -47,7 +47,7 @@ import 'tap_grid.dart';
 import 'themes.dart';
 import 'link_rule.dart';
 import 'verification.dart';
-import 'image_config.dart';
+import 'settings.dart';
 
 void main() => runApp(const FunRead());
 
@@ -91,7 +91,7 @@ class FunRead extends StatelessWidget {
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const ConfirmationPanel('openUrl'),
       "/themes" => const ThemesPanel(),
-      "/imageConfig" => const ImageConfigPanel(),
+      "/settings" => const SettingsPanel(),
       "/maintenance" => const ConfirmationPanel('maintenance'),
       "/verification" => const VerificationPanel(),
       "/searchScope" => const SearchScopePanel(),

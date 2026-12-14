@@ -16,7 +16,7 @@ import io.flutter.plugin.common.MethodCall
 class WelcomeConfigFragment : ImageConfigFragment(false)
 class CoverConfigFragment : ImageConfigFragment(true)
 
-abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("imageConfig") {
+abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("settings") {
     private val firstCode = if (cover) 111 else 221
     private val images = if (cover) listOf(PreferKey.defaultCover, PreferKey.defaultCoverDark)
         else listOf(PreferKey.welcomeImage, PreferKey.welcomeImageDark)
