@@ -2,10 +2,8 @@ package com.farfarfun.funread.ui.login
 
 import android.content.DialogInterface
 import android.os.Bundle
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.setPadding
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import com.script.rhino.runScriptWithContext
@@ -15,14 +13,11 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.rule.RowUi
 import com.farfarfun.funread.databinding.DialogLoginBinding
-import com.farfarfun.funread.databinding.ItemFilletTextBinding
-import com.farfarfun.funread.databinding.ItemSourceEditBinding
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.printOnDebug
@@ -37,12 +32,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
-import splitties.views.onClick
 
 
 class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
 
-    private val binding by viewBinding(DialogLoginBinding::bind)
+    internal val binding by viewBinding(DialogLoginBinding::bind)
+    internal var rows = emptyList<RowUi>()
+        private set
+    internal val source get() = viewModel.source
     private val viewModel by activityViewModels<SourceLoginViewModel>()
 
     override fun onStart() {
@@ -54,62 +51,23 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         val source = viewModel.source ?: return
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.title = getString(R.string.login_source, source.getTag())
-        val loginInfo = source.getLoginInfoMap()
-        val loginUi = source.loginUi()
-        try {
-            loginUi?.forEachIndexed { index, rowUi ->
-                when (rowUi.type) {
-                    RowUi.Type.text -> ItemSourceEditBinding.inflate(
-                        layoutInflater,
-                        binding.root,
-                        false
-                    ).let {
-                        binding.flexbox.addView(it.root)
-                        it.root.id = index + 1000
-                        it.textInputLayout.hint = rowUi.name
-                        it.editText.setText(loginInfo?.get(rowUi.name))
-                    }
-
-                    RowUi.Type.password -> ItemSourceEditBinding.inflate(
-                        layoutInflater,
-                        binding.root,
-                        false
-                    ).let {
-                        binding.flexbox.addView(it.root)
-                        it.root.id = index + 1000
-                        it.textInputLayout.hint = rowUi.name
-                        it.editText.inputType =
-                            InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_CLASS_TEXT
-                        it.editText.setText(loginInfo?.get(rowUi.name))
-                    }
-
-                    RowUi.Type.button -> ItemFilletTextBinding.inflate(
-                        layoutInflater,
-                        binding.root,
-                        false
-                    ).let {
-                        binding.flexbox.addView(it.root)
-                        rowUi.style().apply(it.root)
-                        it.root.id = index + 1000
-                        it.textView.text = rowUi.name
-                        it.textView.setPadding(16.dpToPx())
-                        it.root.onClick {
-                            handleButtonClick(source, rowUi, loginUi)
-                        }
-                    }
+        val fields = try {
+            rows = source.loginUi().orEmpty()
+            rows.forEach { row ->
+                if (row.type in listOf(RowUi.Type.text, RowUi.Type.password, RowUi.Type.button)) {
+                    java.util.Objects.requireNonNull(row.name)
                 }
             }
+            LoginFields.attach(this)
         } catch (e: NullPointerException) {
             AppLog.put("登录UI JSON 数据错误", e, true)
+            null
         }
         binding.toolBar.inflateMenu(R.menu.source_login)
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.menu_ok -> {
-                    val loginData = getLoginData(loginUi)
-                    login(source, loginData)
-                }
+                R.id.menu_ok -> fields?.submit()
 
                 R.id.menu_show_login_header -> alert {
                     setTitle(R.string.login_header)
@@ -128,7 +86,18 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         }
     }
 
-    private fun handleButtonClick(source: BaseSource, rowUi: RowUi, loginUi: List<RowUi>) {
+    internal fun applyFields(button: Int?, values: List<*>) {
+        val source = source ?: return
+        if (values.size != rows.size) return
+        val data = hashMapOf<String, String>()
+        rows.forEachIndexed { index, row ->
+            if (row.type == RowUi.Type.text || row.type == RowUi.Type.password) {
+                data[row.name] = values[index] as? String ?: return
+            }
+        }
+        if (button == null) return login(source, data)
+        val rowUi = rows.getOrNull(button) ?: return
+        if (rowUi.type != RowUi.Type.button) return
         lifecycleScope.launch(IO) {
             if (rowUi.action.isAbsUrl()) {
                 context?.openUrl(rowUi.action!!)
@@ -139,7 +108,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
                 kotlin.runCatching {
                     runScriptWithContext {
                         source.evalJS("$loginJS\n$buttonFunctionJS") {
-                            put("result", getLoginData(loginUi))
+                            put("result", data)
                         }
                     }
                 }.onFailure { e ->
@@ -148,21 +117,6 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
                 }
             }
         }
-    }
-
-    private fun getLoginData(loginUi: List<RowUi>?): HashMap<String, String> {
-        val loginData = hashMapOf<String, String>()
-        loginUi?.forEachIndexed { index, rowUi ->
-            when (rowUi.type) {
-                "text", "password" -> {
-                    val rowView = binding.root.findViewById<View>(index + 1000)
-                    ItemSourceEditBinding.bind(rowView).editText.text?.let {
-                        loginData[rowUi.name] = it.toString()
-                    }
-                }
-            }
-        }
-        return loginData
     }
 
     private fun login(source: BaseSource, loginData: HashMap<String, String>) {

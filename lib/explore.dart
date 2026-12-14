@@ -1,7 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'source_buttons.dart';
 
 const exploreChannel = MethodChannel('funread/explore');
 
@@ -156,59 +156,5 @@ class ExploreListState extends State<ExploreList> {
     );
   }
 
-  Widget _categories(double width) {
-    final style = TextStyle(fontSize: 14, color: widget.text);
-    final rows = <Widget>[];
-    final line = <({Map kind, double width, double grow})>[];
-    var used = 0.0;
-    var totalGrow = 0.0;
-    void finishLine() {
-      if (line.isEmpty) return;
-      final extra = totalGrow > 0 ? math.max(0.0, width - used) / totalGrow : 0.0;
-      if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
-      rows.add(Row(spacing: 8, children: [
-        for (final item in line)
-          SizedBox(
-            width: item.width + item.grow * extra,
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Material(
-                color: const Color(0x10000000), borderRadius: BorderRadius.circular(6),
-                child: InkWell(
-                  onTap: (item.kind['url'] as String?)?.trim().isNotEmpty == true
-                      ? () => _open(item.kind) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
-                    child: Text(item.kind['title'], style: style, maxLines: 1,
-                      textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]));
-      line.clear();
-      used = totalGrow = 0;
-    }
-
-    final painter = TextPainter(
-      textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    );
-    for (final kind in _kinds!) {
-      final basis = (kind['basis'] as num?)?.toDouble() ?? -1.0;
-      final grow = math.max(0.0, (kind['grow'] as num?)?.toDouble() ?? 0.0);
-      painter.text = TextSpan(text: kind['title'], style: style);
-      painter.layout();
-      final extent = basis >= 0 ? width * basis + 6 : painter.width.ceilToDouble() + 30;
-      if (kind['wrap'] == true || used + 8 + extent > width) finishLine();
-      final size = math.min(width, extent);
-      used += (line.isEmpty ? 0 : 8) + size;
-      totalGrow += grow;
-      line.add((kind: kind, width: size, grow: grow));
-    }
-    painter.dispose();
-    finishLine();
-    return Column(children: rows);
-  }
+  Widget _categories(double width) => sourceButtons(context, width, _kinds!, widget.text, _open);
 }

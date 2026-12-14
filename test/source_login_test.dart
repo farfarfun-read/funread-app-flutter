@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/source_login.dart';
+
+void main() {
+  testWidgets('source login keeps duplicate names ordered, masks secrets and routes buttons', (tester) async {
+    const channel = MethodChannel('funread/sourceLogin');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'text': 0xff333333, 'background': 0xffeeeeee,
+          'rows': [
+            {'index': 0, 'type': 'text', 'title': 'User', 'value': '雪'},
+            {'index': 1, 'type': 'password', 'title': 'Pass', 'value': 'demo'},
+            {'index': 2, 'type': 'button', 'title': 'Check', 'grow': 1.0},
+            {'index': 3, 'type': 'button', 'title': 'Help', 'wrap': true},
+            {'index': 4, 'type': 'unknown'},
+            {'index': 5, 'type': 'text', 'title': 'User', 'value': '雪'},
+          ],
+        };
+      }
+      if (call.method != 'height') calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SourceLoginFields()));
+    await tester.pumpAndSettle();
+    final fields = find.byType(EditableText);
+    expect(fields, findsNWidgets(3));
+    expect(tester.widget<EditableText>(fields.at(1)).obscureText, isTrue);
+    expect(tester.getCenter(find.text('Help')).dy, greaterThan(tester.getCenter(find.text('Check')).dy));
+    await tester.enterText(fields.first, '一\n二');
+    await tester.enterText(fields.last, 'last');
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    final values = ['一\n二', 'demo', null, null, null, 'last'];
+    expect(calls.single.method, 'button');
+    expect(calls.single.arguments, {'index': 2, 'values': values});
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('submit')), (_) {});
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'submit');
+    expect(calls.last.arguments, {'values': values});
+  });
+}
