@@ -22,15 +22,23 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
     await tester.pumpAndSettle();
-    Future<void> show(Map option) async {
+    Future<void> show(Map option, [String method = 'themeOption']) async {
       await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(MethodCall('themeOption', option)), null);
+        channel.codec.encodeMethodCall(MethodCall(method, option)), null);
       await tester.pumpAndSettle();
     }
     Future<void> tap(String label) async {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
+    await show({'key': 'web_dav_password', 'title': '密码', 'initial': 'test', 'secret': true}, 'edit');
+    final password = tester.widget<TextField>(find.byType(TextField));
+    expect(password.obscureText, isTrue);
+    expect(password.enableSuggestions, isFalse);
+    expect(password.controller!.text, 'test');
+    await tester.enterText(find.byType(TextField), 'discard');
+    await tap('取消');
+    expect(calls, isEmpty);
     await show({'key': 'saveDayTheme'});
     await tap('取消');
     await show({'key': 'saveNightTheme'});
@@ -56,6 +64,11 @@ void main() {
     await show(day);
     await tap('选择');
     expect(calls.map((call) => call.method), ['saveTheme', 'blur', 'delete', 'select']);
+    await show({'key': 'userAgent', 'initial': 'FunRead', 'title': 'UA'}, 'edit');
+    await tester.enterText(find.byType(TextField), ' ');
+    await tap('确定');
+    expect(calls.last.method, 'edit');
+    expect(calls.last.arguments, {'key': 'userAgent', 'value': ' '});
   });
 
   testWidgets('settings dispatch native actions, restore holds and switch changes by preference key', (tester) async {

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.config
 
-import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -14,12 +13,9 @@ import com.jeremyliao.liveeventbus.LiveEventBus
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.AppFreezeMonitor
 import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.ImageProvider
@@ -31,8 +27,6 @@ import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefBoolean
-import com.farfarfun.funread.utils.putPrefString
-import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.restart
 import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
@@ -249,26 +243,6 @@ class OtherConfigFragment : SettingsFragment(),
         }
     }
 
-    @SuppressLint("InflateParams")
-    private fun showUserAgentDialog() {
-        alert(getString(R.string.user_agent)) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = getString(R.string.user_agent)
-                editView.setText(AppConfig.userAgent)
-            }
-            customView { alertBinding.root }
-            okButton {
-                val userAgent = alertBinding.editView.text?.toString()
-                if (userAgent.isNullOrBlank()) {
-                    removePref(PreferKey.userAgent)
-                } else {
-                    putPrefString(PreferKey.userAgent, userAgent)
-                }
-            }
-            cancelButton()
-        }
-    }
-
     private fun isProcessTextEnabled(): Boolean {
         return packageManager.getComponentEnabledSetting(componentName) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
@@ -286,22 +260,6 @@ class OtherConfigFragment : SettingsFragment(),
             )
         }
     }
-
-    private fun alertLocalPassword() {
-        context?.alert(R.string.set_local_password, R.string.set_local_password_summary) {
-            val editTextBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "password"
-            }
-            customView {
-                editTextBinding.root
-            }
-            okButton {
-                LocalConfig.password = editTextBinding.editView.text.toString()
-            }
-            cancelButton()
-        }
-    }
-
 }
 
 internal enum class Maintenance(val title: Int, val message: Int, val run: (ConfigViewModel) -> Unit) {

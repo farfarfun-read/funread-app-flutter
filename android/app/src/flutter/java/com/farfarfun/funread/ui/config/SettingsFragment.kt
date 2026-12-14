@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
@@ -19,7 +20,10 @@ import com.farfarfun.funread.lib.prefs.NameListPreference
 import com.farfarfun.funread.lib.prefs.Preference as ActionPreference
 import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ThemeConfig
+import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.putPrefInt
@@ -41,7 +45,36 @@ abstract class SettingsFragment : PreferenceFragment() {
         }
     }
 
+    internal val preferencesPanel
+        get() = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as Panel
+
+    override fun onDisplayPreferenceDialog(preference: Preference) {
+        if (preference is EditTextPreference) preferencesPanel.edit(preference)
+        else super.onDisplayPreferenceDialog(preference)
+    }
+
     class Panel : ReaderPane("settings") {
+        fun edit(item: Preference) {
+            val key = item.key
+            val initial = when (key) {
+                PreferKey.webDavDir -> AppConfig.webDavDir
+                PreferKey.webDavDeviceName -> AppConfig.webDavDeviceName
+                PreferKey.userAgent -> AppConfig.userAgent
+                else -> (item as? EditTextPreference)?.text
+            }
+            val title = item.title?.toString().orEmpty()
+            channel.invokeMethod("edit", mapOf(
+                "key" to key, "title" to title, "initial" to initial.orEmpty(),
+                "hint" to when (key) {
+                    "localPassword" -> "password"
+                    PreferKey.userAgent -> title
+                    else -> null
+                },
+                "message" to if (key == "localPassword") item.summary?.toString() else null,
+                "secret" to (key == PreferKey.webDavPassword || key == "localPassword")
+            ))
+        }
+
         override val labels = mapOf(
             "select" to R.string.select_image, "name" to R.string.theme_name,
             "blur" to R.string.background_image_blurring, "hint" to R.string.background_image_hint
@@ -104,6 +137,14 @@ abstract class SettingsFragment : PreferenceFragment() {
             if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
             when (call.method) {
                 "tap" -> item.performClick()
+                "edit" -> {
+                    val value = call.argument<String>("value") ?: return null
+                    when {
+                        item is EditTextPreference && item.callChangeListener(value) -> item.text = value
+                        key == PreferKey.userAgent -> if (value.isBlank()) removePref(key) else putPrefString(key, value)
+                        key == "localPassword" -> LocalConfig.password = value
+                    }
+                }
                 "saveTheme" -> {
                     val name = call.argument<String>("name") ?: return null
                     when (key) {
@@ -142,6 +183,13 @@ private fun blurKey(key: String) =
     if (key == PreferKey.bgImageN) PreferKey.bgImageNBlurring else PreferKey.bgImageBlurring
 
 internal fun ThemeConfigFragment.themeOption(key: String) {
-    val panel = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as SettingsFragment.Panel
-    panel.themeOption(key)
+    preferencesPanel.themeOption(key)
+}
+
+internal fun OtherConfigFragment.showUserAgentDialog() {
+    findPreference<Preference>(PreferKey.userAgent)?.let(preferencesPanel::edit)
+}
+
+internal fun OtherConfigFragment.alertLocalPassword() {
+    findPreference<Preference>("localPassword")?.let(preferencesPanel::edit)
 }

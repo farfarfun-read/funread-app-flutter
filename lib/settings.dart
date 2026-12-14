@@ -20,9 +20,9 @@ class _SettingsState extends State<SettingsPanel> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'rows') setState(() => _rows = call.arguments);
-      if (call.method == 'themeOption') {
+      if (call.method == 'themeOption' || call.method == 'edit') {
         final config = await _config;
-        if (mounted && config != null) _themeOption(call.arguments, config);
+        if (mounted && config != null) _option(call.arguments, config, call.method == 'edit');
       }
     });
   }
@@ -33,23 +33,36 @@ class _SettingsState extends State<SettingsPanel> {
     super.dispose();
   }
 
-  Future<void> _themeOption(Map option, Map config) async {
+  Future<void> _option(Map option, Map config, bool edit) async {
     final labels = config['labels'] as Map;
     final key = option['key'];
     if (option.containsKey('blur')) {
       await _image(option, labels);
       return;
     }
-    var name = '';
+    final secret = option['secret'] == true;
+    String value = option['initial'] ?? '';
     final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text(labels['name']),
-      content: TextField(decoration: const InputDecoration(hintText: 'name'), onChanged: (value) => name = value),
+      title: Text(edit ? option['title'] : labels['name']),
+      scrollable: true,
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (option['message'] != null) Text(option['message']),
+        TextFormField(initialValue: value, obscureText: secret, autocorrect: !secret, enableSuggestions: !secret,
+          autofocus: edit && (key as String).startsWith('web'),
+          decoration: InputDecoration(hintText: edit ? option['hint'] : 'name'),
+          onChanged: (text) => value = text),
+      ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
-        TextButton(onPressed: () => Navigator.pop(context, name), child: Text(labels['ok'])),
+        TextButton(onPressed: () => Navigator.pop(context, value), child: Text(labels['ok'])),
       ],
     ));
-    if (mounted && result != null) await _channel.invokeMethod('saveTheme', {'key': key, 'name': result});
+    if (!mounted || result == null) return;
+    if (edit) {
+      await _channel.invokeMethod('edit', {'key': key, 'value': result});
+    } else {
+      await _channel.invokeMethod('saveTheme', {'key': key, 'name': result});
+    }
   }
 
   Future<void> _image(Map row, Map labels) async {
