@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import android.app.Activity
+import android.os.Environment
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -11,7 +13,48 @@ import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookViewModel
 import com.farfarfun.funread.ui.file.FileManageActivity
+import com.farfarfun.funread.ui.file.HandleFileActivity
+import com.farfarfun.funread.ui.file.HandleFileContract
 import java.io.File
+
+@Suppress("DEPRECATION")
+internal fun filePickerFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val folder = File(Environment.getExternalStorageDirectory(), "00 CI Picker")
+    check(folder.mkdir())
+    try {
+        val book = File(folder, "CI 雪.txt")
+        book.writeText("书籍")
+        File(folder, "CI.zip").writeText("disabled")
+        for (directory in listOf(false, true)) {
+            val contract = HandleFileContract()
+            val intent = contract.createIntent(context) {
+                mode = if (directory) HandleFileContract.DIR else HandleFileContract.FILE
+                allowExtensions = arrayOf("txt")
+                requestCode = 131
+                value = "CI picker"
+            }
+            ActivityScenario.launchActivityForResult<HandleFileActivity>(intent).use { scenario ->
+                val option = context.getString(if (directory) R.string.app_folder_picker else R.string.app_file_picker)
+                expectVisible(option)
+                clickLabel(option)
+                expectVisible(folder.name)
+                clickLabel(folder.name)
+                expectVisible(book.name, "CI.zip", "..")
+                if (!directory) clickLabel(book.name)
+                capture(if (directory) "folderPicker" else "filePicker")
+                clickLabel(context.getString(R.string.ok))
+                val result = scenario.result
+                check(result.resultCode == Activity.RESULT_OK)
+                val selected = contract.parseResult(result.resultCode, result.resultData)
+                check(selected.requestCode == 131 && selected.value == "CI picker")
+                check(selected.uri?.path == (if (directory) folder else book).path)
+            }
+        }
+    } finally {
+        folder.deleteRecursively()
+    }
+}
 
 internal fun fileManagerFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()

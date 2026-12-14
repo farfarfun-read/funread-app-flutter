@@ -52,7 +52,7 @@ class _FileManagerState extends State<FileManagerScreen> {
       if (!mounted) return;
       final directory = await _channel.invokeMapMethod(action, {
         'revision': _directory?['revision'], 'index': index,
-        if (name != null) 'name': name,
+        'name': ?name,
       });
       if (!mounted || directory == null) return;
       _show(directory);

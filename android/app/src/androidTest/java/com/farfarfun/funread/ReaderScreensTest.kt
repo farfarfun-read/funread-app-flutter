@@ -580,6 +580,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun filePicker() {
+        filePickerFixture {}
+    }
+
+    @Test
     fun fileManager() {
         fileManagerFixture {}
     }
