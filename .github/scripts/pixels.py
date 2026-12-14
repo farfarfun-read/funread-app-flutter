@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 failures = []
-screens = ("records", "bookmarks", "bookmarkEditor", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceGroups", "pickSource", "rssList", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "ttsEditor", "speechEngines", "importSources", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "keys", "padding", "tips", "aloudConfig", "effective", "chapterEditor", "edit", "edited")
+screens = ("records", "bookmarks", "bookmarkEditor", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceGroups", "pickSource", "rssList", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "ttsEditor", "speechEngines", "audio", "audioTimer", "importSources", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "keys", "padding", "tips", "aloudConfig", "effective", "chapterEditor", "edit", "edited")
 for screen in sys.argv[2:] or screens:
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.

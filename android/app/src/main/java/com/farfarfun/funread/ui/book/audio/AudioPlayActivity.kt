@@ -1,25 +1,18 @@
 package com.farfarfun.funread.ui.book.audio
 
-import android.annotation.SuppressLint
-import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.SeekBar
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
-import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.databinding.ActivityAudioPlayBinding
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
@@ -32,40 +25,18 @@ import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.book.toc.TocActivityResult
 import com.farfarfun.funread.ui.login.SourceLoginActivity
-import com.farfarfun.funread.ui.widget.seekbar.SeekBarChangeListener
 import com.farfarfun.funread.utils.StartActivityContract
-import com.farfarfun.funread.utils.applyNavigationBarPadding
-import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.observeEventSticky
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
-import com.farfarfun.funread.utils.toDurationTime
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.views.onLongClick
-import java.util.Locale
 
-/**
- * 音频播放
- */
-@SuppressLint("ObsoleteSdkInt")
-class AudioPlayActivity :
-    VMBaseActivity<ActivityAudioPlayBinding, AudioPlayViewModel>(toolBarTheme = Theme.Dark),
-    ChangeBookSourceDialog.CallBack,
-    AudioPlay.CallBack {
-
-    override val binding by viewBinding(ActivityAudioPlayBinding::inflate)
+class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
     override val viewModel by viewModels<AudioPlayViewModel>()
-    private val timerSliderPopup by lazy { TimerSliderPopup(this) }
-    private var adjustProgress = false
-    private var playMode = AudioPlay.PlayMode.LIST_END_STOP
 
     private val tocActivityResult = registerForActivityResult(TocActivityResult()) {
         it?.let {
@@ -133,65 +104,8 @@ class AudioPlayActivity :
         return super.onCompatOptionsItemSelected(item)
     }
 
-    private fun initView() {
-        binding.ivPlayMode.setOnClickListener {
-            AudioPlay.changePlayMode()
-        }
-
-        observeEventSticky<AudioPlay.PlayMode>(EventBus.PLAY_MODE_CHANGED) {
-            playMode = it
-            updatePlayModeIcon()
-        }
-
-        binding.fabPlayStop.setOnClickListener {
-            playButton()
-        }
-        binding.fabPlayStop.onLongClick {
-            AudioPlay.stop()
-        }
-        binding.ivSkipNext.setOnClickListener {
-            AudioPlay.next()
-        }
-        binding.ivSkipPrevious.setOnClickListener {
-            AudioPlay.prev()
-        }
-        binding.playerProgress.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                binding.tvDurTime.text = progress.toDurationTime()
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                adjustProgress = true
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                adjustProgress = false
-                AudioPlay.adjustProgress(seekBar.progress)
-            }
-        })
-        binding.ivChapter.setOnClickListener {
-            AudioPlay.book?.let {
-                tocActivityResult.launch(it.bookUrl)
-            }
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            binding.ivFastRewind.invisible()
-            binding.ivFastForward.invisible()
-        }
-        binding.ivFastForward.setOnClickListener {
-            AudioPlay.adjustSpeed(0.1f)
-        }
-        binding.ivFastRewind.setOnClickListener {
-            AudioPlay.adjustSpeed(-0.1f)
-        }
-        binding.ivTimer.setOnClickListener {
-            timerSliderPopup.showAsDropDown(it, 0, (-100).dpToPx(), Gravity.TOP)
-        }
-        binding.llPlayMenu.applyNavigationBarPadding()
-    }
-
-    private fun updatePlayModeIcon() {
-        binding.ivPlayMode.setImageResource(playMode.iconRes)
+    override fun openChapters() {
+        AudioPlay.book?.let { tocActivityResult.launch(it.bookUrl) }
     }
 
     private fun upCover(path: String?) {
@@ -201,7 +115,7 @@ class AudioPlayActivity :
         }.into(binding.ivCover)
     }
 
-    private fun playButton() {
+    override fun playButton() {
         when (AudioPlay.status) {
             Status.PLAY -> AudioPlay.pause(this)
             Status.PAUSE -> AudioPlay.resume(this)
@@ -261,53 +175,8 @@ class AudioPlayActivity :
         AudioPlay.unregister(this)
     }
 
-    @SuppressLint("SetTextI18n")
     override fun observeLiveBus() {
-        observeEvent<Boolean>(EventBus.MEDIA_BUTTON) {
-            if (it) {
-                playButton()
-            }
-        }
-        observeEventSticky<Int>(EventBus.AUDIO_STATE) {
-            AudioPlay.status = it
-            if (it == Status.PLAY) {
-                binding.fabPlayStop.setImageResource(R.drawable.ic_pause_24dp)
-            } else {
-                binding.fabPlayStop.setImageResource(R.drawable.ic_play_24dp)
-            }
-        }
-        observeEventSticky<String>(EventBus.AUDIO_SUB_TITLE) {
-            binding.tvSubTitle.text = it
-            binding.ivSkipPrevious.isEnabled = AudioPlay.durChapterIndex > 0
-            binding.ivSkipNext.isEnabled =
-                AudioPlay.durChapterIndex < AudioPlay.simulatedChapterSize - 1
-        }
-        observeEventSticky<Int>(EventBus.AUDIO_SIZE) {
-            binding.playerProgress.max = it
-            binding.tvAllTime.text = it.toDurationTime()
-        }
-        observeEventSticky<Int>(EventBus.AUDIO_PROGRESS) {
-            if (!adjustProgress) binding.playerProgress.progress = it
-            binding.tvDurTime.text = it.toDurationTime()
-        }
-        observeEventSticky<Int>(EventBus.AUDIO_BUFFER_PROGRESS) {
-            binding.playerProgress.secondaryProgress = it
-
-        }
-        observeEventSticky<Float>(EventBus.AUDIO_SPEED) {
-            binding.tvSpeed.text = String.format(Locale.ROOT, "%.1fX", it)
-            binding.tvSpeed.visible()
-        }
-        observeEventSticky<Int>(EventBus.AUDIO_DS) {
-            binding.tvTimer.text = "${it}m"
-            binding.tvTimer.visible(it > 0)
-        }
+        super.observeLiveBus()
+        observeEvent<Boolean>(EventBus.MEDIA_BUTTON) { if (it) playButton() }
     }
-
-    override fun upLoading(loading: Boolean) {
-        runOnUiThread {
-            binding.progressLoading.visible(loading)
-        }
-    }
-
 }

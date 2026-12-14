@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'about.dart';
 import 'aloud_config.dart';
+import 'audio.dart';
 import 'articles.dart';
 import 'auto_read.dart';
 import 'bookmarks.dart';
@@ -91,6 +92,7 @@ class FunRead extends StatelessWidget {
       "/autoRead" => const AutoReadPanel(),
       "/readAloud" => const AutoReadPanel.aloud(),
       "/aloudConfig" => const AloudConfigPanel(),
+      "/audio" => const AudioScreen(),
       "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
       "/padding" => const ReaderLayoutPanel(),

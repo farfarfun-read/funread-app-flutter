@@ -1,0 +1,175 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+const _channel = MethodChannel('funread/audio');
+
+class AudioScreen extends StatefulWidget {
+  const AudioScreen({super.key});
+
+  @override
+  State<AudioScreen> createState() => _AudioState();
+}
+
+class _AudioState extends State<AudioScreen> {
+  Map? _config;
+  final Map _values = {};
+  int? _drag;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == 'update') {
+        setState(() => _values.addAll(call.arguments));
+      }
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final config = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      setState(() {
+        _config = config;
+        _values.addAll(config['values']);
+        _error = null;
+      });
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? e.code);
+    }
+  }
+
+  Future<void> _send(String action, [int? value]) async {
+    try {
+      final result = await _channel.invokeMethod(action, value);
+      if (action == 'timer' && mounted) _timer((result as int).clamp(0, 180));
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? e.code);
+    }
+  }
+
+  void _timer(int minutes) {
+    final config = _config!;
+    final String template = config['labels']['minutes'];
+    showGeneralDialog<void>(
+      context: context, barrierDismissible: true, barrierColor: Colors.transparent,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: Duration.zero,
+      pageBuilder: (_, animation, secondary) => Align(alignment: Alignment.bottomCenter,
+        child: Padding(padding: const EdgeInsets.only(bottom: 45), child: Material(
+          color: Color(config['background']), borderRadius: BorderRadius.circular(6),
+          child: StatefulBuilder(builder: (_, refresh) => Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(template.replaceFirst('%d', '$minutes'), style: TextStyle(color: Color(config['secondary']))),
+              Slider(value: minutes.toDouble(), max: 180, divisions: 180, activeColor: Color(config['accent']),
+                onChanged: (v) {
+                  refresh(() => minutes = v.round());
+                  _send('minutes', minutes);
+                }),
+            ]),
+          )),
+        )),
+      ),
+    );
+  }
+
+  String _time(int ms) {
+    final s = ms ~/ 1000;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return "${s >= 3600 ? '${s ~/ 3600}:' : ''}${two(s ~/ 60 % 60)}:${two(s % 60)}";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+    final c = _config;
+    if (c == null) return const SizedBox.shrink();
+    final labels = c['labels'], icons = c['icons'];
+    final int duration = _values['duration'] ?? 0;
+    final max = duration > 0 ? duration.toDouble() : 0.0;
+    double position(int? ms) => (ms ?? 0).clamp(0, max).toDouble();
+    final accent = Color(c['accent']);
+    final playing = _values['playing'] == true;
+    final play = playing ? 'pause' : 'play';
+    final int minutes = _values['minutes'] ?? 0;
+    Widget icon(String key, [Color color = Colors.white]) =>
+        ImageIcon(MemoryImage(icons[key]), color: color, size: 24);
+    Widget button(String action) {
+      final enabled = _values[action] != false;
+      final String key = action == 'mode' ? _values['mode'] ?? 'LIST_END_STOP' : action;
+      return SizedBox.square(dimension: 46, child: IconButton(
+        padding: const EdgeInsets.all(5), tooltip: labels[action],
+        icon: icon(key, enabled ? Colors.white : Colors.white38),
+        onPressed: enabled ? () => _send(action) : null,
+      ));
+    }
+    Widget badge(Widget child) => Container(
+      decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(6)),
+      padding: const EdgeInsets.symmetric(horizontal: 6), child: child,
+    );
+    return Material(type: MaterialType.transparency, textStyle: const TextStyle(color: Colors.white, fontSize: 14),
+      child: Stack(children: [
+        Positioned(top: 16, left: 16, right: 16, child: Row(children: [
+          if (minutes > 0) badge(Row(children: [icon('timer'), Text('${minutes}m')])),
+          const Spacer(),
+          if (_values['speed'] != null) badge(Text(_values['speed'])),
+        ])),
+        Align(alignment: Alignment.bottomCenter, child: SingleChildScrollView(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(_values['title'] ?? '')),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+              Text(_drag == null ? _values['positionText'] ?? '00:00' : _time(_drag!)),
+              Expanded(child: SizedBox(height: 24, child: Slider(
+                max: max, activeColor: accent, inactiveColor: Colors.white24,
+                secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
+                value: position(_drag ?? _values['position']),
+                semanticFormatterCallback: (value) => _time(value.round()),
+                onChanged: (v) => setState(() => _drag = v.round()),
+                onChangeEnd: (v) {
+                  final ms = v.round();
+                  setState(() {
+                    _drag = null;
+                    _values['position'] = ms;
+                    _values['positionText'] = _time(ms);
+                  });
+                  _send('seek', ms);
+                },
+              ))),
+              Text(_values['durationText'] ?? '00:00'),
+            ])),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: LayoutBuilder(
+              builder: (_, box) => FittedBox(fit: BoxFit.scaleDown, child: SizedBox(
+                width: box.maxWidth < 352 ? 352 : box.maxWidth,
+                child: Row(children: [
+                  button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),
+                  SizedBox.square(dimension: 76, child: Stack(alignment: Alignment.center, children: [
+                    Material(color: Colors.white, elevation: 2, shape: const CircleBorder(), child: Tooltip(
+                      message: labels[play], triggerMode: TooltipTriggerMode.manual,
+                      child: InkWell(customBorder: const CircleBorder(), onTap: () => _send(play),
+                        onLongPress: () => _send('stop'), child: SizedBox.square(dimension: 56,
+                          child: Center(child: icon(play, Colors.black)))),
+                    )),
+                    if (_values['loading'] == true) Positioned.fill(child: IgnorePointer(
+                      child: CircularProgressIndicator(color: accent))),
+                  ])),
+                  button('next'), const Spacer(), button('faster'), const Spacer(), button('chapters'),
+                ]),
+              )),
+            )),
+          ],
+        ))),
+      ]),
+    );
+  }
+}
