@@ -44,6 +44,7 @@ import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.config.MoreConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadStyleDialog
+import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -626,6 +627,36 @@ class UpgradeParityTest {
                     it.onActivity {
                         ReadBookConfig.paragraphIndent = oldIndent
                         if (style.isAdded) style.dismissNow()
+                    }
+                }
+                val background = BgTextConfigDialog()
+                val savedStyle = ReadBookConfig.durConfig
+                val originalName = savedStyle.name
+                val before = "CI Style"
+                val after = "夜间 雪"
+                try {
+                    it.onActivity { activity ->
+                        savedStyle.name = before
+                        background.show(activity.supportFragmentManager, "readerBackground")
+                    }
+                    val restore = context.getString(R.string.restore)
+                    val alpha = context.getString(R.string.bg_alpha)
+                    expectVisible(before, restore, alpha, context.getString(R.string.text_underline))
+                    screenshot("readerBackground")
+                    for (save in listOf(false, true)) {
+                        clickLabel(context.getString(R.string.edit))
+                        expectVisible(context.getString(R.string.style_name), before, context.getString(R.string.ok))
+                        if (!save) screenshot("readerStyleName")
+                        changeField(before, after)
+                        clickLabel(context.getString(if (save) R.string.ok else R.string.cancel), ignoreCase = true)
+                        val name = if (save) after else before
+                        expectVisible(name, restore, alpha)
+                        assertEquals(name, savedStyle.name)
+                    }
+                } finally {
+                    it.onActivity {
+                        savedStyle.name = originalName
+                        if (background.isAdded) background.dismissNow()
                     }
                 }
                 val more = MoreConfigDialog()
