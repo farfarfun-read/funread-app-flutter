@@ -52,6 +52,13 @@ internal fun themesFixture(capture: (String) -> Unit) {
                 val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
                 fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
             }
+            val scale = prefs.all["fontScale"]
+            open("fontScale")
+            expectVisible(context.getString(R.string.font_scale), "10")
+            capture("fontScale")
+            clickLabel(context.getString(R.string.cancel), ignoreCase = true)
+            expectVisible(context.getString(R.string.welcome_style))
+            assertEquals(scale, prefs.all["fontScale"])
             open("backgroundImageNight")
             val blurring = context.getString(R.string.background_image_blurring)
             expectVisible(blurring, context.getString(R.string.select_image))
