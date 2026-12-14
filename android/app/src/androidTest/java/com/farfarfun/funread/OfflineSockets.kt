@@ -1,15 +1,22 @@
 package com.farfarfun.funread
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.rule.SearchRule
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.web.WebSocketServer
 import android.util.Base64
+import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoWSD
 import fi.iki.elonen.NanoWSD.WebSocketFrame
 import fi.iki.elonen.NanoWSD.WebSocketFrame.OpCode
 import okio.buffer
 import okio.source
 import org.junit.Assert.assertEquals
+import org.json.JSONArray
 import java.net.Socket
 import java.security.SecureRandom
 
@@ -20,7 +27,7 @@ internal fun offlineSockets(): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val empty = context.getString(R.string.cannot_empty)
 
-    fun exchange(path: String, payload: String, expected: String?) {
+    fun exchange(path: String, payload: String, expected: String?, normalize: (String) -> String = { it }) {
         val origin = if (expected == null) "https://remote.invalid" else "http://localhost:1122"
         Socket("127.0.0.1", server.listeningPort).use { socket ->
             socket.soTimeout = 10000
@@ -54,7 +61,7 @@ internal fun offlineSockets(): String = buildString {
             assertEquals("ping", read(OpCode.Ping).textPayload)
             WebSocketFrame(OpCode.Pong, true, "ping", bytes(4)).write(output)
             WebSocketFrame(OpCode.Text, true, payload, bytes(4)).write(output)
-            val message = read(OpCode.Text).textPayload
+            val message = normalize(read(OpCode.Text).textPayload)
             assertEquals(expected, message)
             val close = read(OpCode.Close) as WebSocketFrame.CloseFrame
             val reason = if (path == "searchBook") "Search finish" else "调试结束"
@@ -72,6 +79,44 @@ internal fun offlineSockets(): String = buildString {
             exchange(path, "not JSON", "数据必须为Json格式")
             exchange(path, "{}", empty)
             exchange(path, "{}", null)
+        }
+        val fixture = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession): Response {
+                val term = session.uri.substringAfterLast('/')
+                return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
+                    """<article><b>$term 雪😀</b><i>作者：甲</i><a href="/book/$term">读</a></article>""")
+            }
+        }
+        fixture.start()
+        val base = "http://127.0.0.1:${fixture.listeningPort}"
+        val source = BookSource(bookSourceUrl = base, bookSourceName = "WS Fixture",
+            searchUrl = "$base/search/{{key}}",
+            ruleSearch = SearchRule(bookList = "@CSS:article", name = "@CSS:b@text",
+                author = "@CSS:i@text", bookUrl = "@CSS:a@href"))
+        val preferences = context.defaultSharedPreferences
+        val previous = preferences.getString("searchScope", null)
+        try {
+            appDb.bookSourceDao.insert(source)
+            AppConfig.searchScope = "${source.bookSourceName}::$base"
+            for (term in listOf("spring", "winter")) {
+                exchange("searchBook", """{"key":"$term"}""", "$term 雪😀 甲 WS Fixture /book/$term") { text ->
+                    val rows = JSONArray(text)
+                    assertEquals(1, rows.length())
+                    val row = rows.getJSONObject(0)
+                    assertEquals(base, row.getString("origin"))
+                    val url = row.getString("bookUrl")
+                    assertEquals("$base/book/$term", url)
+                    val saved = checkNotNull(appDb.searchBookDao.getSearchBook(url))
+                    assertEquals(row.getString("name"), saved.name)
+                    assertEquals(row.getString("author"), saved.author)
+                    listOf(saved.name, saved.author, row.getString("originName"), url.removePrefix(base))
+                        .joinToString(" ")
+                }
+            }
+        } finally {
+            fixture.stop()
+            preferences.edit().putString("searchScope", previous).commit()
+            appDb.bookSourceDao.delete(source)
         }
     } finally {
         server.stop()

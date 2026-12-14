@@ -121,6 +121,14 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun searchOverWebSocket() {
+        ActivityScenario.launch(AboutActivity::class.java).use {
+            expectVisible("GPL-3.0")
+            offlineSockets()
+        }
+    }
+
+    @Test
     fun offlineBookSource() {
         offlineSource()
     }
