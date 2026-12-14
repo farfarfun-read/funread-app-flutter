@@ -1,13 +1,39 @@
 package com.farfarfun.funread
 
 import android.content.SharedPreferences
+import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.utils.getPrefBoolean
+import com.farfarfun.funread.utils.getPrefInt
+import com.farfarfun.funread.utils.getPrefString
 import org.junit.Assert.assertEquals
+import splitties.init.appCtx
 
 // Literal v1.3.1 XML names keep renamed constants from silently changing the test.
 private class PreferenceCase(val key: String, val default: Any?, val value: Any, val read: () -> Any?)
 
 private val cases = listOf(
+    PreferenceCase("fontScale", 0, 12) { appCtx.getPrefInt(PreferKey.fontScale) },
+    PreferenceCase("precisionSearch", false, true) { appCtx.getPrefBoolean(PreferKey.precisionSearch) },
+    PreferenceCase("readAloudByPage", false, true) { appCtx.getPrefBoolean(PreferKey.readAloudByPage) },
+    PreferenceCase("enableReview", false, true) { AppConfig.enableReview },
+    PreferenceCase("keep_light", null, "5") { appCtx.getPrefString(PreferKey.keepLight) },
+    PreferenceCase("textFullJustify", true, false) { ReadBookConfig.textFullJustify },
+    PreferenceCase("textBottomJustify", true, false) { ReadBookConfig.textBottomJustify },
+    PreferenceCase("barElevation", AppConst.sysElevation, 9) { AppConfig.elevation },
+    PreferenceCase("showBrightnessView", true, false) { appCtx.getPrefBoolean(PreferKey.showBrightnessView, true) },
+    PreferenceCase("autoClearExpired", true, false) { appCtx.getPrefBoolean(PreferKey.autoClearExpired, true) },
+    PreferenceCase("defaultToRead", false, true) { appCtx.getPrefBoolean(PreferKey.defaultToRead) },
+    PreferenceCase("exportCharset", "UTF-8", "GB18030") { AppConfig.exportCharset },
+    PreferenceCase("brightness", 100, 43) { appCtx.getPrefInt(PreferKey.brightness, 100) },
+    PreferenceCase("nightBrightness", 100, 27) { appCtx.getPrefInt(PreferKey.nightBrightness, 100) },
+    PreferenceCase("expandTextMenu", false, true) { appCtx.getPrefBoolean(PreferKey.expandTextMenu) },
+    PreferenceCase("localBookImportSort", 0, 2) { appCtx.getPrefInt(PreferKey.localBookImportSort) },
+    PreferenceCase("sourceEditMaxLine", Int.MAX_VALUE, 17) { AppConfig.sourceEditMaxLine },
+    PreferenceCase("webServiceWakeLock", false, true) { appCtx.getPrefBoolean(PreferKey.webServiceWakeLock) },
+    PreferenceCase("readAloudWakeLock", false, true) { appCtx.getPrefBoolean(PreferKey.readAloudWakeLock) },
     PreferenceCase("showLastUpdateTime", false, true) { AppConfig.showLastUpdateTime },
     PreferenceCase("showWaitUpCount", false, true) { AppConfig.showWaitUpCount },
     PreferenceCase("selectText", true, false) { AppConfig.textSelectAble },
@@ -111,7 +137,8 @@ private val cases = listOf(
     PreferenceCase("welcomeShowTextDark", true, false) { AppConfig.welcomeShowTextDark },
     PreferenceCase("welcomeShowIconDark", true, false) { AppConfig.welcomeShowIconDark },
 )
-private val deviceOnly = setOf("backupUri", "defaultBookTreeUri", "webDavDeviceName", "bitmapCacheSize", "audioPlayWakeLock")
+private val deviceOnly = setOf("backupUri", "defaultBookTreeUri", "webDavDeviceName", "bitmapCacheSize",
+    "audioPlayWakeLock", "readAloudWakeLock", "webServiceWakeLock")
 internal val optionalGroups = setOf("bookshelfLayout", "showRss", "threadCount")
 
 internal fun SharedPreferences.writeCases(clear: Boolean) {
