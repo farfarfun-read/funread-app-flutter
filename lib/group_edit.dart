@@ -61,7 +61,8 @@ class _GroupEditState extends State<GroupEditPanel> {
         await _channel.invokeMethod<void>(key);
       }
     } on PlatformException catch (error) {
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _saving = false;
         _error = error.message ?? error.code;
       });
