@@ -129,6 +129,8 @@ internal object NativeCore {
         speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, canStart: Boolean
     ): Int
     external fun focusAction(change: Int, paused: Boolean, resume: Boolean): Int
+    external fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean): Int
+    external fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean
     external fun timerMinutes(minutes: Int, add: Boolean): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?

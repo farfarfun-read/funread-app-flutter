@@ -147,8 +147,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun updateNextPos() {
-        readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
-        paragraphStartPos = 0
+        stepParagraph(forward = true)
         if (nowSpeak < contentList.lastIndex) {
             nowSpeak++
         } else {

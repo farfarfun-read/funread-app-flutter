@@ -83,6 +83,48 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_focusAction(
     focus_action(change, paused != 0, resume != 0)
 }
 
+fn speech_step(position: i32, length: i32, offset: i32, forward: bool) -> i32 {
+    let start = position.wrapping_sub(offset);
+    let step = length.wrapping_add(1);
+    if forward {
+        start.wrapping_add(step)
+    } else {
+        start.wrapping_sub(step)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechStep(
+    _env: JNIEnv,
+    _object: JObject,
+    position: jint,
+    length: jint,
+    offset: jint,
+    forward: jboolean,
+) -> jint {
+    speech_step(position, length, offset, forward != 0)
+}
+
+// TelephonyManager: resume on idle only after a call pause, pause on ringing.
+fn change_speech_on_call(state: i32, paused: bool, pending: bool) -> bool {
+    match state {
+        0 => pending,
+        1 => !paused,
+        _ => false,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_changeSpeechOnCall(
+    _env: JNIEnv,
+    _object: JObject,
+    state: jint,
+    paused: jboolean,
+    pending: jboolean,
+) -> jboolean {
+    change_speech_on_call(state, paused != 0, pending != 0).into()
+}
+
 fn timer_minutes(minutes: i32, add: bool) -> i32 {
     match (add, minutes) {
         (true, 180) => 0,
@@ -285,6 +327,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_steps_use_signed_offsets_and_wrap_like_jvm_ints() {
+        assert_eq!(speech_step(10, 3, 2, true), 12);
+        assert_eq!(speech_step(10, 3, 2, false), 4);
+        assert_eq!(speech_step(i32::MAX, 0, 0, true), i32::MIN);
+        assert_eq!(speech_step(i32::MIN, 0, 0, false), i32::MAX);
+    }
+
+    #[test]
+    fn ringing_only_interrupts_active_speech() {
+        assert!(change_speech_on_call(1, false, false));
+        assert!(!change_speech_on_call(1, true, true));
+        assert!(!change_speech_on_call(2, true, true));
+        assert!(change_speech_on_call(0, true, true));
+        assert!(!change_speech_on_call(0, true, false));
+    }
 
     #[test]
     fn audio_list_end_depends_on_mode() {

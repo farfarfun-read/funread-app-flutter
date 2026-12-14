@@ -1,10 +1,12 @@
 package com.farfarfun.funread
 
 import android.media.AudioManager
+import android.telephony.TelephonyManager
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.receiver.MediaButtonReceiver.Action
+import com.farfarfun.funread.service.changeSpeechOnCall
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -44,6 +46,27 @@ class AloudParityTest {
                 else -> 0
             }
             assertEquals("$change $paused $pending", expected, MediaHelp.focusAction(change, paused, pending))
+        }
+    }
+
+    @Test
+    fun manualAndAutomaticStepsUseUtf16AndSignedOffsets() {
+        assumeTrue(NativeCore.available)
+        val bounds = listOf(Int.MIN_VALUE, -1, 0, 1, 7, Int.MAX_VALUE)
+        for (position in bounds) for (offset in bounds) for (text in listOf("", "…", "雪😀", "\ud800")) {
+            val length = text.length
+            assertEquals(position + (length + 1 - offset), NativeCore.speechStep(position, length, offset, true))
+            assertEquals(position - (length + 1 + offset), NativeCore.speechStep(position, length, offset, false))
+        }
+    }
+
+    @Test
+    fun callsOnlyInterruptPlaybackOnRingingAndResumeWhenPending() {
+        assumeTrue(NativeCore.available)
+        for (state in -1..3) for (paused in listOf(false, true)) for (pending in listOf(false, true)) {
+            val expected = (state == TelephonyManager.CALL_STATE_IDLE && pending) ||
+                (state == TelephonyManager.CALL_STATE_RINGING && !paused)
+            assertEquals(expected, changeSpeechOnCall(state, paused, pending))
         }
     }
 

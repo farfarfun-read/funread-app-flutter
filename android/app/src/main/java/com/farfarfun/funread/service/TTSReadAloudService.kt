@@ -241,8 +241,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         private fun nextParagraph() {
             //跳过全标点段落
             do {
-                readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
-                paragraphStartPos = 0
+                stepParagraph(forward = true)
                 nowSpeak++
                 if (nowSpeak >= contentList.size) {
                     nextChapter()

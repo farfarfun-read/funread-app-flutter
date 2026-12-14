@@ -69,6 +69,15 @@ import splitties.systemservices.powerManager
 import splitties.systemservices.telephonyManager
 import splitties.systemservices.wifiManager
 
+internal fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean {
+    if (NativeCore.available) return NativeCore.changeSpeechOnCall(state, paused, pending)
+    return when (state) {
+        TelephonyManager.CALL_STATE_IDLE -> pending
+        TelephonyManager.CALL_STATE_RINGING -> !paused
+        else -> false
+    }
+}
+
 internal fun timerMinutes(minutes: Int, add: Boolean): Int {
     if (NativeCore.available) return NativeCore.timerMinutes(minutes, add)
     return if (add) {
@@ -349,6 +358,16 @@ abstract class BaseReadAloudService : BaseService(),
         postEvent(EventBus.TTS_PROGRESS, progress)
     }
 
+    protected fun stepParagraph(forward: Boolean) {
+        val length = contentList[nowSpeak].length
+        readAloudNumber = when {
+            NativeCore.available -> NativeCore.speechStep(readAloudNumber, length, paragraphStartPos, forward)
+            forward -> readAloudNumber + (length + 1 - paragraphStartPos)
+            else -> readAloudNumber - (length + 1 + paragraphStartPos)
+        }
+        paragraphStartPos = 0
+    }
+
     private fun prevP() {
         if (waitNewReadAloud) {
             return
@@ -357,8 +376,7 @@ abstract class BaseReadAloudService : BaseService(),
             playStop()
             do {
                 nowSpeak--
-                readAloudNumber -= contentList[nowSpeak].length + 1 + paragraphStartPos
-                paragraphStartPos = 0
+                stepParagraph(forward = false)
             } while (AppPattern.silentParagraph(contentList[nowSpeak]))
             textChapter?.let {
                 if (readAloudByPage) {
@@ -385,8 +403,7 @@ abstract class BaseReadAloudService : BaseService(),
         }
         if (nowSpeak < contentList.size - 1) {
             playStop()
-            readAloudNumber += contentList[nowSpeak].length.plus(1) - paragraphStartPos
-            paragraphStartPos = 0
+            stepParagraph(forward = true)
             nowSpeak++
             textChapter?.let {
                 if (readAloudByPage) {
@@ -766,9 +783,10 @@ abstract class BaseReadAloudService : BaseService(),
     inner class ReadAloudPhoneStateListener : PhoneStateListener() {
         override fun onCallStateChanged(state: Int, phoneNumber: String?) {
             super.onCallStateChanged(state, phoneNumber)
+            val change = changeSpeechOnCall(state, pause, needResumeOnCallStateIdle)
             when (state) {
                 TelephonyManager.CALL_STATE_IDLE -> {
-                    if (needResumeOnCallStateIdle) {
+                    if (change) {
                         AppLog.put("来电结束,继续朗读")
                         resumeReadAloud()
                     } else {
@@ -777,7 +795,7 @@ abstract class BaseReadAloudService : BaseService(),
                 }
 
                 TelephonyManager.CALL_STATE_RINGING -> {
-                    if (!pause) {
+                    if (change) {
                         AppLog.put("来电响铃,暂停朗读")
                         needResumeOnCallStateIdle = true
                         pauseReadAloud()
