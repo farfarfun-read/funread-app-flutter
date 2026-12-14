@@ -29,6 +29,7 @@ import 'manga_footer.dart';
 import 'confirmation.dart';
 import 'page_keys.dart';
 import 'number_picker.dart';
+import 'reader_background.dart';
 import 'reader_layout.dart';
 import 'records.dart';
 import 'replace_edit.dart';
@@ -125,6 +126,7 @@ class FunRead extends StatelessWidget {
       "/audio" => const AudioScreen(),
       "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
+      "/readerBackground" => const ReaderBackground(),
       "/readStyle" => const ReaderLayoutPanel.style(),
       "/padding" => const ReaderLayoutPanel(),
       "/mangaFilter" => const ReaderLayoutPanel.manga(),

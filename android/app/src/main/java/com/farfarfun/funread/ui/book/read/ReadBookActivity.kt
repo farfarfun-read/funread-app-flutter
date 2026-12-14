@@ -73,8 +73,8 @@ import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeChapterSourceDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
-import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
-import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_COLOR
+import com.farfarfun.funread.ui.book.read.config.ReaderBackgroundDialog.Companion.BG_COLOR
+import com.farfarfun.funread.ui.book.read.config.ReaderBackgroundDialog.Companion.TEXT_COLOR
 import com.farfarfun.funread.ui.book.read.config.MoreConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.ReadStyleDialog

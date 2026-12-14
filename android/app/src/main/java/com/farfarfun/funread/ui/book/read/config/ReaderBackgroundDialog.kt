@@ -1,42 +1,22 @@
 package com.farfarfun.funread.ui.book.read.config
 
-import android.annotation.SuppressLint
 import android.content.DialogInterface
-import android.graphics.PorterDuff
 import android.net.Uri
-import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.SeekBar
-import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.toColorInt
-import androidx.core.view.isGone
 import com.jaredrummler.android.colorpicker.ColorPickerDialog
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.databinding.DialogReadBgTextBinding
-import com.farfarfun.funread.databinding.ItemBgImageBinding
-import com.farfarfun.funread.help.DefaultData
-import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.http.newCallResponseBody
 import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
-import com.farfarfun.funread.lib.theme.bottomBackground
-import com.farfarfun.funread.lib.theme.getPrimaryTextColor
-import com.farfarfun.funread.lib.theme.getSecondaryTextColor
-import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.seekbar.SeekBarChangeListener
-import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
@@ -61,23 +41,18 @@ import com.farfarfun.funread.utils.readBytes
 import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import splitties.init.appCtx
 import java.io.File
 import java.io.FileOutputStream
 
-class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
+abstract class ReaderBackgroundDialog(layout: Int) : BaseDialogFragment(layout) {
 
     companion object {
         const val TEXT_COLOR = 121
         const val BG_COLOR = 122
     }
 
-    private val binding by viewBinding(DialogReadBgTextBinding::bind)
     private val configFileName = "readConfig.zip"
-    private val adapter by lazy { BgAdapter(requireContext(), secondaryTextColor) }
-    private var primaryTextColor = 0
-    private var secondaryTextColor = 0
     private val importFormNet = "网络导入"
     private val selectBgImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -113,154 +88,54 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
         }
     }
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        (activity as ReadBookActivity).bottomDialog++
-        initView()
-        initData()
-        initEvent()
-    }
-
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
         ReadBookConfig.save()
         (activity as ReadBookActivity).bottomDialog--
     }
 
-    private fun initView() = binding.run {
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        primaryTextColor = requireContext().getPrimaryTextColor(isLight)
-        secondaryTextColor = requireContext().getSecondaryTextColor(isLight)
-        rootView.setBackgroundColor(bg)
-        tvNameTitle.setTextColor(primaryTextColor)
-        tvName.setTextColor(secondaryTextColor)
-        ivEdit.setColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN)
-        tvRestore.setTextColor(primaryTextColor)
-        swDarkStatusIcon.setTextColor(primaryTextColor)
-        swUnderline.setTextColor(primaryTextColor)
-        ivImport.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        ivExport.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        ivDelete.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        tvBgAlpha.setTextColor(primaryTextColor)
-        tvBgImage.setTextColor(primaryTextColor)
-        swUnderline.isGone = ReadBook.book?.isImage == true
-        recyclerView.adapter = adapter
-        adapter.addHeaderView {
-            ItemBgImageBinding.inflate(layoutInflater, it, false).apply {
-                tvName.setTextColor(secondaryTextColor)
-                tvName.text = getString(R.string.select_image)
-                ivBg.setImageResource(R.drawable.ic_image)
-                ivBg.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-                root.setOnClickListener {
-                    selectBgImage.launch {
-                        mode = HandleFileContract.IMAGE
-                    }
-                }
-            }
-        }
-        requireContext().assets.list("bg")?.let {
-            adapter.setItems(it.toList())
+    protected abstract fun importNetConfigAlert()
+
+    protected fun chooseImage() {
+        selectBgImage.launch {
+            mode = HandleFileContract.IMAGE
         }
     }
 
-    @SuppressLint("InflateParams")
-    private fun initData() = with(ReadBookConfig.durConfig) {
-        binding.tvName.text = name.ifBlank { "文字" }
-        binding.swDarkStatusIcon.isChecked = curStatusIconDark()
-        binding.swUnderline.isChecked = underline
-        binding.sbBgAlpha.progress = bgAlpha
+    protected fun chooseColor(text: Boolean) = with(ReadBookConfig.durConfig) {
+        val color = when {
+            text -> curTextColor()
+            curBgType() == 0 -> curBgStr().toColorInt()
+            else -> "#015A86".toColorInt()
+        }
+        ColorPickerDialog.newBuilder()
+            .setColor(color)
+            .setShowAlphaSlider(false)
+            .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
+            .setDialogId(if (text) TEXT_COLOR else BG_COLOR)
+            .show(requireActivity())
     }
 
-    @SuppressLint("InflateParams")
-    private fun initEvent() = with(ReadBookConfig.durConfig) {
-        binding.ivEdit.setOnClickListener {
-            alert(R.string.style_name) {
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = "name"
-                    editView.setText(ReadBookConfig.durConfig.name)
-                }
-                customView { alertBinding.root }
-                okButton {
-                    alertBinding.editView.text?.toString()?.let {
-                        binding.tvName.text = it
-                        ReadBookConfig.durConfig.name = it
-                    }
-                }
-                cancelButton()
-            }
+    protected fun chooseImport() {
+        selectImportDoc.launch {
+            mode = HandleFileContract.FILE
+            title = getString(R.string.import_str)
+            allowExtensions = arrayOf("zip")
+            otherActions = arrayListOf(SelectItem(importFormNet, -1))
         }
-        binding.tvRestore.setOnClickListener {
-            val defaultConfigs = DefaultData.readConfigs
-            val layoutNames = defaultConfigs.map { it.name }
-            context?.selector("选择预设布局", layoutNames) { _, i ->
-                if (i >= 0) {
-                    ReadBookConfig.durConfig = defaultConfigs[i].copy()
-                    initData()
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
-                }
-            }
-        }
-        binding.swDarkStatusIcon.setOnCheckedChangeListener { _, isChecked ->
-            setCurStatusIconDark(isChecked)
-            (activity as? ReadBookActivity)?.upSystemUiVisibility()
-        }
-        binding.swUnderline.setOnCheckedChangeListener { _, isChecked ->
-            underline = isChecked
-            postEvent(EventBus.UP_CONFIG, arrayListOf(6, 9, 11))
-        }
-        binding.tvTextColor.setOnClickListener {
-            ColorPickerDialog.newBuilder()
-                .setColor(curTextColor())
-                .setShowAlphaSlider(false)
-                .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                .setDialogId(TEXT_COLOR)
-                .show(requireActivity())
-        }
-        binding.tvBgColor.setOnClickListener {
-            val bgColor =
-                if (curBgType() == 0) curBgStr().toColorInt()
-                else "#015A86".toColorInt()
-            ColorPickerDialog.newBuilder()
-                .setColor(bgColor)
-                .setShowAlphaSlider(false)
-                .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                .setDialogId(BG_COLOR)
-                .show(requireActivity())
-        }
-        binding.tvBgColor.apply {
-            TooltipCompat.setTooltipText(this, text)
-        }
-        binding.ivImport.setOnClickListener {
-            selectImportDoc.launch {
-                mode = HandleFileContract.FILE
-                title = getString(R.string.import_str)
-                allowExtensions = arrayOf("zip")
-                otherActions = arrayListOf(SelectItem(importFormNet, -1))
-            }
-        }
-        binding.ivExport.setOnClickListener {
-            selectExportDir.launch {
-                title = getString(R.string.export_str)
-            }
-        }
-        binding.ivDelete.setOnClickListener {
-            if (ReadBookConfig.deleteDur()) {
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 12, 5))
-                dismissAllowingStateLoss()
-            } else {
-                toastOnUi("数量已是最少,不能删除.")
-            }
-        }
-        binding.sbBgAlpha.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                ReadBookConfig.bgAlpha = progress
-                postEvent(EventBus.UP_CONFIG, arrayListOf(3))
-            }
+    }
 
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                postEvent(EventBus.UP_CONFIG, arrayListOf(3))
-            }
-        })
+    protected fun chooseExport() {
+        selectExportDir.launch { title = getString(R.string.export_str) }
+    }
+
+    protected fun deleteStyle() {
+        if (ReadBookConfig.deleteDur()) {
+            postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 12, 5))
+            dismissAllowingStateLoss()
+        } else {
+            toastOnUi("数量已是最少,不能删除.")
+        }
     }
 
     private fun exportConfig(uri: Uri) {
@@ -330,21 +205,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
         return null
     }
 
-    @SuppressLint("InflateParams")
-    private fun importNetConfigAlert() {
-        alert("输入地址") {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater)
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let { url ->
-                    importNetConfig(url)
-                }
-            }
-            cancelButton()
-        }
-    }
-
-    private fun importNetConfig(url: String) {
+    protected fun importNetConfig(url: String) {
         execute {
             okHttpClient.newCallResponseBody {
                 url(url)
