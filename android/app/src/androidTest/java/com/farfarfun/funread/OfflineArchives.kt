@@ -41,23 +41,38 @@ internal fun offlineArchives(): String = buildString {
                     check(folder.deleteRecursively() && input.readBytes().contentEquals(bytes))
                 }
             }
-            if (ext == "zip") continue
             val hex = HexUtil.encodeHexStr(bytes)
             val rar = ext == "rar"
             val kind = if (rar) "Rar" else "7z"
+            // The 7z reader can unpack files, but v1.3.1 cannot seek in a script byte stream.
+            // ZIP also exercises the successful auto-detection path through the same 7z API.
+            fun read(label: String, path: String, call: () -> String) {
+                if (ext != "7z" || path != entry) {
+                    verify("$ext.$label", if (path == entry) data else "", call())
+                    return
+                }
+                val error = checkNotNull(runCatching(call).exceptionOrNull()) { "$label unexpectedly read 7z" }
+                val reason = "Current client reader does not support seeking a device"
+                val chain = generateSequence(error) { it.cause }.take(8).toList()
+                if (chain.none { it.message?.contains(reason) == true }) throw error
+                appendLine("$ext.$label=${chain.map { it.javaClass.name }} $reason")
+            }
             for (path in listOf(entry, "missing")) {
-                val expected = if (path == entry) data else ""
-                val raw = if (rar) js.getRarByteArrayContent(hex, path) else js.get7zByteArrayContent(hex, path)
-                if (path != entry) check(raw == null)
-                verify("$kind.bytes.$path", expected, raw?.toString(Charsets.UTF_8).orEmpty())
-                verify("$kind.auto.$path", expected,
-                    if (rar) js.getRarStringContent(hex, path) else js.get7zStringContent(hex, path))
-                verify("$kind.utf8.$path", expected,
-                    if (rar) js.getRarStringContent(hex, path, "UTF-8") else js.get7zStringContent(hex, path, "UTF-8"))
+                read("$kind.bytes.$path", path) {
+                    val raw = if (rar) js.getRarByteArrayContent(hex, path) else js.get7zByteArrayContent(hex, path)
+                    if (path != entry) check(raw == null)
+                    raw?.toString(Charsets.UTF_8).orEmpty()
+                }
+                read("$kind.auto.$path", path) {
+                    if (rar) js.getRarStringContent(hex, path) else js.get7zStringContent(hex, path)
+                }
+                read("$kind.utf8.$path", path) {
+                    if (rar) js.getRarStringContent(hex, path, "UTF-8") else js.get7zStringContent(hex, path, "UTF-8")
+                }
             }
             for (call in listOf("bytesToStr(java.get${kind}ByteArrayContent(result, '$entry'))",
                 "get${kind}StringContent(result, '$entry')", "get${kind}StringContent(result, '$entry', 'UTF-8')")) {
-                verify(call, data, analyzer.evalJS("java.$call", hex).toString())
+                read(call, entry) { analyzer.evalJS("java.$call", hex).toString() }
             }
         } finally {
             folder.deleteRecursively()

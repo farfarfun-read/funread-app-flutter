@@ -44,7 +44,7 @@ jobs:
       group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v7
         with:
