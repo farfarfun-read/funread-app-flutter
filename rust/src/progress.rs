@@ -160,18 +160,28 @@ fn page_index(starts: &[i32], pos: i32) -> i32 {
     lo as i32 - 1
 }
 
+fn page_lookup(starts: &[i32], pos: i32, direction: i32) -> i32 {
+    let index = page_index(starts, pos);
+    match direction {
+        0 => index,
+        -1 | 1 => starts.get((index + direction) as usize).copied().unwrap_or(-1),
+        _ => i32::MIN,
+    }
+}
+
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageIndex(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageLookup(
     mut env: JNIEnv,
     _object: JObject,
     starts: JIntArray,
     pos: jint,
+    direction: jint,
 ) -> jint {
     // SAFETY: Kotlin publishes one immutable snapshot after layout. Only read its
     // elements and release the guard before making another JNI call.
     let slice = unsafe { env.get_array_elements_critical(&starts, ReleaseMode::NoCopyBack) };
     match slice {
-        Ok(values) => page_index(&values, pos),
+        Ok(values) => page_lookup(&values, pos, direction),
         Err(_) => i32::MIN,
     }
 }
@@ -396,6 +406,10 @@ mod tests {
         assert_eq!(page_index(&starts, 3), 2);
         assert_eq!(page_index(&starts, 6), 2);
         assert_eq!(page_index(&starts, i32::MAX), 4);
+        assert_eq!(page_lookup(&starts, -1, 1), starts[0]);
+        assert_eq!(page_lookup(&starts, 3, -1), starts[1]);
+        assert_eq!(page_lookup(&starts, 3, 1), starts[3]);
+        assert_eq!(page_lookup(&starts, i32::MAX, 1), -1);
     }
 
     #[test]

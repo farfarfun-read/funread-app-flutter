@@ -167,7 +167,12 @@ class ChapterParityTest {
             val input = starts.toIntArray()
             for (position in (-2..(size * 3 + 2)).toList() + listOf(Int.MIN_VALUE, Int.MAX_VALUE)) {
                 val index = starts.fastBinarySearchBy(position, 0, size) { it }
-                assertEquals(kotlin.math.abs(index + 1) - 1, NativeCore.pageIndex(input, position))
+                val current = kotlin.math.abs(index + 1) - 1
+                assertEquals(current, NativeCore.pageLookup(input, position, 0))
+                for (direction in listOf(-1, 1)) {
+                    val expected = starts.getOrNull(current + direction) ?: -1
+                    assertEquals(expected, NativeCore.pageLookup(input, position, direction))
+                }
             }
             assertEquals(starts, input.toList())
         }

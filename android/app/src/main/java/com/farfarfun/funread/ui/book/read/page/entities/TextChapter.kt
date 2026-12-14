@@ -129,25 +129,13 @@ data class TextChapter(
      * @param length 当前页面文字在章节中的位置
      * @return 下一页位置,如果没有下一页返回-1
      */
-    fun getNextPageLength(length: Int): Int {
-        val pageIndex = getPageIndexByCharIndex(length)
-        if (pageIndex + 1 >= pageSize) {
-            return -1
-        }
-        return getReadLength(pageIndex + 1)
-    }
+    fun getNextPageLength(length: Int): Int = lookupPage(length, 1)
 
     /**
      * @param length 当前页面文字在章节中的位置
      * @return 上一页位置,如果没有上一页返回-1
      */
-    fun getPrevPageLength(length: Int): Int {
-        val pageIndex = getPageIndexByCharIndex(length)
-        if (pageIndex - 1 < 0) {
-            return -1
-        }
-        return getReadLength(pageIndex - 1)
-    }
+    fun getPrevPageLength(length: Int): Int = lookupPage(length, -1)
 
     /**
      * 获取内容
@@ -249,7 +237,9 @@ data class TextChapter(
     /**
      * @return 根据索引位置获取所在页
      */
-    fun getPageIndexByCharIndex(charIndex: Int): Int {
+    fun getPageIndexByCharIndex(charIndex: Int): Int = lookupPage(charIndex, 0)
+
+    private fun lookupPage(charIndex: Int, direction: Int): Int {
         val pageSize = pages.size
         if (pageSize == 0) {
             return -1
@@ -259,34 +249,23 @@ data class TextChapter(
                 pages[it].chapterPosition
             }.also { pageStarts = it }
             if (starts.size == pageSize) {
-                val result = NativeCore.pageIndex(starts, charIndex)
+                val result = NativeCore.pageLookup(starts, charIndex, direction)
                 if (result != Int.MIN_VALUE) return result
             }
         }
         val bIndex = pages.fastBinarySearchBy(charIndex, 0, pageSize) {
             it.chapterPosition
         }
-        val index = abs(bIndex + 1) - 1
+        var index = abs(bIndex + 1) - 1
         // 判断是否已经排版到 charIndex ，没有则返回 -1
         if (!isCompleted && index == pageSize - 1) {
             val page = pages[index]
             val pageEndPos = page.chapterPosition + page.charSize
-            if (charIndex > pageEndPos) {
-                return -1
-            }
+            if (charIndex > pageEndPos) index = -1
         }
-        return index
-        /*
-        var length = 0
-        for (i in pages.indices) {
-            val page = pages[i]
-            length += page.charSize
-            if (length > charIndex) {
-                return page.index
-            }
-        }
-        return pages.lastIndex
-        */
+        if (direction == 0) return index
+        val target = index + direction
+        return if (target in 0 until pageSize) getReadLength(target) else -1
     }
 
     fun clearSearchResult() {
