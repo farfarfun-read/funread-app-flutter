@@ -97,6 +97,7 @@ internal object NativeCore {
     ): Boolean
     external fun palmDoc(input: ByteArray, size: Int): ByteArray?
     external fun pdbOffsets(table: ByteArray): IntArray?
+    external fun mobiHeader(data: ByteArray): IntArray?
     external fun mobiExth(data: ByteArray, start: Int): IntArray?
     external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int): IntArray?
     external fun mobiContentEnd(input: ByteArray, flags: Int): Int

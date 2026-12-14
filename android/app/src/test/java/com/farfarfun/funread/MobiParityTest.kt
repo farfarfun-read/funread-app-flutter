@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
 import com.farfarfun.funread.lib.mobi.KF6Book
+import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.NativeCore
 import java.nio.ByteBuffer
 import kotlin.random.Random
@@ -12,6 +13,28 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MobiParityTest {
+    @Test
+    fun recordHeadersMatchByteBufferForBothBookVersions() {
+        assumeTrue(NativeCore.available)
+        val reader = MobiReader()
+        val random = Random(131)
+        for (version in listOf(6, 7, 8, 9)) for (encoding in listOf(65001, 1252)) repeat(100) {
+            val bytes = random.nextBytes(300)
+            val header = ByteBuffer.wrap(bytes)
+            header.position(16)
+            header.put("MOBI".toByteArray())
+            header.putInt(28, encoding).putInt(36, version)
+            header.putInt(84, 264).putInt(88, 36)
+            header.putInt(128, header.getInt(128) and 64.inv())
+            assertEquals(if (version >= 8) 24 else 19, NativeCore.mobiHeader(bytes)?.size)
+            val direct = ByteBuffer.allocateDirect(bytes.size).put(bytes)
+            assertEquals(reader.readMobiEntryHeaders(direct), reader.readMobiEntryHeaders(header))
+            assertNull(NativeCore.mobiHeader(bytes.copyOf(299)))
+            header.putInt(16, 0)
+            assertNull(NativeCore.mobiHeader(bytes))
+        }
+    }
+
     @Test
     fun extendedMetadataReadsFromTheRecordSlice() {
         assumeTrue(NativeCore.available)

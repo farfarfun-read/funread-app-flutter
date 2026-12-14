@@ -50,9 +50,12 @@ class MobiReader {
         }
     }
 
-    private fun readMobiEntryHeaders(buffer: ByteBuffer): MobiEntryHeaders {
-        val palmDocHeader = readPalmDocHeader(buffer)
-        val mobiHeader = readMobiHeader(buffer)
+    internal fun readMobiEntryHeaders(buffer: ByteBuffer): MobiEntryHeaders {
+        val fields = if (NativeCore.available && buffer.hasArray() && buffer.arrayOffset() == 0 &&
+            buffer.limit() == buffer.array().size) NativeCore.mobiHeader(buffer.array()) else null
+        val palmDocHeader = fields?.let { PalmDocHeader(it[0], it[1], it[2], it[3]) }
+            ?: readPalmDocHeader(buffer)
+        val mobiHeader = readMobiHeader(buffer, fields)
         val exth = if (mobiHeader.exthFlag and 0b100_0000 != 0) {
             buffer.position(mobiHeader.length + 16)
             readExth(buffer.slice())
@@ -60,7 +63,8 @@ class MobiReader {
             emptyMap()
         }
         val kF8Header = if (mobiHeader.version >= 8) {
-            readKF8Header(buffer)
+            fields?.let { KF8Header(it[19], it[20], it[21], it[22], it[23]) }
+                ?: readKF8Header(buffer)
         } else {
             null
         }
@@ -114,27 +118,27 @@ class MobiReader {
         return PalmDocHeader(compression, numTextRecords, recordSize, encryption)
     }
 
-    private fun readMobiHeader(content: ByteBuffer): MobiHeader {
+    private fun readMobiHeader(content: ByteBuffer, fields: IntArray?): MobiHeader {
 
-        val identifier = content.readString(16, 4)
+        val identifier = if (fields != null) "MOBI" else content.readString(16, 4)
 
         check(identifier == "MOBI") { "Missing MOBI header" }
 
-        val length = content.readUInt32(20)
-        val type = content.readUInt32(24)
-        val encoding = content.readUInt32(28)
-        val uid = content.readUInt32(32)
-        val version = content.readUInt32(36)
-        val titleOffset = content.readUInt32(84)
-        val titleLength = content.readUInt32(88)
-        val localeRegion = content.readUInt8(94)
-        val localeLanguage = content.readUInt8(95)
-        val resourceStar = content.readUInt32(108)
-        val huffcdic = content.readUInt32(112)
-        val numHuffcdic = content.readUInt32(116)
-        val exthFlag = content.readUInt32(128)
-        val trailingFlags = content.readUInt32(240)
-        val indx = content.readUInt32(244)
+        val length = fields?.get(4) ?: content.readUInt32(20)
+        val type = fields?.get(5) ?: content.readUInt32(24)
+        val encoding = fields?.get(6) ?: content.readUInt32(28)
+        val uid = fields?.get(7) ?: content.readUInt32(32)
+        val version = fields?.get(8) ?: content.readUInt32(36)
+        val titleOffset = fields?.get(9) ?: content.readUInt32(84)
+        val titleLength = fields?.get(10) ?: content.readUInt32(88)
+        val localeRegion = fields?.get(11) ?: content.readUInt8(94)
+        val localeLanguage = fields?.get(12) ?: content.readUInt8(95)
+        val resourceStar = fields?.get(13) ?: content.readUInt32(108)
+        val huffcdic = fields?.get(14) ?: content.readUInt32(112)
+        val numHuffcdic = fields?.get(15) ?: content.readUInt32(116)
+        val exthFlag = fields?.get(16) ?: content.readUInt32(128)
+        val trailingFlags = fields?.get(17) ?: content.readUInt32(240)
+        val indx = fields?.get(18) ?: content.readUInt32(244)
         val charset: Charset = when (encoding) {
             65001 -> Charsets.UTF_8
             1252 -> Charset.forName("windows-1252")

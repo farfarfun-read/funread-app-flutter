@@ -3,6 +3,50 @@ use jni::objects::{JByteArray, JObject};
 use jni::sys::{jbyteArray, jint, jintArray};
 use std::ptr;
 
+fn entry_header(data: &[u8]) -> Option<Vec<i32>> {
+    if data.get(16..20)? != b"MOBI" {
+        return None;
+    }
+    let word = |pos| Some(i32::from_be_bytes(data.get(pos..pos + 4)?.try_into().ok()?));
+    let mut fields = Vec::with_capacity(24);
+    // PalmDOC, MOBI and optional KF8 fields in Kotlin constructor order.
+    for pos in [0, 8, 10, 12] {
+        let value = u16::from_be_bytes(data[pos..pos + 2].try_into().ok()?);
+        fields.push(i32::from(value));
+    }
+    for pos in [20, 24, 28, 32, 36, 84, 88] {
+        fields.push(word(pos)?);
+    }
+    fields.extend([i32::from(*data.get(94)?), i32::from(*data.get(95)?)]);
+    for pos in [108, 112, 116, 128, 240, 244] {
+        fields.push(word(pos)?);
+    }
+    if fields[8] >= 8 {
+        for pos in [192, 196, 248, 252, 260] {
+            fields.push(word(pos)?);
+        }
+    }
+    let start = usize::try_from(fields[9]).ok()?;
+    let len = usize::try_from(fields[10]).ok()?;
+    data.get(start..)?.get(..len)?;
+    Some(fields)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHeader(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jintArray {
+    let result = (|| {
+        let fields = entry_header(&env.convert_byte_array(input).ok()?)?;
+        let output = env.new_int_array(fields.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &fields).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn exth_records(data: &[u8]) -> Option<Vec<i32>> {
     if !data.starts_with(b"EXTH") {
         return None;
@@ -212,6 +256,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entry_header_bounds_and_kf8_extension() {
+        let mut data = [0; 264];
+        data[16..20].copy_from_slice(b"MOBI");
+        data[0..2].copy_from_slice(&65535_u16.to_be_bytes());
+        data[244..248].copy_from_slice(&(-1_i32).to_be_bytes());
+        let fields = entry_header(&data[..248]).unwrap();
+        assert_eq!((fields.len(), fields[0], fields[18]), (19, 65535, -1));
+        data[39] = 8;
+        data[263] = 76;
+        for end in 0..data.len() {
+            assert!(entry_header(&data[..end]).is_none());
+        }
+        assert_eq!(entry_header(&data).unwrap()[23], 76);
+        data[84..88].copy_from_slice(&264_i32.to_be_bytes());
+        data[91] = 1;
+        assert!(entry_header(&data).is_none());
+    }
 
     #[test]
     fn exth_offsets_preserve_order_and_reject_truncated_payloads() {
