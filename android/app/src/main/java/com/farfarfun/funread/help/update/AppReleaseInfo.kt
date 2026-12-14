@@ -1,6 +1,7 @@
 package com.farfarfun.funread.help.update
 
 import androidx.annotation.Keep
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.google.gson.annotations.SerializedName
 import java.time.Instant
@@ -88,6 +89,14 @@ internal fun isDateStampVersion(version: String): Boolean {
 }
 
 fun compareVersionNames(a: String, b: String): Int {
+    if (NativeCore.available) {
+        val result = NativeCore.releaseVersion(a, b, false)
+        if (result != Int.MIN_VALUE) return result
+    }
+    return compareVersionNamesJvm(a, b)
+}
+
+internal fun compareVersionNamesJvm(a: String, b: String): Int {
     val partsA = normalizeVersionCore(a).split(".", "-", "_")
     val partsB = normalizeVersionCore(b).split(".", "-", "_")
     val maxLen = maxOf(partsA.size, partsB.size)
@@ -115,6 +124,16 @@ fun compareVersionNames(a: String, b: String): Int {
  * - Local date-stamp builds (`1.26.112912`) upgrading to real SemVer releases (`1.2.14`)
  */
 fun isNewerReleaseVersion(remoteVersion: String, localVersion: String): Boolean {
+    if (NativeCore.available) {
+        when (NativeCore.releaseVersion(remoteVersion, localVersion, true)) {
+            0 -> return false
+            1 -> return true
+        }
+    }
+    return isNewerReleaseVersionJvm(remoteVersion, localVersion)
+}
+
+internal fun isNewerReleaseVersionJvm(remoteVersion: String, localVersion: String): Boolean {
     val remote = remoteVersion.trim()
     val local = localVersion.trim()
     if (remote.isBlank()) return false
@@ -125,7 +144,7 @@ fun isNewerReleaseVersion(remoteVersion: String, localVersion: String): Boolean 
         return true
     }
 
-    val cmp = compareVersionNames(remote, local)
+    val cmp = compareVersionNamesJvm(remote, local)
     if (cmp > 0) return true
     if (cmp == 0 && local.endsWith("debug", ignoreCase = true) && !remote.endsWith("debug", ignoreCase = true)) {
         return true

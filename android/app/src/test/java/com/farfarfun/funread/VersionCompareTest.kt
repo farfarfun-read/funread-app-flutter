@@ -9,6 +9,9 @@ import com.farfarfun.funread.help.update.compareVersionNames
 import com.farfarfun.funread.help.update.isNewerReleaseVersion
 import com.farfarfun.funread.help.update.parseReleaseTagFromRedirectLocation
 import com.farfarfun.funread.help.update.selectBestReleaseForAbis
+import com.farfarfun.funread.help.update.compareVersionNamesJvm
+import com.farfarfun.funread.help.update.isNewerReleaseVersionJvm
+import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +19,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VersionCompareTest {
+
+    @Test
+    fun rustMatchesVersionOrderingAndUpdatePrompts() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val tags = listOf(
+            "", " ", "\u001c", "DEBUG", "V.0", "vV1", "vv1", "1", "v1.0", "1..0",
+            "1_10", "1_2", "1-2", "1.+2", "1.3.1-debug", "  V1.3.1_DeBuG ", "1.3.1debug",
+            "1.3.1", "1.3.1.beta", "1.3.1.rc", "1.19.123456", "1.20.123456", "1.99.000000",
+            "1.26.112912debug", "1.26.112912", "1.26.11291", "1.26.1129123", "1.100.123456",
+            "9223372036854775807.1", "9223372036854775808.1", "1.3.1.debug", "v 1.3.1 "
+        )
+        for (a in tags) for (b in tags) {
+            val label = "remote=[$a] local=[$b]"
+            val cmp = compareVersionNamesJvm(a, b)
+            val offer = isNewerReleaseVersionJvm(a, b)
+            assertEquals(label, cmp, NativeCore.releaseVersion(a, b, false))
+            assertEquals(label, if (offer) 1 else 0, NativeCore.releaseVersion(a, b, true))
+            assertEquals(label, cmp, compareVersionNames(a, b))
+            assertEquals(label, offer, isNewerReleaseVersion(a, b))
+        }
+        for (tag in listOf("１.３.１", "1.٢٦.112912", "雪😀", "\uD800", "\u3000V2")) {
+            assertEquals(Int.MIN_VALUE, NativeCore.releaseVersion(tag, "1", false))
+            assertEquals(compareVersionNamesJvm(tag, "1"), compareVersionNames(tag, "1"))
+            assertEquals(isNewerReleaseVersionJvm("1", tag), isNewerReleaseVersion("1", tag))
+        }
+    }
 
     @Test
     fun semverComparison_handlesMultiDigitSegments() {
