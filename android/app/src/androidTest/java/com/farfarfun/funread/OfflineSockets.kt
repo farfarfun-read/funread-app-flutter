@@ -21,6 +21,9 @@ import org.junit.Assert.assertEquals
 import org.json.JSONArray
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
     val server = WebSocketServer(0)
@@ -29,7 +32,8 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val empty = context.getString(R.string.cannot_empty)
 
-    fun exchange(path: String, payload: String, expected: String?, normalize: (List<String>) -> String = { it.single() }) {
+    fun exchange(path: String, payload: String, expected: String?, beforeCancel: (() -> Unit)? = null,
+                 normalize: (List<String>) -> String = { it.single() }) {
         val origin = if (expected == null) "https://remote.invalid" else "http://localhost:1122"
         Socket("127.0.0.1", server.listeningPort).use { socket ->
             socket.soTimeout = 10000
@@ -68,6 +72,12 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             output.flush()
             WebSocketFrame(OpCode.Text, true, payload, bytes(4)).write(output)
             output.flush()
+            if (beforeCancel != null) {
+                beforeCancel()
+                val cancel = byteArrayOf(3, -24) + "cancel".toByteArray()
+                WebSocketFrame(OpCode.Close, true, cancel, bytes(4)).write(output)
+                output.flush()
+            }
             val frames = mutableListOf<String>()
             var frame = read()
             while (frame.opCode == OpCode.Text) {
@@ -77,11 +87,19 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             }
             assertEquals("$path $payload", OpCode.Close, frame.opCode)
             val close = frame as WebSocketFrame.CloseFrame
-            val reason = if (path == "searchBook") "Search finish" else "调试结束"
+            val reason = when {
+                beforeCancel != null -> "cancel"
+                path == "searchBook" -> "Search finish"
+                else -> "调试结束"
+            }
             assertEquals(WebSocketFrame.CloseCode.NormalClosure, close.closeCode)
             assertEquals(reason, close.closeReason)
-            WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
-            output.flush()
+            if (beforeCancel == null) {
+                WebSocketFrame(OpCode.Close, true, close.binaryPayload, bytes(4)).write(output)
+                output.flush()
+            } else {
+                socket.shutdownOutput()
+            }
             assertEquals("Unexpected frame after $path close: $payload", -1, stream.read())
             val message = normalize(frames)
             assertEquals(expected, message)
@@ -96,9 +114,14 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             exchange(path, "{}", empty)
             exchange(path, "{}", null)
         }
+        val pending = ConcurrentHashMap<String, Pair<CountDownLatch, CountDownLatch>>()
         val fixture = object : NanoHTTPD("127.0.0.1", 0) {
             override fun serve(session: IHTTPSession): Response {
                 val term = session.uri.substringAfterLast('/')
+                pending[term]?.let { (received, release) ->
+                    received.countDown()
+                    check(release.await(20, TimeUnit.SECONDS))
+                }
                 if (term == "content") return newFixedLengthResponse(
                     Response.Status.OK, "text/html; charset=utf-8", "<main><p>正文 雪😀</p></main>")
                 if (term == "rss") return newFixedLengthResponse("<html><body>No articles</body></html>")
@@ -121,7 +144,7 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             appDb.bookSourceDao.insert(source)
             appDb.rssSourceDao.insert(feed)
             AppConfig.searchScope = "${source.bookSourceName}::$base"
-            for (term in listOf("spring", "winter")) {
+            fun search(term: String) {
                 exchange("searchBook", """{"key":"$term"}""", "$term 雪😀 甲 WS Fixture /book/$term") { text ->
                     val rows = JSONArray(text.single())
                     assertEquals(1, rows.length())
@@ -136,6 +159,31 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
                         .joinToString(" ")
                 }
             }
+            fun cancel(path: String, command: String, term: String) {
+                val received = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                pending[term] = received to release
+                try {
+                    exchange(path, command, "cancelled", beforeCancel = {
+                        check(received.await(10, TimeUnit.SECONDS)) { "No fixture request for $path" }
+                        // A second connection must finish before the first HTTP response is released.
+                        search("parallel")
+                    }) { frames ->
+                        if (path == "searchBook") check(frames.isEmpty())
+                        else check(frames.none { "解析完成" in it })
+                        "cancelled"
+                    }
+                } finally {
+                    pending.remove(term)
+                    release.countDown()
+                }
+            }
+            search("spring")
+            cancel("searchBook", """{"key":"blocked"}""", "blocked")
+            search("winter")
+            check(appDb.searchBookDao.getSearchBook("$base/book/blocked") == null)
+            val content = """{"tag":"$base","key":"--$base/content"}"""
+            val rss = """{"tag":"$base/rss"}"""
             // Compare milestones, excluding timestamps and ports.
             fun debug(path: String, command: String, start: String, end: String) {
                 exchange(path, command, "$start → $end") { frames ->
@@ -144,15 +192,22 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
                     "$start → $end"
                 }
             }
-            repeat(debugRounds) {
-                debug("bookSourceDebug", """{"tag":"$base","key":"--$base/content"}""", "开始解析正文页", "正文页解析完成")
-                debug("rssSourceDebug", """{"tag":"$base/rss"}""", "开始解析", "解析完成")
+            cancel("bookSourceDebug", content, "content")
+            debug("bookSourceDebug", content, "开始解析正文页", "正文页解析完成")
+            cancel("rssSourceDebug", rss, "rss")
+            debug("rssSourceDebug", rss, "开始解析", "解析完成")
+            for (round in 1 until debugRounds) {
+                debug("bookSourceDebug", content, "开始解析正文页", "正文页解析完成")
+                debug("rssSourceDebug", rss, "开始解析", "解析完成")
             }
         } finally {
             fixture.stop()
             preferences.edit().putString("searchScope", previous).commit()
             appDb.bookSourceDao.delete(source)
             appDb.rssSourceDao.delete(feed)
+            for (term in listOf("spring", "winter", "parallel", "blocked")) {
+                appDb.searchBookDao.getSearchBook("$base/book/$term")?.let { appDb.searchBookDao.delete(it) }
+            }
         }
     } finally {
         server.stop()
