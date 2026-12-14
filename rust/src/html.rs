@@ -135,8 +135,14 @@ mod tests {
     fn html_replacements_preserve_order_and_indent() {
         let text = "<p>雪&nbsp;&nbsp;😀</p><!--x--><br><img src='a'>尾";
         assert_eq!(format(text, false, true), "　　雪 😀\n　　尾");
-        assert_eq!(format(text, true, false), "　　　　雪 😀\n　　<img src='a'>尾");
-        assert_eq!(format("x&zwj;中&thinsp;y&ensp;&emsp;z", false, true), "x中y  z");
+        assert_eq!(
+            format(text, true, false),
+            "　　　　雪 😀\n　　<img src='a'>尾"
+        );
+        assert_eq!(
+            format("x&zwj;中&thinsp;y&ensp;&emsp;z", false, true),
+            "x中y  z"
+        );
         assert_eq!(format("x<IMG>y<img/>z", true, true), "xy<img/>z");
     }
 }
