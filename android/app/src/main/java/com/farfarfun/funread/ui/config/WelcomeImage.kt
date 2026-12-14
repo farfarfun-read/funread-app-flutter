@@ -1,0 +1,32 @@
+package com.farfarfun.funread.ui.config
+
+import androidx.fragment.app.Fragment
+import android.net.Uri
+import com.farfarfun.funread.utils.FileUtils
+import com.farfarfun.funread.utils.MD5Utils
+import com.farfarfun.funread.utils.externalFiles
+import com.farfarfun.funread.utils.inputStream
+import com.farfarfun.funread.utils.putPrefString
+import com.farfarfun.funread.utils.readUri
+import com.farfarfun.funread.utils.toastOnUi
+import splitties.init.appCtx
+import java.io.FileOutputStream
+
+internal fun Fragment.setWelcomeImage(preferenceKey: String, uri: Uri) {
+    readUri(uri) { fileDoc, inputStream ->
+        kotlin.runCatching {
+            var file = requireContext().externalFiles
+            val suffix = fileDoc.name.substringAfterLast(".")
+            val fileName = uri.inputStream(requireContext()).getOrThrow().use {
+                MD5Utils.md5Encode(it) + ".$suffix"
+            }
+            file = FileUtils.createFileIfNotExist(file, "covers", fileName)
+            FileOutputStream(file).use {
+                inputStream.copyTo(it)
+            }
+            putPrefString(preferenceKey, file.absolutePath)
+        }.onFailure {
+            appCtx.toastOnUi(it.localizedMessage)
+        }
+    }
+}

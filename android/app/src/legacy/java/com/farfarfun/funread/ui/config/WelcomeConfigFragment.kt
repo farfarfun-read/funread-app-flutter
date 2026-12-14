@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.config
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.preference.Preference
@@ -15,18 +14,9 @@ import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.inputStream
-import com.farfarfun.funread.utils.putPrefString
-import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.setEdgeEffectColor
-import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
-import java.io.FileOutputStream
 
 class WelcomeConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -36,8 +26,8 @@ class WelcomeConfigFragment : PreferenceFragment(),
     private val selectImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
-                requestWelcomeImage -> setCoverFromUri(PreferKey.welcomeImage, uri)
-                requestWelcomeImageDark -> setCoverFromUri(PreferKey.welcomeImageDark, uri)
+                requestWelcomeImage -> setWelcomeImage(PreferKey.welcomeImage, uri)
+                requestWelcomeImageDark -> setWelcomeImage(PreferKey.welcomeImageDark, uri)
             }
         }
     }
@@ -190,24 +180,4 @@ class WelcomeConfigFragment : PreferenceFragment(),
             else -> preference.summary = value
         }
     }
-
-    private fun setCoverFromUri(preferenceKey: String, uri: Uri) {
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + ".$suffix"
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
-                putPrefString(preferenceKey, file.absolutePath)
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
-            }
-        }
-    }
-
 }
