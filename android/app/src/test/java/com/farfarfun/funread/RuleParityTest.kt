@@ -9,6 +9,8 @@ import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isJson
+import com.farfarfun.funread.utils.isJsonArray
+import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.isXml
 import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.HtmlFormatter
@@ -32,9 +34,36 @@ class RuleParityTest {
             for (body in listOf("", "x=1", "{", "[]", "{}", "<>", "{bad}", "[雪😀]", "<a/>", "[}", "<x]", "{\"x\":1}")) {
                 val value = left + body + right
                 val expected = !value.isJson() && !value.isXml()
-                assertEquals(value, if (expected) 1 else 0, NativeCore.formFields(value.toCharArray()))
+                val kind = when {
+                    value.isBlank() -> 0
+                    value.isJsonObject() -> 2
+                    value.isJsonArray() -> 3
+                    value.isXml() -> 4
+                    else -> 1
+                }
+                assertEquals(value, kind, NativeCore.bodyKind(value.toCharArray()))
                 assertEquals(value, expected, AnalyzeUrl.formFields(value))
             }
+        }
+    }
+
+    @Test
+    fun sourceOptionBodiesDistinguishTextXmlBlankAndStructuredInput() {
+        assumeTrue(NativeCore.available)
+        val option = AnalyzeUrl.UrlOption()
+        for ((input, expected) in listOf(
+            " x=雪 😀 " to " x=雪 😀 ",
+            "\t<xml/> " to "\t<xml/> ",
+            "\u00a0\u3000" to null,
+            " {\"key\":\"雪\"} " to "{\"key\":\"雪\"}",
+            " [ { \"key\" : \"value\" } ] " to "[{\"key\":\"value\"}]",
+            "{]" to "{]",
+            "{:}" to null,
+            "[]" to "[]",
+            null to null
+        )) {
+            option.setBody(input)
+            assertEquals(input, expected, option.getBody())
         }
     }
 

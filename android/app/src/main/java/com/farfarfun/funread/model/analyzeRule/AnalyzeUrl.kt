@@ -47,7 +47,6 @@ import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.get
-import com.farfarfun.funread.utils.isJson
 import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.isXml
@@ -637,15 +636,28 @@ class AnalyzeUrl(
     companion object {
         val paramPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
 
-        internal fun formFields(body: String): Boolean {
+        private const val EMPTY_BODY = 0
+        private const val TEXT_BODY = 1
+        private const val OBJECT_BODY = 2
+        private const val ARRAY_BODY = 3
+        private const val XML_BODY = 4
+
+        private fun bodyKind(body: String?): Int {
+            if (body == null) return EMPTY_BODY
             if (NativeCore.available) {
-                when (NativeCore.formFields(body.toCharArray())) {
-                    0 -> return false
-                    1 -> return true
-                }
+                val kind = NativeCore.bodyKind(body.toCharArray())
+                if (kind in EMPTY_BODY..XML_BODY) return kind
             }
-            return !body.isJson() && !body.isXml()
+            return when {
+                body.isBlank() -> EMPTY_BODY
+                body.isJsonObject() -> OBJECT_BODY
+                body.isJsonArray() -> ARRAY_BODY
+                body.isXml() -> XML_BODY
+                else -> TEXT_BODY
+            }
         }
+
+        internal fun formFields(body: String): Boolean = bodyKind(body) <= TEXT_BODY
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null
@@ -777,10 +789,10 @@ class AnalyzeUrl(
         }
 
         fun setBody(value: String?) {
-            body = when {
-                value.isNullOrBlank() -> null
-                value.isJsonObject() -> GSON.fromJsonObject<Map<String, Any>>(value).getOrNull()
-                value.isJsonArray() -> GSON.fromJsonArray<Map<String, Any>>(value).getOrNull()
+            body = when (bodyKind(value)) {
+                EMPTY_BODY -> null
+                OBJECT_BODY -> GSON.fromJsonObject<Map<String, Any>>(requireNotNull(value)).getOrNull()
+                ARRAY_BODY -> GSON.fromJsonArray<Map<String, Any>>(requireNotNull(value)).getOrNull()
                 else -> value
             }
         }

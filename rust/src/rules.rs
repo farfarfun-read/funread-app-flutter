@@ -68,26 +68,29 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceScriptE
         .unwrap_or(-2)
 }
 
-fn form_fields(input: &[u16]) -> bool {
+// AnalyzeUrl body kinds. A JSON-shaped value still goes through the original parser.
+fn body_kind(input: &[u16]) -> i32 {
     let mut visible = input
         .iter()
         .copied()
         .filter(|&c| !crate::content::kotlin_space(c));
-    // v1.3.1 only checks the enclosing characters, including malformed JSON.
-    !matches!(
-        (visible.next(), visible.next_back()),
-        (Some(123), Some(125)) | (Some(91), Some(93)) | (Some(60), Some(62))
-    )
+    match (visible.next(), visible.next_back()) {
+        (None, _) => 0,
+        (Some(123), Some(125)) => 2,
+        (Some(91), Some(93)) => 3,
+        (Some(60), Some(62)) => 4,
+        _ => 1,
+    }
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formFields(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bodyKind(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jint {
     crate::content::read(&env, &input)
-        .map(|units| i32::from(form_fields(&units)))
+        .map(|units| body_kind(&units))
         .unwrap_or(-1)
 }
 
@@ -765,13 +768,15 @@ mod tests {
 
     #[test]
     fn form_fields_keep_blank_and_mismatched_brackets() {
-        let fields = |s: &str| form_fields(&s.encode_utf16().collect::<Vec<_>>());
+        let kind = |s: &str| body_kind(&s.encode_utf16().collect::<Vec<_>>());
         for text in ["", "\t ", "a=雪", "{x]", "[", "x<y>", "<x>\u{85}"] {
-            assert!(fields(text));
+            assert!(kind(text) <= 1);
         }
-        for text in ["\u{a0}{bad}\u{3000}", "[😀]", " <x> \n"] {
-            assert!(!fields(text));
-        }
+        assert_eq!(kind("　\t "), 0);
+        assert_eq!(kind("a=雪"), 1);
+        assert_eq!(kind("\u{a0}{bad}\u{3000}"), 2);
+        assert_eq!(kind("[😀]"), 3);
+        assert_eq!(kind(" <x> \n"), 4);
     }
 
     #[test]
