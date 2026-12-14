@@ -201,7 +201,7 @@ data class BookSource(
 
     fun addErrorComment(e: Throwable) {
         val notes = bookSourceComment.orEmpty()
-        val message = e.localizedMessage.toString()
+        val message = e.localizedMessage ?: "null"
         val updated = if (NativeCore.available) {
             NativeCore.sourceComment(notes.toCharArray(), message.toCharArray())
         } else null
