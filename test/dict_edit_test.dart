@@ -33,6 +33,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: DictEditPanel()));
     await tester.pumpAndSettle();
     expect(find.text('雪'), findsOneWidget);
+    expect(tester.getSize(find.byType(TextField).first).height, greaterThanOrEqualTo(57));
     await tester.enterText(find.byType(TextField).first, '  风  ');
     Future<void> menu(String key) async {
       await tester.tap(find.byTooltip('more'));

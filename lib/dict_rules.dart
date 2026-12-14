@@ -142,9 +142,9 @@ class _DictRulesState extends State<DictRulesScreen> {
             ])))),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Semantics(
               label: labels['enable'],
-              child: Switch(value: row['enabled'], activeThumbColor: accent,
+              child: SizedBox(width: 52, height: 36, child: Switch(value: row['enabled'], activeThumbColor: accent,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (value) => _send('enable', {'name': name, 'enabled': value})),
+                onChanged: (value) => _send('enable', {'name': name, 'enabled': value}))),
             )),
             for (final key in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: labels[key], padding: const EdgeInsets.all(6), color: text,

@@ -82,27 +82,28 @@ class _DictEditState extends State<DictEditPanel> {
               primary: false, automaticallyImplyLeading: false, elevation: 5,
               title: Text(labels['title']),
               actions: [
-                IconButton(tooltip: labels['save'], icon: ImageIcon(MemoryImage(config['save'])),
-                  onPressed: _saving ? null : () => _action('save')),
-                PopupMenuButton<String>(
+                SizedBox(width: 44, child: IconButton(tooltip: labels['save'], icon: ImageIcon(MemoryImage(config['save'])),
+                  onPressed: _saving ? null : () => _action('save'))),
+                SizedBox(width: 42, child: PopupMenuButton<String>(
                   tooltip: labels['more'], enabled: !_saving, onSelected: _action,
                   itemBuilder: (_) => [
                     for (final key in ['copy', 'paste']) PopupMenuItem(value: key, child: Text(labels[key])),
                   ],
-                ),
+                )),
               ],
             )),
             Flexible(child: SingleChildScrollView(padding: const EdgeInsets.only(top: 6), child: Column(children: [
-              for (final field in _fields.entries) TextField(
+              for (final field in _fields.entries) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TextField(
                 controller: field.value, maxLines: null, enabled: !_saving,
                 style: TextStyle(fontSize: 18, color: Color(config['text'])),
                 cursorColor: accent,
                 decoration: InputDecoration(
+                  constraints: const BoxConstraints(minHeight: 57),
                   labelText: labels[field.key], labelStyle: TextStyle(color: accent),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  contentPadding: const EdgeInsets.only(top: 8, bottom: 10),
                   focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
                 ),
-              ),
+              )),
               if (_error != null) Text(_error!),
             ]))),
           ]),

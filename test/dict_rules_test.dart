@@ -33,6 +33,8 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: DictRulesScreen()));
     await tester.pumpAndSettle();
+    final height = tester.getTopLeft(find.text('Rain')).dy - tester.getTopLeft(find.text('雪')).dy;
+    expect(height, closeTo(52 + 1 / tester.view.devicePixelRatio, .01));
     await tester.tap(find.text('Rain'));
     expect(calls.last.arguments, {'names': ['Rain'], 'checked': false});
     await tester.tap(find.byType(Switch).at(1));
