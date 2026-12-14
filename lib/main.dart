@@ -23,6 +23,7 @@ import 'group_edit.dart';
 import 'my.dart';
 import 'logs.dart';
 import 'manga_footer.dart';
+import 'open_url.dart';
 import 'page_keys.dart';
 import 'reader_layout.dart';
 import 'records.dart';
@@ -74,6 +75,7 @@ class FunRead extends StatelessWidget {
       "/replaceEdit" => const ReplaceEditPanel(),
       "/effectiveRules" => const EffectiveRulesPanel(),
       "/importRows" => const ImportRowsPanel(),
+      "/openUrl" => const OpenUrlPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),

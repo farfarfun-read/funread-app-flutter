@@ -1,0 +1,58 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+class OpenUrlPanel extends StatefulWidget {
+  const OpenUrlPanel({super.key});
+
+  @override
+  State<OpenUrlPanel> createState() => _OpenUrlState();
+}
+
+class _OpenUrlState extends State<OpenUrlPanel> {
+  static const _channel = MethodChannel('funread/openUrl');
+  final _message = GlobalKey();
+  final _actions = GlobalKey();
+  final _config = _channel.invokeMapMethod('config');
+  int _height = 0;
+  bool _answered = false;
+
+  void _answer(String action) {
+    if (_answered) return;
+    _answered = true;
+    _channel.invokeMethod(action);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _config,
+    builder: (context, snapshot) {
+      final config = snapshot.data;
+      if (config == null) return const SizedBox.shrink();
+      MediaQuery.sizeOf(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _answered) return;
+        final height = (_message.currentContext!.size!.height + _actions.currentContext!.size!.height).ceil();
+        if (height != _height) {
+          _height = height;
+          _channel.invokeMethod('height', height);
+        }
+      });
+      return Material(color: Color(config['background']), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(child: SingleChildScrollView(child: Padding(
+            key: _message, padding: const EdgeInsets.all(16),
+            child: Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']))),
+          ))),
+          Wrap(key: _actions, alignment: WrapAlignment.end, children: [
+            for (final action in ['cancel', 'ok'])
+              Semantics(button: true, child: InkWell(onTap: () => _answer(action), child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(config['labels'][action], style: TextStyle(fontSize: 14, color: Color(config['accent']))),
+              ))),
+          ]),
+        ],
+      ));
+    },
+  );
+}

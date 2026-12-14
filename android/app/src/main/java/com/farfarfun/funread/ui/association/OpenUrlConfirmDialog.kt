@@ -9,18 +9,15 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.net.toUri
 import androidx.fragment.app.viewModels
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.databinding.DialogOpenUrlConfirmBinding
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import splitties.init.appCtx
 
-class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confirm),
+class OpenUrlConfirmDialog() : OpenUrlPrompt(),
     Toolbar.OnMenuItemClickListener {
 
     constructor(
@@ -39,7 +36,6 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         }
     }
 
-    val binding by viewBinding(DialogOpenUrlConfirmBinding::bind)
     val viewModel by viewModels<OpenUrlConfirmViewModel>()
 
     override fun onStart() {
@@ -57,7 +53,7 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         }
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.subtitle = viewModel.sourceName
-        initView()
+        showPrompt("${viewModel.sourceName} 正在请求跳转链接/应用，是否跳转？\n\n${viewModel.uri}")
     }
 
     private fun initMenu() {
@@ -66,13 +62,9 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         binding.toolBar.menu.applyTint(requireContext())
     }
 
-    private fun initView() {
-        binding.message.text = "${viewModel.sourceName} 正在请求跳转链接/应用，是否跳转？\n\n${viewModel.uri}"
-        binding.btnNegative.setOnClickListener { dismiss() }
-        binding.btnPositive.setOnClickListener {
-            openUrl()
-            dismiss()
-        }
+    override fun confirm() {
+        openUrl()
+        dismiss()
     }
 
     private fun openUrl() {

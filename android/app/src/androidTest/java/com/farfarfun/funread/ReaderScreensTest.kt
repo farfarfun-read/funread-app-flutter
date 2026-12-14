@@ -431,6 +431,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun confirmScriptUrl() {
+        openUrlFixture({})
+    }
+
+    @Test
     fun importPreviews() {
         importFixture({})
     }
