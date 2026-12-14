@@ -101,40 +101,34 @@ data class TextPage(
         if (leftLineSize == 0) {
             leftLineSize = lineSize
         }
-        ChapterProvider.run {
-            val lastLine = textLines[leftLineSize - 1]
-            if (lastLine.isImage) return@run
-            val lastLineHeight = with(lastLine) { lineBottom - lineTop }
-            val pageHeight = lastLine.lineBottom + contentPaintTextHeight * lineSpacingExtra
-            if (visibleHeight - pageHeight >= lastLineHeight) return@run
-            val surplus = (visibleBottom - lastLine.lineBottom)
-            if (surplus == 0f) return@run
-            height += surplus
-            val tj = surplus / (leftLineSize - 1)
-            for (i in 1 until leftLineSize) {
-                val line = textLines[i]
-                line.lineTop += tj * i
-                line.lineBase += tj * i
-                line.lineBottom += tj * i
-            }
-        }
-        if (leftLineSize == lineSize) return
-        ChapterProvider.run {
-            val lastLine = textLines.last()
-            if (lastLine.isImage) return@run
-            val lastLineHeight = with(lastLine) { lineBottom - lineTop }
-            val pageHeight = lastLine.lineBottom + contentPaintTextHeight * lineSpacingExtra
-            if (visibleHeight - pageHeight >= lastLineHeight) return@run
-            val surplus = (visibleBottom - lastLine.lineBottom)
-            if (surplus == 0f) return@run
-            val tj = surplus / (textLines.size - leftLineSize - 1)
-            for (i in leftLineSize + 1 until textLines.size) {
-                val line = textLines[i]
-                val surplusIndex = i - leftLineSize
-                line.lineTop += tj * surplusIndex
-                line.lineBase += tj * surplusIndex
-                line.lineBottom += tj * surplusIndex
-            }
+        justifyColumn(0, leftLineSize)
+        if (leftLineSize < lineSize) justifyColumn(leftLineSize, lineSize)
+    }
+
+    private fun justifyColumn(start: Int, end: Int) {
+        val last = textLines[end - 1]
+        if (last.isImage) return
+        val step = ChapterProvider.contentPaintTextHeight * ChapterProvider.lineSpacingExtra
+        val visibleHeight = ChapterProvider.visibleHeight
+        val bottom = ChapterProvider.visibleBottom
+        val count = end - start
+        val shifts = if (NativeCore.available) {
+            NativeCore.bottomOffsets(count, last.lineTop, last.lineBottom, step, visibleHeight, bottom)
+        } else null
+        if (shifts != null && shifts.isEmpty()) return
+        val extra = if (shifts == null) {
+            if (visibleHeight - (last.lineBottom + step) >= last.lineBottom - last.lineTop) return
+            bottom - last.lineBottom
+        } else shifts[0]
+        if (extra == 0f) return
+        if (start == 0) height += extra
+        val gap = if (shifts == null) extra / (count - 1) else 0f
+        for (i in 1 until count) {
+            val line = textLines[start + i]
+            val offset = shifts?.get(i) ?: (gap * i)
+            line.lineTop += offset
+            line.lineBase += offset
+            line.lineBottom += offset
         }
     }
 

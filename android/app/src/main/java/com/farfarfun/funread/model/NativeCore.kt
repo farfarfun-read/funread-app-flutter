@@ -43,6 +43,9 @@ internal object NativeCore {
     external fun moveOrders(orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0): IntArray?
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?
     external fun clusterEnds(text: CharArray, widths: FloatArray, start: Int, splitJoiners: Boolean): IntArray?
+    external fun bottomOffsets(
+        count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int
+    ): FloatArray?
     external fun columnEdges(
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean

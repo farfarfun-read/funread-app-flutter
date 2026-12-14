@@ -115,6 +115,46 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn bottom_offsets(
+    count: usize,
+    top: f32,
+    bottom: f32,
+    step: f32,
+    height: i32,
+    edge: i32,
+) -> Vec<f32> {
+    let extra = edge as f32 - bottom;
+    if count == 0 || height as f32 - (bottom + step) >= bottom - top || extra == 0.0 {
+        return Vec::new();
+    }
+    // The first line stays fixed. Slot zero carries the change in page height.
+    let mut result = Vec::with_capacity(count);
+    result.push(extra);
+    let gap = extra / (count - 1) as f32;
+    result.extend((1..count).map(|i| gap * i as f32));
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets(
+    env: JNIEnv,
+    _object: JObject,
+    count: jint,
+    top: jfloat,
+    bottom: jfloat,
+    step: jfloat,
+    height: jint,
+    edge: jint,
+) -> jfloatArray {
+    let result = (|| {
+        let offsets = bottom_offsets(count.try_into().ok()?, top, bottom, step, height, edge);
+        let output = env.new_float_array(offsets.len() as i32).ok()?;
+        env.set_float_array_region(&output, 0, &offsets).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 // A single UTF-16 unit is passed verbatim. Longer clusters encode their
 // complemented length so an emoji or combining sequence stays one word.
 fn units(word: i32) -> i32 {

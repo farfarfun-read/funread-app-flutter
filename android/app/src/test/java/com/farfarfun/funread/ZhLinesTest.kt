@@ -14,6 +14,29 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun bottomJustificationRetainsJavaRoundingAndOneLineColumns() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(4096) {
+            val count = random.nextInt(1, 100)
+            val height = random.nextInt(400, 3000)
+            val edge = height + random.nextInt(0, 150)
+            val bottom = if (it % 10 == 0) edge.toFloat() else height - random.nextFloat() * 200
+            val top = bottom - random.nextFloat() * 100
+            val step = random.nextFloat() * 80
+            val extra = edge - bottom
+            val expected = if (height - (bottom + step) >= bottom - top || extra == 0f) {
+                intArrayOf()
+            } else {
+                val gap = extra / (count - 1)
+                IntArray(count) { i -> (if (i == 0) extra else gap * i).toRawBits() }
+            }
+            val actual = checkNotNull(NativeCore.bottomOffsets(count, top, bottom, step, height, edge))
+            assertArrayEquals(expected, IntArray(actual.size) { i -> actual[i].toRawBits() })
+        }
+    }
+
+    @Test
     fun naturalAndJustifiedRightEdgesAreBitExact() {
         assumeTrue(NativeCore.available)
         val random = Random(131)
