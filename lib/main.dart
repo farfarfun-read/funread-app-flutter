@@ -6,6 +6,7 @@ import 'aloud_config.dart';
 import 'articles.dart';
 import 'auto_read.dart';
 import 'bookmarks.dart';
+import 'cache.dart';
 import 'chapters.dart';
 import 'dict_rules.dart';
 import 'dict_edit.dart';
@@ -47,6 +48,7 @@ class FunRead extends StatelessWidget {
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
       "/chapterBookmarks" => const BookmarksScreen(singleBook: true),
       "/bookmarks" => const BookmarksScreen(),
+      "/cache" => const CacheScreen(),
       "/favorites" => const FavoritesScreen(),
       "/rss" => const SourcesScreen(explore: false),
       "/articles" => const ArticlesScreen(),

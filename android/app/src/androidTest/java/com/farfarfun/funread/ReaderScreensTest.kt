@@ -11,6 +11,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.data.appDb
@@ -77,8 +79,37 @@ internal fun expectVisible(vararg expected: String) {
     throw AssertionError("Missing ${expected.toList()} in $actual")
 }
 
+internal fun cacheBooksFixture(capture: () -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val group = 1L shl 43
+    val network = Book(bookUrl = "https://cache.invalid/book", name = "Web novel", author = "Snow",
+        type = BookType.text, origin = "https://cache.invalid", group = group, totalChapterNum = 7,
+        durChapterTime = 1000)
+    val local = Book(bookUrl = "fixture-cache.txt", name = "Local novel", author = "Rain",
+        type = BookType.text or BookType.local, group = group, durChapterTime = 2000)
+    val audio = Book(bookUrl = "https://cache.invalid/audio", name = "Audio only", type = BookType.audio,
+        group = group, origin = network.origin, durChapterTime = 3000)
+    val intent = Intent(context, CacheActivity::class.java).putExtra("groupId", group)
+    appDb.bookDao.insert(network, local, audio)
+    try {
+        ActivityScenario.launch<CacheActivity>(intent).use {
+            expectVisible(network.name, local.name, context.getString(R.string.local_book),
+                context.getString(R.string.download_count, 0, 7))
+            check(audio.name !in visibleText(checkNotNull(automation.rootInActiveWindow)))
+            capture()
+        }
+    } finally {
+        appDb.bookDao.delete(network, local, audio)
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun cacheBooksExcludeAudio() {
+        cacheBooksFixture {}
+    }
+
     @Test
     fun offlineBookSource() {
         offlineSource()

@@ -140,6 +140,7 @@ class UpgradeParityTest {
             scenario.onActivity { dialog.dismissNow() }
         }
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
+        cacheBooksFixture { screenshot("cache") }
         ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
             expectVisible("词典 雪😀", "Disabled dictionary")
             screenshot("dictionary")

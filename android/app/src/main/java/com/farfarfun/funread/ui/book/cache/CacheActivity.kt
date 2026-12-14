@@ -9,7 +9,6 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.textfield.TextInputLayout
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
@@ -38,7 +37,6 @@ import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.applyNavigationBarPadding
 import com.farfarfun.funread.utils.applyOpenTint
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.checkWrite
@@ -68,16 +66,14 @@ import splitties.init.appCtx
  * cache/download 缓存界面
  */
 class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>(),
-    PopupMenu.OnMenuItemClickListener,
-    CacheAdapter.CallBack {
+    PopupMenu.OnMenuItemClickListener {
 
     override val binding by viewBinding(ActivityCacheBookBinding::inflate)
     override val viewModel by viewModels<CacheViewModel>()
 
     private val exportBookPathKey = "exportBookPath"
     private val exportTypes = arrayListOf("txt", "epub")
-    private val layoutManager by lazy { LinearLayoutManager(this) }
-    private val adapter by lazy { CacheAdapter(this, this) }
+    internal val adapter: CacheAdapter by lazy { CacheAdapter(this) }
     private var booksFlowJob: Job? = null
     private var menu: Menu? = null
     private val groupList: ArrayList<BookGroup> = arrayListOf()
@@ -117,7 +113,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                     ?: getString(R.string.no_group)
             }
         }
-        initRecyclerView()
+        adapter.attach(binding)
         initGroupData()
         initBookData()
     }
@@ -229,10 +225,12 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         return onCompatOptionsItemSelected(item)
     }
 
-    private fun initRecyclerView() {
-        binding.recyclerView.layoutManager = layoutManager
-        binding.recyclerView.adapter = adapter
-        binding.recyclerView.applyNavigationBarPadding()
+    internal fun toggleDownload(book: Book) {
+        if (CacheBook.cacheBookMap[book.bookUrl]?.isStop() == false) {
+            CacheBook.remove(this, book.bookUrl)
+        } else {
+            CacheBook.start(this, book, 0, book.lastChapterIndex)
+        }
     }
 
     private fun initBookData() {
@@ -254,7 +252,6 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     private fun initGroupData() {
         lifecycleScope.launch {
             appDb.bookGroupDao.flowAll().catch {
@@ -262,7 +259,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }.flowOn(IO).conflate().collect {
                 groupList.clear()
                 groupList.addAll(it)
-                adapter.notifyDataSetChanged()
+                adapter.refresh()
                 upMenu()
             }
         }
@@ -272,7 +269,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         kotlin.runCatching {
             adapter.getItems().forEachIndexed { index, book ->
                 if (bookUrl == book.bookUrl) {
-                    adapter.notifyItemChanged(index, true)
+                    adapter.refresh(index)
                     return
                 }
             }
@@ -310,7 +307,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
     }
 
-    override fun export(position: Int) {
+    fun export(position: Int) {
         val path = ACache.get().getAsString(exportBookPathKey)
         lifecycleScope.launch {
             if (path.isNullOrEmpty() ||
@@ -554,14 +551,14 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
     }
 
-    override val cacheChapters: HashMap<String, HashSet<String>>
+    val cacheChapters: HashMap<String, HashSet<String>>
         get() = viewModel.cacheChapters
 
-    override fun exportProgress(bookUrl: String): Int? {
+    fun exportProgress(bookUrl: String): Int? {
         return ExportBookService.exportProgress[bookUrl]
     }
 
-    override fun exportMsg(bookUrl: String): String? {
+    fun exportMsg(bookUrl: String): String? {
         return ExportBookService.exportMsg[bookUrl]
     }
 

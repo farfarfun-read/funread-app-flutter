@@ -1,23 +1,37 @@
 package com.farfarfun.funread.ui.book.cache
 
-import android.content.Context
+import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.DiffRecyclerAdapter
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ItemDownloadBinding
+import com.farfarfun.funread.databinding.ActivityCacheBookBinding
+import com.farfarfun.funread.utils.applyNavigationBarPadding
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.CacheBook
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.visible
 
-class CacheAdapter(context: Context, private val callBack: CallBack) :
-    DiffRecyclerAdapter<Book, ItemDownloadBinding>(context) {
+class CacheAdapter(private val callBack: CacheActivity) :
+    DiffRecyclerAdapter<Book, ItemDownloadBinding>(callBack) {
+
+    fun attach(binding: ActivityCacheBookBinding) {
+        binding.recyclerView.layoutManager = LinearLayoutManager(context)
+        binding.recyclerView.adapter = this
+        binding.recyclerView.applyNavigationBarPadding()
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun refresh(index: Int? = null) {
+        if (index == null) notifyDataSetChanged() else notifyItemChanged(index, true)
+    }
 
     override val diffItemCallback: DiffUtil.ItemCallback<Book>
         get() = object : DiffUtil.ItemCallback<Book>() {
@@ -78,17 +92,7 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
     override fun registerListener(holder: ItemViewHolder, binding: ItemDownloadBinding) {
         binding.run {
             ivDownload.setOnClickListener {
-                getItem(holder.layoutPosition)?.let { book ->
-                    CacheBook.cacheBookMap[book.bookUrl]?.let {
-                        if (!it.isStop()) {
-                            CacheBook.remove(context, book.bookUrl)
-                        } else {
-                            CacheBook.start(context, book, 0, book.lastChapterIndex)
-                        }
-                    } ?: let {
-                        CacheBook.start(context, book, 0, book.lastChapterIndex)
-                    }
-                }
+                getItem(holder.layoutPosition)?.let(callBack::toggleDownload)
             }
             tvExport.setOnClickListener {
                 callBack.export(holder.layoutPosition)
@@ -132,10 +136,4 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
         progressView.gone()
     }
 
-    interface CallBack {
-        val cacheChapters: HashMap<String, HashSet<String>>
-        fun export(position: Int)
-        fun exportProgress(bookUrl: String): Int?
-        fun exportMsg(bookUrl: String): String?
-    }
 }
