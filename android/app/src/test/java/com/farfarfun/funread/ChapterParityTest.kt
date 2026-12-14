@@ -204,7 +204,9 @@ class ChapterParityTest {
             val expected = generateSequence(text.indexOf(query)) { text.indexOf(query, it + query.length) }
                 .takeWhile { it >= 0 }.toList()
             val actual = NativeCore.findInChapter(text.toCharArray(), query.toCharArray())!!
-            assertEquals(expected, actual.toList())
+            assertEquals(expected.flatMap { hit ->
+                listOf(hit, maxOf(hit - 20, 0), minOf(text.length, hit + query.length + 20))
+            }, actual.toList())
         }
     }
 

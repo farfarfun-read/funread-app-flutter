@@ -54,16 +54,17 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
             book, chapter, chapterContent, useReplace = replaceEnabled
         ).toString()
         val positions = searchPosition(mContent, query)
-        positions.forEachIndexed { index, position ->
+        for (offset in positions.indices step 3) {
             coroutineContext.ensureActive()
-            val construct = getResultAndQueryIndex(mContent, position, query)
+            val position = positions[offset]
+            val start = positions[offset + 1]
             val result = SearchResult(
-                resultCountWithinChapter = index,
-                resultText = construct.second,
+                resultCountWithinChapter = offset / 3,
+                resultText = mContent.substring(start, positions[offset + 2]),
                 chapterTitle = chapter.title,
                 query = query,
                 chapterIndex = chapter.index,
-                queryIndexInResult = construct.first,
+                queryIndexInResult = position - start,
                 queryIndexInChapter = position
             )
             searchResultsWithinChapter.add(result)
@@ -82,32 +83,11 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
         while (index >= 0) {
             coroutineContext.ensureActive()
             position.add(index)
+            position.add((index - 20).coerceAtLeast(0))
+            position.add((index + pattern.length + 20).coerceAtMost(content.length))
             index = content.indexOf(pattern, index + pattern.length)
         }
         return position.toIntArray()
-    }
-
-    private fun getResultAndQueryIndex(
-        content: String,
-        queryIndexInContent: Int,
-        query: String
-    ): Pair<Int, String> {
-        // 左右移动20个字符，构建关键词周边文字，在搜索结果里显示
-        // 判断段落，只在关键词所在段落内分割
-        // 利用标点符号分割完整的句
-        // length和设置结合，自由调整周边文字长度
-        val length = 20
-        var po1 = queryIndexInContent - length
-        var po2 = queryIndexInContent + query.length + length
-        if (po1 < 0) {
-            po1 = 0
-        }
-        if (po2 > content.length) {
-            po2 = content.length
-        }
-        val queryIndexInResult = queryIndexInContent - po1
-        val newText = content.substring(po1, po2)
-        return queryIndexInResult to newText
     }
 
 }

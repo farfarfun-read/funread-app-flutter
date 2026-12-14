@@ -91,6 +91,7 @@ internal object NativeCore {
     external fun jsRanges(input: CharArray): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
+    // Triples of UTF-16 offsets: match, preview start and exclusive preview end.
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
     external fun paragraphNumber(ranges: IntArray, position: Int): Int
     external fun replaceLiteral(

@@ -94,6 +94,24 @@ fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
     matches_until(text, query, usize::MAX)
 }
 
+pub(crate) fn reader_match(text: &[u16], query: &[u16], hit: usize) -> i32 {
+    if query.is_empty() {
+        return 0;
+    }
+    let hits = matches_until(text, query, hit + 1);
+    if let Some(&position) = hits.get(hit) {
+        return position;
+    }
+    if hit == hits.len() || hits.is_empty() {
+        return -1;
+    }
+    // After indexOf returns -1, the next v1.3.1 search restarts at query.length - 1.
+    let start = query.len() - 1;
+    let retry = find_positions(&text[start..], query);
+    let index = (hit - hits.len() - 1) % (retry.len() + 1);
+    retry.get(index).map_or(-1, |&p| p + start as i32)
+}
+
 fn matches_until(text: &[u16], query: &[u16], limit: usize) -> Vec<i32> {
     if query.is_empty() || query.len() > text.len() {
         return Vec::new();
@@ -654,9 +672,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
     query: JCharArray,
 ) -> jintArray {
     let result = (|| {
-        let positions = find_positions(&read(&env, &text)?, &read(&env, &query)?);
-        let result = env.new_int_array(positions.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&result, 0, &positions).ok()?;
+        let text = read(&env, &text)?;
+        let query = read(&env, &query)?;
+        let mut ranges = Vec::new();
+        for hit in find_positions(&text, &query) {
+            let start = (hit - 20).max(0);
+            let end = (hit as usize + query.len() + 20).min(text.len());
+            ranges.extend([hit, start, end as i32]);
+        }
+        let result = env.new_int_array(ranges.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &ranges).ok()?;
         Some(result.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
@@ -706,6 +731,14 @@ mod tests {
         let result = replace_literal(&text, &[97, 97], &[97, 36, 49]).unwrap();
         assert_eq!(result, [97, 36, 49, 97, 0xd800, 0]);
         assert_eq!(replace_literal(&text, &[97], &[]).unwrap(), [0xd800, 0]);
+    }
+
+    #[test]
+    fn stale_reader_hits_restart_after_a_miss() {
+        let positions: Vec<_> = (0..7).map(|i| reader_match(&[1; 6], &[1; 2], i)).collect();
+        assert_eq!(positions, [0, 2, 4, -1, 1, 3, -1]);
+        assert_eq!(reader_match(&[], &[1, 2], 1), -1);
+        assert_eq!(reader_match(&[1], &[], 2), 0);
     }
 
     #[test]

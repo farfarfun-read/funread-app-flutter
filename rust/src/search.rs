@@ -13,26 +13,8 @@ fn search_positions(
     occurrence: i32,
     mut pages: &[i32],
 ) -> Option<[i32; 5]> {
-    let mut pos = 0;
     let width = i32::try_from(query.len()).ok()?;
-    if occurrence < 0 {
-        return None;
-    }
-    if width != 0 {
-        for n in 0..=occurrence {
-            let start = if n == 0 { 0 } else { (pos + width) as usize };
-            let found = text
-                .get(start..)
-                .unwrap_or_default()
-                .windows(query.len())
-                .position(|w| w == query);
-            // A stale hit can disappear after replacements. Keep v1.3.1's indexOf retry.
-            if found.is_none() && n > 0 && pos == -1 {
-                break;
-            }
-            pos = found.map_or(-1, |offset| (start + offset) as i32);
-        }
-    }
+    let pos = crate::content::reader_match(text, query, occurrence.try_into().ok()?);
     let mut page = 0;
     let mut start = 0i32;
     loop {
