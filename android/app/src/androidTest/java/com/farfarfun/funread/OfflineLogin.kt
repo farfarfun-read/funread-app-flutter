@@ -2,7 +2,12 @@ package com.farfarfun.funread
 
 import android.content.Intent
 import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import com.farfarfun.funread.help.http.CookieStore
+import fi.iki.elonen.NanoHTTPD
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
@@ -52,6 +57,65 @@ internal fun sourceLoginFixture(capture: (String) -> Unit) {
     } finally {
         source.removeLoginInfo()
         source.setVariable(null)
+        dao.delete(source)
+    }
+}
+
+internal fun webLoginFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val requests = LinkedBlockingQueue<Map<String, String>>()
+    val path = "/fixture-login/"
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            if (session.uri != path) return newFixedLengthResponse("")
+            requests.add(session.headers)
+            val html = """<meta name="viewport" content="width=device-width"><h2>CI Login Document</h2>"""
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html).apply {
+                addHeader("Cache-Control", "no-store")
+                addHeader("Set-Cookie", "ci_signin=ok; Path=$path; SameSite=Lax")
+            }
+        }
+    }
+    val key = "https://web-login-fixture.invalid"
+    val dao = appDb.bookSourceDao
+    check(dao.getBookSource(key) == null && CookieStore.getCookie(key).isEmpty())
+    server.start()
+    val url = "http://127.0.0.1:${server.listeningPort}$path"
+    val source = BookSource(bookSourceUrl = key, bookSourceName = "CI Page",
+        loginUrl = url, header = """{"User-Agent":"CI-WebView","X-Reader":"offline"}""")
+    try {
+        dao.insert(source)
+        val intent = Intent(context, SourceLoginActivity::class.java)
+            .putExtra("type", "bookSource").putExtra("key", key)
+        ActivityScenario.launch<SourceLoginActivity>(intent).use { scenario ->
+            fun request(): Map<String, String> {
+                val headers = checkNotNull(requests.poll(10, TimeUnit.SECONDS))
+                assertEquals("CI-WebView", headers["user-agent"])
+                assertEquals("offline", headers["x-reader"])
+                return headers
+            }
+            request()
+            val ok = context.getString(R.string.ok)
+            expectVisible("CI Page", ok)
+            val ready = SystemClock.elapsedRealtime() + 10000
+            while (CookieStore.getKey(key, "ci_signin") != "ok" && SystemClock.elapsedRealtime() < ready) {
+                SystemClock.sleep(50)
+            }
+            assertEquals("ok", CookieStore.getKey(key, "ci_signin"))
+            capture("webLogin")
+            clickLabel(ok, ignoreCase = true)
+            check(request()["cookie"].orEmpty().contains("ci_signin=ok"))
+            val end = SystemClock.elapsedRealtime() + 10000
+            while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
+                SystemClock.sleep(50)
+            }
+            assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+            check(requests.isEmpty())
+        }
+    } finally {
+        server.stop()
+        android.webkit.CookieManager.getInstance().setCookie(url, "ci_signin=; Path=$path; Max-Age=0")
+        CookieStore.removeCookie(key)
         dao.delete(source)
     }
 }

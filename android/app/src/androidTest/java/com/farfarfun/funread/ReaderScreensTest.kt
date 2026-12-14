@@ -747,6 +747,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun webLogin() {
+        webLoginFixture {}
+    }
+
+    @Test
     fun sourceLogin() {
         sourceLoginFixture {}
     }
