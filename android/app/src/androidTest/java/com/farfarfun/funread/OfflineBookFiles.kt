@@ -1,26 +1,65 @@
 package com.farfarfun.funread
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Bundle
 import android.os.Environment
 import android.os.SystemClock
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.remote.RemoteBook
+import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookActivity
 import com.farfarfun.funread.ui.book.import.remote.RemoteBookViewModel
 import com.farfarfun.funread.ui.file.FileManageActivity
-import com.farfarfun.funread.ui.file.HandleFileActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.qrcode.QrCodeActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.utils.QRCodeUtils
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+private fun pickResult(intent: Intent, interact: () -> Unit): ActivityResult {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val started = SystemClock.elapsedRealtime()
+    val results = LinkedBlockingQueue<ActivityResult>()
+    val name = intent.component?.shortClassName
+    var launched = 0L
+    var returned = 0L
+    val result = ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+        lateinit var launcher: ActivityResultLauncher<Intent>
+        scenario.onActivity { host ->
+            launcher = host.activityResultRegistry.register("ci-picker", ActivityResultContracts.StartActivityForResult()) {
+                results.add(it)
+            }
+            launcher.launch(intent)
+        }
+        launched = SystemClock.elapsedRealtime()
+        try {
+            interact()
+            checkNotNull(results.poll(15, TimeUnit.SECONDS)) { "No result from $name" }.also {
+                returned = SystemClock.elapsedRealtime()
+            }
+        } finally {
+            instrumentation.runOnMainSync { launcher.unregister() }
+        }
+    }
+    val closed = SystemClock.elapsedRealtime()
+    instrumentation.sendStatus(2, Bundle().apply {
+        putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,
+            "\n$name launch=${launched - started}ms interact+result=${returned - launched}ms close=${closed - returned}ms\n")
+    })
+    return result
+}
 
 @Suppress("DEPRECATION")
 internal fun filePickerFixture(capture: (String) -> Unit) {
@@ -39,7 +78,7 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 requestCode = 131
                 value = "CI picker"
             }
-            ActivityScenario.launchActivityForResult<HandleFileActivity>(intent).use { scenario ->
+            val result = pickResult(intent) {
                 val option = context.getString(if (directory) R.string.app_folder_picker else R.string.app_file_picker)
                 expectVisible(option)
                 if (!directory) capture("fileActions")
@@ -50,17 +89,16 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 if (!directory) clickLabel(book.name)
                 capture(if (directory) "folderPicker" else "filePicker")
                 clickLabel(context.getString(R.string.ok))
-                val result = scenario.result
-                check(result.resultCode == Activity.RESULT_OK)
-                val selected = contract.parseResult(result.resultCode, result.resultData)
-                check(selected.requestCode == 131 && selected.value == "CI picker")
-                check(selected.uri?.path == (if (directory) folder else book).path)
             }
+            check(result.resultCode == Activity.RESULT_OK)
+            val selected = contract.parseResult(result.resultCode, result.data)
+            check(selected.requestCode == 131 && selected.value == "CI picker")
+            check(selected.uri?.path == (if (directory) folder else book).path)
         }
         for (valid in listOf(true, false)) {
             val contract = HandleFileContract()
             val intent = contract.createIntent(context) { mode = HandleFileContract.DIR_SYS }
-            ActivityScenario.launchActivityForResult<HandleFileActivity>(intent).use { scenario ->
+            val result = pickResult(intent) {
                 val manual = context.getString(R.string.manual_input)
                 expectVisible(manual)
                 clickLabel(manual)
@@ -68,12 +106,11 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 if (valid) capture("manualPath")
                 changeField("", if (valid) folder.path else book.path)
                 clickLabel(context.getString(R.string.ok), ignoreCase = true)
-                val result = scenario.result
-                val selected = contract.parseResult(result.resultCode, result.resultData)
-                check(selected.uri?.path == if (valid) folder.path else null)
-                check(result.resultCode == if (valid) Activity.RESULT_OK else Activity.RESULT_CANCELED)
-                check(folder.list()?.sorted() == listOf("CI 雪.txt", "CI.zip"))
             }
+            val selected = contract.parseResult(result.resultCode, result.data)
+            check(selected.uri?.path == if (valid) folder.path else null)
+            check(result.resultCode == if (valid) Activity.RESULT_OK else Activity.RESULT_CANCELED)
+            check(folder.list()?.sorted() == listOf("CI 雪.txt", "CI.zip"))
         }
         val payload = "https://offline.invalid/reader?name=雪"
         fun writePng(name: String, bitmap: Bitmap): File {
@@ -93,7 +130,7 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
         val title = context.getString(R.string.scan_qr_code)
         for (file in listOf(image, blank, null)) {
             val scan = scanner.createIntent(context, null)
-            ActivityScenario.launchActivityForResult<QrCodeActivity>(scan).use { scenario ->
+            val result = pickResult(scan) {
                 expectVisible(title)
                 if (file == image) capture("qrScan")
                 if (file == null) {
@@ -109,12 +146,11 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                     clickLabel(file.name)
                     clickLabel(context.getString(R.string.ok))
                 }
-                val result = scenario.result
-                val expectedCode = if (file == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
-                check(result.resultCode == expectedCode)
-                val value = scanner.parseResult(result.resultCode, result.resultData)
-                check(value == if (file == image) payload else null)
             }
+            val expectedCode = if (file == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+            check(result.resultCode == expectedCode)
+            val value = scanner.parseResult(result.resultCode, result.data)
+            check(value == if (file == image) payload else null)
         }
     } finally {
         folder.deleteRecursively()
