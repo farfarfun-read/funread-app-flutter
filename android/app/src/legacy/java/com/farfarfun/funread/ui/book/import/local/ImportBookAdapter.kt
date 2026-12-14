@@ -3,6 +3,8 @@ package com.farfarfun.funread.ui.book.import.local
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
@@ -17,6 +19,16 @@ import com.farfarfun.funread.utils.visible
 
 class ImportBookAdapter(context: Context, val callBack: CallBack) :
     RecyclerAdapter<ImportBook, ItemImportBookBinding>(context) {
+    companion object {
+        fun attach(host: ImportBookActivity, binding: ActivityImportBookBinding): ImportBookAdapter {
+            val adapter = ImportBookAdapter(host, host)
+            binding.recyclerView.layoutManager = LinearLayoutManager(host)
+            binding.recyclerView.adapter = adapter
+            binding.recyclerView.recycledViewPool.setMaxRecycledViews(0, 15)
+            return adapter
+        }
+    }
+
     val selected = hashSetOf<ImportBook>()
     var checkableCount = 0
 

@@ -11,7 +11,6 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
@@ -49,7 +48,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     SelectActionBar.CallBack {
 
     override val viewModel by viewModels<ImportBookViewModel>()
-    private val adapter by lazy { ImportBookAdapter(this, this) }
+    private lateinit var adapter: ImportBookAdapter
     private var scanDocJob: Job? = null
 
     private val selectFolder = registerForActivityResult(HandleFileContract()) {
@@ -131,9 +130,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     private fun initView() {
         binding.layTop.setBackgroundColor(backgroundColor)
         binding.tvEmptyMsg.setText(R.string.empty_msg_import_book)
-        binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.adapter = adapter
-        binding.recyclerView.recycledViewPool.setMaxRecycledViews(0, 15)
+        adapter = ImportBookAdapter.attach(this, binding)
         binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)
         binding.selectActionBar.inflateMenu(R.menu.import_book_sel)
         binding.selectActionBar.setOnMenuItemClickListener(this)

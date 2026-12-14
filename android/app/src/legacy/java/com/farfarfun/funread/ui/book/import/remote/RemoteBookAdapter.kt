@@ -3,6 +3,8 @@ package com.farfarfun.funread.ui.book.import.remote
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
@@ -21,6 +23,15 @@ import com.farfarfun.funread.utils.visible
  */
 class RemoteBookAdapter(context: Context, val callBack: CallBack) :
     RecyclerAdapter<RemoteBook, ItemImportBookBinding>(context) {
+    companion object {
+        fun attach(host: RemoteBookActivity, binding: ActivityImportBookBinding): RemoteBookAdapter {
+            val adapter = RemoteBookAdapter(host, host)
+            binding.recyclerView.layoutManager = LinearLayoutManager(host)
+            binding.recyclerView.adapter = adapter
+            return adapter
+        }
+    }
+
     var selected = hashSetOf<RemoteBook>()
     var checkableCount = 0
 
