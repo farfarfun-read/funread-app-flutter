@@ -161,9 +161,9 @@ class _AudioState extends State<AudioScreen> {
               ))),
               Text(_values['durationText'] ?? '00:00'),
             ])),
-            SizedBox(height: 76, child: ClipRect(child: OverflowBox(
+            SizedBox(height: 76, child: LayoutBuilder(builder: (_, box) => ClipRect(child: OverflowBox(
               alignment: AlignmentDirectional.centerStart, minWidth: 364,
-              maxWidth: math.max(364.0, MediaQuery.sizeOf(context).width),
+              maxWidth: math.max(364.0, box.maxWidth),
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Row(children: [
                   button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),
@@ -180,7 +180,7 @@ class _AudioState extends State<AudioScreen> {
                   button('next'), const Spacer(), button('faster'), const Spacer(), button('chapters'),
                 ]),
               ),
-            ))),
+            )))),
           ],
         ))),
       ]),

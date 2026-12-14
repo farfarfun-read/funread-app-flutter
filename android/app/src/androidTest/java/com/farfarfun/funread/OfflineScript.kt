@@ -9,7 +9,14 @@ import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.utils.EncoderUtils
 import android.util.Base64
+import android.os.SystemClock
+import android.widget.TextView
+import android.widget.Toast
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.ui.about.AboutActivity
+import com.script.rhino.runScriptWithContext
+import kotlin.coroutines.EmptyCoroutineContext
 import cn.hutool.core.util.HexUtil
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -18,6 +25,44 @@ import java.util.zip.ZipOutputStream
 import java.security.KeyFactory
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
+
+@Suppress("DEPRECATION")
+internal fun toastFixture() {
+    val source = BookSource(bookSourceName = "CI 雪", bookSourceUrl = "https://ci.invalid/toast")
+    val scoped = AnalyzeRule(source = source)
+    val plain = AnalyzeRule()
+    // Read the same custom Toast on the unmodified APK and the hybrid APK.
+    val field = Class.forName("com.farfarfun.funread.utils.ToastUtilsKt")
+        .getDeclaredField("toast").apply { isAccessible = true }
+    ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+        expectVisible("GPL-3.0")
+        fun verify(expected: String, duration: Int, invoke: () -> Unit) {
+            runScriptWithContext(EmptyCoroutineContext) { invoke() }
+            val end = SystemClock.elapsedRealtime() + 5000
+            var shown = false
+            while (!shown && SystemClock.elapsedRealtime() < end) {
+                scenario.onActivity {
+                    val toast = field.get(null) as? Toast ?: return@onActivity
+                    val text = toast.view?.findViewById<TextView>(R.id.tv_text)
+                    if (text?.isShown == true && text.text.toString() == expected) {
+                        check(toast.duration == duration)
+                        shown = true
+                    }
+                }
+                if (!shown) SystemClock.sleep(50)
+            }
+            check(shown) { "Missing toast: $expected" }
+        }
+        try {
+            verify("null: null", Toast.LENGTH_SHORT) { plain.toast(null) }
+            verify("CI 雪: 长提示😀", Toast.LENGTH_LONG) { scoped.longToast("长提示😀") }
+            verify("CI 雪: 短提示", Toast.LENGTH_SHORT) { scoped.evalJS("java.toast(result)", "短提示") }
+            verify("null: 长提示", Toast.LENGTH_LONG) { plain.evalJS("java.longToast(result)", "长提示") }
+        } finally {
+            scenario.onActivity { (field.get(null) as? Toast)?.cancel() }
+        }
+    }
+}
 
 @Suppress("DEPRECATION")
 internal fun offlineScript(): String = buildString {

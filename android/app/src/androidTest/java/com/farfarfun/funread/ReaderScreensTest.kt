@@ -431,6 +431,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun scriptMessages() {
+        toastFixture()
+    }
+
+    @Test
     fun browserResults() {
         browserFixture({})
     }
