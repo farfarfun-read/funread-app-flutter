@@ -670,6 +670,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun webDavFileOperations() {
+        offlineWebDav()
+    }
+
+    @Test
     fun offlineBookSource() {
         offlineSource()
     }

@@ -201,6 +201,9 @@ class UpgradeParityTest {
         val sockets = runCatching {
             directory.resolve("$phase-sockets.txt").writeText(offlineSockets())
         }
+        val dav = runCatching {
+            directory.resolve("$phase-webdav.txt").writeText(offlineWebDav())
+        }
         val provider = runCatching {
             directory.resolve("$phase-provider.txt").writeText(offlineProvider(readerUrl))
         }
@@ -218,7 +221,7 @@ class UpgradeParityTest {
         val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, servers, localFiles, remoteFiles, export, titles, reading, editor,
-            web, sockets, provider, encoding, scriptHttp, archives, images)
+            web, sockets, dav, provider, encoding, scriptHttp, archives, images)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
