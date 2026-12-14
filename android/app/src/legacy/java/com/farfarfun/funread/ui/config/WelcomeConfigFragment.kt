@@ -26,8 +26,8 @@ class WelcomeConfigFragment : PreferenceFragment(),
     private val selectImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
-                requestWelcomeImage -> setWelcomeImage(PreferKey.welcomeImage, uri)
-                requestWelcomeImageDark -> setWelcomeImage(PreferKey.welcomeImageDark, uri)
+                requestWelcomeImage -> setConfigImage(PreferKey.welcomeImage, uri)
+                requestWelcomeImageDark -> setConfigImage(PreferKey.welcomeImageDark, uri)
             }
         }
     }

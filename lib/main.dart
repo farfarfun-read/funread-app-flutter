@@ -46,7 +46,7 @@ import 'sources.dart';
 import 'tap_grid.dart';
 import 'upload_rule.dart';
 import 'verification.dart';
-import 'welcome_config.dart';
+import 'image_config.dart';
 
 void main() => runApp(const FunRead());
 
@@ -88,7 +88,7 @@ class FunRead extends StatelessWidget {
       "/effectiveRules" => const EffectiveRulesPanel(),
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const ConfirmationPanel('openUrl'),
-      "/welcomeConfig" => const WelcomeConfigPanel(),
+      "/imageConfig" => const ImageConfigPanel(),
       "/maintenance" => const ConfirmationPanel('maintenance'),
       "/verification" => const VerificationPanel(),
       "/searchScope" => const SearchScopePanel(),

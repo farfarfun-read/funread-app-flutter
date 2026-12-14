@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.config
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.preference.Preference
@@ -14,20 +13,11 @@ import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.inputStream
-import com.farfarfun.funread.utils.putPrefString
-import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
-import java.io.FileOutputStream
 
 class CoverConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -37,8 +27,8 @@ class CoverConfigFragment : PreferenceFragment(),
     private val selectImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
-                requestCodeCover -> setCoverFromUri(PreferKey.defaultCover, uri)
-                requestCodeCoverDark -> setCoverFromUri(PreferKey.defaultCoverDark, uri)
+                requestCodeCover -> setConfigImage(PreferKey.defaultCover, uri)
+                requestCodeCoverDark -> setConfigImage(PreferKey.defaultCoverDark, uri)
             }
         }
     }
@@ -166,25 +156,4 @@ class CoverConfigFragment : PreferenceFragment(),
             else -> preference.summary = value
         }
     }
-
-    private fun setCoverFromUri(preferenceKey: String, uri: Uri) {
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + ".$suffix"
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
-                putPrefString(preferenceKey, file.absolutePath)
-                BookCover.upDefaultCover()
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
-            }
-        }
-    }
-
 }

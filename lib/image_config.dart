@@ -3,15 +3,15 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-class WelcomeConfigPanel extends StatefulWidget {
-  const WelcomeConfigPanel({super.key});
+class ImageConfigPanel extends StatefulWidget {
+  const ImageConfigPanel({super.key});
 
   @override
-  State<WelcomeConfigPanel> createState() => _WelcomeConfigState();
+  State<ImageConfigPanel> createState() => _ImageConfigState();
 }
 
-class _WelcomeConfigState extends State<WelcomeConfigPanel> {
-  static const _channel = MethodChannel('funread/welcomeConfig');
+class _ImageConfigState extends State<ImageConfigPanel> {
+  static const _channel = MethodChannel('funread/imageConfig');
   final _config = _channel.invokeMapMethod('config');
   List? _rows;
 
@@ -64,7 +64,9 @@ class _WelcomeConfigState extends State<WelcomeConfigPanel> {
         void toggle(bool value) => _channel.invokeMethod('toggle', {'key': key, 'value': value});
         return MergeSemantics(child: InkWell(
           onTap: !enabled ? null : () {
-            if (checked == null) {
+            if (key == 'coverRule') {
+              _channel.invokeMethod('coverRule', {'key': key});
+            } else if (checked == null) {
               _image(row, config['labels']);
             } else {
               toggle(!checked);

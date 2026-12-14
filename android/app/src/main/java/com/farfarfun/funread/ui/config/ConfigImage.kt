@@ -2,6 +2,8 @@ package com.farfarfun.funread.ui.config
 
 import androidx.fragment.app.Fragment
 import android.net.Uri
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.externalFiles
@@ -12,7 +14,7 @@ import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.FileOutputStream
 
-internal fun Fragment.setWelcomeImage(preferenceKey: String, uri: Uri) {
+internal fun Fragment.setConfigImage(preferenceKey: String, uri: Uri) {
     readUri(uri) { fileDoc, inputStream ->
         kotlin.runCatching {
             var file = requireContext().externalFiles
@@ -25,6 +27,9 @@ internal fun Fragment.setWelcomeImage(preferenceKey: String, uri: Uri) {
                 inputStream.copyTo(it)
             }
             putPrefString(preferenceKey, file.absolutePath)
+            if (preferenceKey == PreferKey.defaultCover || preferenceKey == PreferKey.defaultCoverDark) {
+                BookCover.upDefaultCover()
+            }
         }.onFailure {
             appCtx.toastOnUi(it.localizedMessage)
         }
