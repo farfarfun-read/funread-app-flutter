@@ -49,8 +49,7 @@ import kotlinx.coroutines.launch
 
 class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_change_source),
     Toolbar.OnMenuItemClickListener,
-    SourceActions,
-    ChangeChapterTocAdapter.Callback {
+    SourceActions {
 
     constructor(name: String, author: String, chapterIndex: Int, chapterTitle: String) : this() {
         arguments = Bundle().apply {
@@ -70,9 +69,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             viewModel.startSearch()
         }
     override val results by lazy { ChangeSourceAdapter(this, this) }
-    private val tocAdapter by lazy {
-        ChangeChapterTocAdapter(requireContext(), this)
-    }
+    internal val tocAdapter by lazy { ChangeChapterTocAdapter(this) }
     private val contentSuccess: (content: String) -> Unit = {
         binding.loadingToc.gone()
         callBack?.replaceContent(it)
@@ -155,7 +152,6 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     private fun initRecyclerView() {
         results.attach(binding.recyclerView)
-        binding.recyclerViewToc.adapter = tocAdapter
     }
 
     private fun initSearchView() {
@@ -279,16 +275,14 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     override fun selectSource(searchBook: SearchBook) {
         this.searchBook = searchBook
-        tocAdapter.setItems(null)
+        tocAdapter.show(null, 0)
         binding.clToc.visible()
         binding.loadingToc.visible()
         val book = searchBook.toBook()
         viewModel.getToc(book, { toc: List<BookChapter>, _: BookSource ->
-            tocAdapter.durChapterIndex =
-                BookHelp.getDurChapter(viewModel.chapterIndex, viewModel.chapterTitle, toc)
+            val current = BookHelp.getDurChapter(viewModel.chapterIndex, viewModel.chapterTitle, toc)
             binding.loadingToc.gone()
-            tocAdapter.setItems(toc)
-            binding.recyclerViewToc.scrollToPosition(tocAdapter.durChapterIndex - 5)
+            tocAdapter.show(toc, current)
         }, {
             binding.clToc.gone()
             AppLog.put("单章换源获取目录出错\n$it", it, true)
@@ -333,7 +327,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
         return viewModel.getBookScore(searchBook)
     }
 
-    override fun clickChapter(bookChapter: BookChapter, nextChapterUrl: String?) {
+    internal fun clickChapter(bookChapter: BookChapter, nextChapterUrl: String?) {
         searchBook?.let {
             binding.loadingToc.visible()
             viewModel.getContent(it.toBook(), bookChapter, nextChapterUrl, contentSuccess) { msg ->

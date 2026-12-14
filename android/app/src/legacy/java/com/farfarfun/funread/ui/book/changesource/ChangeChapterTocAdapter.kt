@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.changesource
 
-import android.content.Context
 import android.view.ViewGroup
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
@@ -13,10 +12,18 @@ import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.visible
 
-class ChangeChapterTocAdapter(context: Context, val callback: Callback) :
-    RecyclerAdapter<BookChapter, ItemChapterListBinding>(context) {
+class ChangeChapterTocAdapter(private val callback: ChangeChapterSourceDialog) :
+    RecyclerAdapter<BookChapter, ItemChapterListBinding>(callback.requireContext()) {
 
-    var durChapterIndex = 0
+    private var durChapterIndex = 0
+
+    fun show(chapters: List<BookChapter>?, current: Int) {
+        val list = callback.requireView().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler_view_toc)
+        if (list.adapter !== this) list.adapter = this
+        durChapterIndex = current
+        setItems(chapters)
+        if (chapters != null) list.scrollToPosition(current - 5)
+    }
 
     override fun getViewBinding(parent: ViewGroup): ItemChapterListBinding {
         return ItemChapterListBinding.inflate(inflater, parent, false)
@@ -64,7 +71,4 @@ class ChangeChapterTocAdapter(context: Context, val callback: Callback) :
         }
     }
 
-    interface Callback {
-        fun clickChapter(bookChapter: BookChapter, nextChapterUrl: String?)
-    }
 }

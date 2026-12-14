@@ -9,6 +9,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
+import com.farfarfun.funread.data.entities.rule.ContentRule
+import com.farfarfun.funread.data.entities.rule.TocRule
+import fi.iki.elonen.NanoHTTPD
+import java.util.concurrent.ConcurrentLinkedQueue
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.ui.about.AboutActivity
@@ -127,13 +131,31 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
     val preferences = context.getSharedPreferences("SourceConfig", android.content.Context.MODE_PRIVATE)
     val scoreKey = "${first.origin}_${first.name}_${first.author}"
     check(!preferences.contains(first.origin) && !preferences.contains(scoreKey))
+    val paths = ConcurrentLinkedQueue<String>()
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            paths.add(session.uri)
+            val body = when (session.uri) {
+                "/switch" -> """<li><a href="/first">CI First</a></li><li><a href="/next">CI Next</a></li>"""
+                "/first" -> """<main>换源测试</main><a class="next" href="/next">Next</a>"""
+                else -> return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Unexpected")
+            }
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", body)
+        }
+    }
+    server.start()
     try {
+        first.tocUrl = "http://127.0.0.1:${server.listeningPort}/switch"
+        appDb.bookSourceDao.insert(sources.last().copy(
+            ruleToc = TocRule(chapterList = "@CSS:li", chapterName = "@CSS:a@text", chapterUrl = "@CSS:a@href"),
+            ruleContent = ContentRule(content = "@CSS:main@html", nextContentUrl = "@CSS:a.next@href")
+        ))
         AppConfig.searchGroup = ""
         AppConfig.changeSourceLoadWordCount = true
         dao.insert(*books.toTypedArray())
         for (chapter in listOf(false, true)) {
             ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
-                val dialog = if (chapter) ChangeChapterSourceDialog(first.name, first.author, 1, "Part 1")
+                val dialog = if (chapter) ChangeChapterSourceDialog(first.name, first.author, 1, "CI Next")
                     else ChangeBookSourceDialog(first.name, first.author)
                 scenario.onActivity { dialog.showNow(it.supportFragmentManager, "ciSwitch") }
                 expectVisible("CI Option 0", "CI Option 2", "[32] 1200",
@@ -153,10 +175,20 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
                 expectVisible(context.getString(R.string.edit_source), context.getString(R.string.delete_source))
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 expectVisible("CI Option 0")
-                scenario.onActivity { dialog.dismissNow() }
+                if (chapter) {
+                    clickLabel("CI Option 2")
+                    expectVisible("CI First", "CI Next")
+                    capture("changeToc")
+                    clickLabel("CI First")
+                    expectVisible("GPL-3.0", absent = "CI First")
+                    assertEquals(listOf("/switch", "/first"), paths.toList())
+                } else {
+                    scenario.onActivity { dialog.dismissNow() }
+                }
             }
         }
     } finally {
+        server.stop()
         preferences.edit().remove(first.origin).remove(scoreKey).apply()
         dao.delete(*books.toTypedArray())
         AppConfig.searchGroup = group

@@ -22,6 +22,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
   Map _state = {};
   late TextScaler _scale;
   late double _divider;
+  bool get _picker => _config?['picker'] == true;
   bool _words = false;
   bool _failed = false;
 
@@ -121,7 +122,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
           color: volume ? color('volume') : color('background'),
           child: InkWell(
             onTap: () => _channel.invokeMethod('open', _arguments(index)),
-            onLongPress: () => _channel.invokeMethod('title', _arguments(index)),
+            onLongPress: _picker ? null : () => _channel.invokeMethod('title', _arguments(index)),
             child: Column(children: [
               Expanded(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -146,7 +147,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
                           semanticLabel: label('success')) : null),
                 ]),
               )),
-              ReaderDivider(color: Color(_config!['divider'] ?? 0x8fe0e0e0)),
+              if (!_picker) ReaderDivider(color: Color(_config!['divider'] ?? 0x8fe0e0e0)),
             ]),
           ),
         );
@@ -157,10 +158,10 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
   @override
   Widget build(BuildContext context) {
     _scale = MediaQuery.textScalerOf(context);
-    _divider = 1 / MediaQuery.devicePixelRatioOf(context);
+    _divider = _picker ? 0 : 1 / MediaQuery.devicePixelRatioOf(context);
     if (_failed) return Material(child: Center(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))));
     if (_config == null || _state['label'] == null) return const SizedBox.shrink();
-    final bar = color('bar');
+    final bar = color(_picker ? 'background' : 'bar');
     final fg = readerBrightness(bar) == Brightness.dark ? Colors.white : Colors.black87;
     Widget arrow(bool up) => SizedBox.square(dimension: 36, child: IconButton(
       onPressed: () => _jump(up ? 0 : _meta.length),
@@ -174,7 +175,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
         itemExtentBuilder: (index, _) => index < _meta.length ? _height(index) : null,
         itemBuilder: (_, index) => _row(index),
       )),
-      Material(color: bar, child: SafeArea(top: false, child: Padding(
+      if (!_picker) Material(color: bar, child: SafeArea(top: false, child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(children: [
           Expanded(child: InkWell(onTap: () => _jump(_state['current']), child: Container(
