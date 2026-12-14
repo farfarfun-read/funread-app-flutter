@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.view.KeyEvent
+import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.source.SourceVerificationHelp
@@ -67,8 +69,28 @@ internal fun browserFixture(capture: (String) -> Unit) {
                 if (path == "/open") {
                     result.get(5, TimeUnit.SECONDS).getOrThrow()
                     capture("browser")
+                    lateinit var web: WebView
+                    fun awaitHistory(expected: String, back: Boolean) {
+                        val until = SystemClock.elapsedRealtime() + 5000
+                        while (SystemClock.elapsedRealtime() < until) {
+                            var ready = false
+                            instrumentation.runOnMainSync {
+                                ready = !activity.isFinishing && web.url == expected && web.canGoBack() == back
+                            }
+                            if (ready) return
+                            SystemClock.sleep(50)
+                        }
+                        error("Unexpected browser history at $expected")
+                    }
+                    instrumentation.runOnMainSync {
+                        web = checkNotNull(activity.findViewById<WebView>(R.id.web_view))
+                        web.loadUrl("$url#details")
+                    }
+                    awaitHistory("$url#details", true)
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    awaitHistory(url, false)
                 } else check(!result.isDone)
-                if (path == "/exit") instrumentation.runOnMainSync { activity.finish() }
+                if (path == "/exit") instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 else clickLabel(context.getString(R.string.ok))
                 val response = result.get(10, TimeUnit.SECONDS)
                 val end = SystemClock.elapsedRealtime() + 5000

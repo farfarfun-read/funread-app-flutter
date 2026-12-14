@@ -18,6 +18,21 @@ import java.io.File
 
 class WebAssetParityTest {
     @Test
+    fun browserAndRssDismissVideoBeforeHistoryAndFullscreen() {
+        assumeTrue(NativeCore.available)
+        val flags = listOf(false, true)
+        for (custom in flags) for (back in flags) for (size in listOf(0, 1, 2, 100)) for (full in flags) {
+            val expected = when {
+                custom -> 1
+                back && size > 1 -> 2
+                full -> 3
+                else -> 0
+            }
+            assertEquals(expected, NativeCore.webBack(custom, back, size, full))
+        }
+    }
+
+    @Test
     fun webViewResultsKeepQuotesInRssAndBackgroundScripts() {
         assumeTrue(NativeCore.available)
         val parts = listOf("", "雪😀", "\"", "\"\"", "\r\n", "\b\t", "/", "\\", "\\u00a0", "\u0000", "<&>")

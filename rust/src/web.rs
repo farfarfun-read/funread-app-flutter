@@ -1,7 +1,27 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jintArray, jobjectArray, jstring};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray, jstring};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webBack(
+    _env: JNIEnv,
+    _object: JObject,
+    custom: jboolean,
+    can_go_back: jboolean,
+    history: jint,
+    fullscreen: jboolean,
+) -> jint {
+    if custom != 0 {
+        1
+    } else if can_go_back != 0 && history > 1 {
+        2
+    } else if fullscreen != 0 {
+        3
+    } else {
+        0
+    }
+}
 
 fn web_view_string(input: &[u16], trim_quotes: bool) -> Option<String> {
     let json = String::from_utf16(input).ok()?;

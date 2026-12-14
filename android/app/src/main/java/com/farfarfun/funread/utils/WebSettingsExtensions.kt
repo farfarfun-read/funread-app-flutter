@@ -2,10 +2,13 @@ package com.farfarfun.funread.utils
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
+import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 
 /**
  * 设置是否夜间模式
@@ -36,4 +39,27 @@ fun WebSettings.setDarkeningAllowed(allow: Boolean) {
             )
         }
     }
+}
+internal fun WebView.handleWebBack(
+    custom: Boolean,
+    callback: WebChromeClient.CustomViewCallback?,
+    exitFullscreen: (() -> Unit)? = null
+): Boolean {
+    val back = !custom && canGoBack()
+    val history = if (back) copyBackForwardList().size else 0
+    val action = if (NativeCore.available) {
+        NativeCore.webBack(custom, back, history, exitFullscreen != null)
+    } else when {
+        custom -> 1
+        back && history > 1 -> 2
+        exitFullscreen != null -> 3
+        else -> 0
+    }
+    when (action) {
+        1 -> callback?.onCustomViewHidden()
+        2 -> goBack()
+        3 -> exitFullscreen?.invoke()
+        else -> return false
+    }
+    return true
 }

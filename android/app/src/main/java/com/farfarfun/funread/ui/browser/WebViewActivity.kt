@@ -44,6 +44,7 @@ import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setDarkeningAllowed
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toggleSystemBar
+import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import java.net.URLDecoder
@@ -79,20 +80,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.customWebView.size > 0) {
-                customWebViewCallback?.onCustomViewHidden()
-                return@addCallback
-            } else if (binding.webView.canGoBack()
-                && binding.webView.copyBackForwardList().size > 1
-            ) {
-                binding.webView.goBack()
-                return@addCallback
-            }
-            if (isFullScreen) {
-                toggleFullScreen()
-                return@addCallback
-            }
-            finish()
+            val handled = binding.webView.handleWebBack(
+                binding.customWebView.size > 0, customWebViewCallback,
+                if (isFullScreen) ::toggleFullScreen else null
+            )
+            if (!handled) finish()
         }
     }
 

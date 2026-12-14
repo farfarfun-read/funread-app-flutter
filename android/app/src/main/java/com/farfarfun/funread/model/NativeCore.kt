@@ -46,6 +46,7 @@ internal object NativeCore {
     external fun escape(input: CharArray): ByteArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
     external fun fontMap(table: ByteArray): IntArray?
+    external fun webBack(custom: Boolean, canGoBack: Boolean, history: Int, fullscreen: Boolean): Int
     external fun webViewString(json: CharArray, trimQuotes: Boolean): String?
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
     external fun queryFields(input: CharArray): Array<String>?

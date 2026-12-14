@@ -63,6 +63,7 @@ import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.textArray
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
+import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.launch
@@ -106,16 +107,10 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         initLiveData()
         viewModel.initData(intent)
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.customWebView.size > 0) {
-                customWebViewCallback?.onCustomViewHidden()
-                return@addCallback
-            } else if (binding.webView.canGoBack()
-                && binding.webView.copyBackForwardList().size > 1
-            ) {
-                binding.webView.goBack()
-                return@addCallback
-            }
-            finish()
+            val handled = binding.webView.handleWebBack(
+                binding.customWebView.size > 0, customWebViewCallback
+            )
+            if (!handled) finish()
         }
     }
 
