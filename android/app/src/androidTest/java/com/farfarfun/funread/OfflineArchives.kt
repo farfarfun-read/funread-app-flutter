@@ -6,6 +6,8 @@ import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.lib.mobi.PDBFile
+import com.farfarfun.funread.lib.mobi.KF6Book
+import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import org.junit.Assert.assertEquals
 import java.io.File
@@ -46,8 +48,69 @@ private fun pdbFixture(): String {
     }
 }
 
+private fun mobiFixture(compressed: Boolean): String {
+    val first = "<p>甲😀</p>"
+    val split = "<mbp:pagebreak/>"
+    val second = "<p>第二节</p>"
+    val text = (first + split + second).toByteArray()
+    val title = "离线 MOBI".toByteArray()
+    val header = ByteBuffer.allocate(248 + title.size)
+    header.putShort((if (compressed) 2 else 1).toShort())
+    header.putInt(4, text.size)
+    header.putShort(8, 2)
+    header.putShort(10, 4096)
+    header.position(16)
+    header.put("MOBI".toByteArray()).putInt(232).putInt(2).putInt(65001).putInt(123).putInt(6)
+    header.putInt(84, 248).putInt(88, title.size)
+    header.putInt(108, 3).putInt(244, -1)
+    header.position(248)
+    header.put(title)
+    fun encode(data: ByteArray): ByteArray {
+        if (!compressed) return data
+        val out = ByteArrayOutputStream()
+        for (block in data.toList().chunked(8)) {
+            out.write(block.size)
+            out.write(block.toByteArray())
+        }
+        return out.toByteArray()
+    }
+    // Split the page break itself across PalmDOC records.
+    val midpoint = first.toByteArray().size + 5
+    val left = encode(text.copyOf(midpoint))
+    val right = encode(text.copyOfRange(midpoint, text.size))
+    val start = 104 + header.capacity()
+    val book = ByteBuffer.allocate(start + left.size + right.size)
+    book.position(60)
+    book.put("BOOKMOBI".toByteArray())
+    book.position(76)
+    book.putShort(3)
+    for (offset in listOf(104, start, start + left.size)) book.putInt(offset).putInt(0)
+    book.position(104)
+    book.put(header.array()).put(left).put(right)
+    val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    val file = File.createTempFile("offline", ".mobi", folder)
+    try {
+        file.writeBytes(book.array())
+        val mobi = MobiReader().readMobi(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+        try {
+            check(mobi is KF6Book)
+            assertEquals("离线 MOBI", mobi.metadata.title)
+            assertEquals("123", mobi.metadata.identifier)
+            assertEquals(listOf(first, second), mobi.sections.map { mobi.getSectionText(it) })
+            val pos = (first + split).toByteArray().size
+            assertEquals(mobi.sections[1], mobi.getSectionByHref("filepos:$pos"))
+            return mobi.sections.joinToString("|") { "${it.start}-${it.end}=${mobi.getSectionText(it)}" }
+        } finally {
+            mobi.close()
+        }
+    } finally {
+        file.delete()
+    }
+}
+
 internal fun offlineArchives(): String = buildString {
     appendLine("pdb=${pdbFixture()}")
+    for (compressed in listOf(false, true)) appendLine("kf6.$compressed=${mobiFixture(compressed)}")
     val assets = InstrumentationRegistry.getInstrumentation().context.assets
     val js: JsExtensions = BookSource()
     val analyzer = AnalyzeRule()
