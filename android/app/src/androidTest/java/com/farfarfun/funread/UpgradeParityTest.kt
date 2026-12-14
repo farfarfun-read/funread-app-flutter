@@ -159,7 +159,7 @@ class UpgradeParityTest {
             instrumentation.targetContext.getString(R.string.update_log))
         val logs = runCatching { logDialogsFixture { screenshot("crashes") } }
         val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
-        val tocRules = runCatching { tocRulesFixture { screenshot("tocRules") } }
+        val tocRules = runCatching { tocRulesFixture(::screenshot, ::changeField) }
         val result = offlineScript()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
@@ -188,11 +188,7 @@ class UpgradeParityTest {
         val original = checkNotNull(dao.getByName("Disabled dictionary"))
         val updated = "改名 dictionary 😀"
         check(dao.getByName(updated) == null)
-        val focused = focusField(original.name)
-        check(focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-        }))
-        expectVisible(updated)
+        changeField(original.name, updated)
         val save = editor.getString(R.string.action_save)
         try {
             clickLabel(save)
@@ -210,6 +206,13 @@ class UpgradeParityTest {
             dao.delete(original.copy(name = updated))
             dao.insert(original)
         }
+    }
+
+    private fun changeField(value: String, updated: String) {
+        check(focusField(value).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+        }))
+        expectVisible(updated)
     }
 
     private fun field(value: String): AccessibilityNodeInfo? {

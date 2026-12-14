@@ -3,17 +3,17 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-const _channel = MethodChannel('funread/dictEdit');
+const _channel = MethodChannel('funread/ruleEdit');
 
-class DictEditPanel extends StatefulWidget {
-  const DictEditPanel({super.key});
+class RuleEditPanel extends StatefulWidget {
+  const RuleEditPanel({super.key});
 
   @override
-  State<DictEditPanel> createState() => _DictEditState();
+  State<RuleEditPanel> createState() => _RuleEditState();
 }
 
-class _DictEditState extends State<DictEditPanel> {
-  final _fields = {for (final key in ['name', 'url', 'show']) key: TextEditingController()};
+class _RuleEditState extends State<RuleEditPanel> {
+  final _fields = <String, TextEditingController>{};
   Map? _config;
   String? _error;
   bool _saving = false;
@@ -39,8 +39,9 @@ class _DictEditState extends State<DictEditPanel> {
         final config = _config ?? await _channel.invokeMapMethod('config');
         final row = await _channel.invokeMapMethod(method);
         if (!mounted || row == null) return;
-        for (final field in _fields.entries) {
-          field.value.text = row[field.key] ?? '';
+        final keys = config!['labels']['regex'] == null ? ['name', 'url', 'show'] : ['name', 'regex', 'example'];
+        for (final key in keys) {
+          _fields.putIfAbsent(key, TextEditingController.new).text = row[key] ?? '';
         }
         setState(() {
           _config = config;
@@ -48,8 +49,9 @@ class _DictEditState extends State<DictEditPanel> {
         });
       } else {
         if (method == 'save') setState(() => _saving = true);
-        await _channel.invokeMethod<void>(method,
+        final accepted = await _channel.invokeMethod<bool>(method,
           method == 'cancel' ? null : _fields.map((key, value) => MapEntry(key, value.text)));
+        if (mounted && accepted == false) setState(() => _saving = false);
       }
     } on PlatformException catch (e) {
       if (!mounted) return;

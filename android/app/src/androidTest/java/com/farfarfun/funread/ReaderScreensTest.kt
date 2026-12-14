@@ -34,6 +34,7 @@ import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleActivity
+import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleEditDialog
 import com.farfarfun.funread.ui.dict.DictDialog
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
@@ -101,18 +102,18 @@ internal fun clickLabel(label: String) {
     check(click(checkNotNull(automation.rootInActiveWindow))) { "Missing button: $label" }
 }
 
-internal fun tocRulesFixture(capture: () -> Unit) {
+internal fun tocRulesFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
     val dao = appDb.txtTocRuleDao
     val first = TxtTocRule(990001, "CI TXT", "^Part [0-9]+", "Part 1", -200)
     val second = first.copy(id = 990002, example = "Part 2 雪😀", serialNumber = -199, enable = false)
     check(dao.get(first.id) == null && dao.get(second.id) == null)
     dao.insert(second, first)
     try {
-        ActivityScenario.launch(TxtTocRuleActivity::class.java).use {
+        ActivityScenario.launch(TxtTocRuleActivity::class.java).use { scenario ->
             expectVisible("CI TXT", "Part 1", "Part 2 雪😀")
             val text = visibleText(checkNotNull(automation.rootInActiveWindow))
             check(text.indexOf("Part 1") < text.indexOf("Part 2 雪😀"))
-            capture()
+            capture("tocRules")
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             clickLabel(context.getString(R.string.more_menu))
             expectVisible(context.getString(R.string.to_bottom))
@@ -123,6 +124,24 @@ internal fun tocRulesFixture(capture: () -> Unit) {
             }
             assertEquals(first.id, dao.all.last().id)
             assertEquals(second.serialNumber, dao.get(second.id)?.serialNumber)
+            val editor = TxtTocRuleEditDialog(second.id)
+            scenario.onActivity { editor.show(it.supportFragmentManager, "tocEditor") }
+            expectVisible(second.name, second.rule, checkNotNull(second.example))
+            capture("tocEdit")
+            if (edit != null) {
+                val updated = "Part 3 风"
+                edit(checkNotNull(second.example), updated)
+                clickLabel(context.getString(R.string.action_save))
+                val savedBy = SystemClock.elapsedRealtime() + 10000
+                while (dao.get(second.id)?.example != updated && SystemClock.elapsedRealtime() < savedBy) {
+                    SystemClock.sleep(100)
+                }
+                val saved = checkNotNull(dao.get(second.id))
+                assertEquals(updated, saved.example)
+                assertEquals(second.rule, saved.rule)
+                assertEquals(second.enable, saved.enable)
+                assertEquals(second.serialNumber, saved.serialNumber)
+            }
         }
     } finally {
         dao.delete(first, second)
@@ -244,7 +263,7 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 class ReaderScreensTest {
     @Test
     fun tocRules() {
-        tocRulesFixture {}
+        tocRulesFixture({})
     }
 
     @Test

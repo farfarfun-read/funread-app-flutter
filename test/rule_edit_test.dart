@@ -3,11 +3,44 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/dict_edit.dart';
+import 'package:funread_app_flutter/rule_edit.dart';
 
 void main() {
+  testWidgets('TXT rule validation keeps the draft open for correction', (tester) async {
+    const channel = MethodChannel('funread/ruleEdit');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final saves = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'card': 0xffffffff, 'text': 0xff111111,
+          'labels': {for (final key in ['title', 'name', 'regex', 'example', 'save', 'more', 'cancel']) key: key},
+          'save': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+        };
+      }
+      if (call.method == 'load') return {'name': '雪', 'regex': '[', 'example': 'Part 1'};
+      if (call.method == 'save') {
+        saves.add(call.arguments as Map);
+        return saves.length > 1;
+      }
+      fail('Unexpected action ${call.method}');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: RuleEditPanel()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('save'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), '^Part [0-9]+');
+    await tester.tap(find.byTooltip('save'));
+    await tester.pumpAndSettle();
+    expect(saves.first['regex'], '[');
+    expect(saves.last, {'name': '雪', 'regex': '^Part [0-9]+', 'example': 'Part 1'});
+  });
+
   testWidgets('dictionary edit copies drafts, ignores invalid paste and closes after a failed save', (tester) async {
-    const channel = MethodChannel('funread/dictEdit');
+    const channel = MethodChannel('funread/ruleEdit');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     final original = {'name': '雪', 'url': '{{key}}', 'show': ''};
@@ -30,7 +63,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: DictEditPanel()));
+    await tester.pumpWidget(const MaterialApp(home: RuleEditPanel()));
     await tester.pumpAndSettle();
     expect(find.text('雪'), findsOneWidget);
     expect(tester.getSize(find.byType(TextField).first).height, greaterThanOrEqualTo(57));
