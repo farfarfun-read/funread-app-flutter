@@ -3,6 +3,44 @@ use jni::objects::{JIntArray, JObject, ReleaseMode};
 use jni::sys::{jboolean, jfloatArray, jint};
 use std::ptr;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoOffset(
+    _env: JNIEnv,
+    _object: JObject,
+    start: f32,
+    end: f32,
+    extent: f32,
+) -> jint {
+    let size = end - start;
+    if size <= extent {
+        let center = (extent - size) / 2.0;
+        // JVM roundToInt breaks ties toward positive infinity.
+        let rounded = (f64::from(start) + 0.5).floor() as i32;
+        if (rounded as f32 - center).abs() < 1.0 {
+            return 0;
+        }
+        (start - center) as i32
+    } else if start > 0.0 {
+        start as i32
+    } else if end < extent {
+        (end - extent) as i32
+    } else {
+        0
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoResistance(
+    _env: JNIEnv,
+    _object: JObject,
+    overscroll: f32,
+    delta: f32,
+    limit: jint,
+) -> f32 {
+    let limit = limit as f32;
+    delta * ((overscroll.abs() - limit).abs() / limit)
+}
+
 fn binarize(pixels: &mut [i32], threshold: i32) {
     for pixel in pixels {
         let gray = (*pixel >> 16) & 255;

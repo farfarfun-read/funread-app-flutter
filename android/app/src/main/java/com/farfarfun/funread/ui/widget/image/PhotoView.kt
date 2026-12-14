@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.OverScroller
 import android.widget.Scroller
 import androidx.appcompat.widget.AppCompatImageView
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.widget.image.photo.Info
 import com.farfarfun.funread.ui.widget.image.photo.OnRotateListener
 import com.farfarfun.funread.ui.widget.image.photo.RotateGestureDetector
@@ -522,54 +523,31 @@ class PhotoView @JvmOverloads constructor(
     }
 
     private fun doTranslateReset(imgRect: RectF) {
-        var tx = 0
-        var ty = 0
-        if (imgRect.width() <= mWidgetRect.width()) {
-            if (!isImageCenterWidth(imgRect)) tx =
-                (-((mWidgetRect.width() - imgRect.width()) / 2 - imgRect.left)).toInt()
-        } else {
-            if (imgRect.left > mWidgetRect.left) {
-                tx = (imgRect.left - mWidgetRect.left).toInt()
-            } else if (imgRect.right < mWidgetRect.right) {
-                tx = (imgRect.right - mWidgetRect.right).toInt()
-            }
-        }
-        if (imgRect.height() <= mWidgetRect.height()) {
-            if (!isImageCenterHeight(imgRect)) ty =
-                (-((mWidgetRect.height() - imgRect.height()) / 2 - imgRect.top)).toInt()
-        } else {
-            if (imgRect.top > mWidgetRect.top) {
-                ty = (imgRect.top - mWidgetRect.top).toInt()
-            } else if (imgRect.bottom < mWidgetRect.bottom) {
-                ty = (imgRect.bottom - mWidgetRect.bottom).toInt()
-            }
-        }
+        val tx = resetOffset(imgRect.left, imgRect.right, mWidgetRect.width())
+        val ty = resetOffset(imgRect.top, imgRect.bottom, mWidgetRect.height())
         if (tx != 0 || ty != 0) {
             if (!mTranslate.mFlingScroller.isFinished) mTranslate.mFlingScroller.abortAnimation()
             mTranslate.withTranslate(mTranslateX, mTranslateY, -tx, -ty)
         }
     }
 
-    private fun isImageCenterHeight(rect: RectF): Boolean {
-        return abs(rect.top.roundToInt() - (mWidgetRect.height() - rect.height()) / 2) < 1
+    private fun resetOffset(start: Float, end: Float, extent: Float): Int {
+        if (NativeCore.available) return NativeCore.photoOffset(start, end, extent)
+        val size = end - start
+        if (size <= extent) {
+            val center = (extent - size) / 2
+            return if (abs(start.roundToInt() - center) < 1) 0 else (start - center).toInt()
+        }
+        return when {
+            start > 0 -> start.toInt()
+            end < extent -> (end - extent).toInt()
+            else -> 0
+        }
     }
 
-    private fun isImageCenterWidth(rect: RectF): Boolean {
-        return abs(rect.left.roundToInt() - (mWidgetRect.width() - rect.width()) / 2) < 1
-    }
-
-    private fun resistanceScrollByX(
-        overScroll: Float,
-        detalX: Float
-    ): Float {
-        return detalX * (abs(abs(overScroll) - MAX_OVER_RESISTANCE) / MAX_OVER_RESISTANCE.toFloat())
-    }
-
-    private fun resistanceScrollByY(
-        overScroll: Float,
-        detalY: Float
-    ): Float {
-        return detalY * (abs(abs(overScroll) - MAX_OVER_RESISTANCE) / MAX_OVER_RESISTANCE.toFloat())
+    private fun resistanceScroll(overScroll: Float, delta: Float): Float {
+        if (NativeCore.available) return NativeCore.photoResistance(overScroll, delta, MAX_OVER_RESISTANCE)
+        return delta * (abs(abs(overScroll) - MAX_OVER_RESISTANCE) / MAX_OVER_RESISTANCE.toFloat())
     }
 
     /**
@@ -1165,9 +1143,9 @@ class PhotoView @JvmOverloads constructor(
                 checkRect()
                 if (!hasMultiTouch) {
                     if (x < 0 && mImgRect.left - x > mCommonRect.left) x =
-                        resistanceScrollByX(mImgRect.left - mCommonRect.left, x)
+                        resistanceScroll(mImgRect.left - mCommonRect.left, x)
                     if (x > 0 && mImgRect.right - x < mCommonRect.right) x =
-                        resistanceScrollByX(mImgRect.right - mCommonRect.right, x)
+                        resistanceScroll(mImgRect.right - mCommonRect.right, x)
                 }
                 mTranslateX -= x.toInt()
                 mAnimMatrix.postTranslate(-x, 0f)
@@ -1184,9 +1162,9 @@ class PhotoView @JvmOverloads constructor(
                 checkRect()
                 if (!hasMultiTouch) {
                     if (y < 0 && mImgRect.top - y > mCommonRect.top) y =
-                        resistanceScrollByY(mImgRect.top - mCommonRect.top, y)
+                        resistanceScroll(mImgRect.top - mCommonRect.top, y)
                     if (y > 0 && mImgRect.bottom - y < mCommonRect.bottom) y =
-                        resistanceScrollByY(mImgRect.bottom - mCommonRect.bottom, y)
+                        resistanceScroll(mImgRect.bottom - mCommonRect.bottom, y)
                 }
                 mAnimMatrix.postTranslate(0f, -y)
                 mTranslateY -= y.toInt()
