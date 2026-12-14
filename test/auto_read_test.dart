@@ -49,8 +49,8 @@ void main() {
     expect(speed().onChanged, isNull);
     expect(tester.widget<IconButton>(find.byWidgetPredicate(
       (w) => w is IconButton && w.tooltip == 'play')).iconSize, 30);
-    expect(tester.getRightCenter(find.byType(Switch)).dx -
-      tester.getRightCenter(find.text('跟随系统')).dx, 44);
+    expect(tester.getRect(find.byType(Switch)).right -
+      tester.getRect(find.text('跟随系统')).right, 44);
     expect(tester.widget<IconButton>(find.byWidgetPredicate(
       (w) => w is IconButton && w.tooltip == 'add')).onPressed, isNull);
     await tester.tap(find.text('跟随系统'));
