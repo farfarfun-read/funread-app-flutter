@@ -116,6 +116,7 @@ internal object NativeCore {
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
     external fun silentParagraph(types: ByteArray): Boolean
     external fun speechOffset(lengths: IntArray, position: Int): Int
+    external fun focusAction(change: Int, paused: Boolean, resume: Boolean): Int
     external fun timerMinutes(minutes: Int, add: Boolean): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?

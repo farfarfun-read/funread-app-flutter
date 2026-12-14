@@ -558,36 +558,12 @@ abstract class BaseReadAloudService : BaseService(),
      * 音频焦点变化
      */
     override fun onAudioFocusChange(focusChange: Int) {
-        if (AppConfig.ignoreAudioFocus) {
-            AppLog.put("忽略音频焦点处理(TTS)")
-            return
-        }
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (needResumeOnAudioFocusGain) {
-                    AppLog.put("音频焦点获得,继续朗读")
-                    resumeReadAloud()
-                } else {
-                    AppLog.put("音频焦点获得")
-                }
-            }
-
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                AppLog.put("音频焦点丢失,暂停朗读")
-                pauseReadAloud()
-            }
-
+        when (MediaHelp.onFocusChange(focusChange, pause, needResumeOnAudioFocusGain, speech = true)) {
+            AudioManager.AUDIOFOCUS_GAIN -> resumeReadAloud()
+            AudioManager.AUDIOFOCUS_LOSS -> pauseReadAloud()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                AppLog.put("音频焦点暂时丢失并会很快再次获得,暂停朗读")
-                if (!pause) {
-                    needResumeOnAudioFocusGain = true
-                    pauseReadAloud(false)
-                }
-            }
-
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // 短暂丢失焦点，这种情况是被其他应用申请了短暂的焦点希望其他声音能压低音量（或者关闭声音）凸显这个声音（比如短信提示音），
-                AppLog.put("音频焦点短暂丢失,不做处理")
+                needResumeOnAudioFocusGain = true
+                pauseReadAloud(false)
             }
         }
     }

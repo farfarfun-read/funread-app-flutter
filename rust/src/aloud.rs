@@ -27,6 +27,27 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudio(
     next_audio(mode, current, count, draw)
 }
 
+// Reuse Android's focus constants as actions. Zero leaves playback untouched.
+fn focus_action(change: i32, paused: bool, resume: bool) -> i32 {
+    match change {
+        1 if resume => 1,
+        -1 => -1,
+        -2 if !paused => -2,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_focusAction(
+    _env: JNIEnv,
+    _object: JObject,
+    change: jint,
+    paused: jboolean,
+    resume: jboolean,
+) -> jint {
+    focus_action(change, paused != 0, resume != 0)
+}
+
 fn timer_minutes(minutes: i32, add: bool) -> i32 {
     match (add, minutes) {
         (true, 180) => 0,
@@ -245,6 +266,16 @@ mod tests {
         for category in 1..=11 {
             assert!(!silent_paragraph(&[24, category, 15]));
         }
+    }
+
+    #[test]
+    fn transient_focus_only_interrupts_active_playback() {
+        assert_eq!(focus_action(-2, false, false), -2);
+        assert_eq!(focus_action(-2, true, true), 0);
+        assert_eq!(focus_action(1, true, true), 1);
+        assert_eq!(focus_action(1, true, false), 0);
+        assert_eq!(focus_action(-1, true, true), -1);
+        assert_eq!(focus_action(-3, false, true), 0);
     }
 
     #[test]

@@ -8,6 +8,9 @@ import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import com.farfarfun.funread.R
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import splitties.systemservices.audioManager
 
 object MediaHelp {
@@ -33,6 +36,32 @@ object MediaHelp {
             or PlaybackStateCompat.ACTION_SET_REPEAT_MODE
             or PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
             or PlaybackStateCompat.ACTION_SET_CAPTIONING_ENABLED)
+
+    internal fun focusAction(change: Int, paused: Boolean, resume: Boolean): Int {
+        if (NativeCore.available) return NativeCore.focusAction(change, paused, resume)
+        return when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> if (resume) change else 0
+            AudioManager.AUDIOFOCUS_LOSS -> change
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (paused) 0 else change
+            else -> 0
+        }
+    }
+
+    fun onFocusChange(change: Int, paused: Boolean, resume: Boolean, speech: Boolean): Int {
+        if (AppConfig.ignoreAudioFocus) {
+            AppLog.put(if (speech) "忽略音频焦点处理(TTS)" else "忽略音频焦点处理(有声)")
+            return 0
+        }
+        val action = focusAction(change, paused, resume)
+        val verb = if (speech) "朗读" else "播放"
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> AppLog.put(if (action == 0) "音频焦点获得" else "音频焦点获得,继续$verb")
+            AudioManager.AUDIOFOCUS_LOSS -> AppLog.put("音频焦点丢失,暂停$verb")
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> AppLog.put("音频焦点暂时丢失并会很快再次获得,暂停$verb")
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> AppLog.put("音频焦点短暂丢失,不做处理")
+        }
+        return action
+    }
 
     fun buildAudioFocusRequestCompat(
         audioFocusChangeListener: AudioManager.OnAudioFocusChangeListener

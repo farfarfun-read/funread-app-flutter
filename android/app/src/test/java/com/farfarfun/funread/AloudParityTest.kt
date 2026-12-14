@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import android.media.AudioManager
+import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -8,6 +10,20 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class AloudParityTest {
+    @Test
+    fun focusLossAndRegainRespectPauseAndPendingResume() {
+        assumeTrue(NativeCore.available)
+        for (change in -5..5) for (paused in listOf(false, true)) for (pending in listOf(false, true)) {
+            val expected = when {
+                change == AudioManager.AUDIOFOCUS_GAIN && pending -> change
+                change == AudioManager.AUDIOFOCUS_LOSS -> change
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && !paused -> change
+                else -> 0
+            }
+            assertEquals("$change $paused $pending", expected, MediaHelp.focusAction(change, paused, pending))
+        }
+    }
+
     @Test
     fun paragraphSelectionUsesTheFirstInclusiveRange() {
         assumeTrue(NativeCore.available)
