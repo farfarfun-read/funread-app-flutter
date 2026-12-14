@@ -36,6 +36,7 @@ internal object NativeCore {
     external fun queryFields(input: CharArray): Array<String>?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean
     external fun baseUrlEnd(input: CharArray): Int
+    external fun cookieRanges(input: CharArray): IntArray?
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
     external fun ruleParams(input: CharArray): IntArray?

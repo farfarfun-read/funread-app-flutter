@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.web.socket.SocketCommand
@@ -14,6 +15,20 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun cookieFieldsKeepOrderBlankHandlingAndRepeatedNames() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "=v", "  =", "a=foo", "b=bar", "a===", "a=\t", "b=null",
+            "a=\u0000", "a=\u00a0", " = 😀=  ", " 雪 =\u3000a", "x=\uD800", "bad", "x=\r\n ")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val raw = "$a;$b;$c;"
+            val expected = CookieStore.legacyCookieToMap(raw)
+            val actual = CookieStore.cookieToMap(raw)
+            assertEquals(raw, expected.toList(), actual.toList())
+            assertEquals(raw, CookieStore.mapToCookie(expected), CookieStore.mapToCookie(actual))
+        }
+    }
+
     @Test
     fun socketCommandsMatchTheOriginalGsonMap() {
         assumeTrue(NativeCore.available)

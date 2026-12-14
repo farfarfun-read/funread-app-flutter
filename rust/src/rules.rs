@@ -359,7 +359,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exploreRanges
     ranges(env, input, |units| explore_ranges(units, rss != 0))
 }
 
-fn ranges(env: JNIEnv, input: JCharArray, parse: impl FnOnce(&[u16]) -> Vec<i32>) -> jintArray {
+pub(crate) fn ranges(
+    env: JNIEnv,
+    input: JCharArray,
+    parse: impl FnOnce(&[u16]) -> Vec<i32>,
+) -> jintArray {
     let result = (|| {
         let mut units = vec![0; env.get_array_length(&input).ok()? as usize];
         env.get_char_array_region(&input, 0, &mut units).ok()?;

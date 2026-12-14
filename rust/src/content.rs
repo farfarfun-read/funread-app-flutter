@@ -7,6 +7,10 @@ fn trim_unit(c: u16, before_rules: bool) -> bool {
     if !before_rules {
         return c <= 0x20 || c == 0x3000;
     }
+    kotlin_space(c)
+}
+
+pub(crate) fn kotlin_space(c: u16) -> bool {
     // Kotlin Char.isWhitespace on the JVM includes Unicode space separators.
     matches!(c, 9..=13 | 28..=32 | 0xa0 | 0x1680 | 0x2000..=0x200a)
         || matches!(c, 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000)

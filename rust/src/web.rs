@@ -1,7 +1,39 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jobjectArray, jstring};
+use jni::sys::{jboolean, jcharArray, jintArray, jobjectArray, jstring};
 use std::ptr;
+
+fn cookie_ranges(input: &[u16]) -> Vec<i32> {
+    let mut result = Vec::new();
+    let mut offset = 0;
+    for pair in input.split(|&c| c == u16::from(b';')) {
+        let start = offset;
+        offset += pair.len() + 1;
+        let Some(eq) = pair.iter().position(|&c| c == u16::from(b'=')) else {
+            continue;
+        };
+        // v1.3.1 rejects Unicode blank values but trims only ASCII control/space.
+        let value = &pair[eq + 1..];
+        if value.iter().copied().all(crate::content::kotlin_space) {
+            continue;
+        }
+        for (base, part) in [(start, &pair[..eq]), (start + eq + 1, value)] {
+            let left = part.iter().position(|&c| c > 32).unwrap_or(part.len());
+            let end = part.iter().rposition(|&c| c > 32).map_or(left, |i| i + 1);
+            result.extend([(base + left) as i32, (base + end) as i32]);
+        }
+    }
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cookieRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, input, cookie_ranges)
+}
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -154,6 +186,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookies_split_at_the_first_equals_and_keep_utf16_offsets() {
+        let input = " a = 😀== ;b=　;=c;missing".encode_utf16().collect::<Vec<_>>();
+        assert_eq!(cookie_ranges(&input), [1, 2, 5, 9, 15, 15, 16, 17]);
+    }
 
     #[test]
     fn socket_commands_keep_empty_and_absent_fields_distinct() {

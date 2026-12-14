@@ -13,6 +13,7 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.http.CookieManager.getCookieNoSession
 import com.farfarfun.funread.help.http.CookieManager.mergeCookiesToMap
 import com.farfarfun.funread.help.http.api.CookieManagerInterface
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.removeCookie
 
@@ -85,6 +86,19 @@ object CookieStore : CookieManagerInterface {
     }
 
     override fun cookieToMap(cookie: String): MutableMap<String, String> {
+        if (NativeCore.available) {
+            NativeCore.cookieRanges(cookie.toCharArray())?.let { ranges ->
+                val result = linkedMapOf<String, String>()
+                for (i in ranges.indices step 4) {
+                    result[cookie.substring(ranges[i], ranges[i + 1])] = cookie.substring(ranges[i + 2], ranges[i + 3])
+                }
+                return result
+            }
+        }
+        return legacyCookieToMap(cookie)
+    }
+
+    internal fun legacyCookieToMap(cookie: String): MutableMap<String, String> {
         val cookieMap = mutableMapOf<String, String>()
         if (cookie.isBlank()) {
             return cookieMap
