@@ -21,6 +21,7 @@ import 'favorites.dart';
 import 'group_edit.dart';
 import 'my.dart';
 import 'logs.dart';
+import 'manga_footer.dart';
 import 'page_keys.dart';
 import 'reader_layout.dart';
 import 'records.dart';
@@ -91,6 +92,7 @@ class FunRead extends StatelessWidget {
       "/pageKeys" => const PageKeysPanel(),
       "/padding" => const ReaderLayoutPanel(),
       "/mangaFilter" => const ReaderLayoutPanel.manga(),
+      "/mangaFooter" => const MangaFooterPanel(),
       "/tips" => const ReaderLayoutPanel(tips: true),
       _ => const RecordsScreen(),
     },

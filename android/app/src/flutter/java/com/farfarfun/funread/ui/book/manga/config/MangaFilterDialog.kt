@@ -17,17 +17,10 @@ import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 
-abstract class MangaFilterDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
-    protected abstract val values: List<Int>
-    protected abstract fun change(index: Int, value: Int)
+abstract class MangaSettingsDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+    protected abstract fun panel(): ReaderPane
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        resize(66 + 44 * values.size)
-    }
-
-    private fun resize(height: Int) {
+    protected fun resize(height: Int) {
         val decor = dialog?.window?.decorView ?: return
         val total = height.dpToPx() + decor.paddingTop + decor.paddingBottom
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, total.coerceAtMost(requireActivity().windowManager.windowSize.heightPixels))
@@ -35,8 +28,20 @@ abstract class MangaFilterDialog : BaseDialogFragment(R.layout.dialog_flutter_co
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
+            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, panel()).commitNow()
         }
+    }
+}
+
+abstract class MangaFilterDialog : MangaSettingsDialog() {
+    protected abstract val values: List<Int>
+    protected abstract fun change(index: Int, value: Int)
+    override fun panel() = Panel()
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        resize(66 + 44 * values.size)
     }
 
     class Panel : ReaderPane("mangaFilter") {
