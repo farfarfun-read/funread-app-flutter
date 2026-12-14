@@ -513,6 +513,51 @@ class UpgradeParityTest {
         }
     }
 
+    private fun hardwareTurns(scenario: ActivityScenario<ReadBookActivity>) {
+        val prefs = instrumentation.targetContext.defaultSharedPreferences
+        val initial = prefs.all
+        val second = ReadBook.durChapterPos
+        check(second > 0)
+        fun press(code: Int, repeat: Int, expected: Int) {
+            scenario.onActivity { activity ->
+                val now = SystemClock.uptimeMillis()
+                check(activity.onKeyDown(code, KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, repeat)))
+            }
+            val end = SystemClock.elapsedRealtime() + 5000
+            while (SystemClock.elapsedRealtime() < end) {
+                var settled = false
+                scenario.onActivity { activity ->
+                    val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
+                    settled = view.pageDelegate?.isRunning == false && ReadBook.durChapterPos == expected
+                }
+                if (settled) return
+                SystemClock.sleep(50)
+            }
+            error("Reader key $code repeat $repeat expected $expected but reached ${ReadBook.durChapterPos}")
+        }
+        try {
+            check(prefs.edit().putBoolean("volumeKeyPage", false).putBoolean("keyPageOnLongPress", false)
+                .putString("prevKeyCodes", "24,93").putString("nextKeyCodes", "93").commit())
+            // Both lists contain PAGE_DOWN. The first binding wins, even over the default.
+            press(KeyEvent.KEYCODE_PAGE_DOWN, 1, second)
+            press(KeyEvent.KEYCODE_PAGE_DOWN, 0, 0)
+            press(KeyEvent.KEYCODE_SPACE, 0, second)
+            check(prefs.edit().putBoolean("keyPageOnLongPress", true).commit())
+            press(KeyEvent.KEYCODE_VOLUME_UP, 1, 0)
+            press(KeyEvent.KEYCODE_SPACE, 1, second)
+        } finally {
+            val restore = prefs.edit()
+            for (key in listOf("volumeKeyPage", "keyPageOnLongPress", "prevKeyCodes", "nextKeyCodes")) {
+                when (val saved = initial[key]) {
+                    is Boolean -> restore.putBoolean(key, saved)
+                    is String -> restore.putString(key, saved)
+                    else -> restore.remove(key)
+                }
+            }
+            check(restore.commit())
+        }
+    }
+
     private fun pageKeys(scenario: ActivityScenario<ReadBookActivity>) {
         val context = instrumentation.targetContext
         val prefs = context.defaultSharedPreferences
@@ -708,6 +753,7 @@ class UpgradeParityTest {
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences
                 pageKeys(it)
+                hardwareTurns(it)
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
