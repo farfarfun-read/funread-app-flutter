@@ -303,18 +303,18 @@
 
 ## 在线导入分支（10）
 
-覆盖 funread 协议、旧格式、用户确认、无效参数及未知类型。
+在 [f09cf7f 的四轮离线回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49221441553) 中，原版三轮与升级一轮均执行完 [导入样本](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineImports.kt)。核对七类预览、勾选和取消，书源重复状态、TXT 写入、三种旧链接、确认前零请求、自动识别及未知格式、排版 ZIP 导入和同名覆盖。各阶段单独收集失败，原版重复回放的选源、升级版长章编辑失败另计。勾选范围限于这些路径，尚未覆盖每种导入的全部存储结果和无效参数。
 
-- [ ] `/bookSource`
-- [ ] `/rssSource`
-- [ ] `/replaceRule`
-- [ ] `/textTocRule`
-- [ ] `/httpTTS`
-- [ ] `/dictRule`
-- [ ] `/theme`
-- [ ] `/readConfig`
+- [x] `/bookSource`
+- [x] `/rssSource`
+- [x] `/replaceRule`
+- [x] `/textTocRule`
+- [x] `/httpTTS`
+- [x] `/dictRule`
+- [x] `/theme`
+- [x] `/readConfig`
 - [ ] `/addToBookshelf`
-- [ ] `/importonline`
+- [x] `/importonline`
 
 ## Room 75 数据表（21）
 

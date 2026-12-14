@@ -172,12 +172,12 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 picker.showNow(it.supportFragmentManager, "pickSource")
                 picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-", false)
             }
-            expectVisible("CI-1 (雪)", "CI-3 (雪)")
+            expectVisible("CI-1 (雪)", "CI-3 (雪)", absent = "CI-2")
             capture("pickSource")
             scenario.onActivity {
                 picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-3", false)
             }
-            expectVisible("CI-3 (雪)")
+            expectVisible("CI-3 (雪)", absent = "CI-1 (雪)")
             clickLabel("CI-3 (雪)")
             expectVisible("CI-2")
         }

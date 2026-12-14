@@ -78,15 +78,15 @@ private fun visibleText(node: AccessibilityNodeInfo): String = buildString {
     }
 }
 
-internal fun expectVisible(vararg expected: String) {
+internal fun expectVisible(vararg expected: String, absent: String? = null) {
     val deadline = SystemClock.elapsedRealtime() + 20000
     var actual = ""
     while (SystemClock.elapsedRealtime() < deadline) {
         actual = automation.rootInActiveWindow?.let(::visibleText).orEmpty()
-        if (expected.all { actual.contains(it) }) return
+        if (expected.all { actual.contains(it) } && (absent == null || absent !in actual)) return
         SystemClock.sleep(200)
     }
-    throw AssertionError("Missing ${expected.toList()} in $actual")
+    throw AssertionError("Expected ${expected.toList()}, excluded $absent in $actual")
 }
 
 internal fun clickLabel(label: String, ignoreCase: Boolean = false) {
