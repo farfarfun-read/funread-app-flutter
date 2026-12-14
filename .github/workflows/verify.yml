@@ -10,6 +10,11 @@ on:
         type: boolean
         default: false
 
+      reader:
+        description: Limit upgrade comparison to reader and maintenance
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -41,7 +46,7 @@ jobs:
 
   android:
     concurrency:
-      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}
+      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 65
@@ -108,7 +113,7 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/scripts/upgrade.sh
+          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || 'full' }}
       - uses: actions/upload-artifact@v7
         if: always() && inputs.upgrade
         with:

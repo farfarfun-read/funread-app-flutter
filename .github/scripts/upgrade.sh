@@ -68,15 +68,23 @@ compare_room() {
 
 # Keep the schema comparison independent of any screen or permission failure.
 failed=0
-compare_room original || failed=1
+mode=${1:-full}
+reader_panels=(grid auto playback keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig effective chapterEditor)
+if [[ "$mode" != reader ]]; then
+    compare_room original || failed=1
+fi
 for phase in original repeat warm upgrade; do
     if [[ "$phase" == upgrade ]]; then
         adb install -r -t build/app/outputs/apk/app/debug/*.apk
     fi
     adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
-    adb shell am instrument -w -e class "$suite" -e phase "$phase" \
+    adb shell am instrument -w -e class "$suite" -e phase "$phase" -e suite "$mode" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt" || failed=1
-    for file in records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png sourceList.png sourceGroups.png pickSource.png rssList.png replaceList.png replaceEdit.png sourceEdit.png rssEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png filePicker.png fileActions.png manualPath.png folderPicker.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt info.png chapters.png reader.png edit.png edited.png positions.txt source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt; do
+    files=(info.png chapters.png reader.png positions.txt)
+    if [[ "$mode" != reader ]]; then
+        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png sourceList.png sourceGroups.png pickSource.png rssList.png replaceList.png replaceEdit.png sourceEdit.png rssEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png filePicker.png fileActions.png manualPath.png folderPicker.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
+    fi
+    for file in "${files[@]}"; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
     if [[ "$phase" != original ]]; then
@@ -84,13 +92,24 @@ for phase in original repeat warm upgrade; do
         if [[ "$phase" != repeat ]]; then
             diff -u "$out/repeat-selection.txt" "$out/$phase-selection.txt" > "$out/$phase-selection.diff" || failed=1
         fi
-        for panel in grid auto playback keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig effective chapterEditor; do
+        for panel in "${reader_panels[@]}"; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done
     fi
     grep -Fq 'OK (1 test)' "$out/$phase-test.txt" || failed=1
 done
 adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt" || failed=1
+if [[ "$mode" == reader ]]; then
+    python3 .github/scripts/pixels.py "$out" info chapters reader "${reader_panels[@]}" | tee "$out/pixels.txt" || failed=1
+    for phase in repeat warm upgrade; do
+        diff -u "$out/original-positions.txt" "$out/$phase-positions.txt" > "$out/$phase-positions.diff" || failed=1
+    done
+    maintenance "$out/maintenance-upgrade.txt" || failed=1
+    adb uninstall "$app"
+    adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+    maintenance "$out/maintenance-original.txt" || failed=1
+    exit "$failed"
+fi
 python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt" || failed=1
 for phase in repeat warm upgrade; do
     for report in export local web webdav shared sockets source encoding scriptHttp archives manga positions provider; do

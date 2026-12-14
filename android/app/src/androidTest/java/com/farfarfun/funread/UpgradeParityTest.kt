@@ -97,6 +97,12 @@ class UpgradeParityTest {
     @Test
     fun checkUpgrade() {
         assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
+        val readerUrl = "https://offline.invalid/reader"
+        if (InstrumentationRegistry.getArguments().getString("suite") == "reader") {
+            if (phase == "original") check(directory.mkdir())
+            offlineReading(readerUrl)
+            return
+        }
         val stamp = 1700000000000L
         val records = arrayOf(
             ReadRecord("A", "雪国", 60000, stamp),
@@ -213,7 +219,6 @@ class UpgradeParityTest {
         val encoding = runCatching {
             directory.resolve("$phase-encoding.txt").writeText(offlineScript())
         }
-        val readerUrl = "https://offline.invalid/reader"
         val titles = runCatching { duplicateTitleCases() }
         val reading = runCatching { offlineReading(readerUrl) }
         val editor = runCatching { renameOfflineBook() }
