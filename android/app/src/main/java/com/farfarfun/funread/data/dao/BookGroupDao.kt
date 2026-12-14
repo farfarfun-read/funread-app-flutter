@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookGroup
+import com.farfarfun.funread.model.NativeCore
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -95,6 +96,7 @@ interface BookGroupDao {
     fun getUnusedId(): Long {
         var id = 1L
         val idsSum = idsSum
+        if (NativeCore.available) return NativeCore.unusedGroup(idsSum)
         while (id and idsSum != 0L) {
             id = id.shl(1)
         }

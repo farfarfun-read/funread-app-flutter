@@ -1,8 +1,43 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JLongArray, JObject, JObjectArray};
-use jni::sys::{jint, jintArray};
+use jni::sys::{jboolean, jint, jintArray, jlong};
 use std::cmp::Reverse;
 use std::ptr;
+
+fn unused_group(used: i64) -> i64 {
+    // Keep the sign bit available for v1.3.1's 64th user group.
+    !used & used.wrapping_add(1)
+}
+
+fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
+    if (mask & id > 0) == checked {
+        mask
+    } else if checked {
+        mask.wrapping_add(id)
+    } else {
+        mask.wrapping_sub(id)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unusedGroup(
+    _env: JNIEnv,
+    _object: JObject,
+    used: jlong,
+) -> jlong {
+    unused_group(used)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectGroup(
+    _env: JNIEnv,
+    _object: JObject,
+    mask: jlong,
+    id: jlong,
+    checked: jboolean,
+) -> jlong {
+    select_group(mask, id, checked != 0)
+}
 
 fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {
     let mut indices: Vec<_> = (0..rows.len() as i32).collect();
@@ -61,6 +96,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfOrder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_selection_preserves_other_bits_and_reuses_holes() {
+        assert_eq!(unused_group(i64::MAX), i64::MIN);
+        for bit in 0..63 {
+            let id = 1_i64 << bit;
+            let mask = select_group(-1, id, false);
+            assert_eq!(unused_group(mask), id);
+            assert_eq!(select_group(mask, id, false), mask);
+            assert_eq!(select_group(mask, id, true), -1);
+        }
+    }
 
     #[test]
     fn ties_keep_room_order_and_minimum_time_does_not_overflow() {

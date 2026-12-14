@@ -2,10 +2,28 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ShelfOrderTest {
+    @Test
+    fun groupAllocationAndChecksKeepTheOriginalLongArithmetic() {
+        assumeTrue(NativeCore.available)
+        val masks = (0..63).map { (1L shl it) - 1 } + listOf(-1L, Long.MIN_VALUE, 0x5555555555555555L)
+        for (mask in masks) {
+            var free = 1L
+            while (free and mask != 0L) free = free shl 1
+            assertEquals(free, NativeCore.unusedGroup(mask))
+            for (bit in 0..62) {
+                val id = 1L shl bit
+                val checked = mask and id > 0
+                assertEquals(mask, NativeCore.selectGroup(mask, id, checked))
+                assertEquals(if (checked) mask - id else mask + id, NativeCore.selectGroup(mask, id, !checked))
+            }
+        }
+    }
+
     @Test
     fun manualDragRenumbersBeforeSwappingTies() {
         assumeTrue(NativeCore.available)

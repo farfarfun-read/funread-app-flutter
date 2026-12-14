@@ -13,6 +13,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
@@ -91,6 +92,7 @@ abstract class BookGroupsDialog(val select: Boolean) : BaseDialogFragment(
 
     fun toggle(group: BookGroup, value: Boolean) {
         if (!select) viewModel.upGroup(group.copy(show = value))
+        else if (NativeCore.available) groupId = NativeCore.selectGroup(groupId, group.groupId, value)
         else if (value != checked(group)) {
             groupId = if (value) groupId + group.groupId else groupId - group.groupId
         }

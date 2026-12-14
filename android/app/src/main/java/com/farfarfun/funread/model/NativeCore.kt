@@ -25,6 +25,8 @@ internal object NativeCore {
     external fun importRoute(path: String, host: String): String?
     external fun importKind(keys: Array<String>): String?
     external fun appendImportGroup(old: CharArray, group: CharArray): String?
+    external fun unusedGroup(used: Long): Long
+    external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
     external fun webHostAllowed(origin: ByteArray, request: ByteArray): Boolean
     external fun socketFields(payload: ByteArray): Array<String?>?
     external fun assetPath(path: CharArray): CharArray?
