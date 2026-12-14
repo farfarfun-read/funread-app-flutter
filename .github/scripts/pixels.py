@@ -40,10 +40,14 @@ for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions
             print(f"{phase} {screen} icon {x} dark pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 2:
                 failures.append(f"{phase} missing icon on {screen} at ({x}, {y})")
-        if screen in ("edit", "edited"):
-            # The default cover must include the fixture's title and author.
-            region = (original.width // 40, original.height * 14 // 100,
-                      original.width * 28 // 100, original.height * 32 // 100)
+        if screen in ("edit", "edited", "bookGroupEdit"):
+            if screen == "bookGroupEdit":
+                # Top corners of the group artwork, excluding the toolbar and form fields.
+                region = (original.width * 12 // 100, original.height * 39 // 100,
+                          original.width * 39 // 100, original.height * 44 // 100)
+            else:
+                region = (original.width // 40, original.height * 14 // 100,
+                          original.width * 28 // 100, original.height * 32 // 100)
             ink = [sum(frame.crop(region).convert("L").histogram()[:170]) for frame in (original, other)]
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:

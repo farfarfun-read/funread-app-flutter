@@ -16,7 +16,8 @@ class _GroupEditState extends State<GroupEditPanel> {
   final _name = TextEditingController();
   Map? _config;
   String? _error;
-  String? _cover;
+  Uint8List? _cover;
+  int _revision = 0;
   int _sort = -1;
   bool _refresh = true;
   bool _saving = false;
@@ -25,7 +26,7 @@ class _GroupEditState extends State<GroupEditPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'cover') setState(() => _cover = call.arguments);
+      if (mounted && call.method == 'cover') await _action('preview');
     });
     _action('config');
   }
@@ -46,11 +47,15 @@ class _GroupEditState extends State<GroupEditPanel> {
         setState(() {
           _config = config;
           _name.text = config!['name'];
-          _cover = config['cover'];
           _sort = config['sort'];
           _refresh = config['refresh'];
           _error = null;
         });
+        await _action('preview');
+      } else if (key == 'preview') {
+        final revision = ++_revision;
+        final bytes = await _channel.invokeMethod<Uint8List>('preview');
+        if (mounted && revision == _revision) setState(() => _cover = bytes);
       } else if (key == 'save') {
         setState(() => _saving = true);
         final accepted = await _channel.invokeMethod<bool>(key, {
@@ -88,18 +93,18 @@ class _GroupEditState extends State<GroupEditPanel> {
     return ReaderTheme(config: config, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _action('cancel'))),
       Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: FractionallySizedBox(
-        widthFactor: .9, child: Material(color: Color(config['background']), child: SingleChildScrollView(
+        widthFactor: .9, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Material(color: Color(config['background']), child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(height: kToolbarHeight, child: AppBar(primary: false, elevation: 5,
               automaticallyImplyLeading: false, title: Text(labels['title']))),
             ColoredBox(color: Color(config['card']), child: Padding(
               padding: const EdgeInsets.all(6), child: Row(children: [
                 InkWell(onTap: () => _action('cover'), child: SizedBox(width: 90, height: 126,
-                  child: Semantics(image: true, label: labels['cover'], child: IgnorePointer(child: AndroidView(
-                    key: ValueKey(_cover), viewType: 'funread/cover',
-                    creationParamsCodec: const StandardMessageCodec(),
-                    creationParams: {'cover': _cover == '' ? null : _cover},
-                  ))),
+                  child: Semantics(image: true, label: labels['cover'], child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _cover == null ? null : Image.memory(_cover!, fit: BoxFit.cover),
+                  )),
                 )),
                 const SizedBox(width: 6),
                 Expanded(child: Column(children: [
@@ -132,7 +137,7 @@ class _GroupEditState extends State<GroupEditPanel> {
               Wrap(alignment: WrapAlignment.end, children: [button('cancel'), button('ok')]),
             ]),
           ]),
-        )),
+        ))),
       ))),
     ]));
   }

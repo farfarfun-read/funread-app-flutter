@@ -1,16 +1,23 @@
 package com.farfarfun.funread.ui.book.group
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import androidx.core.graphics.drawable.toBitmap
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
+import com.farfarfun.funread.base.readerImage
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.embedding.android.TransparencyMode
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ExecutionException
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.withContext
 
 class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
     constructor(bookGroup: BookGroup?) : this() { editGroup(bookGroup) }
@@ -28,7 +35,7 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
     }
 
     override fun showCover(path: String) {
-        editor?.updateCover(path)
+        editor?.updateCover()
     }
 
     class Editor : ReaderPane("groupEdit") {
@@ -43,20 +50,32 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
 
         override fun settings() = mapOf(
             "card" to requireContext().getColor(R.color.background_menu),
-            "name" to host.group?.groupName.orEmpty(), "cover" to host.cover.orEmpty(),
+            "name" to host.group?.groupName.orEmpty(),
             "sorts" to host.sorts, "sort" to host.sort, "canDelete" to host.canDelete,
             "refresh" to (host.group?.enableRefresh ?: true)
         )
 
-        override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-            super.configureFlutterEngine(flutterEngine)
-            flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
+        private suspend fun preview(): ByteArray {
+            val path = host.cover
+            if (!AppConfig.useDefaultCover && !path.isNullOrEmpty()) {
+                try {
+                    return requireContext().readerImage("", path, 90, 126)
+                } catch (_: ExecutionException) {
+                    // Invalid saved paths show the configured default cover.
+                }
+            }
+            return withContext(IO) {
+                val output = ByteArrayOutputStream()
+                BookCover.defaultDrawable.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
+                output.toByteArray()
+            }
         }
 
-        fun updateCover(path: String) = channel.invokeMethod("cover", path)
+        fun updateCover() = channel.invokeMethod("cover", null)
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
+                "preview" -> return preview()
                 "cover" -> host.chooseCover()
                 "cancel" -> host.dismiss()
                 "delete" -> host.deleteGroup()

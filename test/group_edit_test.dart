@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,12 +11,12 @@ void main() {
       const channel = MethodChannel('funread/groupEdit');
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-        if (call.method == 'create') return call.arguments['id'];
-        if (call.method == 'resize') return call.arguments;
-        return null;
-      });
+      var previews = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'preview') {
+          previews++;
+          return base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+        }
         if (call.method == 'config') {
           return {
             'labels': {'title': '分组编辑', 'name': '名称', 'sort': '排序', 'refresh': '允许下拉刷新',
@@ -30,7 +32,6 @@ void main() {
       });
       addTearDown(() {
         messenger.setMockMethodCallHandler(channel, null);
-        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
       });
       await tester.pumpWidget(const MaterialApp(home: GroupEditPanel()));
       await tester.pumpAndSettle();
@@ -50,12 +51,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('更新时间').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(AndroidView), warnIfMissed: false);
+      expect(previews, 1);
+      await tester.tap(find.byType(Image));
       expect(calls.last.method, 'cover');
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(const MethodCall('cover', 'local.jpg')), null);
       await tester.pumpAndSettle();
-      expect(tester.widget<AndroidView>(find.byType(AndroidView)).creationParams, {'cover': 'local.jpg'});
+      expect(previews, 2);
+      expect(find.byType(Image), findsOneWidget);
       await tester.tap(find.text('确定'));
       expect(calls.last.arguments, {'name': '雪😀', 'sort': 1, 'refresh': false});
     });
