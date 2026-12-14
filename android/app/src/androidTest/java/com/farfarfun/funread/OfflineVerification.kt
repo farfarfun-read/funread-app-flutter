@@ -31,7 +31,6 @@ internal fun verificationFixture(capture: (String) -> Unit, edit: ((String, Stri
     }
     server.start()
     val url = "http://127.0.0.1:${server.listeningPort}/test.png"
-    val monitor = instrumentation.addMonitor(VerificationCodeActivity::class.java.name, null, false)
     try {
         for (submit in listOf(false, true)) {
             if (submit && edit == null) continue
@@ -44,6 +43,7 @@ internal fun verificationFixture(capture: (String) -> Unit, edit: ((String, Stri
                     }
                 }
             }
+            val monitor = instrumentation.addMonitor(VerificationCodeActivity::class.java.name, null, false)
             Thread(result).start()
             val activity = monitor.waitForActivityWithTimeout(10000)
             try {
@@ -68,13 +68,13 @@ internal fun verificationFixture(capture: (String) -> Unit, edit: ((String, Stri
                 }
                 assertEquals(null, SourceVerificationHelp.getResult(source.getKey()))
             } finally {
+                instrumentation.removeMonitor(monitor)
                 instrumentation.runOnMainSync { activity?.finish() }
                 if (!result.isDone) SourceVerificationHelp.checkResult(source.getKey())
                 ImageProvider.remove(url)
             }
         }
     } finally {
-        instrumentation.removeMonitor(monitor)
         server.stop()
     }
 }

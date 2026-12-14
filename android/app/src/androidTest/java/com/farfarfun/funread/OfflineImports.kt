@@ -34,54 +34,57 @@ internal fun openUrlFixture(capture: (String) -> Unit) {
     val context = instrumentation.targetContext
     val source = BookSource(bookSourceUrl = "https://ci.invalid/source", bookSourceName = "CI 跳转")
     val analyzer = AnalyzeRule(source = source)
-    val url = "https://ci.invalid/view?q=雪&x=+#ref"
+    val base = "https://ci.invalid/view?q=雪&x=+#ref"
     val monitor = instrumentation.addMonitor(OpenUrlConfirmActivity::class.java.name, null, false)
     try {
         runScriptWithContext(EmptyCoroutineContext) {
             assertEquals("openUrl parameter url too long",
                 runCatching { analyzer.openUrl("x".repeat(65536)) }.exceptionOrNull()?.message)
             assertEquals("openUrl source cannot be null",
-                runCatching { AnalyzeRule().openUrl(url) }.exceptionOrNull()?.message)
+                runCatching { AnalyzeRule().openUrl(base) }.exceptionOrNull()?.message)
         }
         assertEquals(0, monitor.hits)
-        for (type in listOf(null, "text/plain")) {
-            val filter = IntentFilter(Intent.ACTION_VIEW).apply {
-                addDataScheme("https")
-                if (type != null) addDataType(type)
-            }
-            val outbound = instrumentation.addMonitor(filter, null, true)
-            try {
-                runScriptWithContext(EmptyCoroutineContext) {
-                    val args = if (type == null) "result" else "result, '$type'"
-                    analyzer.evalJS("java.openUrl($args)", url)
-                }
-                val activity = checkNotNull(monitor.waitForActivityWithTimeout(10000))
-                try {
-                    with(activity.intent) {
-                        assertEquals(url, getStringExtra("uri"))
-                        assertEquals(type, getStringExtra("mimeType"))
-                        assertEquals(source.bookSourceName, getStringExtra("sourceName"))
-                        assertEquals(source.bookSourceUrl, getStringExtra("sourceOrigin"))
-                        assertEquals(SourceType.book, getIntExtra("sourceType", -1))
-                    }
-                    val cancel = context.getString(R.string.cancel)
-                    expectVisible("跳转确认", "CI 跳转 正在请求跳转链接/应用，是否跳转？", url,
-                        cancel, context.getString(R.string.ok))
-                    if (type == null) capture("openUrl")
-                    clickLabel(cancel)
-                    val end = SystemClock.elapsedRealtime() + 5000
-                    while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
-                    check(activity.isDestroyed)
-                    assertEquals(0, outbound.hits)
-                } finally {
-                    instrumentation.runOnMainSync { if (!activity.isFinishing) activity.finish() }
-                }
-            } finally {
-                instrumentation.removeMonitor(outbound)
-            }
-        }
     } finally {
         instrumentation.removeMonitor(monitor)
+    }
+    for (type in listOf(null, "text/plain")) {
+        val url = if (type == null) base else "$base-typed"
+        val prompt = instrumentation.addMonitor(OpenUrlConfirmActivity::class.java.name, null, false)
+        val filter = IntentFilter(Intent.ACTION_VIEW).apply {
+            addDataScheme("https")
+            if (type != null) addDataType(type)
+        }
+        val outbound = instrumentation.addMonitor(filter, null, true)
+        try {
+            runScriptWithContext(EmptyCoroutineContext) {
+                val args = if (type == null) "result" else "result, '$type'"
+                analyzer.evalJS("java.openUrl($args)", url)
+            }
+            val activity = checkNotNull(prompt.waitForActivityWithTimeout(10000))
+            try {
+                with(activity.intent) {
+                    assertEquals(url, getStringExtra("uri"))
+                    assertEquals(type, getStringExtra("mimeType"))
+                    assertEquals(source.bookSourceName, getStringExtra("sourceName"))
+                    assertEquals(source.bookSourceUrl, getStringExtra("sourceOrigin"))
+                    assertEquals(SourceType.book, getIntExtra("sourceType", -1))
+                }
+                val cancel = context.getString(R.string.cancel)
+                expectVisible("跳转确认", "CI 跳转 正在请求跳转链接/应用，是否跳转？", url,
+                    cancel, context.getString(R.string.ok))
+                if (type == null) capture("openUrl")
+                clickLabel(cancel)
+                val end = SystemClock.elapsedRealtime() + 5000
+                while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+                check(activity.isDestroyed)
+                assertEquals(0, outbound.hits)
+            } finally {
+                instrumentation.runOnMainSync { if (!activity.isFinishing) activity.finish() }
+            }
+        } finally {
+            instrumentation.removeMonitor(outbound)
+            instrumentation.removeMonitor(prompt)
+        }
     }
 }
 
