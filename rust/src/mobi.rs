@@ -31,6 +31,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdbOffsets(
     result.unwrap_or(ptr::null_mut())
 }
 
+// State 0 is outside a tag. Other states count '<' and the matched part of TOKEN.
+fn page_breaks(data: &[u8], base: i32, mut state: usize, mut start: i32) -> Option<Vec<i32>> {
+    const TOKEN: &[u8] = b"mbp:pagebreak";
+    let mut output = vec![0, 0];
+    base.checked_add(i32::try_from(data.len()).ok()?)?;
+    for (i, &c) in data.iter().enumerate() {
+        let pos = base + i as i32;
+        if state == TOKEN.len() + 1 {
+            if c == b'>' {
+                output.extend([start, pos + 1]);
+                state = 0;
+            }
+        } else if c == b'<' {
+            start = pos;
+            state = 1;
+        } else if state == 1 && matches!(c, 9..=13 | 32) {
+            continue;
+        } else if state == 1 && matches!(c, 0x85 | 0xa0) {
+            // Android and JVM regex implementations differ on Latin-1 whitespace.
+            return None;
+        } else if state != 0 {
+            if state == 1 && c.eq_ignore_ascii_case(&b'p') {
+                state += 4;
+            }
+            state = if c.eq_ignore_ascii_case(TOKEN.get(state - 1)?) {
+                state + 1
+            } else {
+                0
+            };
+        }
+    }
+    output[0] = state as i32;
+    output[1] = start;
+    Some(output)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiPageBreaks(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    base: jint,
+    state: jint,
+    start: jint,
+) -> jintArray {
+    let result = (|| {
+        let data = env.convert_byte_array(input).ok()?;
+        let ranges = page_breaks(&data, base, state as usize, start)?;
+        let output = env.new_int_array(ranges.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &ranges).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn decompress(mut data: &[u8], limit: usize) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(limit.min(data.len()));
     while let Some((&code, rest)) = data.split_first() {
@@ -117,6 +172,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_page_breaks_keep_byte_offsets() {
+        let prefix = page_breaks(b"ab< MbP:pAgE", 0, 0, 0).unwrap();
+        let rest = b"Break/><PAGEBREAK><no>";
+        let result = page_breaks(rest, 12, prefix[0] as usize, prefix[1]).unwrap();
+        assert_eq!(&result[2..], &[2, 19, 19, 30]);
+        assert_eq!(page_breaks(b"<\xa0pagebreak>", 0, 0, 0), None);
+    }
 
     #[test]
     fn pdb_records_ignore_attributes_and_retain_signed_offsets() {

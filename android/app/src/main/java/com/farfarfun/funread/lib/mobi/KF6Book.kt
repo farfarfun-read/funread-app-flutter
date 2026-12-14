@@ -4,6 +4,7 @@ import com.farfarfun.funread.lib.mobi.entities.KF6Section
 import com.farfarfun.funread.lib.mobi.entities.MobiEntryHeaders
 import com.farfarfun.funread.lib.mobi.entities.NCX
 import com.farfarfun.funread.lib.mobi.entities.TOC
+import com.farfarfun.funread.model.NativeCore
 import java.nio.CharBuffer
 
 
@@ -74,7 +75,42 @@ class KF6Book(
         toc = ncx.map(::fmap)
     }
 
+    private fun recordSections(): List<KF6Section>? {
+        if (palmdoc.numTextRecords == 0) return null
+        val result = arrayListOf<KF6Section>()
+        var start = 0
+        var offset = 0
+        var state = 0
+        var tag = 0
+        fun add(end: Int) {
+            val href = "filepos:${start.toString().padStart(10, '0')}"
+            val section = KF6Section(result.size, start, end, end - start, href)
+            result.lastOrNull()?.next = section
+            result.add(section)
+        }
+        for (index in 0 until palmdoc.numTextRecords) {
+            val bytes = getTextRecord(index)
+            if (bytes.isEmpty()) return null
+            val ranges = NativeCore.mobiPageBreaks(bytes, offset, state, tag) ?: return null
+            state = ranges[0]
+            tag = ranges[1]
+            for (i in 2 until ranges.size step 2) {
+                add(ranges[i])
+                start = ranges[i + 1]
+            }
+            offset += bytes.size
+        }
+        if (start > 0) add(offset)
+        return result
+    }
+
     private fun processSections() {
+        if (NativeCore.available) {
+            recordSections()?.let {
+                sections = it
+                return
+            }
+        }
         val sections = arrayListOf<KF6Section>()
         val pattern = mbpPagebreakRegex.toPattern()
         val inputStream = getTextRecordInputStream()

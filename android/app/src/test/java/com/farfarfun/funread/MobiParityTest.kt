@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
+import com.farfarfun.funread.lib.mobi.KF6Book
 import com.farfarfun.funread.model.NativeCore
 import java.nio.ByteBuffer
 import kotlin.random.Random
@@ -11,6 +12,31 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MobiParityTest {
+    @Test
+    fun kf6RecordSplitsPreserveRegexBytePositions() {
+        assumeTrue(NativeCore.available)
+        val tags = listOf("", "<PAGEBREAK>", "< MBP:pagebreak/>", "<\tpagebreak id='99'>",
+            "<mbp:pagebreak-x><pagebreak>", "<<PageBreak>", "<pagebrea", "<mbp:pa<pagebreak>")
+        for (tag in tags) {
+            val data = "书😀${tag}body<mbp:pagebreak/>end".toByteArray()
+            val expected = KF6Book.mbpPagebreakRegex.findAll(String(data, Charsets.ISO_8859_1))
+                .flatMap { listOf(it.range.first, it.range.last + 1) }.toList()
+            for (step in 1..data.size) {
+                var state = 0
+                var start = 0
+                val actual = mutableListOf<Int>()
+                for (base in data.indices step step) {
+                    val block = data.copyOfRange(base, minOf(base + step, data.size))
+                    val ranges = checkNotNull(NativeCore.mobiPageBreaks(block, base, state, start))
+                    state = ranges[0]
+                    start = ranges[1]
+                    actual.addAll(ranges.drop(2))
+                }
+                assertEquals("$tag/$step", expected, actual)
+            }
+        }
+    }
+
     @Test
     fun pdbRecordDirectory() {
         assumeTrue(NativeCore.available)
