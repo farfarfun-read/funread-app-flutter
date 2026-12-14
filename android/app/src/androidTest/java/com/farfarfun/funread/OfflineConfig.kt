@@ -5,6 +5,7 @@ import androidx.preference.Preference
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.help.DirectLinkUpload
+import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.config.ConfigActivity
 import com.farfarfun.funread.ui.config.ConfigTag
 import com.farfarfun.funread.ui.config.OtherConfigFragment
@@ -14,6 +15,55 @@ import org.junit.Assert.assertEquals
 import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
+
+internal fun coverConfigFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val keys = listOf("coverShowName", "coverShowNameN", "coverShowAuthor", "coverShowAuthorN",
+        "loadCoverOnlyWifi", "useDefaultCover")
+    val previous = keys.associateWith { prefs.all[it] as? Boolean }
+    val saved = BookCover.getConfig()
+    val rule = BookCover.CoverRule(false, "https://ci.invalid/cover", "img@src")
+    val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.COVER_CONFIG)
+    val menu = context.getString(R.string.cover_rule)
+    try {
+        check(prefs.edit().putBoolean("coverShowName", true).putBoolean("coverShowAuthor", true)
+            .putBoolean("coverShowNameN", true).commit())
+        BookCover.saveCoverRule(rule)
+        ActivityScenario.launch<ConfigActivity>(intent).use {
+            val name = context.getString(R.string.cover_show_name)
+            expectVisible(name, menu)
+            clickLabel(name)
+            val limit = android.os.SystemClock.elapsedRealtime() + 5000
+            while (prefs.getBoolean("coverShowName", true) && android.os.SystemClock.elapsedRealtime() < limit) {
+                android.os.SystemClock.sleep(50)
+            }
+            check(!prefs.getBoolean("coverShowName", true))
+            check(prefs.getBoolean("coverShowNameN", false))
+            check(prefs.getBoolean("coverShowAuthor", false))
+            capture("coverConfig")
+            for (button in listOf(R.string.cancel, R.string.ok, R.string.btn_default_s)) {
+                clickLabel(menu)
+                expectVisible(rule.searchUrl, rule.coverRule)
+                if (button == R.string.cancel) capture("coverRule")
+                if (button != R.string.btn_default_s) clickLabel(context.getString(R.string.enable))
+                clickLabel(context.getString(button))
+                expectVisible(menu, absent = rule.searchUrl)
+                when (button) {
+                    R.string.cancel -> assertEquals(rule, BookCover.getConfig())
+                    R.string.ok -> assertEquals(rule.copy(enable = true), BookCover.getConfig())
+                    else -> assertEquals(null, BookCover.getConfig())
+                }
+            }
+        }
+    } finally {
+        if (saved == null) BookCover.delCoverRule() else BookCover.saveCoverRule(saved)
+        check(prefs.edit().apply {
+            previous.forEach { (key, value) -> if (value == null) remove(key) else putBoolean(key, value) }
+        }.commit())
+        BookCover.upDefaultCover()
+    }
+}
 
 internal fun welcomeFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext

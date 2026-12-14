@@ -709,6 +709,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun coverOptions() {
+        coverConfigFixture({})
+    }
+
+    @Test
     fun welcomeOptions() {
         welcomeFixture({})
     }
