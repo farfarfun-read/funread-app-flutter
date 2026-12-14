@@ -940,6 +940,9 @@ interface JsExtensions : JsEncodeUtils {
      */
     fun toNumChapter(s: String?): String? {
         s ?: return null
+        if (NativeCore.available) {
+            NativeCore.scriptChapter(s.toCharArray())?.let { return it.ifEmpty { s } }
+        }
         val matcher = AppPattern.titleNumPattern.matcher(s)
         if (matcher.find()) {
             val intStr = StringUtils.stringToInt(matcher.group(2))

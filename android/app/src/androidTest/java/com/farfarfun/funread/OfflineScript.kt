@@ -83,6 +83,11 @@ internal fun offlineScript(): String = buildString {
         record("s2t") { js.s2t(text) }
     }
     record("toNumChapter(null)") { js.toNumChapter(null) }
+    for (title in listOf("第章", "第章第十章", "序😀第－００３章 续", "第\n第七章", "第章章",
+        "第 章", "第١章", "第一千二章", "第１　２章", "第2147483648章", "第十章第十一章")) {
+        record("toNumChapter(title)") { js.toNumChapter(title) }
+        record("rhino.toNumChapter(title)") { analyzer.evalJS("java.toNumChapter(result)", title).toString() }
+    }
     for (stamp in listOf(-1L, 0L, 1700000000000L, 2147483648000L)) {
         record("timeFormat") { js.timeFormat(stamp) }
         for (zone in listOf(-19800000, 0, 28800000)) {

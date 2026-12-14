@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::{jint, jintArray};
+use jni::sys::{jint, jintArray, jstring};
 use std::collections::HashSet;
 
 fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
@@ -160,6 +160,52 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chineseNumber
     chinese_number(&text).unwrap_or(-1)
 }
 
+// JsExtensions uses the first (第)(.+?)(章) match and discards the surrounding title.
+fn script_chapter(text: &[u16]) -> Option<String> {
+    let mut start = None;
+    for (i, &unit) in text.iter().enumerate() {
+        match unit {
+            0x0b | 0x0c => return None, // JVM and Android line terminators differ.
+            10 | 13 | 0x85 | 0x2028 | 0x2029 => start = None,
+            0x7b2c if start.is_none() => start = Some(i + 1),
+            0x7ae0 if start.is_some_and(|first| first < i) => {
+                let mut digits = Vec::new();
+                for &c in &text[start?..i] {
+                    match c {
+                        9 | 32 | 0x3000 => continue,
+                        0xff01..=0xff5e => digits.push(c - 0xfee0),
+                        _ => digits.push(c),
+                    }
+                }
+                let number = if digits.iter().all(|&c| c < 128) && !digits.is_empty() {
+                    let plain = String::from_utf16(&digits).ok()?;
+                    plain.parse::<i32>().unwrap_or(-1)
+                } else {
+                    // Non-ASCII decimal digits and whitespace use the platform character tables.
+                    chinese_number(&digits)?
+                };
+                return Some(format!("第{number}章"));
+            }
+            _ => {}
+        }
+    }
+    Some(String::new())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptChapter(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jstring {
+    let result = (|| {
+        let mut text = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_char_array_region(&input, 0, &mut text).ok()?;
+        Some(env.new_string(script_chapter(&text)?).ok()?.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
+
 fn match_chapter(
     old: &[u16],
     names: &[Vec<u16>],
@@ -251,6 +297,15 @@ mod tests {
         assert_eq!(period_days((2024, 2, 1), (2024, 3, 1)), 0);
         assert_eq!(period_days((2024, 3, 1), (2024, 2, 29)), -1);
         assert_eq!(period_days((2023, 12, 28), (2024, 1, 2)), 5);
+    }
+
+    #[test]
+    fn script_chapter_uses_the_first_nonempty_token_on_one_line() {
+        let parse = |s: &str| script_chapter(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(parse("第章").as_deref(), Some(""));
+        assert_eq!(parse("第一\n第３ ０章 续").as_deref(), Some("第30章"));
+        assert_eq!(parse("序 第二千三章 第四章").as_deref(), Some("第2300章"));
+        assert_eq!(parse("第١章"), None);
     }
 
     #[test]

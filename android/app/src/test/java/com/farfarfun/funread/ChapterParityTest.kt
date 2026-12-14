@@ -171,6 +171,26 @@ class ChapterParityTest {
     }
 
     @Test
+    fun scriptChaptersMatchTheFirstNonemptyGroup() {
+        val regex = Regex("(第)(.+?)(章)")
+        var native = 0
+        for (prefix in listOf("", "雪😀", "第一章", "第", "第章", "第无\n", "第\u2028"))
+            for (number in listOf("", " ", "００３", "一千二", "壹亿", "－９", "+1", "1\t2",
+                "   4", "十", "2147483648", "-2147483648", "１　２", "A", "123\n456", "二章三"))
+                for (suffix in listOf("", " 后", "章", "第六章", "\n第七章")) {
+                    val text = "${prefix}第${number}章$suffix"
+                    val result = NativeCore.scriptChapter(text.toCharArray()) ?: continue
+                    native++
+                    val group = regex.find(text)?.groupValues?.get(2)
+                    val value = group?.let { StringUtils.fullToHalf(it).replace(Regex("\\s+"), "") }
+                    val n = value?.let { it.toIntOrNull() ?: StringUtils.originalChineseNumber(it) }
+                    assertEquals(text, if (n == null) "" else "第${n}章", result)
+                }
+        assertTrue(native > 300)
+        assertEquals(null, NativeCore.scriptChapter("第١章".toCharArray()))
+    }
+
+    @Test
     fun chineseNumberFormsAndOverflow() {
         val parts = listOf(
             "", "零", "〇", "一", "贰", "两", "三", "叁肆伍", "陆柒捌玖",

@@ -84,7 +84,12 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             expectVisible(context.getString(R.string.group_name), context.getString(R.string.cancel))
             clickLabel(context.getString(R.string.cancel))
             expectVisible(context.getString(R.string.group_manage))
-            scenario.onActivity { dialog.dismissAllowingStateLoss() }
+            scenario.onActivity {
+                dialog.dismissAllowingStateLoss()
+                // v1.3.1 consumes the first finish request while a filter is active.
+                it.finish()
+                check(!it.isFinishing && it.findViewById<SearchView>(R.id.search_view).query.isEmpty())
+            }
         }
     } finally {
         Debug.debugMessageMap.remove(first.bookSourceUrl)
