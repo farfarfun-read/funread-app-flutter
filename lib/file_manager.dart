@@ -109,7 +109,9 @@ class _FileManagerState extends State<FileManagerScreen> {
     }).toList();
     final primary = Color(config['primary']);
     final fg = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark ? Colors.white : Colors.black87;
-    final style = TextStyle(color: Color(config['text']), fontSize: 14);
+    final shade = ThemeData.estimateBrightnessForColor(Color(config['background'])) == Brightness.dark
+        ? const Color(0x10ffffff) : const Color(0x10000000);
+    final style = TextStyle(color: Color(config[widget.picker ? 'text' : 'secondary'] ?? config['text']), fontSize: 14);
     void back() {
       if (path.length == 1) {
         SystemNavigator.pop();
@@ -131,15 +133,16 @@ class _FileManagerState extends State<FileManagerScreen> {
             icon: ImageIcon(MemoryImage(config['create'])))],
         ) : AppBar(
           leading: BackButton(onPressed: back), titleSpacing: 0,
-          title: Padding(padding: const EdgeInsetsDirectional.only(end: 24),
-            child: Container(height: 30, padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: fg.withValues(alpha: .07), borderRadius: BorderRadius.circular(35)),
+          title: Padding(padding: const EdgeInsetsDirectional.only(start: 16, end: 24),
+            child: Container(height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+              decoration: BoxDecoration(color: shade, borderRadius: BorderRadius.circular(35),
+                border: Border.all(color: shade, width: .5)),
               child: Row(children: [
                 Expanded(child: TextField(
                   controller: _search, onChanged: (_) => setState(() {}),
                   textInputAction: TextInputAction.search, style: TextStyle(fontSize: 14, color: fg),
                   decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
-                    hintText: config['hint'], hintStyle: TextStyle(color: fg.withValues(alpha: .65))),
+                    hint: ReaderSearchHint(label: config['hint'], foreground: fg)),
                 )),
                 if (_search.text.isNotEmpty) ...[
                   IconButton(onPressed: () => setState(_search.clear), tooltip: config['labels']['clear'],
@@ -153,7 +156,7 @@ class _FileManagerState extends State<FileManagerScreen> {
         ),
         primary: !widget.picker,
         body: SafeArea(top: false, bottom: !widget.picker, child: Column(children: [
-          Material(elevation: 5, color: Color(config['card']), child: SizedBox(height: 24,
+          Material(elevation: 5, shadowColor: const Color(0x55000000), color: Color(config['card']), child: SizedBox(height: 24,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10),
               children: [
                 for (var i = 0; i < path.length; i++)

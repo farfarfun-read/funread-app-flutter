@@ -42,6 +42,22 @@ class ReaderTheme extends StatelessWidget {
   }
 }
 
+class ReaderSearchHint extends StatelessWidget {
+  const ReaderSearchHint({super.key, required this.label, required this.foreground});
+  final String label;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+    const SizedBox(width: 3),
+    const Icon(Icons.search, size: 14, color: Color(0xffc0c0c0)),
+    const SizedBox(width: 3),
+    Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 14, color: foreground.withValues(alpha: .55)))),
+    const SizedBox(width: 20),
+  ]);
+}
+
 class ReaderListBar extends StatelessWidget {
   const ReaderListBar({super.key, required this.config, required this.onClear});
   final Map config;

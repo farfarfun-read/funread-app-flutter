@@ -114,7 +114,9 @@ fn share_has_link(text: &[u16], unicode: bool) -> bool {
     text.split(|&c| regex_space(c, unicode)).any(|word| {
         word.len() > 4
             && word.starts_with(&[104, 116, 116, 112])
-            && !word[4..].iter().any(|c| matches!(c, 0x85 | 0x2028 | 0x2029))
+            && !word[4..]
+                .iter()
+                .any(|c| matches!(c, 0x85 | 0x2028 | 0x2029))
     })
 }
 

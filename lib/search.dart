@@ -271,14 +271,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   cursorColor: fg, cursorWidth: 1,
                   decoration: InputDecoration(
                     isCollapsed: true, border: InputBorder.none,
-                    hint: Row(children: [
-                      const SizedBox(width: 3),
-                      const Icon(Icons.search, size: 14, color: Color(0xffc0c0c0)),
-                      const SizedBox(width: 3),
-                      Expanded(child: Text(label('hint'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14, color: fg.withValues(alpha: .65)))),
-                      const SizedBox(width: 20),
-                    ]),
+                    hint: ReaderSearchHint(label: label('hint'), foreground: fg),
                   ),
                 )),
                 if (_input.text.isNotEmpty) IconButton(
@@ -330,7 +323,7 @@ class _SearchScreenState extends State<SearchScreen> {
       child: Material(
         color: dark ? const Color(0x634d4d4d) : const Color(0x63acacac), borderRadius: BorderRadius.circular(16),
         child: InkWell(onTap: tap, onLongPress: remove,
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 5.5, horizontal: 12),
             child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color('text'), height: 1.36)))),
       ),
