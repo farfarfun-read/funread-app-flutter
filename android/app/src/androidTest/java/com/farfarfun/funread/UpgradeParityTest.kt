@@ -100,6 +100,14 @@ class UpgradeParityTest {
         }
     }
 
+    private fun dialogs() = listOf(
+        runCatching { aboutFixture(::screenshot) },
+        runCatching { richTextFixture(::screenshot) },
+        runCatching { logDialogsFixture(::screenshot) },
+        runCatching { photoFixture(::screenshot) },
+        runCatching { waitDialogFixture(::screenshot) }
+    )
+
     @Test
     fun checkUpgrade() {
         assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
@@ -107,6 +115,7 @@ class UpgradeParityTest {
         if (phase == "original") check(directory.mkdir())
         when (InstrumentationRegistry.getArguments().getString("suite")) {
             "reader" -> return offlineReading(readerUrl)
+            "dialogs" -> return checkFixtures(dialogs())
             "sources" -> {
                 val fixtures = listOf(
                     runCatching { sourceListFixture(::screenshot) },
@@ -192,11 +201,7 @@ class UpgradeParityTest {
             screenshot("dictEdit")
             renameDictionary(editor)
         }
-        val about = runCatching { aboutFixture(::screenshot) }
-        val richText = runCatching { richTextFixture(::screenshot) }
-        val logs = runCatching { logDialogsFixture(::screenshot) }
-        val photo = runCatching { photoFixture(::screenshot) }
-        val waiting = runCatching { waitDialogFixture(::screenshot) }
+        val windows = dialogs()
         val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
         val tocRules = runCatching { tocRulesFixture(::screenshot, ::changeField) }
         val sources = runCatching { sourceListFixture(::screenshot) }
@@ -265,7 +270,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(listOf(about, richText, logs, photo, waiting, lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(windows + listOf(lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, engines, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))

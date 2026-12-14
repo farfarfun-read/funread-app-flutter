@@ -20,6 +20,11 @@ on:
         type: boolean
         default: false
 
+      dialogs:
+        description: Limit upgrade comparison to About, text, progress and photo dialogs
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -51,11 +56,11 @@ jobs:
 
   android:
     concurrency:
-      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || '' }}
+      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || inputs.upgrade && inputs.dialogs && '-dialogs' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     # Leave time for Gradle and for publishing partial results after an emulator timeout.
-    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && 115 || 65 }}
+    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && !inputs.dialogs && 115 || 65 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,13 +119,13 @@ jobs:
         run: sudo chmod a+rw /dev/kvm
       - name: Compare APKs on a clean Android emulator
         if: inputs.upgrade
-        timeout-minutes: ${{ (inputs.reader || inputs.sources) && 45 || 90 }}
+        timeout-minutes: ${{ (inputs.reader || inputs.sources || inputs.dialogs) && 45 || 90 }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || inputs.sources && 'sources' || 'full' }}
+          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || inputs.sources && 'sources' || inputs.dialogs && 'dialogs' || 'full' }}
       - uses: actions/upload-artifact@v7
         if: always() && inputs.upgrade
         with:

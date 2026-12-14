@@ -11,7 +11,7 @@ adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 # Only the disposable emulator opens a camera preview for the gallery round trip.
-if [[ "${1:-}" != reader ]]; then
+if [[ "${1:-}" != reader && "${1:-}" != dialogs ]]; then
     adb shell pm grant "$app" android.permission.CAMERA
 fi
 # The v1.3.1 local importer checks this even for its private test directory.
@@ -74,6 +74,7 @@ compare_room() {
 failed=0
 mode=${1:-full}
 reader_panels=(grid auto playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig aloudEnabled aloudDisabled effective chapterEditor)
+dialog_panels=(about update markdown crashes plainText textList photo photoZoom waitProgress)
 source_panels=(sourceList sourceLogin webLogin sourceEdit rssEdit sourceVariable rssVariable bookVariable urlOption sourceGroups pickSource rssList rssReading rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker)
 if [[ "$mode" == full ]]; then
     compare_room original || failed=1
@@ -87,16 +88,18 @@ for phase in original repeat warm upgrade; do
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt" || failed=1
     if [[ "$mode" == sources ]]; then
         files=(source.txt "${source_panels[@]/%/.png}")
+    elif [[ "$mode" == dialogs ]]; then
+        files=("${dialog_panels[@]/%/.png}")
     else
         files=(info.png chapters.png reader.png positions.txt)
     fi
     if [[ "$mode" == full ]]; then
-        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png update.png markdown.png crashes.png plainText.png textList.png photo.png photoZoom.png waitProgress.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png importCode.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
+        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png "${dialog_panels[@]/%/.png}" lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png importCode.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
     fi
     for file in "${files[@]}"; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
-    if [[ "$mode" != sources && "$phase" != original ]]; then
+    if [[ "$mode" != sources && "$mode" != dialogs && "$phase" != original ]]; then
         adb exec-out run-as "$app" cat "files/comparison/$phase-selection.txt" > "$out/$phase-selection.txt" || failed=1
         if [[ "$phase" != repeat ]]; then
             diff -u "$out/repeat-selection.txt" "$out/$phase-selection.txt" > "$out/$phase-selection.diff" || failed=1
@@ -107,6 +110,10 @@ for phase in original repeat warm upgrade; do
     fi
     grep -Fq 'OK (1 test)' "$out/$phase-test.txt" || failed=1
 done
+if [[ "$mode" == dialogs ]]; then
+    python3 .github/scripts/pixels.py "$out" "${dialog_panels[@]}" | tee "$out/pixels.txt" || failed=1
+    exit "$failed"
+fi
 if [[ "$mode" == sources ]]; then
     python3 .github/scripts/pixels.py "$out" "${source_panels[@]}" | tee "$out/pixels.txt" || failed=1
     for phase in repeat warm upgrade; do
