@@ -13,7 +13,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'primary': 0xff000000, 'accent': 0xff336699, 'background': 0xffffffff, 'secondary': 0xff333333,
-          'labels': {'title': '阅读记录', 'clear': '清空'},
+          'labels': {'title': '阅读记录', 'clear': 'Clear'},
         };
       }
       if (call.method == 'rows') {
@@ -28,11 +28,12 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: RssHistoryPanel()));
     await tester.pumpAndSettle();
+    expect(calls.singleWhere((c) => c.method == 'height').arguments, 156);
     expect(tester.getTopLeft(find.text('今天')).dy, lessThan(tester.getTopLeft(find.text('offline')).dy));
     await tester.tap(find.text('offline'));
     await tester.tap(find.text(url));
     expect(calls.where((c) => c.method == 'open').single.arguments, {'index': 0, 'link': 0});
-    await tester.tap(find.text('清空'));
+    await tester.tap(find.text('CLEAR'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'clear');
     expect(find.text('offline'), findsOneWidget);

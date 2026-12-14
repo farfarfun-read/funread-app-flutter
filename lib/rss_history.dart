@@ -79,7 +79,8 @@ class _RssHistoryState extends State<RssHistoryPanel> {
     final primary = Color(config['primary']);
     final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.light
         ? Colors.black87 : Colors.white;
-    final extent = MediaQuery.textScalerOf(context).scale(14).ceilToDouble() * 3 + 12;
+    final lineHeight = (MediaQuery.textScalerOf(context).scale(14) * 1.35).ceilToDouble();
+    final extent = 2 * lineHeight + 12;
     final height = (kToolbarHeight + extent * _rows.length).ceil();
     if (_height != height) {
       _height = height;
@@ -89,14 +90,14 @@ class _RssHistoryState extends State<RssHistoryPanel> {
     }
     return Material(
       color: Color(config['background']),
-      textStyle: TextStyle(color: Color(config['secondary']), fontSize: 14, height: 1.4),
+      textStyle: TextStyle(color: Color(config['secondary']), fontSize: 14, height: 1.35),
       child: Column(children: [
         Material(color: primary, child: SizedBox(height: kToolbarHeight, child: Row(children: [
           const SizedBox(width: 16),
           Expanded(child: Text(config['labels']['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 20, color: onPrimary, fontWeight: FontWeight.w500))),
           TextButton(onPressed: () => _channel.invokeMethod('clear'),
-            child: Text(config['labels']['clear'], style: TextStyle(color: onPrimary))),
+            child: Text((config['labels']['clear'] as String).toUpperCase(), style: TextStyle(color: onPrimary))),
         ]))),
         Expanded(child: ListView.builder(
           padding: EdgeInsets.zero, itemExtent: extent, itemCount: _rows.length,

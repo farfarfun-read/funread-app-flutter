@@ -268,7 +268,9 @@
 
 ## ReaderProvider 路径（16）
 
-[a6a2d56 Android 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 补齐本地书成功刷新、两章目录和正文回读。封面游标仍待验证。
+[a6a2d56 Android 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49169326081/job/151256199201) 补齐本地书成功刷新、两章目录和正文回读。
+
+[658bbfc API 35 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49192431422) 核对指定本地文件和缺省封面两种查询。原版三轮与升级版的状态、错误消息、位图字段名和 84×112 尺寸相同。报告排除进程私有的指针值。游标未提供可比较的像素流，封面绘制单独对照。
 
 核对应用内部访问、查询参数和 Cursor，保持非导出。
 
@@ -289,7 +291,7 @@
 - [x] `content://com.farfarfun.funread.readerProvider/book/refreshToc/query`
 - [x] `content://com.farfarfun.funread.readerProvider/book/chapter/query`
 - [x] `content://com.farfarfun.funread.readerProvider/book/content/query`
-- [ ] `content://com.farfarfun.funread.readerProvider/book/cover/query`
+- [x] `content://com.farfarfun.funread.readerProvider/book/cover/query`
 
 ## 在线导入分支（10）
 

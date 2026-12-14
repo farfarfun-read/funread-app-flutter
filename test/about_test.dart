@@ -38,6 +38,7 @@ void main() {
       child: SizedBox(width: 320, height: 540, child: AboutScreen()))));
     await tester.pumpAndSettle();
     expect(find.text('V1.3.1'), findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: find.text('Update log'), matching: find.byType(InkWell)).first).height, 44);
     await tester.tap(find.byTooltip('Share'));
     await tester.tap(find.byTooltip('Rate'));
     await tester.tap(find.text('Check updates'));

@@ -78,7 +78,7 @@ class _AboutScreenState extends State<AboutScreen> {
       return Opacity(opacity: busy ? .65 : 1, child: Material(
         color: update ? tinted : color('pill'), shape: const StadiumBorder(), clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: busy ? null : () => _invoke(key), child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          height: 44,
           padding: EdgeInsets.symmetric(horizontal: update ? 20 : 18),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (update) ...[
