@@ -117,7 +117,7 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
 class ReaderScreensTest {
     @Test
     fun cacheBooksExcludeAudio() {
-        cacheBooksFixture {}
+        cacheBooksFixture { offlineExport() }
     }
 
     @Test

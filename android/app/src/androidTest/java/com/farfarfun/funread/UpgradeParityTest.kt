@@ -140,7 +140,12 @@ class UpgradeParityTest {
             scenario.onActivity { dialog.dismissNow() }
         }
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
-        cacheBooksFixture { screenshot("cache") }
+        val export = runCatching {
+            cacheBooksFixture {
+                screenshot("cache")
+                directory.resolve("$phase-export.txt").writeText(offlineExport())
+            }
+        }
         ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
             expectVisible("词典 雪😀", "Disabled dictionary")
             screenshot("dictionary")
@@ -169,7 +174,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOf(editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
+        val failures = listOf(export, editor, web, sockets, provider).mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)
             throw first
