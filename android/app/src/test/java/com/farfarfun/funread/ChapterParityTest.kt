@@ -76,6 +76,26 @@ class ChapterParityTest {
         }
     }
 
+    @Test
+    fun reflowMatchesOriginalQuoteGroupsDictionaryAndRandomDraws() {
+        val generator = java.util.Random(131)
+        val dict = listOf("锅", "苹果", "甲😀")
+        val words = Array(dict.size) { dict[it].toCharArray() }
+        val pieces = listOf("甲", "😀", "问", "说", "。", "，", "、", "：", ":", "和", "或", "与", "的",
+            "\"","“", "”", "/", "“锅”", "“甲😀”", "“苹果”", "。！", "𠮷", "\n", "?", "一。二。三。四。五。六。")
+        repeat(3000) { seed ->
+            val text = buildString {
+                repeat(generator.nextInt(80)) { append(pieces[generator.nextInt(pieces.size)]) }
+            }
+            val original = java.util.Random(seed.toLong())
+            val native = java.util.Random(seed.toLong())
+            val expected = ContentHelp.legacyReflow(text, dict, original::nextDouble)
+            val result = checkNotNull(NativeCore.reflow(text.toCharArray(), words, native))
+            assertEquals(text, expected, result.concatToString())
+            assertEquals(text, original.nextLong(), native.nextLong())
+        }
+    }
+
     @Before
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

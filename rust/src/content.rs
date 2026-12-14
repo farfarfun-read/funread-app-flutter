@@ -384,7 +384,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
     result.unwrap_or(ptr::null_mut())
 }
 
-fn merge_dialogue(
+pub(crate) fn merge_dialogue(
     mut text: Vec<u16>,
     quotes: &[i32],
     modes: &[i32],
@@ -484,7 +484,7 @@ fn punctuation(input: &[u16], marks: &[u16]) -> Vec<i32> {
     positions
 }
 
-fn split_candidates(input: &[u16], minimum: usize, trigger: usize) -> Vec<i32> {
+pub(crate) fn split_candidates(input: &[u16], minimum: usize, trigger: usize) -> Vec<i32> {
     // seekIndexes treats a nonpositive upper bound as the full length.
     let text = if input.len() > 2 {
         &input[..input.len() - 2]
@@ -524,7 +524,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_splitCandidat
     result.unwrap_or(ptr::null_mut())
 }
 
-fn quote(c: &u16) -> bool {
+pub(crate) fn quote(c: &u16) -> bool {
     matches!(*c, 0x22 | 0x201c | 0x201d)
 }
 
@@ -551,7 +551,7 @@ fn split_quote(line: &[u16]) -> Option<usize> {
     (!matches!(line[i - 1], 0x2c | 0x3a | 0xff0c | 0xff1a)).then_some(i)
 }
 
-fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
+pub(crate) fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
     let mut result = Vec::with_capacity(input.len() + 1);
     let mut lines = input.split(|&c| c == 10);
     let mut depth = 0;

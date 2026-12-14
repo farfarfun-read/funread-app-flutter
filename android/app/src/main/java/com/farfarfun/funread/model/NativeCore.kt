@@ -84,6 +84,7 @@ internal object NativeCore {
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean): Boolean
     external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?
+    external fun reflow(text: CharArray, words: Array<CharArray>, random: java.util.Random?): CharArray?
     external fun mergeDialogue(text: CharArray, quotes: IntArray, modes: IntArray, breaks: IntArray): CharArray?
     external fun splitCandidates(text: CharArray, minimum: Int, trigger: Int): IntArray?
     external fun reduceDialogue(text: CharArray): CharArray?

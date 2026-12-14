@@ -16,6 +16,7 @@ mod manga;
 mod mobi;
 mod progress;
 mod records;
+mod reflow;
 mod rules;
 mod search;
 mod shelf;

@@ -18,14 +18,14 @@ object ContentHelp {
     fun reSegment(content: String, chapterName: String): String {
         var content1 = content
         val dict = makeDict(content1)
-        var p = content1
+        val p = content1
             .replace("&quot;".toRegex(), "“")
             .replace("[:：]['\"‘”“]+".toRegex(), "：“")
             .replace("[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .split("\n(\\s*)".toRegex()).toTypedArray()
 
         //初始化StringBuilder的长度,在原content的长度基础上做冗余
-        var buffer = StringBuilder((content1.length * 1.15).toInt())
+        val buffer = StringBuilder((content1.length * 1.15).toInt())
         //          章节的文本格式为章节标题-空行-首段，所以处理段落时需要略过第一行文本。
         buffer.append("  ")
         if (chapterName.trim { it <= ' ' } != p[0].trim { it <= ' ' }) {
@@ -49,7 +49,7 @@ object ContentHelp {
         //         ”“处理为”\n“。
         //         ”。“处理为”。\n“。不考虑“？”  “！”的情况。
         // ”。xxx处理为 ”。\n xxx
-        p = buffer.toString()
+        val prepared = buffer.toString()
             .replace("[\"”“]+\\s*[\"”“]+".toRegex(), "”\n“")
             .replace("[\"”“]+(？。！?!~)[\"”“]+".toRegex(), "”$1\n“")
             .replace("[\"”“]+(？。！?!~)([^\"”“])".toRegex(), "”$1\n$2")
@@ -57,16 +57,11 @@ object ContentHelp {
                 "([问说喊唱叫骂道着答])[\\.。]".toRegex(),
                 "$1。\n"
             )
-            .split("\n".toRegex()).toTypedArray()
-        buffer = StringBuilder((content1.length * 1.15).toInt())
-        for (s in p) {
-            buffer.append("\n")
-            buffer.append(findNewLines(s, dict))
-        }
         val reduced = if (NativeCore.available) {
-            NativeCore.reduceDialogue(buffer.toString().toCharArray())?.concatToString()
+            NativeCore.reflow(prepared.toCharArray(), Array(dict.size) { dict[it].toCharArray() }, null)
+                ?.concatToString()
         } else null
-        content1 = ((reduced ?: reduceLength(buffer).toString()) //         处理章节头部空格和换行
+        content1 = ((reduced ?: legacyReflow(prepared, dict)) //         处理章节头部空格和换行
             .replaceFirst("^\\s+".toRegex(), "")
             .replace("\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .replace("[:：][”“\"\\s]+".toRegex(), "：“")
@@ -187,7 +182,16 @@ object ContentHelp {
     }
 
     // 对内容重新划分段落.输入参数str已经使用换行符预分割
-    private fun findNewLines(str: String, dict: List<String>): String {
+    internal fun legacyReflow(text: String, dict: List<String>, draw: () -> Double = Math::random): String {
+        val buffer = StringBuilder(text.length)
+        for (line in text.split('\n')) {
+            buffer.append('\n')
+            buffer.append(findNewLines(line, dict, draw))
+        }
+        return reduceLength(buffer).toString()
+    }
+
+    private fun findNewLines(str: String, dict: List<String>, draw: () -> Double): String {
         val string = StringBuilder(str)
         // 标记string中每个引号的位置.特别的，用引号进行列举时视为只有一对引号。 如：“锅”、“碗”视为“锅、碗”，从而避免误断句。
         val arrayQuote: MutableList<Int> = ArrayList()
@@ -395,14 +399,14 @@ object ContentHelp {
                     nextLine = insN[j]
                     if (progress < nextLine) {
                         subs = string.substring(progress, nextLine)
-                        insN.addAll(forceSplit(subs, progress, min, gain, trigger))
+                        insN.addAll(forceSplit(subs, progress, min, gain, trigger, false, draw))
                         progress = nextLine + 1
                     }
                     j++
                 }
                 if (progress < qutoe) {
                     subs = string.substring(progress, qutoe + 1)
-                    insN.addAll(forceSplit(subs, progress, min, gain, trigger))
+                    insN.addAll(forceSplit(subs, progress, min, gain, trigger, false, draw))
                     progress = qutoe + 1
                 }
             }
@@ -410,23 +414,18 @@ object ContentHelp {
                 nextLine = insN[j]
                 if (progress < nextLine) {
                     subs = string.substring(progress, nextLine)
-                    insN.addAll(forceSplit(subs, progress, min, gain, trigger))
+                    insN.addAll(forceSplit(subs, progress, min, gain, trigger, false, draw))
                     progress = nextLine + 1
                 }
                 j++
             }
             if (progress < string.length) {
                 subs = string.substring(progress, string.length)
-                insN.addAll(forceSplit(subs, progress, min, gain, trigger))
+                insN.addAll(forceSplit(subs, progress, min, gain, trigger, false, draw))
             }
         }
 
         if (size == 0 && insN.isEmpty()) return string.toString()
-        if (NativeCore.available) {
-            NativeCore.mergeDialogue(
-                string.toString().toCharArray(), arrayQuote.toIntArray(), mod.copyOf(size), insN.toIntArray()
-            )?.let { return it.concatToString() }
-        }
         return mergeDialogue(string, arrayQuote, mod, insN)
     }
 
