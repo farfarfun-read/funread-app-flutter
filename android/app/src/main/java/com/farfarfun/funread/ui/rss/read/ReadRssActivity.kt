@@ -66,7 +66,7 @@ import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.launch
-import org.apache.commons.text.StringEscapeUtils
+import com.farfarfun.funread.help.http.webViewContent
 import org.jsoup.Jsoup
 import splitties.views.bottomPadding
 import java.io.ByteArrayInputStream
@@ -353,8 +353,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         } else {
             binding.webView.settings.javaScriptEnabled = true
             binding.webView.evaluateJavascript("document.documentElement.outerHTML") {
-                val html = StringEscapeUtils.unescapeJson(it)
-                    .replace("^\"|\"$".toRegex(), "")
+                val html = webViewContent(it)
                 viewModel.readAloud(
                     Jsoup.parse(html)
                         .textArray()

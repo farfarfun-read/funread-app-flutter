@@ -134,6 +134,30 @@ private fun networkCases(): String = buildString {
         check(requests.any { it.startsWith("GET /one [source]") })
         check(requests.none { "/ignored" in it })
         requests.sorted().forEach { appendLine(it) }
+
+        // WebView may independently request a favicon. Compare results, not those incidental loads.
+        val web = AnalyzeRule()
+        val html = """<p id="ci">&quot;雪😀&quot;</p>"""
+        val text = "document.getElementById('ci').textContent"
+        verify("webView.quotes", "\"雪😀\"", web.webView(html, origin, text))
+        val page = "<html><head></head><body>$html</body></html>"
+        verify("webView.html", page.replace("&quot;", "\""), web.webView(html, origin, null))
+        verify("webView.rhino", "/page", web.evalJS(
+            "java.webView(null, result, 'document.body.textContent')", "$origin/page").toString())
+        val resource = "<script src='/script.js'></script>"
+        val matchScript = ".*/script[.]js"
+        val navigate = "location.href='/done?x=2'"
+        val matchNext = ".*/done[?]x=2"
+        for (rhino in listOf(false, true)) {
+            val scriptUrl = if (rhino) web.evalJS(
+                """java.webViewGetSource("$resource", result, null, "$matchScript")""", origin
+            ).toString() else web.webViewGetSource(resource, origin, null, matchScript)
+            verify("webViewGetSource.$rhino", true, scriptUrl == "$origin/script.js")
+            val next = if (rhino) web.evalJS(
+                """java.webViewGetOverrideUrl("<p>test</p>", result, "$navigate", "$matchNext")""", origin
+            ).toString() else web.webViewGetOverrideUrl("<p>test</p>", origin, navigate, matchNext)
+            verify("webViewGetOverrideUrl.$rhino", true, next == "$origin/done?x=2")
+        }
     } finally {
         server.stop()
         CookieStore.removeCookie(tag)

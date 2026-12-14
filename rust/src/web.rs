@@ -3,6 +3,34 @@ use jni::objects::{JByteArray, JCharArray, JObject};
 use jni::sys::{jboolean, jcharArray, jintArray, jobjectArray, jstring};
 use std::ptr;
 
+fn web_view_string(input: &[u16], trim_quotes: bool) -> Option<String> {
+    let json = String::from_utf16(input).ok()?;
+    if !json.starts_with('"') || !json.ends_with('"') {
+        return None;
+    }
+    let value: String = serde_json::from_str(&json).ok()?;
+    if trim_quotes {
+        Some(value.trim_matches('"').to_owned())
+    } else {
+        Some(value)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webViewString(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    trim_quotes: jboolean,
+) -> jstring {
+    let result = (|| {
+        let json = crate::content::read(&env, &input)?;
+        let text = web_view_string(&json, trim_quotes != 0)?;
+        Some(env.new_string(text).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn cookie_ranges(input: &[u16]) -> Vec<i32> {
     let mut result = Vec::new();
     let mut offset = 0;
@@ -186,6 +214,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_view_quotes_depend_on_the_caller() {
+        let input: Vec<_> = r#""\"\u96ea\n😀\"""#.encode_utf16().collect();
+        assert_eq!(web_view_string(&input, false).as_deref(), Some("\"雪\n😀\""));
+        assert_eq!(web_view_string(&input, true).as_deref(), Some("雪\n😀"));
+        assert_eq!(web_view_string(&[34, 0xd800, 34], false), None);
+    }
 
     #[test]
     fn cookies_split_at_the_first_equals_and_keep_utf16_offsets() {

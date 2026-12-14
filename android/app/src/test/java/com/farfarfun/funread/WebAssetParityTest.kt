@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.http.CookieStore
+import com.farfarfun.funread.help.http.webViewContent
+import org.apache.commons.text.StringEscapeUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.web.socket.SocketCommand
@@ -15,6 +17,23 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun webViewResultsKeepQuotesInRssAndBackgroundScripts() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "雪😀", "\"", "\"\"", "\r\n", "\b\t", "/", "\\", "\\u00a0", "\u0000", "<&>")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val json = GSON.toJson(a + b + c)
+            assertEquals(a + b + c, NativeCore.webViewString(json.toCharArray(), false))
+            assertEquals((a + b + c).trim('"'), NativeCore.webViewString(json.toCharArray(), true))
+            assertEquals(StringEscapeUtils.unescapeJson(json).replace("^\"|\"$".toRegex(), ""), webViewContent(json))
+        }
+        for (json in listOf("null", "123", "\"\\ud800\"", "\"\udfff\"", "[\"\\n\"]", "\"\\f\" ")) {
+            val decoded = StringEscapeUtils.unescapeJson(json)
+            assertEquals(decoded.replace("^\"|\"$".toRegex(), ""), webViewContent(json))
+            assertEquals(decoded.trim('"'), webViewContent(json, true))
+        }
+    }
+
     @Test
     fun cookieFieldsKeepOrderBlankHandlingAndRepeatedNames() {
         assumeTrue(NativeCore.available)

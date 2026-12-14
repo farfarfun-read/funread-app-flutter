@@ -35,6 +35,7 @@ internal object NativeCore {
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
     external fun fontMap(table: ByteArray): IntArray?
+    external fun webViewString(json: CharArray, trimQuotes: Boolean): String?
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
     external fun queryFields(input: CharArray): Array<String>?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean

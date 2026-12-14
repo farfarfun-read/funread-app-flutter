@@ -22,7 +22,7 @@ import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.openOutputStream
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toastOnUi
-import org.apache.commons.text.StringEscapeUtils
+import com.farfarfun.funread.help.http.webViewContent
 import java.util.Date
 
 class WebViewModel(application: Application) : BaseViewModel(application) {
@@ -114,7 +114,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         } else {
             webView.evaluateJavascript("document.documentElement.outerHTML") {
                 execute {
-                    html = StringEscapeUtils.unescapeJson(it).trim('"')
+                    html = webViewContent(it, trimQuotes = true)
                     SourceVerificationHelp.setResult(sourceOrigin, html ?: "")
                 }.onSuccess {
                     success.invoke()
