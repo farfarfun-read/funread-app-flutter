@@ -389,12 +389,7 @@ class AudioPlayService : BaseService(),
     }
 
     private fun addTimer() {
-        if (timeMinute == 180) {
-            timeMinute = 0
-        } else {
-            timeMinute += 10
-            if (timeMinute > 180) timeMinute = 180
-        }
+        timeMinute = timerMinutes(timeMinute, add = true)
         doDs()
     }
 
@@ -409,9 +404,7 @@ class AudioPlayService : BaseService(),
             while (isActive) {
                 delay(60000)
                 if (!pause) {
-                    if (timeMinute >= 0) {
-                        timeMinute--
-                    }
+                    timeMinute = timerMinutes(timeMinute, add = false)
                     if (timeMinute == 0) {
                         AudioPlay.stop()
                         postEvent(EventBus.AUDIO_DS, timeMinute)

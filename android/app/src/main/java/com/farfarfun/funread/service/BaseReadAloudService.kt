@@ -69,6 +69,13 @@ import splitties.systemservices.powerManager
 import splitties.systemservices.telephonyManager
 import splitties.systemservices.wifiManager
 
+internal fun timerMinutes(minutes: Int, add: Boolean): Int {
+    if (NativeCore.available) return NativeCore.timerMinutes(minutes, add)
+    return if (add) {
+        if (minutes == 180) 0 else (minutes + 10).coerceAtMost(180)
+    } else if (minutes >= 0) minutes - 1 else minutes
+}
+
 internal fun String.speechQueue(limit: Int = Int.MAX_VALUE): List<String> {
     val ranges = if (NativeCore.available) NativeCore.speechRanges(toCharArray(), limit) else null
     if (ranges == null) return splitToSequence("\n").filter { it.isNotEmpty() }.take(limit).toList()
@@ -407,12 +414,7 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun addTimer() {
-        if (timeMinute == 180) {
-            timeMinute = 0
-        } else {
-            timeMinute += 10
-            if (timeMinute > 180) timeMinute = 180
-        }
+        timeMinute = timerMinutes(timeMinute, add = true)
         doDs()
     }
 
@@ -428,9 +430,7 @@ abstract class BaseReadAloudService : BaseService(),
             while (isActive) {
                 delay(60000)
                 if (!pause) {
-                    if (timeMinute >= 0) {
-                        timeMinute--
-                    }
+                    timeMinute = timerMinutes(timeMinute, add = false)
                     if (timeMinute == 0) {
                         ReadAloud.stop(this@BaseReadAloudService)
                         postEvent(EventBus.READ_ALOUD_DS, timeMinute)

@@ -18,6 +18,21 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun playbackTimerMatchesBothServiceCounters() {
+        for (minutes in (-20..200).toList() + listOf(Int.MAX_VALUE, Int.MIN_VALUE)) {
+            var added = minutes
+            if (added == 180) {
+                added = 0
+            } else {
+                added += 10
+                if (added > 180) added = 180
+            }
+            assertEquals(added, NativeCore.timerMinutes(minutes, true))
+            assertEquals(if (minutes >= 0) minutes - 1 else minutes, NativeCore.timerMinutes(minutes, false))
+        }
+    }
+
+    @Test
     fun speechQueueAndOffsetsPreserveOriginalParagraphs() {
         val parts = listOf("", "雪😀", "\r", "  ", "\uD800", "。", "\n", "a\nb")
         val random = kotlin.random.Random(31)

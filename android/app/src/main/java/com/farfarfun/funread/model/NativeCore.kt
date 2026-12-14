@@ -81,6 +81,7 @@ internal object NativeCore {
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
     external fun speechOffset(lengths: IntArray, position: Int): Int
+    external fun timerMinutes(minutes: Int, add: Boolean): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
     external fun columnPosition(parts: IntArray): Int
     external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int

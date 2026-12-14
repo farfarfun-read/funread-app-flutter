@@ -3,6 +3,25 @@ use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
+fn timer_minutes(minutes: i32, add: bool) -> i32 {
+    match (add, minutes) {
+        (true, 180) => 0,
+        (true, _) => minutes.wrapping_add(10).min(180),
+        (false, 0..) => minutes - 1,
+        (false, _) => minutes,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_timerMinutes(
+    _env: JNIEnv,
+    _object: JObject,
+    minutes: jint,
+    add: jboolean,
+) -> jint {
+    timer_minutes(minutes, add != 0)
+}
+
 fn finish_page(text: &mut Vec<u16>, split: bool) {
     if split && text.last() != Some(&10) {
         text.push(10);
@@ -170,6 +189,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_timer_cycles_and_only_expires_once() {
+        assert_eq!(timer_minutes(175, true), 180);
+        assert_eq!(timer_minutes(180, true), 0);
+        assert_eq!(timer_minutes(1, false), 0);
+        assert_eq!(timer_minutes(0, false), -1);
+        assert_eq!(timer_minutes(-1, false), -1);
+    }
 
     #[test]
     fn speech_skips_empty_lines_but_keeps_whitespace_and_utf16_offsets() {
