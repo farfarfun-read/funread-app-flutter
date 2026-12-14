@@ -185,6 +185,34 @@ class _RuleListState extends State<RuleListScreen> {
     ]);
   }
 
+  Widget _group(Map row, bool select) {
+    final config = _config!;
+    final checked = row['enabled'] as bool;
+    final accent = Color(config['accent']);
+    final style = TextStyle(color: Color(config[select ? 'text' : 'secondary']),
+      fontSize: 14, height: 20 / 14, letterSpacing: 0);
+    void change(bool? value) => _send('enable', {'id': row['id'], 'enabled': value});
+    return Column(children: [
+      Padding(padding: const EdgeInsets.all(8), child: Row(children: [
+        if (select) Expanded(child: MergeSemantics(child: InkWell(
+          onTap: () => change(!checked),
+          child: Row(children: [
+            SizedBox(width: 32, height: 36, child: Checkbox(
+              activeColor: accent, value: checked, onChanged: change)),
+            Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+          ]),
+        ))) else Expanded(child: Text(row['name'], style: style)),
+        InkWell(onTap: () => _send('edit', {'id': row['id']}), child: Padding(
+          padding: const EdgeInsets.all(8), child: Text(config['labels']['edit'], style: style),
+        )),
+        if (!select) Semantics(label: row['name'], child: SizedBox.square(
+          dimension: 48, child: Switch(value: checked, activeThumbColor: accent, onChanged: change),
+        )),
+      ])),
+      const ReaderDivider(),
+    ]);
+  }
+
   Widget _row(BuildContext context, int index) {
     final row = _rows[index];
     final id = row['id'] as String;
@@ -213,7 +241,8 @@ class _RuleListState extends State<RuleListScreen> {
     return ReorderableDelayedDragStartListener(
       key: ValueKey(id), index: index, enabled: row['drag'] != false,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
-        if (_config!['books'] == true) _book(row, toggle)
+        if (_config!.containsKey('groupSelect')) _group(row, _config!['groupSelect'])
+        else if (_config!['books'] == true) _book(row, toggle)
         else Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (row['host'] != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(row['host'], maxLines: 1, style: TextStyle(color: accent, fontSize: 16, height: 1.375))),

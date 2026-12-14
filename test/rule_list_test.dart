@@ -6,6 +6,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
+  for (final select in [true, false]) {
+    testWidgets('book groups edit and reorder by id (select=$select)', (tester) async {
+      const channel = MethodChannel('funread/rules');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      const id = '4611686018427387904';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+            'text': 0xff111111, 'secondary': 0xff444444, 'labels': {'edit': 'Edit'},
+            'picker': true, 'groupSelect': select,
+          };
+        }
+        if (call.method == 'ready') {
+          return [
+            {'id': '1', 'name': '雪', 'enabled': false, 'selected': false},
+            {'id': id, 'name': '雪', 'enabled': true, 'selected': false},
+          ];
+        }
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNWidgets(select ? 2 : 0));
+      await tester.tap(select ? find.text('雪').last : find.byType(Switch).last);
+      expect(calls.single.method, 'enable');
+      expect(calls.single.arguments, {'id': id, 'enabled': false});
+      await tester.tap(find.text('Edit').first);
+      expect(calls.last.method, 'edit');
+      expect(calls.last.arguments, {'id': '1'});
+      tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(1, 0);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments, {'id': id, 'target': '1'});
+    });
+  }
+
   testWidgets('batch source picker sends the chosen URL without a checkbox', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;

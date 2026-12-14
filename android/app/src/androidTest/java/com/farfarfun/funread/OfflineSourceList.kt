@@ -13,6 +13,8 @@ import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookGroup
+import com.farfarfun.funread.ui.book.group.GroupManageDialog as BookGroups
 import com.farfarfun.funread.ui.book.manage.BookshelfManageActivity
 import com.farfarfun.funread.ui.book.manage.SourcePickerDialog
 import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
@@ -31,8 +33,13 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             origin = "https://manage.invalid", originName = "Source $it", durChapterTime = 100L - it)
     }.toTypedArray()
     check(books.all { dao.getBook(it.bookUrl) == null })
+    val groups = appDb.bookGroupDao
+    val first = BookGroup(1L shl 60, "CI-Group 雪", order = -4000)
+    val second = BookGroup(1L shl 61, "CI-Group 2", order = -3999, show = false)
+    check(groups.getByID(first.groupId) == null && groups.getByID(second.groupId) == null)
     dao.insert(*books)
     try {
+        groups.insert(first, second)
         ActivityScenario.launch(BookshelfManageActivity::class.java).use { scenario ->
             fun count(n: Int, total: Int = 3) {
                 val label = if (n == total) R.string.select_cancel_count else R.string.select_all_count
@@ -53,11 +60,36 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             count(0, 1)
             filter("CI-Shelf")
             count(2)
+            val manage = BookGroups()
+            scenario.onActivity { manage.show(it.supportFragmentManager, "bookGroups") }
+            expectVisible(context.getString(R.string.group_manage), first.groupName, second.groupName)
+            capture("bookGroups")
+            clickLabel(context.getString(R.string.ok))
+            count(2)
+            fun pick() {
+                scenario.onActivity { it.onClickSelectBarMainAction() }
+                expectVisible(context.getString(R.string.group_select), first.groupName, second.groupName)
+                clickLabel(first.groupName)
+            }
+            pick()
+            capture("bookGroupSelect")
+            clickLabel(context.getString(R.string.cancel))
+            count(2)
+            check(books.all { dao.getBook(it.bookUrl)?.group == 0L })
+            pick()
+            clickLabel(second.groupName)
+            clickLabel(context.getString(R.string.ok))
+            val expected = listOf(first.groupId or second.groupId, 0L, first.groupId or second.groupId)
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            fun saved() = books.map { dao.getBook(it.bookUrl)?.group }
+            while (saved() != expected && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+            assertEquals(expected, saved())
             scenario.onActivity { it.selectAll(false) }
             count(0)
         }
     } finally {
         dao.delete(*books)
+        groups.delete(first, second)
     }
 }
 

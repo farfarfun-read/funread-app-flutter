@@ -12,8 +12,8 @@ class ImportRows : ReaderPane("importRows") {
         fun attach(dialog: ImportDialog<*, *>): ImportRows {
             dialog.binding.recyclerView.visibility = View.GONE
             val manager = dialog.childFragmentManager
-            return manager.findFragmentById(R.id.import_preview) as? ImportRows ?: ImportRows().also {
-                manager.beginTransaction().add(R.id.import_preview, it).commitNow()
+            return manager.findFragmentById(R.id.flutter_list) as? ImportRows ?: ImportRows().also {
+                manager.beginTransaction().add(R.id.flutter_list, it).commitNow()
             }
         }
     }
@@ -41,7 +41,7 @@ class ImportRows : ReaderPane("importRows") {
     fun refresh(index: Int?) {
         count = host.selected.size
         if (index == null && count > 0) {
-            val frame = host.binding.importPreview
+            val frame = host.binding.flutterList
             frame.visibility = View.VISIBLE
             (frame.parent as View).updateLayoutParams {
                 height = (rowHeight.toLong() * count).coerceAtMost(resources.displayMetrics.heightPixels.toLong()).toInt()
