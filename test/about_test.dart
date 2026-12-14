@@ -49,7 +49,7 @@ void main() {
         return {
           'primary': 0xff333333, 'accent': 0xff223344, 'background': 0xffffffff, 'text': 0xff111111,
           'secondary': 0xff777777, 'summary': 0xff555555, 'card': 0xfff0f0f0, 'pill': 0x11000000,
-          'version': 'V1.3.1', 'checking': false, 'icon': pixel, 'share': pixel, 'scoring': pixel, 'update': pixel,
+          'menuColor': 0xff112233, 'version': 'V1.3.1', 'checking': false, 'icon': pixel, 'share': pixel, 'scoring': pixel, 'update': pixel,
           'labels': {
             'name': 'FunRead', 'description': 'Read in FunRead', 'title': 'About', 'license': 'GPL-3.0',
             'share': 'Share', 'scoring': 'Rate', 'check_update': 'Check updates',
@@ -70,6 +70,7 @@ void main() {
       child: SizedBox(width: 320, height: 540, child: AboutScreen()))));
     await tester.pumpAndSettle();
     expect(find.text('V1.3.1'), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).actionsIconTheme?.color, const Color(0xff112233));
     final log = find.text("What's new");
     expect(tester.getSize(find.ancestor(of: log, matching: find.byType(InkWell)).first).height, 44);
     expect(tester.getSize(log).width, greaterThanOrEqualTo(25));

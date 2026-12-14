@@ -5,6 +5,7 @@ import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.preferenceRows
 import com.farfarfun.funread.constant.AppConst.appInfo
+import com.farfarfun.funread.utils.MenuExtensions
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.share
@@ -22,6 +23,7 @@ class AboutActivity : ReaderFlutterActivity("about") {
     )
 
     override fun settings() = mapOf(
+        "menuColor" to MenuExtensions.getMenuColor(this),
         "summary" to getCompatColor(R.color.tv_text_summary),
         "version" to appInfo.versionName.trim(), "checking" to checking,
         "rows" to preferenceRows(R.xml.about), "card" to getCompatColor(R.color.background_card),

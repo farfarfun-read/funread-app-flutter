@@ -33,5 +33,11 @@ void main() {
     }
     expect(heights[1], greaterThan(initial));
     expect(heights.last, initial);
+    await tester.pumpWidget(const MaterialApp(home: MediaQuery(
+      data: MediaQueryData(disableAnimations: true), child: WaitPanel())));
+    await tester.pumpAndSettle();
+    expect(spinner, findsNothing);
+    expect(tester.getSize(find.byIcon(Icons.refresh)), const Size.square(30));
+    expect(heights.last, initial);
   });
 }

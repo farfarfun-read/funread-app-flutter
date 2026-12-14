@@ -102,7 +102,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ClipRRect(borderRadius: BorderRadius.circular(16),
           child: Image.memory(_config!['icon'], width: 68, height: 68, excludeFromSemantics: true)),
         const SizedBox(height: 12),
-        Text(name, style: TextStyle(fontSize: 21, height: 1.35, color: color('text'), fontWeight: FontWeight.bold)),
+        Text(name, style: TextStyle(fontSize: 21, height: 1.38, color: color('text'), fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
           pill(version.toLowerCase().startsWith('v') ? version : 'v$version', true),
@@ -116,7 +116,7 @@ class _AboutScreenState extends State<AboutScreen> {
             TextSpan(text: description.substring(start + name.length)),
           ],
         ]), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.55,
-          letterSpacing: -.06, color: color('secondary'))),
+          letterSpacing: 0, color: color('secondary'))),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Flexible(flex: 3, child: button(true)),
@@ -141,10 +141,10 @@ class _AboutScreenState extends State<AboutScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 16, height: 1.4, color: color('text'))),
+          style: TextStyle(fontSize: 16, height: 1.4, letterSpacing: 0, color: color('text'))),
         if (row['description'] != null)
           Padding(padding: const EdgeInsets.only(top: 3),
-            child: Text(row['description'], style: TextStyle(fontSize: 13, height: 1.4, color: color('summary')))),
+            child: Text(row['description'], style: TextStyle(fontSize: 13, height: 1.4, letterSpacing: 0, color: color('summary')))),
       ]),
     ));
   }
@@ -160,7 +160,8 @@ class _AboutScreenState extends State<AboutScreen> {
       backgroundColor: color('background'),
       appBar: AppBar(
         leading: const BackButton(onPressed: SystemNavigator.pop),
-        title: Text(label('title')),
+        title: Text(label('title'), style: const TextStyle(letterSpacing: 0, fontWeight: FontWeight.bold)),
+        actionsIconTheme: IconThemeData(color: color('menuColor')),
         actions: [
           for (final key in ['share', 'scoring']) IconButton(
             tooltip: label(key), icon: ImageIcon(MemoryImage(config[key])), onPressed: () => _invoke(key)),

@@ -48,8 +48,11 @@ class _WaitPanelState extends State<WaitPanel> {
           key: _content,
           padding: const EdgeInsets.all(20),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.all(5), child: SizedBox.square(
-              dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(config['accent'])))),
+            if (MediaQuery.disableAnimationsOf(context))
+              Icon(Icons.refresh, size: 30, color: Color(config['accent']))
+            else
+              Padding(padding: const EdgeInsets.all(5), child: SizedBox.square(
+                dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(config['accent'])))),
             Flexible(child: Padding(padding: const EdgeInsets.all(6),
               child: Text(_message ?? config['message'], textAlign: TextAlign.center,
                 style: TextStyle(color: Color(config['text']), fontSize: 14, height: 22 / 14, letterSpacing: 0)))),
