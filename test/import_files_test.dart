@@ -15,7 +15,7 @@ void main() {
       if (call.method == 'config') {
         return {'folder': pixel, 'book': pixel, 'accent': 0xff0000ff, 'primary': 0xff000000,
           'local': true, 'elevation': 2, 'bottom': 0xffffffff, 'bottomText': 0xff000000,
-          'disabled': 0xffcccccc, 'labels': {'add': '加入书架', 'inverse': '反选', 'more': '更多', 'delete': '删除'},
+          'disabled': 0xffcccccc, 'labels': {'add': 'Add to Bookshelf', 'inverse': '反选', 'more': '更多', 'delete': '删除'},
           'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xff555555};
       }
       calls.add(call);
@@ -39,13 +39,14 @@ void main() {
           'checked': false, 'type': 'txt', 'size': '42KB', 'date': '2021-01-01'},
     ]});
     expect(tester.getSize(find.byType(InkWell).first).height, 60);
+    expect(tester.getSize(find.text('Add to Bookshelf')).width, greaterThanOrEqualTo(110));
     expect(tester.getSize(find.text('txt').last).height, closeTo(19, 1));
     expect(DefaultTextStyle.of(tester.element(find.text('新书.txt'))).style.color, const Color(0xff555555));
     expect(tester.widget<ImageIcon>(find.byType(ImageIcon).first).color, const Color(0xff000000));
     expect(find.text('42KB'), findsNWidgets(2));
     await tester.tap(find.text('目录'));
     await tester.longPress(find.text('读过😀.txt'));
-    await tester.tap(find.text('加入书架'));
+    await tester.tap(find.text('Add to Bookshelf'));
     await tester.tap(find.text('反选'));
     await tester.tap(find.byType(Checkbox).first);
     expect(calls.map((c) => c.method), ['ready', 'tap', 'hold', 'tap']);
@@ -57,7 +58,7 @@ void main() {
     await send('checked', {'revision': 8, 'indices': [2], 'enabled': true, 'all': true, 'count': '取消全选（1/1）'});
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).every((item) => item.value!), isTrue);
     await tester.tap(find.text('反选'));
-    await tester.tap(find.text('加入书架'));
+    await tester.tap(find.text('Add to Bookshelf'));
     await tester.tap(find.text('取消全选（1/1）'));
     expect(calls.last.arguments, {'revision': 8, 'value': false});
     await tester.tap(find.byIcon(Icons.more_vert));

@@ -137,7 +137,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
           Widget action(String key, double fraction) => Padding(padding: const EdgeInsets.all(5),
             child: InkWell(onTap: enabled ? () => send(key) : null, child: Container(
               constraints: BoxConstraints(minWidth: 72, maxWidth: width * fraction < 72 ? 72 : width * fraction),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
                 border: Border.all(color: enabled ? accent : disabled)),
               child: Text(labels[key], textAlign: TextAlign.center, style: TextStyle(
@@ -148,7 +148,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
                 SizedBox(width: 32, child: Checkbox(value: all, activeColor: accent,
                   onChanged: (_) => send('all'))),
                 Expanded(child: Padding(padding: const EdgeInsets.all(5),
-                  child: Text(selection['count'], style: TextStyle(color: text, fontSize: 14, height: 1.15)))),
+                  child: Text(selection['count'], style: TextStyle(color: text, fontSize: 14, height: 16 / 14)))),
               ])));
           final buttons = [
             action('inverse', .38),

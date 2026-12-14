@@ -71,6 +71,7 @@ class _CheckSourceState extends State<CheckSourcePanel> {
           onTap: enabled ? () => _toggle(key) : null,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             SizedBox.square(dimension: 32, child: Checkbox(value: _checked[key], activeColor: accent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
               onChanged: enabled ? (_) => _toggle(key) : null)),
             Flexible(child: Text(labels[key], style: TextStyle(fontSize: 14,
               color: Color(config[enabled ? 'text' : 'secondary'])))),
@@ -82,8 +83,9 @@ class _CheckSourceState extends State<CheckSourcePanel> {
           children: [
             SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
               elevation: 0, title: Text(labels['title']))),
-            Padding(padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 3, 16, 3),
               child: TextField(controller: _seconds, keyboardType: TextInputType.number,
+                style: TextStyle(fontSize: 18, color: Color(config['text'])),
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: ruleInput(labels['timeout'], accent))),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -92,10 +94,14 @@ class _CheckSourceState extends State<CheckSourcePanel> {
               child: Wrap(alignment: WrapAlignment.spaceBetween, children: _keys.map(option).toList())),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Wrap(
               alignment: WrapAlignment.end, children: [
-                TextButton(onPressed: () => _channel.invokeMethod('cancel'),
-                  child: Text(labels['cancel'], style: TextStyle(color: accent))),
-                TextButton(onPressed: () => _channel.invokeMethod('save', {'seconds': _seconds.text, ..._checked}),
-                  child: Text(labels['ok'], style: TextStyle(color: accent))),
+                for (final action in ['cancel', 'ok']) TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.all(12), minimumSize: Size.zero, foregroundColor: accent,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, height: 1.36)),
+                  onPressed: () => action == 'cancel' ? _channel.invokeMethod('cancel')
+                      : _channel.invokeMethod('save', {'seconds': _seconds.text, ..._checked}),
+                  child: Text(labels[action])),
               ])),
           ]))));
     },
