@@ -1,8 +1,8 @@
-use crate::content::read;
+use crate::content::{read, regex_space};
 use crate::search::key_at;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JObjectArray, JString};
-use jni::sys::{jint, jstring};
+use jni::sys::{jboolean, jint, jstring};
 use std::collections::HashSet;
 use std::ptr;
 
@@ -109,6 +109,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_appendImportG
     result.unwrap_or(ptr::null_mut())
 }
 
+fn share_has_link(text: &[u16], unicode: bool) -> bool {
+    // The original checks each whitespace-delimited token against http.+, not URL syntax.
+    text.split(|&c| regex_space(c, unicode)).any(|word| {
+        word.len() > 4
+            && word.starts_with(&[104, 116, 116, 112])
+            && !word[4..].iter().any(|c| matches!(c, 0x85 | 0x2028 | 0x2029))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shareHasLink(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    unicode: jboolean,
+) -> jboolean {
+    read(&env, &text).is_some_and(|s| share_has_link(&s, unicode != 0)) as jboolean
+}
+
 fn file_kind(name: &str) -> jint {
     let Some((_, extension)) = name.rsplit_once('.') else {
         return 0;
@@ -140,6 +159,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importFileKin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_text_links_follow_the_receivers_case_sensitive_pattern() {
+        let matches = |s: &str| share_has_link(&s.encode_utf16().collect::<Vec<_>>(), true);
+        assert!(matches("书名　httpx"));
+        assert!(matches("line\nhttps://example.invalid"));
+        assert!(!matches("HTTP://example.invalid http"));
+        assert!(!matches("前缀http://example.invalid"));
+    }
 
     #[test]
     fn imports_use_only_the_last_extension() {

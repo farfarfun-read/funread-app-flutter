@@ -44,6 +44,21 @@ class EncodingParityTest {
     }
 
     @Test
+    fun sharedTextUsesTheOriginalWhitespaceAndLowercasePrefixRules() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val parts = listOf("http", "httpx", "https://ci.invalid", "HTTP://ci.invalid", "😀http", "http\uD800", "")
+        val pattern = Regex("http.+")
+        for (unicode in listOf(false, true)) {
+            val spaces = Regex(if (unicode) "(?U)\\s" else "\\s")
+            for (a in parts) for (b in parts) for (separator in listOf("", " ", "\n", "\t", "\u0085", "　", "\u2028", "\u00a0")) {
+                val text = a + separator + b
+                assertEquals(text, text.split(spaces).any(pattern::matches),
+                    NativeCore.shareHasLink(text.toCharArray(), unicode))
+            }
+        }
+    }
+
+    @Test
     fun epubChapterAndFrontMatterMatchOriginalBytes() {
         org.junit.Assume.assumeTrue(NativeCore.available)
         val headings = listOf("", "Chapter", "Part  3 / 雪😀", "卷　壹", "a\tb c", "</span>", "{content}")

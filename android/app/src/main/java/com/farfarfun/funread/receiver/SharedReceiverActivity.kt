@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.utils.startActivity
@@ -45,13 +47,13 @@ class SharedReceiverActivity : AppCompatActivity() {
         if (text.isBlank()) {
             return
         }
-        val urls = text.split("\\s".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-        val result = StringBuilder()
-        for (url in urls) {
-            if (url.matches("http.+".toRegex()))
-                result.append("\n").append(url.trim { it <= ' ' })
+        val hasLink = if (NativeCore.available) {
+            NativeCore.shareHasLink(text.toCharArray(), AppPattern.unicodeSpaces)
+        } else {
+            val pattern = Regex("http.+")
+            text.splitToSequence(Regex("\\s")).any(pattern::matches)
         }
-        if (result.length > 1) {
+        if (hasLink) {
             startActivity<MainActivity>()
         } else {
             SearchActivity.start(this, text)
