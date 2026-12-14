@@ -12,6 +12,33 @@ fn trim_unit(c: u16, before_rules: bool) -> bool {
         || matches!(c, 0x2028..=0x2029 | 0x202f | 0x205f | 0x3000)
 }
 
+fn rule_flag(input: &[u16], default: bool) -> bool {
+    if input.iter().copied().eq("null".encode_utf16()) {
+        return default;
+    }
+    let Some(start) = input.iter().position(|&c| !trim_unit(c, true)) else {
+        return default;
+    };
+    let end = input.iter().rposition(|&c| !trim_unit(c, true)).unwrap();
+    let value = &input[start..=end];
+    !["false", "no", "not", "0"].iter().any(|word| {
+        word.len() == value.len()
+            && word.bytes().zip(value).all(|(a, &b)| {
+                u8::try_from(b).is_ok_and(|byte| byte.eq_ignore_ascii_case(&a))
+            })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFlag(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    default: jboolean,
+) -> jboolean {
+    read(&env, &text).map_or(default, |s| rule_flag(&s, default != 0) as jboolean)
+}
+
 fn ranges(input: &[u16], before_rules: bool) -> Vec<i32> {
     let mut offsets = Vec::new();
     let mut start = 0;
@@ -233,6 +260,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_distinguish_null_from_padded_null() {
+        let flag = |s: &str, d| rule_flag(&s.encode_utf16().collect::<Vec<_>>(), d);
+        assert!(!flag("　FaLsE\t", true));
+        assert!(!flag("null", false));
+        assert!(flag(" null ", false));
+        assert!(flag("　", true));
+        assert!(flag("00", false));
+    }
 
     #[test]
     fn author_prefix_and_book_credit_have_different_boundaries() {

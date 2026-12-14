@@ -76,6 +76,11 @@ internal fun expectVisible(vararg expected: String) {
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
     @Test
+    fun offlineBookSource() {
+        offlineSource()
+    }
+
+    @Test
     fun aboutOpensOffline() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(AboutActivity::class.java).use {

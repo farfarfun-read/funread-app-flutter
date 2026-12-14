@@ -7,6 +7,7 @@ import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.utils.isAbsUrl
+import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.data.entities.rule.ExploreKind
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.source.parseExploreKinds
@@ -19,6 +20,24 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun flagsForVolumesVipPaymentAndFeedRules() {
+        assumeTrue(NativeCore.available)
+        val negative = Regex("(?i)^(false|no|not|0)$")
+        val padding = listOf("", " ", "\t\n", "　", "\u0000", "\u0085", "\u00a0", "\u200b")
+        for (default in listOf(false, true)) {
+            assertEquals(default, (null as String?).isTrue(default))
+            for (value in listOf("", "0", "00", "no", "Not", "nO", "faLsE", "yes", "1", "null", "Null", "😀")) {
+                for (left in padding) for (right in padding) {
+                    val text = left + value + right
+                    val expected = if (text.isBlank() || text == "null") default else !negative.matches(text.trim())
+                    assertEquals(text, expected, NativeCore.ruleFlag(text.toCharArray(), default))
+                    assertEquals(text, expected, text.isTrue(default))
+                }
+            }
+        }
+    }
+
     @Test
     fun bookAndAuthorCreditsKeepCallerWhitespace() {
         assumeTrue(NativeCore.available)

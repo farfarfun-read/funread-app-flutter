@@ -10,6 +10,7 @@ import android.text.Editable
 import cn.hutool.core.net.URLEncodeUtil
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.AppPattern.dataUriRegex
+import com.farfarfun.funread.model.NativeCore
 import java.io.File
 import java.lang.Character.codePointCount
 import java.lang.Character.offsetByCodePoints
@@ -72,7 +73,9 @@ fun String?.isXml(): Boolean =
     } ?: false
 
 fun String?.isTrue(nullIsTrue: Boolean = false): Boolean {
-    if (this.isNullOrBlank() || this == "null") {
+    if (isNullOrEmpty()) return nullIsTrue
+    if (NativeCore.available && 'ſ' !in this) return NativeCore.ruleFlag(toCharArray(), nullIsTrue)
+    if (isBlank() || this == "null") {
         return nullIsTrue
     }
     return !this.trim().matches("(?i)^(false|no|not|0)$".toRegex())

@@ -13,6 +13,9 @@ import com.farfarfun.funread.model.webBook.BookChapterList
 import com.farfarfun.funread.model.webBook.BookContent
 import com.farfarfun.funread.model.webBook.BookInfo
 import com.farfarfun.funread.model.webBook.BookList
+import com.farfarfun.funread.model.webBook.WebBook
+import fi.iki.elonen.NanoHTTPD
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -99,5 +102,65 @@ internal fun offlineSource(): String = runBlocking(IO) {
         assertTrue("文字😀" in text && "snow.png" in text)
         result.appendLine(text)
     }
+    result.appendLine(pagedBookSource())
     result.toString()
+}
+
+private suspend fun pagedBookSource(): String {
+    val requests = ConcurrentLinkedQueue<String>()
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            val path = session.uri
+            requests.add("$path ${session.headers["x-fixture"]}")
+            val body = when (path) {
+                "/search/2" -> """<article><b>山海</b><i>作者：甲</i><a href="/book">阅读</a></article>"""
+                "/book" -> """<h1>山海</h1><em>甲 著</em><a href="/toc">目录</a>"""
+                "/toc" -> """<li data-vip="YES" data-pay="no"><a href="/one">第一章</a></li>
+                    <a class="next" href="/toc2">后页</a>"""
+                "/toc2" -> """<li data-vip="false" data-pay="1"><a href="/two">第二章</a></li>
+                    <a class="next" href="/toc">首页</a>"""
+                "/one" -> """<main><p>风😀</p></main><a class="next" href="/one-2">继续</a>"""
+                "/one-2" -> """<main><p>花𠮷</p></main><a class="next" href="/two">下章</a>"""
+                else -> return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "unexpected $path")
+            }
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", body)
+        }
+    }
+    server.start()
+    val origin = "http://127.0.0.1:${server.listeningPort}"
+    val source = BookSource(
+        bookSourceUrl = origin, bookSourceName = "Fixture", searchUrl = "$origin/search/{{page}}",
+        header = """{"X-Fixture":"local"}""", loginCheckJs = "result",
+        ruleSearch = SearchRule(bookList = "@CSS:article", name = "@CSS:b@text",
+            author = "@CSS:i@text", bookUrl = "@CSS:a@href"),
+        ruleBookInfo = BookInfoRule(name = "//h1/text()", author = "//em/text()", tocUrl = "//a/@href"),
+        ruleToc = TocRule(chapterList = "@CSS:li", chapterName = "@CSS:a@text",
+            chapterUrl = "@CSS:a@href", isVip = "@CSS:li@data-vip", isPay = "@CSS:li@data-pay",
+            nextTocUrl = "@CSS:a.next@href"),
+        ruleContent = ContentRule(content = "@CSS:main@html", nextContentUrl = "@CSS:a.next@href")
+    )
+    try {
+        val hit = WebBook.searchBookAwait(source, "山海", page = 2).single()
+        assertEquals("山海", hit.name)
+        assertEquals("甲", hit.author)
+        val book = WebBook.getBookInfoAwait(source, hit.toBook())
+        assertEquals("$origin/toc", book.tocUrl)
+        val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
+        assertEquals(listOf("第一章", "第二章"), chapters.map { it.title })
+        assertEquals(listOf(true, false), chapters.map { it.isVip })
+        assertEquals(listOf(false, true), chapters.map { it.isPay })
+        val first = chapters.first()
+        try {
+            val body = WebBook.getContentAwait(source, book, first, chapters.last().url)
+            check("风😀" in body && "花𠮷" in body)
+            assertEquals(body, BookHelp.getContent(book, first))
+            val expected = listOf("/search/2", "/book", "/toc", "/toc2", "/one", "/one-2")
+            assertEquals(expected.map { "$it local" }, requests.toList())
+            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body).toString()
+        } finally {
+            BookHelp.clearCache(book)
+        }
+    } finally {
+        server.stop()
+    }
 }
