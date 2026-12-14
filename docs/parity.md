@@ -368,10 +368,14 @@
 
 [API 35 存储对照，74f8635](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49323208133) 的七份 backup 报告均通过。新增 19 个阅读、搜索、显示、导入与服务键，其中 webServiceWakeLock 和 readAloudWakeLock 仅在覆盖升级后保留，另 17 个参与双向备份。累计 145 个键通过存储对照。该轮原版三次服务器编辑框的无障碍文本都包含合成密码，升级版隐藏密码。此差异单列，编辑框仍待验收。
 
-- [ ] `language`
+[245a72a 的 API 35 覆盖升级与双向备份](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49344624670/job/151848963788) 中，七份 backup 报告均为 OK，补齐 32 个存储键，累计 177/182。原版与升级版分别检查浅色夜间背景被纠正为默认深色，正常持久化样本使用深色 #132435。日夜配置和主题模式另测恢复忽略分组。launcherIcon、defaultCover、defaultCoverDark 只验证覆盖升级保留。checkSource 在偏好中只保存摘要，超时和校验选项保存在缓存中。剩下 5 项是菜单操作或独立存储，需按其真实副作用核对。
+
+同轮原版三次和升级版一次主流程、漫画、两轮 Room 报告均通过，导出、书源、Web、WebDAV、分享、归档、选区和位置等文本差异为空。正文与两张漫画整屏差异为 0/204800，仍由原版 Android 绘制。书源校验、本地导入和远端导入各有 30876、12326、10574 个不同像素，界面继续待验。
+
+- [x] `language`
 - [x] `fontScale`
-- [ ] `themeMode`
-- [ ] `userAgent`
+- [x] `themeMode`
+- [x] `userAgent`
 - [x] `showUnread`
 - [x] `bookGroupStyle`
 - [x] `useDefaultCover`
@@ -407,20 +411,20 @@
 - [x] `bookExportFileName`
 - [x] `bookImportFileName`
 - [x] `episodeExportFileName`
-- [ ] `recordLog`
-- [ ] `process_text`（`processText`）
+- [x] `recordLog`
+- [x] `process_text`（`processText`）
 - [ ] `cleanCache`
 - [x] `saveTabPosition`
-- [ ] `fontFolder`
+- [x] `fontFolder`
 - [x] `backupUri`（`backupPath`）
 - [ ] `restoreIgnore`
 - [x] `threadCount`
 - [x] `webPort`
 - [x] `keep_light`（`keepLight`）
-- [ ] `webService`
-- [ ] `web_dav_url`（`webDavUrl`）
-- [ ] `web_dav_account`（`webDavAccount`）
-- [ ] `web_dav_password`（`webDavPassword`）
+- [x] `webService`
+- [x] `web_dav_url`（`webDavUrl`）
+- [x] `web_dav_account`（`webDavAccount`）
+- [x] `web_dav_password`（`webDavPassword`）
 - [x] `webDavDir`
 - [x] `enableCustomExport`
 - [x] `webDavCacheBackup`（`exportToWebDav`）
@@ -432,21 +436,21 @@
 - [x] `changeSourceLoadInfo`
 - [x] `changeSourceLoadWordCount`
 - [x] `chineseConverterType`
-- [ ] `launcherIcon`
+- [x] `launcherIcon`
 - [x] `selectText`（`textSelectAble`）
 - [x] `shareLayout`
 - [x] `comicStyleSelect`
 - [x] `readStyleSelect`
 - [x] `system_typefaces`（`systemTypefaces`）
-- [ ] `readBodyToLh`
+- [x] `readBodyToLh`
 - [x] `textFullJustify`
 - [x] `textBottomJustify`
 - [x] `autoReadSpeed`
 - [x] `barElevation`
 - [x] `transparentStatusBar`
 - [x] `immNavigationBar`
-- [ ] `defaultCover`
-- [ ] `defaultCoverDark`
+- [x] `defaultCover`
+- [x] `defaultCoverDark`
 - [x] `replaceEnableDefault`
 - [x] `showBrightnessView`
 - [x] `autoClearExpired`
@@ -456,8 +460,8 @@
 - [x] `screenOrientation`
 - [x] `syncBookProgress`
 - [x] `syncBookProgressPlus`
-- [ ] `Cronet`（`cronet`）
-- [ ] `antiAlias`
+- [x] `Cronet`（`cronet`）
+- [x] `antiAlias`
 - [x] `bitmapCacheSize`
 - [x] `imageRetainNum`
 - [x] `preDownloadNum`
@@ -476,20 +480,20 @@
 - [x] `defaultToRead`
 - [x] `exportCharset`
 - [x] `exportUseReplace`
-- [ ] `useZhLayout`
+- [x] `useZhLayout`
 - [x] `brightness`
 - [x] `nightBrightness`
 - [x] `expandTextMenu`
 - [x] `doubleHorizontalPage`（`doublePageHorizontal`）
 - [x] `readUrlInBrowser`（`readUrlOpenInBrowser`）
 - [x] `defaultBookTreeUri`
-- [ ] `checkSource`
+- [x] `checkSource`
 - [ ] `uploadRule`
 - [x] `tocUiUseReplace`
 - [x] `tocCountWords`
 - [x] `enableReadRecord`
 - [x] `localBookImportSort`
-- [ ] `customWelcome`
+- [x] `customWelcome`
 - [x] `welcomeImagePath`（`welcomeImage`）
 - [x] `welcomeImagePathDark`（`welcomeImageDark`）
 - [x] `welcomeShowText`
@@ -525,7 +529,7 @@
 - [x] `volumeKeyPageOnPlay`
 - [x] `mouseWheelPage`
 - [x] `recordHeapDump`
-- [ ] `optimizeRender`
+- [x] `optimizeRender`
 - [x] `updateToVariant`
 - [x] `streamReadAloudAudio`
 - [x] `pauseReadAloudWhilePhoneCalls`
@@ -535,18 +539,18 @@
 - [x] `disableMangaPageAnim`
 - [x] `paddingDisplayCutouts`
 - [x] `autoCheckNewBackup`
-- [ ] `colorPrimary`（`cPrimary`）
-- [ ] `colorAccent`（`cAccent`）
-- [ ] `colorBackground`（`cBackground`）
-- [ ] `colorBottomBackground`（`cBBackground`）
-- [ ] `backgroundImage`（`bgImage`）
-- [ ] `backgroundImageBlurring`（`bgImageBlurring`）
-- [ ] `colorPrimaryNight`（`cNPrimary`）
-- [ ] `colorAccentNight`（`cNAccent`）
-- [ ] `colorBackgroundNight`（`cNBackground`）
-- [ ] `colorBottomBackgroundNight`（`cNBBackground`）
-- [ ] `backgroundImageNight`（`bgImageN`）
-- [ ] `backgroundImageNightBlurring`（`bgImageNBlurring`）
+- [x] `colorPrimary`（`cPrimary`）
+- [x] `colorAccent`（`cAccent`）
+- [x] `colorBackground`（`cBackground`）
+- [x] `colorBottomBackground`（`cBBackground`）
+- [x] `backgroundImage`（`bgImage`）
+- [x] `backgroundImageBlurring`（`bgImageBlurring`）
+- [x] `colorPrimaryNight`（`cNPrimary`）
+- [x] `colorAccentNight`（`cNAccent`）
+- [x] `colorBackgroundNight`（`cNBackground`）
+- [x] `colorBottomBackgroundNight`（`cNBBackground`）
+- [x] `backgroundImageNight`（`bgImageN`）
+- [x] `backgroundImageNightBlurring`（`bgImageNBlurring`）
 - [x] `showReadTitleAddition`
 - [x] `readBarStyleFollowPage`
 - [x] `contentReadAloudMod`（`contentSelectSpeakMod`）
