@@ -52,7 +52,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaButton(
     reader: jboolean,
     open: jboolean,
 ) -> jint {
-    media_button(speech, audio, key != 0, enabled != 0, reader != 0, open != 0)
+    media_button(
+        speech,
+        audio,
+        key != 0,
+        enabled != 0,
+        reader != 0,
+        open != 0,
+    )
 }
 
 // Reuse Android's focus constants as actions. Zero leaves playback untouched.

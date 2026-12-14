@@ -9,7 +9,14 @@
         android:id="@+id/title_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:title="@string/scan_qr_code" />
+        app:title="@string/scan_qr_code">
+
+        <FrameLayout
+            android:id="@+id/qr_actions"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:visibility="gone" />
+    </com.farfarfun.funread.ui.widget.TitleBar>
 
     <FrameLayout
         android:id="@+id/fl_content"

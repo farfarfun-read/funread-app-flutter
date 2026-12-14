@@ -26,6 +26,7 @@ class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultC
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        attachQrActions(binding)
         val fTag = "qrCodeFragment"
         val qrCodeFragment = QrCodeFragment()
         supportFragmentManager.beginTransaction()
@@ -40,11 +41,13 @@ class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultC
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_choose_from_gallery -> selectQrImage.launch {
-                mode = HandleFileContract.IMAGE
-            }
+            R.id.action_choose_from_gallery -> chooseQrImage()
         }
         return super.onCompatOptionsItemSelected(item)
+    }
+
+    internal fun chooseQrImage() {
+        selectQrImage.launch { mode = HandleFileContract.IMAGE }
     }
 
     override fun onScanResultCallback(result: Result?) {

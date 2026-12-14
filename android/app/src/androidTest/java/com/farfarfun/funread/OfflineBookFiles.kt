@@ -15,6 +15,9 @@ import com.farfarfun.funread.ui.book.import.remote.RemoteBookViewModel
 import com.farfarfun.funread.ui.file.FileManageActivity
 import com.farfarfun.funread.ui.file.HandleFileActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
+import com.farfarfun.funread.ui.qrcode.QrCodeActivity
+import com.farfarfun.funread.ui.qrcode.QrCodeResult
+import com.farfarfun.funread.utils.QRCodeUtils
 import java.io.File
 
 @Suppress("DEPRECATION")
@@ -69,6 +72,32 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 check(result.resultCode == if (valid) Activity.RESULT_OK else Activity.RESULT_CANCELED)
                 check(folder.list()?.sorted() == listOf("CI 雪.txt", "CI.zip"))
             }
+        }
+        val payload = "https://offline.invalid/reader?name=雪"
+        val image = File(folder, "CI.png")
+        val bitmap = checkNotNull(QRCodeUtils.createQRCode(payload, 360))
+        try {
+            image.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        val scanner = QrCodeResult()
+        val scan = scanner.createIntent(context, null)
+        ActivityScenario.launchActivityForResult<QrCodeActivity>(scan).use { scenario ->
+            expectVisible(context.getString(R.string.scan_qr_code))
+            capture("qrScan")
+            clickLabel(context.getString(R.string.gallery), ignoreCase = true)
+            val filePicker = context.getString(R.string.app_file_picker)
+            expectVisible(context.getString(R.string.sys_image_picker), filePicker)
+            clickLabel(filePicker)
+            expectVisible(folder.name)
+            clickLabel(folder.name)
+            expectVisible(image.name)
+            clickLabel(image.name)
+            clickLabel(context.getString(R.string.ok))
+            val result = scenario.result
+            check(result.resultCode == Activity.RESULT_OK)
+            check(scanner.parseResult(result.resultCode, result.resultData) == payload)
         }
     } finally {
         folder.deleteRecursively()
