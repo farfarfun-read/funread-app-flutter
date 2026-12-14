@@ -130,7 +130,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_redirectTag(
 
 fn release_index(assets: &[Vec<u8>], supported: &[Vec<u8>]) -> usize {
     for abi in supported.iter().filter(|name| !name.is_empty()) {
-        if let Some(index) = assets.iter().position(|name| name.eq_ignore_ascii_case(abi)) {
+        if let Some(index) = assets
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(abi))
+        {
             return index;
         }
     }
