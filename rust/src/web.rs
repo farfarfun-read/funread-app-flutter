@@ -218,7 +218,10 @@ mod tests {
     #[test]
     fn web_view_quotes_depend_on_the_caller() {
         let input: Vec<_> = r#""\"\u96ea\n😀\"""#.encode_utf16().collect();
-        assert_eq!(web_view_string(&input, false).as_deref(), Some("\"雪\n😀\""));
+        assert_eq!(
+            web_view_string(&input, false).as_deref(),
+            Some("\"雪\n😀\"")
+        );
         assert_eq!(web_view_string(&input, true).as_deref(), Some("雪\n😀"));
         assert_eq!(web_view_string(&[34, 0xd800, 34], false), None);
     }

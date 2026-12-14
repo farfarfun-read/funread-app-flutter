@@ -8,13 +8,91 @@ import com.farfarfun.funread.help.source.SourceVerificationHelp
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.ui.association.VerificationCodeActivity
+import com.farfarfun.funread.ui.browser.WebViewActivity
 import com.script.rhino.runScriptWithContext
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.FutureTask
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.EmptyCoroutineContext
+
+internal fun browserFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val source = BookSource(bookSourceName = "CI Web", bookSourceUrl = "https://ci.invalid/web")
+    val requests = ConcurrentLinkedQueue<String>()
+    val page = """<html><head><title>CI Document</title></head><body><p>雪</p>""" +
+        """<script>document.querySelector('p').textContent='Changed 😀'</script></body></html>"""
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            requests.add(session.uri)
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page)
+        }
+    }
+    server.start()
+    try {
+        for (path in listOf("/open", "/default", "/dom", "/reload", "/exit")) {
+            val url = "http://127.0.0.1:${server.listeningPort}$path"
+            val monitor = instrumentation.addMonitor(WebViewActivity::class.java.name, null, false)
+            val result = FutureTask {
+                runCatching {
+                    runScriptWithContext(EmptyCoroutineContext) {
+                        val analyzer = AnalyzeRule(source = source)
+                        when (path) {
+                            "/open" -> analyzer.evalJS("java.startBrowser(result, 'CI')", url)
+                            "/default" -> analyzer.evalJS("java.startBrowserAwait(result, 'CI').body()", url).toString()
+                            "/dom" -> analyzer.evalJS("java.startBrowserAwait(result, 'CI', false).body()", url).toString()
+                            else -> analyzer.startBrowserAwait(url, "CI", true).apply {
+                                assertEquals(url, this.url())
+                                assertEquals(200, code())
+                            }.body
+                        }
+                    }
+                }
+            }
+            Thread(result).start()
+            val activity = monitor.waitForActivityWithTimeout(10000)
+            try {
+                checkNotNull(activity)
+                with(activity.intent) {
+                    assertEquals(url, getStringExtra("url"))
+                    assertEquals(source.getKey(), getStringExtra("sourceOrigin"))
+                    assertEquals(path != "/open", getBooleanExtra("sourceVerificationEnable", false))
+                    assertEquals(path != "/dom", getBooleanExtra("refetchAfterSuccess", false))
+                }
+                expectVisible("CI Document", "CI Web", context.getString(R.string.ok))
+                if (path == "/open") {
+                    result.get(5, TimeUnit.SECONDS).getOrThrow()
+                    capture("browser")
+                } else check(!result.isDone)
+                if (path == "/exit") instrumentation.runOnMainSync { activity.finish() }
+                else clickLabel(context.getString(R.string.ok))
+                val response = result.get(10, TimeUnit.SECONDS)
+                val end = SystemClock.elapsedRealtime() + 5000
+                while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+                check(activity.isDestroyed)
+                when (path) {
+                    "/exit" -> assertEquals("验证结果为空", response.exceptionOrNull()?.message)
+                    "/dom" -> assertEquals(page.replace("<p>雪</p>", "<p>Changed 😀</p>"), response.getOrThrow())
+                    "/default", "/reload" -> assertEquals(page, response.getOrThrow())
+                }
+                assertEquals(if (path in listOf("/default", "/reload")) 2 else 1, requests.count { it == path })
+            } finally {
+                instrumentation.removeMonitor(monitor)
+                instrumentation.runOnMainSync { if (activity?.isFinishing == false) activity.finish() }
+                if (!result.isDone) {
+                    SourceVerificationHelp.checkResult(source.getKey())
+                    runCatching { result.get(5, TimeUnit.SECONDS) }
+                }
+                if (result.isDone) SourceVerificationHelp.clearResult(source.getKey())
+            }
+        }
+    } finally {
+        server.stop()
+    }
+}
 
 internal fun verificationFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()

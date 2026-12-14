@@ -431,6 +431,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun browserResults() {
+        browserFixture({})
+    }
+
+    @Test
     fun cancelImagePrompt() {
         verificationFixture({})
     }
