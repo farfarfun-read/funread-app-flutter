@@ -1,5 +1,6 @@
 package com.farfarfun.funread.base
 
+import android.content.Context
 import android.view.View
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -13,6 +14,21 @@ import com.farfarfun.funread.ui.widget.code.wrapPattern
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.isTrue
 import io.flutter.plugin.common.MethodCall
+
+internal fun Context.sourceSyntax() = listOf(
+    funReadPattern to R.color.md_orange_900,
+    jsonPattern to R.color.md_blue_800,
+    wrapPattern to R.color.md_blue_grey_500,
+    operationPattern to R.color.md_orange_900,
+    jsPattern to R.color.md_light_blue_600
+).map { (pattern, color) ->
+    val syntax = when (pattern) {
+        funReadPattern -> "rule"
+        jsonPattern -> "json"
+        else -> "js"
+    }
+    listOf(pattern.pattern(), syntax, getColor(color))
+}
 
 open class SourceFields : ReaderPane("sourceFields") {
     companion object {
@@ -45,20 +61,7 @@ open class SourceFields : ReaderPane("sourceFields") {
     override val labels = emptyMap<String, Int>()
     override fun settings(): Map<String, Any> = mapOf(
         "maxLines" to AppConfig.sourceEditMaxLine,
-        "syntax" to listOf(
-            funReadPattern to R.color.md_orange_900,
-            jsonPattern to R.color.md_blue_800,
-            wrapPattern to R.color.md_blue_grey_500,
-            operationPattern to R.color.md_orange_900,
-            jsPattern to R.color.md_light_blue_600
-        ).map { (pattern, color) ->
-            val syntax = when (pattern) {
-                funReadPattern -> "rule"
-                jsonPattern -> "json"
-                else -> "js"
-            }
-            listOf(pattern.pattern(), syntax, requireContext().getColor(color))
-        }
+        "syntax" to requireContext().sourceSyntax()
     )
 
     private fun snapshot() = mapOf(

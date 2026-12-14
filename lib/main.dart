@@ -94,6 +94,7 @@ class FunRead extends StatelessWidget {
       "/checkSource" => const CheckSourcePanel(),
       "/sourceGroups" => const SourceGroupsPanel(),
       "/sourceFields" => const SourceFieldsPanel(),
+      "/codeEditor" => const CodeEditorPanel(),
       "/dict" => const DictPanel(),
       "/ruleEdit" => const RuleEditPanel(),
       "/replaceEdit" => const ReplaceEditPanel(),

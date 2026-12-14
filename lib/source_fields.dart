@@ -71,8 +71,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         if (value is bool) return null;
         final mode = formats?[rows[i]['key']] as String?;
         final rules = mode == null ? syntax : syntax.where((rule) => rule[1] == mode);
-        final pattern = patterns.putIfAbsent(mode, () =>
-            RegExp(rules.map((entry) => '(${entry.first})').join('|')));
+        final pattern = patterns.putIfAbsent(mode, () => _syntaxPattern(rules));
         final input = _CodeController(value, pattern, [for (final entry in rules) Color(entry.last)], mode);
         input.focus.addListener(() {
           if (revision != _revision) return;
@@ -156,6 +155,99 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         },
         child: Align(alignment: Alignment.topCenter, child: fields),
       ),
+    ));
+  }
+}
+
+RegExp _syntaxPattern(Iterable<List> rules) =>
+    RegExp(rules.map((entry) => '(${entry.first})').join('|'));
+
+class CodeEditorPanel extends StatefulWidget {
+  const CodeEditorPanel({super.key});
+
+  @override
+  State<CodeEditorPanel> createState() => _CodeEditorState();
+}
+
+class _CodeEditorState extends State<CodeEditorPanel> {
+  static const _editor = MethodChannel('funread/codeEditor');
+  _CodeController? _input;
+  Map? _config;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final config = (await _editor.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      if (config['save'] != null) {
+        await precacheImage(MemoryImage(config['save']), context);
+        if (!mounted) return;
+      }
+      final rules = List<List>.from(config['syntax']);
+      final input = _CodeController(config['code'], _syntaxPattern(rules),
+        [for (final rule in rules) Color(rule.last)], null);
+      setState(() {
+        _input = input;
+        _config = config;
+        _error = null;
+      });
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _editor.invokeMethod<void>('save', _input!.text);
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.message ?? error.code;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _input?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = _config;
+    if (config == null) {
+      if (_error == null) return const SizedBox.shrink();
+      return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+    }
+    final readOnly = config['save'] == null;
+    return ReaderTheme(config: config, child: Material(color: Color(config['background']),
+      child: Column(children: [
+        SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
+          elevation: 0, title: Text(readOnly ? 'code view' : 'code edit'), actions: [
+            if (!readOnly) IconButton(tooltip: config['labels']['save'],
+              icon: ImageIcon(MemoryImage(config['save'])), onPressed: _save),
+          ])),
+        Expanded(child: TextField(
+          controller: _input, focusNode: _input!.focus, readOnly: readOnly,
+          inputFormatters: const [SourceIndent()], autocorrect: false, enableSuggestions: false,
+          expands: true, maxLines: null, textAlignVertical: TextAlignVertical.top,
+          style: TextStyle(fontSize: 18, color: Color(config['text'])),
+          cursorColor: Color(config['accent']),
+          decoration: InputDecoration(border: InputBorder.none, contentPadding: const EdgeInsets.all(12),
+            errorText: _error),
+        )),
+      ]),
     ));
   }
 }

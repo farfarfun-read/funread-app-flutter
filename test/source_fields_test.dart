@@ -7,6 +7,52 @@ import 'package:funread_app_flutter/reader_form.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 
 void main() {
+  testWidgets('code preview is selectable and only an editable import can submit JSON', (tester) async {
+    const channel = MethodChannel('funread/codeEditor');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    const source = '{"name":"雪😀"}';
+    var editable = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'text': 0xff111111, 'accent': 0xff444444,
+          'syntax': [['name', 'json', 0xff0000ff]], 'code': source,
+          'labels': {'save': '保存'}, if (editable) 'save': pixel,
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: CodeEditorPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('code view'), findsOneWidget);
+    final field = find.byType(TextField);
+    final input = tester.widget<TextField>(field);
+    expect(input.readOnly, isTrue);
+    expect(input.enableInteractiveSelection, isTrue);
+    expect(find.byTooltip('保存'), findsNothing);
+    final text = input.controller!.buildTextSpan(context: tester.element(field), withComposing: false);
+    expect(text.toPlainText(), source);
+    expect(text.children![1].style!.color, const Color(0xff0000ff));
+    editable = true;
+    await tester.pumpWidget(const MaterialApp(home: CodeEditorPanel(key: ValueKey('edit'))));
+    for (var i = 0; i < 100 && find.byTooltip('保存').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('code edit'), findsOneWidget);
+    const changed = '{\n  "name": "风"\n}';
+    await tester.enterText(field, changed);
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'save');
+    expect(calls.single.arguments, changed);
+  });
+
   testWidgets('variable editor keeps raw text, clears and discards without saving', (tester) async {
     await tester.binding.setSurfaceSize(const Size(288, 320));
     addTearDown(() => tester.binding.setSurfaceSize(null));

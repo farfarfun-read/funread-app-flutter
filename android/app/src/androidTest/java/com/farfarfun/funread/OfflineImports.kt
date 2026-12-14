@@ -184,12 +184,28 @@ internal fun importFixture(capture: (String) -> Unit) {
         fun preview(link: String, content: String, label: String) {
             launch(link, content) {
                 expectVisible(label, "新增", count(1, 1))
-                clickLabel(label)
+                if (link == "import/rssSource") {
+                    clickLabel(context.getString(R.string.open), ignoreCase = true)
+                    val save = context.getString(R.string.action_save)
+                    expectVisible("code edit", label, save)
+                    capture("importCode")
+                    changeField(label, content.substring(1, content.lastIndex).replace(label, "CI edited 雪"))
+                    clickLabel(save)
+                    expectVisible("CI edited 雪", count(1, 1), absent = label)
+                    clickLabel("CI edited 雪")
+                } else {
+                    clickLabel(label)
+                }
                 expectVisible(count(0, 1))
                 clickLabel(context.getString(R.string.cancel))
             }
         }
-        for (link in listOf("import/rssSource", "rsssource/importonline")) preview(link, rss, "CI RSS")
+        val feed = "https://ci.invalid/rss"
+        check(appDb.rssSourceDao.getByKey(feed) == null)
+        for (link in listOf("import/rssSource", "rsssource/importonline")) {
+            preview(link, rss, "CI RSS")
+            assertEquals(null, appDb.rssSourceDao.getByKey(feed))
+        }
         for (link in listOf("import/replaceRule", "replace/importonline")) preview(link, replace, "CI replace")
         preview("import/httpTTS", """{"name":"CI voice","url":"https://ci.invalid/tts"}""", "CI voice")
         preview("import/dictRule", """{"name":"CI dict","showRule":"a"}""", "CI dict")
