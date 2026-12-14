@@ -12,7 +12,6 @@ class RemoteBookAdapter : BookFileRows<RemoteBook>() {
     }
 
     private val host get() = requireActivity() as CallBack
-    override fun updateCount() = host.upCountView()
     override fun folder(item: RemoteBook) = item.isDir
     override fun shelved(item: RemoteBook) = item.isOnBookShelf
     override fun fields(item: RemoteBook) =

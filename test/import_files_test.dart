@@ -14,6 +14,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {'folder': pixel, 'book': pixel, 'accent': 0xff0000ff, 'primary': 0xff000000,
+          'local': true, 'elevation': 2, 'bottom': 0xffffffff, 'bottomText': 0xff000000,
+          'disabled': 0xffcccccc, 'labels': {'add': '加入书架', 'inverse': '反选', 'more': '更多', 'delete': '删除'},
           'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xff555555};
       }
       calls.add(call);
@@ -29,7 +31,8 @@ void main() {
         channel.codec.encodeMethodCall(MethodCall(method, data)), null);
       await tester.pumpAndSettle();
     }
-    await send('rows', {'revision': 7, 'items': [
+    const empty = {'enabled': false, 'all': false, 'count': '全选（0/1）'};
+    await send('rows', {...empty, 'revision': 7, 'items': [
       {'name': '目录', 'folder': true, 'book': false},
       for (final name in ['读过😀.txt', '新书.txt'])
         {'name': name, 'folder': false, 'book': name.startsWith('读'), 'reimport': name.startsWith('读'),
@@ -42,14 +45,28 @@ void main() {
     expect(find.text('42KB'), findsNWidgets(2));
     await tester.tap(find.text('目录'));
     await tester.longPress(find.text('读过😀.txt'));
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.text('加入书架'));
+    await tester.tap(find.text('反选'));
+    await tester.tap(find.byType(Checkbox).first);
     expect(calls.map((c) => c.method), ['ready', 'tap', 'hold', 'tap']);
     for (var i = 0; i < 3; i++) {
       expect(calls[i + 1].arguments, {'revision': 7, 'index': i});
     }
-    await send('checked', [2]);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
-    await send('rows', {'revision': 8, 'items': []});
-    expect(find.byType(Checkbox), findsNothing);
+    await tester.tap(find.text('全选（0/1）'));
+    expect(calls.last.arguments, {'revision': 7, 'value': true});
+    await send('checked', {'revision': 8, 'indices': [2], 'enabled': true, 'all': true, 'count': '取消全选（1/1）'});
+    expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).every((item) => item.value!), isTrue);
+    await tester.tap(find.text('反选'));
+    await tester.tap(find.text('加入书架'));
+    await tester.tap(find.text('取消全选（1/1）'));
+    expect(calls.last.arguments, {'revision': 8, 'value': false});
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await send('rows', {...empty, 'revision': 9, 'items': []});
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(calls.skip(4).map((c) => c.method), ['all', 'inverse', 'add', 'all', 'delete']);
+    expect(calls.last.arguments, {'revision': 8});
+    expect(find.byType(Checkbox), findsOneWidget);
   });
 }

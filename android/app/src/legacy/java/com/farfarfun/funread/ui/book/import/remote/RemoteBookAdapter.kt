@@ -28,6 +28,8 @@ class RemoteBookAdapter(context: Context, val callBack: CallBack) :
             val adapter = RemoteBookAdapter(host, host)
             binding.recyclerView.layoutManager = LinearLayoutManager(host)
             binding.recyclerView.adapter = adapter
+            binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)
+            binding.selectActionBar.setCallBack(host)
             return adapter
         }
     }

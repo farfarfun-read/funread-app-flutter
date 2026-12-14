@@ -138,6 +138,10 @@ internal fun bookFilesFixture(remote: Boolean, capture: (String) -> Unit) {
         capture(if (remote) "remoteFiles" else "localFiles")
         clickLabel(count(1))
         expectVisible(count(2))
+        clickLabel(context.getString(R.string.revert_selection))
+        expectVisible(count(0))
+        clickLabel(count(0))
+        expectVisible(count(2))
         clickLabel(count(2))
         expectVisible(count(0))
     }

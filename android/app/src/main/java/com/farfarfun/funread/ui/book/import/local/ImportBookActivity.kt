@@ -101,11 +101,15 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_del_selection -> viewModel.deleteDoc(adapter.selected) {
-                adapter.removeSelection()
-            }
+            R.id.menu_del_selection -> deleteSelected()
         }
         return false
+    }
+
+    internal fun deleteSelected() {
+        val files = adapter.selected.toHashSet()
+        if (files.isEmpty()) return
+        viewModel.deleteDoc(files) { adapter.removeSelection(files) }
     }
 
     override fun selectAll(selectAll: Boolean) {
@@ -118,7 +122,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
-        viewModel.addToBookshelf(adapter.selected) {
+        viewModel.addToBookshelf(adapter.selected.toHashSet()) {
             adapter.selected.forEach {
                 it.isOnBookShelf = true
             }
@@ -131,10 +135,6 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         binding.layTop.setBackgroundColor(backgroundColor)
         binding.tvEmptyMsg.setText(R.string.empty_msg_import_book)
         adapter = ImportBookAdapter.attach(this, binding)
-        binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)
-        binding.selectActionBar.inflateMenu(R.menu.import_book_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     private fun initEvent() {

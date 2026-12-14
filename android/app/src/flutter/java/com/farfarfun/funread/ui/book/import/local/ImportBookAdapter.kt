@@ -12,7 +12,6 @@ class ImportBookAdapter : BookFileRows<ImportBook>() {
     }
 
     private val host get() = requireActivity() as CallBack
-    override fun updateCount() = host.upCountView()
     override fun folder(item: ImportBook) = item.isDir
     override fun shelved(item: ImportBook) = item.isOnBookShelf
     override fun fields(item: ImportBook) =

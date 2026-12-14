@@ -81,8 +81,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     private fun initView() {
         binding.layTop.setBackgroundColor(backgroundColor)
         adapter = RemoteBookAdapter.attach(this, binding)
-        binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)
-        binding.selectActionBar.setCallBack(this)
         if (!LocalConfig.webDavBookHelpVersionIsLast) {
             showHelp("webDavBookHelp")
         }
@@ -150,7 +148,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
         binding.refreshProgressBar.isAutoLoading = true
-        viewModel.addToBookshelf(adapter.selected) {
+        viewModel.addToBookshelf(adapter.selected.toHashSet()) {
             adapter.selected.clear()
             adapter.notifyDataSetChanged()
             binding.refreshProgressBar.isAutoLoading = false

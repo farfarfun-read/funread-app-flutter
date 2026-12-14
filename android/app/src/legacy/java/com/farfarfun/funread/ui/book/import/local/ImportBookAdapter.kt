@@ -25,6 +25,10 @@ class ImportBookAdapter(context: Context, val callBack: CallBack) :
             binding.recyclerView.layoutManager = LinearLayoutManager(host)
             binding.recyclerView.adapter = adapter
             binding.recyclerView.recycledViewPool.setMaxRecycledViews(0, 15)
+            binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)
+            binding.selectActionBar.inflateMenu(R.menu.import_book_sel)
+            binding.selectActionBar.setOnMenuItemClickListener(host)
+            binding.selectActionBar.setCallBack(host)
             return adapter
         }
     }
@@ -136,12 +140,14 @@ class ImportBookAdapter(context: Context, val callBack: CallBack) :
         callBack.upCountView()
     }
 
-    fun removeSelection() {
+    fun removeSelection(files: Set<ImportBook>) {
         for (i in getItems().lastIndex downTo 0) {
-            if (getItem(i) in selected) {
+            if (getItem(i) in files) {
                 removeItem(i)
             }
         }
+        selected.removeAll(files)
+        callBack.upCountView()
     }
 
     interface CallBack {
