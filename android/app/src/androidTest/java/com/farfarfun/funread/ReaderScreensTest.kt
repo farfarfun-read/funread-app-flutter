@@ -44,6 +44,8 @@ import com.farfarfun.funread.ui.dict.DictDialog
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.rss.subscription.RuleSubActivity
 import com.farfarfun.funread.data.entities.SearchKeyword
+import com.farfarfun.funread.data.entities.Server
+import com.farfarfun.funread.ui.book.import.remote.ServerConfigDialog
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.ui.book.explore.ExploreShowActivity
 import fi.iki.elonen.NanoHTTPD
@@ -249,6 +251,33 @@ internal fun speechEngineFixture(capture: (String) -> Unit) {
         AppConfig.ttsEngine = initial
         ReadAloud.upReadAloudClass()
         dao.delete(engine)
+    }
+}
+
+internal fun serverEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dao = appDb.serverDao
+    val server = Server(id = 4611686018427387906L, name = "CI WebDAV", sortNumber = 23,
+        config = """{"url":"https://ci.invalid/dav","username":"CI Reader","password":"ci-sample"}""")
+    check(dao.get(server.id) == null)
+    try {
+        dao.insert(server)
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            scenario.onActivity { ServerConfigDialog(server.id).show(it.supportFragmentManager, "server") }
+            expectVisible(server.name, "WEBDAV", "https://ci.invalid/dav", "CI Reader", absent = "ci-sample")
+            capture("serverEditor")
+            val name = if (edit == null) server.name else "CI 雪😀"
+            edit?.invoke(server.name, name)
+            clickLabel(context.getString(R.string.action_save))
+            expectVisible("GPL-3.0", absent = "CI Reader")
+            val saved = checkNotNull(dao.get(server.id))
+            assertEquals(name, saved.name)
+            assertEquals(server.type, saved.type)
+            assertEquals(server.sortNumber, saved.sortNumber)
+            assertEquals(server.getWebDavConfig(), saved.getWebDavConfig())
+        }
+    } finally {
+        dao.delete(server)
     }
 }
 
@@ -494,6 +523,11 @@ class ReaderScreensTest {
     @Test
     fun sourceEditors() {
         sourceEditorsFixture({})
+    }
+
+    @Test
+    fun serverEditor() {
+        serverEditorFixture({})
     }
 
     @Test
