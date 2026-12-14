@@ -62,6 +62,7 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
+import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.ui.widget.image.PhotoView
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.config.BackupConfigFragment
@@ -529,6 +530,46 @@ internal fun bookmarkEditorFixture(capture: (String) -> Unit, edit: ((String, St
     }
 }
 
+internal fun waitDialogFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val loading = instrumentation.targetContext.getString(R.string.loading)
+    ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+        expectVisible("GPL-3.0")
+        lateinit var dialog: WaitDialog
+        var cancelled = 0
+        scenario.onActivity {
+            dialog = WaitDialog(it)
+            dialog.setOnCancelListener { cancelled++ }
+            dialog.show()
+        }
+        expectVisible(loading)
+        val progress = "添加中... (23)"
+        scenario.onActivity {
+            val now = SystemClock.uptimeMillis()
+            val outside = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, -100f, -100f, 0)
+            try {
+                dialog.dispatchTouchEvent(outside)
+            } finally {
+                outside.recycle()
+            }
+            check(dialog.isShowing)
+            dialog.setText(progress)
+        }
+        expectVisible(progress, absent = loading)
+        capture("waitProgress")
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        expectVisible("GPL-3.0", absent = progress)
+        scenario.onActivity {
+            assertEquals(1, cancelled)
+            dialog.setText(R.string.loading).show()
+        }
+        expectVisible(loading, absent = progress)
+        scenario.onActivity { dialog.dismiss() }
+        expectVisible("GPL-3.0", absent = loading)
+        scenario.onActivity { assertEquals(1, cancelled) }
+    }
+}
+
 internal fun photoFixture(capture: (String) -> Unit) {
     val key = "offline://ci/photo"
     check(ImageProvider.get(key) == null)
@@ -966,6 +1007,11 @@ class ReaderScreensTest {
     @Test
     fun dictionaryLookup() {
         dictionaryFixture {}
+    }
+
+    @Test
+    fun waitDialogLifecycle() {
+        waitDialogFixture {}
     }
 
     @Test

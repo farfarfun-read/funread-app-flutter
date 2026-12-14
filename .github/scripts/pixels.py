@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 failures = []
-screens = ("records", "bookmarks", "bookmarkEditor", "bookmarkEditorLater", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "plainText", "textList", "photo", "photoZoom", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceLogin", "webLogin", "sourceGroups", "pickSource", "rssList", "rssReading", "rssFavoriteEdit", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "sourceVariable", "rssVariable", "bookVariable", "urlOption", "ttsEditor", "serverEditor", "servers", "checkSource", "restoreIgnore", "backupSettings", "webDavDevice", "uploadRule", "coverConfig", "coverRule", "themes", "themeSettings", "iconPicker", "fontScale", "backgroundActions", "backgroundBlur", "themeName", "welcomeConfig", "welcomeImage", "cleanCache", "otherSettings", "languagePicker", "clearWebViewData", "shrinkDatabase", "localFiles", "remoteFiles", "fileManager", "filePicker", "fileActions", "qrScan", "manualPath", "folderPicker", "speechEngines", "speechEnginesLater", "audio", "audioTimer", "importSources", "importCode", "openUrl", "verification", "browser", "scopeGroups", "scopeSources", "searchHistory", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "edit", "edited")
+screens = ("records", "bookmarks", "bookmarkEditor", "bookmarkEditorLater", "favorites", "rssHistory", "subscriptions", "cache", "dictionary", "dictionaryLater", "dictEdit", "about", "crashes", "plainText", "textList", "photo", "photoZoom", "waitProgress", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "sourceLogin", "webLogin", "sourceGroups", "pickSource", "rssList", "rssReading", "rssFavoriteEdit", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "sourceVariable", "rssVariable", "bookVariable", "urlOption", "ttsEditor", "serverEditor", "servers", "checkSource", "restoreIgnore", "backupSettings", "webDavDevice", "uploadRule", "coverConfig", "coverRule", "themes", "themeSettings", "iconPicker", "fontScale", "backgroundActions", "backgroundBlur", "themeName", "welcomeConfig", "welcomeImage", "cleanCache", "otherSettings", "languagePicker", "clearWebViewData", "shrinkDatabase", "localFiles", "remoteFiles", "fileManager", "filePicker", "fileActions", "qrScan", "manualPath", "folderPicker", "speechEngines", "speechEnginesLater", "audio", "audioTimer", "importSources", "importCode", "openUrl", "verification", "browser", "scopeGroups", "scopeSources", "searchHistory", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", "reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "edit", "edited")
 for screen in sys.argv[2:] or screens:
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
@@ -80,6 +80,15 @@ for screen in sys.argv[2:] or screens:
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
+        if screen == "waitProgress":
+            # Spinner phase varies. Check the message in the light dialog, not the dimmed activity.
+            region = (original.width * 2 // 5, original.height * 46 // 100,
+                      original.width * 3 // 4, original.height // 2)
+            for frame in (original, other):
+                low, high = frame.crop(region).convert("L").getextrema()
+                if high < 220 or high - low < 50:
+                    failures.append(f"{phase} missing progress label")
+            continue
         if screen == "qrScan":
             # Camera frames vary independently of the static toolbar.
             toolbar = changed.crop((0, 24, original.width, 80))

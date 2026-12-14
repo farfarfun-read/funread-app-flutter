@@ -28,6 +28,7 @@ import 'logs.dart';
 import 'manga_footer.dart';
 import 'confirmation.dart';
 import 'page_keys.dart';
+import 'wait.dart';
 import 'number_picker.dart';
 import 'reader_background.dart';
 import 'reader_layout.dart';
@@ -143,6 +144,7 @@ class FunRead extends StatelessWidget {
       "/audio" => const AudioScreen(),
       "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
+      "/wait" => const WaitPanel(),
       "/readerBackground" => const ReaderBackground(),
       "/readStyle" => const ReaderLayoutPanel.style(),
       "/padding" => const ReaderLayoutPanel(),
