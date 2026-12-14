@@ -47,6 +47,39 @@ fn decode(hex: &[u8]) -> Option<Vec<u8>> {
         .collect()
 }
 
+fn encoded_field(mut field: &[u8]) -> bool {
+    while let Some((&byte, rest)) = field.split_first() {
+        if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) {
+            field = rest;
+        } else if byte == b'%' && rest.len() >= 2 && rest[..2].iter().all(u8::is_ascii_hexdigit) {
+            field = &rest[2..];
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+fn form_fields(input: &[u8], preserve: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    for pair in input.split(|&b| b == b'&') {
+        if !out.is_empty() {
+            out.push(b'&');
+        }
+        for (index, field) in pair.splitn(2, |&b| b == b'=').enumerate() {
+            if index == 1 {
+                out.push(b'=');
+            }
+            if preserve && encoded_field(field) {
+                out.extend_from_slice(field);
+            } else {
+                out.extend(encode(field, true));
+            }
+        }
+    }
+    out
+}
+
 fn base64_encode(bytes: &[u8], flags: i32) -> Vec<u8> {
     let encoder = match (flags & 8 != 0, flags & 1 != 0) {
         (false, false) => STANDARD,
@@ -95,6 +128,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
             0 => encode(&bytes, true),
             1 => encode(&bytes, false),
             2 => decode(&bytes)?,
+            3 | 4 => form_fields(&bytes, mode == 3),
             16..=31 => base64_encode(&bytes, mode),
             32..=47 => base64_decode(bytes, mode)?,
             _ => return None,
@@ -107,6 +141,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn form_checks_key_and_value_separately_and_keeps_padding() {
+        let input = b"&&%aF=x y&key=YQ==&&a%20=b%2B&";
+        let expected = b"%aF=x+y&key=YQ%3D%3D&&a%20=b%2B&";
+        assert_eq!(form_fields(input, true), expected);
+        assert_eq!(form_fields(b"%af=%2B", false), b"%25af=%252B");
+    }
 
     #[test]
     fn android_wrapping_padding_and_url_alphabet() {

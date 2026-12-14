@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
+import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import java.net.URLEncoder
 import org.junit.Assert.assertArrayEquals
@@ -13,6 +14,28 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun bookSourceFormFields() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val values = listOf("", " ", "😀雪", "abc", "*-._", "=", "==", "a+b", "%", "%2F", "%ff", "x y", "&")
+        for (key in values) for (value in values) for (tail in values) {
+            val input = "&&$key=$value&&$tail&"
+            for (mode in listOf(NativeCore.FORM_FIELDS, NativeCore.FORM_FIELDS_UTF8)) {
+                val expected = buildString {
+                    for (pair in input.split('&')) {
+                        if (isNotEmpty()) append('&')
+                        append(pair.split('=', limit = 2).joinToString("=") { field ->
+                            if (mode == NativeCore.FORM_FIELDS && NetworkUtils.encodedForm(field)) field
+                            else URLEncoder.encode(field, "UTF-8")
+                        })
+                    }
+                }
+                val result = NativeCore.convert(input.toByteArray(), mode)
+                assertEquals("$input mode=$mode", expected, result?.toString(Charsets.US_ASCII))
+            }
+        }
     }
 
     @Test

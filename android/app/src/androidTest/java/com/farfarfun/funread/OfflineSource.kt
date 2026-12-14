@@ -16,6 +16,7 @@ import com.farfarfun.funread.model.webBook.BookList
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.HtmlFormatter
 import fi.iki.elonen.NanoHTTPD
+import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
@@ -118,6 +119,15 @@ private suspend fun pagedBookSource(): String {
             val path = session.uri
             requests.add("$path ${session.headers["x-fixture"]}")
             val body = when (path) {
+                "/form" -> {
+                    val size = session.headers["content-length"]?.toIntOrNull() ?: 0
+                    if (session.method != Method.POST || size !in 1..1024) {
+                        return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "invalid form")
+                    }
+                    val data = ByteArray(size)
+                    DataInputStream(session.inputStream).readFully(data)
+                    data.toString(Charsets.US_ASCII)
+                }
                 "/search/2" -> """<article><b>山海</b><i>作者：甲</i><a href="/book">阅读</a></article>"""
                 "/book" -> """<h1>山海</h1><em>甲 著</em><a href="/toc">目录</a>"""
                 "/toc" -> """<li data-vip="YES" data-pay="no"><a href="/one">第一章</a></li>
@@ -161,7 +171,13 @@ private suspend fun pagedBookSource(): String {
             assertEquals(body, BookHelp.getContent(book, first))
             val expected = listOf("/search/2", "/book", "/toc", "/toc2", "/one", "/one-2")
             assertEquals(expected.map { "$it local" }, requests.toList())
-            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body).toString()
+            val forms = listOf("", ",\"charset\":\"UTF-8\"").map { charset ->
+                val url = """$origin/form,{"method":"POST","body":"&&x=%2f&雪=a b+&b=YQ=="$charset}"""
+                AnalyzeUrl(url, source = source).getStrResponseAwait().body
+            }
+            val tail = "&%E9%9B%AA=a+b%2B&b=YQ%3D%3D"
+            assertEquals(listOf("x=%2f$tail", "x=%252f$tail"), forms)
+            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms).toString()
         } finally {
             BookHelp.clearCache(book)
         }

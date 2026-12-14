@@ -303,6 +303,10 @@ class AnalyzeUrl(
             }
             return queryEncoder.encode(params, charset)
         }
+        if (charset == Charsets.UTF_8 && NativeCore.available) {
+            val mode = if (checkEncoded) NativeCore.FORM_FIELDS else NativeCore.FORM_FIELDS_UTF8
+            NativeCore.convert(params.toByteArray(), mode)?.let { return it.toString(Charsets.US_ASCII) }
+        }
         val len = params.length
         val sb = StringBuilder()
         var pos = 0
