@@ -5,6 +5,7 @@ mod bookmarks;
 mod chapters;
 mod content;
 mod encoding;
+mod epub;
 mod favorites;
 mod html;
 mod layout;

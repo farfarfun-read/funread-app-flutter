@@ -377,6 +377,25 @@ class ExportBookService : BaseService() {
         }
     }
 
+    private fun render(model: String, vararg fields: String): ByteArray? {
+        if (!NativeCore.available) return null
+        return NativeCore.epubHtml(model.toCharArray(), Array(fields.size) { fields[it].toCharArray() },
+            AppPattern.unicodeSpaces)
+    }
+
+    private fun chapterResource(title: String, text: String, model: String, href: String): Resource {
+        return render(model, title, text)?.let { Resource(it, href) }
+            ?: ResourceUtil.createChapterResource(title, text, model, href)
+    }
+
+    private fun publicResource(
+        name: String, author: String, intro: String?, kind: String?, words: String?, model: String, href: String
+    ): Resource {
+        return render(model, name, author, intro.orEmpty(), kind.orEmpty(), words.orEmpty())
+            ?.let { Resource(it, href) }
+            ?: ResourceUtil.createPublicResource(name, author, intro, kind, words, model, href)
+    }
+
     private fun setAssets(doc: FileDoc, book: Book, epubBook: EpubBook): String {
         val customPath = doc.find("Asset")
         val contentModel = if (customPath == null) {//使用内置模板
@@ -408,7 +427,7 @@ class ExportBookService : BaseService() {
                         file.name.endsWith("html", true) -> {
                             epubBook.addSection(
                                 FileUtils.getNameExcludeExtension(file.name),
-                                ResourceUtil.createPublicResource(
+                                publicResource(
                                     book.name,
                                     book.getRealAuthor(),
                                     book.getDisplayIntro(),
@@ -476,7 +495,7 @@ class ExportBookService : BaseService() {
         )
         epubBook.addSection(
             getString(R.string.img_cover),
-            ResourceUtil.createPublicResource(
+            publicResource(
                 book.name,
                 book.getRealAuthor(),
                 book.getDisplayIntro(),
@@ -488,7 +507,7 @@ class ExportBookService : BaseService() {
         )
         epubBook.addSection(
             getString(R.string.book_intro),
-            ResourceUtil.createPublicResource(
+            publicResource(
                 book.name,
                 book.getRealAuthor(),
                 book.getDisplayIntro(),
@@ -562,7 +581,7 @@ class ExportBookService : BaseService() {
                     useReplace = useReplace
                 )
             }
-            val chapterResource = ResourceUtil.createChapterResource(
+            val chapterResource = chapterResource(
                 title.replace("\uD83D\uDD12", ""),
                 content1,
                 contentModel,
@@ -758,7 +777,7 @@ class ExportBookService : BaseService() {
                     }
                     epubBook.addSection(
                         title,
-                        ResourceUtil.createChapterResource(
+                        chapterResource(
                             title.replace("\uD83D\uDD12", ""),
                             content1,
                             contentModel,

@@ -8,6 +8,7 @@ import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import java.net.URLEncoder
+import me.ag2s.epublib.util.ResourceUtil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,6 +17,28 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun epubChapterAndFrontMatterMatchOriginalBytes() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val headings = listOf("", "Chapter", "Part  3 / 雪😀", "卷　壹", "a\tb c", "</span>", "{content}")
+        val pieces = listOf("", "　", "甲😀", " \t", " \r\n雪", "<IMG src='a'>", "<img x/>", "a<img x>",
+            "<img>", "<img  >", "\n\n", "<img\tx>\r\n", "{name}", "{intro}")
+        val chapter = "{title}\n{ori_title}<body>{content}</body>{title}"
+        val front = "{name}:{author}:{kind}:{wordCount}:{intro}"
+        val path = "Text/1.html"
+        fun render(template: String, vararg fields: String) = NativeCore.epubHtml(
+            template.toCharArray(), Array(fields.size) { fields[it].toCharArray() }, false
+        )
+        for (heading in headings) for (a in pieces) for (b in pieces) {
+            val text = a + b
+            val expected = ResourceUtil.createChapterResource(heading, text, chapter, path)
+            assertArrayEquals(expected.data, render(chapter, heading, text))
+            val cover = ResourceUtil.createPublicResource(heading, "作者", text, null, "23", front, path)
+            assertArrayEquals(cover.data, render(front, heading, "作者", text, "", "23"))
+        }
+        assertEquals(null, render(chapter, "\uD800", ""))
     }
 
     @Test
