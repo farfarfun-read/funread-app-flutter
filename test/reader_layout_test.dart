@@ -6,6 +6,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_layout.dart';
 
 void main() {
+  for (final values in [[199], [0, 10, 20, 30, 260]]) {
+    testWidgets('manga panel commits only released sliders and step actions (${values.length})', (tester) async {
+      const channel = MethodChannel('funread/mangaFilter');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'values': values, 'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
+            'minus': pixel, 'plus': pixel,
+            'labels': {for (final key in ['minus', 'plus', 'color', 'brightness', 'epaper', 'threshold']) key: key},
+          };
+        }
+        if (call.method != 'height') calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: Center(
+        child: SizedBox(width: 288, height: 320, child: ReaderLayoutPanel.manga()))));
+      await tester.pumpAndSettle();
+      expect(find.text(values.length == 1 ? 'threshold' : 'brightness'), findsOneWidget);
+      expect(find.byType(Slider), findsNWidgets(values.length));
+      final last = tester.widget<Slider>(find.byType(Slider).last);
+      expect(last.value, values.length == 1 ? 199 : 255);
+      last.onChanged!(221);
+      await tester.pump();
+      expect(find.text('221'), findsOneWidget);
+      expect(calls, isEmpty);
+      last.onChangeEnd!(221);
+      await tester.pumpAndSettle();
+      expect(calls.single.arguments, {'index': values.length - 1, 'value': 221});
+      await tester.tap(find.byTooltip('minus').first);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments, {'index': 0, 'value': values.length == 1 ? 220 : 0});
+    });
+  }
+
   testWidgets('title and footer changes use the correct slot and show cleared duplicates', (tester) async {
     const channel = MethodChannel('funread/tips');
     final messenger = tester.binding.defaultBinaryMessenger;

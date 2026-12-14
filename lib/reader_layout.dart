@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class ReaderLayoutPanel extends StatefulWidget {
-  const ReaderLayoutPanel({super.key, this.tips = false});
+  const ReaderLayoutPanel({super.key, this.tips = false}) : manga = false;
+  const ReaderLayoutPanel.manga({super.key}) : manga = true, tips = false;
   final bool tips;
+  final bool manga;
 
   @override
   State<ReaderLayoutPanel> createState() => _ReaderLayoutPanelState();
@@ -15,9 +17,10 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
   Map? _config;
   bool _failed = false;
   late List<int> _values;
-  late final _channel = MethodChannel(widget.tips ? 'funread/tips' : 'funread/padding');
+  late final _channel = MethodChannel(widget.manga ? 'funread/mangaFilter'
+      : widget.tips ? 'funread/tips' : 'funread/padding');
 
-  int _max(int i) => widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
+  int _max(int i) => widget.manga ? 255 : widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
 
   @override
   void initState() {
@@ -44,7 +47,8 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
       if (!mounted) return;
       setState(() {
         _config = config;
-        _values = List.generate(widget.tips ? 3 : 12, (i) => (config['values'][i] as int).clamp(0, _max(i)));
+        final values = config['values'] as List;
+        _values = List.generate(values.length, (i) => (values[i] as int).clamp(0, _max(i)));
         _failed = false;
       });
     } on PlatformException {
@@ -57,10 +61,10 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     _channel.invokeMethod('edge', {'index': i, 'value': _values[i]});
   }
 
-  Widget _edge(int i) {
+  Widget _edge(int i, [String? label]) {
     final config = _config!;
     final labels = config['labels'];
-    final title = labels[widget.tips ? const ['size', 'top', 'bottom'][i] : const ['top', 'bottom', 'left', 'right'][i % 4]];
+    final title = label ?? labels[widget.tips ? const ['size', 'top', 'bottom'][i] : const ['top', 'bottom', 'left', 'right'][i % 4]];
     Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
       tooltip: labels[key],
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
@@ -122,6 +126,17 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
         Flexible(child: Text(slot == null ? choice : choice[slot], textAlign: TextAlign.end)),
       ])),
     );
+  }
+
+  Widget _manga(Map config) {
+    final labels = config['labels'];
+    final epaper = _values.length == 1;
+    final channels = epaper ? [labels['threshold']] : [labels['brightness'], 'R', 'G', 'B', 'A'];
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(labels[epaper ? 'epaper' : 'color'],
+        style: TextStyle(fontSize: 18, height: 1.4, color: Color(config['accent'])))),
+      for (final (i, title) in channels.indexed) _edge(i, title),
+    ]);
   }
 
   Widget _tips(Map config) {
@@ -208,8 +223,8 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
           trackShape: const RectangularSliderTrackShape(),
         ),
         child: SingleChildScrollView(child: Padding(
-          key: _content, padding: EdgeInsets.all(widget.tips ? 16 : 10),
-          child: widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
+          key: _content, padding: EdgeInsets.all(widget.tips || widget.manga ? 16 : 10),
+          child: widget.manga ? _manga(config) : widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
             for (final (section, key) in const ['header', 'body', 'footer'].indexed) ...[
               _heading(key),
               for (var edge = 0; edge < 4; edge++) _edge(4 * section + edge),

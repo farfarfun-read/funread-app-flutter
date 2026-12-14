@@ -90,6 +90,7 @@ class FunRead extends StatelessWidget {
       "/aloudConfig" => const AloudConfigPanel(),
       "/pageKeys" => const PageKeysPanel(),
       "/padding" => const ReaderLayoutPanel(),
+      "/mangaFilter" => const ReaderLayoutPanel.manga(),
       "/tips" => const ReaderLayoutPanel(tips: true),
       _ => const RecordsScreen(),
     },

@@ -323,6 +323,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun mangaSettings() {
+        mangaSettingsFixture {}
+    }
+
+    @Test
     fun scriptArchives() {
         offlineArchives()
     }
