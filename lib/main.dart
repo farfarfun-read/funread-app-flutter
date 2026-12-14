@@ -44,6 +44,7 @@ import 'source_groups.dart';
 import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
+import 'upload_rule.dart';
 import 'verification.dart';
 
 void main() => runApp(const FunRead());
@@ -75,6 +76,7 @@ class FunRead extends StatelessWidget {
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
+      "/uploadRule" => const UploadRulePanel(),
       "/restoreIgnore" => const RestoreIgnorePanel(),
       "/checkSource" => const CheckSourcePanel(),
       "/sourceGroups" => const SourceGroupsPanel(),
