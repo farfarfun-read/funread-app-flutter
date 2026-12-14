@@ -33,6 +33,10 @@ class SearchMenu @JvmOverloads constructor(
     private val callBack: CallBack get() = activity as CallBack
     private val binding = ViewSearchMenuBinding.inflate(LayoutInflater.from(context), this, true)
 
+    private val controls = SearchControls(this, binding.readerSearchControls)
+    internal var searchInfo = ""
+        private set
+
     private val menuBottomIn: Animation = loadAnimation(context, R.anim.anim_readbook_bottom_in)
     private val menuBottomOut: Animation = loadAnimation(context, R.anim.anim_readbook_bottom_out)
     private val bgColor: Int = context.bottomBackground
@@ -52,12 +56,11 @@ class SearchMenu @JvmOverloads constructor(
         get() = searchResultList.getOrNull(currentSearchResultIndex)
     val previousSearchResult: SearchResult?
         get() = searchResultList.getOrNull(lastSearchResultIndex)
-    val bottomMenuVisible get() = isVisible && binding.llBottomMenu.isVisible
+    val bottomMenuVisible get() = isVisible && binding.readerSearchControls.isVisible
 
     init {
         initAnimation()
         initView()
-        bindEvent()
         updateSearchInfo()
     }
 
@@ -68,31 +71,23 @@ class SearchMenu @JvmOverloads constructor(
     }
 
     private fun initView() = binding.run {
-        llSearchBaseInfo.setBackgroundColor(bgColor)
-        tvCurrentSearchInfo.setTextColor(bottomBackgroundList)
-        llBottomBg.setBackgroundColor(bgColor)
+        readerSearchControls.setBackgroundColor(bgColor)
         fabLeft.backgroundTintList = bottomBackgroundList
         fabLeft.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         fabRight.backgroundTintList = bottomBackgroundList
         fabRight.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvMainMenu.setTextColor(textColor)
-        tvSearchResults.setTextColor(textColor)
-        tvSearchExit.setTextColor(textColor)
-        ivMainMenu.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        ivSearchResults.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        ivSearchExit.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        ivSearchContentUp.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        ivSearchContentDown.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvCurrentSearchInfo.setTextColor(textColor)
+        fabLeft.setOnClickListener { onSearchAction("previous") }
+        fabRight.setOnClickListener { onSearchAction("next") }
         applyNavigationBarPadding()
     }
 
 
     fun runMenuIn() {
+        controls.show()
         this.visible()
-        binding.llBottomMenu.visible()
+        binding.readerSearchControls.visible()
         binding.vwMenuBg.visible()
-        binding.llBottomMenu.startAnimation(menuBottomIn)
+        binding.readerSearchControls.startAnimation(menuBottomIn)
     }
 
     fun runMenuOut(onMenuOutEnd: (() -> Unit)? = null) {
@@ -101,15 +96,15 @@ class SearchMenu @JvmOverloads constructor(
         }
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
-            binding.llBottomMenu.startAnimation(menuBottomOut)
+            binding.readerSearchControls.startAnimation(menuBottomOut)
         }
     }
 
-    @SuppressLint("SetTextI18n")
     fun updateSearchInfo() {
         ReadBook.curTextChapter?.let {
-            binding.tvCurrentSearchInfo.text =
+            searchInfo =
                 """${context.getString(R.string.search_content_size)}: ${searchResultList.size} / 当前章节: ${it.title}"""
+            controls.update()
         }
     }
 
@@ -122,60 +117,19 @@ class SearchMenu @JvmOverloads constructor(
         }
     }
 
-    private fun bindEvent() = binding.run {
-        //搜索结果
-        llSearchResults.setOnClickListener {
-            runMenuOut {
-                callBack.openSearchActivity(selectedSearchResult?.query)
-            }
-        }
-
-        //主菜单
-        llMainMenu.setOnClickListener {
-            runMenuOut {
+    internal fun onSearchAction(action: String) {
+        when (action) {
+            "results" -> runMenuOut { callBack.openSearchActivity(selectedSearchResult?.query) }
+            "main" -> runMenuOut {
                 callBack.cancelSelect()
                 callBack.showMenuBar()
-                this@SearchMenu.invisible()
+                invisible()
             }
-        }
-
-        //退出
-        llSearchExit.setOnClickListener {
-            runMenuOut {
-                callBack.exitSearchMenu()
+            "exit" -> runMenuOut { callBack.exitSearchMenu() }
+            "previous", "next" -> if (hasSearchResult) {
+                updateSearchResultIndex(currentSearchResultIndex + if (action == "next") 1 else -1)
+                callBack.navigateToSearch(searchResultList[currentSearchResultIndex], currentSearchResultIndex)
             }
-        }
-
-        fabLeft.setOnClickListener {
-            updateSearchResultIndex(currentSearchResultIndex - 1)
-            callBack.navigateToSearch(
-                searchResultList[currentSearchResultIndex],
-                currentSearchResultIndex
-            )
-        }
-
-        ivSearchContentUp.setOnClickListener {
-            updateSearchResultIndex(currentSearchResultIndex - 1)
-            callBack.navigateToSearch(
-                searchResultList[currentSearchResultIndex],
-                currentSearchResultIndex
-            )
-        }
-
-        ivSearchContentDown.setOnClickListener {
-            updateSearchResultIndex(currentSearchResultIndex + 1)
-            callBack.navigateToSearch(
-                searchResultList[currentSearchResultIndex],
-                currentSearchResultIndex
-            )
-        }
-
-        fabRight.setOnClickListener {
-            updateSearchResultIndex(currentSearchResultIndex + 1)
-            callBack.navigateToSearch(
-                searchResultList[currentSearchResultIndex],
-                currentSearchResultIndex
-            )
         }
     }
 
@@ -206,7 +160,7 @@ class SearchMenu @JvmOverloads constructor(
 
             override fun onAnimationEnd(animation: Animation) {
                 isMenuOutAnimating = false
-                binding.llBottomMenu.invisible()
+                binding.readerSearchControls.invisible()
                 binding.vwMenuBg.invisible()
                 binding.vwMenuBg.setOnClickListener { runMenuOut() }
 
