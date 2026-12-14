@@ -21,8 +21,9 @@ import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
-class AutoReadDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
-    private val reader get() = requireActivity() as ReadBookActivity
+abstract class ReaderBottomDialog(private val height: Int) : BaseDialogFragment(R.layout.dialog_flutter_content) {
+    protected val reader get() = requireActivity() as ReadBookActivity
+    protected abstract fun panel(): ReaderPane
 
     override fun onStart() {
         super.onStart()
@@ -31,7 +32,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             setBackgroundDrawableResource(R.color.background)
             decorView.setPadding(0, 0, 0, 0)
             setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 129.dpToPx())
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height.dpToPx())
         }
     }
 
@@ -47,9 +48,21 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
         }
         view.setBackgroundColor(bottomBackground)
         if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
+            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, panel()).commitNow()
         }
     }
+
+    protected fun updateSpeechRate() {
+        ReadAloud.upTtsSpeechRate(reader)
+        if (!BaseReadAloudService.pause) {
+            ReadAloud.pause(reader)
+            ReadAloud.resume(reader)
+        }
+    }
+}
+
+class AutoReadDialog : ReaderBottomDialog(129) {
+    override fun panel() = Panel()
 
     class Panel : ReaderPane("autoRead") {
         private val host get() = requireParentFragment() as AutoReadDialog
@@ -75,11 +88,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             when (call.method) {
                 "speed" -> {
                     ReadBookConfig.autoReadSpeed = (call.arguments as Int).coerceIn(1, 120)
-                    ReadAloud.upTtsSpeechRate(reader)
-                    if (!BaseReadAloudService.pause) {
-                        ReadAloud.pause(reader)
-                        ReadAloud.resume(reader)
-                    }
+                    dialog.updateSpeechRate()
                 }
                 "menu" -> {
                     reader.showMenuBar()

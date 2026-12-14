@@ -6,6 +6,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/auto_read.dart';
 
 void main() {
+  testWidgets('read aloud rate, system switch, countdown and playback callbacks', (tester) async {
+    const channel = MethodChannel('funread/readAloud');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    const actions = ['back', 'forward', 'play', 'pause', 'stop', 'saveTimer', 'reduce', 'add',
+      'toc', 'menu', 'background', 'setting'];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'bar': 0xffffffff, 'foreground': 0xff333333, 'accent': 0xff006622,
+          'speed': 5, 'timer': 10, 'follow': true, 'paused': true,
+          'labels': {'speed': '语速', 'follow': '跟随系统', 'timer': '%d min', 'prev': '上一章', 'next': '下一章',
+            for (final action in actions) action: action},
+          'icons': {for (final action in actions) action: pixel},
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.bottomCenter,
+      child: SizedBox(width: 320, height: 228, child: AutoReadPanel.aloud()))));
+    await tester.pumpAndSettle();
+    Slider speed() => tester.widget<Slider>(find.byType(Slider).last);
+    expect(speed().onChanged, isNull);
+    expect(tester.widget<IconButton>(find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == 'add')).onPressed, isNull);
+    await tester.tap(find.text('跟随系统'));
+    await tester.pumpAndSettle();
+    expect(calls.single.arguments, false);
+    speed().onChanged!(12);
+    await tester.pump();
+    expect(find.text('1.7'), findsOneWidget);
+    expect(calls, hasLength(1));
+    speed().onChangeEnd!(12);
+    expect(calls.last.arguments, 12);
+    await tester.tap(find.byTooltip('play'));
+    expect(calls.last.method, 'play');
+    for (final call in [const MethodCall('paused', false), const MethodCall('timer', 9)]) {
+      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(call), null);
+    }
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('pause'), findsOneWidget);
+    await tester.tap(find.text('9 min'));
+    expect(calls.last.method, 'presets');
+    await tester.tap(find.byTooltip('saveTimer'));
+    expect(calls.last.method, 'saveTimer');
+    expect(calls.last.arguments, 9);
+  });
+
   testWidgets('auto page control previews and commits on release', (tester) async {
     const channel = MethodChannel('funread/autoRead');
     final messenger = tester.binding.defaultBinaryMessenger;

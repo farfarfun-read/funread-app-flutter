@@ -1,24 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('funread/autoRead');
-
 class AutoReadPanel extends StatefulWidget {
-  const AutoReadPanel({super.key});
+  const AutoReadPanel({super.key}) : aloud = false;
+  const AutoReadPanel.aloud({super.key}) : aloud = true;
+  final bool aloud;
 
   @override
   State<AutoReadPanel> createState() => _AutoReadPanelState();
 }
 
 class _AutoReadPanelState extends State<AutoReadPanel> {
+  late final _channel = MethodChannel(widget.aloud ? 'funread/readAloud' : 'funread/autoRead');
   Map? _config;
   int _speed = 1;
+  int _timer = 0;
+  bool _follow = false, _paused = true;
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.aloud) {
+      _channel.setMethodCallHandler((call) async {
+        if (!mounted) return;
+        if (call.method == 'paused') setState(() => _paused = call.arguments);
+        if (call.method == 'timer') setState(() => _timer = (call.arguments as int).clamp(0, 180));
+      });
+    }
     _load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.aloud) _channel.setMethodCallHandler(null);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -28,11 +44,94 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
       setState(() {
         _config = config;
         _speed = config['speed'];
+        if (widget.aloud) {
+          _timer = (config['timer'] as int).clamp(0, 180);
+          _follow = config['follow'];
+          _paused = config['paused'];
+        }
         _failed = false;
       });
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  Future<void> _send(String action, [Object? argument]) async {
+    try {
+      await _channel.invokeMethod<void>(action, argument);
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Widget _speech(Map config, Color fg) {
+    final labels = config['labels'];
+    final accent = Color(config['accent']);
+    String minutes(int value) => (labels['timer'] as String).replaceFirst('%d', '$value');
+    Widget button(String action, {bool enabled = true, double width = 30}) => SizedBox(
+      width: width, height: 30, child: IconButton(
+        tooltip: labels[action], padding: EdgeInsets.zero,
+        icon: ImageIcon(MemoryImage(config['icons'][action]), color: fg, size: 24),
+        onPressed: !enabled ? null : () {
+          if (action == 'reduce') setState(() => _speed--);
+          if (action == 'add') setState(() => _speed++);
+          _send(action, action == 'saveTimer' ? _timer : null);
+        },
+      ),
+    );
+    Widget chapter(String action) => Expanded(child: InkWell(
+      onTap: () => _send(action),
+      child: Center(child: Text(labels[action], textAlign: TextAlign.center)),
+    ));
+    void follow(bool value) {
+      setState(() => _follow = value);
+      _send('follow', value);
+    }
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+        trackHeight: 2, inactiveTrackColor: fg.withValues(alpha: .2),
+        tickMarkShape: SliderTickMarkShape.noTickMark,
+        trackShape: const RectangularSliderTrackShape(),
+      ),
+      child: Column(children: [
+        ConstrainedBox(constraints: const BoxConstraints(minHeight: 40), child: Row(children: [
+          chapter('prev'),
+          for (final action in ['back', _paused ? 'play' : 'pause', 'stop', 'forward'])
+            button(action, width: 40),
+          chapter('next'),
+        ])),
+        Padding(padding: const EdgeInsets.all(6), child: Row(children: [
+          button('saveTimer'),
+          Expanded(child: SizedBox(height: 30, child: Slider(
+            value: _timer.toDouble(), max: 180, divisions: 180, activeColor: accent,
+            semanticFormatterCallback: (v) => minutes(v.round()),
+            onChanged: (v) => setState(() => _timer = v.round()),
+            onChangeEnd: (v) => _send('timer', v.round()),
+          ))),
+          InkWell(onTap: () => _send('presets'), child: Text(minutes(_timer))),
+        ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), child: Row(children: [
+          Flexible(child: Text(labels['speed'])),
+          if (!_follow) Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Text(((_speed + 5) / 10).toStringAsFixed(1))),
+          const Spacer(),
+          Flexible(child: InkWell(onTap: () => follow(!_follow), child: Text(labels['follow']))),
+          Switch(value: _follow, onChanged: follow, activeThumbColor: accent,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+        ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Row(children: [
+          button('reduce', enabled: !_follow),
+          Expanded(child: SizedBox(height: 30, child: Slider(
+            value: _speed.clamp(0, 45).toDouble(), max: 45, divisions: 45, activeColor: accent,
+            semanticFormatterCallback: (v) => ((v + 5) / 10).toStringAsFixed(1),
+            onChanged: _follow ? null : (v) => setState(() => _speed = v.round()),
+            onChangeEnd: _follow ? null : (v) => _send('speed', v.round()),
+          ))),
+          button('add', enabled: !_follow),
+        ])),
+      ]),
+    );
   }
 
   @override
@@ -48,6 +147,7 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (widget.aloud) _speech(config, fg) else ...[
           Padding(padding: const EdgeInsets.all(8), child: Row(children: [
             Expanded(child: Text(labels['speed'])), Text('${_speed}s'),
           ])),
@@ -64,15 +164,16 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
               activeColor: Color(config['accent']),
               semanticFormatterCallback: (v) => '${v.round()}s',
               onChanged: (v) => setState(() => _speed = v.round()),
-              onChangeEnd: (v) => _channel.invokeMethod('speed', v.round()),
+              onChangeEnd: (v) => _send('speed', v.round()),
             ),
           )),
+          ],
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            for (final action in ['toc', 'menu', 'stop', 'setting'])
+            for (final action in ['toc', 'menu', widget.aloud ? 'background' : 'stop', 'setting'])
               InkWell(
-                onTap: () => _channel.invokeMethod(action),
-                child: SizedBox(width: 50, height: 50, child: Column(children: [
+                onTap: () => _send(action),
+                child: SizedBox(width: widget.aloud ? 60 : 50, height: 50, child: Column(children: [
                   Expanded(child: Center(child: ImageIcon(MemoryImage(config['icons'][action]), size: 20, color: fg))),
                   const SizedBox(height: 3),
                   Text(labels[action], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.clip,

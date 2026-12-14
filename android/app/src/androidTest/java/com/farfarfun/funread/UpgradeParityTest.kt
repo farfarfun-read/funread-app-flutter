@@ -39,6 +39,7 @@ import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
+import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
@@ -563,6 +564,12 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
                 screenshot("auto")
                 it.onActivity { auto.dismissNow() }
+                val playback = ReadAloudDialog()
+                it.onActivity { activity -> playback.show(activity.supportFragmentManager, "playback") }
+                expectVisible(context.getString(R.string.read_aloud_speed), context.getString(R.string.flow_sys),
+                    context.getString(R.string.timer_m, prefs.getInt("ttsTimer", 0)))
+                screenshot("playback")
+                it.onActivity { playback.dismissNow() }
                 val converter = "chineseConverterType"
                 val oldConverter = prefs.all[converter] as? Int
                 val effective = com.farfarfun.funread.ui.book.read.EffectiveReplacesDialog()
