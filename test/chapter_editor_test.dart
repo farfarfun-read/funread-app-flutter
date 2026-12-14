@@ -28,9 +28,11 @@ void main() {
     expect(editor.controller!.text, text);
     expect(editor.scrollController!.offset, greaterThan(0));
     await tester.showKeyboard(field);
-    final node = tester.getSemantics(find.byType(EditableText));
+    final node = find.semantics.byAction(ui.SemanticsAction.setText).evaluate().single;
+    expect(node.value, text);
     node.owner!.performAction(node.id, ui.SemanticsAction.setText, '书😀\n第二段');
     await tester.pump();
+    expect(editor.controller!.text, '书😀\n第二段');
     expect(changes.single, {'revision': 1, 'text': '书😀\n第二段'});
     Future<void> reload(int revision, String value) async {
       final data = {'revision': revision, 'text': value, 'offset': 0};

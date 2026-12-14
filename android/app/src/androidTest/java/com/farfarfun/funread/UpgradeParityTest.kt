@@ -246,7 +246,12 @@ class UpgradeParityTest {
                 SystemClock.sleep(50)
             }
         }
-        return checkNotNull(field(value)).also { check(it.isFocused) { "Field did not acquire input focus" } }
+        return checkNotNull(field(value)).also {
+            check(it.isFocused) { "Field did not acquire input focus" }
+            check(it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) {
+                "Focused text node does not expose ACTION_SET_TEXT"
+            }
+        }
     }
 
     private fun duplicateTitleCases() {
