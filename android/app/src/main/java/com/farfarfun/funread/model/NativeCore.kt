@@ -28,6 +28,7 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
+    external fun queryFields(input: CharArray): Array<String>?
 
     external fun rulePrefix(input: ByteArray, json: Boolean): Int
     external fun ruleParams(input: CharArray): IntArray?

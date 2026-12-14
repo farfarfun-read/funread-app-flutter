@@ -8,6 +8,7 @@ import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import java.net.URLEncoder
+import java.net.URLDecoder
 import me.ag2s.epublib.util.ResourceUtil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -39,6 +40,24 @@ class EncodingParityTest {
             assertArrayEquals(cover.data, render(front, heading, "作者", text, "", "23"))
         }
         assertEquals(null, render(chapter, "\uD800", ""))
+    }
+
+    @Test
+    fun jsUrlOnlyDecodesValuesAndLastDuplicateWins() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val values = listOf("", "雪😀", "a+b", "%2b", "%00", "%E9%9b%AA", "x=y=", "%2520", "x;y", "%26")
+        for (key in values) for (first in values) for (last in values) {
+            val query = "&&bare&$key=$first&$key=$last&"
+            val a = URLDecoder.decode(first, "utf-8")
+            val b = URLDecoder.decode(last, "utf-8")
+            assertArrayEquals(arrayOf(key, a, key, b), NativeCore.queryFields(query.toCharArray()))
+            assertEquals(mapOf(key to b), js.toURL("item?$query#end", "https://example.invalid/").searchParams)
+        }
+        for (value in listOf("%", "%1", "%zz", "%ff", "%ed%a0%80", "\uD800")) {
+            assertEquals(null, NativeCore.queryFields("k=$value".toCharArray()))
+        }
+        val large = (1..4096).joinToString("&") { "x=$it" }
+        assertEquals(mapOf("x" to "4096"), js.toURL("https://example.invalid/?$large").searchParams)
     }
 
     @Test

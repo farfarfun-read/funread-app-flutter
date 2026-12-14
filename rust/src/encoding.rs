@@ -2,7 +2,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jbyteArray, jint};
+use jni::sys::{jbyteArray, jint, jobjectArray};
 use std::fmt::Write;
 use std::ptr;
 
@@ -55,6 +55,50 @@ fn decode(hex: &[u8]) -> Option<Vec<u8>> {
             Some((hi * 16 + lo) as u8)
         })
         .collect()
+}
+
+fn query_value(value: &str) -> Option<String> {
+    let mut bytes = value.bytes();
+    let mut decoded = Vec::with_capacity(value.len());
+    while let Some(byte) = bytes.next() {
+        decoded.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let hi = char::from(bytes.next()?).to_digit(16)?;
+                let lo = char::from(bytes.next()?).to_digit(16)?;
+                (hi * 16 + lo) as u8
+            }
+            _ => byte,
+        });
+    }
+    // Malformed escapes and UTF-8 go through the device's URLDecoder.
+    String::from_utf8(decoded).ok()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jobjectArray {
+    let result = (|| {
+        let query = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
+        let pairs = query.split('&').filter_map(|part| part.split_once('='));
+        let len = i32::try_from(pairs.clone().count() * 2).ok()?;
+        let fields = env
+            .new_object_array(len, "java/lang/String", JObject::null())
+            .ok()?;
+        for (index, (key, value)) in pairs.enumerate() {
+            let decoded = query_value(value)?;
+            for (offset, text) in [key, &decoded].into_iter().enumerate() {
+                let field = env.auto_local(env.new_string(text).ok()?);
+                env.set_object_array_element(&fields, (index * 2 + offset) as i32, &field)
+                    .ok()?;
+            }
+        }
+        Some(fields.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 fn encoded_field(mut field: &[u8]) -> bool {
@@ -177,6 +221,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn query_values_decode_once_or_fall_back() {
+        let value = query_value("a+%2b%25%E9%9b%AA=😀");
+        assert_eq!(value.as_deref(), Some("a +%雪=😀"));
+        for invalid in ["%", "%1", "%z0", "%ff", "%ed%a0%80"] {
+            assert_eq!(query_value(invalid), None);
+        }
+    }
 
     #[test]
     fn escape_is_per_utf16_unit_with_unpadded_unicode_hex() {

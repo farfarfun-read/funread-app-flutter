@@ -26,6 +26,7 @@ import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.dict.rule.DictRuleEditDialog
 import com.farfarfun.funread.help.JsExtensions
+import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
@@ -494,6 +495,21 @@ class UpgradeParityTest {
             }
             record("hexEncodeToString") { js.hexEncodeToString(text) }
         }
+        val analyzer = AnalyzeRule()
+        val base = "https://books.invalid:8080/path/to/book"
+        for (query in listOf("", "?", "?x&=two&x=one=more#chapter", "?k=%E9%9B%AA+%2b&%61=%26",
+            "?q=first&q=last", "?emoji=😀&k=雪", "?k=%", "?k=%ff", "?k=%ed%a0%80")) {
+            record("toURL") {
+                val url = js.toURL(base + query)
+                listOf(url.host, url.origin, url.pathname, url.searchParams).toString()
+            }
+            record("toURL(relative)") {
+                val url = js.toURL("../item$query", base)
+                listOf(url.host, url.origin, url.pathname, url.searchParams).toString()
+            }
+        }
+        val script = """java.toURL("../page?q=one&q=%E9%9B%AA+%2B", "$base").searchParams.get("q")"""
+        record("rhino.toURL") { analyzer.evalJS(script).toString() }
         for (flags in 0..15) {
             val text = "序章😀".repeat(7)
             val encoded = checkNotNull(js.base64Encode(text, flags))
