@@ -5,13 +5,17 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
+import com.script.rhino.runScriptWithContext
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import java.io.DataInputStream
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.EmptyCoroutineContext
+
+internal fun offlineScriptHttp() = runScriptWithContext(EmptyCoroutineContext) { networkCases() }
 
 @Suppress("DEPRECATION")
-internal fun offlineScriptHttp(): String = buildString {
+private fun networkCases(): String = buildString {
     val requests = ConcurrentLinkedQueue<String>()
     val script = "var sample = '雪😀';"
     val server = object : NanoHTTPD("127.0.0.1", 0) {

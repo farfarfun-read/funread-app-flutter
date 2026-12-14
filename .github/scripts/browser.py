@@ -62,6 +62,7 @@ def replay(browser, version, checkout, *, diagnostic):
 
     def capture(name, route):
         expect(page).to_have_url(base + "/vue/index.html#" + route)
+        expect(page.locator(".el-loading-mask")).to_have_count(0)
         page.evaluate("document.fonts.ready")
         page.mouse.move(0, 0)
         text = page.locator("#app").inner_text()

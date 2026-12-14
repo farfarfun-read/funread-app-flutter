@@ -199,9 +199,11 @@ internal fun importFixture(capture: (String) -> Unit) {
                 dao.insert(direct, pattern, explicit)
                 launch(link, "$base/cancel") { scenario ->
                     check(pending.await(10, TimeUnit.SECONDS))
-                    expectVisible(context.getString(R.string.add_to_bookshelf))
                     scenario.onActivity { activity ->
                         val dialog = activity.supportFragmentManager.fragments.filterIsInstance<AddToBookshelfDialog>().single()
+                        val title = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_title)
+                        assertEquals(context.getString(R.string.add_to_bookshelf), title.text.toString())
+                        check(title.isShown && release.count == 1L)
                         val cancel = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_cancel)
                         assertEquals(context.getString(R.string.cancel), cancel.text.toString())
                         check(cancel.isShown && cancel.isEnabled && cancel.performClick())
