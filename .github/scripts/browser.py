@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
 out = root / "browser"
@@ -63,8 +64,16 @@ def replay(browser, version, checkout, *, diagnostic):
     def capture(name, route):
         expect(page).to_have_url(base + "/vue/index.html#" + route)
         expect(page.locator(".el-loading-mask")).to_have_count(0)
-        page.evaluate("document.fonts.ready")
         page.mouse.move(0, 0)
+        page.evaluate("""async () => {
+            await document.fonts.ready
+            await Promise.all(Array.from(document.images, image => image.decode()))
+            await new Promise(requestAnimationFrame)
+            await Promise.allSettled(document.getAnimations()
+                .filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime))
+                .map(animation => animation.finished))
+            await new Promise(requestAnimationFrame)
+        }""")
         text = page.locator("#app").inner_text()
         assert text.strip()
         snapshots[name] = dict(title=page.title(), route=route, text=text)
@@ -126,6 +135,16 @@ with sync_playwright() as playwright:
     current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
     browser.close()
     assert original == current, "Page content changed"
+    failures = []
     for name in original:
-        assert (out / f"original-diagnostic-{name}.png").read_bytes() == (out / f"current-diagnostic-{name}.png").read_bytes(), name
-        print(name, "diagnostic text and screenshot match")
+        before = Image.open(out / f"original-diagnostic-{name}.png").convert("RGB")
+        after = Image.open(out / f"current-diagnostic-{name}.png").convert("RGB")
+        diff = ImageChops.difference(before, after)
+        red, green, blue = diff.split()
+        changed = ImageChops.lighter(red, ImageChops.lighter(green, blue))
+        count = before.width * before.height - changed.histogram()[0]
+        print(name, "diagnostic changed pixels", count, "bounds", diff.getbbox())
+        if count:
+            diff.save(out / f"{name}-diff.png")
+            failures.append(name)
+    assert not failures, failures
