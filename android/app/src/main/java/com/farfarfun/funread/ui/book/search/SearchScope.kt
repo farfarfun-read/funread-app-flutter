@@ -6,6 +6,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
@@ -69,15 +70,13 @@ data class SearchScope(private var scope: String) {
      */
     val displayNames: List<String>
         get() {
-            val list = arrayListOf<String>()
-            if (scope.contains("::")) {
-                list.add(scope.substringBefore("::"))
-            } else {
-                scope.splitNotBlank(",").forEach {
-                    list.add(it)
+            val value = scope
+            if (NativeCore.available) {
+                NativeCore.scopeNames(value.toCharArray())?.let { offsets ->
+                    return List(offsets.size / 2) { i -> value.substring(offsets[i * 2], offsets[i * 2 + 1]) }
                 }
             }
-            return list
+            return if ("::" in value) listOf(value.substringBefore("::")) else value.splitNotBlank(",").toList()
         }
 
     fun remove(scope: String) {
@@ -113,7 +112,7 @@ data class SearchScope(private var scope: String) {
                     }
                 }
             } else {
-                val oldScope = scope.splitNotBlank(",")
+                val oldScope = displayNames
                 val newScope = oldScope.filter {
                     val bookSources = appDb.bookSourceDao.getEnabledPartByGroup(it)
                     list.addAll(bookSources)

@@ -11,6 +11,20 @@ import org.junit.Test
 
 class SearchMergeTest {
     @Test
+    fun scopeOffsetsMatchSourceNamesAndTrimmedGroupLists() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", " ", " a ", "雪😀", "a,b", "::", "x::url", "\u3000", "\u00a0", "\ud800", "\u0000")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val value = "$a,$b,$c"
+            val expected = if ("::" in value) listOf(value.substringBefore("::"))
+                else value.split(",").map { it.trim() }.filterNot { it.isBlank() }
+            val ranges = checkNotNull(NativeCore.scopeNames(value.toCharArray()))
+            val actual = ranges.toList().chunked(2).map { (start, end) -> value.substring(start, end) }
+            assertEquals(expected, actual)
+        }
+    }
+
+    @Test
     fun duplicateBookAndChapterUrlsKeepTheOriginalRowAndOrder() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") check(NativeCore.available)
         assumeTrue(NativeCore.available)

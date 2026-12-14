@@ -19,6 +19,7 @@ internal object NativeCore {
     const val BASE64_DECODE = 32
 
     external fun sourceType(kind: Int): Int
+    external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
     external fun backupIncludes(key: ByteArray, ignored: Int): Boolean

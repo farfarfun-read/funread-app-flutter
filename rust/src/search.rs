@@ -1,10 +1,36 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject, JObjectArray, JString};
+use jni::objects::{JByteArray, JCharArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jintArray};
 use serde::Deserialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ptr;
+
+fn scope_names(scope: &[u16]) -> Vec<i32> {
+    if let Some(end) = scope.windows(2).position(|pair| pair == [58, 58]) {
+        return vec![0, end as i32];
+    }
+    let mut ranges = Vec::new();
+    let mut offset = 0;
+    for part in scope.split(|&c| c == 44) {
+        let visible = |&c: &u16| !crate::content::kotlin_space(c);
+        if let Some(start) = part.iter().position(visible) {
+            let end = part.iter().rposition(visible).unwrap() + 1;
+            ranges.extend([(offset + start) as i32, (offset + end) as i32]);
+        }
+        offset += part.len() + 1;
+    }
+    ranges
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scopeNames(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, input, scope_names)
+}
 
 pub(crate) fn key_at(env: &mut JNIEnv, values: &JObjectArray, index: i32) -> Option<Vec<u8>> {
     let key = JString::from(env.get_object_array_element(values, index).ok()?);
@@ -156,6 +182,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeSearch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scope_keeps_source_names_verbatim_and_trims_only_groups() {
+        let ranges = |s: &str| scope_names(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(ranges("::url"), [0, 0]);
+        assert_eq!(ranges(" 甲,乙 ::url::x"), [0, 5]);
+        assert_eq!(ranges(" 😀 , ,　雪,"), [1, 3, 8, 9]);
+        assert!(ranges(" ,, ").is_empty());
+    }
 
     #[test]
     fn precision_retains_exact_and_partial_matches_and_merges_new_origins_once() {
