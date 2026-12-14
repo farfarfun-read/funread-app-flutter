@@ -25,13 +25,15 @@ import java.util.zip.ZipOutputStream
 
 internal fun importFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    fun launch(link: String, source: String?, action: (ActivityScenario<OnLineImportActivity>) -> Unit) {
+    fun linkIntent(link: String, source: String?): Intent {
         val uri = Uri.parse("funread://$link").buildUpon().apply {
             if (source != null) appendQueryParameter("src", source)
         }.build()
-        val intent = Intent(context, OnLineImportActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
-        ActivityScenario.launch<OnLineImportActivity>(intent).use { scenario ->
-            action(scenario)
+        return Intent(context, OnLineImportActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
+    }
+    fun launch(link: String, source: String?, action: () -> Unit) {
+        ActivityScenario.launch<OnLineImportActivity>(linkIntent(link, source)).use { scenario ->
+            action()
             val end = SystemClock.elapsedRealtime() + 5000
             while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(100)
@@ -195,11 +197,14 @@ internal fun importFixture(capture: (String) -> Unit) {
                     instrumentation.waitForIdleSync()
                 }
             }
-            try {
-                dao.insert(direct, pattern, explicit)
-                launch(link, "$base/cancel") { scenario ->
+            fun cancelPending() {
+                // ActivityScenario waits for idle while the loading indicator is animating.
+                val monitor = instrumentation.addMonitor(OnLineImportActivity::class.java.name, null, false)
+                try {
+                    context.startActivity(linkIntent(link, "$base/cancel").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    val activity = monitor.waitForActivityWithTimeout(10000) as OnLineImportActivity
                     check(pending.await(10, TimeUnit.SECONDS))
-                    scenario.onActivity { activity ->
+                    instrumentation.runOnMainSync {
                         val dialog = activity.supportFragmentManager.fragments.filterIsInstance<AddToBookshelfDialog>().single()
                         val title = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_title)
                         assertEquals(context.getString(R.string.add_to_bookshelf), title.text.toString())
@@ -208,14 +213,24 @@ internal fun importFixture(capture: (String) -> Unit) {
                         assertEquals(context.getString(R.string.cancel), cancel.text.toString())
                         check(cancel.isShown && cancel.isEnabled && cancel.performClick())
                     }
+                    val end = SystemClock.elapsedRealtime() + 5000
+                    while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+                    check(activity.isDestroyed)
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                    release.countDown()
                 }
-                release.countDown()
+            }
+            try {
+                dao.insert(direct, pattern, explicit)
+                val cancelled = runCatching { cancelPending() }
                 open("$base/book", direct)
                 open(optionUrl, explicit)
                 dao.delete(direct)
                 open("$base/book-pattern", pattern)
                 assertEquals(null, search.getSearchBook("$base/cancel"))
                 assertEquals(null, appDb.bookDao.getBook("$base/cancel"))
+                cancelled.getOrThrow()
             } finally {
                 release.countDown()
                 dao.delete(direct, pattern, explicit)

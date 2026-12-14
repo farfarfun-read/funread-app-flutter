@@ -30,6 +30,12 @@ private fun networkCases(): String = buildString {
                 data.toString(Charsets.UTF_8)
             } else ""
             requests.add("${session.method} $path [$header] $body")
+            // NanoHTTPD can gzip a HEAD body into the next keep-alive response.
+            if (session.method == Method.HEAD) {
+                return newFixedLengthResponse(Response.Status.OK, "application/octet-stream", "").apply {
+                    addHeader("X-Answer", "fixture")
+                }
+            }
             if (path == "/redirect") {
                 return newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "redirect").apply {
                     addHeader("Location", "/target")
