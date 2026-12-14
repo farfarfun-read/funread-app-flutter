@@ -1,6 +1,6 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject};
-use jni::sys::jintArray;
+use jni::objects::{JByteArray, JIntArray, JObject};
+use jni::sys::{jboolean, jcharArray, jintArray};
 use std::ptr;
 
 fn cmap(table: &[u8]) -> Option<Vec<i32>> {
@@ -75,9 +75,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontMap(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn replace_font(pairs: &[i32], filter: bool) -> Option<Vec<u16>> {
+    let (entries, tail) = pairs.as_chunks::<2>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let mut output = Vec::with_capacity(entries.len());
+    for &[original, target] in entries {
+        // QueryTTF preserves these spaces even when they have a glyph.
+        let code = match original {
+            9 | 32 | 160 | 0x2002 | 0x2003 | 0x2007 | 0x200a..=0x200d | 0x202f | 0x205f => original,
+            _ if target == -1 && filter => continue,
+            _ if target <= 0 => original,
+            _ => target,
+        };
+        if let Ok(unit) = u16::try_from(code) {
+            output.push(unit);
+        } else {
+            let ch = char::from_u32(code as u32)?;
+            output.extend_from_slice(ch.encode_utf16(&mut [0; 2]));
+        }
+    }
+    Some(output)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replaceFont(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    filter: jboolean,
+) -> jcharArray {
+    let result = (|| {
+        let mut pairs = vec![0; env.get_array_length(&input).ok()? as usize];
+        env.get_int_array_region(&input, 0, &mut pairs).ok()?;
+        let text = replace_font(&pairs, filter != 0)?;
+        let output = env.new_char_array(text.len() as i32).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remapping_preserves_spaces_surrogates_and_unknown_targets() {
+        let pairs = [9, 97, 10, -1, 0xd800, 0, 65, 0x1f600, 0x200d, -1];
+        let kept = vec![9, 10, 0xd800, 0xd83d, 0xde00, 0x200d];
+        let filtered = vec![9, 0xd800, 0xd83d, 0xde00, 0x200d];
+        assert_eq!(replace_font(&pairs, false), Some(kept));
+        assert_eq!(replace_font(&pairs, true), Some(filtered));
+        assert_eq!(replace_font(&[1, 0x110000], false), None);
+    }
 
     #[test]
     fn zero_glyph_depends_on_cmap_format() {

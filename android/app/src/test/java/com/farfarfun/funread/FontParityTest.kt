@@ -1,14 +1,40 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.analyzeRule.QueryTTF
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 import java.nio.ByteBuffer
 import kotlin.random.Random
 
 class FontParityTest {
+    @Test
+    fun replacementUsesQueryTtfSpacesAndUtf16() {
+        assumeTrue(NativeCore.available)
+        val font = QueryTTF(File("src/main/assets/font/number.ttf").readBytes())
+        check(font.unicodeToGlyphId.isNotEmpty())
+        for (target in listOf(-1, 0, 0x1f600)) {
+            val pairs = IntArray(65536 * 2) { if (it % 2 == 0) it / 2 else target }
+            for (filter in listOf(false, true)) {
+                val expected = buildString {
+                    for (original in 0..65535) {
+                        when {
+                            font.isBlankUnicode(original) -> append(original.toChar())
+                            target == -1 && filter -> continue
+                            target > 0 -> appendCodePoint(target)
+                            else -> append(original.toChar())
+                        }
+                    }
+                }
+                assertArrayEquals(expected.toCharArray(), NativeCore.replaceFont(pairs, filter))
+            }
+        }
+        assertNull(NativeCore.replaceFont(intArrayOf(65, 0x110000), true))
+    }
+
     @Test
     fun segmentedCmapMatchesQueryTtf() {
         assumeTrue(NativeCore.available)

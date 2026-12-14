@@ -896,6 +896,24 @@ interface JsExtensions : JsEncodeUtils {
         filter: Boolean
     ): String {
         if (errorQueryTTF == null || correctQueryTTF == null) return text
+        if (NativeCore.available && correctQueryTTF.getUnicodeByGlyf(null) == 0) {
+            val pairs = IntArray(text.codePointCount(0, text.length) * 2)
+            var pos = 0
+            var index = 0
+            while (pos < text.length) {
+                val code = text.codePointAt(pos)
+                pos += Character.charCount(code)
+                val glyph = if (errorQueryTTF.getGlyfIdByUnicode(code) == 0) null
+                    else errorQueryTTF.getGlyfByUnicode(code)
+                val replacement = if (glyph == null) -1 else correctQueryTTF.getUnicodeByGlyf(glyph)
+                if (glyph != null && replacement < 0) break
+                pairs[index++] = code
+                pairs[index++] = replacement
+            }
+            if (index == pairs.size) {
+                NativeCore.replaceFont(pairs, filter)?.let { return it.concatToString() }
+            }
+        }
         val contentArray = text.toStringArray() //这里不能用toCharArray,因为有些文字占多个字节
         val intArray = IntArray(1)
         contentArray.forEachIndexed { index, s ->
