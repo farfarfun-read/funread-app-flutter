@@ -189,7 +189,9 @@ mod tests {
 
     #[test]
     fn cookies_split_at_the_first_equals_and_keep_utf16_offsets() {
-        let input = " a = 😀== ;b=　;=c;missing".encode_utf16().collect::<Vec<_>>();
+        let input = " a = 😀== ;b=　;=c;missing"
+            .encode_utf16()
+            .collect::<Vec<_>>();
         assert_eq!(cookie_ranges(&input), [1, 2, 5, 9, 15, 15, 16, 17]);
     }
 

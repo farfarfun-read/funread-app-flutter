@@ -242,19 +242,19 @@ class UpgradeParityTest {
 
     private fun focusField(value: String): AccessibilityNodeInfo {
         val input = checkNotNull(field(value))
-        if (!input.isFocused) {
-            check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            val deadline = SystemClock.elapsedRealtime() + 5000
-            while (field(value)?.isFocused != true && SystemClock.elapsedRealtime() < deadline) {
-                SystemClock.sleep(50)
+        fun writable(node: AccessibilityNodeInfo) = node.isFocused &&
+            node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+        if (writable(input)) return input
+        check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            field(value)?.let { node ->
+                if (node.refresh() && writable(node)) return node
             }
+            SystemClock.sleep(50)
         }
-        return checkNotNull(field(value)).also {
-            check(it.isFocused) { "Field did not acquire input focus" }
-            check(it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) {
-                "Focused text node does not expose ACTION_SET_TEXT"
-            }
-        }
+        val node = field(value)
+        error("Text field not writable, focus=${node?.isFocused}, actions=${node?.actionList}")
     }
 
     private fun duplicateTitleCases() {

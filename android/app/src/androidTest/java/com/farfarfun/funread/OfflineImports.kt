@@ -11,6 +11,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.ui.association.AddToBookshelfDialog
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import fi.iki.elonen.NanoHTTPD
@@ -24,13 +25,13 @@ import java.util.zip.ZipOutputStream
 
 internal fun importFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    fun launch(link: String, source: String?, action: () -> Unit) {
+    fun launch(link: String, source: String?, action: (ActivityScenario<OnLineImportActivity>) -> Unit) {
         val uri = Uri.parse("funread://$link").buildUpon().apply {
             if (source != null) appendQueryParameter("src", source)
         }.build()
         val intent = Intent(context, OnLineImportActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
         ActivityScenario.launch<OnLineImportActivity>(intent).use { scenario ->
-            action()
+            action(scenario)
             val end = SystemClock.elapsedRealtime() + 5000
             while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(100)
@@ -196,10 +197,15 @@ internal fun importFixture(capture: (String) -> Unit) {
             }
             try {
                 dao.insert(direct, pattern, explicit)
-                launch(link, "$base/cancel") {
+                launch(link, "$base/cancel") { scenario ->
                     check(pending.await(10, TimeUnit.SECONDS))
-                    expectVisible(context.getString(R.string.add_to_bookshelf), context.getString(R.string.cancel))
-                    clickLabel(context.getString(R.string.cancel))
+                    expectVisible(context.getString(R.string.add_to_bookshelf))
+                    scenario.onActivity { activity ->
+                        val dialog = activity.supportFragmentManager.fragments.filterIsInstance<AddToBookshelfDialog>().single()
+                        val cancel = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_cancel)
+                        assertEquals(context.getString(R.string.cancel), cancel.text.toString())
+                        check(cancel.isShown && cancel.isEnabled && cancel.performClick())
+                    }
                 }
                 release.countDown()
                 open("$base/book", direct)
