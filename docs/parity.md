@@ -222,6 +222,8 @@
 
 验证内嵌 Web 项目的哈希路由和对应页面。
 
+[Chrome 回放 d9329fe](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49230311494) 使用 v1.3.1 和新仓库的随包网页。两版四个入口均在 `index-CXXNiQcN.js` 获取连接状态时抛出 `Cannot access 'Be' before initialization`，页面空白，未发出业务请求。另在两个测试副本中延迟读取 Pinia 连接状态，固定浏览器接口响应后，书架、夜间书架、章节、书源和订阅源的文字相同，1366×900 截图各有 0 个变化像素。诊断副本不能替代原始入口的可用性验收。
+
 - [ ] `#/`
 - [ ] `#/chapter`
 - [ ] `#/bookSource`

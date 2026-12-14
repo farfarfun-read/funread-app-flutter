@@ -324,7 +324,7 @@ interface JsExtensions : JsEncodeUtils {
         rhinoContext.ensureActive()
         val analyzeUrl = AnalyzeUrl(url, source = getSource(), coroutineContext = context)
         val rawType = analyzeUrl.type ?: UrlUtil.getSuffix(url)
-        val type = rawType.replace(Regex("[^a-zA-Z0-9_-]"), "").ifEmpty { "bin" }
+        val type = UrlUtil.downloadType(rawType).ifEmpty { "bin" }
         val cacheDir = File(FileUtils.getCachePath())
         val path = FileUtils.getPath(
             cacheDir,
@@ -365,7 +365,7 @@ interface JsExtensions : JsEncodeUtils {
         rhinoContext.ensureActive()
         val rawType = AnalyzeUrl(url, source = getSource(), coroutineContext = context).type
             ?: return ""
-        val type = rawType.replace(Regex("[^a-zA-Z0-9_-]"), "")
+        val type = UrlUtil.downloadType(rawType)
         if (type.isEmpty()) return ""
         val cacheDir = FileUtils.createFolderIfNotExist(FileUtils.getCachePath())
         val path = FileUtils.getPath(

@@ -91,6 +91,8 @@ internal object NativeCore {
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun cachePrefix(title: CharArray): CharArray?
+    external fun downloadType(raw: CharArray): CharArray?
+    external fun urlSuffix(url: CharArray): CharArray?
     external fun progressFileName(key: CharArray): CharArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?

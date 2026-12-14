@@ -150,6 +150,44 @@ fn cache_prefix(title: &[u16]) -> Vec<u16> {
         .collect()
 }
 
+fn download_type(raw: &[u16]) -> Vec<u16> {
+    raw.iter()
+        .copied()
+        .filter(|&c| matches!(c, 45 | 48..=57 | 65..=90 | 95 | 97..=122))
+        .collect()
+}
+
+fn url_suffix(url: &[u16]) -> Vec<u16> {
+    // Preserve the order of the original substring calls, including slashes in queries.
+    let tail = url.rsplit(|&c| c == u16::from(b'/')).next().unwrap();
+    let path = tail
+        .split(|&c| c == u16::from(b'?') || c == u16::from(b'#'))
+        .next()
+        .unwrap();
+    match path.iter().rposition(|&c| c == u16::from(b'.')) {
+        Some(dot) => path[dot + 1..].to_vec(),
+        None => Vec::new(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_downloadType(
+    env: JNIEnv,
+    _object: JObject,
+    raw: JCharArray,
+) -> jcharArray {
+    transform_name(env, raw, download_type)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_urlSuffix(
+    env: JNIEnv,
+    _object: JObject,
+    url: JCharArray,
+) -> jcharArray {
+    transform_name(env, url, url_suffix)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachePrefix(
     env: JNIEnv,

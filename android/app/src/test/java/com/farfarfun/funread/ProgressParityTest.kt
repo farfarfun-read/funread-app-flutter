@@ -12,6 +12,21 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun downloadTypesAndUrlSuffixesPreserveOriginalDelimiters() {
+        val units = CharArray(65536) { it.toChar() }.concatToString()
+        assertEquals(units.replace(Regex("[^a-zA-Z0-9_-]"), ""), UrlUtil.downloadType(units))
+        val pieces = listOf("", "a.zip", "?", "#", "😀", "/a", "x=/", "..", ".", ".A", "?u=a/b.c", "\uD800")
+        for (a in pieces) for (b in pieces) for (c in pieces) {
+            val value = a + b + c
+            val suffix = value.substringAfterLast("/").substringBefore("?").substringBefore("#")
+                .substringAfterLast(".", "")
+            assertEquals(value, suffix, UrlUtil.suffixOf(value))
+        }
+        assertEquals("ePub", UrlUtil.getSuffix("""https://ci.invalid/1.ePub,{"type":"jpg"}""", "jpg"))
+        assertEquals("jpg", UrlUtil.getSuffix("a.abcdef", "jpg"))
+    }
+
+    @Test
     fun customExportFiltersAfterResolvingOverlaps() {
         val parts = listOf("0", "1", "03", "1-3", "2-5", "0-2", "4-4", "12")
         for (a in parts) for (b in parts) for (c in parts) for (count in listOf(0, 1, 3, 4, 10)) {
