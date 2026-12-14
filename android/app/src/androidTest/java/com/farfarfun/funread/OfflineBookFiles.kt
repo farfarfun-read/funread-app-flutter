@@ -52,6 +52,24 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 check(selected.uri?.path == (if (directory) folder else book).path)
             }
         }
+        for (valid in listOf(true, false)) {
+            val contract = HandleFileContract()
+            val intent = contract.createIntent(context) { mode = HandleFileContract.DIR_SYS }
+            ActivityScenario.launchActivityForResult<HandleFileActivity>(intent).use { scenario ->
+                val manual = context.getString(R.string.manual_input)
+                expectVisible(manual)
+                clickLabel(manual)
+                expectVisible(context.getString(R.string.enter_directory_path))
+                if (valid) capture("manualPath")
+                changeField("", if (valid) folder.path else book.path)
+                clickLabel(context.getString(R.string.ok), ignoreCase = true)
+                val result = scenario.result
+                val selected = contract.parseResult(result.resultCode, result.resultData)
+                check(selected.uri?.path == if (valid) folder.path else null)
+                check(result.resultCode == if (valid) Activity.RESULT_OK else Activity.RESULT_CANCELED)
+                check(folder.list()?.sorted() == listOf("CI 雪.txt", "CI.zip"))
+            }
+        }
     } finally {
         folder.deleteRecursively()
     }

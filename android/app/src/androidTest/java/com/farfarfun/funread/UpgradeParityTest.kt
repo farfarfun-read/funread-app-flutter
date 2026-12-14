@@ -261,42 +261,6 @@ class UpgradeParityTest {
         }
     }
 
-    private fun changeField(value: String, updated: String) {
-        check(focusField(value).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-        }))
-        expectVisible(updated)
-    }
-
-    private fun field(value: String): AccessibilityNodeInfo? {
-        fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
-            if (node.isEditable && node.text?.toString().orEmpty().contains(value)) return node
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                find(child, value)?.let { return it }
-            }
-            return null
-        }
-        return instrumentation.uiAutomation.rootInActiveWindow?.let { find(it, value) }
-    }
-
-    private fun focusField(value: String): AccessibilityNodeInfo {
-        val input = checkNotNull(field(value))
-        fun writable(node: AccessibilityNodeInfo) = node.isFocused &&
-            node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-        if (writable(input)) return input
-        check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        val deadline = SystemClock.elapsedRealtime() + 5000
-        while (SystemClock.elapsedRealtime() < deadline) {
-            field(value)?.let { node ->
-                if (node.refresh() && writable(node)) return node
-            }
-            SystemClock.sleep(50)
-        }
-        val node = field(value)
-        error("Text field not writable, focus=${node?.isFocused}, actions=${node?.actionList}")
-    }
-
     private fun duplicateTitleCases() {
         val book = Book(bookUrl = "https://offline.invalid/titles", name = "Offline Reader")
         val chapter = BookChapter(bookUrl = book.bookUrl, url = "${book.bookUrl}/1", title = "Offline text")
@@ -663,4 +627,40 @@ class UpgradeParityTest {
             }
         }
     }
+}
+
+internal fun changeField(value: String, updated: String) {
+    check(focusField(value).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+    }))
+    expectVisible(updated)
+}
+
+private fun field(value: String): AccessibilityNodeInfo? {
+    fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
+        if (node.isEditable && node.text?.toString().orEmpty().contains(value)) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            find(child, value)?.let { return it }
+        }
+        return null
+    }
+    return InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow?.let { find(it, value) }
+}
+
+private fun focusField(value: String): AccessibilityNodeInfo {
+    val input = checkNotNull(field(value))
+    fun writable(node: AccessibilityNodeInfo) = node.isFocused &&
+        node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+    if (writable(input)) return input
+    check(input.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    val deadline = SystemClock.elapsedRealtime() + 5000
+    while (SystemClock.elapsedRealtime() < deadline) {
+        field(value)?.let { node ->
+            if (node.refresh() && writable(node)) return node
+        }
+        SystemClock.sleep(50)
+    }
+    val node = field(value)
+    error("Text field not writable, focus=${node?.isFocused}, actions=${node?.actionList}")
 }
