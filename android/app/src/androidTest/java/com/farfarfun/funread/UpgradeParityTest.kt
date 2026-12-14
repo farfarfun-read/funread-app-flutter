@@ -163,6 +163,7 @@ class UpgradeParityTest {
         val sources = runCatching { sourceListFixture(::screenshot) }
         val rssList = runCatching { rssListFixture(::screenshot) }
         val replaceList = runCatching { replaceListFixture(::screenshot) }
+        val replaceEdit = runCatching { replaceEditorFixture(::screenshot, ::changeField) }
         val result = offlineScript()
         directory.resolve("$phase-encoding.txt").writeText(result)
         val readerUrl = "https://offline.invalid/reader"
@@ -179,7 +180,8 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, export, editor, web, sockets, provider)
+        val failures = listOf(logs, lookup, tocRules, sources, rssList, replaceList, replaceEdit,
+            export, editor, web, sockets, provider)
             .mapNotNull { it.exceptionOrNull() }
         failures.firstOrNull()?.let { first ->
             failures.drop(1).forEach(first::addSuppressed)

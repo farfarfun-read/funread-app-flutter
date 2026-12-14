@@ -5,13 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.EditText
-import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.databinding.ActivityReplaceEditBinding
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.utils.GSON
@@ -19,14 +15,11 @@ import com.farfarfun.funread.utils.imeHeight
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
  * 编辑替换规则
  */
-class ReplaceEditActivity :
-    VMBaseActivity<ActivityReplaceEditBinding, ReplaceEditViewModel>(),
-    KeyboardToolPop.CallBack {
+class ReplaceEditActivity : ReplaceEditForm() {
 
     companion object {
 
@@ -47,9 +40,6 @@ class ReplaceEditActivity :
 
     }
 
-    override val binding by viewBinding(ActivityReplaceEditBinding::inflate)
-    override val viewModel by viewModels<ReplaceEditViewModel>()
-
     private val softKeyboardTool by lazy {
         KeyboardToolPop(this, lifecycleScope, binding.root, this)
     }
@@ -69,12 +59,8 @@ class ReplaceEditActivity :
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_save -> viewModel.save(getReplaceRule()) {
-                setResult(RESULT_OK)
-                finish()
-            }
-
-            R.id.menu_copy_rule -> sendToClip(GSON.toJson(getReplaceRule()))
+            R.id.menu_save -> requestDraft(save = true)
+            R.id.menu_copy_rule -> requestDraft(save = false)
             R.id.menu_paste_rule -> viewModel.pasteRule {
                 upReplaceView(it)
             }
@@ -88,41 +74,22 @@ class ReplaceEditActivity :
     }
 
     private fun initView() {
-        binding.ivHelp.setOnClickListener {
-            showHelp("regexHelp")
-        }
+        initForm()
         binding.root.setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
             softKeyboardTool.initialPadding = windowInsets.imeHeight
             windowInsets
         }
     }
 
-    private fun upReplaceView(replaceRule: ReplaceRule) = binding.run {
-        etName.setText(replaceRule.name)
-        etGroup.setText(replaceRule.group)
-        etReplaceRule.setText(replaceRule.pattern)
-        cbUseRegex.isChecked = replaceRule.isRegex
-        etReplaceTo.setText(replaceRule.replacement)
-        cbScopeTitle.isChecked = replaceRule.scopeTitle
-        cbScopeContent.isChecked = replaceRule.scopeContent
-        etScope.setText(replaceRule.scope)
-        etExcludeScope.setText(replaceRule.excludeScope)
-        etTimeout.setText(replaceRule.timeoutMillisecond.toString())
-    }
-
-    private fun getReplaceRule(): ReplaceRule = binding.run {
-        val replaceRule: ReplaceRule = viewModel.replaceRule ?: ReplaceRule()
-        replaceRule.name = etName.text.toString()
-        replaceRule.group = etGroup.text.toString()
-        replaceRule.pattern = etReplaceRule.text.toString()
-        replaceRule.isRegex = cbUseRegex.isChecked
-        replaceRule.replacement = etReplaceTo.text.toString()
-        replaceRule.scopeTitle = cbScopeTitle.isChecked
-        replaceRule.scopeContent = cbScopeContent.isChecked
-        replaceRule.scope = etScope.text.toString()
-        replaceRule.excludeScope = etExcludeScope.text.toString()
-        replaceRule.timeoutMillisecond = etTimeout.text.toString().ifEmpty { "3000" }.toLong()
-        return replaceRule
+    override fun submit(rule: ReplaceRule, save: Boolean) {
+        if (save) {
+            viewModel.save(rule) {
+                setResult(RESULT_OK)
+                finish()
+            }
+        } else {
+            sendToClip(GSON.toJson(rule))
+        }
     }
 
     override fun helpActions(): List<SelectItem<String>> {
@@ -134,25 +101,6 @@ class ReplaceEditActivity :
     override fun onHelpActionSelect(action: String) {
         when (action) {
             "regexHelp" -> showHelp("regexHelp")
-        }
-    }
-
-    override fun sendText(text: String) {
-        if (text.isBlank()) return
-        val view = window?.decorView?.findFocus()
-        if (view is EditText) {
-            val start = view.selectionStart
-            val end = view.selectionEnd
-            //获取EditText的文字
-            val edit = view.editableText
-            if (start < 0 || start >= edit.length) {
-                edit.append(text)
-            } else if (start > end) {
-                edit.replace(end, start, text)
-            } else {
-                //光标所在位置插入文字
-                edit.replace(start, end, text)
-            }
         }
     }
 

@@ -16,6 +16,7 @@ import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
 import com.farfarfun.funread.ui.rss.source.manage.GroupManageDialog as RssGroups
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.ui.replace.ReplaceRuleActivity
+import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.replace.GroupManageDialog as RuleGroups
 import org.junit.Assert.assertEquals
 
@@ -176,5 +177,36 @@ internal fun replaceListFixture(capture: (String) -> Unit) {
         }
     } finally {
         dao.delete(first, second)
+    }
+}
+
+internal fun replaceEditorFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val dao = appDb.replaceRuleDao
+    val rule = ReplaceRule(
+        id = 989970L, name = "CI Replace", group = "雪", pattern = "^before",
+        replacement = "after", scopeTitle = true, scopeContent = false,
+        scope = "Book", excludeScope = "Other", timeoutMillisecond = 4500L,
+        isEnabled = false, isRegex = true, order = -703
+    )
+    check(dao.findById(rule.id) == null)
+    dao.insert(rule)
+    try {
+        val intent = ReplaceEditActivity.startIntent(context, rule.id)
+        ActivityScenario.launch<ReplaceEditActivity>(intent).use {
+            expectVisible("CI Replace", "^before", "after")
+            capture("replaceEdit")
+            if (edit == null) return@use
+            edit(rule.name, "Updated rule")
+            clickLabel(context.getString(R.string.action_save))
+            val deadline = SystemClock.elapsedRealtime() + 8000
+            while (dao.findById(rule.id)?.name == rule.name &&
+                SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
+            val saved = checkNotNull(dao.findById(rule.id))
+            assertEquals("Updated rule", saved.name)
+            assertEquals(rule.toString(), saved.copy(name = rule.name).toString())
+        }
+    } finally {
+        dao.delete(rule)
     }
 }

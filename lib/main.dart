@@ -20,6 +20,7 @@ import 'logs.dart';
 import 'page_keys.dart';
 import 'reader_layout.dart';
 import 'records.dart';
+import 'replace_edit.dart';
 import 'rule_subscriptions.dart';
 import 'rss_history.dart';
 import 'search.dart';
@@ -61,6 +62,7 @@ class FunRead extends StatelessWidget {
       "/sourceGroups" => const SourceGroupsPanel(),
       "/dict" => const DictPanel(),
       "/ruleEdit" => const RuleEditPanel(),
+      "/replaceEdit" => const ReplaceEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),
       "/my" => const MyScreen(),

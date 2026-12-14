@@ -1,0 +1,58 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/replace_edit.dart';
+
+void main() {
+  testWidgets('replacement draft, keyboard toolbar and pasted fields', (tester) async {
+    const channel = MethodChannel('funread/replaceEdit');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const draft = {
+      'name': 'Rule', 'group': 'A', 'pattern': 'abcd', 'replacement': 'after',
+      'scope': '雪', 'exclude': '雨', 'timeout': '3000', 'regex': true, 'title': false, 'content': true,
+    };
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444, 'text': 0xff111111,
+          'labels': {for (final key in [...draft.keys, 'help']) key: key},
+          'help': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+        };
+      }
+      if (call.method == 'ready') return draft;
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> send(String method, Object data) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, data)), (_) {});
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const MaterialApp(home: ReplaceEditPanel()));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(7));
+    await tester.tap(find.byTooltip('help'));
+    expect(calls.last.method, 'help');
+    await tester.tap(find.text('title'));
+    final pattern = find.byType(TextField).at(2);
+    await tester.showKeyboard(pattern);
+    final controller = tester.widget<TextField>(pattern).controller!;
+    controller.selection = const TextSelection(baseOffset: 3, extentOffset: 1);
+    await send('insert', '雪😀');
+    expect(controller.text, 'a雪😀d');
+    expect(controller.selection.baseOffset, 4);
+    await send('draft', false);
+    expect(calls.last.method, 'submit');
+    expect(calls.last.arguments, {...draft, 'pattern': 'a雪😀d', 'title': true, 'save': false});
+    await send('fill', {...draft, 'regex': false, 'name': 'Pasted'});
+    await tester.enterText(find.byType(TextField).last, '9a00');
+    await send('draft', true);
+    expect(calls.last.arguments, {...draft, 'regex': false, 'name': 'Pasted', 'timeout': '900', 'save': true});
+  });
+}
