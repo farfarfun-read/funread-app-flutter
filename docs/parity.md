@@ -372,6 +372,8 @@
 
 同轮原版三次和升级版一次主流程、漫画、两轮 Room 报告均通过，导出、书源、Web、WebDAV、分享、归档、选区和位置等文本差异为空。正文与两张漫画整屏差异为 0/204800，仍由原版 Android 绘制。书源校验、本地导入和远端导入各有 30876、12326、10574 个不同像素，界面继续待验。
 
+[b8a404c 的原版三轮与升级一轮](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49352986728/job/151879056612) 主流程、漫画、Room 和七份备份均通过，累计 179/182。恢复忽略项反复切换后核对 restoreIgnore.json、内存值及未知分组。上传规则验证取消、保存、回环 POST、JSON 及 ZIP 内文件名和内容、响应字段提取。两项均未生成同名偏好。仅验收这些操作与存储样本，弹窗截图分别仍有 163155 和 40135 个像素差异（每屏 204800）。文件操作菜单和手工路径窗口差异降至 2377 和 3275。
+
 - [x] `language`
 - [x] `fontScale`
 - [x] `themeMode`
@@ -417,7 +419,7 @@
 - [x] `saveTabPosition`
 - [x] `fontFolder`
 - [x] `backupUri`（`backupPath`）
-- [ ] `restoreIgnore`
+- [x] `restoreIgnore`
 - [x] `threadCount`
 - [x] `webPort`
 - [x] `keep_light`（`keepLight`）
@@ -488,7 +490,7 @@
 - [x] `readUrlInBrowser`（`readUrlOpenInBrowser`）
 - [x] `defaultBookTreeUri`
 - [x] `checkSource`
-- [ ] `uploadRule`
+- [x] `uploadRule`
 - [x] `tocUiUseReplace`
 - [x] `tocCountWords`
 - [x] `enableReadRecord`
