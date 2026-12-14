@@ -105,3 +105,30 @@ class ReaderDivider extends StatelessWidget {
     child: ColoredBox(color: color ?? Theme.of(context).dividerColor),
   );
 }
+
+Widget middleEllipsis(String title, TextStyle style) => LayoutBuilder(builder: (context, bounds) {
+  final painter = TextPainter(textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context), maxLines: 1);
+  bool fits(String text) {
+    painter.text = TextSpan(text: text, style: style);
+    painter.layout();
+    return painter.width <= bounds.maxWidth;
+  }
+  var display = title;
+  if (!fits(title)) {
+    final chars = title.characters.toList();
+    int low = 0, high = chars.length;
+    String shorten(int count) => '${chars.take((count + 1) ~/ 2).join()}…${chars.skip(chars.length - count ~/ 2).join()}';
+    while (low < high) {
+      final mid = (low + high + 1) ~/ 2;
+      if (fits(shorten(mid))) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    display = shorten(low);
+  }
+  painter.dispose();
+  return Text(display, semanticsLabel: title, style: style, maxLines: 1, softWrap: false);
+});

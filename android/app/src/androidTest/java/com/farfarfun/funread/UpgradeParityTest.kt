@@ -658,6 +658,12 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.read_aloud_speed), context.getString(R.string.flow_sys),
                     context.getString(R.string.timer_m, prefs.getInt("ttsTimer", 0)))
                 screenshot("playback")
+                val timer = context.getString(R.string.timer_m, prefs.getInt("ttsTimer", 0))
+                clickLabel(timer)
+                expectVisible("设定时间", "0 分钟", "5 分钟", "10 分钟", "15 分钟", "30 分钟", "60 分钟", "90 分钟", "180 分钟")
+                screenshot("playbackTimer")
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                expectVisible(context.getString(R.string.read_aloud_speed), timer, absent = "设定时间")
                 it.onActivity { playback.dismissNow() }
                 val converter = "chineseConverterType"
                 val oldConverter = prefs.all[converter] as? Int

@@ -5,7 +5,6 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.model.ReadAloud
@@ -16,7 +15,7 @@ import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.plugin.common.MethodCall
 
-class ReadAloudDialog : ReaderBottomDialog(228) {
+class ReadAloudDialog : ReaderBottomDialog(221) {
     override fun panel() = Panel()
 
     class Panel : ReaderPane("readAloud") {
@@ -89,12 +88,6 @@ class ReadAloudDialog : ReaderBottomDialog(228) {
                     toastOnUi("保存设定时间成功！")
                 }
                 "timer" -> ReadAloud.setTimer(reader, (call.arguments as Int).coerceIn(0, 180))
-                "presets" -> {
-                    val times = intArrayOf(0, 5, 10, 15, 30, 60, 90, 180)
-                    reader.selector("设定时间", times.map { "$it 分钟" }) { _, index ->
-                        ReadAloud.setTimer(reader, times[index])
-                    }
-                }
                 else -> error("Unknown read aloud action")
             }
             return null

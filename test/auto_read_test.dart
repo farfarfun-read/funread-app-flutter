@@ -10,6 +10,7 @@ void main() {
     const channel = MethodChannel('funread/readAloud');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
+    int? preset;
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     const actions = ['back', 'forward', 'play', 'pause', 'stop', 'saveTimer', 'reduce', 'add',
@@ -25,11 +26,11 @@ void main() {
         };
       }
       calls.add(call);
-      return null;
+      return call.method == 'pickOption' ? preset : null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.bottomCenter,
-      child: SizedBox(width: 320, height: 228, child: AutoReadPanel.aloud()))));
+      child: SizedBox(width: 320, height: 221, child: AutoReadPanel.aloud()))));
     await tester.pumpAndSettle();
     Slider speed() => tester.widget<Slider>(find.byType(Slider).last);
     expect(speed().onChanged, isNull);
@@ -52,7 +53,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('pause'), findsOneWidget);
     await tester.tap(find.text('9 min'));
-    expect(calls.last.method, 'presets');
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'pickOption');
+    expect(calls.last.arguments, {
+      'title': '设定时间', 'items': ['0 分钟', '5 分钟', '10 分钟', '15 分钟', '30 分钟', '60 分钟', '90 分钟', '180 分钟'],
+    });
+    preset = 6;
+    await tester.tap(find.text('9 min'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'timer');
+    expect(calls.last.arguments, 90);
     await tester.tap(find.byTooltip('saveTimer'));
     expect(calls.last.method, 'saveTimer');
     expect(calls.last.arguments, 9);
