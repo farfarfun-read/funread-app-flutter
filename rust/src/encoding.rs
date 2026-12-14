@@ -139,9 +139,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_isEncoded(
 fn base_url_end(url: &[u16]) -> i32 {
     let matches = |scheme: &[u8]| {
         url.len() >= scheme.len()
-            && url.iter().zip(scheme).all(|(&c, b)| {
-                u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b))
-            })
+            && url
+                .iter()
+                .zip(scheme)
+                .all(|(&c, b)| u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)))
     };
     if !matches(b"http://") && !matches(b"https://") {
         return -1;
