@@ -204,6 +204,12 @@ class _RuleListState extends State<RuleListScreen> {
         _select([row], !checked);
       }
     }
+    if (_config!['sourcePicker'] == true) {
+      return InkWell(key: ValueKey(id), onTap: toggle, child: Padding(
+        padding: const EdgeInsets.all(16), child: Text(row['name'], maxLines: 1,
+          overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, height: 20 / 14)),
+      ));
+    }
     return ReorderableDelayedDragStartListener(
       key: ValueKey(id), index: index, enabled: row['drag'] != false,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [

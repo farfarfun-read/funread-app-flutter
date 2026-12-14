@@ -6,6 +6,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
+  testWidgets('batch source picker sends the chosen URL without a checkbox', (tester) async {
+    const channel = MethodChannel('funread/rules');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'text': 0xff111111, 'labels': {}, 'sourcePicker': true, 'picker': true,
+        };
+      }
+      if (call.method == 'ready') {
+        return [
+          for (final key in ['a', 'b']) {'name': 'Source (雪)', 'id': key, 'selected': false},
+        ];
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.tap(find.text('Source (雪)').last);
+    expect(calls.single.method, 'choose');
+    expect(calls.single.arguments, {'id': 'b'});
+  });
+
   testWidgets('bookshelf management keeps actions on the matching URL', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;

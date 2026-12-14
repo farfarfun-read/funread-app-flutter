@@ -14,6 +14,7 @@ import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.ui.book.manage.BookshelfManageActivity
+import com.farfarfun.funread.ui.book.manage.SourcePickerDialog
 import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
 import com.farfarfun.funread.ui.rss.source.manage.GroupManageDialog as RssGroups
 import com.farfarfun.funread.data.entities.ReplaceRule
@@ -134,6 +135,19 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 it.finish()
                 check(!it.isFinishing && it.findViewById<SearchView>(R.id.search_view).query.isEmpty())
             }
+            val picker = SourcePickerDialog()
+            scenario.onActivity {
+                picker.showNow(it.supportFragmentManager, "pickSource")
+                picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-", false)
+            }
+            expectVisible("CI-1 (雪)", "CI-3 (雪)")
+            capture("pickSource")
+            scenario.onActivity {
+                picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-3", false)
+            }
+            expectVisible("CI-3 (雪)")
+            clickLabel("CI-3 (雪)")
+            expectVisible("CI-2")
         }
     } finally {
         Debug.debugMessageMap.remove(first.bookSourceUrl)

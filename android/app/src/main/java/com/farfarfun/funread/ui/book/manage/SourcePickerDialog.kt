@@ -1,31 +1,24 @@
 package com.farfarfun.funread.ui.book.manage
 
-import android.content.Context
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
-import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.base.adapter.ItemViewHolder
-import com.farfarfun.funread.base.adapter.RecyclerAdapter
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.DialogSourcePickerBinding
-import com.farfarfun.funread.databinding.Item1lineTextBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
@@ -33,7 +26,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import splitties.views.onClick
 
 /**
  * 书源选择
@@ -48,9 +40,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
     private val toolBar: Toolbar by lazy {
         binding.toolBar.toolbar
     }
-    private val adapter by lazy {
-        SourceAdapter(requireContext())
-    }
+    private lateinit var adapter: SourcePickerRows
     private var sourceFlowJob: Job? = null
 
     override fun onStart() {
@@ -67,8 +57,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
     private fun initView() {
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.title = "选择书源"
-        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerView.adapter = adapter
+        adapter = SourcePickerRows.attach(this, binding)
         searchView.applyTint(primaryTextColor)
         searchView.isSubmitButtonEnabled = true
         searchView.queryHint = getString(R.string.search_book_source)
@@ -86,7 +75,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
 
     private fun initData(searchKey: String? = null) {
         sourceFlowJob?.cancel()
-        sourceFlowJob = lifecycleScope.launch {
+        sourceFlowJob = viewLifecycleOwner.lifecycleScope.launch {
             when {
                 searchKey.isNullOrEmpty() -> appDb.bookSourceDao.flowEnabled()
                 else -> appDb.bookSourceDao.flowSearchEnabled(searchKey)
@@ -118,35 +107,9 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
         return true
     }
 
-    inner class SourceAdapter(context: Context) :
-        RecyclerAdapter<BookSourcePart, Item1lineTextBinding>(context) {
-
-        override fun getViewBinding(parent: ViewGroup): Item1lineTextBinding {
-            return Item1lineTextBinding.inflate(inflater, parent, false).apply {
-                root.setPadding(16.dpToPx())
-            }
-        }
-
-        override fun convert(
-            holder: ItemViewHolder,
-            binding: Item1lineTextBinding,
-            item: BookSourcePart,
-            payloads: MutableList<Any>
-        ) {
-            binding.textView.text = item.getDisPlayNameGroup()
-        }
-
-        override fun registerListener(holder: ItemViewHolder, binding: Item1lineTextBinding) {
-            binding.root.onClick {
-                getItemByLayoutPosition(holder.layoutPosition)?.let {
-                    it.getBookSource()?.let { source ->
-                        callback?.sourceOnClick(source)
-                    }
-                    dismissAllowingStateLoss()
-                }
-            }
-        }
-
+    internal fun choose(item: BookSourcePart) {
+        item.getBookSource()?.let { callback?.sourceOnClick(it) }
+        dismissAllowingStateLoss()
     }
 
     private val callback: Callback?
