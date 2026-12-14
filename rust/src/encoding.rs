@@ -77,7 +77,7 @@ fn query_value(value: &str) -> Option<String> {
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jobjectArray {
