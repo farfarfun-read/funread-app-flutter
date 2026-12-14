@@ -14,6 +14,10 @@ import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.lib.theme.bottomBackground
+import com.farfarfun.funread.lib.theme.getPrimaryTextColor
+import com.farfarfun.funread.lib.theme.getSecondaryTextColor
+import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.lib.prefs.IconListPreference
@@ -110,7 +114,16 @@ abstract class SettingsFragment : PreferenceFragment() {
             channel.invokeMethod("rows", rows())
         }
 
-        override fun settings() = mapOf("rows" to rows())
+        override fun settings(): Map<String, Any> = buildMap {
+            put("rows", rows())
+            if (host.parentFragment is androidx.fragment.app.DialogFragment) {
+                val context = requireContext()
+                val light = ColorUtils.isColorLight(context.bottomBackground)
+                put("background", context.bottomBackground)
+                put("text", context.getPrimaryTextColor(light))
+                put("secondary", context.getSecondaryTextColor(light))
+            }
+        }
 
         private fun icon(name: String?): ByteArray? {
             if (name.isNullOrEmpty()) return null

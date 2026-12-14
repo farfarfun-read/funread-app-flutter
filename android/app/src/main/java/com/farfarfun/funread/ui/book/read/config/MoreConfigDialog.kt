@@ -18,7 +18,7 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
+import com.farfarfun.funread.ui.config.SettingsFragment
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ReadBook
@@ -76,7 +76,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         (activity as ReadBookActivity).bottomDialog--
     }
 
-    class ReadPreferenceFragment : PreferenceFragment(),
+    class ReadPreferenceFragment : SettingsFragment(),
         SharedPreferences.OnSharedPreferenceChangeListener {
 
         private val slopSquare by lazy { ViewConfiguration.get(requireContext()).scaledTouchSlop }

@@ -84,7 +84,7 @@ for phase in original repeat warm upgrade; do
         if [[ "$phase" != repeat ]]; then
             diff -u "$out/repeat-selection.txt" "$out/$phase-selection.txt" > "$out/$phase-selection.diff" || failed=1
         fi
-        for panel in grid auto playback keys padding tips aloudConfig effective chapterEditor; do
+        for panel in grid auto playback keys readerSettings keepLight padding tips aloudConfig effective chapterEditor; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done
     fi

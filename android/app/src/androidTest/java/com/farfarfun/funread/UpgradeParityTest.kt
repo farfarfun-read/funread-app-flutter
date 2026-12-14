@@ -41,6 +41,7 @@ import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.ui.book.read.config.MoreConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -594,6 +595,26 @@ class UpgradeParityTest {
                     val restore = prefs.edit()
                     if (oldConverter == null) restore.remove(converter) else restore.putInt(converter, oldConverter)
                     check(restore.commit())
+                }
+                val more = MoreConfigDialog()
+                val lightKey = "keep_light"
+                val oldLight = prefs.getString(lightKey, null)
+                try {
+                    check(prefs.edit().putString(lightKey, "0").commit())
+                    it.onActivity { activity -> more.show(activity.supportFragmentManager, "more") }
+                    val keepLight = context.getString(R.string.keep_light)
+                    val labels = context.resources.getStringArray(R.array.screen_time_out)
+                    expectVisible(context.getString(R.string.screen_direction), keepLight, labels[0])
+                    screenshot("readerSettings")
+                    clickLabel(keepLight)
+                    expectVisible(labels[1])
+                    screenshot("keepLight")
+                    clickLabel(labels[1])
+                    expectVisible(context.getString(R.string.screen_direction), keepLight, labels[1])
+                    assertEquals("60", prefs.getString(lightKey, null))
+                } finally {
+                    it.onActivity { if (more.isAdded) more.dismissNow() }
+                    check(prefs.edit().putString(lightKey, oldLight).commit())
                 }
                 val padding = PaddingConfigDialog()
                 it.onActivity { activity -> padding.show(activity.supportFragmentManager, "padding") }
