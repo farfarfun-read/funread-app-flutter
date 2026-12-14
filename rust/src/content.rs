@@ -87,6 +87,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_contentRanges
 }
 
 fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
+    matches_until(text, query, usize::MAX)
+}
+
+fn matches_until(text: &[u16], query: &[u16], limit: usize) -> Vec<i32> {
     if query.is_empty() || query.len() > text.len() {
         return Vec::new();
     }
@@ -112,6 +116,9 @@ fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
         }
         if length == query.len() {
             positions.push((i + 1 - length) as i32);
+            if positions.len() == limit {
+                break;
+            }
             length = 0; // Kotlin restarts at index + query.length, skipping overlaps.
         }
     }
@@ -125,11 +132,47 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
 }
 
 // Android ICU and the JVM differ on non-ASCII whitespace in the original expressions.
+fn regex_space(unit: u16, unicode: bool) -> bool {
+    matches!(unit, 9..=13 | 32)
+        || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
+}
+
+fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (bool, &'a [u16]) {
+    let start = matches_until(text, title, 1)
+        .first()
+        .map_or(0, |&i| i as usize + title.len());
+    let mut end = start;
+    while end < text.len() && regex_space(text[end], unicode) {
+        end += 1;
+    }
+    (end > start, &text[end..])
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_textBody(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    title: JCharArray,
+    unicode: jboolean,
+) -> jcharArray {
+    let result = (|| {
+        let text = read(&env, &text)?;
+        let (indent, body) = text_body(&text, &read(&env, &title)?, unicode != 0);
+        let offset = if indent { 2 } else { 0 };
+        let size = i32::try_from(body.len()).ok()?.checked_add(offset)?;
+        let output = env.new_char_array(size).ok()?;
+        if indent {
+            env.set_char_array_region(&output, 0, &[0x3000; 2]).ok()?;
+        }
+        env.set_char_array_region(&output, offset, body).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn strip_credit(text: &[u16], author: bool, unicode: bool) -> Vec<u16> {
-    let space = |unit: u16| {
-        matches!(unit, 9..=13 | 32)
-            || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
-    };
+    let space = |unit| regex_space(unit, unicode);
     let skip = |mut i: usize| {
         while i < text.len() && space(text[i]) {
             i += 1;

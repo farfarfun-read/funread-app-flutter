@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model.localBook
 
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -136,9 +137,12 @@ class TextFile(private var book: Book) {
             )
         }
 
-        return String(buffer, charset)
-            .substringAfter(chapter.title)
-            .replace(padRegex, "　　")
+        val text = String(buffer, charset)
+        if (NativeCore.available) {
+            NativeCore.textBody(text.toCharArray(), chapter.title.toCharArray(), AppPattern.unicodeSpaces)
+                ?.let { return it.concatToString() }
+        }
+        return text.substringAfter(chapter.title).replace(padRegex, "　　")
     }
 
     /**

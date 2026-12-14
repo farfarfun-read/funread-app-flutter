@@ -63,6 +63,7 @@ internal object NativeCore {
     external fun palmDoc(input: ByteArray, size: Int): ByteArray?
     external fun mobiContentEnd(input: ByteArray, flags: Int): Int
     external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
+    external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun pageIndex(starts: IntArray, pos: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun cachePrefix(title: CharArray): CharArray?

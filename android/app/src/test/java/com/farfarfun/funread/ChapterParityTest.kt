@@ -54,6 +54,20 @@ class ChapterParityTest {
     }
 
     @Test
+    fun localTextRemovesOnlyTheFirstTitleAndNormalizesLeadingSpace() {
+        val parts = listOf("", "\r\n", "雪", "😀", "  \t", "　", "\u00a0", "\u2028", "\uD800", "ababa")
+        for (unicode in listOf(false, true)) {
+            val pad = Regex(if (unicode) "(?U)^[\\n\\s]+" else "^[\\n\\s]+")
+            for (a in parts) for (b in parts) for (title in parts) {
+                val text = a + b + a + b
+                val expected = text.substringAfter(title).replace(pad, "　　")
+                val result = NativeCore.textBody(text.toCharArray(), title.toCharArray(), unicode)
+                assertEquals(expected, result?.concatToString())
+            }
+        }
+    }
+
+    @Test
     fun textChaptersFallOnRawByteBoundaries() {
         for (length in listOf(0, 1, 10239, 10240, 10241, 10242, 20480, 20481, 511999, 512000)) {
             for (period in listOf(1, 3, 77, 10239, 10240, 10241, 512001)) {

@@ -293,7 +293,7 @@ class UpgradeParityTest {
             val file = directory.resolve("local-$encoding-$headings.txt")
             val line = "雪乡原野𠮷😀abc123\r\n"
             val body = if (headings) {
-                "第一章 起\n" + line.repeat(200) + "第二章 终\n" + line.repeat(150)
+                "第一章 起\r\n　\t" + line.repeat(200) + "第二章 终\n\u00a0　" + line.repeat(150)
             } else {
                 line.repeat(26000)
             }
