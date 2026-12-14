@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,12 +8,10 @@ void main() {
     const channel = MethodChannel('funread/searchScope');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {'background': 0xffffffff, 'text': 0xff111111, 'primary': 0xff112233,
-          'secondary': 0xff555555, 'accent': 0xff0055aa, 'foreground': 0xffffffff, 'filter': pixel,
+          'secondary': 0xff555555, 'accent': 0xff0055aa, 'foreground': 0xffffffff,
           'labels': {for (final key in ['group', 'source', 'filter', 'title', 'ok', 'all', 'cancel']) key: key}};
       }
       if (call.method == 'groups') return ['雪', 'Rain'];
@@ -30,11 +27,14 @@ void main() {
     }
     await tester.pumpWidget(const MaterialApp(home: SearchScopePanel()));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('all')).dx, 22);
+    expect(find.byIcon(Icons.search), findsNothing);
     await tester.tap(find.text('Rain'));
     await tester.tap(find.text('雪'));
     await tester.tap(find.text('source'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, '');
+    expect(find.byIcon(Icons.search), findsOneWidget);
     await rows('', ['a', 'b']);
     await tester.tap(find.text('Duplicate').last);
     await tester.tap(find.byTooltip('filter'));

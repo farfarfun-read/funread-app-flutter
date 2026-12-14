@@ -128,7 +128,7 @@ class _ScopeState extends State<SearchScopePanel> {
               hintText: label('filter'), hintStyle: TextStyle(color: Color(c['foreground']))))
         : Text(label('title')), actions: [
           if (_single) IconButton(tooltip: label('filter'),
-            icon: _searching ? const Icon(Icons.close) : ImageIcon(MemoryImage(c['filter'])),
+            icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
               if (_filter.text.isNotEmpty) {
                 _filter.clear();
@@ -142,7 +142,7 @@ class _ScopeState extends State<SearchScopePanel> {
       Expanded(child: RadioGroup<String>(groupValue: _source?['url'], onChanged: (url) {
         if (url != null) setState(() => _source = _sources.firstWhere((row) => row['url'] == url));
       }, child: list)),
-      Row(children: [action('all'), const Spacer(), action('cancel'), action('ok')]),
+      Row(children: [const SizedBox(width: 10), action('all'), const Spacer(), action('cancel'), action('ok')]),
     ])));
   }
 }

@@ -6,7 +6,6 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.appDb
@@ -47,9 +46,7 @@ class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             "title" to R.string.search_scope, "group" to R.string.group,
             "source" to R.string.book_source, "all" to R.string.all_source, "filter" to R.string.screen
         )
-        override fun settings() = mapOf(
-            "filter" to requireContext().drawableBytes(R.drawable.ic_screen), "foreground" to primaryTextColor
-        )
+        override fun settings() = mapOf("foreground" to primaryTextColor)
 
         override suspend fun handle(call: MethodCall): Any? {
             val host = requireParentFragment() as SearchScopeDialog

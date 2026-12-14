@@ -549,6 +549,8 @@
 
 ## JsExtensions 声明的方法名（59）
 
+[3c372f5 的 API 35 四轮回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49309607608) 中，原版三轮与升级版一轮的 toastFixture 全部完成。直接调用及 Rhino 分别核对有无书源前缀、null、中文与表情、实际显示的文本及短长时长。59 个方法名均有对照样本，仍使用 Android Toast 与 Rhino。原版三轮的独立失败发生于关闭 SearchActivity，升级轮设备测试通过，整轮作业未通过。
+
 [422039d 的 API 35 四轮回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49305179247) 原版三轮与升级版一轮的设备测试均通过。每轮 encoding.txt 为 105,482 字节，scriptHttp.txt 为 1,773 字节，三份编码差异和三份网络差异均为空。此次按样本新增十项。
 
 - 数字字体映射和缓存、无效字体异常、空值、过滤、反查替换到表情、Rhino 两个重载与旧方法共三项。Rust 执行码位映射及替换，Android 解析轮廓和缓存。
@@ -612,7 +614,7 @@
 - [x] `importScript`
 - [x] `log`
 - [x] `logType`
-- [ ] `longToast`
+- [x] `longToast`
 - [x] `openUrl` × 2
 - [x] `post`
 - [x] `queryBase64TTF`
@@ -630,7 +632,7 @@
 - [x] `timeFormatUTC`
 - [x] `toNumChapter`
 - [x] `toURL` × 2
-- [ ] `toast`
+- [x] `toast`
 - [x] `un7zFile`
 - [x] `unArchiveFile`
 - [x] `unrarFile`

@@ -433,6 +433,8 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
             finish(R.string.cancel, value)
             show()
             finish(R.string.all_source, "")
+            // The original SearchActivity consumes the first finish() to clear SearchView focus.
+            scenario.onActivity { it.finish() }
         }
     } finally {
         dao.delete(source)
