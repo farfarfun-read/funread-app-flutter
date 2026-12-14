@@ -66,8 +66,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.titleBar.title = intent.getStringExtra("title") ?: getString(R.string.loading)
-        binding.titleBar.subtitle = intent.getStringExtra("sourceName")
+        attachBrowserActions(binding.titleBar, intent.getStringExtra("title") ?: getString(R.string.loading))
         viewModel.initData(intent) {
             val url = viewModel.baseUrl
             val headerMap = viewModel.headerMap
@@ -90,6 +89,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.web_view, menu)
+        if (flutterBrowserActions) menu.removeItem(R.id.menu_ok)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
@@ -105,15 +105,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         when (item.itemId) {
             R.id.menu_open_in_browser -> openUrl(viewModel.baseUrl)
             R.id.menu_copy_url -> sendToClip(viewModel.baseUrl)
-            R.id.menu_ok -> {
-                if (viewModel.sourceVerificationEnable) {
-                    viewModel.saveVerificationResult(binding.webView) {
-                        finish()
-                    }
-                } else {
-                    finish()
-                }
-            }
+            R.id.menu_ok -> confirmBrowser()
 
             R.id.menu_full_screen -> toggleFullScreen()
             R.id.menu_disable_source -> {
@@ -135,6 +127,14 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
         }
         return super.onCompatOptionsItemSelected(item)
+    }
+
+    internal fun confirmBrowser() {
+        if (viewModel.sourceVerificationEnable) {
+            viewModel.saveVerificationResult(binding.webView) { finish() }
+        } else {
+            finish()
+        }
     }
 
     //实现starBrowser调起页面全屏
@@ -286,9 +286,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
             view?.title?.let { title ->
                 if (title != url && title != view.url && title.isNotBlank()) {
-                    binding.titleBar.title = title
+                    updateBrowserTitle(binding.titleBar, title)
                 } else {
-                    binding.titleBar.title = intent.getStringExtra("title")
+                    updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
                 }
                 view.evaluateJavascript("!!window._cf_chl_opt") {
                     if (it == "true") {

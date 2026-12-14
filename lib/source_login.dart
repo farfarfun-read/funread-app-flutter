@@ -106,15 +106,34 @@ class _LoginState extends State<SourceLoginFields> {
 }
 
 class WebLoginActions extends StatefulWidget {
-  const WebLoginActions({super.key});
+  const WebLoginActions({super.key}) : browser = false;
+  const WebLoginActions.browser({super.key}) : browser = true;
+  final bool browser;
 
   @override
   State<WebLoginActions> createState() => _WebLoginState();
 }
 
 class _WebLoginState extends State<WebLoginActions> {
-  static const _channel = MethodChannel('funread/webLogin');
-  final _config = _channel.invokeMapMethod('config');
+  late final _channel = MethodChannel(widget.browser ? 'funread/browserActions' : 'funread/webLogin');
+  late final _config = _channel.invokeMapMethod('config');
+  String? _title;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.browser) {
+      _channel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'title') setState(() => _title = call.arguments as String);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.browser) _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
@@ -123,9 +142,14 @@ class _WebLoginState extends State<WebLoginActions> {
     final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
     final foreground = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
     return Material(color: primary, child: Row(children: [
-      const SizedBox(width: 16),
-      Expanded(child: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: foreground, fontSize: 20, fontWeight: FontWeight.w500))),
+      if (!widget.browser) const SizedBox(width: 16),
+      Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Flexible(child: Text(_title ?? config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: foreground, fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0))),
+        if (widget.browser && config['subtitle'] != '')
+          Flexible(child: Text(config['subtitle'], maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: foreground, fontSize: 14, letterSpacing: 0))),
+      ])),
       IconButton(
         tooltip: config['labels']['ok'],
         icon: Image.memory(config['check'], width: 24, height: 24, color: foreground),

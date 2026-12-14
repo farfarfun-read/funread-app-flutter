@@ -29,6 +29,35 @@ void main() {
     expect(calls, ['confirm']);
   });
 
+  testWidgets('browser updates document title without losing source or verification', (tester) async {
+    const channel = MethodChannel('funread/browserActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'primary': 0xff003344, 'title': 'Loading', 'subtitle': 'CI Web', 'labels': {'ok': 'OK'},
+          'check': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
+      }
+      actions.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
+      width: 200, height: 56, child: WebLoginActions.browser()))));
+    await tester.pumpAndSettle();
+    expect(find.text('Loading'), findsOneWidget);
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('title', 'CI Document 雪')), null);
+    await tester.pumpAndSettle();
+    expect(find.text('CI Document 雪'), findsOneWidget);
+    expect(find.text('CI Web'), findsOneWidget);
+    expect(find.text('Loading'), findsNothing);
+    await tester.tap(find.byTooltip('OK'));
+    await tester.pumpAndSettle();
+    expect(actions, ['confirm']);
+  });
+
   testWidgets('source login keeps duplicate names ordered, masks secrets and routes buttons', (tester) async {
     const channel = MethodChannel('funread/sourceLogin');
     final messenger = tester.binding.defaultBinaryMessenger;
