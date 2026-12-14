@@ -2,10 +2,11 @@
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$(adb shell getprop ro.boot.qemu | tr -d '\r')" == 1 ]]
 app=com.farfarfun.funread.debug
-suite=com.farfarfun.funread.UpgradeParityTest
-out="$RUNNER_TEMP/comparison"
-mkdir -p "$out"
-adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+if [[ "${1:-}" == screens ]]; then
+    adb install -t build/app/outputs/apk/app/debug/*.apk
+else
+    adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+fi
 adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
@@ -14,6 +15,15 @@ adb shell dumpsys deviceidle whitelist | grep -F "$app,"
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
+if [[ "${1:-}" == screens ]]; then
+    adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/screens.txt"
+    grep -Eq '^OK \([1-9][0-9]* tests\)' "$RUNNER_TEMP/screens.txt"
+    exit
+fi
+suite=com.farfarfun.funread.UpgradeParityTest
+out="$RUNNER_TEMP/comparison"
+mkdir -p "$out"
 # Keep the clock stable without cropping any status bar pixels.
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
