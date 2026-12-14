@@ -2,13 +2,17 @@ package com.farfarfun.funread.ui.book.read.config
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.SourceFields
 import com.farfarfun.funread.data.entities.HttpTTS
+import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.widget.text.EditEntity
+import com.farfarfun.funread.utils.dpToPx
+import io.flutter.plugin.common.MethodCall
 
 abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts, true) {
     private lateinit var panel: Fields
@@ -19,6 +23,7 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.findViewById<androidx.appcompat.widget.Toolbar>(R.id.tool_bar).setTitleTextColor(primaryTextColor)
         panel = childFragmentManager.findFragmentById(R.id.source_fields) as? Fields ?: Fields().also {
             childFragmentManager.beginTransaction().add(R.id.source_fields, it).commitNow()
         }
@@ -53,7 +58,20 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
     class Fields : SourceFields() {
         override fun shouldAttachEngineToActivity() = false
 
+        override suspend fun handle(call: MethodCall): Any? {
+            if (call.method != "height") return super.handle(call)
+            val root = requireParentFragment().requireView()
+            val body = root.findViewById<View>(R.id.source_fields)
+            val toolbar = root.findViewById<View>(R.id.tool_bar)
+            val available = root.height - root.paddingTop - root.paddingBottom - toolbar.height
+            val size = (call.arguments as Int).dpToPx()
+            val height = if (size in 1..available) size else ViewGroup.LayoutParams.MATCH_PARENT
+            if (body.layoutParams.height != height) body.layoutParams = body.layoutParams.also { it.height = height }
+            return null
+        }
+
         override fun settings() = super.settings() + mapOf(
+            "card" to requireContext().getColor(R.color.background_card),
             "maxLines" to Int.MAX_VALUE,
             "fieldSyntax" to mapOf(
                 "name" to "plain", "contentType" to "code", "concurrentRate" to "code",

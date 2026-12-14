@@ -7,6 +7,7 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.HttpTTS
+import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
@@ -28,6 +29,7 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
     protected abstract fun chooseHttp(httpTTS: HttpTTS)
 
     protected fun attachList() = binding.run {
+        toolBar.setTitleTextColor(primaryTextColor)
         recyclerView.gone()
         flutterList.visible()
         adapter = childFragmentManager.findFragmentById(R.id.flutter_list) as? Panel ?: Panel().also {

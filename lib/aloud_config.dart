@@ -41,11 +41,17 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       final config = await _channel.invokeMapMethod('config');
       if (!mounted || revision != _revision) return;
       if (widget.engines && config != null) {
-        await Future.wait([
-          for (final key in ['edit', 'delete'])
-            precacheImage(MemoryImage(config[key]), context),
-        ]);
-        if (!mounted || revision != _revision) return;
+        final previous = _config;
+        if (previous == null) {
+          await Future.wait([
+            for (final key in ['edit', 'delete'])
+              precacheImage(MemoryImage(config[key]), context),
+          ]);
+          if (!mounted || revision != _revision) return;
+        } else {
+          config['edit'] = previous['edit'];
+          config['delete'] = previous['delete'];
+        }
       }
       setState(() {
         _config = config;

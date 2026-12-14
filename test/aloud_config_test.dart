@@ -30,6 +30,13 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: AloudConfigPanel.engines()));
+    for (var i = 0; i < 100 && find.byTooltip('Edit').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    final icons = find.descendant(of: find.byType(ImageIcon), matching: find.byType(RawImage));
+    expect(icons, findsNWidgets(4));
+    expect(tester.widgetList<RawImage>(icons).every((icon) => icon.image != null), isTrue);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edit'), findsNWidgets(2));
     expect(find.byTooltip('Delete'), findsNWidgets(2));

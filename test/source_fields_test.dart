@@ -5,12 +5,13 @@ import 'package:funread_app_flutter/source_fields.dart';
 
 void main() {
   testWidgets('HTTP TTS fields limit JSON and JS syntax and leave names plain', (tester) async {
+    final heights = <int>[];
     const channel = MethodChannel('funread/sourceFields');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
-          'background': 0xffffffff, 'primary': 0xff000000, 'text': 0xff111111,
+          'card': 0xffffffff, 'background': 0xffeeeeee, 'primary': 0xff000000, 'text': 0xff111111,
           'accent': 0xff444444, 'secondary': 0xff888888, 'maxLines': 2147483647,
           'syntax': [['var', 'js', 0xff0000ff], ['title', 'json', 0xff00ff00]],
           'fieldSyntax': {'name': 'plain', 'loginUi': 'json', 'loginCheckJs': 'js'},
@@ -22,6 +23,7 @@ void main() {
             {'key': key, 'hint': key, 'value': 'var title'},
         ]};
       }
+      if (call.method == 'height') heights.add(call.arguments);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -38,6 +40,11 @@ void main() {
     }
     const js = Color(0xff0000ff), json = Color(0xff00ff00);
     expect(colors, [[], [js, json], [json], [js]]);
+    final initial = heights.last;
+    expect(initial, lessThan(600));
+    await tester.enterText(fields.first, 'a\nb\nc');
+    await tester.pumpAndSettle();
+    expect(heights.last, greaterThan(initial));
   });
 
   testWidgets('source code fields keep selected UTF-16 ranges and isolate tab edits', (tester) async {

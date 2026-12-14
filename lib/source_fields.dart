@@ -110,9 +110,9 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     if (config == null) return const SizedBox.shrink();
     final accent = Color(config['accent']);
     final text = Color(config['text']);
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['background']),
-      child: ListView.builder(
+    final card = config['card'] != null;
+    final fields = ListView.builder(
+        shrinkWrap: card,
         key: ValueKey(_revision), padding: EdgeInsets.zero, itemCount: _rows.length,
         itemBuilder: (_, index) {
           final row = _rows[index];
@@ -132,7 +132,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               ReaderDivider(color: Color(config['secondary'])),
             ]));
           }
-          return Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 0), child: TextField(
+          return Padding(padding: EdgeInsets.fromLTRB(4, card ? 0 : 3, 4, 0), child: TextField(
             controller: input, focusNode: input.focus, onChanged: (value) => _change(index, value),
             keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
             smartDashesType: SmartDashesType.disabled, smartQuotesType: SmartQuotesType.disabled,
@@ -143,6 +143,18 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
             decoration: ruleInput(row['hint'], accent),
           ));
         },
+    );
+    return ReaderTheme(config: config, child: Material(
+      color: Color(config['card'] ?? config['background']),
+      child: !card ? fields : NotificationListener<ScrollMetricsNotification>(
+        onNotification: (event) {
+          if (event.depth == 0) {
+            final height = event.metrics.viewportDimension + event.metrics.maxScrollExtent;
+            if (height.isFinite && height > 0) _channel.invokeMethod('height', height.ceil());
+          }
+          return false;
+        },
+        child: Align(alignment: Alignment.topCenter, child: fields),
       ),
     ));
   }
