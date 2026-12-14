@@ -1,0 +1,120 @@
+package com.farfarfun.funread
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.SystemClock
+import android.util.Base64
+import android.view.View
+import android.widget.ImageView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.BookSourceType
+import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
+import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class MangaReadingTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val origin = "https://offline-manga.invalid"
+    private val url = "$origin/comic"
+
+    private fun image(color: Int): String {
+        val bitmap = Bitmap.createBitmap(80, 200, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        val bytes = ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        bitmap.recycle()
+        return "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+    }
+
+    @Test
+    fun resumeCachedImage() {
+        val phase = InstrumentationRegistry.getArguments().getString("mangaPhase")
+        assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
+        if (phase == "original") {
+            check(appDb.bookDao.getBook(url) == null && appDb.bookSourceDao.getBookSource(origin) == null)
+            val source = BookSource(bookSourceUrl = origin, bookSourceName = "Offline comic", bookSourceType = BookSourceType.image)
+            val book = Book(bookUrl = url, origin = origin, originName = source.bookSourceName,
+                type = BookType.image, name = "CI comic 雪", author = "Tester", tocUrl = "$url/toc",
+                totalChapterNum = 1, durChapterTitle = "第一话")
+            val chapter = BookChapter(bookUrl = url, url = "$url/1", title = checkNotNull(book.durChapterTitle))
+            appDb.bookSourceDao.insert(source)
+            appDb.bookDao.insert(book)
+            appDb.bookChapterDao.insert(chapter)
+            val red = image(Color.RED)
+            val green = image(Color.rgb(32, 224, 48))
+            val blue = image(Color.BLUE)
+            BookHelp.saveText(book, chapter, listOf(red, red, green, blue, red).joinToString("\n") { "<img src='$it'>" })
+            AppConfig.hideMangaTitle = true
+        }
+        val saved = checkNotNull(appDb.bookDao.getBook(url))
+        val initial = if (phase == "original") 0 else 1
+        assertEquals(initial, saved.durChapterPos)
+        val intent = Intent(context, ReadMangaActivity::class.java)
+            .putExtra("bookUrl", url).putExtra("chapterChanged", true)
+        ActivityScenario.launch<ReadMangaActivity>(intent).use { scenario ->
+            fun awaitPage(index: Int) {
+                val end = SystemClock.elapsedRealtime() + 20000
+                while (SystemClock.elapsedRealtime() < end) {
+                    var ready = false
+                    scenario.onActivity { activity ->
+                        val list = activity.findViewById<RecyclerView>(R.id.recycler_view)
+                        val row = list.findViewHolderForAdapterPosition(index)?.itemView ?: return@onActivity
+                        val view = row.findViewById<ImageView>(R.id.image) ?: return@onActivity
+                        ready = ReadManga.durChapterPos == index && view.drawable != null &&
+                            row.top <= list.height / 2 && row.bottom > list.height / 2 &&
+                            row.findViewById<View>(R.id.fl_progress).visibility == View.GONE
+                    }
+                    if (ready) return
+                    SystemClock.sleep(100)
+                }
+                error("Expected image $index, got ${ReadManga.durChapterPos}, count=${ReadManga.curMangaChapter?.imageCount}")
+            }
+            fun capture(name: String) {
+                instrumentation.waitForIdleSync()
+                SystemClock.sleep(500)
+                val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                context.filesDir.resolve("$phase-$name.png").outputStream().use {
+                    check(screen.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                val center = screen.getPixel(screen.width / 2, screen.height / 2)
+                screen.recycle()
+                check(Color.green(center) in (if (name == "mangaView") 220..228 else 108..116)) {
+                    "$name unexpected center pixel ${Integer.toHexString(center)}"
+                }
+            }
+            awaitPage(initial)
+            assertEquals(4, ReadManga.curMangaChapter?.imageCount)
+            for (index in listOf(2, 1)) {
+                scenario.onActivity { it.skipToPage(index) }
+                awaitPage(index)
+            }
+            capture("mangaView")
+            scenario.onActivity { it.updateColorFilter(MangaColorFilterConfig(g = 128, l = 160)) }
+            awaitPage(1)
+            capture("mangaTint")
+        }
+        val end = SystemClock.elapsedRealtime() + 5000
+        while (appDb.bookDao.getBook(url)?.durChapterPos != 1 && SystemClock.elapsedRealtime() < end) {
+            SystemClock.sleep(100)
+        }
+        assertEquals(1, appDb.bookDao.getBook(url)?.durChapterPos)
+    }
+}

@@ -109,4 +109,20 @@ adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*
 transfer_backup original
 check_backup original-self read || failed=1
 rm -f "$RUNNER_TEMP/hybrid.crypto" "$RUNNER_TEMP/original.crypto"
+
+# Run the comic separately so its saved position cannot affect shelf or backup fixtures.
+adb shell pm clear "$app" | grep -q Success
+for phase in original repeat warm upgrade; do
+    if [[ "$phase" == upgrade ]]; then
+        adb install -r -t build/app/outputs/apk/app/debug/*.apk
+    fi
+    log="$out/manga-$phase-test.txt"
+    adb shell am instrument -w -e class com.farfarfun.funread.MangaReadingTest -e mangaPhase "$phase" \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
+    grep -Fq 'OK (1 test)' "$log" || failed=1
+    for panel in mangaView mangaTint; do
+        adb exec-out run-as "$app" cat "files/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
+    done
+done
+python3 .github/scripts/pixels.py "$out" mangaView mangaTint | tee "$out/manga-pixels.txt" || failed=1
 exit "$failed"
