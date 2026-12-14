@@ -83,10 +83,12 @@ transfer_backup() {
     adb shell pm clear "$app" | grep -q Success
     adb shell -T "run-as $app sh -c 'mkdir -p files && cat > files/transfer.zip'" < "$archive"
     adb exec-out run-as "$app" cat files/transfer.zip | cmp "$archive" -
+    adb shell -T "run-as $app sh -c 'cat > files/script-fixture'" < "$RUNNER_TEMP/$1.crypto"
 }
 
 adb shell pm clear "$app" | grep -q Success
 check_backup hybrid write
+adb exec-out run-as "$app" cat files/script-fixture > "$RUNNER_TEMP/hybrid.crypto"
 adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/hybrid.zip"
 transfer_backup hybrid
 check_backup hybrid-self read || failed=1
@@ -96,6 +98,7 @@ transfer_backup hybrid
 check_backup original read || failed=1
 adb shell pm clear "$app" | grep -q Success
 check_backup original write
+adb exec-out run-as "$app" cat files/script-fixture > "$RUNNER_TEMP/original.crypto"
 adb exec-out run-as "$app" cat files/transfer.zip > "$RUNNER_TEMP/original.zip"
 adb install -r -t build/app/outputs/apk/app/debug/*.apk
 check_backup hybrid upgraded || failed=1
@@ -105,4 +108,5 @@ adb uninstall "$app"
 adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
 transfer_backup original
 check_backup original-self read || failed=1
+rm -f "$RUNNER_TEMP/hybrid.crypto" "$RUNNER_TEMP/original.crypto"
 exit "$failed"

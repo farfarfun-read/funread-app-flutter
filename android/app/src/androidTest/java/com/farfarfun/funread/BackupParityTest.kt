@@ -158,6 +158,7 @@ class BackupParityTest {
             assertEquals(synthetic, prefs.getString("web_dav_password", null))
             return
         }
+        exchangeScriptCrypto(File(context.filesDir, "script-fixture"), mode == "write")
         prefs.writeCases(clear = true)
         prefs.checkCases(custom = false)
         assertDisplaySettings(custom = false, unread = true)

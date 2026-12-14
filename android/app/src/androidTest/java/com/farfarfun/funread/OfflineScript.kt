@@ -4,6 +4,11 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.utils.EncoderUtils
+import android.util.Base64
+import java.io.File
+import java.security.KeyFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
 
 @Suppress("DEPRECATION")
 internal fun offlineScript(): String = buildString {
@@ -66,7 +71,10 @@ internal fun offlineScript(): String = buildString {
         "bytesToStr(java.base64DecodeToByteArray(java.base64Encode(result)))",
         "bytesToStr(java.base64DecodeToByteArray(java.base64Encode(result, 10), 10))",
         "toURL('https://example.invalid/dir?k=1').pathname", "md5Encode(result)", "md5Encode16(result)",
-        "htmlFormat('<p>雪</p>')", "toNumChapter('第一百二十章')", "s2t('书')", "t2s('書')"
+        "htmlFormat('<p>雪</p>')", "toNumChapter('第一百二十章')", "s2t('书')", "t2s('書')",
+        "timeFormat(1700000000000)", "timeFormatUTC(-1, 'yyyy-MM-dd HH:mm:ss Z', 28800000)",
+        "digestHex(result, 'SHA-256')", "digestBase64Str(result, 'SHA-256')",
+        "HMacHex(result, 'HmacSHA256', 'sample')", "HMacBase64(result, 'HmacSHA256', 'sample')"
     )) record("rhino.$call") { analyzer.evalJS("java.$call", value).toString() }
     for (text in listOf("", "雪😀", "繁體與简体", "第十章 尾", "第００３节", "<p>段</p><img src='1'>")) {
         record("htmlFormat") { js.htmlFormat(text) }
@@ -102,11 +110,51 @@ internal fun offlineScript(): String = buildString {
         record("hexDecodeToString") { js.hexDecodeToString(hex) }
         record("hexDecodeToByteArray") { js.hexDecodeToByteArray(hex) }
     }
-    cryptoCases(js, ::record)
+    cryptoCases(js, analyzer, ::record)
+}
+
+// Only synthetic data goes into the temporary fixture. Never upload this file with reports.
+@Suppress("DEPRECATION")
+internal fun exchangeScriptCrypto(file: File, write: Boolean) {
+    val js: JsExtensions = BookSource()
+    val data = "offline exchange 雪😀"
+    val bytes = data.toByteArray()
+    val aes = "AES/CBC/PKCS5Padding"
+    val des = "DES/CBC/PKCS5Padding"
+    val key = "0123456789abcdef"
+    val iv = "fedcba9876543210"
+    val short = key.take(8)
+    val salt = iv.take(8)
+    val rsa = js.createAsymmetricCrypto("RSA/ECB/PKCS1Padding")
+    val signer = js.createSign("SHA256withRSA")
+    fun encode(raw: ByteArray) = Base64.encodeToString(raw, Base64.NO_WRAP)
+    if (write) {
+        val encrypted = rsa.encrypt(bytes, true)
+        check(!encrypted.contentEquals(rsa.encrypt(bytes, true)))
+        file.writeText(listOf(
+            encode(rsa.privateKey.encoded), encode(encrypted),
+            encode(signer.publicKey.encoded), encode(signer.sign(bytes)),
+            js.aesEncodeToBase64String(data, key, aes, iv),
+            js.desEncodeToBase64String(data, short, des, salt),
+            js.tripleDESEncodeBase64Str(data, key + salt, "CBC", "PKCS5Padding", salt)
+        ).joinToString("\n"))
+    } else {
+        val rows = file.readLines()
+        check(rows.size == 7)
+        fun decode(index: Int) = Base64.decode(rows[index], Base64.NO_WRAP)
+        val factory = KeyFactory.getInstance("RSA")
+        rsa.setPrivateKey(factory.generatePrivate(PKCS8EncodedKeySpec(decode(0))))
+        check(rsa.decrypt(decode(1), false).contentEquals(bytes))
+        signer.setPublicKey(factory.generatePublic(X509EncodedKeySpec(decode(2))))
+        check(signer.verify(bytes, decode(3)) && !signer.verify(bytes + 1.toByte(), decode(3)))
+        check(js.aesDecodeToString(rows[4], key, aes, iv) == data)
+        check(js.desDecodeToString(rows[5], short, des, salt) == data)
+        check(js.tripleDESDecodeStr(rows[6], key + salt, "CBC", "PKCS5Padding", salt) == data)
+    }
 }
 
 @Suppress("DEPRECATION")
-private fun cryptoCases(js: JsExtensions, record: (String, () -> Any?) -> Unit) {
+private fun cryptoCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, () -> Any?) -> Unit) {
     val key = "0123456789abcdef"
     val iv = "fedcba9876543210"
     val aes = "AES/CBC/PKCS5Padding"
@@ -117,6 +165,24 @@ private fun cryptoCases(js: JsExtensions, record: (String, () -> Any?) -> Unit) 
     val encodedKey = checkNotNull(js.base64Encode(key))
     val encodedIv = checkNotNull(js.base64Encode(iv))
     val encodedTriple = checkNotNull(js.base64Encode(triple))
+    val aesArgs = "'$key', '$aes', '$iv'"
+    val desArgs = "'$short', '$des', '$salt'"
+    val tripleArgs = "'$triple', 'CBC', 'PKCS5Padding', '$salt'"
+    val triple64Args = "'$encodedTriple', 'CBC', 'PKCS5Padding', '$salt'"
+    for (call in listOf(
+        "createSymmetricCrypto('AES', '$key').encryptBase64(result)",
+        "createSymmetricCrypto('AES', java.strToBytes('$key')).encryptBase64(result)",
+        "createSymmetricCrypto('$aes', '$key', '$iv').encryptBase64(result)",
+        "createSymmetricCrypto('$aes', java.strToBytes('$key'), java.strToBytes('$iv')).encryptBase64(result)",
+        "aesEncodeToBase64String(result, $aesArgs)",
+        "bytesToStr(java.aesEncodeToBase64ByteArray(result, $aesArgs))",
+        "bytesToStr(java.aesEncodeToByteArray(result, $aesArgs))",
+        "aesEncodeArgsBase64Str(result, '$key', 'CBC', 'PKCS5Padding', '$iv')",
+        "desEncodeToBase64String(result, $desArgs)", "desEncodeToString(result, $desArgs)",
+        "tripleDESEncodeBase64Str(result, $tripleArgs)", "tripleDESEncodeArgsBase64Str(result, $triple64Args)"
+    ).withIndex()) {
+        record("rhino.encrypt(${call.index})") { analyzer.evalJS("java.${call.value}", "雪😀").toString() }
+    }
     for (data in listOf("", "雪😀\u0000", "12345678".repeat(16))) {
         for (algorithm in listOf("MD5", "SHA-1", "SHA-256", "SHA-512", "invalid")) {
             record("digestHex($algorithm)") { js.digestHex(data, algorithm) }
@@ -153,6 +219,20 @@ private fun cryptoCases(js: JsExtensions, record: (String, () -> Any?) -> Unit) 
         record("desDecodeToString") { js.desDecodeToString(single, short, des, salt) }
         record("desBase64DecodeToString") { js.desBase64DecodeToString(single, short, des, salt) }
         val tripled = checkNotNull(js.tripleDESEncodeBase64Str(data, triple, "CBC", "PKCS5Padding", salt))
+        for ((i, pair) in listOf(
+            cipher to "aesEncodeToString(result, $aesArgs)",
+            cipher to "aesDecodeToString(result, $aesArgs)",
+            cipher to "bytesToStr(java.aesDecodeToByteArray(result, $aesArgs))",
+            cipher to "aesBase64DecodeToString(result, $aesArgs)",
+            cipher to "bytesToStr(java.aesBase64DecodeToByteArray(result, $aesArgs))",
+            cipher to "aesDecodeArgsBase64Str(result, '$encodedKey', 'CBC', 'PKCS5Padding', '$encodedIv')",
+            single to "desDecodeToString(result, $desArgs)",
+            single to "desBase64DecodeToString(result, $desArgs)",
+            tripled to "tripleDESDecodeStr(result, $tripleArgs)",
+            tripled to "tripleDESDecodeArgsBase64Str(result, $triple64Args)"
+        ).withIndex()) {
+            record("rhino.decrypt($i)") { analyzer.evalJS("java.${pair.second}", pair.first).toString() }
+        }
         record("tripleDESEncodeBase64Str") { tripled }
         record("tripleDESDecodeStr") { js.tripleDESDecodeStr(tripled, triple, "CBC", "PKCS5Padding", salt) }
         record("tripleDESEncodeArgsBase64Str") {
@@ -163,6 +243,22 @@ private fun cryptoCases(js: JsExtensions, record: (String, () -> Any?) -> Unit) 
         }
     }
     val message = "offline 雪😀".toByteArray()
+    record("rhino.createAsymmetricCrypto") {
+        analyzer.evalJS("""
+            (function() {
+                var rsa = java.createAsymmetricCrypto('RSA/ECB/PKCS1Padding');
+                return java.bytesToStr(rsa.decrypt(rsa.encrypt(result, true), false));
+            })()
+        """.trimIndent(), "雪😀").toString()
+    }
+    record("rhino.createSign") {
+        analyzer.evalJS("""
+            (function() {
+                var s = java.createSign('SHA256withRSA');
+                return s.verify(result, s.sign(result));
+            })()
+        """.trimIndent(), message)
+    }
     record("createAsymmetricCrypto") {
         val rsa = js.createAsymmetricCrypto("RSA/ECB/PKCS1Padding")
         rsa.decrypt(rsa.encrypt(message, true), false).contentEquals(message)
