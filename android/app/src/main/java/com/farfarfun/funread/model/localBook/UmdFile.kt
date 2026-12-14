@@ -2,6 +2,7 @@ package com.farfarfun.funread.model.localBook
 
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.DebugLog
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.printOnDebug
@@ -64,8 +65,13 @@ class UmdFile(var book: Book) {
     }
 
     private fun readUmd(): UmdBook? {
-        val input = LocalBook.getBookInputStream(book)
-        return UmdReader().read(input)
+        val parsed = LocalBook.getBookInputStream(book).use { UmdReader().read(it) }
+        if (NativeCore.available) {
+            parsed.chapters.setTextDecoder { bytes, start, end, body ->
+                NativeCore.umdText(bytes, start, end, body)?.concatToString()
+            }
+        }
+        return parsed
     }
 
     private fun upBookCover(fastCheck: Boolean = false) {

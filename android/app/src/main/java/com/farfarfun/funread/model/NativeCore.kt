@@ -105,6 +105,7 @@ internal object NativeCore {
     external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int): IntArray?
     external fun mobiContentEnd(input: ByteArray, flags: Int): Int
     external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
+    external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?
     external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
     external fun fileCredits(stem: CharArray): IntArray?

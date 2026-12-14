@@ -19,6 +19,15 @@ import me.ag2s.umdlib.tool.WrapOutputStream;
  * 2009-12-20
  */
 public class UmdChapters {
+    public interface TextDecoder {
+        String decode(byte[] bytes, int start, int end, boolean body);
+    }
+
+    private TextDecoder decoder;
+
+    public void setTextDecoder(TextDecoder decoder) {
+        this.decoder = decoder;
+    }
 
     private static final int DEFAULT_CHUNK_INIT_SIZE = 32768;
     private int TotalContentLen;
@@ -70,12 +79,23 @@ public class UmdChapters {
     }
 
     public String getContentString(int index) {
+        if (decoder != null) {
+            int start = contentLengths.get(index);
+            int end = index + 1 < contentLengths.size() ? contentLengths.get(index + 1) : getTotalContentLen();
+            String text = decoder.decode(getAllContentBytes(), start, end, true);
+            if (text != null) return text;
+        }
         return UmdUtils.unicodeBytesToString(getContent(index)).replace((char) 0x2029, '\n');
 
     }
 
     public String getTitle(int index) {
-        return UmdUtils.unicodeBytesToString(titles.get(index));
+        byte[] bytes = titles.get(index);
+        if (decoder != null && bytes != null) {
+            String title = decoder.decode(bytes, 0, bytes.length, false);
+            if (title != null) return title;
+        }
+        return UmdUtils.unicodeBytesToString(bytes);
     }
 
 
