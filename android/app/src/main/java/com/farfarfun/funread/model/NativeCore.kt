@@ -43,6 +43,7 @@ internal object NativeCore {
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
     external fun paragraphNumber(ranges: IntArray, position: Int): Int
     external fun replaceLiteral(text: CharArray, pattern: CharArray, replacement: CharArray): CharArray?
+    external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int

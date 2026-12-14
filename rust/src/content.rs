@@ -96,6 +96,84 @@ fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
     Some(units)
 }
 
+// Android ICU and the JVM differ on non-ASCII whitespace in the original expressions.
+fn strip_credit(text: &[u16], author: bool, unicode: bool) -> Vec<u16> {
+    let space = |unit: u16| {
+        matches!(unit, 9..=13 | 32)
+            || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
+    };
+    let skip = |mut i: usize| {
+        while i < text.len() && space(text[i]) {
+            i += 1;
+        }
+        i
+    };
+    let label = |i: usize| {
+        if text.get(i) != Some(&('作' as u16)) {
+            return None;
+        }
+        let end = skip(i + 1);
+        (text.get(end) == Some(&('者' as u16))).then_some(end + 1)
+    };
+    let mut pos = 0;
+    if let Some(start) = label(skip(0)).filter(|_| author) {
+        let mut end = start;
+        while end < text.len() && (space(text[end]) || matches!(text[end], 58 | 0xff1a)) {
+            end += 1;
+        }
+        if end != start {
+            pos = end;
+        }
+    }
+    let mut out = Vec::with_capacity(text.len());
+    while pos < text.len() {
+        if !space(text[pos]) {
+            out.push(text[pos]);
+            pos += 1;
+            continue;
+        }
+        let word = skip(pos);
+        let mut suffix = word;
+        if !author {
+            if let Some(mut end) = label(word) {
+                while end < text.len() && !matches!(text[end], 10 | 13 | 0x85 | 0x2028 | 0x2029) {
+                    end += 1;
+                }
+                pos = end;
+                continue;
+            }
+            while suffix < text.len() && !space(text[suffix]) {
+                suffix += 1;
+            }
+            suffix = skip(suffix);
+        }
+        if text.get(suffix) == Some(&('著' as u16)) {
+            pos = suffix + 1;
+        } else {
+            out.extend_from_slice(&text[pos..word]);
+            pos = word;
+        }
+    }
+    out
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    author: jboolean,
+    unicode: jboolean,
+) -> jcharArray {
+    let result = (|| {
+        let value = strip_credit(&read(&env, &text)?, author != 0, unicode != 0);
+        let output = env.new_char_array(value.len() as i32).ok()?;
+        env.set_char_array_region(&output, 0, &value).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn replace_literal(text: &[u16], pattern: &[u16], replacement: &[u16]) -> Option<Vec<u16>> {
     let positions = find_positions(text, pattern);
     let retained = text.len() - positions.len() * pattern.len();
@@ -155,6 +233,19 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_findInChapter
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn author_prefix_and_book_credit_have_different_boundaries() {
+        let clean = |s: &str, author, unicode| {
+            let value = strip_credit(&s.encode_utf16().collect::<Vec<_>>(), author, unicode);
+            String::from_utf16(&value).unwrap()
+        };
+        assert_eq!(clean("雪😀 作 者：甲\n乙", false, false), "雪😀\n乙");
+        assert_eq!(clean("书 甲 著 名", false, false), "书 名");
+        assert_eq!(clean(" 作者： 甲 著 ", true, true), "甲 ");
+        assert_eq!(clean("作者　甲", true, false), "作者　甲");
+        assert_eq!(clean("作者　甲", true, true), "甲");
+    }
 
     #[test]
     fn literal_rules_do_not_expand_references_or_rescan_insertions() {

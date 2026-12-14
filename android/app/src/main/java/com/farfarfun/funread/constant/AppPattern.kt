@@ -1,6 +1,7 @@
 package com.farfarfun.funread.constant
 
 import java.util.regex.Pattern
+import com.farfarfun.funread.model.NativeCore
 
 @Suppress("RegExpRedundantEscape", "unused")
 object AppPattern {
@@ -16,6 +17,15 @@ object AppPattern {
 
     val nameRegex = Regex("\\s+作\\s*者.*|\\s+\\S+\\s+著")
     val authorRegex = Regex("^\\s*作\\s*者[:：\\s]+|\\s+著")
+    private val unicodeSpaces = Regex("\\s").matches("　")
+
+    internal fun stripCredit(text: String, author: Boolean): String {
+        if ('著' !in text && '作' !in text) return text
+        if (NativeCore.available && '\u000b' !in text && '\u000c' !in text) {
+            NativeCore.stripCredit(text.toCharArray(), author, unicodeSpaces)?.let { return it.concatToString() }
+        }
+        return text.replace(if (author) authorRegex else nameRegex, "")
+    }
     val fileNameRegex = Regex("[\\\\/:*?\"<>|.]")
     val fileNameRegex2 = Regex("[\\\\/:*?\"<>|]")
     val splitGroupRegex = Regex("[,;，；]")

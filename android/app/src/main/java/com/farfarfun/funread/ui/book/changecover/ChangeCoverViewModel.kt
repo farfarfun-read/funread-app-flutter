@@ -89,7 +89,7 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
                 name = it
             }
             bundle.getString("author")?.let {
-                author = it.replace(AppPattern.authorRegex, "")
+                author = AppPattern.stripCredit(it, author = true)
             }
         }
     }

@@ -44,6 +44,9 @@ internal fun offlineSource(): String = runBlocking(IO) {
         <article><b>重复</b><i>丙</i><a href="/book">读</a></article>
     """.trimIndent()
     val result = StringBuilder()
+    for (label in listOf("雪　作者：甲", "作者：　甲 著", " 作\t者:乙", "山 张三 著", "作者传", "　甲 作 者\u2028乙")) {
+        result.appendLine(listOf(BookHelp.formatBookName(label), BookHelp.formatBookAuthor(label)))
+    }
     val data = RuleData()
     val analyzer = AnalyzeRule(data, source).setContent(html, query)
     analyzer.put("marker", "雪😀")

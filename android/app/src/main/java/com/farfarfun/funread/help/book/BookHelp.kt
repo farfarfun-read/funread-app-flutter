@@ -470,18 +470,14 @@ object BookHelp {
      * 格式化书名
      */
     fun formatBookName(name: String): String {
-        return name
-            .replace(AppPattern.nameRegex, "")
-            .trim { it <= ' ' }
+        return AppPattern.stripCredit(name, author = false).trim { it <= ' ' }
     }
 
     /**
      * 格式化作者
      */
     fun formatBookAuthor(author: String): String {
-        return author
-            .replace(AppPattern.authorRegex, "")
-            .trim { it <= ' ' }
+        return AppPattern.stripCredit(author, author = true).trim { it <= ' ' }
     }
 
     fun getDurChapter(

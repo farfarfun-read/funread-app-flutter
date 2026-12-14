@@ -159,7 +159,7 @@ data class Book(
     @IgnoredOnParcel
     val lastChapterIndex get() = totalChapterNum - 1
 
-    fun getRealAuthor() = author.replace(AppPattern.authorRegex, "")
+    fun getRealAuthor() = AppPattern.stripCredit(author, author = true)
 
     fun getUnreadChapterNum(): Int {
         val total = simulatedTotalChapterNum()

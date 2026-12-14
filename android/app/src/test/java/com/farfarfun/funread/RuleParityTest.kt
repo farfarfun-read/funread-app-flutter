@@ -11,6 +11,7 @@ import com.farfarfun.funread.data.entities.rule.ExploreKind
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.source.parseExploreKinds
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.constant.AppPattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -18,6 +19,26 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun bookAndAuthorCreditsKeepCallerWhitespace() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", " ", "　", "雪", "甲 著", "作者", " 作 者", "著", "😀", "\ud800",
+            "\r\n", "\t", "\u2028", "\u0085", "\u00a0", "：", ":", " 作者：乙 著")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val text = a + b + c
+            for (author in listOf(false, true)) {
+                val pattern = if (author) AppPattern.authorRegex else AppPattern.nameRegex
+                val expected = text.replace(pattern, "")
+                assertEquals(text, expected, AppPattern.stripCredit(text, author))
+                for (unicode in listOf(false, true)) {
+                    val reference = if (unicode) Regex("(?U)" + pattern.pattern) else pattern
+                    val actual = NativeCore.stripCredit(text.toCharArray(), author, unicode)
+                    assertEquals(text, text.replace(reference, ""), actual?.concatToString())
+                }
+            }
+        }
+    }
+
     @Test
     fun interleavedResultsStopAtTheFirstGroup() {
         assumeTrue(NativeCore.available)

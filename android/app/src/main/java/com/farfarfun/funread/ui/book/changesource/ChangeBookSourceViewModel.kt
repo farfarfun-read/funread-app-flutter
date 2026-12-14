@@ -156,7 +156,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 name = it
             }
             bundle.getString("author")?.let {
-                author = it.replace(AppPattern.authorRegex, "")
+                author = AppPattern.stripCredit(it, author = true)
             }
             this.fromReadBookActivity = fromReadBookActivity
             oldBook = book
