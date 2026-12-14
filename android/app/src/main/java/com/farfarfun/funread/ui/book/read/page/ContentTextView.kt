@@ -262,7 +262,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        touchRough(x, y) { _, textPos, _, _, column ->
+        touch(x, y, drag = true) { _, textPos, _, _, column ->
             if (column is TextColumn) {
                 column.selected = true
                 select(textPos)
@@ -274,14 +274,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 开始选择符移动
      */
     fun selectStartMove(x: Float, y: Float) {
-        touchRough(x, y) { _, textPos, _, _, _ ->
+        touch(x, y, drag = true) { _, textPos, _, _, _ ->
             if (selectStart.compare(textPos) == 0) {
-                return@touchRough
+                return@touch
             }
             if (textPos.compare(selectEnd) <= 0) {
                 selectStartMoveIndex(textPos)
             } else {
-                touchRough(x - 2 * cursorWidth, y) { _, textPos, _, _, _ ->
+                touch(x - 2 * cursorWidth, y, drag = true) { _, textPos, _, _, _ ->
                     if (textPos.compare(selectEnd) > 0) {
                         reverseStartCursor = true
                         reverseEndCursor = false
@@ -298,14 +298,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 结束选择符移动
      */
     fun selectEndMove(x: Float, y: Float) {
-        touchRough(x, y) { _, textPos, _, _, _ ->
+        touch(x, y, drag = true) { _, textPos, _, _, _ ->
             if (textPos.compare(selectEnd) == 0) {
-                return@touchRough
+                return@touch
             }
             if (textPos.compare(selectStart) >= 0) {
                 selectEndMoveIndex(textPos)
             } else {
-                touchRough(x + 2 * cursorWidth, y) { _, textPos, _, _, _ ->
+                touch(x + 2 * cursorWidth, y, drag = true) { _, textPos, _, _, _ ->
                     if (textPos.compare(selectStart) < 0) {
                         reverseEndCursor = true
                         reverseStartCursor = false
@@ -332,89 +332,47 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         return if (index < 0 && drag && columns.first().start < x) columns.size else index
     }
 
-    private fun touch(
-        x: Float,
-        y: Float,
-        touched: (
-            relativeOffset: Float,
-            textPos: TextPos,
-            textPage: TextPage,
-            textLine: TextLine,
-            column: BaseColumn
-        ) -> Unit
-    ) {
-        if (!visibleRect.contains(x, y)) return
-        var relativeOffset: Float
-        for (relativePos in 0..2) {
-            relativeOffset = relativeOffset(relativePos)
-            if (relativePos > 0) {
-                //滚动翻页
-                if (!callBack.isScroll) return
-                if (relativeOffset >= ChapterProvider.visibleHeight) return
+    private fun TextPage.hitLine(x: Float, y: Float, offset: Float, drag: Boolean): Int {
+        val half = if (doublePage) width / 2 else -1
+        if (NativeCore.available && lines.isNotEmpty()) {
+            val bounds = FloatArray(lines.size * 5)
+            lines.forEachIndexed { i, line ->
+                bounds[i * 5] = line.lineTop
+                bounds[i * 5 + 1] = line.lineBottom
+                bounds[i * 5 + 2] = line.lineStart
+                bounds[i * 5 + 3] = line.lineEnd
+                bounds[i * 5 + 4] = if (line.isLeftLine) 1f else 0f
             }
-            val textPage = relativePage(relativePos)
-            for ((lineIndex, textLine) in textPage.lines.withIndex()) {
-                if (textLine.isTouch(x, y, relativeOffset)) {
-                    val charIndex = textLine.hitColumn(x, drag = false)
-                    if (charIndex < 0) return
-                    touched(relativeOffset, TextPos(relativePos, lineIndex, charIndex),
-                        textPage, textLine, textLine.columns[charIndex])
-                    return
-                }
-            }
+            val result = NativeCore.hitLine(bounds, x, y, offset, drag, half)
+            if (result != Int.MIN_VALUE) return result
+        }
+        return lines.indexOfFirst { line ->
+            if (!drag) line.isTouch(x, y, offset)
+            else line.isTouchY(y, offset) && (!doublePage || if (line.isLeftLine) x <= half else x >= half)
         }
     }
 
-    /**
-     * 触碰位置信息
-     * 文本选择专用
-     * @param touched 回调
-     */
-    private fun touchRough(
+    private fun touch(
         x: Float,
         y: Float,
-        touched: (
-            relativeOffset: Float,
-            textPos: TextPos,
-            textPage: TextPage,
-            textLine: TextLine,
-            column: BaseColumn
-        ) -> Unit
+        drag: Boolean = false,
+        touched: (Float, TextPos, TextPage, TextLine, BaseColumn) -> Unit
     ) {
-        var relativeOffset: Float
+        if (!drag && !visibleRect.contains(x, y)) return
         for (relativePos in 0..2) {
-            relativeOffset = relativeOffset(relativePos)
-            if (relativePos > 0) {
-                //滚动翻页
-                if (!callBack.isScroll) return
-                if (relativeOffset >= ChapterProvider.visibleHeight) return
-            }
-            val textPage = relativePage(relativePos)
-            for (lineIndex in textPage.lines.indices) {
-                val textLine = textPage.getLine(lineIndex)
-                if (textLine.isTouchY(y, relativeOffset)) {
-                    if (textPage.doublePage) {
-                        val halfWidth = width / 2
-                        if (textLine.isLeftLine && x > halfWidth) {
-                            continue
-                        }
-                        if (!textLine.isLeftLine && x < halfWidth) {
-                            continue
-                        }
-                    }
-                    val columns = textLine.columns
-                    val charIndex = textLine.hitColumn(x, drag = true)
-                    val textColumn = columns.getOrElse(charIndex) {
-                        if (charIndex < 0) columns.first() else columns.last()
-                    }
-                    touched.invoke(
-                        relativeOffset,
-                        TextPos(relativePos, lineIndex, charIndex),
-                        textPage, textLine, textColumn
-                    )
-                    return
-                }
-            }
+            val offset = relativeOffset(relativePos)
+            if (relativePos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) return
+            val page = relativePage(relativePos)
+            val row = page.hitLine(x, y, offset, drag)
+            if (row < 0) continue
+            val line = page.getLine(row)
+            if (line.columns.isEmpty()) return
+            val index = line.hitColumn(x, drag)
+            if (index < 0 && !drag) return
+            // Keep out-of-range cursor positions while delivering an actual edge column.
+            val column = line.columns[index.coerceIn(0, line.columns.lastIndex)]
+            touched(offset, TextPos(relativePos, row, index), page, line, column)
+            return
         }
     }
 

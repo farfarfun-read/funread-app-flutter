@@ -114,6 +114,34 @@ class ProgressParityTest {
     }
 
     @Test
+    fun tapsAndDragSelectFirstMatchingLineAcrossBothSidesOfASpread() {
+        val bounds = floatArrayOf(
+            4f, 12f, 2f, 8f, 1f,
+            4f, 12f, 12f, 18f, 0f,
+            11f, 20f, 3f, 9f, 1f,
+            11f, 20f, 11f, 17f, 0f
+        )
+        for (drag in listOf(false, true)) for (half in listOf(-1, 10)) {
+            for (offset in listOf(-6f, 0f, 3.5f)) for (x in -2..22) for (y in -4..24) {
+                val row = (0..3).indexOfFirst { i ->
+                    val top = bounds[5 * i]
+                    val bottom = bounds[5 * i + 1]
+                    val left = bounds[5 * i + 4] != 0f
+                    when {
+                        y <= top + offset || y >= bottom + offset -> false
+                        !drag -> x >= bounds[5 * i + 2] && x <= bounds[5 * i + 3]
+                        half < 0 -> true
+                        left && x > half -> false
+                        !left && x < half -> false
+                        else -> true
+                    }
+                }
+                assertEquals(row, NativeCore.hitLine(bounds, x.toFloat(), y.toFloat(), offset, drag, half))
+            }
+        }
+    }
+
+    @Test
     fun columnHitUsesFirstMatchAndDifferentTapAndDragEdges() {
         for (gap in listOf(-1f, 0f, 0.5f, 2f)) {
             val bounds = FloatArray(32) { i -> i / 2 * 3f + if (i % 2 == 0) 0f else 3f - gap }

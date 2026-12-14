@@ -409,6 +409,48 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_visibleLines(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn hit_line(bounds: &[f32], x: f32, y: f32, offset: f32, drag: bool, half: i32) -> i32 {
+    let (lines, rest) = bounds.as_chunks::<5>();
+    if !rest.is_empty() {
+        return i32::MIN;
+    }
+    for (index, &[top, bottom, start, end, left]) in lines.iter().enumerate() {
+        if !(y > top + offset && y < bottom + offset) {
+            continue;
+        }
+        // Dragging at the exact center of a spread can select either side.
+        let matches = match (drag, half, left != 0.0) {
+            (false, _, _) => x >= start && x <= end,
+            (true, ..0, _) => true,
+            (true, _, true) => x <= half as f32,
+            (true, _, false) => x >= half as f32,
+        };
+        if matches {
+            return index as i32;
+        }
+    }
+    -1
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitLine(
+    env: JNIEnv,
+    _object: JObject,
+    bounds: JFloatArray,
+    x: jfloat,
+    y: jfloat,
+    offset: jfloat,
+    drag: jboolean,
+    half: jint,
+) -> jint {
+    let result = (|| {
+        let mut data = vec![0.0; env.get_array_length(&bounds).ok()? as usize];
+        env.get_float_array_region(&bounds, 0, &mut data).ok()?;
+        Some(hit_line(&data, x, y, offset, drag != 0, half))
+    })();
+    result.unwrap_or(i32::MIN)
+}
+
 fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
     let (columns, _) = bounds.as_chunks::<2>();
     if let Some(index) = columns.iter().position(|b| x > b[0] && x < b[1]) {
@@ -494,6 +536,16 @@ mod tests {
         assert!(shown([109.0, 119.0, 1.0]));
         assert!(!shown([110.0, 120.0, 1.0]));
         assert!(shown([0.0, 200.0, 0.0]));
+    }
+
+    #[test]
+    fn tap_requires_line_width_while_drag_uses_the_half_page() {
+        let lines = [0., 8., 3., 6., 1., 0., 8., 12., 17., 0.];
+        assert_eq!(hit_line(&lines, 10., 0., -4., false, 10), -1);
+        assert_eq!(hit_line(&lines, 10., 0., -4., true, 10), 0);
+        assert_eq!(hit_line(&lines, 11., 0., -4., true, 10), 1);
+        assert_eq!(hit_line(&lines, 12., 4., -4., true, 10), -1);
+        assert_eq!(hit_line(&lines, 17., 0., -4., false, 10), 1);
     }
 
     #[test]
