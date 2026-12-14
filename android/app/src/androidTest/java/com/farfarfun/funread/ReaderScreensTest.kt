@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
@@ -195,6 +197,25 @@ class ReaderScreensTest {
         try {
             ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
                 expectVisible(row.name)
+                val origin = IntArray(2)
+                scenario.onActivity { it.findViewById<View>(R.id.dict_rule_body).getLocationOnScreen(origin) }
+                val density = context.resources.displayMetrics.density
+                val deadline = SystemClock.elapsedRealtime() + 3000
+                var dark = 0
+                while (dark < 30 && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(200)
+                    val raw = checkNotNull(automation.takeScreenshot())
+                    val frame = checkNotNull(raw.copy(Bitmap.Config.ARGB_8888, false))
+                    raw.recycle()
+                    dark = 0
+                    for (x in (40 * density).toInt() until (160 * density).toInt()) {
+                        for (y in (8 * density).toInt() until (45 * density).toInt()) {
+                            if (Color.green(frame.getPixel(origin[0] + x, origin[1] + y)) < 170) dark++
+                        }
+                    }
+                    frame.recycle()
+                }
+                check(dark >= 30) { "Dictionary label is accessible but invisible: $dark dark pixels" }
                 scenario.onActivity { it.selectAll(true) }
                 val size = dao.all.size
                 expectVisible(context.getString(R.string.select_cancel_count, size, size))

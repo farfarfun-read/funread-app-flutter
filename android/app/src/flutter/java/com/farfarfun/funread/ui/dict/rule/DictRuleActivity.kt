@@ -6,6 +6,7 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.model.NativeCore
+import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 
 class DictRuleActivity : DictRuleHost() {
@@ -53,6 +54,8 @@ class DictRuleActivity : DictRuleHost() {
     }
 
     class Rules : ReaderPane("dictRules") {
+        // This opaque list has a fixed slot between two native bars.
+        override fun getRenderMode() = RenderMode.surface
         override fun shouldAttachEngineToActivity() = true
         private val host get() = requireActivity() as DictRuleActivity
         private var ready = false

@@ -5,6 +5,7 @@ import sys
 from PIL import Image, ImageChops
 
 root = Path(sys.argv[1])
+failures = []
 for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions", "dictionary", "dictEdit", "about", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "edit", "edited"):
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
@@ -31,7 +32,7 @@ for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions
             ink = [sum(frame.crop(region).convert("L").histogram()[:170]) for frame in (original, other)]
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
-                raise ValueError(f"Missing default cover on {screen}")
+                failures.append(f"{phase} missing default cover on {screen}")
         if screen in ("rssHistory", "info", "chapters", "reader", "grid", "auto", "keys", "padding", "tips", "aloudConfig", "edit", "edited"):
             continue
         # The fixture contains text on a light surface. A white-on-white regression
@@ -44,4 +45,6 @@ for screen in ("records", "bookmarks", "favorites", "rssHistory", "subscriptions
         actual = dark_pixels(other)
         print(f"{phase} {screen} dark body pixels {actual}, original {reference}")
         if not reference or actual < reference / 3:
-            raise ValueError(f"Missing visible body text on {screen}")
+            failures.append(f"{phase} missing visible body text on {screen}")
+if failures:
+    raise ValueError(", ".join(failures))
