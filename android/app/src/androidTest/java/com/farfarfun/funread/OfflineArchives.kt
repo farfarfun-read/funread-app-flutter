@@ -10,6 +10,7 @@ import com.farfarfun.funread.lib.mobi.KF6Book
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import org.junit.Assert.assertEquals
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 

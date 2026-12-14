@@ -14,7 +14,6 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.ui.book.cache.CacheActivity
-import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.data.appDb
@@ -217,34 +216,6 @@ internal fun dictionaryFixture(capture: () -> Unit) {
         }
     } finally {
         server.stop()
-    }
-}
-
-internal fun audioFixture(capture: (String) -> Unit) {
-    val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val url = "https://audio.invalid/book"
-    val book = Book(bookUrl = url, type = BookType.audio, name = "CI Audio", author = "Tester",
-        origin = "https://audio.invalid", tocUrl = "$url/toc", durChapterTitle = "Chapter A",
-        totalChapterNum = 1, durChapterPos = 83987)
-    val chapter = BookChapter(bookUrl = url, url = "$url/1", title = "Chapter A", end = 3661987L)
-    check(appDb.bookDao.getBook(url) == null)
-    try {
-        appDb.bookDao.insert(book)
-        appDb.bookChapterDao.insert(chapter)
-        val intent = Intent(context, AudioPlayActivity::class.java).putExtra("bookUrl", url)
-        ActivityScenario.launch<AudioPlayActivity>(intent).use {
-            expectVisible(book.name, chapter.title, "01:23", "1:01:01")
-            capture("audio")
-            repeat(4) { clickLabel(context.getString(R.string.play_mode)) }
-            clickLabel(context.getString(R.string.set_timer))
-            expectVisible(context.getString(R.string.timer_m, 0))
-            capture("audioTimer")
-        }
-        assertEquals(83987, appDb.bookDao.getBook(url)?.durChapterPos)
-        playOfflineAudio(intent, url)
-    } finally {
-        appDb.bookChapterDao.delByBook(url)
-        appDb.bookDao.delete(book)
     }
 }
 

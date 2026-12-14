@@ -4,20 +4,36 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.BookSourceType
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.rule.ContentRule
+import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.AudioPlayService
 import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
 import fi.iki.elonen.NanoHTTPD
 import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentLinkedQueue
 import org.junit.Assert.assertEquals
 
-internal fun playOfflineAudio(intent: Intent, bookUrl: String) {
+internal fun audioFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val wav = instrumentation.context.assets.open("ci.wav").use { it.readBytes() }
+    val requests = ConcurrentLinkedQueue<String>()
     val server = object : NanoHTTPD("127.0.0.1", 0) {
         override fun serve(session: IHTTPSession): Response {
+            requests.add(session.uri)
+            when (session.uri) {
+                "/chapter" -> return newFixedLengthResponse(Response.Status.OK, "text/html",
+                    """<audio src="http://127.0.0.1:$listeningPort/ci.wav"></audio>""")
+                "/ci.wav" -> Unit
+                else -> return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "")
+            }
             val range = session.headers["range"]?.removePrefix("bytes=")
             val start = range?.substringBefore('-')?.toIntOrNull() ?: 0
             val end = range?.substringAfter('-')?.toIntOrNull()?.coerceAtMost(wav.lastIndex) ?: wav.lastIndex
@@ -30,6 +46,16 @@ internal fun playOfflineAudio(intent: Intent, bookUrl: String) {
             }
         }
     }
+    server.start()
+    try {
+        playAudio("http://127.0.0.1:${server.listeningPort}", requests, capture)
+    } finally {
+        server.stop()
+    }
+}
+
+private fun playAudio(origin: String, requests: Collection<String>, capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
     fun await(label: String, done: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 15000
         while (SystemClock.elapsedRealtime() < deadline) {
@@ -37,33 +63,60 @@ internal fun playOfflineAudio(intent: Intent, bookUrl: String) {
             if (done()) return
             SystemClock.sleep(100)
         }
-        error("$label status=${AudioPlay.status} at ${AudioPlay.durChapterPos}/${AudioPlay.durAudioSize}")
+        error("$label requests=$requests url=${AudioPlay.durPlayUrl} status=${AudioPlay.status} at ${AudioPlay.durChapterPos}/${AudioPlay.durAudioSize}")
     }
-    server.start()
+    val context = instrumentation.targetContext
+    val source = BookSource(bookSourceUrl = origin, bookSourceName = "Offline audio",
+        bookSourceType = BookSourceType.audio, ruleContent = ContentRule(content = "@CSS:audio@src"))
+    val url = "$origin/book"
+    val book = Book(bookUrl = url, type = BookType.audio, name = "CI Audio", author = "Tester",
+        origin = origin, tocUrl = "$url/toc", durChapterTitle = "Chapter A",
+        totalChapterNum = 1, durChapterPos = 83987)
+    val chapter = BookChapter(bookUrl = url, url = "$origin/chapter", title = "Chapter A", end = 3661987L)
+    check(appDb.bookDao.getBook(url) == null)
+    check(appDb.bookSourceDao.getBookSource(origin) == null)
     try {
+        appDb.bookSourceDao.insert(source)
+        appDb.bookDao.insert(book)
+        appDb.bookChapterDao.insert(chapter)
+        val intent = Intent(context, AudioPlayActivity::class.java).putExtra("bookUrl", url)
+        ActivityScenario.launch<AudioPlayActivity>(intent).use {
+            expectVisible(book.name, chapter.title, "01:23", "1:01:01")
+            capture("audio")
+            repeat(4) { clickLabel(context.getString(R.string.play_mode)) }
+            clickLabel(context.getString(R.string.set_timer))
+            expectVisible(context.getString(R.string.timer_m, 0))
+            capture("audioTimer")
+        }
+        assertEquals(83987, appDb.bookDao.getBook(url)?.durChapterPos)
         ActivityScenario.launch<AudioPlayActivity>(intent).use { scenario ->
             expectVisible("Chapter A", "01:23")
-            scenario.onActivity {
-                AudioPlay.durPlayUrl = "http://127.0.0.1:${server.listeningPort}/ci.wav"
-                AudioPlay.play()
-            }
+            assertEquals("", AudioPlay.durPlayUrl)
+            clickLabel(context.getString(R.string.audio_play))
             await("play") {
                 AudioPlay.status == Status.PLAY && AudioPlay.durAudioSize == 120000 &&
                     AudioPlay.durChapterPos in 84000..119999
             }
+            assertEquals(listOf("/chapter", "/ci.wav"), requests.distinct())
+            assertEquals("$origin/ci.wav", AudioPlay.durPlayUrl)
+            assertEquals(AudioPlay.durPlayUrl, BookHelp.getContent(book, chapter))
             scenario.onActivity { AudioPlay.pause(it) }
             await("pause") { AudioPlay.status == Status.PAUSE && AudioPlayService.pause }
             scenario.onActivity { AudioPlay.adjustProgress(12345) }
-            await("seek") { appDb.bookDao.getBook(bookUrl)?.durChapterPos == 12345 }
-            scenario.onActivity { AudioPlay.resume(it) }
+            await("seek") { appDb.bookDao.getBook(url)?.durChapterPos == 12345 }
+            expectVisible(context.getString(R.string.audio_play))
+            clickLabel(context.getString(R.string.audio_play))
             await("resume") { AudioPlay.status == Status.PLAY && AudioPlay.durChapterPos in 12346..60000 }
             scenario.onActivity { AudioPlay.stop() }
             await("stop") { !AudioPlayService.isRun && AudioPlay.status == Status.STOP }
-            assertEquals(120000L, appDb.bookChapterDao.getChapter(bookUrl, 0)?.end)
-            await("save") { appDb.bookDao.getBook(bookUrl)?.durChapterPos == AudioPlay.durChapterPos }
+            assertEquals(120000L, appDb.bookChapterDao.getChapter(url, 0)?.end)
+            await("save") { appDb.bookDao.getBook(url)?.durChapterPos == AudioPlay.durChapterPos }
         }
     } finally {
         AudioPlay.stop()
-        server.stop()
+        appDb.bookChapterDao.delByBook(url)
+        appDb.bookDao.delete(book)
+        appDb.bookSourceDao.delete(source)
+        BookHelp.clearCache(book)
     }
 }
