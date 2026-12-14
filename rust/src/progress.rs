@@ -164,7 +164,10 @@ fn page_lookup(starts: &[i32], pos: i32, direction: i32) -> i32 {
     let index = page_index(starts, pos);
     match direction {
         0 => index,
-        -1 | 1 => starts.get((index + direction) as usize).copied().unwrap_or(-1),
+        -1 | 1 => starts
+            .get((index + direction) as usize)
+            .copied()
+            .unwrap_or(-1),
         _ => i32::MIN,
     }
 }
