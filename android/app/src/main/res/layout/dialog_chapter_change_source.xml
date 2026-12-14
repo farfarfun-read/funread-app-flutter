@@ -33,6 +33,13 @@
         app:layout_constraintBottom_toTopOf="@+id/ll_bottom_bar"
         app:layout_constraintTop_toBottomOf="@+id/refresh_progress_bar" />
 
+    <FrameLayout
+        android:id="@+id/change_source_results"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@+id/ll_bottom_bar"
+        app:layout_constraintTop_toBottomOf="@+id/refresh_progress_bar" />
+
     <LinearLayout
         android:id="@+id/ll_bottom_bar"
         android:layout_width="match_parent"

@@ -1,13 +1,18 @@
 package com.farfarfun.funread.ui.book.changesource
 
-import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.isVisible
+import androidx.core.os.bundleOf
+import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
+import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.DiffRecyclerAdapter
 import com.farfarfun.funread.base.adapter.ItemViewHolder
@@ -23,11 +28,42 @@ import splitties.init.appCtx
 import splitties.views.onLongClick
 
 
-class ChangeBookSourceAdapter(
-    context: Context,
-    val viewModel: ChangeBookSourceViewModel,
-    val callBack: CallBack
-) : DiffRecyclerAdapter<SearchBook, ItemChangeSourceBinding>(context) {
+class ChangeSourceAdapter(
+    private val host: Fragment,
+    private val callBack: SourceActions
+) : DiffRecyclerAdapter<SearchBook, ItemChangeSourceBinding>(host.requireContext()) {
+
+    fun attach(view: RecyclerView) {
+        view.addItemDecoration(VerticalDivider(context))
+        view.adapter = this
+        registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                if (positionStart == 0) view.scrollToPosition(0)
+            }
+
+            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
+                if (toPosition == 0) view.scrollToPosition(0)
+            }
+        })
+    }
+
+    fun scroll(where: String) {
+        val view = host.requireView().findViewById<RecyclerView>(R.id.recycler_view)
+        when (where) {
+            "top" -> view.scrollToPosition(0)
+            "bottom" -> view.scrollToPosition(itemCount - 1)
+            "current" -> {
+                val index = getItems().indexOfFirst { it.bookUrl == callBack.oldBookUrl }
+                if (index >= 0) (view.layoutManager as LinearLayoutManager)
+                    .scrollToPositionWithOffset(index, 60.dpToPx())
+            }
+        }
+    }
+
+    fun refreshCurrent() {
+        notifyItemRangeChanged(0, itemCount, bundleOf("upCurSource" to callBack.oldBookUrl))
+    }
+
 
     override val diffItemCallback = object : DiffUtil.ItemCallback<SearchBook>() {
         override fun areItemsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean {
@@ -37,8 +73,8 @@ class ChangeBookSourceAdapter(
         override fun areContentsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean {
             return oldItem.originName == newItem.originName
                     && oldItem.getDisplayLastChapterTitle() == newItem.getDisplayLastChapterTitle()
-                    && oldItem.chapterWordCountText == newItem.chapterWordCountText
-                    && oldItem.respondTime == newItem.respondTime
+                    && (host is ChangeChapterSourceDialog || (oldItem.chapterWordCountText == newItem.chapterWordCountText
+                    && oldItem.respondTime == newItem.respondTime))
         }
 
     }
@@ -176,9 +212,7 @@ class ChangeBookSourceAdapter(
         }
         holder.itemView.setOnClickListener {
             getItem(holder.layoutPosition)?.let {
-                if (it.bookUrl != callBack.oldBookUrl) {
-                    callBack.changeTo(it)
-                }
+                callBack.selectSource(it)
             }
         }
         holder.itemView.onLongClick {
@@ -208,7 +242,10 @@ class ChangeBookSourceAdapter(
                     callBack.disableSource(searchBook)
                 }
 
-                R.id.menu_delete_source -> context.alert(R.string.draw) {
+                R.id.menu_delete_source -> if (host is ChangeChapterSourceDialog) {
+                    callBack.deleteSource(searchBook)
+                    updateItems(0, itemCount, listOf<Int>())
+                } else context.alert(R.string.draw) {
                     setMessage(context.getString(R.string.sure_del) + "\n" + searchBook.originName)
                     noButton()
                     yesButton {
@@ -222,15 +259,4 @@ class ChangeBookSourceAdapter(
         popupMenu.show()
     }
 
-    interface CallBack {
-        val oldBookUrl: String?
-        fun changeTo(searchBook: SearchBook)
-        fun topSource(searchBook: SearchBook)
-        fun bottomSource(searchBook: SearchBook)
-        fun editSource(searchBook: SearchBook)
-        fun disableSource(searchBook: SearchBook)
-        fun deleteSource(searchBook: SearchBook)
-        fun setBookScore(searchBook: SearchBook, score: Int)
-        fun getBookScore(searchBook: SearchBook): Int
-    }
 }

@@ -8,13 +8,10 @@ import android.view.ViewGroup
 import android.widget.ImageButton
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
-import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
@@ -34,11 +31,9 @@ import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.StartActivityContract
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.getCompatDrawable
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.setLayout
@@ -57,7 +52,7 @@ import kotlinx.coroutines.launch
  */
 class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_source),
     Toolbar.OnMenuItemClickListener,
-    ChangeBookSourceAdapter.CallBack {
+    SourceActions {
 
     constructor(name: String, author: String) : this() {
         arguments = Bundle().apply {
@@ -71,7 +66,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     private val callBack: CallBack? get() = activity as? CallBack
     private val viewModel: ChangeBookSourceViewModel by viewModels()
     private val waitDialog by lazy { WaitDialog(requireContext()) }
-    private val adapter by lazy { ChangeBookSourceAdapter(requireContext(), viewModel, this) }
+    override val results by lazy { ChangeSourceAdapter(this, this) }
     private val editSourceResult =
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
             val origin = it.data?.getStringExtra("origin") ?: return@registerForActivityResult
@@ -142,21 +137,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun initRecyclerView() {
-        binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
-        binding.recyclerView.adapter = adapter
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-                if (positionStart == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
-
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
-                if (toPosition == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
-        })
+        results.attach(binding.recyclerView)
     }
 
     private fun initSearchView() {
@@ -208,10 +189,10 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             scrollToDurSource()
         }
         binding.ivTop.setOnClickListener {
-            binding.recyclerView.scrollToPosition(0)
+            results.scroll("top")
         }
         binding.ivBottom.setOnClickListener {
-            binding.recyclerView.scrollToPosition(adapter.itemCount - 1)
+            results.scroll("bottom")
         }
     }
 
@@ -234,7 +215,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         lifecycleScope.launch {
             lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
-                adapter.setItems(it)
+                results.setItems(it)
                 delay(1000)
             }
         }
@@ -247,7 +228,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                         binding.tvDur.text =
                             getString(
                                 R.string.change_source_progress,
-                                adapter.itemCount,
+                                results.itemCount,
                                 count,
                                 viewModel.totalSourceCount,
                                 name
@@ -317,16 +298,11 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun scrollToDurSource() {
-        adapter.getItems().forEachIndexed { index, searchBook ->
-            if (searchBook.bookUrl == oldBookUrl) {
-                (binding.recyclerView.layoutManager as LinearLayoutManager)
-                    .scrollToPositionWithOffset(index, 60.dpToPx())
-                return
-            }
-        }
+        results.scroll("current")
     }
 
-    override fun changeTo(searchBook: SearchBook) {
+    override fun selectSource(searchBook: SearchBook) {
+        if (searchBook.bookUrl == oldBookUrl) return
         val oldBookType = callBack?.oldBook?.type ?: 0
         if (searchBook.sameBookTypeLocal(oldBookType)) {
             changeSource(searchBook) {
@@ -446,11 +422,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     override fun observeLiveBus() {
         observeEvent<String>(EventBus.SOURCE_CHANGED) {
-            adapter.notifyItemRangeChanged(
-                0,
-                adapter.itemCount,
-                bundleOf(Pair("upCurSource", oldBookUrl))
-            )
+            results.refreshCurrent()
         }
     }
 

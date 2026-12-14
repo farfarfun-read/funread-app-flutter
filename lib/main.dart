@@ -16,6 +16,7 @@ import 'rule_edit.dart';
 import 'book_info.dart';
 import 'edit_book.dart';
 import 'effective_rules.dart';
+import 'change_source.dart';
 import 'import_rows.dart';
 import 'import_files.dart';
 import 'chapter_editor.dart';
@@ -112,6 +113,7 @@ class FunRead extends StatelessWidget {
       "/verification" => const VerificationPanel(),
       "/searchScope" => const SearchScopePanel(),
       "/servers" => const ServersPanel(),
+      "/changeSource" => const ChangeSourceResults(),
       "/importFiles" => const ImportFilesPanel(),
       "/fileManager" => const FileManagerScreen(),
       "/filePicker" => const FileManagerScreen(picker: true),

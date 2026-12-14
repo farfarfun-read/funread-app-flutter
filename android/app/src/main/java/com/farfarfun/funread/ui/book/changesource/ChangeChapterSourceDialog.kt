@@ -8,13 +8,10 @@ import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
-import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
@@ -33,10 +30,8 @@ import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
-import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.utils.StartActivityContract
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.setLayout
@@ -54,7 +49,7 @@ import kotlinx.coroutines.launch
 
 class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_change_source),
     Toolbar.OnMenuItemClickListener,
-    ChangeChapterSourceAdapter.CallBack,
+    SourceActions,
     ChangeChapterTocAdapter.Callback {
 
     constructor(name: String, author: String, chapterIndex: Int, chapterTitle: String) : this() {
@@ -74,9 +69,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
             viewModel.startSearch()
         }
-    private val searchBookAdapter by lazy {
-        ChangeChapterSourceAdapter(requireContext(), viewModel, this)
-    }
+    override val results by lazy { ChangeSourceAdapter(this, this) }
     private val tocAdapter by lazy {
         ChangeChapterTocAdapter(requireContext(), this)
     }
@@ -161,21 +154,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
     }
 
     private fun initRecyclerView() {
-        binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
-        binding.recyclerView.adapter = searchBookAdapter
-        searchBookAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-                if (positionStart == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
-
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
-                if (toPosition == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
-        })
+        results.attach(binding.recyclerView)
         binding.recyclerViewToc.adapter = tocAdapter
     }
 
@@ -208,10 +187,10 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             scrollToDurSource()
         }
         binding.ivTop.setOnClickListener {
-            binding.recyclerView.scrollToPosition(0)
+            results.scroll("top")
         }
         binding.ivBottom.setOnClickListener {
-            binding.recyclerView.scrollToPosition(searchBookAdapter.itemCount - 1)
+            results.scroll("bottom")
         }
     }
 
@@ -234,7 +213,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
         lifecycleScope.launch {
             lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
-                searchBookAdapter.setItems(it)
+                results.setItems(it)
                 delay(1000)
             }
         }
@@ -295,16 +274,10 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
     }
 
     private fun scrollToDurSource() {
-        searchBookAdapter.getItems().forEachIndexed { index, searchBook ->
-            if (searchBook.bookUrl == oldBookUrl) {
-                (binding.recyclerView.layoutManager as LinearLayoutManager)
-                    .scrollToPositionWithOffset(index, 60.dpToPx())
-                return
-            }
-        }
+        results.scroll("current")
     }
 
-    override fun openToc(searchBook: SearchBook) {
+    override fun selectSource(searchBook: SearchBook) {
         this.searchBook = searchBook
         tocAdapter.setItems(null)
         binding.clToc.visible()
@@ -397,11 +370,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     override fun observeLiveBus() {
         observeEvent<String>(EventBus.SOURCE_CHANGED) {
-            searchBookAdapter.notifyItemRangeChanged(
-                0,
-                searchBookAdapter.itemCount,
-                bundleOf(Pair("upCurSource", oldBookUrl))
-            )
+            results.refreshCurrent()
         }
     }
 

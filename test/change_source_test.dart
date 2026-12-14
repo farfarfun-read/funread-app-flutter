@@ -1,0 +1,63 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/change_source.dart';
+
+void main() {
+  for (final chapter in [false, true]) {
+    testWidgets('source selection, voting and menu by URL (chapter=$chapter)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const channel = MethodChannel('funread/changeSource');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xff888888,
+            'primary': 0xff111111, 'chapter': chapter, 'praise': pixel, 'check': pixel,
+            'red': 0xffff0000, 'lightRed': 0xffffcccc, 'blue': 0xff0000ff, 'lightBlue': 0xffccccff,
+            'labels': {for (final key in ['like', 'dislike', 'top', 'bottom', 'edit', 'disable', 'delete']) key: key},
+          };
+        }
+        if (call.method == 'ready') {
+          return [
+            for (final i in [0, 1]) {
+              'name': 'Source $i', 'url': 'book$i', 'source': 'origin$i', 'author': '雪',
+              'last': '章😀', 'score': 0, 'current': i == 0, 'words': i == 0 ? '300 字' : '', 'time': '',
+            },
+          ];
+        }
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: ChangeSourceResults()));
+      await tester.pumpAndSettle();
+      expect(find.text('300 字'), findsOneWidget);
+      await tester.tap(find.text('Source 0'));
+      await tester.pump();
+      expect(calls.length, chapter ? 1 : 0);
+      if (chapter) expect(calls.single.arguments['url'], 'book0');
+      await tester.tap(find.text('Source 1'));
+      expect(calls.last.method, 'select');
+      expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
+      for (final score in [1, 0, -1]) {
+        await tester.tap(find.bySemanticsLabel(score < 0 ? 'dislike' : 'like').first);
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'score');
+        expect(calls.last.arguments, {'url': 'book0', 'source': 'origin0', 'score': score});
+      }
+      await tester.longPress(find.text('Source 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete'));
+      await tester.pumpAndSettle();
+      expect(calls.last.method, 'delete');
+      expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
+    });
+  }
+}
