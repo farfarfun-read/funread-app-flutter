@@ -176,7 +176,7 @@ class _DictRulesState extends State<DictRulesScreen> {
     return ReaderTheme(config: _config!, child: Material(
       color: Color(_config!['background']),
       child: Scrollbar(controller: _scroll, interactive: true, child: ReorderableListView.builder(
-        controller: _scroll, padding: EdgeInsets.zero, buildDefaultDragHandles: false,
+        scrollController: _scroll, padding: EdgeInsets.zero, buildDefaultDragHandles: false,
         itemCount: _rows.length, itemBuilder: _row, onReorderItem: _move,
       )),
     ));
