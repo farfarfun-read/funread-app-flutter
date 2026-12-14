@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.RuleData
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
@@ -13,6 +15,21 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
+    @Test
+    fun groupingUsesTheOriginalSeparatorsAndKotlinTrimBeforeDeduplication() {
+        assumeTrue(NativeCore.available)
+        val values = listOf("", "雪", " a b ", "\u0000", "\ud800", "\u00a0", "\u3000😀\u3000", "\u0085", "校验超时")
+        val rule = AppPattern.splitGroupRegex
+        for (a in values) for (b in values) for (separator in listOf(",", ";", "，", "；", "|")) {
+            val input = "$a$separator$b；$a"
+            val expected = input.split(rule).map { it.trim() }.filterNot { it.isBlank() }
+            val ranges = requireNotNull(NativeCore.groupRanges(input.toCharArray()))
+            assertEquals(expected, ranges.toList().chunked(2).map { input.substring(it[0], it[1]) })
+            assertEquals(expected, input.splitNotBlank(rule).toList())
+            assertEquals(listOf(input.trim()).filterNot { it.isBlank() }, input.splitNotBlank(rule, limit = 1).toList())
+        }
+    }
+
     @Test
     fun candidateSortingKeepsTiesStableAndOnlyUsesChapterDetailsWhenEnabled() {
         assumeTrue(NativeCore.available)

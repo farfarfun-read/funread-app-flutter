@@ -4,6 +4,35 @@ use jni::sys::{jboolean, jint, jintArray, jstring};
 use std::cmp::Reverse;
 use std::ptr;
 
+fn group_ranges(input: &[u16]) -> Vec<i32> {
+    let mut offsets = Vec::new();
+    let mut start = 0;
+    for part in input.split(|unit| matches!(unit, 0x2c | 0x3b | 0xff0c | 0xff1b)) {
+        let end = start + part.len();
+        let mut last = end;
+        while start < last && crate::content::kotlin_space(input[start]) {
+            start += 1;
+        }
+        while last > start && crate::content::kotlin_space(input[last - 1]) {
+            last -= 1;
+        }
+        if start < last {
+            offsets.extend([start as i32, last as i32]);
+        }
+        start = end + 1;
+    }
+    offsets
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_groupRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, input, group_ranges)
+}
+
 fn source_comment(previous: &str, error: Option<&str>) -> String {
     const PREFIX: &str = "// Error: ";
     if let Some(error) = error {
@@ -234,6 +263,13 @@ mod tests {
         assert_eq!(candidate_order(&input, true).unwrap(), [2, 1, 3, 0]);
         assert_eq!(candidate_order(&input, false).unwrap(), [2, 0, 1, 3]);
         assert!(candidate_order(&input[1..], true).is_none());
+    }
+
+    #[test]
+    fn group_names_keep_duplicate_utf16_slices_and_internal_spaces() {
+        let text: Vec<u16> = " 雪；　，😀;a b,雪".encode_utf16().collect();
+        assert_eq!(group_ranges(&text), [1, 2, 5, 7, 8, 11, 12, 13]);
+        assert_eq!(group_ranges(&[0xd800, 44, 0xa0, 0x85]), [0, 1, 3, 4]);
     }
 
     #[test]

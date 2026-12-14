@@ -93,6 +93,11 @@ fun String.splitNotBlank(vararg delimiter: String, limit: Int = 0): Array<String
 }
 
 fun String.splitNotBlank(regex: Regex, limit: Int = 0): Array<String> = run {
+    if (limit == 0 && regex === AppPattern.splitGroupRegex && NativeCore.available) {
+        NativeCore.groupRanges(toCharArray())?.let { offsets ->
+            return Array(offsets.size / 2) { i -> substring(offsets[i * 2], offsets[i * 2 + 1]) }
+        }
+    }
     this.split(regex, limit).map { it.trim() }.filterNot { it.isBlank() }.toTypedArray()
 }
 
