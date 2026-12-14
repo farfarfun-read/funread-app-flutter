@@ -30,6 +30,10 @@ void main() {
 
   testWidgets('previous item wraps to the end and confirmation fires once', (tester) async {
     final calls = await launch(tester);
+    final wheel = tester.widget<Semantics>(find.byWidgetPredicate((widget) =>
+      widget is Semantics && widget.properties.value == '8'));
+    expect(wheel.properties.increasedValue, '9');
+    expect(wheel.properties.decreasedValue, '16');
     await tester.tap(find.text('16'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('确定'));

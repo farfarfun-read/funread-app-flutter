@@ -68,6 +68,7 @@ class _NumberPickerState extends State<NumberPickerPanel> {
               IgnorePointer(child: Container(height: 52, decoration: BoxDecoration(border: Border.symmetric(
                 horizontal: BorderSide(width: 2, color: accent))))),
               Semantics(value: valueAt(_index).toString(), onIncrease: () => move(_index + 1),
+                increasedValue: valueAt(_index + 1).toString(), decreasedValue: valueAt(_index - 1).toString(),
                 onDecrease: () => move(_index - 1), onTap: edit, excludeSemantics: true,
                 child: ListWheelScrollView.useDelegate(
                   controller: _wheel, itemExtent: 60, diameterRatio: 3,
