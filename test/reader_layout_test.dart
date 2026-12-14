@@ -21,6 +21,7 @@ void main() {
         return {
           'values': [13, 42, 7, 17], 'text': 0xff222222, 'accent': 0xff00aa44,
           'background': 0xffffffff, 'divider': 0xffdddddd, 'minus': pixel, 'plus': pixel,
+          'checkFill': 0xffffffff, 'checkEdge': 0x30000000,
           'weight': 0, 'converter': 1, 'share': false, 'selected': 0, 'animation': 1,
           'styles': [{'name': 'Paper', 'color': 0xff123456}],
           'animations': ['Cover', 'Slide', 'Simulation', 'Scroll', 'None'],
@@ -56,6 +57,9 @@ void main() {
     await tester.tap(find.text('Scroll'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, 3);
+    final share = tester.widget<Checkbox>(find.byType(Checkbox));
+    expect(share.checkColor, const Color(0xff00aa44));
+    expect(share.fillColor!.resolve({}), Colors.white);
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     expect(find.text('25'), findsOneWidget);

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.view.ViewGroup
 import androidx.core.graphics.drawable.toBitmap
 import com.farfarfun.funread.R
+import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
@@ -74,6 +75,8 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
 
         override fun settings() = state() + mapOf(
             "background" to bottomBackground,
+            "checkFill" to requireContext().getCompatColor(R.color.background_menu),
+            "checkEdge" to requireContext().getCompatColor(R.color.transparent30),
             "text" to requireContext().getPrimaryTextColor(ColorUtils.isColorLight(bottomBackground)),
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
             "plus" to requireContext().drawableBytes(R.drawable.ic_add),

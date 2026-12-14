@@ -78,8 +78,10 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
       final images = config['images'] as List;
       final name = config['name'] as String;
       Widget icon(String key) => SizedBox.square(dimension: key == 'edit' ? 20 : 36, child: IconButton(
-        tooltip: labels[key], iconSize: key == 'edit' ? 18 : 28, padding: EdgeInsets.zero,
-        icon: ImageIcon(MemoryImage(config['icons'][key]), color: key == 'edit' ? secondary : text),
+        tooltip: labels[key], padding: EdgeInsets.zero,
+        icon: Image.memory(config['icons'][key], fit: BoxFit.contain,
+          width: key == 'edit' ? 18 : 36, height: key == 'edit' ? 18 : 36,
+          color: key == 'edit' ? secondary : text),
         onPressed: () => key == 'edit' ? _input(config, false) : _channel.invokeMethod(key),
       ));
       Widget colorButton(String key) => Expanded(child: Padding(
@@ -87,6 +89,7 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(foregroundColor: text, side: BorderSide(color: text),
             padding: const EdgeInsets.all(6), minimumSize: const Size(0, 31),
+            textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, letterSpacing: 0),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap, shape: const RoundedRectangleBorder()),
           onPressed: () => _channel.invokeMethod(key),
           child: Text(labels[key], maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -99,7 +102,8 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
         }
         return MergeSemantics(child: InkWell(onTap: () => change(!config[key]), child: Row(children: [
           Expanded(child: Text(labels[key])),
-          SizedBox(height: 32, child: Switch(value: config[key], activeThumbColor: accent, onChanged: change)),
+          SizedBox(width: 38, height: 32, child: Switch(value: config[key],
+            activeThumbColor: accent, onChanged: change)),
         ])));
       }
       return ReaderTheme(config: config, child: Material(
@@ -123,7 +127,7 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
               for (final key in ['import', 'export', 'delete'])
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: icon(key)),
             ])),
-            Text(labels['alpha']),
+            Text(labels['alpha'], style: const TextStyle(height: 19 / 14)),
             SliderTheme(data: SliderTheme.of(context).copyWith(
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
               trackHeight: 2, trackShape: const RectangularSliderTrackShape(),
@@ -138,14 +142,15 @@ class _ReaderBackgroundState extends State<ReaderBackground> {
                 },
                 onChangeEnd: (_) => _channel.invokeMethod('release'),
             ))),
-            Text(labels['images']),
+            Text(labels['images'], style: const TextStyle(height: 19 / 14)),
             SizedBox(height: 100, child: ListView.builder(scrollDirection: Axis.horizontal,
               itemExtent: 66, itemCount: images.length + 1,
               itemBuilder: (context, i) => InkWell(
                 onTap: () => i == 0 ? _channel.invokeMethod('image') : _channel.invokeMethod('background', i - 1),
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: i == 0 ? ImageIcon(MemoryImage(config['icons']['image']), color: text, size: 62)
+                    Expanded(child: i == 0 ? Image.memory(config['icons']['image'], color: text, fit: BoxFit.contain,
+                        semanticLabel: labels['image'])
                       : FutureBuilder<Uint8List?>(
                           future: _previews.putIfAbsent(i, () => _channel.invokeMethod<Uint8List>('preview', i - 1)),
                           builder: (_, preview) => preview.hasData

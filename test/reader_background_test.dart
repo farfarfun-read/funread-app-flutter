@@ -43,6 +43,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Switch), findsNWidgets(comic ? 1 : 2));
       expect(find.text('文字'), findsOneWidget);
+      final picker = find.byWidgetPredicate((widget) => widget is Image && widget.semanticLabel == 'image');
+      expect(tester.widget<Image>(picker).fit, BoxFit.contain);
+      expect(tester.getSize(picker).width, 62);
       expect(tester.getCenter(find.byTooltip('import')).dy, tester.getCenter(find.byTooltip('delete')).dy);
       expect(tester.getBottomLeft(find.text('alpha')).dy, lessThan(tester.getCenter(find.byType(Slider)).dy));
       if (!comic) {
