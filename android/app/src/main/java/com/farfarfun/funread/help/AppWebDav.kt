@@ -140,17 +140,16 @@ object AppWebDav {
     suspend fun lastBackUp(): Result<WebDavFile?> {
         return kotlin.runCatching {
             authorization?.let {
-                var lastBackupFile: WebDavFile? = null
-                WebDav(rootWebDavUrl, it).listFiles().reversed().forEach { webDavFile ->
-                    if (webDavFile.displayName.startsWith("backup")) {
-                        if (lastBackupFile == null
-                            || webDavFile.lastModify > lastBackupFile.lastModify
-                        ) {
-                            lastBackupFile = webDavFile
-                        }
-                    }
+                val files = WebDav(rootWebDavUrl, it).listFiles()
+                if (NativeCore.available) {
+                    val index = NativeCore.latestBackup(
+                        Array(files.size) { files[it].displayName.toCharArray() },
+                        LongArray(files.size) { files[it].lastModify }
+                    )
+                    if (index >= -1) return@let files.getOrNull(index)
                 }
-                lastBackupFile
+                files.asReversed().filter { it.displayName.startsWith("backup") }
+                    .maxByOrNull { it.lastModify }
             }
         }
     }
@@ -307,21 +306,28 @@ object AppWebDav {
         return null
     }
 
+    private fun pendingProgress(files: List<WebDavFile>, books: List<Book>): List<Book> {
+        if (files.isEmpty() || books.isEmpty()) return emptyList()
+        if (NativeCore.available) {
+            NativeCore.progressDownloads(
+                Array(files.size) { files[it].displayName.toCharArray() },
+                LongArray(files.size) { files[it].lastModify },
+                Array(books.size) { "${books[it].name}_${books[it].author}".toCharArray() },
+                LongArray(books.size) { books[it].syncTime }
+            )?.let { order -> return order.map { books[it] } }
+        }
+        val byName = files.associateBy { it.displayName }
+        return books.filter { book ->
+            val file = byName[getProgressFileName(book.name, book.author)]
+            file != null && file.lastModify > book.syncTime
+        }
+    }
+
     suspend fun downloadAllBookProgress() {
         val authorization = authorization ?: return
         if (!NetworkUtils.isAvailable()) return
-        val bookProgressFiles = WebDav(bookProgressUrl, authorization).listFiles()
-        val map = hashMapOf<String, WebDavFile>()
-        bookProgressFiles.forEach {
-            map[it.displayName] = it
-        }
-        appDb.bookDao.all.forEach { book ->
-            val progressFileName = getProgressFileName(book.name, book.author)
-            val webDavFile = map[progressFileName] ?: return@forEach
-            if (webDavFile.lastModify <= book.syncTime) {
-                //本地同步时间大于上传时间不用同步
-                return@forEach
-            }
+        val files = WebDav(bookProgressUrl, authorization).listFiles()
+        pendingProgress(files, appDb.bookDao.all).forEach { book ->
             getBookProgress(book)?.let { bookProgress ->
                 if (bookProgress.comparePosition(book) > 0) {
                     book.durChapterIndex = bookProgress.durChapterIndex

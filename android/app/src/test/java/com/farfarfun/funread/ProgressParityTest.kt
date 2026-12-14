@@ -345,6 +345,35 @@ class ProgressParityTest {
     }
 
     @Test
+    fun webDavSelectionMatchesTheOriginalReverseScanAndLastDuplicateWinsMap() {
+        val random = kotlin.random.Random(131)
+        val keys = listOf("书_作者", "a/b_😀", "a:b_😀", " %2F_&", "x_\uD800", "_")
+        fun filename(key: String) = UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
+        val names = keys.map(::filename) + listOf("backup", "backup2.zip", "Backup", "other")
+        val times = listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)
+        repeat(200) { n ->
+            val files = Array(n) { names.random(random) }
+            val modified = LongArray(n) { times.random(random) }
+            val backups = files.indices.reversed().filter { files[it].startsWith("backup") }
+            val expected = backups.maxByOrNull { modified[it] } ?: -1
+            val chars = Array(n) { files[it].toCharArray() }
+            assertEquals(expected, NativeCore.latestBackup(chars, modified))
+            val books = Array(200 - n) { keys.random(random) }
+            val synced = LongArray(books.size) { times.random(random) }
+            val map = files.indices.associate { files[it] to modified[it] }
+            val pending = books.indices.filter { i ->
+                val time = map[filename(books[i])]
+                time != null && time > synced[i]
+            }
+            val indices = NativeCore.progressDownloads(chars, modified,
+                Array(books.size) { books[it].toCharArray() }, synced)
+            assertEquals(pending, indices?.toList())
+        }
+        assertEquals(-2, NativeCore.latestBackup(emptyArray(), longArrayOf(0)))
+        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), longArrayOf(1)))
+    }
+
+    @Test
     fun storedProgressFileNamesAreUnchanged() {
         val parts = listOf(
             "", "😀中文", "%2F+%20", "A & B (#3)", "\uD800", "\uDFFF",

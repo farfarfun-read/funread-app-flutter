@@ -1,6 +1,8 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
+use jni::objects::{JLongArray, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong};
+use std::collections::HashMap;
 use std::ptr;
 
 fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
@@ -191,6 +193,74 @@ fn file_name(key: &[u16]) -> Vec<u16> {
     }
     name.extend(".json".encode_utf16());
     name
+}
+
+fn dav_rows(
+    env: &mut JNIEnv,
+    names: JObjectArray,
+    times: JLongArray,
+    mut visit: impl FnMut(i32, Vec<u16>, i64),
+) -> Option<()> {
+    let count = env.get_array_length(&names).ok()?;
+    if env.get_array_length(&times).ok()? != count {
+        return None;
+    }
+    let mut values = vec![0; count as usize];
+    env.get_long_array_region(&times, 0, &mut values).ok()?;
+    for (i, time) in values.into_iter().enumerate() {
+        let name = JCharArray::from(env.get_object_array_element(&names, i as i32).ok()?);
+        let units = crate::content::read(env, &name)?;
+        env.delete_local_ref(name).ok()?;
+        visit(i as i32, units, time);
+    }
+    Some(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_latestBackup(
+    mut env: JNIEnv,
+    _object: JObject,
+    names: JObjectArray,
+    modified: JLongArray,
+) -> jint {
+    let mut latest = -1;
+    let mut last = i64::MIN;
+    let prefix: Vec<_> = "backup".encode_utf16().collect();
+    let result = dav_rows(&mut env, names, modified, |i, name, time| {
+        // v1.3.1 scans in reverse, so the last matching row wins ties.
+        if time >= last && name.starts_with(&prefix) {
+            last = time;
+            latest = i;
+        }
+    });
+    result.map_or(-2, |()| latest)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownloads(
+    mut env: JNIEnv,
+    _object: JObject,
+    names: JObjectArray,
+    modified: JLongArray,
+    books: JObjectArray,
+    synced: JLongArray,
+) -> jintArray {
+    let result = (|| {
+        let mut files = HashMap::new();
+        dav_rows(&mut env, names, modified, |_, name, time| {
+            files.insert(name, time);
+        })?;
+        let mut pending = Vec::new();
+        dav_rows(&mut env, books, synced, |i, key, time| {
+            if files.get(&file_name(&key)).is_some_and(|&t| t > time) {
+                pending.push(i);
+            }
+        })?;
+        let indices = env.new_int_array(pending.len() as i32).ok()?;
+        env.set_int_array_region(&indices, 0, &pending).ok()?;
+        Some(indices.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 fn cache_prefix(title: &[u16]) -> Vec<u16> {

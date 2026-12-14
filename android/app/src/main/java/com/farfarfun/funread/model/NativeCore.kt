@@ -119,6 +119,11 @@ internal object NativeCore {
     external fun downloadType(raw: CharArray): CharArray?
     external fun urlSuffix(url: CharArray): CharArray?
     external fun progressFileName(key: CharArray): CharArray?
+    // -1 means no matching backup, -2 asks the caller to use the Kotlin path.
+    external fun latestBackup(names: Array<CharArray>, modified: LongArray): Int
+    external fun progressDownloads(
+        names: Array<CharArray>, modified: LongArray, books: Array<CharArray>, synced: LongArray
+    ): IntArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
     external fun exportChapters(input: ByteArray, count: Int): IntArray?
