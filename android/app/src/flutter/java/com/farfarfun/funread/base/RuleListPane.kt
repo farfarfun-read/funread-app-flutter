@@ -7,7 +7,7 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 
-abstract class RuleListPane<T>(private val toc: Boolean) : ReaderPane("rules") {
+abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boolean = false) : ReaderPane("rules") {
     private var rows = emptyList<T>()
     private val selected = mutableSetOf<String>()
     private val initialRows = CompletableDeferred<Unit>()
@@ -21,7 +21,7 @@ abstract class RuleListPane<T>(private val toc: Boolean) : ReaderPane("rules") {
     protected abstract fun action(row: T, call: MethodCall)
 
     override fun getRenderMode() = RenderMode.surface
-    override fun shouldAttachEngineToActivity() = true
+    override fun shouldAttachEngineToActivity() = !picker
     override val labels = mapOf(
         "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
         "top" to R.string.to_top, "bottom" to R.string.to_bottom
@@ -29,12 +29,13 @@ abstract class RuleListPane<T>(private val toc: Boolean) : ReaderPane("rules") {
 
     override fun settings() = mapOf(
         "toc" to toc,
+        "picker" to picker,
         "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
-        "delete" to requireContext().drawableBytes(R.drawable.ic_outline_delete)
+        "delete" to requireContext().drawableBytes(if (picker) R.drawable.ic_clear_all else R.drawable.ic_outline_delete)
     )
 
     private fun snapshot() = rows.map {
-        fields(it) + mapOf("id" to id(it), "selected" to (id(it) in selected))
+        mapOf("id" to id(it), "selected" to (id(it) in selected)) + fields(it)
     }
 
     fun display(rules: List<T>) {
@@ -52,17 +53,20 @@ abstract class RuleListPane<T>(private val toc: Boolean) : ReaderPane("rules") {
     }
 
     private fun refresh() {
-        requireActivity().findViewById<SelectActionBar>(R.id.select_action_bar)
-            .upCountView(selection.size, rows.size)
+        if (!picker) {
+            requireActivity().findViewById<SelectActionBar>(R.id.select_action_bar)
+                .upCountView(selection.size, rows.size)
+        }
         if (ready) channel.invokeMethod("rows", snapshot())
     }
 
     private fun move(from: Int, to: Int) {
         if (from < 0 || to < 0 || from == to) return
-        val orders = IntArray(rows.size) { order(rows[it]) }
+        // The reading picker rewrites all serial numbers, while management preserves gaps.
+        val orders = IntArray(rows.size) { if (picker) it + 1 else order(rows[it]) }
         val moved = checkNotNull(NativeCore.moveOrders(orders, from, to))
         val changes = rows.mapIndexedNotNull { i, row ->
-            if (orders[i] == moved[i]) null else row to moved[i]
+            if (!picker && orders[i] == moved[i]) null else row to moved[i]
         }.toMap()
         if (changes.isNotEmpty()) reorder(changes)
     }

@@ -128,11 +128,18 @@ class _RuleListState extends State<RuleListScreen> {
     final row = _rows[index];
     final id = row['id'] as String;
     final toc = _config!['toc'] == true;
+    final picker = _config!['picker'] == true;
     final checked = row['selected'] as bool;
     final text = Color(_config!['text']);
     final accent = Color(_config!['accent']);
     final labels = _config!['labels'] as Map;
-    void toggle() => _select([row], !checked);
+    void toggle() {
+      if (picker) {
+        if (!checked) _send('choose', {'id': id});
+      } else {
+        _select([row], !checked);
+      }
+    }
     return ReorderableDelayedDragStartListener(
       key: ValueKey(id), index: index,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
@@ -140,24 +147,25 @@ class _RuleListState extends State<RuleListScreen> {
           Padding(padding: toc ? const EdgeInsets.fromLTRB(16, 16, 16, 0) : const EdgeInsets.all(8),
             child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
-              SizedBox(width: 32, height: 36, child: Checkbox(
-                activeColor: accent, value: checked, onChanged: (_) => toggle(),
-              )),
+              SizedBox(width: 32, height: 36, child: picker
+                ? RadioGroup<String>(groupValue: checked ? id : null, onChanged: (_) => toggle(),
+                    child: Radio<String>(value: id, activeColor: accent))
+                : Checkbox(activeColor: accent, value: checked, onChanged: (_) => toggle())),
               Expanded(child: Text(row['name'], style: TextStyle(color: text),
                 maxLines: toc ? 1 : null, overflow: toc ? TextOverflow.ellipsis : null)),
             ])))),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Semantics(
+            Padding(padding: EdgeInsets.symmetric(horizontal: picker ? 0 : 6), child: Semantics(
               label: labels['enable'],
               child: SizedBox(width: 52, height: 36, child: Switch(value: row['enabled'], activeThumbColor: accent,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: (value) => _send('enable', {'id': id, 'enabled': value}))),
             )),
-            for (final key in ['edit', if (!toc) 'delete']) SizedBox.square(dimension: 36, child: IconButton(
+            for (final key in ['edit', if (!toc || picker) 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: labels[key], padding: const EdgeInsets.all(6), color: text,
               icon: ImageIcon(MemoryImage(_config![key])),
               onPressed: () => _send(key, {'id': id}),
             )),
-            if (toc) SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
+            if (toc && !picker) SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
               tooltip: labels['more'], padding: EdgeInsets.zero,
               icon: Icon(Icons.more_vert, color: text),
               onSelected: (action) => _send(action, {'id': id}),
@@ -173,7 +181,7 @@ class _RuleListState extends State<RuleListScreen> {
             ))),
           const ReaderDivider(),
         ]),
-        PositionedDirectional(start: 16, width: 34, top: 0, bottom: 0, child: GestureDetector(
+        if (!picker) PositionedDirectional(start: 16, width: 34, top: 0, bottom: 0, child: GestureDetector(
           excludeFromSemantics: true, behavior: HitTestBehavior.opaque, onTap: toggle,
           onVerticalDragStart: (_) {
             _first = _last = index;

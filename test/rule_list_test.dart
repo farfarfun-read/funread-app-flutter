@@ -6,8 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
-  for (final toc in [false, true]) {
-    testWidgets('rule selection, order and menus (toc=$toc)', (tester) async {
+  for (final mode in ['dict', 'toc', 'picker']) {
+    final toc = mode != 'dict', picker = mode == 'picker';
+    testWidgets('rule selection, order and menus ($mode)', (tester) async {
       const channel = MethodChannel('funread/rules');
       final messenger = tester.binding.defaultBinaryMessenger;
       final pixel = base64Decode(
@@ -19,7 +20,7 @@ void main() {
             'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
             'text': 0xff111111, 'labels': {'enable': 'Enable', 'edit': 'Edit', 'delete': 'Delete',
               'more': 'More', 'top': 'Top', 'bottom': 'Bottom'},
-            'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'toc': toc,
+            'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'toc': toc, 'picker': picker,
           };
         }
         if (call.method == 'ready') {
@@ -41,6 +42,17 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
       await tester.pumpAndSettle();
+      if (picker) {
+        expect(find.byType(Radio<String>), findsNWidgets(2));
+        expect(find.byType(Checkbox), findsNothing);
+        await tester.tap(find.text('Same').last);
+        expect(calls.last.method, 'choose');
+        expect(calls.last.arguments, {'id': '9223372036854775807'});
+        await tester.tap(find.byTooltip('Delete').first);
+        expect(calls.last.method, 'delete');
+        expect(calls.last.arguments, {'id': '-8'});
+        return;
+      }
       if (toc) {
         expect(find.text('第一章'), findsOneWidget);
         await tester.tap(find.text('Same').last);

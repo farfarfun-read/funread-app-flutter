@@ -1,0 +1,70 @@
+package com.farfarfun.funread.ui.book.toc.rule
+
+import android.os.Bundle
+import com.farfarfun.funread.R
+import com.farfarfun.funread.data.entities.TxtTocRule
+import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.utils.showDialogFragment
+import android.view.View
+import com.farfarfun.funread.base.RuleListPane
+import io.flutter.plugin.common.MethodCall
+
+class TxtTocRuleDialog() : TxtTocRulePicker() {
+    constructor(tocRegex: String?) : this() {
+        arguments = Bundle().apply {
+            putString("tocRegex", tocRegex)
+        }
+    }
+
+    private val panel get() = childFragmentManager.findFragmentById(R.id.toc_picker_body) as? Rules
+    override var items = emptyList<TxtTocRule>()
+        private set
+
+    override fun initList() {
+        binding.recyclerView.visibility = View.GONE
+        if (panel == null) {
+            childFragmentManager.beginTransaction().add(R.id.toc_picker_body, Rules()).commitNow()
+        }
+    }
+
+    override fun display(rows: List<TxtTocRule>) {
+        items = rows
+        panel?.display(rows)
+    }
+
+    class Rules : RuleListPane<TxtTocRule>(toc = true, picker = true) {
+        private val host get() = requireParentFragment() as TxtTocRuleDialog
+        override fun id(row: TxtTocRule) = row.id.toString()
+        override fun order(row: TxtTocRule) = row.serialNumber
+        override fun fields(row: TxtTocRule) = mapOf(
+            "name" to row.name, "enabled" to row.enable, "example" to row.example,
+            "selected" to (row.name == host.selectedName)
+        )
+
+        override fun reorder(changes: Map<TxtTocRule, Int>) {
+            host.viewModel.update(*changes.map { (row, order) -> row.copy(serialNumber = order) }.toTypedArray())
+        }
+
+        override fun action(row: TxtTocRule, call: MethodCall) {
+            when (call.method) {
+                "choose" -> {
+                    host.selectedName = row.name
+                    display(host.items)
+                }
+                "edit" -> host.showDialogFragment(TxtTocRuleEditDialog(row.id))
+                "delete" -> requireContext().alert(R.string.draw) {
+                    setMessage(getString(R.string.sure_del) + "\n" + row.name)
+                    noButton()
+                    yesButton { host.viewModel.del(row) }
+                }
+                "enable" -> host.viewModel.update(row.copy(enable = requireNotNull(call.argument<Boolean>("enabled"))))
+                else -> error("Unknown picker action")
+            }
+        }
+    }
+
+    interface CallBack {
+        fun onTocRegexDialogResult(tocRegex: String) {}
+    }
+
+}
