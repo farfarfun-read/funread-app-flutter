@@ -63,7 +63,8 @@ class ReaderSearchHint extends StatelessWidget {
 }
 
 class ReaderListBar extends StatelessWidget {
-  const ReaderListBar({super.key, required this.config, required this.action, required this.onAction});
+  const ReaderListBar({super.key, required this.config, required this.action, required this.onAction, this.trailing});
+  final Widget? trailing;
   final Map config;
   final String action;
   final VoidCallback onAction;
@@ -79,6 +80,7 @@ class ReaderListBar extends StatelessWidget {
             style: TextStyle(fontSize: 20, color: onPrimary, fontWeight: FontWeight.w500))),
           TextButton(onPressed: onAction,
             child: Text(action.toUpperCase(), style: TextStyle(color: onPrimary))),
+          ?trailing,
         ])));
   }
 }

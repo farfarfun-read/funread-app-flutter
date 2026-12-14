@@ -1,56 +1,65 @@
 package com.farfarfun.funread.ui.font
 
+import android.content.Context
+import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
-import androidx.appcompat.widget.Toolbar
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.databinding.DialogFontSelectBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.RealPathUtil
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.list
 import com.farfarfun.funread.utils.listFileDocs
+import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.URLDecoder
+
+internal fun fontName(path: String) = runCatching {
+    URLDecoder.decode(path, "utf-8")
+}.getOrNull()?.substringAfterLast(File.separator)
+
+internal fun Context.fontPreview(item: FileDoc): Typeface? = runCatching {
+    if (!item.isContentScheme) {
+        Typeface.createFromFile(item.uri.path!!)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        contentResolver.openFileDescriptor(item.uri, "r")?.use {
+            Typeface.Builder(it.fileDescriptor).build()
+        }
+    } else {
+        Typeface.createFromFile(RealPathUtil.getPath(this, item.uri))
+    }
+}.onFailure {
+    it.printOnDebug()
+    AppLog.put("读取字体 ${item.name} 出错\n${it.localizedMessage}", it, true)
+}.getOrNull()
 
 /**
  * 字体选择对话框
  */
-class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
-    Toolbar.OnMenuItemClickListener,
-    FontAdapter.CallBack {
+class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
     private val fontRegex = Regex("(?i).*\\.[ot]tf")
-    private val binding by viewBinding(DialogFontSelectBinding::bind)
-    private val adapter by lazy {
-        val curFontPath = callBack?.curFontPath ?: ""
-        FontAdapter(requireContext(), curFontPath, this)
-    }
+    private lateinit var adapter: FontAdapter
     private val selectFontDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             if (uri.isContentScheme()) {
@@ -78,14 +87,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.setTitle(R.string.select_font)
-        binding.toolBar.inflateMenu(R.menu.font_select)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener(this)
-        binding.recyclerView.layoutManager = LinearLayoutManager(context)
-        binding.recyclerView.adapter = adapter
-
+        adapter = FontAdapter.attach(this, callBack?.curFontPath.orEmpty())
         val fontPath = getPrefString(PreferKey.fontFolder)
         if (fontPath.isNullOrEmpty()) {
             openFolder()
@@ -103,28 +105,14 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_default -> {
-                val requireContext = requireContext()
-                alert(titleResource = R.string.system_typeface) {
-                    items(
-                        requireContext.resources.getStringArray(R.array.system_typefaces).toList()
-                    ) { _, i ->
-                        AppConfig.systemTypefaces = i
-                        onDefaultFontChange()
-                        dismissAllowingStateLoss()
-                    }
-                }
-            }
-            R.id.menu_other -> {
-                openFolder()
-            }
-        }
-        return true
+    internal fun selectSystem(index: Int) {
+        require(index in resources.getStringArray(R.array.system_typefaces).indices)
+        AppConfig.systemTypefaces = index
+        callBack?.selectFont("")
+        dismissAllowingStateLoss()
     }
 
-    private fun openFolder() {
+    internal fun openFolder() {
         lifecycleScope.launch {
             val defaultPath = "SD${File.separator}Fonts"
             selectFontDir.launch {
@@ -178,16 +166,12 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }
     }
 
-    override fun onFontSelect(docItem: FileDoc) {
+    internal fun onFontSelect(docItem: FileDoc) {
         execute {
             callBack?.selectFont(docItem.toString())
         }.onSuccess {
             dismissAllowingStateLoss()
         }
-    }
-
-    private fun onDefaultFontChange() {
-        callBack?.selectFont("")
     }
 
     private val callBack: CallBack?
