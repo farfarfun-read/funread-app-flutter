@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
@@ -111,6 +112,12 @@ abstract class SettingsFragment : PreferenceFragment() {
 
         override fun settings() = mapOf("rows" to rows())
 
+        private fun icon(name: String?): ByteArray? {
+            if (name.isNullOrEmpty()) return null
+            val id = resources.getIdentifier(name, "mipmap", requireContext().packageName)
+            return if (id == 0) null else requireContext().drawableBytes(id)
+        }
+
         private fun rows() = (0 until adapter.itemCount).mapNotNull { index ->
             val item = adapter.getItem(index) ?: return@mapNotNull null
             val row = mutableMapOf<String, Any?>("title" to item.title?.toString().orEmpty())
@@ -121,10 +128,7 @@ abstract class SettingsFragment : PreferenceFragment() {
             when (item) {
                 is TwoStatePreference -> row["checked"] = item.isChecked
                 is NameListPreference -> row["entry"] = item.entry?.toString()
-                is IconListPreference -> {
-                    val id = resources.getIdentifier(item.value, "mipmap", requireContext().packageName)
-                    if (id != 0) row["icon"] = requireContext().drawableBytes(id)
-                }
+                is IconListPreference -> row["icon"] = icon(item.value)
                 is ColorPreference -> row["color"] = item.sharedPreferences?.getInt(item.key, 0)
                 is ActionPreference -> row["hold"] = item.onLongClick != null
             }
@@ -136,7 +140,18 @@ abstract class SettingsFragment : PreferenceFragment() {
             val item = host.findPreference<Preference>(key) ?: return null
             if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
             when (call.method) {
-                "tap" -> item.performClick()
+                "tap" -> if (item is ListPreference) {
+                    val values = item.entryValues.map { it.toString() }
+                    return mapOf(
+                        "title" to item.title.toString(), "value" to item.value, "values" to values,
+                        "entries" to item.entries.map { it.toString() },
+                        "icons" to if (item is IconListPreference) values.map(::icon) else null
+                    )
+                } else item.performClick()
+                "choose" -> if (item is ListPreference) {
+                    val value = call.argument<String>("value") ?: return null
+                    if (item.findIndexOfValue(value) >= 0 && item.callChangeListener(value)) item.value = value
+                }
                 "edit" -> {
                     val value = call.argument<String>("value") ?: return null
                     when {

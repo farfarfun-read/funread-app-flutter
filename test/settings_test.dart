@@ -4,6 +4,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/settings.dart';
 
 void main() {
+  testWidgets('list and launcher choices commit only the selected stored value', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final choices = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'primary': 0xff333333, 'text': 0xff111111, 'secondary': 0xff888888,
+          'accent': 0xff0000ff, 'background': 0xffffffff, 'labels': {'cancel': '取消'},
+          'rows': [
+            {'title': '语言', 'key': 'language'},
+            {'title': '图标', 'key': 'launcherIcon'},
+          ],
+        };
+      }
+      if (call.method == 'tap') {
+        final launcher = call.arguments['key'] == 'launcherIcon';
+        return {
+          'title': '选项', 'value': launcher ? 'ic_launcher' : 'auto',
+          'values': launcher ? ['ic_launcher', 'launcher1'] : ['auto', 'zh'],
+          'entries': launcher ? ['Cobalt', 'Light'] : ['自动', '中文'],
+          if (launcher) 'icons': [null, null],
+        };
+      }
+      if (call.method == 'choose') choices.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tap('语言');
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    await tap('取消');
+    expect(choices, isEmpty);
+    await tap('语言');
+    await tap('中文');
+    await tap('图标');
+    expect(find.text('取消'), findsNothing);
+    await tap('Light');
+    expect(choices, [
+      {'key': 'language', 'value': 'zh'},
+      {'key': 'launcherIcon', 'value': 'launcher1'},
+    ]);
+  });
+
   testWidgets('theme names, image actions and blur are committed only on confirmation', (tester) async {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;

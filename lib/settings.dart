@@ -65,6 +65,45 @@ class _SettingsState extends State<SettingsPanel> {
     }
   }
 
+  Future<void> _tap(String key, Map config) async {
+    final picker = await _channel.invokeMapMethod('tap', {'key': key});
+    if (!mounted || picker == null) return;
+    final icons = picker['icons'] as List?;
+    final values = picker['values'] as List;
+    final accent = Color(config['accent']);
+    final choice = await showDialog<String>(context: context, builder: (context) {
+      Widget item(int index) {
+        final selected = picker['value'] == values[index];
+        final icon = icons?[index];
+        return Semantics(checked: selected, inMutuallyExclusiveGroup: true, child: ListTile(
+          onTap: () => Navigator.pop(context, values[index]),
+          leading: icon == null ? null : Image.memory(icon, width: 40, height: 40),
+          title: Text(picker['entries'][index]),
+          trailing: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+            color: selected ? accent : Color(config['secondary'])),
+        ));
+      }
+      final choices = SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+        children: List.generate(values.length, item)));
+      if (icons == null) {
+        return AlertDialog(title: Text(picker['title']), contentPadding: const EdgeInsets.only(top: 12),
+          content: choices, actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(config['labels']['cancel'])),
+          ]);
+      }
+      final primary = Color(config['primary']);
+      return Dialog(insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .1),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(color: primary, height: kToolbarHeight, padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: AlignmentDirectional.centerStart, child: Text(picker['title'], style: TextStyle(
+              color: readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white,
+              fontSize: 20, fontWeight: FontWeight.w500))),
+          Flexible(child: choices),
+        ]));
+    });
+    if (choice != null && mounted) await _channel.invokeMethod('choose', {'key': key, 'value': choice});
+  }
+
   Future<void> _image(Map row, Map labels) async {
     final theme = row.containsKey('blur');
     final actions = theme
@@ -134,7 +173,7 @@ class _SettingsState extends State<SettingsPanel> {
             } else if (row.containsKey('selected')) {
               _image(row, config['labels']);
             } else if (checked == null) {
-              _channel.invokeMethod('tap', {'key': key});
+              _tap(key, config);
             } else {
               toggle(!checked);
             }
