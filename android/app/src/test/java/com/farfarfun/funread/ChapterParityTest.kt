@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
+import com.farfarfun.funread.help.book.ContentHelp
 import com.farfarfun.funread.help.book.contentParagraphs
 import com.farfarfun.funread.help.book.duplicateTitleEnd
 import com.farfarfun.funread.utils.escapeRegex
@@ -20,6 +21,20 @@ import java.time.Period
 import java.util.regex.Pattern
 
 class ChapterParityTest {
+    @Test
+    fun dialogueBreaksKeepTheReverseScanBoundaryAndUtf16Offsets() {
+        val parts = listOf("", "“甲”", "\"乙\"", "“😀”说完", "旁白“甲”", "回答：“乙”",
+            "缺引号”", "“”", "”甲“", "。”尾", "“甲”呀", "“测试\uD800”", "引，\"甲\"")
+        for (a in parts) for (b in parts) for (c in parts) {
+            for (suffix in listOf("", "\n", "\n“结束”\n")) {
+                val text = "$a\n$b\n$c$suffix"
+                val expected = ContentHelp.reduceLength(StringBuilder(text)).toString()
+                val actual = checkNotNull(NativeCore.reduceDialogue(text.toCharArray())).concatToString()
+                assertEquals(text, expected, actual)
+            }
+        }
+    }
+
     @Before
     fun requireNative() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)

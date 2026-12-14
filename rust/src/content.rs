@@ -384,6 +384,76 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn quote(c: &u16) -> bool {
+    matches!(*c, 0x22 | 0x201c | 0x201d)
+}
+
+fn dialogue(line: &[u16]) -> bool {
+    let [first, middle @ .., last] = line else {
+        return false;
+    };
+    quote(first) && quote(last) && !middle.is_empty() && !middle.iter().any(quote)
+}
+
+fn split_quote(line: &[u16]) -> Option<usize> {
+    let n = line.len();
+    if n < 3 {
+        return None;
+    }
+    if quote(&line[0]) {
+        return line[1..n - 2].iter().position(quote).map(|i| i + 2);
+    }
+    if !quote(&line[n - 1]) {
+        return None;
+    }
+    // v1.3.1 inserts a trailing newline when the reverse scan finds no opening quote.
+    let i = line[2..n - 1].iter().rposition(quote).map_or(n, |i| i + 2);
+    (!matches!(line[i - 1], 0x2c | 0x3a | 0xff0c | 0xff1a)).then_some(i)
+}
+
+fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
+    let mut result = Vec::with_capacity(input.len() + 1);
+    let mut lines = input.split(|&c| c == 10);
+    let mut depth = 0;
+    while let Some(line) = lines.next() {
+        result.push(10);
+        if dialogue(line) {
+            depth = (depth + 1).min(2);
+        } else {
+            let split = if depth == 2 {
+                depth = 1;
+                true
+            } else {
+                let mut rest = lines.clone();
+                depth == 1 && rest.next().is_some_and(dialogue) && rest.next().is_some()
+            };
+            if split && let Some(i) = split_quote(line) {
+                result.extend_from_slice(&line[..i]);
+                result.push(10);
+                result.extend_from_slice(&line[i..]);
+                continue;
+            }
+        }
+        result.extend_from_slice(line);
+    }
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reduceDialogue(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let output = reduce_dialogue(&read(&env, &text)?);
+        let result = env.new_char_array(output.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&result, 0, &output).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn replace_literal(text: &[u16], pattern: &[u16], replacement: &[u16]) -> Option<Vec<u16>> {
     let positions = find_positions(text, pattern);
     let retained = text.len() - positions.len() * pattern.len();

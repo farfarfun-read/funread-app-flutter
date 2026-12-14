@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.book
 
+import com.farfarfun.funread.model.NativeCore
 import java.util.regex.Pattern
 import kotlin.math.max
 import kotlin.math.min
@@ -62,8 +63,10 @@ object ContentHelp {
             buffer.append("\n")
             buffer.append(findNewLines(s, dict))
         }
-        buffer = reduceLength(buffer)
-        content1 = (buffer.toString() //         处理章节头部空格和换行
+        val reduced = if (NativeCore.available) {
+            NativeCore.reduceDialogue(buffer.toString().toCharArray())?.concatToString()
+        } else null
+        content1 = ((reduced ?: reduceLength(buffer).toString()) //         处理章节头部空格和换行
             .replaceFirst("^\\s+".toRegex(), "")
             .replace("\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
             .replace("[:：][”“\"\\s]+".toRegex(), "：“")
@@ -81,7 +84,7 @@ object ContentHelp {
      * @param str
      * @return
      */
-    private fun reduceLength(str: StringBuilder): StringBuilder {
+    internal fun reduceLength(str: StringBuilder): StringBuilder {
         val p = str.toString().split("\n".toRegex()).toTypedArray()
         val l = p.size
         val b = BooleanArray(l)

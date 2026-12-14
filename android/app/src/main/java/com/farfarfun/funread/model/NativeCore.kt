@@ -84,6 +84,7 @@ internal object NativeCore {
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean): Boolean
     external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?
+    external fun reduceDialogue(text: CharArray): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
