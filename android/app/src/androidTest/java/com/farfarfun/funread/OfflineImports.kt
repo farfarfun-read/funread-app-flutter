@@ -8,19 +8,26 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.rule.BookInfoRule
+import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.association.OnLineImportActivity
+import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal fun importFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    fun launch(link: String, source: String, action: () -> Unit) {
-        val uri = Uri.parse("funread://$link").buildUpon().appendQueryParameter("src", source).build()
+    fun launch(link: String, source: String?, action: () -> Unit) {
+        val uri = Uri.parse("funread://$link").buildUpon().apply {
+            if (source != null) appendQueryParameter("src", source)
+        }.build()
         val intent = Intent(context, OnLineImportActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
         ActivityScenario.launch<OnLineImportActivity>(intent).use { scenario ->
             action()
@@ -90,6 +97,8 @@ internal fun importFixture(capture: (String) -> Unit) {
             }
         }
         val requests = ConcurrentLinkedQueue<String>()
+        val pending = CountDownLatch(1)
+        val release = CountDownLatch(1)
         val configName = "CI layout 雪"
         val configs = ReadBookConfig.configList
         check(configs.none { it.name == configName })
@@ -97,6 +106,14 @@ internal fun importFixture(capture: (String) -> Unit) {
             override fun serve(session: IHTTPSession): Response {
                 val path = session.uri
                 requests.add(path)
+                if (path == "/cancel") {
+                    pending.countDown()
+                    release.await(20, TimeUnit.SECONDS)
+                }
+                if (path.startsWith("/book") || path == "/cancel") {
+                    return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
+                        "<h1>CI Link 雪</h1><em>CI Author</em><li><a href='/one'>CI Chapter</a></li>")
+                }
                 val json = when (path) {
                     "/rss" -> rss
                     "/unknown" -> """[{"invalid":true}]"""
@@ -146,6 +163,55 @@ internal fun importFixture(capture: (String) -> Unit) {
                     assertEquals(if (path == "/layout") "#aaaabb" else "#ddddcc", stored.bgStr)
                     clickLabel(ok, ignoreCase = true)
                 }
+            }
+            val link = "import/addToBookshelf"
+            for (bad in listOf(null, "", "   ", "invalid")) launch(link, bad) {}
+            val direct = BookSource(bookSourceUrl = base, bookSourceName = "CI Direct",
+                ruleBookInfo = BookInfoRule(name = "//h1/text()", author = "//em/text()"),
+                ruleToc = TocRule(chapterList = "@CSS:li", chapterName = "@CSS:a@text", chapterUrl = "@CSS:a@href"))
+            val pattern = direct.copy(bookSourceUrl = "$base/pattern", bookSourceName = "CI Pattern",
+                bookUrlPattern = Regex.escape("$base/book-pattern"), customOrder = -9000)
+            val explicit = direct.copy(bookSourceUrl = "$base/option", bookSourceName = "CI Option")
+            val search = appDb.searchBookDao
+            val optionUrl = """$base/book-option,{"origin":"${explicit.bookSourceUrl}"}"""
+            val urls = listOf("$base/book", optionUrl, "$base/book-pattern", "$base/cancel")
+            check(urls.all { search.getSearchBook(it) == null && appDb.bookDao.getBook(it) == null })
+            check(listOf(direct, pattern, explicit).all { dao.getBookSource(it.bookSourceUrl) == null })
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            fun open(url: String, expected: BookSource) {
+                val monitor = instrumentation.addMonitor(BookInfoActivity::class.java.name, null, false)
+                try {
+                    launch(link, url) {}
+                    expectVisible("CI Link 雪", "CI Author")
+                    assertEquals(url, checkNotNull(monitor.lastActivity).intent.getStringExtra("bookUrl"))
+                    val result = checkNotNull(search.getSearchBook(url))
+                    assertEquals(expected.bookSourceUrl, result.origin)
+                    assertEquals("CI Link 雪", result.name)
+                    assertEquals(null, appDb.bookDao.getBook(url))
+                } finally {
+                    instrumentation.runOnMainSync { monitor.lastActivity?.finish() }
+                    instrumentation.removeMonitor(monitor)
+                    instrumentation.waitForIdleSync()
+                }
+            }
+            try {
+                dao.insert(direct, pattern, explicit)
+                launch(link, "$base/cancel") {
+                    check(pending.await(10, TimeUnit.SECONDS))
+                    expectVisible(context.getString(R.string.add_to_bookshelf))
+                    clickLabel(context.getString(R.string.cancel))
+                }
+                release.countDown()
+                open("$base/book", direct)
+                open(optionUrl, explicit)
+                dao.delete(direct)
+                open("$base/book-pattern", pattern)
+                assertEquals(null, search.getSearchBook("$base/cancel"))
+                assertEquals(null, appDb.bookDao.getBook("$base/cancel"))
+            } finally {
+                release.countDown()
+                dao.delete(direct, pattern, explicit)
+                urls.forEach { url -> search.getSearchBook(url)?.let { search.delete(it) } }
             }
         } finally {
             server.stop()
