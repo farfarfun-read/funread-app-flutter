@@ -5,26 +5,35 @@ use jni::objects::{JByteArray, JObject};
 use jni::sys::{jbyteArray, jint};
 use std::ptr;
 
-fn encode(bytes: &[u8], form: bool) -> Vec<u8> {
-    let digits = if form {
-        b"0123456789ABCDEF"
-    } else {
-        b"0123456789abcdef"
+#[derive(Clone, Copy, PartialEq)]
+enum Encoding {
+    Hex,
+    Form,
+    Query,
+}
+
+fn encode(bytes: &[u8], mode: Encoding) -> Vec<u8> {
+    let digits = match mode {
+        Encoding::Hex => b"0123456789abcdef",
+        _ => b"0123456789ABCDEF",
+    };
+    let safe: &[u8] = match mode {
+        Encoding::Form => b"*-._",
+        Encoding::Query => b"!$%&()*+,-./:;=?@[\\]^_`{|}~",
+        Encoding::Hex => b"",
     };
     let mut output = Vec::with_capacity(bytes.len());
     for &byte in bytes {
-        if form {
-            match byte {
-                b' ' => {
-                    output.push(b'+');
-                    continue;
-                }
-                b'-' | b'_' | b'.' | b'*' | b'0'..=b'9' | b'a'..=b'z' | b'A'..=b'Z' => {
-                    output.push(byte);
-                    continue;
-                }
-                _ => output.push(b'%'),
+        if mode != Encoding::Hex {
+            if mode == Encoding::Form && byte == b' ' {
+                output.push(b'+');
+                continue;
             }
+            if byte.is_ascii_alphanumeric() || safe.contains(&byte) {
+                output.push(byte);
+                continue;
+            }
+            output.push(b'%');
         }
         output.push(digits[(byte >> 4) as usize]);
         output.push(digits[(byte & 15) as usize]);
@@ -73,7 +82,7 @@ fn form_fields(input: &[u8], preserve: bool) -> Vec<u8> {
             if preserve && encoded_field(field) {
                 out.extend_from_slice(field);
             } else {
-                out.extend(encode(field, true));
+                out.extend(encode(field, Encoding::Form));
             }
         }
     }
@@ -125,10 +134,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
     let result = (|| {
         let bytes = env.convert_byte_array(&input).ok()?;
         let output = match mode {
-            0 => encode(&bytes, true),
-            1 => encode(&bytes, false),
+            0 => encode(&bytes, Encoding::Form),
+            1 => encode(&bytes, Encoding::Hex),
             2 => decode(&bytes)?,
             3 | 4 => form_fields(&bytes, mode == 3),
+            5 => encode(&bytes, Encoding::Query),
             16..=31 => base64_encode(&bytes, mode),
             32..=47 => base64_decode(bytes, mode)?,
             _ => return None,
@@ -141,6 +151,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_queries_keep_plus_percent_and_delimiters() {
+        let query = "x=a+b %2F&y=雪".as_bytes();
+        assert_eq!(encode(query, Encoding::Query), b"x=a+b%20%2F&y=%E9%9B%AA");
+    }
 
     #[test]
     fn form_checks_key_and_value_separately_and_keeps_padding() {
@@ -167,7 +183,7 @@ mod tests {
     #[test]
     fn form_encoding_matches_java() {
         assert_eq!(
-            encode("a* +~/甲".as_bytes(), true),
+            encode("a* +~/甲".as_bytes(), Encoding::Form),
             b"a*+%2B%7E%2F%E7%94%B2"
         );
     }
@@ -175,7 +191,7 @@ mod tests {
     #[test]
     fn all_bytes_round_trip_and_ambiguous_inputs_use_legacy_decoding() {
         let bytes: Vec<u8> = (0..=255).collect();
-        assert_eq!(decode(&encode(&bytes, false)), Some(bytes));
+        assert_eq!(decode(&encode(&bytes, Encoding::Hex)), Some(bytes));
         assert_eq!(decode(b"00Ff"), Some(vec![0, 255]));
         assert_eq!(decode(b"abc"), None);
         assert_eq!(decode(b" 1"), None);

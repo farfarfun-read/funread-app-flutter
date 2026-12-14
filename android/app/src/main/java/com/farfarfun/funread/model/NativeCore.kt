@@ -14,6 +14,7 @@ internal object NativeCore {
     const val UNHEX = 2
     const val FORM_FIELDS = 3
     const val FORM_FIELDS_UTF8 = 4
+    const val SOURCE_QUERY = 5
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
 

@@ -119,6 +119,7 @@ private suspend fun pagedBookSource(): String {
             val path = session.uri
             requests.add("$path ${session.headers["x-fixture"]}")
             val body = when (path) {
+                "/query" -> session.queryParameterString.orEmpty()
                 "/form" -> {
                     val size = session.headers["content-length"]?.toIntOrNull() ?: 0
                     if (session.method != Method.POST || size !in 1..1024) {
@@ -177,7 +178,10 @@ private suspend fun pagedBookSource(): String {
             }
             val tail = "&%E9%9B%AA=a+b%2B&b=YQ%3D%3D"
             assertEquals(listOf("x=%2f$tail", "x=%252f$tail"), forms)
-            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms).toString()
+            val query = AnalyzeUrl("$origin/query?word=雪 甲&symbol=%2B&x=a+b", source = source)
+                .getStrResponseAwait().body
+            assertEquals("word=%E9%9B%AA%20%E7%94%B2&symbol=%2B&x=a+b", query)
+            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, query).toString()
         } finally {
             BookHelp.clearCache(book)
         }

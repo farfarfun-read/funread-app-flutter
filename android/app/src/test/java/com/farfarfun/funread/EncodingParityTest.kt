@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import cn.hutool.core.util.HexUtil
+import cn.hutool.core.codec.PercentCodec
+import cn.hutool.core.net.RFC3986
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
@@ -14,6 +16,20 @@ import org.junit.Test
 class EncodingParityTest {
     private val js = object : JsExtensions {
         override fun getSource() = null
+    }
+
+    @Test
+    fun bookSourceQueryMatchesHutool() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
+        val parts = listOf("", "雪", "😀", "𠮷", "%", "%2f", "a b+", "x=YQ==", "#'<>", "\u0000", "&", "~")
+        fun checkQuery(query: String) {
+            val expected = if (NetworkUtils.encodedQuery(query)) query else codec.encode(query, Charsets.UTF_8)
+            val result = NativeCore.convert(query.toByteArray(), NativeCore.SOURCE_QUERY)
+            assertEquals(query, expected, result?.toString(Charsets.US_ASCII))
+        }
+        for (first in parts) for (second in parts) for (third in parts) checkQuery(first + second + third)
+        for (char in 0..255) checkQuery("q=" + char.toChar())
     }
 
     @Test

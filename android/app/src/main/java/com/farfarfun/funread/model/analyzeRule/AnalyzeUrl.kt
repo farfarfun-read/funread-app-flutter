@@ -297,15 +297,17 @@ class AnalyzeUrl(
             charset == "escape" -> null
             else -> charset(charset)
         }
-        if (isQuery && charset != null) {
-            if (NetworkUtils.encodedQuery(params)) {
-                return params
-            }
-            return queryEncoder.encode(params, charset)
-        }
         if (charset == Charsets.UTF_8 && NativeCore.available) {
-            val mode = if (checkEncoded) NativeCore.FORM_FIELDS else NativeCore.FORM_FIELDS_UTF8
+            val mode = when {
+                isQuery -> NativeCore.SOURCE_QUERY
+                checkEncoded -> NativeCore.FORM_FIELDS
+                else -> NativeCore.FORM_FIELDS_UTF8
+            }
             NativeCore.convert(params.toByteArray(), mode)?.let { return it.toString(Charsets.US_ASCII) }
+        }
+        if (isQuery && charset != null) {
+            if (NetworkUtils.encodedQuery(params)) return params
+            return queryEncoder.encode(params, charset)
         }
         val len = params.length
         val sb = StringBuilder()
