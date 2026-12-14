@@ -73,7 +73,6 @@ class HandleFileActivity :
             toastOnUi(it)
             finish()
         }
-        val allowExtensions = intent.getStringArrayExtra("allowExtensions")
         val selectList: ArrayList<SelectItem<Int>> = when (mode) {
             HandleFileContract.DIR_SYS -> getDirActions(true)
             HandleFileContract.DIR -> getDirActions()
@@ -98,84 +97,87 @@ class HandleFileActivity :
                 else -> return@let getString(R.string.select_file)
             }
         }
-        alert(title) {
-            items(selectList) { _, item, _ ->
-                when (item.value) {
-                    HandleFileContract.DIR -> kotlin.runCatching {
-                        selectDocTree.launch()
-                    }.onFailure {
-                        AppLog.put(getString(R.string.open_sys_dir_picker_error), it, true)
-                        checkPermissions {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.DIR
-                            )
-                        }
-                    }
+        fileActions = selectList
+        showFileActions(title, selectList)
+    }
 
-                    HandleFileContract.FILE -> kotlin.runCatching {
-                        selectDoc.launch(typesOfExtensions(allowExtensions))
-                    }.onFailure {
-                        AppLog.put(getString(R.string.open_sys_dir_picker_error), it, true)
-                        checkPermissions {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.FILE,
-                                allowExtensions = allowExtensions
-                            )
-                        }
-                    }
+    private var fileActions: List<SelectItem<Int>> = emptyList()
 
-                    HandleFileContract.IMAGE -> {
-                        selectImage.launch()
-                    }
-
-                    10 -> checkPermissions {
-                        @Suppress("DEPRECATION")
-                        lifecycleScope.launchWhenResumed {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.DIR
-                            )
-                        }
-                    }
-
-                    11 -> checkPermissions {
-                        @Suppress("DEPRECATION")
-                        lifecycleScope.launchWhenResumed {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.FILE,
-                                allowExtensions = allowExtensions
-                            )
-                        }
-                    }
-
-                    111 -> getFileData()?.let {
-                        viewModel.upload(it.first, it.second, it.third) { url ->
-                            val uri = url.toUri()
-                            setResult(RESULT_OK, Intent().setData(uri))
-                            finish()
-                        }
-                    }
-
-                    112 -> checkPermissions { // 手动输入目录路径
-                        showInputDirectoryDialog()
-                    }
-
-                    else -> {
-                        val path = item.title
-                        val uri = if (path.isContentScheme()) {
-                            path.toUri()
-                        } else {
-                            Uri.fromFile(File(path))
-                        }
-                        onResult(Intent().setData(uri))
-                    }
+    internal fun chooseFileAction(index: Int) {
+        val item = fileActions.getOrNull(index) ?: return
+        fileActions = emptyList()
+        val allowExtensions = intent.getStringArrayExtra("allowExtensions")
+        when (item.value) {
+            HandleFileContract.DIR -> kotlin.runCatching {
+                selectDocTree.launch()
+            }.onFailure {
+                AppLog.put(getString(R.string.open_sys_dir_picker_error), it, true)
+                checkPermissions {
+                    FilePickerDialog.show(
+                        supportFragmentManager,
+                        mode = HandleFileContract.DIR
+                    )
                 }
             }
-            onCancelled {
-                finish()
+
+            HandleFileContract.FILE -> kotlin.runCatching {
+                selectDoc.launch(typesOfExtensions(allowExtensions))
+            }.onFailure {
+                AppLog.put(getString(R.string.open_sys_dir_picker_error), it, true)
+                checkPermissions {
+                    FilePickerDialog.show(
+                        supportFragmentManager,
+                        mode = HandleFileContract.FILE,
+                        allowExtensions = allowExtensions
+                    )
+                }
+            }
+
+            HandleFileContract.IMAGE -> {
+                selectImage.launch()
+            }
+
+            10 -> checkPermissions {
+                @Suppress("DEPRECATION")
+                lifecycleScope.launchWhenResumed {
+                    FilePickerDialog.show(
+                        supportFragmentManager,
+                        mode = HandleFileContract.DIR
+                    )
+                }
+            }
+
+            11 -> checkPermissions {
+                @Suppress("DEPRECATION")
+                lifecycleScope.launchWhenResumed {
+                    FilePickerDialog.show(
+                        supportFragmentManager,
+                        mode = HandleFileContract.FILE,
+                        allowExtensions = allowExtensions
+                    )
+                }
+            }
+
+            111 -> getFileData()?.let {
+                viewModel.upload(it.first, it.second, it.third) { url ->
+                    val uri = url.toUri()
+                    setResult(RESULT_OK, Intent().setData(uri))
+                    finish()
+                }
+            }
+
+            112 -> checkPermissions { // 手动输入目录路径
+                showInputDirectoryDialog()
+            }
+
+            else -> {
+                val path = item.title
+                val uri = if (path.isContentScheme()) {
+                    path.toUri()
+                } else {
+                    Uri.fromFile(File(path))
+                }
+                onResult(Intent().setData(uri))
             }
         }
     }

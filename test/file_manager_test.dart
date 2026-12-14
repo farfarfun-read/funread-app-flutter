@@ -6,6 +6,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/file_manager.dart';
 
 void main() {
+  testWidgets('file action titles keep their original indices even when duplicated', (tester) async {
+    const channel = MethodChannel('funread/fileActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final selected = <int>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'title': '选择文件', 'items': ['系统', '应用', '系统'],
+          'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
+      }
+      selected.add(call.arguments as int);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Material(child: Center(
+      child: SizedBox(width: 288, height: 216, child: FileActionsPanel())))));
+    await tester.pumpAndSettle();
+    expect(find.text('选择文件'), findsOneWidget);
+    expect(find.text('系统'), findsNWidgets(2));
+    await tester.tap(find.text('系统').last);
+    await tester.pump();
+    expect(selected, [2]);
+  });
+
   testWidgets('picker skips disabled files and forgets the selection on navigation', (tester) async {
     const channel = MethodChannel('funread/filePicker');
     final messenger = tester.binding.defaultBinaryMessenger;

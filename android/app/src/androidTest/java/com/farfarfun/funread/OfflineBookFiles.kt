@@ -37,6 +37,7 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
             ActivityScenario.launchActivityForResult<HandleFileActivity>(intent).use { scenario ->
                 val option = context.getString(if (directory) R.string.app_folder_picker else R.string.app_file_picker)
                 expectVisible(option)
+                if (!directory) capture("fileActions")
                 clickLabel(option)
                 expectVisible(folder.name)
                 clickLabel(folder.name)

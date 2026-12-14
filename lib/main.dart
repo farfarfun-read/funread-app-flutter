@@ -87,6 +87,7 @@ class FunRead extends StatelessWidget {
       "/importFiles" => const ImportFilesPanel(),
       "/fileManager" => const FileManagerScreen(),
       "/filePicker" => const FileManagerScreen(picker: true),
+      "/fileActions" => const FileActionsPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),

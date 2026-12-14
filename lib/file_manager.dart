@@ -3,6 +3,53 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
+class FileActionsPanel extends StatefulWidget {
+  const FileActionsPanel({super.key});
+
+  @override
+  State<FileActionsPanel> createState() => _FileActionsState();
+}
+
+class _FileActionsState extends State<FileActionsPanel> {
+  static const _channel = MethodChannel('funread/fileActions');
+  late var _config = _channel.invokeMapMethod('config');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _config,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Material(child: Center(child: IconButton(icon: const Icon(Icons.refresh),
+          tooltip: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
+          onPressed: () => setState(() => _config = _channel.invokeMapMethod('config')))));
+      }
+      final config = snapshot.data;
+      if (config == null) return const SizedBox.shrink();
+      final items = List<String>.from(config['items']);
+      final text = Color(config['text']);
+      return ReaderTheme(config: config, child: Material(
+        color: Color(config['card']),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Semantics(header: true, child: Container(height: 60,
+            alignment: AlignmentDirectional.centerStart,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(config['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w500)))),
+          Expanded(child: ListView.builder(itemCount: items.length, itemExtent: 48,
+            padding: const EdgeInsets.only(bottom: 12),
+            itemBuilder: (context, i) => InkWell(
+              onTap: () => _channel.invokeMethod('select', i),
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 24),
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(items[i], style: TextStyle(fontSize: 16, color: text),
+                  maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ))),
+        ]),
+      ));
+    },
+  );
+}
+
 class FileManagerScreen extends StatefulWidget {
   const FileManagerScreen({super.key, this.picker = false});
   final bool picker;
