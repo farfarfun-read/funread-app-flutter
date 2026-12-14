@@ -5,6 +5,7 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
@@ -14,7 +15,48 @@ import splitties.init.appCtx
 // Literal v1.3.1 XML names keep renamed constants from silently changing the test.
 private class PreferenceCase(val key: String, val default: Any?, val value: Any, val read: () -> Any?)
 
+internal const val syntheticPassword = "fixture-雪-😀"
+
+private fun colorCase(key: String, stored: String, defaultColor: Int, sample: Int): PreferenceCase {
+    val color = appCtx.getCompatColor(defaultColor)
+    return PreferenceCase(key, color, sample) { appCtx.getPrefInt(stored, color) }
+}
+
+private val theme = listOf(
+    colorCase("colorPrimary", PreferKey.cPrimary, R.color.funread_primary, -101),
+    colorCase("colorAccent", PreferKey.cAccent, R.color.funread_accent, -102),
+    colorCase("colorBackground", PreferKey.cBackground, R.color.funread_bg_day, -103),
+    colorCase("colorBottomBackground", PreferKey.cBBackground, R.color.funread_bottom_bg_day, -104),
+    PreferenceCase("backgroundImage", null, "day-雪.png") { appCtx.getPrefString(PreferKey.bgImage) },
+    PreferenceCase("backgroundImageBlurring", 0, 7) { appCtx.getPrefInt(PreferKey.bgImageBlurring) },
+    colorCase("colorPrimaryNight", PreferKey.cNPrimary, R.color.funread_primary_night, -201),
+    colorCase("colorAccentNight", PreferKey.cNAccent, R.color.funread_accent_night, -202),
+    colorCase("colorBackgroundNight", PreferKey.cNBackground, R.color.funread_bg_night, -203),
+    colorCase("colorBottomBackgroundNight", PreferKey.cNBBackground, R.color.funread_bottom_bg_night, -204),
+    PreferenceCase("backgroundImageNight", null, "night-😀.png") { appCtx.getPrefString(PreferKey.bgImageN) },
+    PreferenceCase("backgroundImageNightBlurring", 0, 12) { appCtx.getPrefInt(PreferKey.bgImageNBlurring) },
+)
+
 private val cases = listOf(
+    PreferenceCase("language", null, "tw") { appCtx.getPrefString(PreferKey.language) },
+    PreferenceCase("themeMode", "0", "2") { appCtx.getPrefString(PreferKey.themeMode, "0") },
+    PreferenceCase("userAgent", null, "CI/1.3.1") { appCtx.getPrefString(PreferKey.userAgent) },
+    PreferenceCase("recordLog", false, true) { appCtx.getPrefBoolean(PreferKey.recordLog) },
+    PreferenceCase("process_text", true, false) { appCtx.getPrefBoolean(PreferKey.processText, true) },
+    PreferenceCase("fontFolder", null, "content://ci.invalid/font") { appCtx.getPrefString(PreferKey.fontFolder) },
+    PreferenceCase("webService", false, true) { appCtx.getPrefBoolean(PreferKey.webService) },
+    PreferenceCase("web_dav_url", null, "http://127.0.0.1:1/") { appCtx.getPrefString(PreferKey.webDavUrl) },
+    PreferenceCase("web_dav_account", null, "CI Reader") { appCtx.getPrefString(PreferKey.webDavAccount) },
+    PreferenceCase("web_dav_password", null, syntheticPassword) { appCtx.getPrefString(PreferKey.webDavPassword) },
+    PreferenceCase("launcherIcon", null, "CI") { appCtx.getPrefString(PreferKey.launcherIcon) },
+    PreferenceCase("readBodyToLh", true, false) { appCtx.getPrefBoolean(PreferKey.readBodyToLh, true) },
+    PreferenceCase("defaultCover", null, "cover-day.png") { appCtx.getPrefString(PreferKey.defaultCover) },
+    PreferenceCase("defaultCoverDark", null, "cover-night.png") { appCtx.getPrefString(PreferKey.defaultCoverDark) },
+    PreferenceCase("Cronet", false, true) { appCtx.getPrefBoolean(PreferKey.cronet) },
+    PreferenceCase("antiAlias", false, true) { appCtx.getPrefBoolean(PreferKey.antiAlias) },
+    PreferenceCase("useZhLayout", false, true) { appCtx.getPrefBoolean(PreferKey.useZhLayout) },
+    PreferenceCase("customWelcome", false, true) { appCtx.getPrefBoolean(PreferKey.customWelcome) },
+    PreferenceCase("optimizeRender", false, true) { appCtx.getPrefBoolean(PreferKey.optimizeRender) },
     PreferenceCase("fontScale", 0, 12) { appCtx.getPrefInt(PreferKey.fontScale) },
     PreferenceCase("precisionSearch", false, true) { appCtx.getPrefBoolean(PreferKey.precisionSearch) },
     PreferenceCase("readAloudByPage", false, true) { appCtx.getPrefBoolean(PreferKey.readAloudByPage) },
@@ -136,10 +178,11 @@ private val cases = listOf(
     PreferenceCase("welcomeImagePathDark", null, "样本-😀") { AppConfig.welcomeImageDark },
     PreferenceCase("welcomeShowTextDark", true, false) { AppConfig.welcomeShowTextDark },
     PreferenceCase("welcomeShowIconDark", true, false) { AppConfig.welcomeShowIconDark },
-)
+) + theme
 private val deviceOnly = setOf("backupUri", "defaultBookTreeUri", "webDavDeviceName", "bitmapCacheSize",
-    "audioPlayWakeLock", "readAloudWakeLock", "webServiceWakeLock")
-internal val optionalGroups = setOf("bookshelfLayout", "showRss", "threadCount")
+    "audioPlayWakeLock", "readAloudWakeLock", "webServiceWakeLock", "launcherIcon", "defaultCover", "defaultCoverDark")
+internal val optionalGroups = setOf("bookshelfLayout", "showRss", "threadCount", "themeMode", "themeConfig")
+private val optionalKeys = optionalGroups + theme.map { it.key }
 
 internal fun SharedPreferences.writeCases(clear: Boolean) {
     val editor = edit()
@@ -158,7 +201,7 @@ internal fun SharedPreferences.writeCases(clear: Boolean) {
 internal fun SharedPreferences.checkCases(custom: Boolean, restored: Boolean = false, skipGroups: Boolean = false) {
     val stored = all
     for (test in cases) {
-        val present = custom && !(restored && test.key in deviceOnly) && !(skipGroups && test.key in optionalGroups)
+        val present = custom && !(restored && test.key in deviceOnly) && !(skipGroups && test.key in optionalKeys)
         assertEquals(test.key, present, stored.containsKey(test.key))
         if (present) assertEquals(test.key, test.value, stored[test.key])
         assertEquals(test.key, if (present) test.value else test.default, test.read())

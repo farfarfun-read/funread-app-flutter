@@ -46,7 +46,7 @@ class BackupParityTest {
         durChapterIndex = 3, durChapterPos = 17, totalChapterNum = 6)
     private val mark = Bookmark(time = 1700000000000, bookName = book.name, bookAuthor = book.author,
         chapterIndex = 3, chapterPos = 17, bookText = "甲😀乙", content = "手记")
-    private val synthetic = "fixture-雪-😀"
+    private val synthetic = syntheticPassword
 
     private fun assertGrid(expected: List<Int>, unset: Boolean = false) {
         instrumentation.waitForIdleSync()
@@ -193,8 +193,7 @@ class BackupParityTest {
                 assertEquals(speed, prefs.all["autoReadSpeed"])
             }
             ReadBookConfig.autoReadSpeed = 117
-            check(prefs.edit().putString("web_dav_password", synthetic)
-                .putString("prevKeyCodes", "24,24, 92,").putString("nextKeyCodes", "025,93").commit())
+            check(prefs.edit().putString("prevKeyCodes", "24,24, 92,").putString("nextKeyCodes", "025,93").commit())
             assertPageSettings(117)
             appDb.bookDao.insert(book)
             appDb.bookmarkDao.insert(mark)
