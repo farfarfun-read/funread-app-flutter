@@ -240,6 +240,7 @@ internal fun audioFixture(capture: (String) -> Unit) {
             capture("audioTimer")
         }
         assertEquals(83987, appDb.bookDao.getBook(url)?.durChapterPos)
+        playOfflineAudio(intent, url)
     } finally {
         appDb.bookChapterDao.delByBook(url)
         appDb.bookDao.delete(book)

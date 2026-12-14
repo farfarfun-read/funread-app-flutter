@@ -1,5 +1,6 @@
 """Package identical synthetic books in the shared instrumentation APK."""
 import subprocess
+import wave
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
@@ -14,6 +15,9 @@ def header(kind, flags=0, fields=b""):
 
 assets = Path("android/app/src/androidTest/assets").resolve()
 assets.mkdir(parents=True, exist_ok=True)
+with wave.open(str(assets / "ci.wav"), "wb") as sound:
+    sound.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+    sound.writeframes(bytes(120 * 8000 * 2))
 entry = "book.txt"
 data = "offline book 雪😀\nsecond".encode()
 
