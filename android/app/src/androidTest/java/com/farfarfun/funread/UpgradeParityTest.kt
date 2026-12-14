@@ -104,7 +104,12 @@ class UpgradeParityTest {
         runCatching { aboutFixture(::screenshot) },
         runCatching { richTextFixture(::screenshot) },
         runCatching { logDialogsFixture(::screenshot) },
-        runCatching { photoFixture(::screenshot) },
+        runCatching {
+            photoFixture { name, bounds ->
+                directory.resolve("$phase-$name.txt").writeText(bounds)
+                screenshot(name)
+            }
+        },
         runCatching { waitDialogFixture(::screenshot) }
     )
 

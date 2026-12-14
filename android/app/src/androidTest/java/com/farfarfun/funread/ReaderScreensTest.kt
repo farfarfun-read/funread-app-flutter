@@ -616,7 +616,7 @@ internal fun waitDialogFixture(capture: (String) -> Unit) {
     }
 }
 
-internal fun photoFixture(capture: (String) -> Unit) {
+internal fun photoFixture(capture: (String, String) -> Unit) {
     val key = "offline://ci/photo"
     check(ImageProvider.get(key) == null)
     val bitmap = Bitmap.createBitmap(640, 240, Bitmap.Config.ARGB_8888)
@@ -669,7 +669,16 @@ internal fun photoFixture(capture: (String) -> Unit) {
                 assertEquals(photo.height / 2f, rect.centerY(), 1f)
             }
             centered()
-            capture("photo")
+            fun captureView(name: String) {
+                val area = android.graphics.Rect()
+                scenario.onActivity {
+                    val origin = IntArray(2)
+                    photo.getLocationOnScreen(origin)
+                    area.set(origin[0], origin[1], origin[0] + photo.width, origin[1] + photo.height)
+                }
+                capture(name, area.flattenToString())
+            }
+            captureView("photo")
             animate {
                 check(!photo.isRotateEnable)
                 val initial = bounds().width()
@@ -730,7 +739,7 @@ internal fun photoFixture(capture: (String) -> Unit) {
                 assertEquals(photo.height / 2f, rect.centerY(), 1f)
                 check(rect.right > photo.width)
             }
-            capture("photoZoom")
+            captureView("photoZoom")
             doubleTap()
             centered()
             fun rotate(degrees: Float) = animate {
@@ -1123,7 +1132,7 @@ class ReaderScreensTest {
 
     @Test
     fun photoGestures() {
-        photoFixture {}
+        photoFixture { _, _ -> }
     }
 
     @Test

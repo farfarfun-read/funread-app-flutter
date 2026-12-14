@@ -20,9 +20,10 @@ void main() {
     await tester.pump();
     expect(find.text('加载中'), findsOneWidget);
     final spinner = find.byType(CircularProgressIndicator);
-    expect(tester.getSize(spinner), const Size.square(30));
+    expect(tester.getSize(spinner), const Size.square(20));
     expect(tester.widget<CircularProgressIndicator>(spinner).color, const Color(0xff224466));
     final initial = heights.single;
+    expect(initial, 74);
     for (final message in ['添加中... (1)\n长书名 雪😀\n正在更新目录', '2']) {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(MethodCall('message', message)), null);

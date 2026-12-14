@@ -31,8 +31,21 @@ for screen in sys.argv[2:] or screens:
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
         if screen in ("photo", "photoZoom"):
-            body = (0, original.height // 5, original.width, original.height * 4 // 5)
-            colors = original.crop(body).getcolors(maxcolors=body[2] * body[3])
+            # A strip of the About activity is visible outside the dialog on every side.
+            try:
+                body, bounds = [
+                    tuple(map(int, (root / f"{stage}-{screen}.txt").read_text().split()))
+                    for stage in (baseline, phase)
+                ]
+                left, top, right, bottom = body
+            except (OSError, ValueError) as error:
+                failures.append(f"{phase} invalid {screen} bounds {error}")
+                continue
+            if bounds != body or not (0 <= left < right <= original.width and 0 <= top < bottom <= original.height):
+                failures.append(f"{phase} {screen} bounds {bounds}, original {body}")
+                continue
+            print(f"{phase} {screen} comparing entire image view at {body}")
+            colors = original.crop(body).getcolors(maxcolors=total)
             if not {(255, 255, 0), (0, 0, 255)}.issubset({rgb for n, rgb in colors if n > 100}):
                 failures.append(f"{baseline} missing photo bands on {screen}")
             if diff.crop(body).getbbox():
