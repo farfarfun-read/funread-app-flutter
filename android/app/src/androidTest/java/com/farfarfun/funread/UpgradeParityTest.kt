@@ -584,6 +584,7 @@ class UpgradeParityTest {
         }
         verify(prev, next)
         val title = context.getString(R.string.custom_page_key)
+        val reset = context.getString(R.string.reset)
         val ok = context.getString(R.string.ok)
         fun edit(save: Boolean, action: (PageKeyDialog) -> Unit) {
             val closed = CountDownLatch(1)
@@ -604,7 +605,7 @@ class UpgradeParityTest {
         try {
             for (save in listOf(false, true)) {
                 edit(save) { keys ->
-                    expectVisible(title, prev, next)
+                    expectVisible(title, prev, next, reset, ok)
                     if (!save) screenshot("keys")
                     for ((value, code) in listOf(prev to 92, next to 93)) {
                         focusField(value)
@@ -620,8 +621,8 @@ class UpgradeParityTest {
             }
             for (save in listOf(false, true)) {
                 edit(save) {
-                    expectVisible(title, "${prev}92", "$next,93")
-                    clickLabel(context.getString(R.string.reset))
+                    expectVisible(title, "${prev}92", "$next,93", reset, ok)
+                    clickLabel(reset)
                     expectVisible(title, ok, absent = prev)
                     expectVisible(title, ok, absent = next)
                     verify("${prev}92", "$next,93")
