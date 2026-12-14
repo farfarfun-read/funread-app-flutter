@@ -3,6 +3,49 @@ use jni::objects::{JIntArray, JObject, ReleaseMode};
 use jni::sys::{jboolean, jfloatArray, jint};
 use std::ptr;
 
+// JVM roundToInt breaks ties toward positive infinity.
+fn rounded_edge(value: f32) -> f32 {
+    (f64::from(value) + 0.5).floor() as i32 as f32
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoScroll(
+    _env: JNIEnv,
+    _object: JObject,
+    start: f32,
+    end: f32,
+    extent: f32,
+    delta: f32,
+) -> jboolean {
+    let can_scroll = if end - start <= extent {
+        false
+    } else if delta < 0.0 {
+        rounded_edge(start) - delta < 0.0
+    } else if delta > 0.0 {
+        rounded_edge(end) - delta > extent
+    } else {
+        true
+    };
+    can_scroll.into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoRotation(
+    _env: JNIEnv,
+    _object: JObject,
+    degrees: f32,
+) -> f32 {
+    let angle = (degrees / 90.0) as i32 as f32 * 90.0;
+    let remainder = degrees % 90.0;
+    if remainder > 45.0 {
+        angle + 90.0
+    } else if remainder < -45.0 {
+        angle - 90.0
+    } else {
+        angle
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoOffset(
     _env: JNIEnv,
@@ -14,9 +57,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoOffset(
     let size = end - start;
     if size <= extent {
         let center = (extent - size) / 2.0;
-        // JVM roundToInt breaks ties toward positive infinity.
-        let rounded = (f64::from(start) + 0.5).floor() as i32;
-        if (rounded as f32 - center).abs() < 1.0 {
+        if (rounded_edge(start) - center).abs() < 1.0 {
             return 0;
         }
         (start - center) as i32

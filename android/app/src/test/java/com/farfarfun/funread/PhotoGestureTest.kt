@@ -9,6 +9,40 @@ import org.junit.Test
 
 class PhotoGestureTest {
     @Test
+    fun rotationSnapsOnlyBeyondHalfAQuarterTurn() {
+        assumeTrue(NativeCore.available)
+        for (quarter in -12..12) {
+            for (delta in listOf(-45.01f, -45f, -44.99f, -0.1f, 0f, 0.1f, 44.99f, 45f, 45.01f)) {
+                val degrees = quarter * 90f + delta
+                var expected = (degrees / 90).toInt() * 90.toFloat()
+                val remainder = degrees % 90
+                if (remainder > 45) expected += 90f else if (remainder < -45) expected -= 90f
+                assertEquals(degrees.toString(), expected.toRawBits(), NativeCore.photoRotation(degrees).toRawBits())
+            }
+        }
+    }
+
+    @Test
+    fun draggingStopsAtBothRoundedImageEdges() {
+        assumeTrue(NativeCore.available)
+        for (extent in listOf(1f, 320f, 607f, 1920f)) {
+            for (start in listOf(-200f, -1.51f, -1.5f, -0.5f, -0.49f, 0f, 0.5f, 1.5f)) {
+                for (end in listOf(extent - 1, extent, extent + 0.49f, extent + 0.5f, extent + 200)) {
+                    for (direction in listOf(-200f, -1f, -0.5f, -0.0f, 0f, 0.5f, 1f, 200f)) {
+                        val expected = when {
+                            end - start <= extent -> false
+                            direction < 0 && start.roundToInt() - direction >= 0f -> false
+                            else -> !(direction > 0 && end.roundToInt() - direction <= extent)
+                        }
+                        assertEquals("$start..$end delta=$direction in $extent", expected,
+                            NativeCore.photoScroll(start, end, extent, direction))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun centeringAndClampingMatchBothPhotoViewAxes() {
         assumeTrue(NativeCore.available)
         for (extent in listOf(1f, 320f, 607f, 1920f)) {

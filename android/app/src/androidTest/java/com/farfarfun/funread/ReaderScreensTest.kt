@@ -694,6 +694,23 @@ internal fun photoFixture(capture: (String) -> Unit) {
             capture("photoZoom")
             doubleTap()
             centered()
+            fun rotate(degrees: Float) = animate {
+                val start = SystemClock.uptimeMillis() - 60
+                touch(start, 0, MotionEvent.ACTION_DOWN, 0.5f)
+                photo.rotate(degrees)
+                touch(start, 60, MotionEvent.ACTION_UP, 0.5f)
+            }
+            rotate(50f)
+            scenario.onActivity {
+                val rect = bounds()
+                val width = minOf(bitmap.width, photo.width).toFloat()
+                assertEquals(width, rect.height(), 1f)
+                assertEquals(width * bitmap.height / bitmap.width, rect.width(), 1f)
+                assertEquals(photo.width / 2f, rect.centerX(), 1f)
+                assertEquals(photo.height / 2f, rect.centerY(), 1f)
+            }
+            rotate(-50f)
+            centered()
             scenario.onActivity { dialog.dismissNow() }
         }
     } finally {

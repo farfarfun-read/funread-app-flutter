@@ -158,6 +158,8 @@ internal object NativeCore {
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int): Int
     external fun mangaRatio(chapter: Int, total: Int, page: Int, count: Int): Double
+    external fun photoScroll(start: Float, end: Float, extent: Float, delta: Float): Boolean
+    external fun photoRotation(degrees: Float): Float
     external fun photoOffset(start: Float, end: Float, extent: Float): Int
     external fun photoResistance(overScroll: Float, delta: Float, limit: Int): Float
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean

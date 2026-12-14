@@ -489,15 +489,24 @@ class PhotoView @JvmOverloads constructor(
         }
     }
 
+    private fun settleRotation() {
+        if (!canRotate && mDegrees % 90 == 0f) return
+        val target = if (NativeCore.available) NativeCore.photoRotation(mDegrees) else {
+            val angle = (mDegrees / 90).toInt() * 90f
+            val remainder = mDegrees % 90
+            when {
+                remainder > 45 -> angle + 90f
+                remainder < -45 -> angle - 90f
+                else -> angle
+            }
+        }
+        mTranslate.withRotate(mDegrees.toInt(), target.toInt())
+        mDegrees = target
+    }
+
     private fun onUp() {
         if (mTranslate.isRunning) return
-        if (canRotate || mDegrees % 90 != 0f) {
-            var toDegrees = (mDegrees / 90).toInt() * 90.toFloat()
-            val remainder = mDegrees % 90
-            if (remainder > 45) toDegrees += 90f else if (remainder < -45) toDegrees -= 90f
-            mTranslate.withRotate(mDegrees.toInt(), toDegrees.toInt())
-            mDegrees = toDegrees
-        }
+        settleRotation()
         var scale = mScale
         if (mScale < 1) {
             scale = 1f
@@ -579,21 +588,20 @@ class PhotoView @JvmOverloads constructor(
         mClickListener?.onClick(this)
     }
 
-    fun canScrollHorizontallySelf(direction: Float): Boolean {
-        if (mImgRect.width() <= mWidgetRect.width())
-            return false
-        if (direction < 0 && mImgRect.left.roundToInt() - direction >= mWidgetRect.left)
-            return false
-        return !(direction > 0 && mImgRect.right.roundToInt() - direction <= mWidgetRect.right)
+    private fun canScroll(start: Float, end: Float, extent: Float, direction: Float): Boolean {
+        if (NativeCore.available && !start.isNaN() && !end.isNaN()) {
+            return NativeCore.photoScroll(start, end, extent, direction)
+        }
+        if (end - start <= extent) return false
+        if (direction < 0 && start.roundToInt() - direction >= 0f) return false
+        return !(direction > 0 && end.roundToInt() - direction <= extent)
     }
 
-    fun canScrollVerticallySelf(direction: Float): Boolean {
-        if (mImgRect.height() <= mWidgetRect.height())
-            return false
-        if (direction < 0 && mImgRect.top.roundToInt() - direction >= mWidgetRect.top)
-            return false
-        return !(direction > 0 && mImgRect.bottom.roundToInt() - direction <= mWidgetRect.bottom)
-    }
+    fun canScrollHorizontallySelf(direction: Float): Boolean =
+        canScroll(mImgRect.left, mImgRect.right, mWidgetRect.width(), direction)
+
+    fun canScrollVerticallySelf(direction: Float): Boolean =
+        canScroll(mImgRect.top, mImgRect.bottom, mWidgetRect.height(), direction)
 
     override fun canScrollHorizontally(direction: Int): Boolean {
         return if (hasMultiTouch) true else canScrollHorizontallySelf(direction.toFloat())
@@ -1107,13 +1115,7 @@ class PhotoView @JvmOverloads constructor(
             ) {
                 vy = 0f
             }
-            if (canRotate || mDegrees % 90 != 0f) {
-                var toDegrees = (mDegrees / 90).toInt() * 90.toFloat()
-                val remainder = mDegrees % 90
-                if (remainder > 45) toDegrees += 90f else if (remainder < -45) toDegrees -= 90f
-                mTranslate.withRotate(mDegrees.toInt(), toDegrees.toInt())
-                mDegrees = toDegrees
-            }
+            settleRotation()
             doTranslateReset(mImgRect)
             mTranslate.withFling(vx, vy)
             mTranslate.start()
