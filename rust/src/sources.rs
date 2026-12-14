@@ -43,6 +43,51 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceComment
     result.unwrap_or(ptr::null_mut())
 }
 
+// Stable tie order follows the search callbacks, including equal custom orders.
+fn candidate_order(values: &[i32], details: bool) -> Option<Vec<i32>> {
+    let (rows, tail) = values.as_chunks::<5>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let mut indices: Vec<i32> = (0..rows.len() as i32).collect();
+    indices.sort_by_key(|&i| {
+        let [book, source, words, chapter, custom] = rows[i as usize];
+        let extra = details.then_some((words > 1000, chapter, words));
+        (Reverse((book, source, extra)), custom)
+    });
+    Some(indices)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateOrder(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    details: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&input).ok()?;
+        let mut values = vec![0; len as usize];
+        env.get_int_array_region(&input, 0, &mut values).ok()?;
+        let indices = candidate_order(&values, details != 0)?;
+        let output = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &indices).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceScore(
+    _env: JNIEnv,
+    _object: JObject,
+    total: jint,
+    previous: jint,
+    score: jint,
+) -> jint {
+    total.wrapping_add(score.wrapping_sub(previous))
+}
+
 // BookSourceSort ordinals. The domain grouping is independent of the selected sort.
 fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> Option<Vec<i32>> {
     let n = values.len();
@@ -176,6 +221,20 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn candidates_prioritize_scores_before_optional_chapter_details() {
+        let input = [
+            [0, 0, 1000, 90, 1],
+            [0, 0, 1001, 2, 2],
+            [1, 0, 0, 0, 3],
+            [0, 0, 1001, 2, 2],
+        ]
+        .concat();
+        assert_eq!(candidate_order(&input, true).unwrap(), [2, 1, 3, 0]);
+        assert_eq!(candidate_order(&input, false).unwrap(), [2, 0, 1, 3]);
+        assert!(candidate_order(&input[1..], true).is_none());
+    }
 
     #[test]
     fn source_errors_are_removed_by_paragraph() {

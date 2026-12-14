@@ -123,7 +123,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       body: Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
         padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
         itemExtentBuilder: (i, _) => _height(_rows[i]),
-        itemBuilder: (context, i) => _item(context, _rows[i], config),
+        itemBuilder: (_, i) => Builder(builder: (context) => _item(context, _rows[i], config)),
       )),
     ));
   }

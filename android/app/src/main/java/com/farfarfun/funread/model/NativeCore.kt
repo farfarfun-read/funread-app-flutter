@@ -183,6 +183,8 @@ internal object NativeCore {
     external fun exportChapters(input: ByteArray, count: Int): IntArray?
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
     external fun mergeSearch(input: ByteArray): IntArray?
+    external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
+    external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
     external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean, natural: Boolean): IntArray?

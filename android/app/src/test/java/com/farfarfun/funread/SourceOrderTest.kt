@@ -14,6 +14,38 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun candidateSortingKeepsTiesStableAndOnlyUsesChapterDetailsWhenEnabled() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        val words = listOf(-1, 0, 1000, 1001, 2000, Int.MAX_VALUE)
+        repeat(128) {
+            val rows = List(random.nextInt(2, 80)) {
+                listOf(random.nextInt(-1, 2), random.nextInt(-2, 3), words.random(random),
+                    random.nextInt(-1, 10), random.nextInt(-2, 3))
+            }
+            val scores = compareByDescending<Int> { rows[it][0] }.thenByDescending { rows[it][1] }
+            for (details in listOf(true, false)) {
+                val ranked = if (!details) scores else scores
+                    .thenByDescending { rows[it][2] > 1000 }
+                    .thenByDescending { rows[it][3] }
+                    .thenByDescending { rows[it][2] }
+                val expected = rows.indices.sortedWith(ranked.thenBy { rows[it][4] })
+                assertArrayEquals(expected.toIntArray(), NativeCore.candidateOrder(rows.flatten().toIntArray(), details))
+            }
+        }
+    }
+
+    @Test
+    fun votesReplaceThePreviousBookScoreIncludingJvmOverflow() {
+        assumeTrue(NativeCore.available)
+        val scores = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
+        for (total in scores) for (previous in scores) for (score in -1..1) {
+            val delta = if (previous != 0) score - previous else score
+            assertEquals(total + delta, NativeCore.sourceScore(total, previous, score))
+        }
+    }
+
+    @Test
     fun variableNotesKeepOriginalWhitespaceAndUtf16() {
         assumeTrue(NativeCore.available)
         val book = BookSource()
