@@ -16,6 +16,7 @@ import com.farfarfun.funread.data.entities.rule.ExploreRule
 import com.farfarfun.funread.data.entities.rule.ReviewRule
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.data.entities.rule.TocRule
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.splitNotBlank
@@ -192,17 +193,19 @@ data class BookSource(
     }
 
     fun removeErrorComment() {
-        bookSourceComment = bookSourceComment
-            ?.split("\n\n")
-            ?.filterNot {
-                it.startsWith("// Error: ")
-            }?.joinToString("\n")
+        val notes = bookSourceComment ?: return
+        val cleaned = if (NativeCore.available) NativeCore.sourceComment(notes.toCharArray(), null) else null
+        bookSourceComment = cleaned ?: notes.split("\n\n")
+            .filterNot { it.startsWith("// Error: ") }.joinToString("\n")
     }
 
     fun addErrorComment(e: Throwable) {
-        bookSourceComment =
-            "// Error: ${e.localizedMessage}" + if (bookSourceComment.isNullOrBlank())
-                "" else "\n\n${bookSourceComment}"
+        val notes = bookSourceComment.orEmpty()
+        val message = e.localizedMessage.toString()
+        val updated = if (NativeCore.available) {
+            NativeCore.sourceComment(notes.toCharArray(), message.toCharArray())
+        } else null
+        bookSourceComment = updated ?: ("// Error: $message" + if (notes.isBlank()) "" else "\n\n$notes")
     }
 
     fun getCheckKeyword(default: String): String {

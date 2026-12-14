@@ -1,8 +1,47 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jint, jintArray};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JLongArray, JObject, JObjectArray};
+use jni::sys::{jboolean, jint, jintArray, jstring};
 use std::cmp::Reverse;
 use std::ptr;
+
+fn source_comment(previous: &str, error: Option<&str>) -> String {
+    const PREFIX: &str = "// Error: ";
+    if let Some(error) = error {
+        let mut value = format!("{PREFIX}{error}");
+        if !previous.encode_utf16().all(crate::content::kotlin_space) {
+            value.push_str("\n\n");
+            value.push_str(previous);
+        }
+        value
+    } else {
+        previous
+            .split("\n\n")
+            .filter(|part| !part.starts_with(PREFIX))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceComment(
+    env: JNIEnv,
+    _object: JObject,
+    previous: JCharArray,
+    error: JCharArray,
+) -> jstring {
+    let result = (|| {
+        let decode = |s| String::from_utf16(&crate::content::read(&env, s)?).ok();
+        let previous = decode(&previous)?;
+        let message = if error.is_null() {
+            None
+        } else {
+            Some(decode(&error)?)
+        };
+        let value = source_comment(&previous, message.as_deref());
+        Some(env.new_string(value).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 // BookSourceSort ordinals. The domain grouping is independent of the selected sort.
 fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> Option<Vec<i32>> {
@@ -137,6 +176,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_errors_are_removed_by_paragraph() {
+        let notes = "备注\n\n// Error: 失败\n详情\n\n // Error: 示例\n\n";
+        assert_eq!(source_comment(notes, None), "备注\n // Error: 示例\n");
+        assert_eq!(source_comment("　", Some("错")), "// Error: 错");
+        assert_eq!(source_comment("📖", Some("错")), "// Error: 错\n\n📖");
+    }
 
     #[test]
     fn drag_preserves_order_gaps_and_repairs_duplicates() {

@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.BookSource
+import org.junit.Assert.assertEquals
 import com.farfarfun.funread.model.filteredTieOrders
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
@@ -9,6 +11,34 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
+    @Test
+    fun sourceCheckErrorNotesUseOriginalBlankAndParagraphRules() {
+        assumeTrue(NativeCore.available)
+        val parts = listOf("", "　", "示例😀", "// Error: x", "// Error: ", "// Error:x", " // Error: ", "a\nb", "\r\n", "\u0085")
+        val source = BookSource()
+        for (left in parts) for (right in parts) for (gap in listOf("", "\n", "\n\n", "\n\n\n\n")) {
+            val notes = left + gap + right
+            val cleaned = notes.split("\n\n").filterNot { it.startsWith("// Error: ") }.joinToString("\n")
+            assertEquals(cleaned, NativeCore.sourceComment(notes.toCharArray(), null))
+            for (error in listOf(null, "错误\n原因", "😀")) {
+                val expected = "// Error: $error" + if (notes.isBlank()) "" else "\n\n$notes"
+                source.bookSourceComment = notes
+                source.addErrorComment(Throwable(error))
+                assertEquals(expected, source.bookSourceComment)
+            }
+            source.bookSourceComment = notes
+            source.removeErrorComment()
+            assertEquals(cleaned, source.bookSourceComment)
+        }
+        source.bookSourceComment = null
+        source.removeErrorComment()
+        assertEquals(null, source.bookSourceComment)
+        source.bookSourceComment = "\ud800"
+        source.addErrorComment(Throwable("失败"))
+        source.removeErrorComment()
+        assertEquals("\ud800", source.bookSourceComment)
+    }
+
     @Test
     fun filteredRssTiesRestoreOnlyUnequalSwapsAfterGlobalRenumbering() {
         assumeTrue(NativeCore.available)

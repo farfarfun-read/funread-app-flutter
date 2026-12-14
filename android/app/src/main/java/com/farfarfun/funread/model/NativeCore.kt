@@ -18,6 +18,7 @@ internal object NativeCore {
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
 
+    external fun sourceComment(previous: CharArray, error: CharArray?): String?
     external fun sourceType(kind: Int): Int
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
