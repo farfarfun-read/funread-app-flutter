@@ -21,6 +21,7 @@ internal object NativeCore {
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
     external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?
     external fun colorLight(argb: Int): Boolean
+    external fun sourceScriptEnd(input: CharArray, ignoreCase: Boolean): Int
     external fun sourceComment(previous: CharArray, error: CharArray?): String?
     external fun sourceType(kind: Int): Int
     external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?

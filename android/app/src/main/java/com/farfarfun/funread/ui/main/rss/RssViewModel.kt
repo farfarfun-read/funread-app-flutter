@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.main.rss
 
+import com.farfarfun.funread.help.source.sourceScriptEnd
 import android.app.Application
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.base.BaseViewModel
@@ -49,14 +50,9 @@ class RssViewModel(application: Application) : BaseViewModel(application) {
         execute {
             var sortUrl = rssSource.sortUrl
             if (!sortUrl.isNullOrBlank()) {
-                if (sortUrl.startsWith("<js>", false)
-                    || sortUrl.startsWith("@js:", false)
-                ) {
-                    val jsStr = if (sortUrl.startsWith("@")) {
-                        sortUrl.substring(4)
-                    } else {
-                        sortUrl.substring(4, sortUrl.lastIndexOf("<"))
-                    }
+                val end = sortUrl.sourceScriptEnd()
+                if (end >= 0) {
+                    val jsStr = sortUrl.substring(4, end)
                     val result = runScriptWithContext {
                         rssSource.evalJS(jsStr)?.toString()
                     }

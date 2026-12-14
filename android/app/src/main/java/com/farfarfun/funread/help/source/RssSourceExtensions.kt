@@ -19,17 +19,13 @@ suspend fun RssSource.sortUrls(): List<Pair<String, String>> {
         val sortUrlsKey = getSortUrlsKey()
         withContext(Dispatchers.IO) {
             kotlin.runCatching {
-                var str = sortUrl
-                if (sortUrl?.startsWith("<js>", false) == true
-                    || sortUrl?.startsWith("@js:", false) == true
-                ) {
+                val ruleText = sortUrl
+                var str = ruleText
+                val end = ruleText?.sourceScriptEnd() ?: -1
+                if (ruleText != null && end >= 0) {
                     str = aCache.getAsString(sortUrlsKey)
                     if (str.isNullOrBlank()) {
-                        val jsStr = if (sortUrl!!.startsWith("@")) {
-                            sortUrl!!.substring(4)
-                        } else {
-                            sortUrl!!.substring(4, sortUrl!!.lastIndexOf("<"))
-                        }
+                        val jsStr = ruleText.substring(4, end)
                         str = runScriptWithContext {
                             evalJS(jsStr).toString()
                         }

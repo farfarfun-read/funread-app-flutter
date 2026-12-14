@@ -13,6 +13,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.crypto.SymmetricCryptoAndroid
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.source.getShareScope
+import com.farfarfun.funread.help.source.sourceScriptEnd
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.fromJsonArray
@@ -71,13 +72,9 @@ interface BaseSource : JsExtensions {
     }
 
     fun getLoginJs(): String? {
-        val loginJs = loginUrl
-        return when {
-            loginJs == null -> null
-            loginJs.startsWith("@js:") -> loginJs.substring(4)
-            loginJs.startsWith("<js>") -> loginJs.substring(4, loginJs.lastIndexOf("<"))
-            else -> loginJs
-        }
+        val rule = loginUrl ?: return null
+        val end = rule.sourceScriptEnd()
+        return if (end < 0) rule else rule.substring(4, end)
     }
 
     /**
@@ -104,14 +101,8 @@ interface BaseSource : JsExtensions {
     fun getHeaderMap(hasLoginHeader: Boolean = false) = HashMap<String, String>().apply {
         header?.let {
             try {
-                val json = when {
-                    it.startsWith("@js:", true) -> evalJS(it.substring(4)).toString()
-                    it.startsWith("<js>", true) -> evalJS(
-                        it.substring(4, it.lastIndexOf("<"))
-                    ).toString()
-
-                    else -> it
-                }
+                val end = it.sourceScriptEnd(ignoreCase = true)
+                val json = if (end < 0) it else evalJS(it.substring(4, end)).toString()
                 GSONStrict.fromJsonObject<Map<String, String>>(json).getOrNull()?.let { map ->
                     putAll(map)
                 } ?: GSON.fromJsonObject<Map<String, String>>(json).getOrNull()?.let { map ->

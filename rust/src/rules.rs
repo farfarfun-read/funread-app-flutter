@@ -9,6 +9,35 @@ fn has_prefix(input: &[u8], prefix: &[u8]) -> bool {
         .is_some_and(|part| part.eq_ignore_ascii_case(prefix))
 }
 
+fn source_script_end(input: &[u16], ignore_case: bool) -> i32 {
+    let [first, j, s, last, ..] = input else {
+        return -1;
+    };
+    let j = *j == 106 || (ignore_case && *j == 74);
+    let s = *s == 115 || (ignore_case && matches!(*s, 83 | 383)); // S and long s
+    if !j || !s {
+        return -1;
+    }
+    match (*first, *last) {
+        (64, 58) => input.len() as i32,
+        // The old parser uses the last '<', even if it starts a different tag.
+        (60, 62) => input.iter().rposition(|&c| c == 60).unwrap_or(0) as i32,
+        _ => -1,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceScriptEnd(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    ignore_case: jboolean,
+) -> jint {
+    crate::content::read(&env, &input)
+        .map(|units| source_script_end(&units, ignore_case != 0))
+        .unwrap_or(-2)
+}
+
 fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     let space = |c| crate::content::regex_space(c, unicode);
     for (i, &c) in input.iter().enumerate() {

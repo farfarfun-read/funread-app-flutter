@@ -53,16 +53,11 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
         withContext(Dispatchers.IO) {
             kotlin.runCatching {
                 var ruleStr = exploreUrl
-                if (exploreUrl.startsWith("<js>", true)
-                    || exploreUrl.startsWith("@js:", true)
-                ) {
+                val end = exploreUrl.sourceScriptEnd(ignoreCase = true)
+                if (end >= 0) {
                     ruleStr = aCache.getAsString(exploreKindsKey)
                     if (ruleStr.isNullOrBlank()) {
-                        val jsStr = if (exploreUrl.startsWith("@")) {
-                            exploreUrl.substring(4)
-                        } else {
-                            exploreUrl.substring(4, exploreUrl.lastIndexOf("<"))
-                        }
+                        val jsStr = exploreUrl.substring(4, end)
                         ruleStr = runScriptWithContext {
                             evalJS(jsStr).toString().trim()
                         }
