@@ -197,7 +197,7 @@ class _RuleListState extends State<RuleListScreen> {
                   for (final action in [
                     if (row['manual'] != false) ...['top', 'bottom'],
                     if (row['login'] == true) 'login',
-                    if (source) ...['search', 'debug'],
+                    if (row.containsKey('login')) ...['search', 'debug'],
                     'delete',
                     if (explore != null) explore ? 'disableExplore' : 'enableExplore',
                   ]) PopupMenuItem(value: action, child: Text(labels[action])),

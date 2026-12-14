@@ -1,12 +1,48 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.ui.rss.source.manage.rssTieOrders
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
+    @Test
+    fun filteredRssTiesRestoreOnlyUnequalSwapsAfterGlobalRenumbering() {
+        assumeTrue(NativeCore.available)
+        val all = listOf(7, 0, 7, 8, 11, 3, 7).mapIndexed { index, value ->
+            RssSource(sourceUrl = index.toString(), customOrder = value)
+        }
+        val visible = all.filterIndexed { index, _ -> index != 1 && index != 4 }
+        for (from in visible.indices) for (to in visible.indices) {
+            val expected = all.map { it.customOrder }.toIntArray()
+            val changed = mutableSetOf<Int>()
+            var tied = false
+            val first = visible[from].sourceUrl.toInt()
+            var i = from
+            while (i != to) {
+                i += to.compareTo(from)
+                val next = visible[i].sourceUrl.toInt()
+                if (expected[first] == expected[next]) {
+                    tied = true
+                } else {
+                    val old = expected[first]
+                    expected[first] = expected[next]
+                    expected[next] = old
+                    changed.add(first)
+                    changed.add(next)
+                }
+            }
+            val moved = rssTieOrders(visible, from, to)
+            check(tied == (moved != null))
+            if (moved == null) continue
+            for (j in all.indices) if (j !in changed) expected[j] = j + 1
+            assertArrayEquals(expected, IntArray(all.size) { moved[it.toString()] ?: (it + 1) })
+        }
+    }
+
     @Test
     fun subscriptionDragMatchesAdjacentSwaps() {
         assumeTrue(NativeCore.available)

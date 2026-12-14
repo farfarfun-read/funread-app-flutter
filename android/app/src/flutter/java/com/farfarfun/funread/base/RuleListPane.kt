@@ -47,6 +47,14 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
         refresh(full = true)
     }
 
+    fun selectInterval() {
+        val first = rows.indexOfFirst { id(it) in selected }
+        if (first < 0) return
+        val last = rows.indexOfLast { id(it) in selected }
+        for (i in first..last) selected.add(id(rows[i]))
+        refresh()
+    }
+
     fun selectAll(all: Boolean) {
         for (row in rows) {
             val key = id(row)
@@ -66,9 +74,8 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
         else channel.invokeMethod("selected", checked.map(::id))
     }
 
-    private fun move(from: Int, to: Int) {
+    protected open fun move(from: Int, to: Int) {
         val direction = dragDirection ?: return
-        if (from < 0 || to < 0 || from == to) return
         // The reading picker rewrites all serial numbers, while management preserves gaps.
         val orders = IntArray(rows.size) { if (picker) it + 1 else order(rows[it]) }
         val moved = checkNotNull(NativeCore.moveOrders(orders, from, to, direction))
@@ -97,7 +104,8 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
                 if (index < 0) return null
                 if (call.method == "move") {
                     val target = call.argument<String>("target")
-                    move(index, rows.indexOfFirst { id(it) == target })
+                    val to = rows.indexOfFirst { id(it) == target }
+                    if (to >= 0 && to != index) move(index, to)
                 } else {
                     action(rows[index], call)
                     if (toc && call.method == "delete") selected.remove(key)

@@ -11,6 +11,9 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.ui.rss.source.manage.RssSourceActivity
+import com.farfarfun.funread.ui.rss.source.manage.GroupManageDialog as RssGroups
 import org.junit.Assert.assertEquals
 
 internal fun sourceListFixture(capture: (String) -> Unit) {
@@ -89,5 +92,44 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             if (savedHelp == null) remove(helpKey) else putInt(helpKey, savedHelp)
         }.apply()
         dao.delete(*fixtures)
+    }
+}
+
+internal fun rssListFixture(capture: (String) -> Unit) {
+    val dao = appDb.rssSourceDao
+    val first = RssSource(
+        sourceUrl = "https://rss.invalid/first", sourceName = "CI RSS A", sourceGroup = "北",
+        customOrder = -705
+    )
+    val second = first.copy(
+        sourceUrl = "https://rss.invalid/second", sourceName = "CI RSS B",
+        sourceGroup = "南", enabled = false, customOrder = -704
+    )
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    check(dao.getByKey(first.sourceUrl) == null && dao.getByKey(second.sourceUrl) == null)
+    dao.insert(second, first)
+    try {
+        ActivityScenario.launch(RssSourceActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery("CI RSS", false) }
+            expectVisible("CI RSS A (北)", "CI RSS B (南)", context.getString(R.string.select_all_count, 0, 2))
+            clickLabel("CI RSS B (南)")
+            expectVisible(context.getString(R.string.select_all_count, 1, 2))
+            capture("rssList")
+            scenario.onActivity { activity ->
+                val menu = PopupMenu(activity, activity.window.decorView).menu
+                activity.onMenuItemClick(menu.add(0, R.id.menu_enable_selection, 0, ""))
+            }
+            val deadline = SystemClock.elapsedRealtime() + 8000
+            while (dao.getByKey(second.sourceUrl)?.enabled == false &&
+                SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
+            assertEquals(true, dao.getByKey(second.sourceUrl)?.enabled)
+            val dialog = RssGroups()
+            scenario.onActivity { dialog.show(it.supportFragmentManager, "rssGroups") }
+            expectVisible(context.getString(R.string.group_manage), context.getString(R.string.ok), "南", "北")
+            clickLabel(context.getString(R.string.ok))
+            expectVisible("CI RSS B (南)", context.getString(R.string.select_all_count, 1, 2))
+        }
+    } finally {
+        dao.delete(first, second)
     }
 }

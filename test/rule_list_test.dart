@@ -31,7 +31,9 @@ void main() {
             return [
               {'id': 'a', 'name': 'Same', 'enabled': true, 'selected': false, 'manual': true,
                 'drag': false, 'host': 'same.org', 'explore': true, 'login': true},
-              {'id': 'b', 'name': 'Same', 'enabled': false, 'selected': false, 'manual': false, 'drag': false},
+              {'id': 'b', 'name': 'Same', 'enabled': false, 'selected': false, 'manual': false,
+                'drag': false, 'login': false},
+              {'id': 'rss', 'name': 'Feed', 'enabled': true, 'selected': false, 'manual': true},
             ];
           }
           if (toc) {
@@ -58,6 +60,14 @@ void main() {
         expect(calls, isEmpty);
         await tester.tap(find.byTooltip('More').last);
         await tester.pumpAndSettle();
+        expect(find.text('Search'), findsNothing);
+        expect(find.text('Debug'), findsNothing);
+        await tester.tap(find.text('Bottom'));
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'bottom');
+        expect(calls.last.arguments, {'id': 'rss'});
+        await tester.tap(find.byTooltip('More').at(1));
+        await tester.pumpAndSettle();
         for (final hidden in ['Login', 'Top', 'Bottom', 'Enable explore', 'Disable explore']) {
           expect(find.text(hidden), findsNothing);
         }
@@ -79,7 +89,7 @@ void main() {
           await tester.pump();
         }
         await update('selected', ['b']);
-        expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, true);
+        expect(tester.widget<Checkbox>(find.byType(Checkbox).at(1)).value, true);
         await update('messages', {'a': ['校验中', true]});
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
         await update('messages', {'a': ['校验成功', false]});

@@ -71,14 +71,6 @@ class BookSourceActivity : BookSourceHost() {
             display(items)
         }
 
-        fun selectInterval() {
-            val first = rows.indexOfFirst { id(it) in selected }
-            if (first < 0) return
-            val last = rows.indexOfLast { id(it) in selected }
-            for (i in first..last) selected.add(id(rows[i]))
-            refresh()
-        }
-
         private fun status(key: String): List<Any>? {
             val text = Debug.debugMessageMap[key]?.takeIf { it.isNotEmpty() } ?: return null
             val pending = "成功" !in text && "失败" !in text
