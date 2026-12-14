@@ -4,14 +4,16 @@ import 'package:flutter/services.dart';
 import 'reader_theme.dart';
 
 class FileManagerScreen extends StatefulWidget {
-  const FileManagerScreen({super.key});
+  const FileManagerScreen({super.key, this.picker = false});
+  final bool picker;
 
   @override
   State<FileManagerScreen> createState() => _FileManagerState();
 }
 
 class _FileManagerState extends State<FileManagerScreen> {
-  static const _channel = MethodChannel('funread/fileManager');
+  late final _channel = MethodChannel(widget.picker ? 'funread/filePicker' : 'funread/fileManager');
+  int? _selected;
   final _search = TextEditingController();
   Map? _config;
   Map? _directory;
@@ -20,31 +22,62 @@ class _FileManagerState extends State<FileManagerScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.picker) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'rows') _show(call.arguments);
+      });
+    }
     _action('load');
   }
 
   @override
   void dispose() {
+    if (widget.picker) _channel.setMethodCallHandler(null);
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _action(String action, [int? index]) async {
+  void _show(Map directory) {
+    setState(() {
+      _search.clear();
+      _selected = null;
+      _directory = directory;
+      _error = null;
+    });
+  }
+
+  Future<void> _action(String action, [int? index, String? name]) async {
     try {
       _config ??= (await _channel.invokeMapMethod('config'))!;
       if (!mounted) return;
       final directory = await _channel.invokeMapMethod(action, {
         'revision': _directory?['revision'], 'index': index,
+        if (name != null) 'name': name,
       });
       if (!mounted || directory == null) return;
-      setState(() {
-        _search.clear();
-        _directory = directory;
-        _error = null;
-      });
+      _show(directory);
     } on PlatformException catch (error) {
       if (mounted) setState(() => _error = error.message ?? error.code);
     }
+  }
+
+  Future<void> _create() async {
+    final config = _config!;
+    final data = _directory;
+    var name = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(config['labels']['create']),
+        content: TextField(autofocus: true, onChanged: (value) => name = value,
+          decoration: const InputDecoration(hintText: '文件夹名')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(config['labels']['cancel'])),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(config['labels']['ok'])),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true && data == _directory) await _action('create', null, name);
   }
 
   Future<void> _menu(BuildContext row, int index) async {
@@ -85,13 +118,18 @@ class _FileManagerState extends State<FileManagerScreen> {
       }
     }
     return PopScope(
-      canPop: path.length == 1,
+      canPop: widget.picker || path.length == 1,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },
       child: ReaderTheme(config: config, child: Scaffold(
-        backgroundColor: Color(config['background']),
-        appBar: AppBar(
+        backgroundColor: Color(config[widget.picker ? 'card' : 'background']),
+        appBar: widget.picker ? AppBar(
+          automaticallyImplyLeading: false, primary: false,
+          title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [IconButton(tooltip: config['labels']['create'], onPressed: _create,
+            icon: ImageIcon(MemoryImage(config['create'])))],
+        ) : AppBar(
           leading: BackButton(onPressed: back), titleSpacing: 0,
           title: Padding(padding: const EdgeInsetsDirectional.only(end: 24),
             child: Container(height: 30, padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -113,7 +151,8 @@ class _FileManagerState extends State<FileManagerScreen> {
                 ],
               ]))),
         ),
-        body: SafeArea(top: false, child: Column(children: [
+        primary: !widget.picker,
+        body: SafeArea(top: false, bottom: !widget.picker, child: Column(children: [
           Material(elevation: 5, color: Color(config['card']), child: SizedBox(height: 24,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10),
               children: [
@@ -130,16 +169,35 @@ class _FileManagerState extends State<FileManagerScreen> {
               final index = visible[i];
               final file = files[index];
               final up = file['icon'] == 'up';
-              return Builder(builder: (row) => InkWell(
-                onTap: () => _action('open', index),
-                onLongPress: up ? () {} : () => _menu(row, index),
+              final enabled = file['enabled'] != false;
+              final selected = _selected == index;
+              return Builder(builder: (row) => Semantics(selected: widget.picker ? selected : null, child: InkWell(
+                onTap: !enabled ? null : () {
+                  if (widget.picker && file['icon'] == 'file') {
+                    setState(() => _selected = index);
+                  } else {
+                    _action('open', index);
+                  }
+                },
+                onLongPress: widget.picker ? null : up ? () {} : () => _menu(row, index),
+                child: Ink(color: selected ? Color(config['text']) : null,
                 child: Padding(padding: const EdgeInsets.all(5), child: Row(children: [
                   Image.memory(config[file['icon']], width: 24, height: 24),
-                  Expanded(child: Text(up ? '..' : file['name'], style: style)),
+                  Expanded(child: Text(up ? '..' : file['name'], style: !enabled
+                    ? style.copyWith(color: Color(config['disabled']))
+                    : selected ? style.copyWith(color: Color(config['card'])) : style)),
                 ])),
-              ));
+              ))));
             },
           ))),
+          if (widget.picker) Padding(padding: const EdgeInsets.all(3),
+            child: Material(color: Color(config['accent']), child: InkWell(
+              onTap: () => _action('confirm', _selected),
+              child: Container(alignment: Alignment.center, padding: const EdgeInsets.all(10),
+                child: Text(config['labels']['ok'], style: style.copyWith(color:
+                  ThemeData.estimateBrightnessForColor(Color(config['accent'])) == Brightness.dark
+                    ? Colors.white : Colors.black))),
+            ))),
         ])),
       )),
     );

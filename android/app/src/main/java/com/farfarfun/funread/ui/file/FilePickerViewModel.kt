@@ -35,24 +35,11 @@ class FilePickerViewModel(application: Application) : BaseViewModel(application)
 
     fun upFiles(parentFile: File?) {
         execute {
-            parentFile ?: return@execute emptyList()
-            if (parentFile == rootDoc) {
-                parentFile.listFiles()?.sortedWith(
-                    compareBy({ it.isFile }, { it.name })
-                )
-            } else {
-                val list = arrayListOf(parentFile)
-                parentFile.listFiles()?.sortedWith(
-                    compareBy({ it.isFile }, { it.name })
-                )?.let {
-                    list.addAll(it)
-                }
-                list
-            }
+            directoryFiles(parentFile, rootDoc)
         }.onStart {
             filesLiveData.postValue(emptyList())
         }.onSuccess {
-            filesLiveData.postValue(it ?: emptyList())
+            filesLiveData.postValue(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
         }
@@ -62,7 +49,7 @@ class FilePickerViewModel(application: Application) : BaseViewModel(application)
         execute {
             val dir = lastDir ?: throw NoStackTraceException("父文件夹不存在")
             val folder = File(dir, name)
-            if (!folder.canonicalPath.contains(dir.canonicalPath)) {
+            if (folder.canonicalFile.parentFile != dir.canonicalFile) {
                 throw NoStackTraceException("非法文件名")
             }
             folder.mkdir()

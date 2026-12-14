@@ -6,6 +6,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/file_manager.dart';
 
 void main() {
+  testWidgets('picker skips disabled files and forgets the selection on navigation', (tester) async {
+    const channel = MethodChannel('funread/filePicker');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'arrow': pixel, 'file': pixel, 'folder': pixel, 'create': pixel, 'title': '选择文件',
+          'labels': {'create': '新建', 'ok': '确定', 'cancel': '取消'}, 'card': 0xffffffff,
+          'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000, 'disabled': 0xff888888,
+          'accent': 0xff4455ff};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: FileManagerScreen(picker: true)));
+    await tester.pump();
+    Future<void> send(int revision) async {
+      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall('rows', {
+        'revision': revision, 'path': [], 'items': [
+          {'icon': 'folder', 'name': '目录'},
+          {'icon': 'file', 'name': 'book.txt', 'enabled': true},
+          {'icon': 'file', 'name': 'book.zip', 'enabled': false},
+        ],
+      })), null);
+      await tester.pumpAndSettle();
+    }
+    await send(1);
+    await tester.tap(find.text('book.txt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('book.zip'));
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'confirm');
+    expect(calls.last.arguments, {'revision': 1, 'index': 1});
+    await tester.tap(find.text('目录'));
+    await tester.pump();
+    expect(calls.last.method, 'open');
+    await send(2);
+    await tester.tap(find.text('确定'));
+    await tester.pump();
+    expect(calls.last.arguments, {'revision': 2, 'index': null});
+    await tester.tap(find.byTooltip('新建'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '子目录');
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('确定')));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'create');
+    expect(calls.last.arguments['name'], '子目录');
+  });
+
   testWidgets('filter retains original row identity across open, delete and path navigation', (tester) async {
     const channel = MethodChannel('funread/fileManager');
     final messenger = tester.binding.defaultBinaryMessenger;

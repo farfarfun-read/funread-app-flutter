@@ -13,6 +13,12 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal fun android.content.Context.fileIcons() = mapOf(
+    "card" to ContextCompat.getColor(this, R.color.background_card),
+    "folder" to FilePickerIcon.getFolder(), "file" to FilePickerIcon.getFile(),
+    "up" to FilePickerIcon.getUpDir(), "arrow" to FilePickerIcon.getArrow()
+)
+
 class FileManageActivity : ReaderFlutterActivity("fileManager") {
     private val model by viewModels<FileManageViewModel>()
     private var revision = 0
@@ -20,11 +26,8 @@ class FileManageActivity : ReaderFlutterActivity("fileManager") {
     private var loading = false
 
     override val labels = mapOf("clear" to R.string.clear)
-    override fun settings() = mapOf(
-        "hint" to getString(R.string.screen) + " • " + getString(R.string.file_manage),
-        "card" to ContextCompat.getColor(this, R.color.background_card),
-        "folder" to FilePickerIcon.getFolder(), "file" to FilePickerIcon.getFile(),
-        "up" to FilePickerIcon.getUpDir(), "arrow" to FilePickerIcon.getArrow()
+    override fun settings() = fileIcons() + mapOf(
+        "hint" to getString(R.string.screen) + " • " + getString(R.string.file_manage)
     )
 
     override suspend fun handle(call: MethodCall): Any? {
@@ -64,7 +67,7 @@ class FileManageActivity : ReaderFlutterActivity("fileManager") {
             }
             val parent = model.lastDir
             val items = withContext(IO) {
-                rows = model.filesIn(parent)
+                rows = directoryFiles(parent, model.rootDoc)
                 rows.map { file ->
                     val icon = when {
                         file == parent -> "up"
