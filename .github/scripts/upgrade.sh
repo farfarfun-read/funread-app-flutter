@@ -10,6 +10,8 @@ fi
 adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+# The v1.3.1 local importer checks this even for its private test directory.
+adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE allow
 adb shell dumpsys deviceidle whitelist "+$app"
 adb shell dumpsys deviceidle whitelist | grep -F "$app,"
 adb shell svc wifi disable
@@ -47,7 +49,7 @@ for phase in original repeat warm upgrade; do
     adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
     adb shell am instrument -w -e class "$suite" -e phase "$phase" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt" || failed=1
-    for file in records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png sourceList.png sourceGroups.png pickSource.png rssList.png replaceList.png replaceEdit.png sourceEdit.png rssEdit.png ttsEditor.png serverEditor.png servers.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt info.png chapters.png reader.png edit.png edited.png positions.txt source.txt local.txt web.txt sockets.txt provider.txt; do
+    for file in records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png export.txt dictionary.png dictionaryLater.png dictEdit.png about.png crashes.png lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png sourceList.png sourceGroups.png pickSource.png rssList.png replaceList.png replaceEdit.png sourceEdit.png rssEdit.png ttsEditor.png serverEditor.png servers.png localFiles.png remoteFiles.png speechEngines.png speechEnginesLater.png audio.png audioTimer.png importSources.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt info.png chapters.png reader.png edit.png edited.png positions.txt source.txt local.txt web.txt sockets.txt provider.txt; do
         adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
     done
     if [[ "$phase" != original ]]; then

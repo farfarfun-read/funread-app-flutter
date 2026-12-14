@@ -81,7 +81,7 @@ import org.junit.runner.RunWith
 
 private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
-private fun visibleText(node: AccessibilityNodeInfo): String = buildString {
+internal fun visibleText(node: AccessibilityNodeInfo): String = buildString {
     appendLine(node.text)
     appendLine(node.contentDescription)
     if (android.os.Build.VERSION.SDK_INT >= 26 && node.isEditable) appendLine(node.hintText)
@@ -567,6 +567,16 @@ class ReaderScreensTest {
     @Test
     fun sourceEditors() {
         sourceEditorsFixture({})
+    }
+
+    @Test
+    fun localFiles() {
+        bookFilesFixture(false) {}
+    }
+
+    @Test
+    fun remoteFiles() {
+        bookFilesFixture(true) {}
     }
 
     @Test
