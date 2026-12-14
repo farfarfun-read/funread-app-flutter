@@ -21,7 +21,7 @@ void main() {
           'labels': {
             'name': 'FunRead', 'description': 'Read in FunRead', 'title': 'About', 'license': 'GPL-3.0',
             'share': 'Share', 'scoring': 'Rate', 'check_update': 'Check updates',
-            'checking': 'Checking for updates', 'update_log': 'Update log',
+            'checking': 'Checking for updates', 'update_log': "What's new",
           },
           'rows': [
             {'title': 'Project'},
@@ -38,7 +38,9 @@ void main() {
       child: SizedBox(width: 320, height: 540, child: AboutScreen()))));
     await tester.pumpAndSettle();
     expect(find.text('V1.3.1'), findsOneWidget);
-    expect(tester.getSize(find.ancestor(of: find.text('Update log'), matching: find.byType(InkWell)).first).height, 44);
+    final log = find.text("What's new");
+    expect(tester.getSize(find.ancestor(of: log, matching: find.byType(InkWell)).first).height, 44);
+    expect(tester.getSize(log).width, greaterThanOrEqualTo(25));
     await tester.tap(find.byTooltip('Share'));
     await tester.tap(find.byTooltip('Rate'));
     await tester.tap(find.text('Check updates'));
@@ -46,7 +48,7 @@ void main() {
       const StandardMethodCodec().encodeMethodCall(const MethodCall('checking', true)), (_) {});
     await tester.pumpAndSettle();
     await tester.tap(find.text('Checking for updates'));
-    await tester.tap(find.text('Update log'));
+    await tester.tap(log);
     await tester.drag(find.byType(ListView), const Offset(0, -250));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Project page'));

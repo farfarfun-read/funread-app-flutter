@@ -79,7 +79,7 @@ class _AboutScreenState extends State<AboutScreen> {
         color: update ? tinted : color('pill'), shape: const StadiumBorder(), clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: busy ? null : () => _invoke(key), child: Container(
           height: 44,
-          padding: EdgeInsets.symmetric(horizontal: update ? 20 : 18),
+          padding: EdgeInsets.symmetric(horizontal: update ? 20 : 17),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (update) ...[
               ImageIcon(MemoryImage(_config!['update']), color: onAccent, size: 24),
@@ -87,6 +87,7 @@ class _AboutScreenState extends State<AboutScreen> {
             ],
             Flexible(child: Text(label(busy ? 'checking' : key), textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: update ? onAccent : color('text'),
+                height: update ? null : 1.12,
                 fontWeight: update ? FontWeight.bold : FontWeight.normal))),
           ]),
         )),
@@ -96,7 +97,7 @@ class _AboutScreenState extends State<AboutScreen> {
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
       decoration: BoxDecoration(color: color('card'), borderRadius: BorderRadius.circular(14),
-        boxShadow: kElevationToShadow[1]),
+        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 1, offset: Offset(0, .5))]),
       child: Column(children: [
         ClipRRect(borderRadius: BorderRadius.circular(16),
           child: Image.memory(_config!['icon'], width: 68, height: 68, excludeFromSemantics: true)),
@@ -114,7 +115,8 @@ class _AboutScreenState extends State<AboutScreen> {
             TextSpan(text: name, style: TextStyle(color: accent)),
             TextSpan(text: description.substring(start + name.length)),
           ],
-        ]), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.55, color: color('secondary'))),
+        ]), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.55,
+          letterSpacing: -.06, color: color('secondary'))),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Flexible(flex: 3, child: button(true)),
