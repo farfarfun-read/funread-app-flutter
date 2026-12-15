@@ -1,16 +1,24 @@
 package com.farfarfun.funread.base
 
 import com.farfarfun.funread.R
-import com.farfarfun.funread.utils.getCompatColor
+import com.farfarfun.funread.lib.theme.filletBackground
 import io.flutter.plugin.common.MethodCall
 
-abstract class ConfirmationDialog : ReaderListDialog(height = 164) {
+abstract class ConfirmationDialog : ReaderListDialog(height = 164, widthFraction = 0.95f) {
     protected abstract val title: Int
     protected abstract val message: String
     protected open val positive get() = R.string.yes
     protected abstract fun answer(yes: Boolean)
     protected var answered = false
         private set
+
+    override fun onStart() {
+        dialog?.window?.run {
+            setBackgroundDrawable(context.filletBackground)
+            decorView.clipToOutline = true
+        }
+        super.onStart()
+    }
 
     override fun panel() = Panel()
 
@@ -32,8 +40,7 @@ abstract class ConfirmationDialog : ReaderListDialog(height = 164) {
             "labels" to labels.mapValues { (key, id) ->
                 if (key == "title") getString(id) else getString(id).uppercase(resources.configuration.locales[0])
             },
-            "message" to host.message,
-            "background" to requireContext().getCompatColor(R.color.background_card)
+            "message" to host.message
         )
 
         override suspend fun handle(call: MethodCall) {

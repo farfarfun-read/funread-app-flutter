@@ -101,6 +101,17 @@ for screen in sys.argv[2:] or screens:
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
+        if screen in ("readerChapter", "readerBrowser", "deleteSource"):
+            # The modal is the only bright surface over the dimmed reader or link prompt.
+            boxes = [frame.convert("L").point(lambda p: 255 if p > 215 else 0)
+                     .crop((0, frame.height // 4, frame.width, frame.height * 3 // 4)).getbbox()
+                     for frame in (original, other)]
+            expected, actual = boxes
+            print(f"{phase} {screen} alert bounds {actual}, original {expected}")
+            if not expected or not actual or actual[0::2] != expected[0::2]:
+                failures.append(f"{phase} wrong dialog width on {screen}")
+            elif any(abs(a - b) > 2 for a, b in zip(actual[1::2], expected[1::2])):
+                failures.append(f"{phase} changed dialog height or text wrapping on {screen}")
         if screen in ("shelfLink", "rssShelfLink"):
             # Sample the blank strip between the spinner and Cancel against the dimmed window.
             edges = []

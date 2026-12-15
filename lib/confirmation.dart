@@ -31,6 +31,7 @@ class _ConfirmationState extends State<ConfirmationPanel> {
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
       final link = widget.channel == 'openUrl';
+      final alert = widget.channel == 'readerPrompt';
       MediaQuery.sizeOf(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _answered) return;
@@ -44,23 +45,31 @@ class _ConfirmationState extends State<ConfirmationPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(child: SingleChildScrollView(child: Padding(
-            key: _message, padding: const EdgeInsets.all(16),
+            key: _message, padding: alert ? const EdgeInsets.fromLTRB(24, 20, 24, 26) : const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (config['labels']['title'] != null) Padding(padding: const EdgeInsets.only(bottom: 12),
+              if (config['labels']['title'] != null) Padding(padding: EdgeInsets.only(bottom: alert ? 10 : 12),
                 child: Text(config['labels']['title'], style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w500, color: Color(config['text'])))),
+                  fontSize: 20, height: alert ? 1.3 : null, letterSpacing: alert ? 0 : null,
+                  fontWeight: FontWeight.w500, color: Color(config['text'])))),
               Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']),
-                height: link ? 22 / 16 : null, letterSpacing: link ? 0 : null)),
+                height: alert ? 1.25 : (link ? 22 / 16 : null), letterSpacing: link || alert ? 0 : null)),
             ]),
           ))),
-          Wrap(key: _actions, alignment: WrapAlignment.end, children: [
-            for (final action in ['cancel', 'ok'])
-              Semantics(button: true, child: InkWell(onTap: () => _answer(action), child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(config['labels'][action], style: TextStyle(fontSize: 14, color: Color(config['accent']),
-                  height: link ? 19 / 14 : null, letterSpacing: link ? 0 : null)),
-              ))),
-          ]),
+          Padding(
+            key: _actions,
+            padding: alert ? const EdgeInsets.symmetric(horizontal: 12, vertical: 4) : EdgeInsets.zero,
+            child: Wrap(alignment: WrapAlignment.end, children: [
+              for (final action in ['cancel', 'ok'])
+                Semantics(button: true, child: InkWell(onTap: () => _answer(action), child: Container(
+                  constraints: alert ? const BoxConstraints(minWidth: 64, minHeight: 48) : null,
+                  padding: alert ? const EdgeInsets.all(8) : const EdgeInsets.all(16),
+                  child: Center(widthFactor: 1, heightFactor: 1, child: Text(config['labels'][action],
+                    style: TextStyle(fontSize: 14, color: Color(config['accent']),
+                      fontWeight: alert ? FontWeight.w500 : null,
+                      height: link ? 19 / 14 : null, letterSpacing: link ? 0 : null))),
+                ))),
+            ]),
+          ),
         ],
       ));
     },
