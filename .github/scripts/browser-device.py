@@ -65,6 +65,18 @@ def exercise(origin, fixture):
             faults.append("External request: " + route.request.url)
             route.abort()
 
+        def open_flutter(route):
+            address = origin + "/flutter/#/" + route
+            if phase != "original":
+                page.goto(address)
+                return
+            # Keep a real loopback document origin for Chrome's local network checks.
+            response = page.goto(origin + "/index.html")
+            assert response.ok and response.url == origin + "/index.html"
+            page.evaluate("url => history.replaceState(null, '', url)", address)
+            page.set_content(flutter_asset(Path.cwd(), "/flutter/").read_text())
+            assert page.url == address
+
         def visible(token):
             page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')].some(n =>
                 [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
@@ -85,7 +97,10 @@ def exercise(origin, fixture):
             content = json.dumps(source, ensure_ascii=False)
             page.evaluate("localStorage.removeItem('tabName')")
             page.goto("about:blank")
-            page.goto(origin + ("/flutter/#/" if flutter else "/vue/index.html#/") + name)
+            if flutter:
+                open_flutter(name)
+            else:
+                page.goto(origin + "/vue/index.html#/" + name)
             if flutter:
                 visible(title)
                 page.wait_for_timeout(450)
@@ -114,7 +129,7 @@ def exercise(origin, fixture):
                     else:
                         page.locator(".menu button").filter(has_text="调试源").click()
                 response = saved.value
-                print(client, name, response.status, response.text()[:300])
+                print(client, name, response.status, response.text()[:300], response.request.timing)
                 assert response.request.post_data_json == source and response.json()["isSuccess"]
             ws = socket.value
             assert ws.url == f"ws://127.0.0.1:{port + 1}/{name}Debug"
@@ -138,7 +153,10 @@ def exercise(origin, fixture):
             key = client.lower()
             title = key + " 雪😀"
             page.goto("about:blank")
-            page.goto(origin + ("/flutter/#/" if flutter else "/vue/index.html#/"))
+            if flutter:
+                open_flutter("")
+            else:
+                page.goto(origin + "/vue/index.html#/")
             if flutter:
                 visible("离线山海")
                 page.wait_for_timeout(400)
@@ -175,7 +193,10 @@ def exercise(origin, fixture):
         def upload(client):
             flutter = client == "flutter"
             page.goto("about:blank")
-            page.goto(origin + ("/flutter/#/uploadBook" if flutter else "/uploadBook/index.html"))
+            if flutter:
+                open_flutter("uploadBook")
+            else:
+                page.goto(origin + "/uploadBook/index.html")
             expect(page).to_have_title("WiFi 传书 · FunRead")
             text = "\ufeff第一章 起\n" + "雪乡原野𠮷😀abc123\r\n" * 200 + "第二章 终\n"
             with page.expect_file_chooser() as choose:
@@ -192,18 +213,22 @@ def exercise(origin, fixture):
 
         diagnostic = False
         page.route("**/*", intercept)
+        page.on("console", lambda msg: print(msg.type, msg.text[:350]) if msg.type in ("error", "warning") else None)
         page.on("requestfailed", lambda r: print("Failed", r.url, r.failure))
         page.on("websocket", lambda ws: print("Opened", ws.url))
         page.on("pageerror", lambda error: faults.append(str(error)))
         page.on("response", lambda r: print(r.status, r.url))
         try:
-            page.goto(origin + "/flutter/#/")
+            open_flutter("")
             visible("书架空空如也")
             with page.expect_response(origin + "/saveReadConfig") as result:
                 page.mouse.click(239, 55)
             assert result.value.json()["isSuccess"]
             wait_file("ci-browser-book")
-            page.reload()
+            if phase == "original":
+                open_flutter("")
+            else:
+                page.reload()
             visible("离线山海")
             page.screenshot(path=out / "shelf.png")
             page.mouse.click(470, 83)
