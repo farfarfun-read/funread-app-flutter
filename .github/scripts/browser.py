@@ -185,22 +185,22 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.wait_for_timeout(350)
                 second = dict(item, **{prefix + "Url": "https://second.invalid", prefix + "Name": "其他"})
                 with page.expect_file_chooser() as choose:
-                    page.mouse.click(786, 153)
+                    page.get_by_role("button", name="打开", exact=True).click()
                 choose.value.set_files(dict(name="fixture.json", mimeType="application/json",
                                             buffer=json.dumps([item, second], ensure_ascii=False).encode()))
                 page.wait_for_timeout(400)
-                page.mouse.click(786, 222)
-                page.mouse.click(786, 294)
+                page.mouse.click(780, 205)
+                page.mouse.click(780, 277)
                 page.mouse.click(833, 109)
                 page.keyboard.insert_text("离线雪")
                 page.wait_for_timeout(400)
                 with page.expect_download() as exported:
-                    page.mouse.click(877, 153)
+                    page.get_by_role("button", name="导出", exact=True).click()
                 assert exported.value.suggested_filename.startswith("BookSource_" if name == "bookSource" else "RssSource_")
                 assert json.loads(exported.value.path().read_text()) == [item]
                 endpoint = "/deleteBookSources" if name == "bookSource" else "/deleteRssSources"
                 with page.expect_request(base + endpoint, timeout=5000) as deleted:
-                    page.mouse.click(972, 153)
+                    page.get_by_role("button", name="删除", exact=True).click()
                 assert deleted.value.post_data_json == [item]
                 page.evaluate("localStorage.removeItem('tabName')")
             assert not errors, errors

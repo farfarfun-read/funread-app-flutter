@@ -353,6 +353,7 @@ class _SourcesState extends State<Sources> {
     final input = web.HTMLInputElement()..type = 'file'..accept = '.json,.txt';
     void readFile(web.Event _) async {
       final file = input.files?.item(0);
+      input.remove();
       if (file == null) return;
       try {
         final contents = (await file.text().toDart).toDart;
@@ -362,6 +363,9 @@ class _SourcesState extends State<Sources> {
       }
     }
     input.onchange = readFile.toJS;
+    input.oncancel = ((web.Event _) => input.remove()).toJS;
+    input.hidden = true;
+    web.document.body!.appendChild(input);
     input.click();
   }
 
@@ -423,7 +427,8 @@ class _SourcesState extends State<Sources> {
               } else {
                 selected.remove(address);
               }
-            })), title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink)),
+            })), title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink,
+                fontFamilyFallback: const ['Emoji'])),
             subtitle: Text(row[url] ?? ''), onTap: () => replace(row));
         })),
       ]);
