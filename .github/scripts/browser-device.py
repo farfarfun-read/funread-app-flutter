@@ -168,6 +168,24 @@ def exercise(origin, fixture):
                 expect(page.locator(".book")).to_contain_text(title)
             page.screenshot(path=out / f"{client}-search.png")
 
+        def upload(client):
+            flutter = client == "flutter"
+            page.goto("about:blank")
+            page.goto(origin + ("/flutter/#/uploadBook" if flutter else "/uploadBook/index.html"))
+            expect(page).to_have_title("WiFi 传书 · FunRead")
+            text = "\ufeff第一章 起\n" + "雪乡原野𠮷😀abc123\r\n" * 200 + "第二章 终\n"
+            with page.expect_file_chooser() as choose:
+                page.get_by_role("button", name="选择书籍文件", exact=True).click()
+            with page.expect_response(origin + "/addLocalBook") as result:
+                choose.value.set_files(dict(name=client + ".txt", mimeType="text/plain", buffer=text.encode()))
+            response = result.value.json()
+            assert response["isSuccess"] and response["data"] is True, response
+            if flutter:
+                visible("上传成功，已导入书架")
+            else:
+                expect(page.locator(".status-text")).to_have_text("上传成功，已导入书架")
+            page.screenshot(path=out / f"{client}-upload.png")
+
         diagnostic = False
         page.route("**/*", intercept)
         page.on("pageerror", lambda error: faults.append(str(error)))
@@ -221,6 +239,8 @@ def exercise(origin, fixture):
                     for book_mode in [True, False]:
                         debug(client, book_mode)
                     search(client)
+                for client in ["original", "flutter"]:
+                    upload(client)
                 assert not faults, faults
         except Exception:
             print(faults)

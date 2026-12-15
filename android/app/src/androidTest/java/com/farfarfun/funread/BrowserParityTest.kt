@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import android.net.Uri
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
@@ -51,6 +52,10 @@ class BrowserParityTest {
         val extended = InstrumentationRegistry.getArguments().getString("sources") == "true"
         val prefs = context.defaultSharedPreferences
         val previousScope = prefs.getString("searchScope", null)
+        val previousFolder = AppConfig.defaultBookTreeUri
+        val folder = File(context.filesDir, "browser-books")
+        val uploads = listOf("flutter.txt", "original.txt").map { File(folder, it) }
+        if (extended) check(!folder.exists())
         var base = ""
         try {
             server.start()
@@ -59,6 +64,8 @@ class BrowserParityTest {
                 fixture.start()
                 base = "http://127.0.0.1:${fixture.listeningPort}"
                 AppConfig.searchScope = "Browser::$base"
+                check(folder.mkdirs())
+                AppConfig.defaultBookTreeUri = Uri.fromFile(folder).toString()
             }
             val details = if (extended) " ${sockets.listeningPort} $base" else ""
             val temp = File(context.filesDir, "ci-browser-starting")
@@ -82,6 +89,11 @@ class BrowserParityTest {
             assertEquals(second.title, saved.durChapterTitle)
             check(saved.durChapterTime > 1L)
             if (extended) {
+                for (file in uploads) {
+                    val expected = "\uFEFF第一章 起\n" + "雪乡原野𠮷😀abc123\r\n".repeat(200) + "第二章 终\n"
+                    org.junit.Assert.assertArrayEquals(file.name, expected.toByteArray(), file.readBytes())
+                    checkNotNull(appDb.bookDao.getBookByFileName(file.name))
+                }
                 val source = checkNotNull(appDb.bookSourceDao.getBookSource(base))
                 val feed = checkNotNull(appDb.rssSourceDao.getByKey("$base/rss"))
                 assertEquals("Vue 离线书源", source.bookSourceName)
@@ -100,6 +112,12 @@ class BrowserParityTest {
                 sockets.stop()
                 fixture.stop()
                 prefs.edit().putString("searchScope", previousScope).commit()
+                AppConfig.defaultBookTreeUri = previousFolder
+                for (file in uploads) {
+                    appDb.bookDao.getBookByFileName(file.name)?.let { appDb.bookDao.delete(it) }
+                    file.delete()
+                }
+                folder.delete()
                 if (base.isNotEmpty()) {
                     for (key in listOf("flutter", "vue")) {
                         appDb.searchBookDao.getSearchBook("$base/book/$key")?.let { appDb.searchBookDao.delete(it) }
