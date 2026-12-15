@@ -26,13 +26,16 @@ void main() {
     final field = find.byType(TextField);
     final editor = tester.widget<TextField>(field);
     final bounds = tester.getRect(find.byType(ChapterEditorPanel));
-    expect(tester.getTopLeft(field).dx, bounds.left + 12);
-    expect(tester.getTopRight(field).dx - editor.cursorWidth - 1, bounds.right - 12);
+    final editableBounds = tester.getRect(find.byType(EditableText));
+    expect(tester.getTopLeft(field).dx, bounds.left + 4);
+    expect(tester.getTopLeft(field).dy, bounds.top + 16);
+    expect(editableBounds.left, bounds.left + 12);
+    expect(editableBounds.right - editor.cursorWidth - 1, bounds.right - 12);
     expect(editor.style!.height, ui.kTextHeightNone);
     expect(editor.strutStyle, StrutStyle.disabled);
     expect(editor.controller!.text, text);
     final painter = TextPainter(text: TextSpan(text: text, style: editor.style),
-      textDirection: TextDirection.ltr)..layout(maxWidth: tester.getSize(field).width - 3);
+      textDirection: TextDirection.ltr)..layout(maxWidth: editableBounds.width - 3);
     final top = painter.getOffsetForCaret(TextPosition(offset: text.length ~/ 2), Rect.zero).dy;
     painter.dispose();
     expect(top, greaterThan(0));

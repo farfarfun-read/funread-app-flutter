@@ -15,6 +15,7 @@ class ChapterEditorPanel extends StatefulWidget {
 }
 
 class _ChapterEditorState extends State<ChapterEditorPanel> {
+  // Outer 4dp plus inner 8dp keeps text inset while the underline spans the field.
   // RenderEditable reserves the cursor width and a one-pixel gap on the trailing edge.
   static const _caretMargin = 3.0;
   final _controller = TextEditingController();
@@ -68,7 +69,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         text: TextSpan(text: text, style: _style),
         textDirection: Directionality.of(field),
         textScaler: MediaQuery.textScalerOf(field),
-      )..layout(maxWidth: field.size!.width - _caretMargin);
+      )..layout(maxWidth: field.size!.width - 16);
       final top = painter.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dy;
       painter.dispose();
       _scroll.jumpTo(top.clamp(0.0, _scroll.position.maxScrollExtent));
@@ -95,11 +96,12 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     if (config == null || _revision < 0) return const SizedBox.shrink();
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
-      child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12 - _caretMargin, 10), child: TextField(
+      child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 8), child: TextField(
         key: _field, controller: _controller, scrollController: _scroll,
         minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
         style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
-        decoration: const InputDecoration(isCollapsed: true, contentPadding: EdgeInsets.zero),
+        decoration: const InputDecoration(isCollapsed: true,
+          contentPadding: EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 4)),
         textAlignVertical: TextAlignVertical.top,
         onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
       )),
