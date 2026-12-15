@@ -42,7 +42,9 @@ class _SourcesState extends State<Sources> {
   bool get night => service.config['theme'] == 6;
   Color get ink => Color(night ? 0xffe5e7eb : 0xff1f2329);
   Color get line => Color(night ? 0xff2a3142 : 0xffdcdfe6);
-  static const blue = Color(0xff105ffa);
+  Color get blue => Color(night ? 0xff5e8bff : 0xff105ffa);
+  Color get subtle => Color(night ? 0xffa3aab8 : 0xff606266);
+  Color get surface => Color(night ? 0xff1a1f2b : 0xffffffff);
 
   Json empty() => widget.book ? {for (final key in ['ruleSearch', 'ruleBookInfo', 'ruleToc', 'ruleContent', 'ruleExplore']) key: <String, dynamic>{}} : {};
   Json copy(Json value) => jsonDecode(jsonEncode(value)) as Json;
@@ -201,7 +203,7 @@ class _SourcesState extends State<Sources> {
     hintText: hint, hintStyle: const TextStyle(fontSize: 14, color: Color(0xffa8abb2)), hintMaxLines: 1,
     contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 11),
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
-    focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: blue)));
+    focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: blue)));
 
   Widget field(Json spec) {
     final id = spec['id'] as String;
@@ -221,14 +223,20 @@ class _SourcesState extends State<Sources> {
     final input = switch (spec['type']) {
       'Boolean' => Align(alignment: Alignment.centerLeft, child: Switch(
         value: value == true, onChanged: (v) => setState(() => change(v)))),
-      'Array' => DropdownButtonFormField<int>(initialValue: value is int && value >= 0 && value < choices!.length ? value : null,
-        hint: const Text('Select'), decoration: decoration(null), isExpanded: true,
+      'Array' => DropdownButtonFormField<int>(
+        initialValue: value is int && value >= 0 && value < choices!.length ? value : null,
+        hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
+        decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 11)),
+        icon: const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xffa8abb2)),
+        style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
       _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: number ? 1 : null,
         keyboardType: number ? TextInputType.number : TextInputType.multiline,
         inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
-        decoration: decoration(spec['hint']), style: TextStyle(fontSize: 14, color: ink),
+        decoration: decoration(spec['hint']).copyWith(
+          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 11)),
+        style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
         onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
@@ -236,7 +244,7 @@ class _SourcesState extends State<Sources> {
         SizedBox(width: 56, child: Text.rich(TextSpan(children: [
           if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Colors.red)),
           TextSpan(text: spec['title']),
-        ]), textAlign: TextAlign.end, style: TextStyle(color: ink, fontSize: 14))),
+        ]), textAlign: TextAlign.end, style: TextStyle(color: subtle, fontSize: 14))),
         const SizedBox(width: 12),
         Expanded(child: Semantics(container: true, label: spec['title'], child: input)),
       ])));
@@ -247,7 +255,7 @@ class _SourcesState extends State<Sources> {
       child: ListView(scrollDirection: Axis.horizontal, children: [
         for (final e in labels.entries) Padding(padding: const EdgeInsets.only(right: 40),
           child: InkWell(onTap: () => tap(e.key), child: Container(alignment: Alignment.center,
-            decoration: e.key == active ? const BoxDecoration(border: Border(bottom: BorderSide(color: blue, width: 2))) : null,
+            decoration: e.key == active ? BoxDecoration(border: Border(bottom: BorderSide(color: blue, width: 2))) : null,
             child: Text(e.value, style: TextStyle(color: e.key == active ? blue : ink, fontSize: 14))))),
       ]));
 
@@ -351,16 +359,27 @@ class _SourcesState extends State<Sources> {
     }
   }
 
-  Widget tools() {
-    return SizedBox(width: 128, child: Center(child: SingleChildScrollView(child: Column(
-      children: [for (final e in {...actions, '快捷键': Icons.settings_outlined}.entries) Padding(padding: const EdgeInsets.all(4),
-        child: SizedBox(width: 108, height: 32, child: OutlinedButton.icon(
-          onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key), icon: Icon(e.value, size: 14), label: Text(e.key),
-          style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, side: BorderSide(color: line),
-            backgroundColor: e.key == '保存源' ? blue : null,
-            foregroundColor: e.key == '保存源' ? Colors.white : e.key.startsWith('清') ? Colors.red : ink),
-        )))],
-    ))));
+  Widget tools(bool narrow) {
+    final buttons = <Widget>[];
+    for (final e in {...actions, '快捷键': Icons.settings_outlined}.entries) {
+      final danger = e.key.startsWith('清');
+      final debug = e.key == '调试源';
+      final save = e.key == '保存源';
+      final tint = danger ? const Color(0xfff56c6c) : blue;
+      buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton.icon(
+        onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
+        icon: Icon(e.value, size: 14), label: Text(e.key),
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 0),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
+          side: BorderSide(color: save || debug || danger ? Color.lerp(surface, tint, save ? 1 : .4)! : line),
+          backgroundColor: save ? blue : debug || danger ? Color.lerp(surface, tint, .1) : null,
+          foregroundColor: save ? Colors.white : debug || danger ? tint : subtle),
+      )));
+    }
+    final group = Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: buttons);
+    if (narrow) return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: group);
+    return SizedBox(width: 128, child: Center(child: SingleChildScrollView(child: group)));
   }
 
   void setRows(Object? data) {
@@ -495,41 +514,62 @@ class _SourcesState extends State<Sources> {
 
   @override
   Widget build(BuildContext context) => Title(title: title, color: ink,
-    child: Scaffold(backgroundColor: Color(night ? 0xff1a1f2b : 0xffffffff),
+    child: Scaffold(backgroundColor: surface,
       body: SafeArea(child: Column(children: [
         Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
           child: Row(children: [
             InkWell(onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
-              child: Text('趣读', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
-            Text('   /   $title   ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: ink)),
-            for (final book in [true, false]) TextButton(onPressed: () {
-              if (book != widget.book) Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource');
-            }, style: TextButton.styleFrom(minimumSize: const Size(44, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
-              child: Text(book ? '书源' : '订阅源', style: TextStyle(color: book == widget.book ? blue : Colors.grey, fontSize: 12))),
+              child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
+                fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
+            const Text('  /  ', style: TextStyle(color: Color(0xffa8abb2))),
+            Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
+            const SizedBox(width: 18),
+            Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
+              color: Color(night ? 0xff2a3142 : 0xfff5f7fa), borderRadius: BorderRadius.circular(8)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final book in [true, false]) TextButton(onPressed: () {
+                  if (book != widget.book) Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource');
+                }, style: TextButton.styleFrom(minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+                  child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
+                    color: book == widget.book ? blue : const Color(0xff909399), fontSize: 12))),
+              ])),
             const Spacer(),
-            IconButton(onPressed: () => act('主题'), icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 14, color: ink)),
+            IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
+              constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(side: BorderSide(color: line)),
+              icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 14, color: subtle)),
           ])),
         Expanded(child: FutureBuilder<Json>(future: schema, builder: (_, snap) {
           if (snap.hasError) return Text('${snap.error}');
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final groups = snap.requireData;
           final fields = (groups[section]['children'] as List).cast<Json>();
-          return SingleChildScrollView(scrollDirection: Axis.horizontal, child: SizedBox(
-            width: MediaQuery.sizeOf(context).width.clamp(900, double.infinity).toDouble(),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
-              Expanded(child: Column(children: [
-                strip({for (final g in groups.entries) g.key: g.value['name']}, section,
-                  (key) => setState(() => section = key)),
-                Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
-                  children: fields.map(field).toList())),
-              ])),
-              tools(),
-              Expanded(child: Column(children: [
-                strip(tabs, tab, select),
-                Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
-              ])),
-            ]))));
+          final left = Column(children: [
+            strip({for (final g in groups.entries) g.key: g.value['name']}, section,
+              (key) => setState(() => section = key)),
+            Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
+              children: fields.map(field).toList())),
+          ]);
+          final right = Column(children: [
+            strip(tabs, tab, select),
+            Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
+          ]);
+          final size = MediaQuery.sizeOf(context);
+          if (size.width <= 900) {
+            final height = (size.height - 49).clamp(360.0, double.infinity).toDouble();
+            return SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(height: height, child: left),
+                tools(true),
+                SizedBox(height: height, child: right),
+              ]));
+          }
+          return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
+            Expanded(child: left), tools(false), Expanded(child: right),
+          ]));
         })),
       ]))));
 }

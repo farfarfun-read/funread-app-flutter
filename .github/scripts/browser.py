@@ -378,6 +378,26 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.get_by_role("button", name="导出", exact=True).click()
                 assert json.loads(remaining.value.path().read_text()) == [second]
                 page.evaluate("localStorage.removeItem('tabName')")
+            page.set_viewport_size({"width": 390, "height": 844})
+            for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
+                page.goto("about:blank")
+                page.goto(base + "/flutter/#/" + name)
+                expect(page).to_have_title(title)
+                page.wait_for_timeout(700)
+                page.mouse.click(180, y)
+                type_field("窄屏编辑")
+                page.screenshot(path=out / f"flutter-{name}-mobile.png")
+                page.keyboard.press("Control+g")
+                page.mouse.move(5, 600)
+                page.mouse.wheel(0, 1400)
+                page.wait_for_timeout(500)
+                page.screenshot(path=out / f"flutter-{name}-mobile-json.png")
+                page.mouse.click(112, 235)
+                editor = page.locator("textarea:focus").first
+                expect(editor).to_have_value(re.compile("窄屏编辑"))
+                key = "bookSourceUrl" if name == "bookSource" else "sourceUrl"
+                assert json.loads(editor.input_value())[key] == "窄屏编辑"
+            page.set_viewport_size({"width": 1366, "height": 900})
             active_book = found
             responses["/getBookContent"] = "搜索试读正文"
             responses["/getReadConfig"] = "{}"
