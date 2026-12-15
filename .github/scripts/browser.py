@@ -556,7 +556,7 @@ def upload(browser, flutter):
 
     page.route("**/*", serve)
     def visible(text):
-        page.wait_for_function("""text => Array.from(document.querySelectorAll('flt-semantics, .page'))
+        page.wait_for_function("""text => Array.from(document.querySelectorAll('flt-semantics, .page, main.container'))
             .some(e => (e.textContent + ' ' + e.getAttribute('aria-label')).includes(text))""", arg=text)
 
     try:

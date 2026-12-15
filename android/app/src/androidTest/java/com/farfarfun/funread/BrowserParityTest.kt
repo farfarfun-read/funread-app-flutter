@@ -52,6 +52,7 @@ class BrowserParityTest {
         val extended = InstrumentationRegistry.getArguments().getString("sources") == "true"
         val prefs = context.defaultSharedPreferences
         val previousScope = prefs.getString("searchScope", null)
+        val searches = listOf("flutter", "vue").associateWith { File(context.filesDir, "ci-browser-$it") }
         val previousFolder = AppConfig.defaultBookTreeUri
         val folder = File(context.filesDir, "browser-books")
         val uploads = listOf("flutter.txt", "original.txt").map { File(folder, it) }
@@ -81,6 +82,20 @@ class BrowserParityTest {
             BookHelp.saveText(book, first, "缓存第一章。")
             BookHelp.saveText(book, second, "缓存第二章😀。")
             check(populated.createNewFile())
+            if (extended) {
+                for ((key, marker) in searches) {
+                    val url = "$base/book/$key"
+                    while (appDb.searchBookDao.getSearchBook(url) == null &&
+                        !finished.exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+                    val result = checkNotNull(appDb.searchBookDao.getSearchBook(url)) { "No $key search row" }
+                    assertEquals("$key 雪😀", result.name)
+                    assertEquals("甲", result.author)
+                    assertEquals(base, result.origin)
+                    // Saving a source uses REPLACE, which cascades to its previous search results.
+                    if (key == "vue") check(appDb.searchBookDao.getSearchBook("$base/book/flutter") == null)
+                    check(marker.createNewFile())
+                }
+            }
             while (!finished.exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
             check(finished.exists()) { "Chrome did not complete the offline reader test" }
             val saved = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
@@ -100,12 +115,6 @@ class BrowserParityTest {
                 assertEquals("@CSS:main@html", source.ruleContent?.content)
                 assertEquals("Vue 离线订阅", feed.sourceName)
                 assertEquals("@CSS:article", feed.ruleArticles)
-                for (key in listOf("flutter", "vue")) {
-                    val result = checkNotNull(appDb.searchBookDao.getSearchBook("$base/book/$key"))
-                    assertEquals("$key 雪😀", result.name)
-                    assertEquals("甲", result.author)
-                    assertEquals(base, result.origin)
-                }
             }
         } finally {
             if (extended) {
@@ -119,7 +128,8 @@ class BrowserParityTest {
                 }
                 folder.delete()
                 if (base.isNotEmpty()) {
-                    for (key in listOf("flutter", "vue")) {
+                    for ((key, marker) in searches) {
+                        marker.delete()
                         appDb.searchBookDao.getSearchBook("$base/book/$key")?.let { appDb.searchBookDao.delete(it) }
                     }
                     appDb.bookSourceDao.getBookSource(base)?.let { appDb.bookSourceDao.delete(it) }

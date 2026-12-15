@@ -107,12 +107,15 @@ def exercise(origin, fixture):
                 watch_frames(ws, sent, received)
             page.on("websocket", record)
             path = "/saveBookSource" if book_mode else "/saveRssSource"
-            with page.expect_websocket() as socket, page.expect_response(origin + path) as saved:
-                if flutter:
-                    page.get_by_role("button", name="调试源", exact=True).last.click()
-                else:
-                    page.locator(".menu button").filter(has_text="调试源").click()
-            assert saved.value.request.post_data_json == source and saved.value.json()["isSuccess"]
+            with page.expect_websocket() as socket:
+                with page.expect_response(origin + path) as saved:
+                    if flutter:
+                        page.get_by_role("button", name="调试源", exact=True).last.click()
+                    else:
+                        page.locator(".menu button").filter(has_text="调试源").click()
+                response = saved.value
+                print(client, name, response.status, response.text()[:300])
+                assert response.request.post_data_json == source and response.json()["isSuccess"]
             ws = socket.value
             assert ws.url == f"ws://127.0.0.1:{port + 1}/{name}Debug"
             if not ws.is_closed():
@@ -167,6 +170,7 @@ def exercise(origin, fixture):
             else:
                 expect(page.locator(".book")).to_contain_text(title)
             page.screenshot(path=out / f"{client}-search.png")
+            wait_file("ci-browser-" + key)
 
         def upload(client):
             flutter = client == "flutter"
@@ -188,6 +192,8 @@ def exercise(origin, fixture):
 
         diagnostic = False
         page.route("**/*", intercept)
+        page.on("requestfailed", lambda r: print("Failed", r.url, r.failure))
+        page.on("websocket", lambda ws: print("Opened", ws.url))
         page.on("pageerror", lambda error: faults.append(str(error)))
         page.on("response", lambda r: print(r.status, r.url))
         try:
