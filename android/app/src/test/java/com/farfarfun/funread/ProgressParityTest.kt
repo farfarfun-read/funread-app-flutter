@@ -329,11 +329,18 @@ class ProgressParityTest {
                 val ends = part.split('-')
                 for (i in ends.first().toInt()..ends.last().toInt()) expected.add(i - 1)
             }
-            val actual = NativeCore.exportChapters(field.toByteArray(), count)
-            assertEquals(field, expected.filter { it < count }, actual?.toList())
+            val ordered = (0 until count).filter { it in expected }
+            for (size in listOf(1, 2, 3, 12)) {
+                val actual = NativeCore.exportVolumes(field.toByteArray(), count, size)
+                val volumes = if (-1 in expected) null else ordered.chunked(size)
+                assertEquals("$field/$count/$size", volumes, actual?.map { it.toList() })
+            }
+        }
+        for (size in listOf(-1, 0)) {
+            assertEquals(null, NativeCore.exportVolumes("1-2".toByteArray(), 5, size))
         }
         for (input in listOf("2-1", "1,", "3-5-7", "2147483648", "１２")) {
-            assertEquals(null, NativeCore.exportChapters(input.toByteArray(), 5))
+            assertEquals(null, NativeCore.exportVolumes(input.toByteArray(), 5, 1))
         }
     }
 

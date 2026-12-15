@@ -657,8 +657,6 @@ class ExportBookService : BaseService() {
      */
     inner class CustomExporter(private val scopeStr: String, private val size: Int) {
 
-        private lateinit var scope: Set<Int>
-
         /**
          * 导出Epub
          * @param path 导出的路径
@@ -673,24 +671,34 @@ class ExportBookService : BaseService() {
             postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
             val currentTimeMillis = System.currentTimeMillis()
             val count = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-            scope = parseScope(scopeStr, count)
+            val volumes = if (NativeCore.available) {
+                NativeCore.exportVolumes(scopeStr.toByteArray(), count, size)
+            } else null
+            val scope by lazy { parseScope(scopeStr, count) }
+            val selected = volumes?.sumOf { it.size } ?: scope.size
 
             val fileDoc = FileDoc.fromDir(path)
 
-            val (contentModel, epubList) = createEpubs(book, fileDoc)
+            val (contentModel, epubList) = createEpubs(book, fileDoc, volumes?.size ?: paresNumOfEpub(selected, size))
             var progressBar = 0.0
             epubList.forEachIndexed { index, ep ->
                 val (filename, epubBook) = ep
-                //设置正文
-                setEpubContent(
-                    contentModel,
-                    book,
-                    epubBook,
-                    index
-                ) { _, _ ->
+                val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+                val rows = volumes?.get(index)
+                val part = if (rows != null && rows.last() < chapters.size) {
+                    rows.map(chapters::get)
+                } else {
+                    // Preserve the original errors if the directory shrinks during export.
+                    val matches = chapters.filterIndexed { i, _ -> i in scope }
+                    if (matches.isEmpty()) {
+                        throw RuntimeException("书籍<${book.name}>(${index + 1})未找到章节信息")
+                    }
+                    matches.subList(index * size, min(selected, (index + 1) * size))
+                }
+                setEpubContent(contentModel, book, epubBook, part) {
                     // 将章节写入内存时更新进度条
                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                    progressBar += book.totalChapterNum.toDouble() / scope.size / 2
+                    progressBar += book.totalChapterNum.toDouble() / selected / 2
                     exportProgress[book.bookUrl] = progressBar.toInt()
                 }
                 save2Drive(filename, epubBook, fileDoc) { total, _ ->
@@ -712,38 +720,21 @@ class ExportBookService : BaseService() {
          * @param contentModel 正文模板
          * @param book 书籍
          * @param epubBook 分割后的epub
-         * @param epubBookIndex 分割后的epub序号
+         * @param chapterList 分卷章节
          */
         private suspend fun setEpubContent(
             contentModel: String,
             book: Book,
             epubBook: EpubBook,
-            epubBookIndex: Int,
-            updateProgress: (chapterList: MutableList<BookChapter>, index: Int) -> Unit
+            chapterList: List<BookChapter>,
+            updateProgress: () -> Unit
         ) {
             //正文
             val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            var chapterList: MutableList<BookChapter> = ArrayList()
-            appDb.bookChapterDao.getChapterList(book.bookUrl).forEachIndexed { index, chapter ->
-                if (scope.contains(index)) {
-                    chapterList.add(chapter)
-                }
-                if (scope.size == chapterList.size) {
-                    return@forEachIndexed
-                }
-            }
-            // val totalChapterNum = book.totalChapterNum / scope.size
-            if (chapterList.isEmpty()) {
-                throw RuntimeException("书籍<${book.name}>(${epubBookIndex + 1})未找到章节信息")
-            }
-            chapterList = chapterList.subList(
-                epubBookIndex * size,
-                min(scope.size, (epubBookIndex + 1) * size)
-            )
             chapterList.forEachIndexed { index, chapter ->
                 coroutineContext.ensureActive()
-                updateProgress(chapterList, index)
+                updateProgress()
                 BookHelp.getContent(book, chapter).let { content ->
                     val (contentFix, resources) = fixPic(
                         book,
@@ -793,12 +784,12 @@ class ExportBookService : BaseService() {
          */
         private fun createEpubs(
             book: Book,
-            fileDoc: FileDoc
+            fileDoc: FileDoc,
+            volumeCount: Int
         ): Pair<String, List<Pair<String, EpubBook>>> {
-            val paresNumOfEpub = paresNumOfEpub(scope.size, size)
-            val result: MutableList<Pair<String, EpubBook>> = ArrayList(paresNumOfEpub)
+            val result: MutableList<Pair<String, EpubBook>> = ArrayList(volumeCount)
             var contentModel = ""
-            for (i in 1..paresNumOfEpub) {
+            for (i in 1..volumeCount) {
                 val filename = book.getExportFileName("epub", i)
                 fileDoc.find(filename)?.delete()
 
@@ -868,9 +859,6 @@ class ExportBookService : BaseService() {
          * @author Discut
          */
         private fun parseScope(scope: String, count: Int): Set<Int> {
-            if (NativeCore.available) {
-                NativeCore.exportChapters(scope.toByteArray(), count)?.let { return it.toHashSet() }
-            }
             val split = scope.split(",")
 
             val result = linkedSetOf<Int>()

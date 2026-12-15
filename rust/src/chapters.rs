@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jint, jintArray, jstring};
+use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
 use std::collections::HashSet;
 
 // Inclusive gaps avoid allocating one JNI element per chapter in a large book.
@@ -87,21 +87,35 @@ fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
             }
         }
     }
+    indices.sort_unstable();
     Some(indices)
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportChapters(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportVolumes(
+    mut env: JNIEnv,
     _object: JObject,
     input: JByteArray,
     count: jint,
-) -> jintArray {
+    size: jint,
+) -> jobjectArray {
     let result = (|| {
         let bytes = env.convert_byte_array(&input).ok()?;
         let indices = export_chapters(std::str::from_utf8(&bytes).ok()?, count)?;
-        let result = env.new_int_array(indices.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&result, 0, &indices).ok()?;
+        // Keep the original failure timing for zero-based input and invalid sizes.
+        if size <= 0 || indices.first() == Some(&-1) {
+            return None;
+        }
+        let volumes = indices.chunks(size as usize);
+        let result = env
+            .new_object_array(volumes.len().try_into().ok()?, "[I", JObject::null())
+            .ok()?;
+        for (i, volume) in volumes.enumerate() {
+            let rows = env.new_int_array(volume.len() as i32).ok()?;
+            env.set_int_array_region(&rows, 0, volume).ok()?;
+            let rows = env.auto_local(rows);
+            env.set_object_array_element(&result, i as i32, &rows).ok()?;
+        }
         Some(result.into_raw())
     })();
     result.unwrap_or(std::ptr::null_mut())
@@ -365,7 +379,7 @@ mod tests {
     #[test]
     fn custom_export_clips_before_materializing_ranges() {
         let indices = export_chapters("3,0-2,2-2147483647", 4);
-        assert_eq!(indices, Some(vec![2, -1, 0, 1, 3]));
+        assert_eq!(indices, Some(vec![-1, 0, 1, 2, 3]));
         assert_eq!(export_chapters("5-2", 9), None);
         assert_eq!(export_chapters("1,", 9), None);
     }
