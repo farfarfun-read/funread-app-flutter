@@ -34,12 +34,12 @@ class _ExportSectionState extends State<ExportSectionPanel> {
     final accent = Color(config['accent']);
     final color = Color(config['text']);
     final secondary = Color(config['secondary']);
-    final style = TextStyle(fontSize: 18, color: color, letterSpacing: 0);
+    final style = TextStyle(fontSize: 18, color: secondary, letterSpacing: 0, height: 1.33);
     final fieldStyle = style.copyWith(color: _enabled ? color : secondary);
     final filename = config['filename'] as String;
     Widget choice(bool all) {
       final checked = all ? _all : _custom;
-      return Padding(padding: const EdgeInsetsDirectional.only(start: 6, top: 12),
+      return Padding(padding: const EdgeInsetsDirectional.only(start: 2, top: 12),
         child: Semantics(checked: checked, child: InkWell(
           onTap: () => setState(() {
             final wasChecked = all ? _all : _custom;
@@ -65,11 +65,11 @@ class _ExportSectionState extends State<ExportSectionPanel> {
     }
 
     return Material(color: Color(config['background']), child: Column(children: [
-      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(labels['title'], style: style.copyWith(fontSize: 20, fontWeight: FontWeight.w500))),
-          const SizedBox(height: 16),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(labels['title'], style: style.copyWith(fontSize: 20, height: 1.2, color: color, fontWeight: FontWeight.w500))),
+          const SizedBox(height: 12),
           choice(true),
           choice(false),
           const SizedBox(height: 12),
@@ -99,10 +99,11 @@ class _ExportSectionState extends State<ExportSectionPanel> {
             decoration: InputDecoration(labelText: labels['scope'], hintText: '1-5,8,10-18',
               labelStyle: TextStyle(color: secondary), errorText: _error ? labels['error'] : null)),
         ]))),
-      Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: Row(
+      Padding(padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4), child: Row(
         mainAxisAlignment: MainAxisAlignment.end, children: [
           for (final key in ['cancel', 'ok'])
-            TextButton(onPressed: key == 'ok' ? _export : () => _channel.invokeMethod<void>('cancel'),
+            TextButton(style: TextButton.styleFrom(minimumSize: const Size(80, 48)),
+              onPressed: key == 'ok' ? _export : () => _channel.invokeMethod<void>('cancel'),
               child: Text((labels[key] as String).toUpperCase(), style: TextStyle(color: accent))),
         ])),
     ]));

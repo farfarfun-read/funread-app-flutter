@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderChoiceDialog
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.lib.theme.filletBackground
 import kotlinx.coroutines.launch
 
 internal fun CacheActivity.alertExportFileName() {
@@ -29,7 +30,15 @@ internal fun CacheActivity.configExportSection(path: String, position: Int) {
     }.show(supportFragmentManager, "exportSection")
 }
 
-class ExportSectionDialog : ReaderListDialog(height = 436) {
+class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
+    override fun onStart() {
+        if (!AppConfig.isEInkMode) dialog?.window?.run {
+            setBackgroundDrawable(requireContext().filletBackground)
+            decorView.clipToOutline = true
+        }
+        super.onStart()
+    }
+
     override fun panel() = Panel()
 
     class Panel : ReaderPane("exportSection") {

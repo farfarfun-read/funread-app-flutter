@@ -24,12 +24,16 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 288, height: 436, child: ExportSectionPanel()))));
+      width: 320, height: 444, child: ExportSectionPanel()))));
     await tester.pumpAndSettle();
     Future<void> tap(String text) async {
       await tester.tap(find.text(text));
       await tester.pumpAndSettle();
     }
+    final dialog = tester.getRect(find.byType(ExportSectionPanel));
+    expect(tester.getTopLeft(find.text('Export')).dx, dialog.left + 24);
+    expect(tester.getTopLeft(find.text('All')).dx, dialog.left + 58);
+    expect(tester.getSize(find.byType(TextField).first).width, 280);
     await tester.tap(find.byTooltip('Execute script'));
     await tester.pumpAndSettle();
     expect(calls.single.arguments, 'name + epubIndex');
