@@ -26,5 +26,6 @@ cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
 flutter pub get
 flutter analyze --no-pub
 flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
+node build_help.cjs
 cp /usr/share/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt
 cp /usr/share/doc/fonts-noto-color-emoji/copyright build/web/COPYRIGHT-Emoji.txt

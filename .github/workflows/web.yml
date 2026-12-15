@@ -36,7 +36,7 @@ jobs:
       - name: Compare the packaged Vue application and Flutter with v1.3.1
         run: |
           mkdir "$RUNNER_TEMP/original"
-          git archive 576786196d75cdc2494b056fa1424dea5e490630 android/app/src/main/assets/web/index.html android/app/src/main/assets/web/vue android/app/src/main/assets/web/uploadBook | tar -x -C "$RUNNER_TEMP/original"
+          git archive 576786196d75cdc2494b056fa1424dea5e490630 android/app/src/main/assets/web/index.html android/app/src/main/assets/web/help android/app/src/main/assets/web/vue android/app/src/main/assets/web/uploadBook | tar -x -C "$RUNNER_TEMP/original"
           python3 -m pip install playwright==1.56.0 Pillow
           python3 .github/scripts/browser.py "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v7

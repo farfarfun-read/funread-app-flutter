@@ -115,7 +115,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
               const SizedBox(height: 32),
               Wrap(alignment: WrapAlignment.center, spacing: 18, children: [
                 for (final (label, url) in [
-                  ('帮助文档', '../help/index.html'),
+                  ('帮助文档', 'help/index.html'),
                   ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-app'),
                   ('farfarfun', 'https://github.com/farfarfun'),
                 ]) Semantics(link: true, child: InkWell(onTap: () {

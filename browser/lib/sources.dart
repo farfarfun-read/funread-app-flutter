@@ -541,7 +541,7 @@ class _SourcesState extends State<Sources> {
       };
       return ListView(children: [
         for (final entry in links.entries) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-          onPressed: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : '/help/#${entry.key}',
+          onPressed: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
             '_blank', 'noopener,noreferrer'), icon: const Icon(Icons.link), label: Text(entry.value))),
         SelectableText('常用正则提示\n^\$()[]{}.?+*| 这些是 Java 正则特殊符号，匹配需转义\n'
           '(?s) 前缀表示跨行解析\n(?m) 前缀表示逐行匹配\n(?i) 前缀表示忽略大小写', style: TextStyle(color: ink)),

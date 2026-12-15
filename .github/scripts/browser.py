@@ -560,6 +560,45 @@ def replay(browser, version, checkout, *, diagnostic):
         page.close()
 
 
+def help_documents(browser):
+    original = root / "original/android/app/src/main/assets/web/help"
+    documents = sorted(file.stem for file in (original / "md").glob("*.md"))
+    assert len(documents) == 16
+    faults = []
+    page = browser.new_page(service_workers="block", locale="zh-CN")
+    page.on("pageerror", lambda error: faults.append(str(error)))
+
+    def serve(route):
+        url = route.request.url
+        path = urlsplit(url).path
+        if url.startswith(base + "/help/"):
+            file = (original / path.removeprefix("/help/")).resolve()
+            if file.is_relative_to(original) and file.is_file():
+                return route.fulfill(path=file)
+        if url.startswith(base + "/flutter/help/"):
+            file = flutter_asset(Path.cwd(), path)
+            if file and file.suffix in (".html", ".css"):
+                return route.fulfill(path=file)
+        faults.append(url)
+        route.abort()
+
+    page.route("**/*", serve)
+    try:
+        for topic in documents:
+            page.goto(base + "/help/index.html#" + topic)
+            page.wait_for_function("document.querySelector('#mdviewer').childElementCount > 0", timeout=10000)
+            expected = page.locator("#mdviewer").inner_html()
+            page.goto(base + "/flutter/help/" + topic + ".html")
+            expect(page).to_have_title("FunRead 帮助文档")
+            assert page.locator("script").count() == 0
+            actual = page.locator("#mdviewer").inner_html()
+            assert actual == expected, (topic, len(expected), len(actual))
+            assert not faults, faults
+            print("Offline help HTML matched", topic)
+    finally:
+        page.close()
+
+
 def upload(browser, flutter):
     version = "flutter" if flutter else "original"
     page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
@@ -684,6 +723,7 @@ with sync_playwright() as playwright:
     original = replay(browser, "original-diagnostic", root / "original", diagnostic=True)
     current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
     replay(browser, "flutter", Path.cwd(), diagnostic=True)
+    help_documents(browser)
     upload(browser, False)
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
