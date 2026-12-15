@@ -49,6 +49,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(message), findsOneWidget);
       expect(height, greaterThan(600));
+      expect(tester.widget<Text>(find.text(message)).style?.height, 22 / 16);
+      expect(tester.getSize(find.text(labels[action]!)).height, 19);
       final button = find.text(labels[action]!);
       final before = tester.getCenter(button);
       await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -200));

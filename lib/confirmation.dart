@@ -30,6 +30,7 @@ class _ConfirmationState extends State<ConfirmationPanel> {
     builder: (context, snapshot) {
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
+      final link = widget.channel == 'openUrl';
       MediaQuery.sizeOf(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _answered) return;
@@ -48,14 +49,16 @@ class _ConfirmationState extends State<ConfirmationPanel> {
               if (config['labels']['title'] != null) Padding(padding: const EdgeInsets.only(bottom: 12),
                 child: Text(config['labels']['title'], style: TextStyle(
                   fontSize: 20, fontWeight: FontWeight.w500, color: Color(config['text'])))),
-              Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']))),
+              Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']),
+                height: link ? 22 / 16 : null, letterSpacing: link ? 0 : null)),
             ]),
           ))),
           Wrap(key: _actions, alignment: WrapAlignment.end, children: [
             for (final action in ['cancel', 'ok'])
               Semantics(button: true, child: InkWell(onTap: () => _answer(action), child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(config['labels'][action], style: TextStyle(fontSize: 14, color: Color(config['accent']))),
+                child: Text(config['labels'][action], style: TextStyle(fontSize: 14, color: Color(config['accent']),
+                  height: link ? 19 / 14 : null, letterSpacing: link ? 0 : null)),
               ))),
           ]),
         ],

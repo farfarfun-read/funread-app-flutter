@@ -3,7 +3,6 @@ package com.farfarfun.funread
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
@@ -89,14 +88,23 @@ internal fun openUrlFixture(capture: (String) -> Unit) {
     } finally {
         instrumentation.removeMonitor(monitor)
     }
-    for (type in listOf(null, "text/plain")) {
-        val url = if (type == null) base else "$base-typed"
+    for ((url, type, accept) in listOf(
+        Triple(base, null, false),
+        Triple("$base-typed", "text/plain", false),
+        Triple("funread://book?src=ci", null, true),
+        Triple("app://ci.invalid/reader.txt", "text/plain", true),
+        Triple("ci-missing://unhandled", null, true)
+    )) {
         val prompt = instrumentation.addMonitor(OpenUrlConfirmActivity::class.java.name, null, false)
-        val filter = IntentFilter(Intent.ACTION_VIEW).apply {
-            addDataScheme("https")
-            if (type != null) addDataType(type)
+        val sent = ConcurrentLinkedQueue<Intent>()
+        val outbound = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW) return null
+                sent.add(Intent(intent))
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
         }
-        val outbound = instrumentation.addMonitor(filter, null, true)
+        instrumentation.addMonitor(outbound)
         try {
             runScriptWithContext(EmptyCoroutineContext) {
                 val args = if (type == null) "result" else "result, '$type'"
@@ -114,12 +122,19 @@ internal fun openUrlFixture(capture: (String) -> Unit) {
                 val cancel = context.getString(R.string.cancel)
                 expectVisible("跳转确认", "CI 跳转 正在请求跳转链接/应用，是否跳转？", url,
                     cancel, context.getString(R.string.ok))
-                if (type == null) capture("openUrl")
-                clickLabel(cancel)
+                if (url == base) capture("openUrl")
+                check(sent.isEmpty())
+                clickLabel(if (accept) context.getString(R.string.ok) else cancel)
                 val end = SystemClock.elapsedRealtime() + 5000
                 while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
                 check(activity.isDestroyed)
-                assertEquals(0, outbound.hits)
+                if (accept && !url.startsWith("ci-missing:")) {
+                    val launch = checkNotNull(sent.poll()) { "No VIEW request for $url" }
+                    assertEquals(url, launch.dataString)
+                    assertEquals(type, launch.type)
+                    check(launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+                }
+                check(sent.isEmpty()) { "Unexpected VIEW request after $url" }
             } finally {
                 instrumentation.runOnMainSync { if (!activity.isFinishing) activity.finish() }
             }
