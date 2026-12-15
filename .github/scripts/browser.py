@@ -586,7 +586,14 @@ def upload(browser, flutter):
         visible("共 3 项 · 成功 1 · 失败 2")
         for token in ["上传失败：无法保存", "响应解析错误 (HTTP 502)", "上传成功，已导入书架", "37 B", "1.0 KB", "1.00 MB"]:
             visible(token)
-        page.screenshot(path=out / f"{version}-upload-list.png", full_page=True)
+        for width, scheme, suffix in [(1366, "light", ""), (390, "dark", "-390")]:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=scheme)
+            page.wait_for_timeout(350)
+            page.screenshot(path=out / f"{version}-upload-list{suffix}.png", full_page=True)
+        page.set_viewport_size({"width": 1366, "height": 900})
+        page.emulate_media(color_scheme="light")
+        page.wait_for_timeout(350)
         page.get_by_role("button", name="清空已完成", exact=True).click()
         visible("等待选择文件")
         page.wait_for_timeout(250)
@@ -631,7 +638,7 @@ with sync_playwright() as playwright:
     replay(browser, "flutter", Path.cwd(), diagnostic=True)
     upload(browser, False)
     upload(browser, True)
-    for name in ("navigation-390", "navigation-1366", "upload", "upload-list"):
+    for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390"):
         before = Image.open(out / f"original-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:

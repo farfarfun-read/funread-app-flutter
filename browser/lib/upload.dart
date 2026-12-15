@@ -25,6 +25,25 @@ class _DropBorder extends CustomPainter {
   bool shouldRepaint(_DropBorder oldDelegate) => color != oldDelegate.color;
 }
 
+class _UploadIcon extends CustomPainter {
+  const _UploadIcon(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final path = Path()
+      ..moveTo(21, 15)..lineTo(21, 19)..arcToPoint(const Offset(19, 21), radius: const Radius.circular(2))
+      ..lineTo(5, 21)..arcToPoint(const Offset(3, 19), radius: const Radius.circular(2))..lineTo(3, 15)
+      ..moveTo(17, 8)..lineTo(12, 3)..lineTo(7, 8)..moveTo(12, 3)..lineTo(12, 15);
+    canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
+      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(_UploadIcon oldDelegate) => color != oldDelegate.color;
+}
+
 class _Transfer {
   _Transfer(web.File source) : file = source, name = source.name, bytes = source.size;
 
@@ -172,24 +191,27 @@ class _UploadBooksState extends State<UploadBooks> {
     ].join(' · ');
     Widget card(Widget child) => Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(
       color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: border),
-      boxShadow: [BoxShadow(color: tone(0x140f172a, 0x73000000), blurRadius: dark ? 28 : 24,
+      boxShadow: [BoxShadow(color: tone(0x140f172a, 0x73000000), blurRadius: dark ? 23.4 : 19.9,
         offset: Offset(0, dark ? 10 : 8))]), child: child);
-    Widget label(String text, double size, {Color? color, bool bold = false}) =>
+    Widget label(String text, double size, {Color? color, bool bold = false, double? height}) =>
       Text(text, style: TextStyle(fontSize: size, color: color ?? secondary,
-        height: 1.6, fontWeight: bold ? FontWeight.w600 : FontWeight.normal));
+        height: height, fontWeight: bold ? FontWeight.w600 : FontWeight.normal));
     Widget row(_Transfer task) {
       final color = switch (task.success) {
         true => tone(0xff16a34a, 0xff4ade80), false => tone(0xffdc2626, 0xfff87171), null => accent,
       };
-      return Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: subtle, borderRadius: BorderRadius.circular(10)),
+      return Container(key: ObjectKey(task), margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: subtle, border: Border.all(color: border), borderRadius: BorderRadius.circular(10)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
           Row(spacing: 12, children: [
             Expanded(child: Tooltip(message: task.name, child: Text(task.name, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: ink, fontSize: 14)))), label(task.size, 12),
+              style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w500)))), label(task.size, 12),
           ]),
-          LinearProgressIndicator(value: task.progress / 100, color: color, backgroundColor: border,
-            borderRadius: BorderRadius.circular(4), minHeight: 6),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: task.progress / 100), duration: const Duration(milliseconds: 150),
+            curve: Curves.ease, builder: (_, value, _) => LinearProgressIndicator(
+              value: value, color: color, backgroundColor: border,
+              borderRadius: BorderRadius.circular(4), minHeight: 6)),
           label(task.message, 12, color: task.success == null ? secondary : color),
         ]));
     }
@@ -203,7 +225,7 @@ class _UploadBooksState extends State<UploadBooks> {
             Row(spacing: 12, children: [
               Expanded(child: Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text('WiFi 传书', style: TextStyle(fontSize: 24, fontFamily: 'Noto Serif CJK SC',
-                  fontWeight: FontWeight.bold, color: ink)), label('FunRead 局域网传输', 13),
+                  fontWeight: FontWeight.bold, color: ink)), Padding(padding: const EdgeInsets.only(top: 8), child: label('FunRead 局域网传输', 13)),
               ])),
               TextButton(onPressed: () {
                 if (Navigator.canPop(context)) {
@@ -214,6 +236,7 @@ class _UploadBooksState extends State<UploadBooks> {
               },
                 style: TextButton.styleFrom(backgroundColor: soft, foregroundColor: accent,
                   visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   minimumSize: const Size(76, 31), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   textStyle: const TextStyle(fontSize: 13, letterSpacing: 0)),
                 child: const Text('返回导航')),
@@ -225,36 +248,39 @@ class _UploadBooksState extends State<UploadBooks> {
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: hovering ? soft : null),
                 child: DefaultTextStyle.merge(textAlign: TextAlign.center, child: Column(children: [
                   Container(width: 52, height: 52, decoration: BoxDecoration(
-                    color: soft, borderRadius: BorderRadius.circular(14)), child: Icon(Icons.upload, size: 26, color: accent)),
+                    color: soft, borderRadius: BorderRadius.circular(14)), alignment: Alignment.center,
+                    child: CustomPaint(size: const Size.square(26), painter: _UploadIcon(accent))),
                   const SizedBox(height: 14),
                   label('拖拽电子书文件到此处，或点击选择文件', 17, color: ink, bold: true),
                   const SizedBox(height: 8),
-                  label('支持 TXT、EPUB、UMD、PDF、MOBI、AZW3、CBZ、ZIP/RAR/7Z 等本地书籍格式', 13),
+                  label('支持 TXT、EPUB、UMD、PDF、MOBI、AZW3、CBZ、ZIP/RAR/7Z 等本地书籍格式', 13, height: 1.6),
                   const SizedBox(height: 18),
                   Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
                     TextButton(onPressed: () => input.click(), style: TextButton.styleFrom(
                       backgroundColor: accent, foregroundColor: Colors.white, shape: shape,
+                      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                       minimumSize: const Size(122, 40), visualDensity: VisualDensity.standard,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('选择书籍文件')),
-                    OutlinedButton(onPressed: done + failed == 0 ? null
+                    Opacity(opacity: done + failed == 0 ? .45 : 1, child: OutlinedButton(onPressed: done + failed == 0 ? null
                       : () => setState(() => tasks.removeWhere((t) => t.success != null)),
                       style: OutlinedButton.styleFrom(side: BorderSide(color: border), foregroundColor: ink,
+                        disabledForegroundColor: ink, textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                         backgroundColor: subtle, shape: shape, minimumSize: const Size(108, 40),
-                        visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('清空已完成')),
+                        visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('清空已完成'))),
                   ]),
                 ])),
               ))))),
             card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Wrap(alignment: WrapAlignment.spaceBetween, children: [
+              Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 label('传输列表', 15, color: ink, bold: true),
                 Semantics(liveRegion: true, child: label(summary, 12)),
               ]),
-              SizedBox(height: tasks.isEmpty ? 10 : 4),
+              SizedBox(height: tasks.isEmpty ? 14 : 4),
               if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
                 child: Center(child: label('暂无传输任务，上传后的书籍会自动导入手机书架', 13))),
               for (final task in tasks.reversed) row(task),
             ])),
-            label('提示：请确保当前设备与手机连接在同一局域网，且 FunRead 的 Web 服务保持开启状态。', 12),
+            label('提示：请确保当前设备与手机连接在同一局域网，且 FunRead 的 Web 服务保持开启状态。', 12, height: 1.7),
           ]),
       )))));
   }
