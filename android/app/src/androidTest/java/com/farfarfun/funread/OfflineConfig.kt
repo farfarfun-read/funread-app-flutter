@@ -81,7 +81,10 @@ internal fun themesFixture(capture: (String) -> Unit) {
     val previous = ThemeConfig.configList.toList()
     val prefs = context.defaultSharedPreferences
     val blur = "backgroundImageNightBlurring"
-    val originalBlur = prefs.all[blur] as? Int
+    // Opening the XML preferences persists their color defaults, which differ from a fresh install.
+    val colors = listOf("colorPrimary", "colorAccent", "colorBackground", "colorBottomBackground")
+    val before = prefs.all
+    val savedInts = (colors + colors.map { it + "Night" } + blur).associateWith { before[it] as? Int }
     val day = ThemeConfig.Config("CI Day", false, "#123456", "#777777", "#EEEEEE", "#FFFFFF")
     val night = day.copy(themeName = "CI Night 雪", isNightTheme = true, backgroundColor = "#111111")
     val intent = Intent(context, ConfigActivity::class.java).putExtra("configTag", ConfigTag.THEME_CONFIG)
@@ -162,9 +165,13 @@ internal fun themesFixture(capture: (String) -> Unit) {
         ThemeConfig.configList.clear()
         ThemeConfig.configList.addAll(previous)
         check(prefs.edit().apply {
-            if (originalBlur == null) remove(blur) else putInt(blur, originalBlur)
+            for ((key, value) in savedInts) {
+                if (value == null) remove(key) else putInt(key, value)
+            }
         }.commit())
         if (bytes != null) file.writeBytes(bytes) else file.delete()
+        val after = prefs.all
+        assertEquals(savedInts, savedInts.keys.associateWith { after[it] })
     }
 }
 
