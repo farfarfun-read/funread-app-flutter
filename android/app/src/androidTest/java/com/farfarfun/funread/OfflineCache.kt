@@ -47,7 +47,8 @@ internal fun verifyRetainedCache() {
 }
 
 internal fun offlineCache(): String = buildString {
-    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     fun notification() = manager.activeNotifications.firstOrNull { it.id == NotificationId.CacheBookService }?.notification
     // D8 rewrites the concrete map return type only in v1.3.1.
@@ -159,13 +160,22 @@ internal fun offlineCache(): String = buildString {
                 assertEquals("/background", requests.poll(10, TimeUnit.SECONDS))
             }
             // No Activity remains when the server supplies the final response.
-            check(CacheBookService.isRun && notification() != null)
+            instrumentation.runOnMainSync { check(CacheBookService.isRun) }
+            check(notification() != null)
             background.countDown()
             val deadline = SystemClock.elapsedRealtime() + 15000
-            while (SystemClock.elapsedRealtime() < deadline && (notification() != null || queue.isNotEmpty())) {
+            // stopSelf can remove the notification before onDestroy runs on the main thread.
+            var running = true
+            while (true) {
+                instrumentation.runOnMainSync { running = CacheBookService.isRun }
+                val posted = notification() != null
+                if (!running && !posted && queue.isEmpty()) break
+                check(SystemClock.elapsedRealtime() < deadline) {
+                    "cache still active: running=$running notification=$posted queue=${queue.keys} " +
+                        "requests=$requests saved=${BookHelp.hasContent(book, next)}"
+                }
                 SystemClock.sleep(100)
             }
-            check(!CacheBookService.isRun && notification() == null && queue.isEmpty())
             check(requests.isEmpty() && "离线正文😀" in checkNotNull(BookHelp.getContent(book, next)))
             appendLine("local ignored, background cached, notification and queue cleared")
             if (phase in listOf("original", "repeat", "warm")) {
