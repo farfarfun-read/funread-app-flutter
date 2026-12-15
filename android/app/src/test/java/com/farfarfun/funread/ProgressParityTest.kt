@@ -430,6 +430,12 @@ class ProgressParityTest {
                 else -> 0
             }
             assertEquals("($i,$a) vs ($j,$b)", expected, NativeCore.progressOrder(i, a, j, b))
+            for (chapters in values) {
+                val target = if (i < chapters && (j != i || b != a)) {
+                    if (i == j) 1 else 2
+                } else 0
+                assertEquals(target, NativeCore.progressTarget(i, a, j, b, chapters))
+            }
         }
     }
 

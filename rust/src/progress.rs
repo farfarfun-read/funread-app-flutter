@@ -138,6 +138,26 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingRatio(
     reading_ratio(chapter, total, page, count)
 }
 
+// Keep v1.3.1's upper-bound-only check even for imported progress.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressTarget(
+    _env: JNIEnv,
+    _object: JObject,
+    remote_index: jint,
+    remote_pos: jint,
+    index: jint,
+    pos: jint,
+    chapters: jint,
+) -> jint {
+    if remote_index >= chapters {
+        0
+    } else if remote_index != index {
+        2
+    } else {
+        i32::from(remote_pos != pos)
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder(
     _env: JNIEnv,

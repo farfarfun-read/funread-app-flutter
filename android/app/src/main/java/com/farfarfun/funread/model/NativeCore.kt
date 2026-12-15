@@ -185,6 +185,7 @@ internal object NativeCore {
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?
+    external fun progressTarget(remoteIndex: Int, remotePos: Int, index: Int, pos: Int, chapters: Int): Int
     external fun progressOrder(remoteIndex: Int, remotePos: Int, index: Int, pos: Int): Int
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?

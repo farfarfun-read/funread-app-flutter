@@ -12,15 +12,14 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.book.removeType
-import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.model.loadReaderProgress
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.mapParallelSafe
@@ -208,25 +207,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     fun syncBookProgress(
         book: Book,
         alertSync: ((progress: BookProgress) -> Unit)? = null
-    ) {
-        if (!AppConfig.syncBookProgress) return
-        execute {
-            AppWebDav.getBookProgress(book)
-        }.onError {
-            AppLog.put("拉取阅读进度失败《${book.name}》\n${it.localizedMessage}", it)
-        }.onSuccess { progress ->
-            progress ?: return@onSuccess
-            val order = progress.comparePosition(book)
-            if (order == 0) return@onSuccess
-            if (order < 0) {
-                alertSync?.invoke(progress)
-            } else if (progress.durChapterIndex < book.simulatedTotalChapterNum()) {
-                ReadManga.setProgress(progress)
-                AppLog.put("自动同步阅读进度成功《${book.name}》 ${progress.durChapterTitle}")
-                context.toastOnUi("已同步最新漫画阅读进度")
-            }
-        }
-    }
+    ) = loadReaderProgress(book, alertSync, ReadManga::setProgress, "已同步最新漫画阅读进度")
 
     /**
      * 换源

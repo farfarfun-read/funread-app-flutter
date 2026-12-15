@@ -1,5 +1,15 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.base.BaseViewModel
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookProgress
+import com.farfarfun.funread.help.AppWebDav
+import com.farfarfun.funread.help.book.simulatedTotalChapterNum
+import com.farfarfun.funread.help.book.update
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.coroutine.Coroutine
+import com.farfarfun.funread.utils.toastOnUi
 import java.text.DecimalFormat
 
 internal fun readingProgress(
@@ -15,4 +25,68 @@ internal fun readingProgress(
     return if (count != 0 && label == "100.0%" && (chapter + 1 != total || page + 1 != count)) {
         "99.9%"
     } else label
+}
+
+internal enum class ProgressTarget { UNCHANGED, POSITION, CHAPTER }
+
+internal fun BookProgress.target(index: Int, pos: Int, chapters: Int): ProgressTarget {
+    if (NativeCore.available) {
+        return ProgressTarget.entries[NativeCore.progressTarget(durChapterIndex, durChapterPos, index, pos, chapters)]
+    }
+    return when {
+        durChapterIndex >= chapters -> ProgressTarget.UNCHANGED
+        durChapterIndex != index -> ProgressTarget.CHAPTER
+        durChapterPos != pos -> ProgressTarget.POSITION
+        else -> ProgressTarget.UNCHANGED
+    }
+}
+
+internal fun syncReaderProgress(
+    book: Book?,
+    newProgressAction: ((BookProgress) -> Unit)?,
+    uploadSuccessAction: (() -> Unit)?,
+    syncSuccessAction: (() -> Unit)?
+) {
+    if (!AppConfig.syncBookProgress || book == null) return
+    Coroutine.async {
+        AppWebDav.getBookProgress(book)
+    }.onError {
+        AppLog.put("拉取阅读进度失败", it)
+    }.onSuccess { progress ->
+        val order = progress?.comparePosition(book) ?: -1
+        if (progress == null || order < 0) {
+            Coroutine.async {
+                AppWebDav.uploadBookProgress(BookProgress(book), uploadSuccessAction)
+                book.update()
+            }
+        } else if (order > 0) {
+            newProgressAction?.invoke(progress)
+        } else {
+            syncSuccessAction?.invoke()
+        }
+    }
+}
+
+internal fun BaseViewModel.loadReaderProgress(
+    book: Book,
+    alertSync: ((BookProgress) -> Unit)?,
+    applyProgress: (BookProgress) -> Unit,
+    message: String
+) {
+    if (!AppConfig.syncBookProgress) return
+    execute {
+        AppWebDav.getBookProgress(book)
+    }.onError {
+        AppLog.put("拉取阅读进度失败《${book.name}》\n${it.localizedMessage}", it)
+    }.onSuccess { progress ->
+        progress ?: return@onSuccess
+        val order = progress.comparePosition(book)
+        if (order < 0) {
+            alertSync?.invoke(progress)
+        } else if (order > 0 && progress.durChapterIndex < book.simulatedTotalChapterNum()) {
+            applyProgress(progress)
+            AppLog.put("自动同步阅读进度成功《${book.name}》 ${progress.durChapterTitle}")
+            context.toastOnUi(message)
+        }
+    }
 }

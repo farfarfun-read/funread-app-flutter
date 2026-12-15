@@ -496,37 +496,13 @@ object ReadManga : CoroutineScope by MainScope() {
         newProgressAction: ((progress: BookProgress) -> Unit)? = null,
         uploadSuccessAction: (() -> Unit)? = null,
         syncSuccessAction: (() -> Unit)? = null,
-    ) {
-        if (!AppConfig.syncBookProgress) return
-        val book = book ?: return
-        Coroutine.async {
-            AppWebDav.getBookProgress(book)
-        }.onError {
-            AppLog.put("拉取阅读进度失败", it)
-        }.onSuccess { progress ->
-            val order = progress?.comparePosition(book) ?: -1
-            if (progress == null || order < 0) {
-                // 服务器没有进度或者进度比服务器快，上传现有进度
-                Coroutine.async {
-                    AppWebDav.uploadBookProgress(BookProgress(book), uploadSuccessAction)
-                    book.update()
-                }
-            } else if (order > 0) {
-                // 进度比服务器慢，执行传入动作
-                newProgressAction?.invoke(progress)
-            } else {
-                syncSuccessAction?.invoke()
-            }
-        }
-    }
+    ) = syncReaderProgress(book, newProgressAction, uploadSuccessAction, syncSuccessAction)
 
     fun setProgress(progress: BookProgress) {
-        if (progress.durChapterIndex < chapterSize &&
-            (durChapterIndex != progress.durChapterIndex
-                    || durChapterPos != progress.durChapterPos)
-        ) {
+        val target = progress.target(durChapterIndex, durChapterPos, chapterSize)
+        if (target != ProgressTarget.UNCHANGED) {
             mCallback?.showLoading()
-            if (progress.durChapterIndex == durChapterIndex) {
+            if (target == ProgressTarget.POSITION) {
                 durChapterPos = progress.durChapterPos
                 mCallback?.upContent()
             } else {
