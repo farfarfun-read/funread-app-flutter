@@ -105,9 +105,12 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.bottomCenter,
-      child: SizedBox(width: 320, height: 138, child: AutoReadPanel()))));
+      child: SizedBox(width: 320, height: 129, child: AutoReadPanel()))));
     await waitForPanel(tester, 4);
     expect(find.text('46s'), findsOneWidget);
+    final panel = tester.getTopLeft(find.byType(AutoReadPanel));
+    expect(tester.getCenter(find.byType(Slider)).dy - panel.dy, 53);
+    expect(tester.getSize(find.byType(ImageIcon).first), const Size.square(22));
     final slider = tester.widget<Slider>(find.byType(Slider));
     expect(slider.min, 1);
     expect(slider.max, 120);

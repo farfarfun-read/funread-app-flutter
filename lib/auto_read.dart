@@ -180,13 +180,16 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.aloud) _speech(config, fg) else ...[
-          Padding(padding: const EdgeInsets.all(8), child: Row(children: [
-            Expanded(child: Text(labels['speed'])), Text('${_speed}s'),
-          ])),
-          SizedBox(height: 22, child: SliderTheme(
+          Padding(padding: const EdgeInsets.all(8), child: DefaultTextStyle.merge(
+            style: const TextStyle(height: 19 / 14),
+            child: Row(children: [
+              Expanded(child: Text(labels['speed'])), Text('${_speed}s'),
+            ]),
+          )),
+          SizedBox(height: 24, child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
-              trackHeight: 2, inactiveTrackColor: fg.withValues(alpha: .2),
+              trackHeight: 2, inactiveTrackColor: fg.withValues(alpha: .15),
               tickMarkShape: SliderTickMarkShape.noTickMark,
               trackShape: const RectangularSliderTrackShape(),
             ),
@@ -206,7 +209,8 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
               InkWell(
                 onTap: () => _send(action),
                 child: SizedBox(width: widget.aloud ? 60 : 50, height: widget.aloud ? 46 : 50, child: Column(children: [
-                  Expanded(child: Center(child: ImageIcon(MemoryImage(config['icons'][action]), size: 20, color: fg))),
+                  Expanded(child: Center(child: ImageIcon(MemoryImage(config['icons'][action]),
+                    size: widget.aloud ? 20 : 22, color: fg))),
                   const SizedBox(height: 3),
                   if (widget.aloud)
                     middleEllipsis(labels[action], TextStyle(color: fg, fontSize: 12, height: 1.5, letterSpacing: 0))
