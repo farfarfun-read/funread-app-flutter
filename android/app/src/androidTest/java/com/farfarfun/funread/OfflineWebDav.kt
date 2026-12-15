@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.entities.Book
@@ -10,6 +12,7 @@ import com.farfarfun.funread.lib.webdav.WebDav
 import com.farfarfun.funread.lib.webdav.WebDavException
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import fi.iki.elonen.NanoHTTPD
@@ -17,15 +20,33 @@ import fi.iki.elonen.NanoHTTPD.Response.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
 import java.io.DataInputStream
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-internal fun offlineWebDav(): String = runBlocking(Dispatchers.IO) {
+@RunWith(AndroidJUnit4::class)
+class ProgressWriteTest {
+    @Test
+    fun writeToLoopback() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dav") == "loopback")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName == "com.farfarfun.funread.debug")
+        val end = SystemClock.elapsedRealtime() + 30000
+        while (!NetworkUtils.isAvailable() && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+        check(NetworkUtils.isAvailable()) { "No active emulator network for WebDAV upload" }
+        File(context.filesDir, "dav-upload.txt").writeText(offlineWebDav(upload = true))
+    }
+}
+
+internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispatchers.IO) {
     val credentials = Authorization("ci", "synthetic")
     val requests = ConcurrentLinkedQueue<String>()
+    val writes = ConcurrentLinkedQueue<String>()
     val payload = byteArrayOf(0, 13, 10, -1, -128, 42)
     val directory = """<d:response><d:href>/books/</d:href><d:propstat><d:prop>
         <d:getcontenttype>httpd/unix-directory</d:getcontenttype>
@@ -66,8 +87,16 @@ internal fun offlineWebDav(): String = runBlocking(Dispatchers.IO) {
             requests.add("$method $path$details auth=$basic")
             fun status(code: Status) = newFixedLengthResponse(code, "text/plain", "")
             if (!basic) return status(Status.UNAUTHORIZED)
-            if (method == Method.GET && path == "/ci/bookProgress/雪 A_CI.json") {
-                return newFixedLengthResponse(Status.OK, "application/json; charset=utf-8", progress)
+            if (path == "/ci/bookProgress/雪 A_CI.json") {
+                if (method == Method.GET) {
+                    if (progress.isEmpty()) return status(Status.NOT_FOUND)
+                    return newFixedLengthResponse(Status.OK, "application/json; charset=utf-8", progress)
+                }
+                if (upload && method == Method.PUT && headers["content-type"] == "application/json") {
+                    progress = data.toString(Charsets.UTF_8)
+                    writes.add(progress)
+                    return status(Status.CREATED)
+                }
             }
             if (method == Method.PROPFIND && path.startsWith("/ci/")) {
                 return newFixedLengthResponse(Status.MULTI_STATUS, "application/xml",
@@ -140,18 +169,20 @@ internal fun offlineWebDav(): String = runBlocking(Dispatchers.IO) {
             "DELETE /books/雪 A.txt", "DELETE /books/雪 A.txt", "GET /books/雪 A.txt"
         ), requests.map { it.removeSuffix(" auth=true") })
         val webDav = requests.toList() + rows
-        val progress = readerSync(origin) { server.progress = GSON.toJson(it) }
-        val reads = requests.filter { it.startsWith("GET /ci/") }
-        assertEquals(List(6) { "GET /ci/bookProgress/雪 A_CI.json auth=true" }, reads)
-        check(requests.none { it.startsWith("PUT /ci/") })
-        (webDav + reads + progress).joinToString("\n")
+        val progress = readerSync(origin, upload) { server.progress = it?.let { row -> GSON.toJson(row) }.orEmpty() }
+        val transfer = requests.filter { it.startsWith("GET /ci/") || it.startsWith("PUT /ci/") }
+        val path = "/ci/bookProgress/雪 A_CI.json auth=true"
+        val expected = if (upload) List(6) { listOf("GET $path", "PUT $path", "GET $path") }.flatten() else List(6) { "GET $path" }
+        assertEquals(expected, transfer)
+        assertEquals(if (upload) 6 else 0, writes.size)
+        (webDav + transfer + progress + writes).joinToString("\n")
     } finally {
         server.stop()
         saved.delete()
     }
 }
 
-private suspend fun readerSync(origin: String, serve: (BookProgress) -> Unit): List<String> {
+private suspend fun readerSync(origin: String, writing: Boolean, serve: (BookProgress?) -> Unit): List<String> {
     val prefs = InstrumentationRegistry.getInstrumentation().targetContext.defaultSharedPreferences
     val original = prefs.all
     check(original[PreferKey.webDavAccount] == null && original[PreferKey.webDavPassword] == null)
@@ -160,6 +191,13 @@ private suspend fun readerSync(origin: String, serve: (BookProgress) -> Unit): L
     val book = Book(bookUrl = "https://offline.invalid/dav", name = "雪 A", author = "CI",
         durChapterIndex = 2, durChapterPos = 12, durChapterTime = 1700000000000L)
     val local = BookProgress(book)
+    val remotes = if (writing) {
+        listOf(null, local.copy(durChapterPos = 11, durChapterTime = Long.MAX_VALUE),
+            local.copy(durChapterIndex = 1, durChapterPos = 99))
+    } else {
+        listOf(local, local.copy(durChapterPos = 13, durChapterTime = 0),
+            local.copy(durChapterIndex = 3, durChapterPos = 0, durChapterTitle = "章😀"))
+    }
     val results = mutableListOf<String>()
     try {
         check(prefs.edit().putString(PreferKey.webDavUrl, origin).putString(PreferKey.webDavDir, "ci")
@@ -170,8 +208,7 @@ private suspend fun readerSync(origin: String, serve: (BookProgress) -> Unit): L
         ReadBook.book = book
         ReadManga.book = book
         for (comic in listOf(false, true)) {
-            for (remote in listOf(local, local.copy(durChapterPos = 13, durChapterTime = 0),
-                local.copy(durChapterIndex = 3, durChapterPos = 0, durChapterTitle = "章😀"))) {
+            for (remote in remotes) {
                 serve(remote)
                 val events = LinkedBlockingQueue<String>()
                 val newer: (BookProgress) -> Unit = { events.offer("new $it") }
@@ -180,8 +217,14 @@ private suspend fun readerSync(origin: String, serve: (BookProgress) -> Unit): L
                 if (comic) ReadManga.syncProgress(newer, upload, equal)
                 else ReadBook.syncProgress(newer, upload, equal)
                 val event = events.poll(10, TimeUnit.SECONDS)
-                assertEquals(if (remote == local) "equal" else "new $remote", event)
+                val expected = when {
+                    writing -> "upload"
+                    remote == local -> "equal"
+                    else -> "new $remote"
+                }
+                assertEquals(expected, event)
                 assertEquals(local, BookProgress(book))
+                if (writing) assertEquals(local, AppWebDav.getBookProgress(book))
                 results.add("comic=$comic $event")
             }
         }

@@ -30,6 +30,20 @@ adb shell dumpsys deviceidle whitelist | grep -F "$app,"
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
+# The original app skips PUT without an active transport. Keep this separate
+# from all airplane-mode fixtures and point both APKs only at emulator loopback.
+progress_write() {
+    local log="$out/dav-$1-test.txt"
+    adb shell pm clear "$app" | grep -q Success || return 1
+    adb shell svc wifi enable || return 1
+    adb shell am instrument -w -e class com.farfarfun.funread.ProgressWriteTest -e dav loopback \
+        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || true
+    adb shell svc wifi disable || return 1
+    grep -Fq 'OK (1 test)' "$log" || return 1
+    adb exec-out run-as "$app" cat files/dav-upload.txt > "$out/dav-$1.txt" || return 1
+    test -s "$out/dav-$1.txt"
+}
+
 maintenance() {
     local log="$1" previous current
     adb shell pm clear "$app" | grep -q Success || return 1
@@ -159,9 +173,12 @@ if [[ "$mode" == reader ]]; then
             diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
         done
     done
+    progress_write upgrade || failed=1
     maintenance "$out/maintenance-upgrade.txt" || failed=1
     adb uninstall "$app"
     adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+    progress_write original || failed=1
+    diff -u "$out/dav-original.txt" "$out/dav-upgrade.txt" > "$out/dav-upload.diff" || failed=1
     maintenance "$out/maintenance-original.txt" || failed=1
     exit "$failed"
 fi
