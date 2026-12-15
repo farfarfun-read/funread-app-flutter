@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_assets import diagnostic_bundle, flutter_asset, watch_frames
+from browser_assets import diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
 
 app = "com.farfarfun.funread.debug"
 out = Path(os.environ["RUNNER_TEMP"]) / "browser-device"
@@ -117,6 +117,15 @@ def exercise(origin, fixture):
                 page.locator("#source-json").blur()
                 page.locator(".menu button").filter(has_text="编辑源").click()
             page.wait_for_timeout(350)
+            if phase == "original" and not flutter:
+                # Vue rethrows the WebSocket error event from its HTTP error interceptor.
+                page.evaluate("""() => {
+                    window.socketThrows = [];
+                    window.addEventListener('error', ({error}) => {
+                        if (error instanceof Event && error.type === 'error' && error.target instanceof WebSocket)
+                            window.socketThrows.push(error.target.url);
+                    });
+                }""")
             sent, received, socket_errors = [], [], []
             def record(ws):
                 watch_frames(ws, sent, received)
@@ -143,12 +152,15 @@ def exercise(origin, fixture):
             finally:
                 page.remove_listener("websocket", record)
             if socket_errors:
-                evidence = json.dumps([sent, received, socket_errors], ensure_ascii=False, indent=2)
+                thrown = page.evaluate("window.socketThrows || []")
+                evidence = json.dumps([sent, received, socket_errors, thrown, faults], ensure_ascii=False, indent=2)
                 (out / f"{client}-{name}-failure-{attempt}.json").write_text(evidence)
                 # The stock APK dispatches each frame independently, including close.
-                if (phase == "original" and attempt < 3 and not faults and
+                if (phase == "original" and attempt < 3 and
+                        (not faults or (not flutter and faults == ["Event"] and thrown == [ws.url])) and
                         sent == [dict(tag=address, key=key)] and
                         all("Data frame received after close" in error for error in socket_errors)):
+                    faults.clear()
                     print("Original APK sent data after closing", client, name, attempt)
                     return debug(client, book_mode, attempt + 1)
                 raise AssertionError(evidence)
@@ -163,6 +175,56 @@ def exercise(origin, fixture):
             else:
                 expect(page.locator("#debug-text")).to_have_value("".join(frame + "\n" for frame in received))
             page.screenshot(path=out / f"{client}-{name}.png")
+
+        def batch(client, book_mode):
+            flutter = client == "Flutter"
+            prefix = "bookSource" if book_mode else "source"
+            endpoint = "BookSources" if book_mode else "RssSources"
+            url, name = prefix + "Url", prefix + "Name"
+            base = f"{fixture}/batch/{client}/{prefix}"
+            valid = {url: base, name: client + " 批量雪😀", "enabled": False}
+            if book_mode:
+                valid["bookSourceType"] = 0
+            items = [dict(valid, **{url: base + "/blank", name: "  "}), valid]
+            if flutter:
+                page.mouse.click(933, 70)
+            else:
+                page.get_by_role("tab", name="源列表", exact=True).click()
+            with page.expect_file_chooser() as choose:
+                page.get_by_role("button", name="打开", exact=True).click()
+            choose.value.set_files(dict(name="batch.json", mimeType="application/json",
+                                        buffer=json.dumps(items, ensure_ascii=False).encode()))
+
+            def action(label):
+                if flutter:
+                    page.get_by_role("button", name=label, exact=True).click()
+                else:
+                    page.locator(".menu button").filter(has_text=label).click()
+
+            if flutter:
+                visible(valid[name])
+            else:
+                expect(page.locator(".list-meta")).to_contain_text("共 2 条源")
+            with page.expect_response(origin + "/save" + endpoint) as saved:
+                action("推送源")
+            assert saved.value.request.post_data_json == items
+            response = saved.value.json()
+            assert response["isSuccess"], response
+            [row] = response["data"]
+            assert all(row[k] == v for k, v in valid.items()), row
+            expect_partial_push(page)
+            page.screenshot(path=out / f"{client}-{prefix}-batch.png")
+            with page.expect_response(origin + "/get" + endpoint) as pulled:
+                action("拉取源")
+            result = pulled.value.json()
+            assert result["isSuccess"], result
+            rows = result["data"]
+            assert [item for item in rows if item[url].startswith(base)] == [row]
+            message = f"成功拉取{len(rows)}条源"
+            if flutter:
+                visible(message)
+            else:
+                expect(page.locator(".el-message").filter(has_text=message)).to_be_visible()
 
         def search(client):
             flutter = client == "Flutter"
@@ -285,6 +347,7 @@ def exercise(origin, fixture):
                 for client in ["Flutter", "Vue"]:
                     for book_mode in [True, False]:
                         debug(client, book_mode)
+                        batch(client, book_mode)
                     search(client)
                 for client in ["original", "flutter"]:
                     upload(client)

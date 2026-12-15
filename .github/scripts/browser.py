@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from PIL import Image, ImageChops
-from browser_assets import diagnostic_bundle, flutter_asset, watch_frames
+from browser_assets import diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
 
 root = Path(sys.argv[1])
 out = root / "browser"
@@ -121,9 +121,7 @@ def replay(browser, version, checkout, *, diagnostic):
             else:
                 page.locator(".menu button").filter(has_text="推送源").click()
         assert pushed.value.post_data_json == [first, second]
-        page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics, .el-message'))
-            .some(n => ['共计: 2 条', '成功: 1 条', '失败: 1 条', '推送失败的源将用红色字体标注!']
-               .every(s => [n.textContent, n.getAttribute('aria-label')].join(' ').includes(s)))""")
+        expect_partial_push(page)
         if not flutter:
             expect(page.locator("#source-list .error .source-name")).to_have_text("离线雪😀")
         page.screenshot(path=out / f"{version}-{name}-push.png")

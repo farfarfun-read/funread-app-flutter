@@ -109,6 +109,16 @@ class BrowserParityTest {
                     org.junit.Assert.assertArrayEquals(file.name, expected.toByteArray(), file.readBytes())
                     checkNotNull(appDb.bookDao.getBookByFileName(file.name))
                 }
+                for (client in listOf("Flutter", "Vue")) {
+                    val batch = "$base/batch/$client"
+                    val row = checkNotNull(appDb.bookSourceDao.getBookSource("$batch/bookSource"))
+                    val rss = checkNotNull(appDb.rssSourceDao.getByKey("$batch/source"))
+                    assertEquals("$client 批量雪😀", row.bookSourceName)
+                    assertEquals(row.bookSourceName, rss.sourceName)
+                    check(!row.enabled && !rss.enabled)
+                    check(appDb.bookSourceDao.getBookSource("$batch/bookSource/blank") == null)
+                    check(appDb.rssSourceDao.getByKey("$batch/source/blank") == null)
+                }
                 val source = checkNotNull(appDb.bookSourceDao.getBookSource(base))
                 val feed = checkNotNull(appDb.rssSourceDao.getByKey("$base/rss"))
                 assertEquals("Vue 离线书源", source.bookSourceName)
@@ -131,6 +141,12 @@ class BrowserParityTest {
                     for ((key, marker) in searches) {
                         marker.delete()
                         appDb.searchBookDao.getSearchBook("$base/book/$key")?.let { appDb.searchBookDao.delete(it) }
+                    }
+                    for (client in listOf("Flutter", "Vue")) {
+                        for (suffix in listOf("", "/blank")) {
+                            appDb.bookSourceDao.delete("$base/batch/$client/bookSource$suffix")
+                            appDb.rssSourceDao.delete("$base/batch/$client/source$suffix")
+                        }
                     }
                     appDb.bookSourceDao.getBookSource(base)?.let { appDb.bookSourceDao.delete(it) }
                     appDb.rssSourceDao.getByKey("$base/rss")?.let { appDb.rssSourceDao.delete(it) }
