@@ -62,10 +62,24 @@ class _SourcesState extends State<Sources> {
     super.dispose();
   }
 
-  void message(String value) {
-    if (mounted) ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(value, style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Emoji']))));
+  final notices = <Widget>[];
+
+  void message(String value, {bool success = false, bool info = false}) {
+    if (!mounted) return;
+    final tint = Color(info ? 0xff909399 : success ? 0xff67c23a : 0xfff56c6c);
+    final notice = Semantics(liveRegion: true, child: Container(
+      margin: const EdgeInsets.only(top: 16), padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
+        border: Border.all(color: Color.lerp(surface, tint, .2)!), borderRadius: BorderRadius.circular(4)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(info ? Icons.info : success ? Icons.check_circle : Icons.cancel, color: tint, size: 16),
+        const SizedBox(width: 8),
+        Flexible(child: Text(value, style: TextStyle(fontSize: 14, color: tint, fontFamilyFallback: const ['Emoji']))),
+      ])));
+    setState(() => notices.add(notice));
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (mounted) setState(() => notices.remove(notice));
+    });
   }
 
   void select(String key) {
@@ -153,22 +167,27 @@ class _SourcesState extends State<Sources> {
           replace(empty());
           text.clear();
           if (action == '清除历史') storage.setItem('history', '{"new":[],"old":[]}');
+          message(action == '清除历史' ? '已清除所有历史记录' : '已清除', success: true);
         case '拉取源':
           final data = await service.request('get${kind}s');
           if (!mounted) return;
           setRows(data);
           select('editList');
-          message('成功拉取${sources.length}条源');
+          message('成功拉取${sources.length}条源', success: true);
         case '推送源':
           select('editList');
           if (sources.isEmpty) {
-            message('空空如也');
+            message('空空如也', info: true);
             return;
           }
+          message('正在推送中', info: true);
           final data = await service.request('save${kind}s', sources) as List;
+          if (!mounted) return;
           final saved = data.map((v) => v[url]).toSet();
           failed = sources.map((v) => v[url] as String).where((v) => !saved.contains(v)).toSet();
-          message('共计: ${sources.length} 条  成功: ${data.length} 条  失败: ${failed.length} 条');
+          final count = sources.length - data.length;
+          final warning = count > 0 ? '\n推送失败的源将用红色字体标注!' : '';
+          message('批量推送源到「FunRead」\n共计: ${sources.length} 条\n成功: ${data.length} 条\n失败: $count 条$warning', success: true);
         case '调试源':
         case '保存源':
           final item = copy(current);
@@ -189,13 +208,18 @@ class _SourcesState extends State<Sources> {
           final rows = {for (final row in sources) row[url]: row};
           rows[item[url]] = item;
           sources = rows.values.toList();
-          message('源《${item[name]}》已成功保存到「FunRead」');
+          message('源《${item[name]}》已成功保存到「FunRead」', success: true);
         case '主题':
           service.config['theme'] = night ? service.day : 6;
           await service.request('saveReadConfig', service.config);
       }
     } catch (e) {
-      message(e.toString());
+      final reason = e.toString().replaceFirst('Exception: ', '');
+      message(switch (action) {
+        '推送源' => '批量推送源失败!\nErrorMsg: $reason',
+        '保存源' => '源《${current[name]}》保存失败!\nErrorMsg: $reason',
+        _ => reason,
+      });
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -462,7 +486,7 @@ class _SourcesState extends State<Sources> {
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
           decoration: decoration('筛选源').copyWith(
             prefixIcon: const Icon(Icons.search, color: Color(0xffa8abb2), size: 16),
-            prefixIconConstraints: const BoxConstraints.tightFor(width: 34), contentPadding: EdgeInsets.zero),
+            prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32), contentPadding: EdgeInsets.zero),
           style: TextStyle(color: ink, fontSize: 14),
           onChanged: (v) => setState(() => filter = v))),
         const SizedBox(height: 8),
@@ -555,7 +579,7 @@ class _SourcesState extends State<Sources> {
   @override
   Widget build(BuildContext context) => Title(title: title, color: ink,
     child: Scaffold(backgroundColor: surface,
-      body: SafeArea(child: Column(children: [
+      body: SafeArea(child: Stack(fit: StackFit.expand, children: [Column(children: [
         Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
           child: Row(children: [
@@ -623,5 +647,8 @@ class _SourcesState extends State<Sources> {
             Expanded(child: left), tools(false), Expanded(child: right),
           ]));
         })),
+      ]), if (notices.isNotEmpty) IgnorePointer(child: Align(alignment: Alignment.topCenter,
+        child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: List.of(notices))))),
       ]))));
 }

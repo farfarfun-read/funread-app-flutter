@@ -112,6 +112,22 @@ def replay(browser, version, checkout, *, diagnostic):
         page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
 
+    def check_push(name, first, second):
+        endpoint = "/saveBookSources" if name == "bookSource" else "/saveRssSources"
+        responses[endpoint] = [second]
+        with page.expect_request(base + endpoint) as pushed:
+            if flutter:
+                page.get_by_role("button", name="推送源", exact=True).click()
+            else:
+                page.locator(".menu button").filter(has_text="推送源").click()
+        assert pushed.value.post_data_json == [first, second]
+        page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics, .el-message'))
+            .some(n => ['共计: 2 条', '成功: 1 条', '失败: 1 条', '推送失败的源将用红色字体标注!']
+               .every(s => [n.textContent, n.getAttribute('aria-label')].join(' ').includes(s)))""")
+        if not flutter:
+            expect(page.locator("#source-list .error .source-name")).to_have_text("离线雪😀")
+        page.screenshot(path=out / f"{version}-{name}-push.png")
+
     def check_debug(name, item, key, *, enter=False):
         book_mode = name == "bookSource"
         save = "/saveBookSource" if book_mode else "/saveRssSource"
@@ -377,6 +393,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 assert page.evaluate("localStorage.getItem('history')") == history
                 page.wait_for_timeout(250)
                 page.screenshot(path=out / f"flutter-{name}-list.png")
+                check_push(name, item, second)
                 page.mouse.click(833, 109)
                 type_field("离线雪")
                 page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
@@ -546,6 +563,7 @@ def replay(browser, version, checkout, *, diagnostic):
             expect(page.locator("#source-edit textarea:visible").first).to_have_value("https://second.invalid")
             page.wait_for_timeout(250)
             page.screenshot(path=out / f"{version}-{name}-list.png")
+            check_push(name, source, second)
         page.locator(".brand-link").click()
         expect(item).to_be_visible()
         assert not errors, errors
