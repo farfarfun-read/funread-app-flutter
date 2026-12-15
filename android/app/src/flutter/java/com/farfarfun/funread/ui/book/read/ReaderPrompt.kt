@@ -52,6 +52,9 @@ class ReaderPrompt : ReaderListDialog(height = 164) {
         )
 
         override fun settings() = mapOf(
+            "labels" to labels.mapValues { (key, id) ->
+                if (key == "title") getString(id) else getString(id).uppercase(resources.configuration.locales[0])
+            },
             "message" to getString(if (host.chapter) R.string.reader_chapter_jump_message else R.string.use_browser_open),
             "background" to requireContext().getCompatColor(R.color.background_card)
         )

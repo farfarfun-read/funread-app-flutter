@@ -27,13 +27,15 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
     val chapters = ReadBook.simulatedChapterSize
     val position = ReadBook.durChapterPos
     val prior = context.getString(R.string.previous_chapter)
-    val no = context.getString(R.string.no)
+    val locale = context.resources.configuration.locales[0]
+    val no = context.getString(R.string.no).uppercase(locale)
+    val ok = context.getString(android.R.string.ok).uppercase(locale)
     val question = context.getString(R.string.use_browser_open)
     fun openBrowserPrompt() {
         scenario.onActivity { activity ->
             check(checkNotNull(activity.findViewById<View>(R.id.tv_chapter_name)).performLongClick())
         }
-        expectVisible(context.getString(R.string.open_fun), question, no, context.getString(android.R.string.ok))
+        expectVisible(context.getString(R.string.open_fun), question, no, ok)
     }
     try {
         AppConfig.readUrlInBrowser = true
@@ -47,7 +49,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         expectVisible(prior, absent = question)
         check(!AppConfig.readUrlInBrowser)
         openBrowserPrompt()
-        clickLabel(context.getString(android.R.string.ok))
+        clickLabel(ok)
         expectVisible(prior, absent = question)
         check(AppConfig.readUrlInBrowser)
 
@@ -76,7 +78,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
                 instrumentation.sendPointerSync(event)
                 event.recycle()
             }
-            expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes))
+            expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes).uppercase(locale))
             if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             else {
                 capture("readerChapter")
