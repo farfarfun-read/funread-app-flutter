@@ -167,6 +167,9 @@ def replay(browser, version, checkout, *, diagnostic):
                 ends.append(pos)
             assert first["chapterPos"] in ends, first
             assert writes[-1][0] == "/saveBookProgress" and writes[-1][1]["durChapterIndex"] == 0
+            # The first turn stops at the old bottom. The second leaves 100px of overlap.
+            page.keyboard.press("ArrowDown")
+            page.wait_for_timeout(200)
             page.keyboard.press("ArrowDown")
             page.wait_for_function(recent + ".chapterIndex === 1")
             expect(page).to_have_title("离线山海 | 第二章")
@@ -176,6 +179,16 @@ def replay(browser, version, checkout, *, diagnostic):
                 saved = json.loads(progress.value.post_data)
                 assert saved["durChapterIndex"] == index and saved["durChapterPos"] == 0, saved
                 page.wait_for_timeout(250)
+            page.mouse.click(244, 91)
+            page.wait_for_timeout(400)
+            page.screenshot(path=out / "flutter-settings.png")
+            with page.expect_request(base + "/saveReadConfig") as setting:
+                page.get_by_role("button", name="宋体", exact=True).click()
+            assert setting.value.post_data_json == dict(theme=0, font=1, fontSize=18, readWidth=800,
+                infiniteLoading=True, customFontName="", jumpDuration=0, spacing=dict(paragraph=1, line=.8, letter=0))
+            with page.expect_request(base + "/saveReadConfig") as setting:
+                page.get_by_role("button", name="关闭", exact=True).click()
+            assert setting.value.post_data_json["infiniteLoading"] is False
             page.goto("about:blank")
             page.add_init_script("""if (location.protocol === 'http:') localStorage.setItem('funread_web_hotkeys',
                 JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")

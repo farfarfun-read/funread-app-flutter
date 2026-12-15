@@ -94,7 +94,7 @@ jobs:
         run: |
           apk=$(find build/app/outputs/apk/app/debug -name '*.apk' -print -quit)
           unzip -Z1 "$apk" > "$RUNNER_TEMP/apk.txt"
-          for file in index.html flutter_bootstrap.js main.dart.js canvaskit/canvaskit.wasm assets/fonts/NotoSansCJKsc-Regular.otf assets/fonts/NotoColorEmoji.ttf; do
+          for file in index.html flutter_bootstrap.js main.dart.js canvaskit/canvaskit.wasm assets/fonts/NotoSansCJKsc-Regular.otf assets/fonts/NotoSerifCJKsc-Regular.otf assets/fonts/NotoColorEmoji.ttf; do
             grep -Fx "assets/web/flutter/$file" "$RUNNER_TEMP/apk.txt"
           done
           for abi in arm64-v8a armeabi-v7a; do

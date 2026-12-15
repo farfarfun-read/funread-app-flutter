@@ -1,0 +1,199 @@
+import 'dart:js_interop';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:web/web.dart' as web;
+
+import 'service.dart';
+
+@JS('readLocalFont')
+external JSPromise<JSArrayBuffer> _readLocalFont(JSString family);
+
+BoxDecoration popupPaper(int theme) => BoxDecoration(
+  color: Color(const [0xfffbf8f1, 0xfff8f2e1, 0xffeef5ec, 0xffedf5f8,
+    0xfffaeceb, 0xfff2f3f5, 0xff1e222b][theme]),
+  image: theme == 4 ? null : DecorationImage(
+    image: AssetImage('textures/popup_$theme.png'), alignment: Alignment.topLeft,
+    fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
+);
+
+class ReadingSettings extends StatefulWidget {
+  const ReadingSettings({required this.changed, super.key});
+  final VoidCallback changed;
+
+  @override
+  State<ReadingSettings> createState() => _ReadingSettingsState();
+}
+
+class _ReadingSettingsState extends State<ReadingSettings> {
+  final config = service.config;
+  late String custom = config['customFontName'];
+  bool downloading = false;
+
+  void change(Json map, String key, Object value) {
+    if (map[key] == value) return;
+    setState(() => map[key] = value);
+    if (key == 'theme' && value != 6) service.day = value as int;
+    widget.changed();
+  }
+
+  Future<void> chooseFont() async {
+    final family = custom.trim();
+    if (family.isEmpty) return;
+    final network = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      content: const Text('已经安装在您的设备上的字体请确认输入的字体名称完整无误，或者从网络下载字体。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('确定')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('网络下载')),
+      ],
+    ));
+    if (!mounted || network == null) return;
+    Uri? source;
+    if (network) {
+      final form = GlobalKey<FormState>();
+      source = await showDialog<Uri>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('提示'),
+        content: Form(key: form, child: TextFormField(autofocus: true,
+          decoration: const InputDecoration(labelText: '请输入 字体网络链接'),
+          validator: (v) {
+            final uri = Uri.tryParse(v?.trim() ?? '');
+            if (uri == null || !['http', 'https'].contains(uri.scheme) ||
+                uri.host.isEmpty || uri.userInfo.isNotEmpty) return '请输入有效的 http/https 字体链接';
+            source = uri;
+            return null;
+          })),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, source);
+          }, child: const Text('确定')),
+        ],
+      ));
+      if (source == null || !mounted) return;
+    }
+    setState(() => downloading = true);
+    try {
+      final JSArrayBuffer bytes;
+      if (network) {
+        final response = await web.window.fetch(source.toString().toJS).toDart;
+        if (!response.ok) throw Exception('HTTP ${response.status}');
+        bytes = await response.arrayBuffer().toDart;
+      } else {
+        bytes = await _readLocalFont(family.toJS).toDart;
+      }
+      await web.FontFace('FunRead', bytes).load().toDart;
+      final loader = FontLoader('custom:$family')
+        ..addFont(Future.value(bytes.toDart.asByteData()));
+      await loader.load();
+      if (!mounted) return;
+      config['customFontName'] = family;
+      config['font'] = -1;
+      widget.changed();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('字体加载成功！')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        network ? '下载失败，请检查您输入的 url' : '无法读取本地字体，请检查字体名称和浏览器权限')));
+    } finally {
+      if (mounted) setState(() => downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final mobile = screen.width < 776;
+    final theme = config['theme'] as int;
+    final night = theme == 6;
+    final ink = Color(night ? 0xffc8cdd3 : 0xff1f2329);
+    final accent = Color(night ? 0xffff7a8a : 0xffc8233a);
+    final edge = Color(night ? 0xff4b5262 : 0x24000000);
+    final spacing = config['spacing'] as Json;
+    const colors = [0xccfaf5eb, 0xccf5eacc, 0xcce6f2e6, 0xcce4f1f5, 0xccf5e4e4, 0xcce0e0e0, 0x80000000];
+    const fonts = ['雅黑', '宋体', '楷书'];
+
+    Widget row(String label, List<Widget> controls) => Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Row(children: [
+        SizedBox(width: 70, child: Text(label, style: TextStyle(fontSize: 13,
+          color: Color(night ? 0xff9ca3af : 0xff555962)))),
+        Expanded(child: Wrap(spacing: 10, runSpacing: 8, children: controls)),
+      ]),
+    );
+
+    Widget option(String label, bool selected, VoidCallback? tap) => Semantics(selected: selected,
+      child: OutlinedButton(onPressed: tap, style: OutlinedButton.styleFrom(
+        foregroundColor: selected ? accent : ink, minimumSize: const Size(72, 34),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        side: BorderSide(color: selected ? accent : edge),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ), child: Text(label, style: const TextStyle(fontSize: 13))));
+
+    Widget adjust(String label, Json map, String key, num step, num min, [num? max, int digits = 0]) {
+      final value = map[key] as num;
+      Widget adjustButton(int direction) {
+        final disabled = direction < 0 ? value <= min : max != null && (key == 'readWidth' ? value + step > max : value >= max);
+        return Expanded(child: IconButton(
+          tooltip: '${direction < 0 ? "减小" : "增大"}$label', color: ink, iconSize: 16,
+          icon: Icon(direction < 0 ? Icons.remove : Icons.add),
+          onPressed: disabled ? null : () {
+            num next = value + step * direction;
+            if (digits != 0) next = ((next * 100).round() / 100).clamp(min, max!);
+            change(map, key, next);
+          },
+        ));
+      }
+      return row(label, [Container(width: 274, height: 36,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
+        child: Row(children: [
+          adjustButton(-1), VerticalDivider(color: edge, indent: 8, endIndent: 8),
+          Expanded(child: Text(value.toStringAsFixed(digits), textAlign: TextAlign.center,
+            style: TextStyle(color: ink, fontWeight: FontWeight.w600))),
+          VerticalDivider(color: edge, indent: 8, endIndent: 8), adjustButton(1),
+        ]),
+      )]);
+    }
+
+    final body = Material(color: Colors.transparent, child: Ink(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      decoration: popupPaper(theme),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('设置', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.bold)),
+        Flexible(child: SingleChildScrollView(child: Column(children: [
+          row('阅读主题', [
+            for (var i = 0; i < colors.length; i++) Semantics(button: true, selected: i == theme,
+              label: i == 6 ? '夜间' : '主题${i + 1}', child: InkWell(
+                onTap: () => change(config, 'theme', i), child: Container(
+                  width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle,
+                    color: Color(colors[i]), border: Border.all(color: i == theme ? accent : edge)),
+                  child: i == theme || i == 6 ? Icon(i == theme ? Icons.check : Icons.nightlight_round,
+                    size: 18, color: accent) : null))),
+          ]),
+          row('正文字体', [for (var i = 0; i < fonts.length; i++)
+            option(fonts[i], config['font'] == i, () => change(config, 'font', i))]),
+          row('自定字体', [
+            SizedBox(width: 176, height: 34, child: TextFormField(initialValue: custom,
+              style: TextStyle(color: ink, fontSize: 13), onChanged: (v) => custom = v,
+              decoration: InputDecoration(hintText: '请输入自定义的字体名称', hintStyle: TextStyle(color: ink),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 9), border: const OutlineInputBorder()))),
+            option(downloading ? '下载中……' : '保存', config['font'] == -1, downloading ? null : chooseFont),
+          ]),
+          adjust('字体大小', config, 'fontSize', 2, 12, 48),
+          adjust('字距', spacing, 'letter', .01, 0, 1, 2),
+          adjust('行距', spacing, 'line', .1, .4, 2, 1),
+          adjust('段距', spacing, 'paragraph', .1, 0, 3, 1),
+          if (!mobile) adjust('页面宽度', config, 'readWidth', 80, 640, screen.width - 136),
+          adjust('翻页速度', config, 'jumpDuration', 100, 0),
+          row('无限加载', [for (final enabled in [false, true])
+            option(enabled ? '开启' : '关闭', config['infiniteLoading'] == enabled,
+              () => change(config, 'infiniteLoading', enabled))]),
+        ]))),
+      ]),
+    ));
+    return Align(alignment: mobile ? Alignment.bottomCenter : Alignment.topCenter,
+      child: Container(margin: EdgeInsets.only(top: mobile ? 0 : 12),
+        width: mobile ? screen.width : (config['readWidth'] as num).toDouble() - 33,
+        constraints: BoxConstraints(maxHeight: screen.height * .7 + 42),
+        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: body)));
+  }
+}

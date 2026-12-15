@@ -15,6 +15,9 @@ flutter:
     - family: Roboto
       fonts:
         - asset: fonts/NotoSansCJKsc-Regular.otf
+    - family: Noto Serif CJK SC
+      fonts:
+        - asset: fonts/NotoSerifCJKsc-Regular.otf
     - family: Emoji
       fonts:
         - asset: fonts/NotoColorEmoji.ttf

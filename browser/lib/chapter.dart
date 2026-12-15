@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
@@ -5,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'reading_settings.dart';
 import 'service.dart';
 
 class Chapter extends StatefulWidget {
@@ -258,22 +260,22 @@ class _ChapterState extends State<Chapter> {
     if (target != null && mounted) await load(target);
   }
 
-  Future<void> settings() async {
-    double size = (service.config['fontSize'] as num).toDouble();
-    final next = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (_, update) => AlertDialog(title: const Text('设置'), content: Column(
-        mainAxisSize: MainAxisSize.min, children: [
-          Text('字号 ${size.round()}'),
-          Slider(min: 12, max: 48, divisions: 36, value: size.clamp(12, 48).toDouble(),
-            onChanged: (v) => update(() => size = v)),
-        ]), actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, size.round()), child: const Text('确定')),
-        ],
-      ),
-    ));
-    if (!mounted || next == null) return;
-    setState(() => service.config['fontSize'] = next);
+  Timer? pendingSave;
+
+  void settings() {
+    showDialog<void>(context: context, barrierColor: Colors.transparent, builder: (_) =>
+      ReadingSettings(changed: () {
+        if (!mounted) return;
+        setState(() {});
+        pendingSave?.cancel();
+        pendingSave = Timer(const Duration(milliseconds: 500), saveSettings);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) checkBottom();
+        });
+      }));
+  }
+
+  Future<void> saveSettings() async {
     try {
       await service.request('saveReadConfig', service.config);
     } catch (e) {
@@ -284,9 +286,22 @@ class _ChapterState extends State<Chapter> {
   @override
   Widget build(BuildContext context) {
     final config = service.config;
-    final width = (config['readWidth'] as num).toDouble();
+    final screen = MediaQuery.sizeOf(context).width;
+    var width = (config['readWidth'] as num).toDouble();
+    if (screen >= 776) {
+      final excess = width + 136 - screen;
+      width = math.max(640.0, width - (excess > 0 ? (excess / 80).ceil() * 80 : 0));
+      config['readWidth'] = width.toInt();
+    }
     final font = (config['fontSize'] as num).toDouble();
     final spacing = config['spacing'];
+    final family = switch (config['font']) {
+      1 => 'Noto Serif CJK SC',
+      2 => 'KaiTi',
+      -1 => 'custom:${config['customFontName']}',
+      _ => 'Roboto',
+    };
+    final fallbacks = [if (config['font'] == 2) 'Noto Serif CJK SC', 'Roboto', 'Emoji'];
     final theme = (config['theme'] as int).clamp(0, 6);
     final night = theme == 6;
     BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
@@ -296,9 +311,9 @@ class _ChapterState extends State<Chapter> {
         alignment: Alignment.topLeft, fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
     );
     final background = paper('body', [0xffebe5d8, 0xffe8dec4, 0xffd8e7d6, 0xffd8e6ec, 0xffebcece, 0xffdcdde0, 0xff111318]);
-    final color = Color(night ? 0xffe5e7eb : 0xff1f2329);
-    final popup = paper('popup', [0xfffbf8f1, 0xfff8f2e1, 0xffeef5ec, 0xffedf5f8, 0xfffaeceb, 0xfff2f3f5, 0xff1e222b]);
-    final mobile = MediaQuery.sizeOf(context).width < width + 140;
+    final color = Color(night ? 0xffc8cdd3 : 0xff23201c);
+    final popup = popupPaper(theme);
+    final mobile = MediaQuery.sizeOf(context).width < 776;
     final content = DecoratedBox(decoration: paper('content',
       [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
       child: SingleChildScrollView(controller: scroll,
@@ -307,9 +322,10 @@ class _ChapterState extends State<Chapter> {
           for (final line in lines)
             if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: (font * 1.35).round() * 1.75),
               child: Text(chapters[line.chapter]['title'], style: TextStyle(height: 1.4,
+                fontFamily: family, fontFamilyFallback: fallbacks,
                 fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
             else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
-              child: paragraph(line.text!, TextStyle(fontSize: font, color: color,
+              child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
                 height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
         ]))));
     Widget tool(String label, IconData icon, VoidCallback action) => Ink(decoration: popup,
@@ -339,10 +355,10 @@ class _ChapterState extends State<Chapter> {
           : mobile ? Column(children: [tools, Expanded(child: SizedBox(width: double.infinity, child: content)), arrows])
           : Container(decoration: background, alignment: Alignment.center,
             child: Material(type: MaterialType.transparency, child: SizedBox(
-              width: math.max(140, width + 140), child: Stack(children: [
-              Positioned.fill(left: 70, right: 70, child: content),
-              Positioned(top: 0, right: width + 79, child: tools),
-              Positioned(bottom: 0, left: width + 79, child: arrows),
+              width: width + 136, child: Stack(children: [
+              Positioned.fill(left: 68, right: 68, child: content),
+              Positioned(top: 0, right: width + 77, child: tools),
+              Positioned(bottom: 0, left: width + 77, child: arrows),
             ])))),
         )));
   }

@@ -13,8 +13,10 @@ done
 cp ../android/modules/web/src/assets/imgs/themes/*.png textures/
 python3 - <<'PY'
 from fontTools.ttLib import TTCollection
-fonts = TTCollection("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc").fonts
-next(f for f in fonts if f["name"].getDebugName(6) == "NotoSansCJKsc-Regular").save("fonts/NotoSansCJKsc-Regular.otf")
+for family in ["Sans", "Serif"]:
+    name = f"Noto{family}CJKsc-Regular"
+    fonts = TTCollection(f"/usr/share/fonts/opentype/noto/Noto{family}CJK-Regular.ttc").fonts
+    next(f for f in fonts if f["name"].getDebugName(6) == name).save(f"fonts/{name}.otf")
 PY
 cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
 flutter pub get
