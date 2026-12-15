@@ -181,6 +181,10 @@ internal object NativeCore {
     external fun photoRotation(degrees: Float): Float
     external fun photoOffset(start: Float, end: Float, extent: Float): Int
     external fun photoResistance(overScroll: Float, delta: Float, limit: Int): Float
+    external fun mangaFooter(
+        hidden: BooleanArray, name: CharArray, pageLabel: CharArray, chapterLabel: CharArray,
+        ratioLabel: CharArray, ratio: CharArray, page: Int, pages: Int, chapter: Int, chapters: Int
+    ): CharArray?
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?

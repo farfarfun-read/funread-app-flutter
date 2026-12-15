@@ -1,7 +1,57 @@
 use jni::JNIEnv;
-use jni::objects::{JIntArray, JObject, ReleaseMode};
-use jni::sys::{jboolean, jfloatArray, jint};
+use jni::objects::{JBooleanArray, JCharArray, JIntArray, JObject, ReleaseMode};
+use jni::sys::{jboolean, jcharArray, jfloatArray, jint};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaFooter(
+    env: JNIEnv,
+    _object: JObject,
+    hidden: JBooleanArray,
+    name: JCharArray,
+    page_label: JCharArray,
+    chapter_label: JCharArray,
+    ratio_label: JCharArray,
+    ratio: JCharArray,
+    page: jint,
+    pages: jint,
+    chapter: jint,
+    chapters: jint,
+) -> jcharArray {
+    let result = (|| {
+        let mut flags = [0; 7];
+        if env.get_array_length(&hidden).ok()? != 7 {
+            return None;
+        }
+        env.get_boolean_array_region(&hidden, 0, &mut flags).ok()?;
+        let mut text = Vec::new();
+        if flags[0] == 0 {
+            text.extend(crate::content::read(&env, &name)?);
+            text.push(32);
+        }
+        for (i, label, index, count) in [
+            (1, page_label, page, pages),
+            (3, chapter_label, chapter, chapters),
+        ] {
+            if flags[i] == 0 {
+                if flags[i + 1] == 0 {
+                    text.extend(crate::content::read(&env, &label)?);
+                }
+                text.extend(format!("{}/{count} ", index.wrapping_add(1)).encode_utf16());
+            }
+        }
+        if flags[5] == 0 {
+            if flags[6] == 0 {
+                text.extend(crate::content::read(&env, &ratio_label)?);
+            }
+            text.extend(crate::content::read(&env, &ratio)?);
+        }
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 // JVM roundToInt breaks ties toward positive infinity.
 fn rounded_edge(value: f32) -> f32 {

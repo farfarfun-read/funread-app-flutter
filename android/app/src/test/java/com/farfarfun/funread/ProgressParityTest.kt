@@ -13,6 +13,7 @@ import com.farfarfun.funread.model.prefetchAction
 import com.farfarfun.funread.model.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.speechQueue
+import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import java.text.DecimalFormat
@@ -270,6 +271,31 @@ class ProgressParityTest {
         }
         assertEquals(null, NativeCore.mangaMatrix(0, 0, 0, -1))
         assertEquals(null, NativeCore.mangaMatrix(0, 256, 0, 0))
+    }
+
+    @Test
+    fun comicFooterRetainsLabelOrderAndSpacesForAllVisibilityCombinations() {
+        val format = DecimalFormat("0.0%", DecimalFormatSymbols(Locale.US))
+        for (mask in 0..127) for (name in listOf("", "第一话😀", "\uD800")) {
+            val hide = BooleanArray(7) { mask and (1 shl it) != 0 }
+            val config = MangaFooterConfig(
+                hideChapterName = hide[0], hidePageNumber = hide[1], hidePageNumberLabel = hide[2],
+                hideChapter = hide[3], hideChapterLabel = hide[4],
+                hideProgressRatio = hide[5], hideProgressRatioLabel = hide[6]
+            )
+            val comic = MangaPage(1, 4, index = 2, imageCount = 6, mChapterName = name)
+            val expected = buildString {
+                if (!hide[0]) append("$name ")
+                if (!hide[1]) append(if (hide[2]) "3/6 " else "页3/6 ")
+                if (!hide[3]) append(if (hide[4]) "2/4 " else "章2/4 ")
+                if (!hide[5]) append(if (hide[6]) "37.5%" else "进度37.5%")
+            }
+            assertEquals(expected, NativeCore.mangaFooter(
+                hide, name.toCharArray(), "页".toCharArray(), "章".toCharArray(), "进度".toCharArray(),
+                "37.5%".toCharArray(), 2, 6, 1, 4
+            )?.concatToString())
+            assertEquals(expected, comic.footer(config, format, "页", "章", "进度"))
+        }
     }
 
     @Test
