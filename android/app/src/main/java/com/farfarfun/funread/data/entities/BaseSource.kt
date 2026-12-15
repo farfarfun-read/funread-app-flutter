@@ -16,9 +16,8 @@ import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.help.source.sourceScriptEnd
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.GSONStrict
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.fromJsonArray
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.has
 import com.farfarfun.funread.utils.printOnDebug
 import org.intellij.lang.annotations.Language
@@ -104,12 +103,9 @@ interface BaseSource : JsExtensions {
             try {
                 val end = it.sourceScriptEnd(ignoreCase = true)
                 val json = if (end < 0) it else evalJS(it.substring(4, end)).toString()
-                GSONStrict.fromJsonObject<Map<String, String>>(json).getOrNull()?.let { map ->
-                    putAll(map)
-                } ?: GSON.fromJsonObject<Map<String, String>>(json).getOrNull()?.let { map ->
+                decodeRuleMap(json) {
                     log("请求头规则 JSON 格式不规范，请改为规范格式")
-                    putAll(map)
-                }
+                }?.let { putAll(it) }
             } catch (e: Exception) {
                 AppLog.put("执行请求头规则出错\n$e", e)
             }
@@ -133,14 +129,14 @@ interface BaseSource : JsExtensions {
 
     fun getLoginHeaderMap(): Map<String, String>? {
         val cache = getLoginHeader() ?: return null
-        return GSON.fromJsonObject<Map<String, String>>(cache).getOrNull()
+        return decodeRuleMap(cache)
     }
 
     /**
      * 保存登录头部信息,map格式,访问时自动添加
      */
     fun putLoginHeader(header: String) {
-        val headerMap = GSON.fromJsonObject<Map<String, String>>(header).getOrNull()
+        val headerMap = decodeRuleMap(header)
         val cookie = headerMap?.get("Cookie") ?: headerMap?.get("cookie")
         cookie?.let {
             CookieStore.replaceCookie(getKey(), it)
@@ -169,7 +165,7 @@ interface BaseSource : JsExtensions {
     }
 
     fun getLoginInfoMap(): Map<String, String>? {
-        return GSON.fromJsonObject<Map<String, String>>(getLoginInfo()).getOrNull()
+        return decodeRuleMap(getLoginInfo())
     }
 
     /**

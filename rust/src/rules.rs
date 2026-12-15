@@ -115,6 +115,56 @@ fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     Vec::new()
 }
 
+struct RuleFields;
+
+impl<'de> serde::de::Visitor<'de> for RuleFields {
+    type Value = Vec<String>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a rule object with string values")
+    }
+
+    fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+        // Preserve entry order, including duplicate keys for Gson compatibility checks.
+        let mut fields = Vec::new();
+        while let Some((key, value)) = map.next_entry::<String, String>()? {
+            fields.extend([key, value]);
+        }
+        Ok(fields)
+    }
+}
+
+fn rule_fields(json: &str) -> Option<Vec<String>> {
+    use serde::Deserializer;
+    let mut decoder = serde_json::Deserializer::from_str(json);
+    let fields = decoder.deserialize_map(RuleFields).ok()?;
+    decoder.end().ok()?;
+    Some(fields)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFields(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jobjectArray {
+    let result = (|| {
+        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
+        let values = rule_fields(&json)?;
+        let size = i32::try_from(values.len()).ok()?;
+        let fields = env
+            .new_object_array(size, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, text) in values.into_iter().enumerate() {
+            let field = env.auto_local(env.new_string(text).ok()?);
+            env.set_object_array_element(&fields, i as i32, &field)
+                .ok()?;
+        }
+        Some(fields.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum WebViewOption {
@@ -843,6 +893,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_entries_keep_wire_order_case_and_duplicates() {
+        let row = rule_fields(r#"{"z":"雪😀","A":"1","a":"\n","\u0041":"2"}"#).unwrap();
+        assert_eq!(row, ["z", "雪😀", "A", "1", "a", "\n", "A", "2"]);
+        for source in ["[]", "{}{}", r#"{"x":null}"#, r#"{"x":1}"#, "{x:'a'}"] {
+            assert!(rule_fields(source).is_none());
+        }
+    }
 
     #[test]
     fn scalar_options_preserve_flag_type_and_exact_server_id() {

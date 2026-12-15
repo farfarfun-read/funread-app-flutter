@@ -30,7 +30,7 @@ import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.JsURL
 import com.farfarfun.funread.utils.MD5Utils
@@ -39,7 +39,6 @@ import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.compress.LibArchiveUtils
 import com.farfarfun.funread.utils.createFileReplace
 import com.farfarfun.funread.utils.externalCache
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isMainThread
 import com.farfarfun.funread.utils.longToastOnUi
@@ -144,7 +143,7 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     fun connect(urlStr: String, header: String?): StrResponse {
-        val headerMap = GSON.fromJsonObject<Map<String, String>>(header).getOrNull()
+        val headerMap = decodeRuleMap(header)
         val analyzeUrl = AnalyzeUrl(
             urlStr,
             headerMapF = headerMap,

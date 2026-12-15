@@ -7,6 +7,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.fromJsonObject
@@ -29,6 +30,29 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun headerAndVariableMapsMatchGsonOrderWarningsAndCoercion() {
+        assumeTrue(NativeCore.available)
+        val many = (1..2048).associate { "a$it" to "雪😀$it" }
+        for (row in listOf(emptyMap(), linkedMapOf("z" to " ", "Cookie" to "a=b", "cookie" to "a=c",
+            "\n" to "\u0000", "" to "😀"), many)) {
+            val json = GSON.toJson(row)
+            assertEquals(row.size * 2, NativeCore.ruleFields(json.toCharArray())?.size)
+            assertEquals(row.toList(), decodeRuleMap(json)?.toList())
+        }
+        for (json in listOf(
+            "{key:'value'}", """{"a":1,"b":true,"c":null}""", """{"a":["1"],"b":{"k":2}}""",
+            """{"x":"one","\u0078":"two"}""", """{"x":"\uD800"}""", "{", "[]", "null", null
+        )) {
+            val strict = GSONStrict.fromJsonObject<Map<String, String>>(json).getOrNull()
+            val fallback = GSON.fromJsonObject<Map<String, String>>(json).getOrNull()
+            var warnings = 0
+            assertEquals(fallback?.toList(), decodeRuleMap(json)?.toList())
+            assertEquals((strict ?: fallback)?.toList(), decodeRuleMap(json) { warnings++ }?.toList())
+            assertEquals(if (strict == null && fallback != null) 1 else 0, warnings)
+        }
+    }
+
     @Test
     fun requestOptionsMatchGsonWithTheSameLenientWarnings() {
         assumeTrue(NativeCore.available)

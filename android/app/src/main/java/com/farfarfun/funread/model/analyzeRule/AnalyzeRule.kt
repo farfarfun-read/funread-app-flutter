@@ -19,10 +19,8 @@ import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.GSONStrict
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.getOrPutLimit
 import com.farfarfun.funread.utils.isDataUrl
 import com.farfarfun.funread.utils.isJson
@@ -411,21 +409,12 @@ class AnalyzeRule(
         fun applyPut(start: Int, end: Int) {
             vRuleStr = vRuleStr.replace(ruleStr.substring(start, end), "")
             val putJsonStr = ruleStr.substring(start + 5, end)
-            val putJson = GSONStrict.fromJsonObject<Map<String, String>>(putJsonStr)
-                .getOrNull()
-            if (putJson != null) {
-                putMap.putAll(putJson)
-                return
-            }
-            GSON.fromJsonObject<Map<String, String>>(putJsonStr)
-                .getOrNull()
-                ?.let {
-                    if (!loggedNonStandardJSON) {
-                        Debug.log("≡@put 规则 JSON 格式不规范，请改为规范格式")
-                        loggedNonStandardJSON = true
-                    }
-                    putMap.putAll(it)
+            decodeRuleMap(putJsonStr) {
+                if (!loggedNonStandardJSON) {
+                    Debug.log("≡@put 规则 JSON 格式不规范，请改为规范格式")
+                    loggedNonStandardJSON = true
                 }
+            }?.let { putMap.putAll(it) }
         }
         val ranges = if (NativeCore.available) NativeCore.putRanges(ruleStr.toCharArray()) else null
         if (ranges != null) {
