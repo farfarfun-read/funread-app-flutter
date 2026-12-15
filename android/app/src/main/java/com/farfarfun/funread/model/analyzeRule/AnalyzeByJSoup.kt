@@ -256,13 +256,15 @@ class AnalyzeByJSoup(doc: Any) {
             }
 
             "all" -> textS.add(elements.outerHtml())
-            else -> for (element in elements) {
-
-                val url = element.attr(lastRule)
-
-                if (url.isBlank() || textS.contains(url)) continue
-
-                textS.add(url)
+            else -> {
+                val values = elements.map { it.attr(lastRule) }
+                if (NativeCore.available && values.size > 1) {
+                    NativeCore.selectorAttributes(Array(values.size) { values[it].toCharArray() })?.let { indexes ->
+                        for (i in indexes) textS.add(values[i])
+                        return textS
+                    }
+                }
+                values.filterTo(linkedSetOf()) { it.isNotBlank() }.toCollection(textS)
             }
         }
         return textS

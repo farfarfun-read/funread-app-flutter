@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.interleave
+import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
@@ -30,6 +31,21 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun attributeResultsKeepFirstOccurrencesAndSkipOnlyBlankValues() {
+        assumeTrue(NativeCore.available)
+        val edges = listOf("", " ", "\u2007", "\u00A0\u3000", "\u0085", "\u0000", "\uD800", "\uD801",
+            "a", "A", " a", "a ", "雪😀", "Aa", "BB")
+        val values = edges + List(4096) { "/book/" + it % 1023 } + edges.reversed()
+        val seen = hashSetOf<String>()
+        val expected = values.indices.filter { values[it].isNotBlank() && seen.add(values[it]) }
+        assertEquals(expected, NativeCore.selectorAttributes(Array(values.size) { values[it].toCharArray() })?.toList())
+        val doc = Jsoup.parse("<main></main>")
+        val main = doc.selectFirst("main")!!
+        for (value in values) main.appendElement("a").attr("href", value)
+        assertEquals(expected.map { values[it] }, AnalyzeByJSoup(doc).getStringList("@CSS:a@href"))
+    }
+
     @Test
     fun headerAndVariableMapsMatchGsonOrderWarningsAndCoercion() {
         assumeTrue(NativeCore.available)

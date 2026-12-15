@@ -71,6 +71,7 @@ internal object NativeCore {
     external fun ruleParams(input: CharArray): IntArray?
     external fun pageUrl(input: CharArray, page: Int): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
+    external fun selectorAttributes(values: Array<CharArray>): IntArray?
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?

@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JObject};
+use jni::objects::{JByteArray, JCharArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray};
 use std::ptr;
 
@@ -869,6 +869,30 @@ fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> 
         selected.extend((0..len).filter(|&i| !seen[i as usize]));
     }
     Some(selected)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorAttributes(
+    mut env: JNIEnv,
+    _object: JObject,
+    values: JObjectArray,
+) -> jintArray {
+    let result = (|| {
+        let mut seen = std::collections::HashSet::new();
+        let mut indexes = Vec::new();
+        for i in 0..env.get_array_length(&values).ok()? {
+            let attr = JCharArray::from(env.get_object_array_element(&values, i).ok()?);
+            let units = crate::content::read(&env, &attr)?;
+            env.delete_local_ref(attr).ok()?;
+            if !units.iter().copied().all(crate::content::kotlin_space) && seen.insert(units) {
+                indexes.push(i);
+            }
+        }
+        let output = env.new_int_array(indexes.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &indexes).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
