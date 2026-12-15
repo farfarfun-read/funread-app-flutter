@@ -58,26 +58,8 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
             ReadBook.simulatedChapterSize = 5
             checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
         }
-        // Both APKs place the slider between the two chapter labels.
-        fun row(node: AccessibilityNodeInfo): Int? {
-            if (node.text?.toString() == prior || node.contentDescription?.toString() == prior) {
-                return Rect().apply { node.getBoundsInScreen(this) }.centerY()
-            }
-            for (i in 0 until node.childCount) row(node.getChild(i) ?: continue)?.let { return it }
-            return null
-        }
         for (back in listOf(false, true)) {
-            instrumentation.waitForIdleSync()
-            SystemClock.sleep(300)
-            val y = checkNotNull(row(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
-            val x = context.resources.displayMetrics.widthPixels / 2f
-            val now = SystemClock.uptimeMillis()
-            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y.toFloat(), 0)
-                event.source = InputDevice.SOURCE_TOUCHSCREEN
-                instrumentation.sendPointerSync(event)
-                event.recycle()
-            }
+            tapReaderSlider(0.5f)
             expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes).uppercase(locale))
             if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             else {
@@ -97,5 +79,30 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
             ReadBook.simulatedChapterSize = chapters
             checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
         }
+    }
+}
+
+internal fun tapReaderSlider(fraction: Float) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val prior = context.getString(R.string.previous_chapter)
+    // Both APKs place the slider between the two chapter labels.
+    fun row(node: AccessibilityNodeInfo): Int? {
+        if (node.text?.toString() == prior || node.contentDescription?.toString() == prior) {
+            return Rect().apply { node.getBoundsInScreen(this) }.centerY()
+        }
+        for (i in 0 until node.childCount) row(node.getChild(i) ?: continue)?.let { return it }
+        return null
+    }
+    instrumentation.waitForIdleSync()
+    SystemClock.sleep(300)
+    val y = checkNotNull(row(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
+    val x = context.resources.displayMetrics.widthPixels * fraction
+    val now = SystemClock.uptimeMillis()
+    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y.toFloat(), 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        instrumentation.sendPointerSync(event)
+        event.recycle()
     }
 }

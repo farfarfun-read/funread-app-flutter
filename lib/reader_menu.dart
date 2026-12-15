@@ -31,7 +31,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
 
   Future<Map?> _load() async {
     final config = await _channel.invokeMapMethod('config');
-    if (mounted && config != null) {
+    if (mounted && config != null && config['icons'] != null) {
       await Future.wait([
         for (final bytes in (config['icons'] as Map).values)
           precacheImage(MemoryImage(bytes), context),
@@ -50,12 +50,13 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
     if (!snapshot.hasData) return const SizedBox.shrink();
     final data = {...snapshot.data!, ..._state};
+    final manga = data['manga'] == true;
     final labels = data['labels'] as Map;
     final color = Color(data['text'] as int);
     final accent = Color(data['accent'] as int);
     final max = data['max'] as int;
     final position = (_drag ?? data['position'] as int).clamp(0, max);
-    final style = TextStyle(color: color, fontSize: 12, height: 1.5, letterSpacing: 0);
+    final style = TextStyle(color: color, fontSize: 12, height: 17 / 12, letterSpacing: 0);
     Widget floating(String key) {
       final icon = switch (key) {
         'auto' when data['auto'] == true => 'stop',
@@ -76,13 +77,14 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     }
     Widget chapter(String key) {
       final enabled = data[key] == true;
-      return Flexible(flex: 2, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
+      return ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .32),
+        child: Padding(padding: EdgeInsets.symmetric(horizontal: manga ? 10 : 6),
         child: Semantics(button: true, enabled: enabled, child: InkWell(
           onTap: enabled ? () => _channel.invokeMethod<void>(key) : null,
-          child: Container(constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Container(constraints: BoxConstraints(minHeight: manga ? 39 : 48),
+            padding: manga ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.symmetric(horizontal: 6),
             child: Center(widthFactor: 1, child: Text(labels[key], textAlign: TextAlign.center,
-              style: style.copyWith(fontSize: 14)))),
+              style: style.copyWith(fontSize: 14, height: manga ? 19 / 14 : 1.5)))),
         )),
       ));
     }
@@ -105,7 +107,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     });
     return SingleChildScrollView(child: Column(
       key: _content, mainAxisSize: MainAxisSize.min, children: [
-        GestureDetector(
+        if (!manga) GestureDetector(
           behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
           onTap: () => _channel.invokeMethod<void>('dismiss'),
           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
@@ -116,10 +118,10 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         if (data['ink'] == true) ColoredBox(color: Color(data['divider'] as int),
           child: const SizedBox(height: 1, width: double.infinity)),
         Material(color: Color(data['background'] as int), child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: manga ? 10 : 5),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               chapter('previous'),
-              Expanded(flex: 3, child: SliderTheme(
+              Expanded(child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
@@ -129,9 +131,14 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
                   inactiveTrackColor: color.withValues(alpha: .2),
                 ),
                 child: Slider(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   value: position.toDouble(), max: max.toDouble(),
                   onChangeStart: (_) => _channel.invokeMethod<void>('seekStart'),
-                  onChanged: (value) => setState(() => _drag = value.round()),
+                  onChanged: (value) {
+                    final index = value.round();
+                    if (manga && index != (_drag ?? position)) _channel.invokeMethod<void>('seekTo', index);
+                    setState(() => _drag = index);
+                  },
                   onChangeEnd: (value) {
                     setState(() {
                       _drag = null;
@@ -143,7 +150,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
               )),
               chapter('next'),
             ])),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+          if (!manga) Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (final key in ['catalog', 'aloud', 'style', 'settings']) action(key),
           ]),
         ])),

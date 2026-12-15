@@ -7,7 +7,6 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.animation.Animation
 import android.widget.FrameLayout
-import android.widget.SeekBar
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import com.farfarfun.funread.R
@@ -18,7 +17,6 @@ import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.browser.WebViewActivity
-import com.farfarfun.funread.ui.widget.seekbar.SeekBarChangeListener
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.ConstraintModify
 import com.farfarfun.funread.utils.activity
@@ -37,6 +35,11 @@ class MangaMenu @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : FrameLayout(context, attrs) {
     private val binding = ViewMangaMenuBinding.inflate(LayoutInflater.from(context), this, true)
+    private val controls = MangaControls(this, binding.readerMenuControls)
+    internal var seekMax = 100
+        private set
+    internal var seekPosition = 0
+        private set
     private val callBack: CallBack get() = activity as CallBack
     var canShowMenu: Boolean = false
     private val menuTopIn: Animation by lazy {
@@ -152,6 +155,7 @@ class MangaMenu @JvmOverloads constructor(
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
+        controls.show()
         this.visible()
         binding.titleBar.visible()
         binding.bottomMenu.visible()
@@ -193,36 +197,25 @@ class MangaMenu @JvmOverloads constructor(
         tvChapterName.setOnLongClickListener(chapterViewLongClickListener)
         tvChapterUrl.setOnClickListener(chapterViewClickListener)
         tvChapterUrl.setOnLongClickListener(chapterViewLongClickListener)
+    }
 
-        tvNext.setOnClickListener {
-            ReadManga.moveToNextChapter(true)
+    internal fun onReadAction(action: String, index: Int? = null) {
+        when (action) {
+            "previous" -> ReadManga.moveToPrevChapter(true)
+            "next" -> ReadManga.moveToNextChapter(true)
+            "seekStart" -> binding.vwMenuBg.setOnClickListener(null)
+            "seekTo" -> if (index != null && index in 0..seekMax) {
+                seekPosition = index
+                callBack.skipToPage(index)
+            }
+            "seek" -> binding.vwMenuBg.setOnClickListener { runMenuOut() }
         }
-        tvPre.setOnClickListener {
-            ReadManga.moveToPrevChapter(true)
-        }
-
-        seekReadPage.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    callBack.skipToPage(seekBar.progress)
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                binding.vwMenuBg.setOnClickListener(null)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                binding.vwMenuBg.setOnClickListener { runMenuOut() }
-            }
-        })
     }
 
     fun upSeekBar(value: Int, count: Int) {
-        binding.seekReadPage.apply {
-            max = count.minus(1)
-            progress = value
-        }
+        seekMax = (count - 1).coerceAtLeast(0)
+        seekPosition = value.coerceIn(0, seekMax)
+        controls.update()
     }
 
     interface CallBack {

@@ -240,10 +240,10 @@ for phase in original repeat warm upgrade; do
     adb shell am instrument -w -e class com.farfarfun.funread.MangaReadingTest -e mangaPhase "$phase" \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
     grep -Fq 'OK (1 test)' "$log" || failed=1
-    for panel in mangaView mangaTint; do
+    for panel in mangaView mangaTint mangaMenu; do
         adb exec-out run-as "$app" cat "files/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
     done
 done
-python3 .github/scripts/pixels.py "$out" mangaView mangaTint | tee "$out/manga-pixels.txt" || failed=1
+python3 .github/scripts/pixels.py "$out" mangaView mangaTint mangaMenu | tee "$out/manga-pixels.txt" || failed=1
 maintenance "$out/maintenance-upgrade.txt" || failed=1
 exit "$failed"

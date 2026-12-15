@@ -52,6 +52,11 @@ for screen in sys.argv[2:] or screens:
             if diff.crop(body).getbbox():
                 failures.append(f"{phase} changed image pixels on {screen}")
             continue
+        if screen == "mangaMenu":
+            center = (0, original.height // 3, original.width, original.height * 2 // 3)
+            if diff.crop(center).getbbox():
+                failures.append(f"{phase} changed comic behind controls")
+            continue
         if screen in ("mangaView", "mangaTint"):
             # The clock and battery footer is dynamic. Require every comic pixel above it.
             body = (0, 0, original.width, original.height * 9 // 10)

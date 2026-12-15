@@ -20,6 +20,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import org.junit.Assert.assertEquals
@@ -96,7 +97,7 @@ class MangaReadingTest {
                 }
                 val center = screen.getPixel(screen.width / 2, screen.height / 2)
                 screen.recycle()
-                check(Color.green(center) in (if (name == "mangaView") 220..228 else 108..116)) {
+                check(Color.green(center) in (if (name == "mangaTint") 108..116 else 220..228)) {
                     "$name unexpected center pixel ${Integer.toHexString(center)}"
                 }
             }
@@ -107,6 +108,14 @@ class MangaReadingTest {
                 awaitPage(index)
             }
             capture("mangaView")
+            scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuIn(false) }
+            expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter))
+            capture("mangaMenu")
+            tapReaderSlider(.58f)
+            awaitPage(2)
+            tapReaderSlider(.42f)
+            awaitPage(1)
+            scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuOut(false) }
             scenario.onActivity { it.updateColorFilter(MangaColorFilterConfig(g = 128, l = 160)) }
             awaitPage(1)
             capture("mangaTint")
