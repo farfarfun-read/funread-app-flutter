@@ -56,6 +56,24 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     final max = data['max'] as int;
     final position = (_drag ?? data['position'] as int).clamp(0, max);
     final style = TextStyle(color: color, fontSize: 12, height: 1.5, letterSpacing: 0);
+    Widget floating(String key) {
+      final icon = switch (key) {
+        'auto' when data['auto'] == true => 'stop',
+        'night' when data['night'] == true => 'day',
+        _ => key,
+      };
+      final label = labels[icon == 'stop' ? icon : key];
+      return Tooltip(message: label, excludeFromSemantics: true,
+        child: Semantics(button: true, label: label, child: Material(
+        color: Color(data['floating'] as int), shape: const CircleBorder(), elevation: 2,
+        child: InkWell(customBorder: const CircleBorder(), highlightColor: Color(data['pressed'] as int),
+          onTap: () => _channel.invokeMethod<void>(key),
+          child: SizedBox.square(dimension: 40, child: Center(child: ImageIcon(
+            MemoryImage((data['icons'] as Map)[icon]), size: 24, color: color,
+          ))),
+        ),
+      )));
+    }
     Widget chapter(String key) {
       final enabled = data[key] == true;
       return Flexible(flex: 2, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -85,39 +103,51 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         _channel.invokeMethod<void>('height', height);
       }
     });
-    return Material(color: Color(data['background'] as int), child: SingleChildScrollView(child: Column(
+    return SingleChildScrollView(child: Column(
       key: _content, mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            chapter('previous'),
-            Expanded(flex: 3, child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                tickMarkShape: SliderTickMarkShape.noTickMark,
-                trackShape: const RectangularSliderTrackShape(),
-                trackHeight: 2, activeTrackColor: accent, thumbColor: accent,
-                inactiveTrackColor: color.withValues(alpha: .2),
-              ),
-              child: Slider(
-                value: position.toDouble(), max: max.toDouble(),
-                onChangeStart: (_) => _channel.invokeMethod<void>('seekStart'),
-                onChanged: (value) => setState(() => _drag = value.round()),
-                onChangeEnd: (value) {
-                  setState(() {
-                    _drag = null;
-                    _state['position'] = value.round();
-                  });
-                  _channel.invokeMethod<void>('seek', value.round());
-                },
-              ),
-            )),
-            chapter('next'),
-          ])),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-          for (final key in ['catalog', 'aloud', 'style', 'settings']) action(key),
-        ]),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
+          onTap: () => _channel.invokeMethod<void>('dismiss'),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final key in ['search', 'auto', 'replace', 'night']) floating(key),
+            ])),
+        ),
+        if (data['ink'] == true) ColoredBox(color: Color(data['divider'] as int),
+          child: const SizedBox(height: 1, width: double.infinity)),
+        Material(color: Color(data['background'] as int), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              chapter('previous'),
+              Expanded(flex: 3, child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                  tickMarkShape: SliderTickMarkShape.noTickMark,
+                  trackShape: const RectangularSliderTrackShape(),
+                  trackHeight: 2, activeTrackColor: accent, thumbColor: accent,
+                  inactiveTrackColor: color.withValues(alpha: .2),
+                ),
+                child: Slider(
+                  value: position.toDouble(), max: max.toDouble(),
+                  onChangeStart: (_) => _channel.invokeMethod<void>('seekStart'),
+                  onChanged: (value) => setState(() => _drag = value.round()),
+                  onChangeEnd: (value) {
+                    setState(() {
+                      _drag = null;
+                      _state['position'] = value.round();
+                    });
+                    _channel.invokeMethod<void>('seek', value.round());
+                  },
+                ),
+              )),
+              chapter('next'),
+            ])),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            for (final key in ['catalog', 'aloud', 'style', 'settings']) action(key),
+          ]),
+        ])),
       ],
-    )));
+    ));
   });
 }

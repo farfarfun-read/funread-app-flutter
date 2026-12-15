@@ -839,6 +839,8 @@ class UpgradeParityTest {
                     check(LocalConfig.edit().putInt(helpKey, 1).commit())
                     it.onActivity { activity -> activity.showMenuBar() }
                     val aloud = context.getString(R.string.read_aloud)
+                    expectVisible(context.getString(R.string.search_content), context.getString(R.string.auto_next_page),
+                        context.getString(R.string.replace_rule_title), context.getString(R.string.dark_theme))
                     expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter),
                         context.getString(R.string.chapter_list), aloud, context.getString(R.string.interface_setting),
                         context.getString(R.string.setting))
