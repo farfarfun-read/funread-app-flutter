@@ -21,6 +21,12 @@ flutter:
     - family: ReaderIcons
       fonts:
         - asset: fonts/ReaderIcons.ttf
+    - family: Symbols
+      fonts:
+        - asset: fonts/NotoSansSymbols-Regular.ttf
+    - family: Symbols2
+      fonts:
+        - asset: fonts/NotoSansSymbols2-Regular.ttf
     - family: Emoji
       fonts:
         - asset: fonts/NotoColorEmoji.ttf

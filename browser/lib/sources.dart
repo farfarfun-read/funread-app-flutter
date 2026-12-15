@@ -425,7 +425,8 @@ class _SourcesState extends State<Sources> {
                           decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
                             border: Border.all(color: line), borderRadius: BorderRadius.circular(4),
                             boxShadow: [BoxShadow(color: line, offset: const Offset(0, 2))]),
-                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12))),
+                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12,
+                            fontFamilyFallback: const ['Symbols', 'Symbols2']))),
                       ],
                     ])),
                 TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
