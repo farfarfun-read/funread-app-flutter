@@ -67,8 +67,8 @@ class _SourcesState extends State<Sources> {
   void message(String value, {bool success = false, bool info = false}) {
     if (!mounted) return;
     final tint = Color(info ? 0xff909399 : success ? 0xff67c23a : 0xfff56c6c);
-    final notice = Semantics(liveRegion: true, child: Container(
-      margin: const EdgeInsets.only(top: 16),
+    final notice = Padding(padding: const EdgeInsets.only(top: 16),
+      child: Semantics(container: true, liveRegion: true, child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
         border: Border.all(color: Color.lerp(surface, tint, .2)!), borderRadius: BorderRadius.circular(4)),
@@ -77,7 +77,7 @@ class _SourcesState extends State<Sources> {
         const SizedBox(width: 8),
         Flexible(child: Text(value.replaceAll(RegExp(r'[ \t\r\n]+'), ' '),
           style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
-      ])));
+      ]))));
     setState(() => notices.add(notice));
     Future<void>.delayed(const Duration(seconds: 3), () {
       if (mounted) setState(() => notices.remove(notice));
