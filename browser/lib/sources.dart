@@ -313,14 +313,24 @@ class _SourcesState extends State<Sources> {
     return List.generate(actions.length, (_) => <String>[]);
   }
 
+  String bindingKey(String key) => switch (key.toLowerCase()) {
+    'control' || 'ctrl' => '⌃', 'alt' || 'option' => '⌥', 'shift' => '⇧',
+    'meta' || 'command' || 'cmd' => '⌘', 'escape' => 'esc', ' ' => 'space',
+    'arrowup' => 'up', 'arrowdown' => 'down', 'arrowleft' => 'left', 'arrowright' => 'right',
+    'delete' => 'del', 'insert' => 'ins', '[' => '{', ']' => '}',
+    _ => key.length == 1 ? key.toUpperCase() : key.toLowerCase(),
+  };
+
   List<String> keys(web.KeyboardEvent event) {
-    final key = event.key.toLowerCase();
+    final key = event.key;
+    final code = event.code;
     return [
-      if (event.ctrlKey) 'ctrl', if (event.altKey) 'alt',
-      if (event.shiftKey) 'shift', if (event.metaKey) 'command',
-      if (!['control', 'alt', 'shift', 'meta'].contains(key))
-        const {' ': 'space', 'escape': 'esc', 'arrowdown': 'down', 'arrowup': 'up',
-          'arrowleft': 'left', 'arrowright': 'right'}[key] ?? key,
+      if (event.ctrlKey) '⌃', if (event.altKey) '⌥',
+      if (event.shiftKey) '⇧', if (event.metaKey) '⌘',
+      if (!['Control', 'Alt', 'Shift', 'Meta'].contains(key))
+        if (code.startsWith('Key') || code.startsWith('Digit')) code.substring(code.length - 1)
+        else if (code.startsWith('Numpad')) 'num_${code.substring(6).toLowerCase()}'
+        else bindingKey(key),
     ];
   }
 
@@ -332,7 +342,7 @@ class _SourcesState extends State<Sources> {
       final pressed = keys(event);
       for (var i = 0; i < bindings.length; i++) {
         final match = bindings[i];
-        if (match.isNotEmpty && match.length == pressed.length && match.every(pressed.contains)) {
+        if (match.isNotEmpty && match.length == pressed.length && match.every((key) => pressed.contains(bindingKey(key)))) {
           event.preventDefault();
           act(actions.keys.elementAt(i));
           break;
@@ -352,7 +362,7 @@ class _SourcesState extends State<Sources> {
       event.preventDefault();
       event.stopImmediatePropagation();
       update!(() {
-        if (event.key == 'Escape') {
+        if (event.key == 'Escape' && keys(event).length == 1) {
           recording = null;
         } else {
           draft[row] = keys(event);
@@ -363,26 +373,45 @@ class _SourcesState extends State<Sources> {
     try {
       await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
         update = redraw;
-        return AlertDialog(
-          title: Text(recording == null ? '快捷键设置' : '快捷键设置 / 录入中'),
-          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (var i = 0; i < draft.length; i++) Row(children: [
-              Text(actions.keys.elementAt(i)), const SizedBox(width: 24),
-              Expanded(child: Text(draft[i].isEmpty ? '未设置' : draft[i].join(' + '))),
-              TextButton(onPressed: recording != null ? null : () => redraw(() {
-                draft[i] = [];
-                recording = i;
-              }), child: const Text('编辑')),
-            ]),
-            if (recording != null) const Text('按ESC键结束录入'),
-          ])),
-          actions: [
-            TextButton(onPressed: recording == null ? () {
-              storage.setItem('funread_web_hotkeys', jsonEncode(draft));
-              bindings = draft;
-              Navigator.pop(ctx);
-            } : null, child: const Text('保存')),
-          ],
+        final size = MediaQuery.sizeOf(ctx);
+        final enabled = recording == null;
+        return PopScope<void>(
+          canPop: enabled,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) redraw(() => recording = null);
+          },
+          child: Dialog(
+            backgroundColor: surface, alignment: Alignment.topCenter,
+            insetPadding: EdgeInsets.fromLTRB(12, size.height * .15, 12, 16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            constraints: BoxConstraints.tightFor(width: size.width < 640 ? size.width - 24 : size.width / 2),
+            child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
+              Row(children: [
+                Expanded(child: Text(enabled ? '快捷键设置' : '快捷键设置 / 录入中',
+                  style: TextStyle(fontSize: 18, color: ink))),
+                OutlinedButton.icon(onPressed: !enabled ? null : () {
+                  storage.setItem('funread_web_hotkeys', jsonEncode(draft));
+                  bindings = draft;
+                  Navigator.pop(ctx);
+                }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line)),
+                  icon: const Icon(Icons.check_circle, size: 14), label: const Text('保存')),
+              ]),
+              const SizedBox(height: 16),
+              for (var i = 0; i < draft.length; i++) Row(children: [
+                SizedBox(width: 70, child: Text(actions.keys.elementAt(i), textAlign: TextAlign.end,
+                  style: TextStyle(color: subtle, fontSize: 14))),
+                const SizedBox(width: 21),
+                Expanded(child: Text(draft[i].isEmpty ? '未设置' : draft[i].join(' + '),
+                  style: TextStyle(color: subtle, fontSize: 14))),
+                TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
+                  draft[i] = [];
+                  recording = i;
+                }), style: TextButton.styleFrom(foregroundColor: subtle),
+                  icon: const Icon(Icons.edit_outlined, size: 14), label: const Text('编辑')),
+              ]),
+              if (!enabled) const Text('按ESC键或者点击空白处结束录入'),
+            ])),
+          ),
         );
       }));
     } finally {

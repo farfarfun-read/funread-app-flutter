@@ -112,6 +112,43 @@ def replay(browser, version, checkout, *, diagnostic):
         page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
 
+    def check_shortcuts():
+        def button(label):
+            if flutter:
+                return page.get_by_role("button", name=label, exact=True)
+            if label == "快捷键":
+                return page.locator(".menu button").filter(has_text=label)
+            return page.locator(".el-dialog:visible button").filter(has_text=label)
+
+        def stored():
+            return page.evaluate("JSON.parse(localStorage.getItem('funread_web_hotkeys'))")
+
+        button("快捷键").click()
+        edit = button("编辑")
+        expect(edit).to_have_count(9)
+        edit.nth(2).click()
+        save = button("保存")
+        expect(save).to_be_disabled()
+        page.keyboard.press("Control+g")
+        page.wait_for_timeout(250)
+        page.screenshot(path=out / f"{version}-hotkeys.png")
+        page.keyboard.press("Escape")
+        expect(save).to_be_enabled()
+        save.click()
+        expect(edit).to_have_count(0)
+        saved = stored()
+        assert saved == [[], [], ["⌃", "G"], [], [], [], [], [], []], saved
+        button("快捷键").click()
+        edit.nth(2).click()
+        expect(save).to_be_disabled()
+        page.keyboard.press("Alt+u")
+        page.mouse.click(40, 140)
+        expect(save).to_be_enabled()
+        page.mouse.click(40, 140)
+        expect(edit).to_have_count(0)
+        assert stored() == saved
+        page.wait_for_timeout(250)
+
     def check_push(name, first, second):
         endpoint = "/saveBookSources" if name == "bookSource" else "/saveRssSources"
         responses[endpoint] = [second]
@@ -322,7 +359,8 @@ def replay(browser, version, checkout, *, diagnostic):
             assert json.loads(progress.value.post_data)["durChapterIndex"] == 1
             page.goto("about:blank")
             page.set_viewport_size({"width": 1366, "height": 900})
-            page.add_init_script("""if (location.protocol === 'http:') localStorage.setItem('funread_web_hotkeys',
+            page.add_init_script("""if (location.protocol === 'http:' && !localStorage.getItem('funread_web_hotkeys'))
+                localStorage.setItem('funread_web_hotkeys',
                 JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
                 page.goto("about:blank")
@@ -333,6 +371,8 @@ def replay(browser, version, checkout, *, diagnostic):
                 type_field("离线编辑测试")
                 frame(name, title)
                 assert page.url.endswith("#/" + name)
+                if name == "bookSource":
+                    check_shortcuts()
                 page.keyboard.press("Control+g")
                 page.wait_for_timeout(300)
                 page.evaluate("navigator.clipboard.writeText('')")
@@ -528,6 +568,7 @@ def replay(browser, version, checkout, *, diagnostic):
             expect(field).to_have_value("离线编辑测试")
             capture(name, "/" + name)
             if name == "bookSource":
+                check_shortcuts()
                 page.locator('.mode-tab[href$="/rssSource"]').click()
         for name, prefix in [("rssSource", "source"), ("bookSource", "bookSource")]:
             if name == "bookSource":
@@ -748,8 +789,8 @@ with sync_playwright() as playwright:
     upload(browser, False)
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
-                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push"):
-        baseline = "original-diagnostic" if "Source-" in name else "original"
+                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push", "hotkeys"):
+        baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" else "original"
         before = Image.open(out / f"{baseline}-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:
