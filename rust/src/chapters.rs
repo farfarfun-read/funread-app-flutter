@@ -85,11 +85,32 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheRetry(
     cache_retry(stopped != 0, cancelled != 0, failures).into()
 }
 
+fn export_range(item: &str) -> Option<(&str, &str)> {
+    let (start, end) = item.split_once('-').unwrap_or((item, item));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(start) && digits(end)).then_some((start, end))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportScope(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(input) else {
+        return 0;
+    };
+    // The dialog checks syntax only. Parsing and reversed ranges belong to the exporter.
+    std::str::from_utf8(&bytes)
+        .is_ok_and(|text| text.split(',').all(|item| export_range(item).is_some()))
+        .into()
+}
+
 fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
     let mut selected = HashSet::new();
     let mut indices = Vec::new();
     for item in text.split(',') {
-        let (first, last) = item.split_once('-').unwrap_or((item, item));
+        let (first, last) = export_range(item)?;
         let start = first.parse::<i32>().ok()?;
         let end = last.parse::<i32>().ok()?;
         if start < 0 || start > end {

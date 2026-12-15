@@ -186,6 +186,7 @@ internal object NativeCore {
     external fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
     external fun volumePlaceholder(url: CharArray, title: CharArray): Boolean
+    external fun exportScope(input: ByteArray): Boolean
     external fun exportVolumes(input: ByteArray, count: Int, size: Int): Array<IntArray>?
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
     external fun mergeSearch(input: ByteArray): IntArray?

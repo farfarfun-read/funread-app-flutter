@@ -1,6 +1,7 @@
 package com.farfarfun.funread.utils
 
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 
 // 匹配待“输入的章节”字符串
 private val regexEpisode = Regex("\\d+(-\\d+)?(,\\d+(-\\d+)?)*")
@@ -23,5 +24,8 @@ fun enableCustomExport(): Boolean {
  * @return 是否正确
  */
 fun verificationField(text: String): Boolean {
+    if (NativeCore.available && text.all { it.code < 128 }) {
+        return NativeCore.exportScope(text.toByteArray())
+    }
     return text.matches(regexEpisode)
 }

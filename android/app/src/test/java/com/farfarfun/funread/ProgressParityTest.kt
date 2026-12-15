@@ -4,6 +4,7 @@ import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.enqueueChapters
 import com.farfarfun.funread.model.cacheEnd
+import com.farfarfun.funread.utils.verificationField
 import com.farfarfun.funread.model.prefetchEnd
 import com.farfarfun.funread.model.cacheRetry
 import com.farfarfun.funread.model.PrefetchAction
@@ -317,6 +318,20 @@ class ProgressParityTest {
         }
         assertEquals("ePub", UrlUtil.getSuffix("""https://ci.invalid/1.ePub,{"type":"jpg"}""", "jpg"))
         assertEquals("jpg", UrlUtil.getSuffix("a.abcdef", "jpg"))
+    }
+
+    @Test
+    fun epubScopeChecksSyntaxBeforeResolvingChapterBounds() {
+        assumeTrue(NativeCore.available)
+        val pattern = Regex("\\d+(-\\d+)?(,\\d+(-\\d+)?)*")
+        val parts = listOf("", "0", "001", "4-2", "999999999999", "3-4-5", "1-", "+2", "１", "١", "😀", "x")
+        for (a in parts) for (b in parts) for (join in listOf(",", "-", "", " ", ",,", "\n")) {
+            val input = a + join + b
+            val expected = pattern.matches(input)
+            assertEquals(input, expected, verificationField(input))
+            if (input.all { it.code < 128 }) assertEquals(input, expected, NativeCore.exportScope(input.toByteArray()))
+        }
+        assertTrue(verificationField("1,".repeat(10000) + "2-5"))
     }
 
     @Test
