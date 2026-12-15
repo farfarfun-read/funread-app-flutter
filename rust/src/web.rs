@@ -54,7 +54,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webViewString
 fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
     [name, url].into_iter().all(|field| {
         if batch {
-            field.iter().any(|&unit| !crate::content::kotlin_space(unit))
+            field
+                .iter()
+                .any(|&unit| !crate::content::kotlin_space(unit))
         } else {
             !field.is_empty()
         }

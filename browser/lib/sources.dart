@@ -33,7 +33,7 @@ class _SourcesState extends State<Sources> {
   static final lists = {true: <Json>[], false: <Json>[]};
   List<Json> get sources => lists[widget.book]!;
   set sources(List<Json> rows) => lists[widget.book] = rows;
-  Set<String> failed = {};
+  static final savedUrls = <String>{};
   late final selected = previous?.$2 ?? <String>{};
   bool busy = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
@@ -68,13 +68,15 @@ class _SourcesState extends State<Sources> {
     if (!mounted) return;
     final tint = Color(info ? 0xff909399 : success ? 0xff67c23a : 0xfff56c6c);
     final notice = Semantics(liveRegion: true, child: Container(
-      margin: const EdgeInsets.only(top: 16), padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
         border: Border.all(color: Color.lerp(surface, tint, .2)!), borderRadius: BorderRadius.circular(4)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(info ? Icons.info : success ? Icons.check_circle : Icons.cancel, color: tint, size: 16),
         const SizedBox(width: 8),
-        Flexible(child: Text(value, style: TextStyle(fontSize: 14, color: tint, fontFamilyFallback: const ['Emoji']))),
+        Flexible(child: Text(value.replaceAll(RegExp(r'[ \t\r\n]+'), ' '),
+          style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
       ])));
     setState(() => notices.add(notice));
     Future<void>.delayed(const Duration(seconds: 3), () {
@@ -183,9 +185,12 @@ class _SourcesState extends State<Sources> {
           message('正在推送中', info: true);
           final data = await service.request('save${kind}s', sources) as List;
           if (!mounted) return;
-          final saved = data.map((v) => v[url]).toSet();
-          failed = sources.map((v) => v[url] as String).where((v) => !saved.contains(v)).toSet();
           final count = sources.length - data.length;
+          if (count > 0) {
+            savedUrls
+              ..clear()
+              ..addAll(data.map((v) => v[url] as String));
+          }
           final warning = count > 0 ? '\n推送失败的源将用红色字体标注!' : '';
           message('批量推送源到「FunRead」\n共计: ${sources.length} 条\n成功: ${data.length} 条\n失败: $count 条$warning', success: true);
         case '调试源':
@@ -414,7 +419,6 @@ class _SourcesState extends State<Sources> {
       throw const FormatException('上传的源格式错误');
     }
     sources = data.cast<Json>().toList();
-    failed.clear();
   }
 
   void importFile() {
@@ -496,6 +500,7 @@ class _SourcesState extends State<Sources> {
           action('删除', Icons.delete_outline, busy || checked.isEmpty ? null : () => deleteRows(checked), danger: true),
           action('清空', Icons.delete_outline, busy || sources.isEmpty ? null : () => setState(() {
             lists[!widget.book]!.clear();
+            savedUrls.clear();
             selected.clear();
             setRows([]);
           }), danger: true),
@@ -512,7 +517,8 @@ class _SourcesState extends State<Sources> {
           final title = row[name] as String;
           final editing = address == current[url];
           final marked = selected.contains(address);
-          final tint = failed.contains(address) ? const Color(0xfff56c6c) : blue;
+          final failed = savedUrls.isNotEmpty && !savedUrls.contains(address);
+          final tint = failed ? Color(night ? 0xffe88080 : 0xfff56c6c) : blue;
           void toggle() => setState(() {
             if (!selected.add(address)) selected.remove(address);
           });
@@ -523,7 +529,7 @@ class _SourcesState extends State<Sources> {
           return Container(height: 40, margin: const EdgeInsets.only(bottom: 6),
             decoration: BoxDecoration(color: editing ? blue.withAlpha(26) : null,
               borderRadius: BorderRadius.circular(4), border: Border.all(
-                color: editing ? blue : marked || failed.contains(address) ? tint : line)),
+                color: editing ? blue : marked || failed ? tint : line)),
             padding: const EdgeInsets.only(right: 18),
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: Semantics(container: true, enabled: true, checked: marked, label: '$title $address', onTap: toggle,
@@ -532,7 +538,7 @@ class _SourcesState extends State<Sources> {
                   Icon(marked ? Icons.check_box : Icons.check_box_outline_blank, color: marked ? tint : line, size: 16),
                   const SizedBox(width: 8),
                   Expanded(child: Tooltip(message: title, child: Text(title, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: marked || failed.contains(address) ? tint : subtle,
+                    style: TextStyle(fontSize: 14, color: marked || failed ? tint : subtle,
                       fontFamilyFallback: const ['Emoji'])))),
                 ])))),
               Semantics(container: true, excludeSemantics: true, button: true, label: '编辑 $title', onTap: edit,
@@ -594,7 +600,8 @@ class _SourcesState extends State<Sources> {
             },
               child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
                 fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
-            const Text('  /  ', style: TextStyle(color: Color(0xffa8abb2))),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 10),
+              child: Text('/', style: TextStyle(color: Color(0xffa8abb2)))),
             Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
             const SizedBox(width: 18),
             Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(

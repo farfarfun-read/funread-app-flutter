@@ -122,8 +122,13 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.locator(".menu button").filter(has_text="推送源").click()
         assert pushed.value.post_data_json == [first, second]
         expect_partial_push(page)
+        page.wait_for_timeout(350)
         if not flutter:
             expect(page.locator("#source-list .error .source-name")).to_have_text("离线雪😀")
+        bounds = page.evaluate("""() => [...document.querySelectorAll('flt-semantics, .el-message')]
+            .filter(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('共计: 2 条'))
+            .map(n => n.getBoundingClientRect().toJSON())""")
+        assert any(0 < box["height"] <= 40 and box["width"] > 500 and box["bottom"] < 133 for box in bounds), bounds
         page.screenshot(path=out / f"{version}-{name}-push.png")
 
     def check_debug(name, item, key, *, enter=False):
@@ -743,8 +748,8 @@ with sync_playwright() as playwright:
     upload(browser, False)
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
-                 "bookSource-list", "rssSource-list"):
-        baseline = "original-diagnostic" if name.endswith("Source-list") else "original"
+                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push"):
+        baseline = "original-diagnostic" if "Source-" in name else "original"
         before = Image.open(out / f"{baseline}-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:
