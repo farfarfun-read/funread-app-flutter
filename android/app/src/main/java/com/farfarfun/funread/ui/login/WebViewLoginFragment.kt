@@ -26,6 +26,8 @@ import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.gone
+import com.farfarfun.funread.utils.WebPage
+import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.snackbar
@@ -107,10 +109,8 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
             }
 
             private fun shouldOverrideUrlLoading(url: Uri): Boolean {
-                when (url.scheme) {
-                    "http", "https" -> {
-                        return false
-                    }
+                when (WebPage.LOGIN.target(url.scheme)) {
+                    WebTarget.PAGE -> return false
 
                     else -> {
                         binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {

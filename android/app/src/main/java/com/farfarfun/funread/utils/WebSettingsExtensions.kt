@@ -40,6 +40,39 @@ fun WebSettings.setDarkeningAllowed(allow: Boolean) {
         }
     }
 }
+
+internal enum class WebTarget { PAGE, IMPORT, CONFIRM }
+
+internal enum class WebPage(private val code: Int) {
+    LOGIN(0), BROWSER(1), RSS(2);
+
+    fun target(scheme: String?): WebTarget {
+        if (NativeCore.available) {
+            return when (NativeCore.webTarget(scheme.orEmpty().toByteArray(), code)) {
+                0 -> WebTarget.PAGE
+                1 -> WebTarget.IMPORT
+                else -> WebTarget.CONFIRM
+            }
+        }
+        return when {
+            scheme == "http" || scheme == "https" -> WebTarget.PAGE
+            this == RSS && scheme == "jsbridge" -> WebTarget.PAGE
+            this != LOGIN && scheme == "funread" -> WebTarget.IMPORT
+            this == RSS && (scheme == "legado" || scheme == "yuedu") -> WebTarget.IMPORT
+            else -> WebTarget.CONFIRM
+        }
+    }
+
+    fun useTitle(title: String, url: String?, current: String?): Boolean {
+        if (NativeCore.available) {
+            return NativeCore.usePageTitle(title.toCharArray(), url.orEmpty().toCharArray(),
+                current.orEmpty().toCharArray(), this == RSS)
+        }
+        return title != url && title != current && title.isNotBlank() &&
+            (this != RSS || url != "about:blank" && !url.orEmpty().contains(title))
+    }
+}
+
 internal fun WebView.handleWebBack(
     custom: Boolean,
     callback: WebChromeClient.CustomViewCallback?,

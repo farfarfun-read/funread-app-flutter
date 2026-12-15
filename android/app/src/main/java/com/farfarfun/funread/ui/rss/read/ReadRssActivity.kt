@@ -51,6 +51,8 @@ import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.keepScreenOn
+import com.farfarfun.funread.utils.WebPage
+import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.setDarkeningAllowed
@@ -457,12 +459,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
             view.title?.let { title ->
-                if (title != url
-                    && title != view.url
-                    && title.isNotBlank()
-                    && url != "about:blank"
-                    && !url.contains(title)
-                ) {
+                if (WebPage.RSS.useTitle(title, url, view.url)) {
                     updateBrowserTitle(binding.titleBar, title)
                 } else {
                     updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
@@ -505,19 +502,17 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                     return true
                 }
             }
-            when (url.scheme) {
-                "http", "https", "jsbridge" -> {
-                    return false
-                }
+            when (WebPage.RSS.target(url.scheme)) {
+                WebTarget.PAGE -> return false
 
-                "funread", "legado", "yuedu" -> {
+                WebTarget.IMPORT -> {
                     startActivity<OnLineImportActivity> {
                         data = url
                     }
                     return true
                 }
 
-                else -> {
+                WebTarget.CONFIRM -> {
                     binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
                         openUrl(url)
                     }

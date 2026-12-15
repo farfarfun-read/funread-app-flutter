@@ -10,6 +10,8 @@ import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.webViewContent
 import org.apache.commons.text.StringEscapeUtils
 import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.utils.WebPage
+import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.web.socket.SocketCommand
 import com.farfarfun.funread.web.socket.socketCommand
@@ -22,6 +24,39 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun webLinksKeepTheOriginalPerPageConfirmationRules() {
+        assumeTrue(NativeCore.available)
+        val schemes = listOf(null, "", "http", "https", "jsbridge", "funread", "legado", "yuedu",
+            "HTTP", "FunRead", "file", "mailto", "data", "intent", " https", "http\u0000", "雪")
+        for (scheme in schemes) {
+            val web = scheme == "http" || scheme == "https"
+            val external = if (web) WebTarget.PAGE else WebTarget.CONFIRM
+            assertEquals(external, WebPage.LOGIN.target(scheme))
+            assertEquals(if (scheme == "funread") WebTarget.IMPORT else external, WebPage.BROWSER.target(scheme))
+            assertEquals(when (scheme) {
+                "jsbridge" -> WebTarget.PAGE
+                "funread", "legado", "yuedu" -> WebTarget.IMPORT
+                else -> external
+            }, WebPage.RSS.target(scheme))
+        }
+    }
+
+    @Test
+    fun webTitlesDistinguishRssBlankPagesAndSubstringsFromBrowserTitles() {
+        assumeTrue(NativeCore.available)
+        val fields = listOf("", " ", "\u00a0\u3000", "about:blank", "雪", "https://雪/😀", "\ud83d", "😀")
+        val urls = fields + listOf(null)
+        for (title in fields) for (url in urls) for (current in urls) {
+            val valid = title != url && title != current && title.isNotBlank()
+            assertEquals(valid, WebPage.BROWSER.useTitle(title, url, current))
+            if (url != null) {
+                assertEquals(valid && url != "about:blank" && !url.contains(title),
+                    WebPage.RSS.useTitle(title, url, current))
+            }
+        }
+    }
+
     @Test
     fun rssPageStylesAndArticleWhitespaceMatchTemplateIndentation() {
         assumeTrue(NativeCore.available)

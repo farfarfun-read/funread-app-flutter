@@ -23,6 +23,54 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webBack(
     }
 }
 
+fn web_target(scheme: &[u8], page: i32) -> i32 {
+    // Pages: login, browser, RSS. Unknown schemes always require user confirmation.
+    match (scheme, page) {
+        (b"http" | b"https", _) | (b"jsbridge", 2) => 0,
+        (b"funread", 1 | 2) | (b"legado" | b"yuedu", 2) => 1,
+        _ => 2,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webTarget(
+    env: JNIEnv,
+    _object: JObject,
+    scheme: JByteArray,
+    page: jint,
+) -> jint {
+    env.convert_byte_array(scheme)
+        .map_or(2, |value| web_target(&value, page))
+}
+
+fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool) -> bool {
+    title != url
+        && title != current
+        && title.iter().any(|&c| !crate::content::kotlin_space(c))
+        && (!rss
+            || (!url.iter().copied().eq("about:blank".encode_utf16())
+                && !url.windows(title.len()).any(|part| part == title)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_usePageTitle(
+    env: JNIEnv,
+    _object: JObject,
+    title: JCharArray,
+    url: JCharArray,
+    current: JCharArray,
+    rss: jboolean,
+) -> jboolean {
+    let read = |array| crate::content::read(&env, array);
+    let result = (|| {
+        let title = read(&title)?;
+        let url = read(&url)?;
+        let current = read(&current)?;
+        Some(page_title(&title, &url, &current, rss != 0))
+    })();
+    result.unwrap_or(false) as jboolean
+}
+
 fn web_view_string(input: &[u16], trim_quotes: bool) -> Option<String> {
     let json = String::from_utf16(input).ok()?;
     if !json.starts_with('"') || !json.ends_with('"') {
@@ -262,6 +310,19 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_never_dispatches_imports_and_rss_supports_legacy_links() {
+        assert_eq!(web_target(b"funread", 0), 2);
+        assert_eq!(web_target(b"funread", 1), 1);
+        assert_eq!(web_target(b"legado", 2), 1);
+        assert_eq!(web_target(b"jsbridge", 1), 2);
+        assert_eq!(web_target(b"jsbridge", 2), 0);
+        assert_eq!(web_target(b"HTTPS", 2), 2);
+        assert!(!page_title(&[], &[1], &[2], true));
+        assert!(!page_title(&[1], &[2, 1], &[], true));
+        assert!(page_title(&[1], &[2, 1], &[], false));
+    }
 
     #[test]
     fn only_batch_writes_reject_blank_source_fields() {

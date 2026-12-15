@@ -38,6 +38,8 @@ import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.keepScreenOn
+import com.farfarfun.funread.utils.WebPage
+import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.sendToClip
@@ -285,7 +287,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 CookieStore.setCookie(it, cookieManager.getCookie(it))
             }
             view?.title?.let { title ->
-                if (title != url && title != view.url && title.isNotBlank()) {
+                if (WebPage.BROWSER.useTitle(title, url, view.url)) {
                     updateBrowserTitle(binding.titleBar, title)
                 } else {
                     updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
@@ -303,19 +305,17 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
 
         private fun shouldOverrideUrlLoading(url: Uri): Boolean {
-            when (url.scheme) {
-                "http", "https" -> {
-                    return false
-                }
+            when (WebPage.BROWSER.target(url.scheme)) {
+                WebTarget.PAGE -> return false
 
-                "funread" -> {
+                WebTarget.IMPORT -> {
                     startActivity<OnLineImportActivity> {
                         data = url
                     }
                     return true
                 }
 
-                else -> {
+                WebTarget.CONFIRM -> {
                     binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
                         openUrl(url)
                     }
