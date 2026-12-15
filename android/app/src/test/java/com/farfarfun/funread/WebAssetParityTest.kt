@@ -100,6 +100,8 @@ class WebAssetParityTest {
     fun staticFilesAndPathSegments() {
         if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
         assumeTrue(NativeCore.available)
+        assertEquals("application/wasm", WebAsset.mime("web/flutter/canvaskit/canvaskit.wasm"))
+        assertEquals("font/otf", WebAsset.mime("web/flutter/assets/fonts/NotoSansCJKsc-Regular.otf"))
         val root = File("src/main/assets/web")
         assertTrue(root.resolve("index.html").isFile)
         root.walkTopDown().filter { it.isFile }.forEach { file ->
@@ -115,7 +117,7 @@ class WebAssetParityTest {
             assertEquals(path, old.getOrNull(), new.getOrNull())
             assertEquals(path, old.exceptionOrNull()?.javaClass, new.exceptionOrNull()?.javaClass)
         }
-        for (ext in "html htm js mjs css json md txt xml svg ico png jpg jpeg gif webp woff woff2 ttf eot bin".split(" ")) {
+        for (ext in "html htm js mjs css json md txt xml svg ico png jpg jpeg gif webp woff woff2 ttf otf wasm eot bin".split(" ")) {
             val path = "foo.bar/name.${ext.uppercase()}"
             assertEquals(path, WebAsset.originalMime(path), WebAsset.mime(path))
         }

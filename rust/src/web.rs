@@ -214,6 +214,8 @@ fn mime_type(extension: &[u8]) -> &'static str {
         b"woff" => "font/woff",
         b"woff2" => "font/woff2",
         b"ttf" => "font/ttf",
+        b"otf" => "font/otf",
+        b"wasm" => "application/wasm",
         b"eot" => "application/vnd.ms-fontobject",
         _ => "application/octet-stream",
     }

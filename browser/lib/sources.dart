@@ -351,7 +351,7 @@ class _SourcesState extends State<Sources> {
 
   void importFile() {
     final input = web.HTMLInputElement()..type = 'file'..accept = '.json,.txt';
-    input.onchange = ((web.Event _) async {
+    void readFile(web.Event _) async {
       final file = input.files?.item(0);
       if (file == null) return;
       try {
@@ -360,7 +360,8 @@ class _SourcesState extends State<Sources> {
       } catch (e) {
         message('上传的源格式错误: $e');
       }
-    }).toJS;
+    }
+    input.onchange = readFile.toJS;
     input.click();
   }
 

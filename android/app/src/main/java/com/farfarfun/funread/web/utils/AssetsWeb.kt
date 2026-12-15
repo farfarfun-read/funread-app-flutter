@@ -80,6 +80,8 @@ internal object WebAsset {
             ".woff" -> "font/woff"
             ".woff2" -> "font/woff2"
             ".ttf" -> "font/ttf"
+            ".otf" -> "font/otf"
+            ".wasm" -> "application/wasm"
             ".eot" -> "application/vnd.ms-fontobject"
             else -> "application/octet-stream"
         }
