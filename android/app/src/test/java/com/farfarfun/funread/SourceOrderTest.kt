@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.SourceCheck
 import com.farfarfun.funread.model.analyzeRule.RuleData
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.data.entities.RssSource
@@ -27,6 +28,31 @@ class SourceOrderTest {
             assertEquals(expected, ranges.toList().chunked(2).map { input.substring(it[0], it[1]) })
             assertEquals(expected, input.splitNotBlank(rule).toList())
             assertEquals(listOf(input.trim()).filterNot { it.isBlank() }, input.splitNotBlank(rule, limit = 1).toList())
+        }
+    }
+
+    @Test
+    fun sourceValidationDistinguishesMissingRulesAndOnlyClearsBothErrorsAfterContent() {
+        assumeTrue(NativeCore.available)
+        for (search in listOf(false, true)) for (passed in listOf(false, true)) {
+            val prefix = if (search) "搜索" else "发现"
+            val toc = "${prefix}目录失效"
+            val content = "${prefix}正文失效"
+            val expected = mapOf(
+                SourceCheck.Rule to if (search) "搜索链接规则为空" else "发现规则为空",
+                SourceCheck.List to "${prefix}失效",
+                SourceCheck.Toc to toc,
+                SourceCheck.Content to if (passed) "$toc,$content" else content
+            )
+            for ((stage, groups) in expected) {
+                assertEquals(groups, NativeCore.checkGroups(stage.ordinal, search, passed))
+                assertEquals(groups, stage.groups(search, passed))
+            }
+        }
+        val durations = listOf(Long.MIN_VALUE, -1L, 0L, 30000L, Long.MAX_VALUE)
+        for (elapsed in durations) for (timeout in durations) {
+            assertEquals(elapsed, NativeCore.checkTime(elapsed, timeout, true))
+            assertEquals(timeout + elapsed, NativeCore.checkTime(elapsed, timeout, false))
         }
     }
 

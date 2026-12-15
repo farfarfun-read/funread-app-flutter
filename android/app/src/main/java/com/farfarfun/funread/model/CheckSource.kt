@@ -3,12 +3,35 @@ package com.farfarfun.funread.model
 import android.content.Context
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.IntentAction
+import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.service.CheckSourceService
 import com.farfarfun.funread.utils.startService
 import splitties.init.appCtx
+
+internal enum class SourceCheck {
+    Rule, List, Toc, Content;
+
+    fun groups(search: Boolean, passed: Boolean): String {
+        if (NativeCore.available) NativeCore.checkGroups(ordinal, search, passed)?.let { return it }
+        val type = if (search) "搜索" else "发现"
+        return when (this) {
+            Rule -> if (search) "搜索链接规则为空" else "发现规则为空"
+            List -> "${type}失效"
+            Toc -> "${type}目录失效"
+            Content -> if (passed) "${type}目录失效,${type}正文失效" else "${type}正文失效"
+        }
+    }
+
+    fun update(source: BookSource, search: Boolean, passed: Boolean): Boolean {
+        val names = groups(search, passed)
+        // Each removal rebuilds the JVM HashSet, which affects group order in Room.
+        if (passed) names.split(',').forEach { source.removeGroup(it) } else source.addGroup(names)
+        return passed
+    }
+}
 
 object CheckSource {
     var keyword = "我的"

@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JLongArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::cmp::Reverse;
 use std::ptr;
 
@@ -31,6 +31,47 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_groupRanges(
     input: JCharArray,
 ) -> jintArray {
     crate::rules::ranges(env, input, group_ranges)
+}
+
+// SourceCheck ordinals. Successful content checks clear both errors in order.
+fn check_groups(stage: i32, search: bool, passed: bool) -> Option<&'static str> {
+    let (query, discovery) = match stage {
+        0 => ("搜索链接规则为空", "发现规则为空"),
+        1 => ("搜索失效", "发现失效"),
+        2 => ("搜索目录失效", "发现目录失效"),
+        3 if passed => ("搜索目录失效,搜索正文失效", "发现目录失效,发现正文失效"),
+        3 => ("搜索正文失效", "发现正文失效"),
+        _ => return None,
+    };
+    Some(if search { query } else { discovery })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkGroups(
+    env: JNIEnv,
+    _object: JObject,
+    stage: jint,
+    search: jboolean,
+    passed: jboolean,
+) -> jstring {
+    check_groups(stage, search != 0, passed != 0)
+        .and_then(|groups| env.new_string(groups).ok())
+        .map_or(ptr::null_mut(), |s| s.into_raw())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkTime(
+    _env: JNIEnv,
+    _object: JObject,
+    elapsed: jlong,
+    timeout: jlong,
+    passed: jboolean,
+) -> jlong {
+    if passed != 0 {
+        elapsed
+    } else {
+        timeout.wrapping_add(elapsed)
+    }
 }
 
 // BookSource hands over deduplicated names in JVM HashSet iteration order.

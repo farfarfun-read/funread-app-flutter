@@ -22,6 +22,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.source.exploreKinds
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
+import com.farfarfun.funread.model.SourceCheck
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.utils.activityPendingIntent
@@ -158,17 +159,11 @@ class CheckSourceService : BaseService() {
         //校验搜索书籍
         if (CheckSource.checkSearch) {
             val searchWord = source.getCheckKeyword(CheckSource.keyword)
-            if (!source.searchUrl.isNullOrBlank()) {
-                source.removeGroup("搜索链接规则为空")
-                val searchBooks = WebBook.searchBookAwait(source, searchWord)
-                if (searchBooks.isEmpty()) {
-                    source.addGroup("搜索失效")
-                } else {
-                    source.removeGroup("搜索失效")
-                    checkBook(searchBooks.first().toBook(), source)
+            if (SourceCheck.Rule.update(source, true, !source.searchUrl.isNullOrBlank())) {
+                val books = WebBook.searchBookAwait(source, searchWord)
+                if (SourceCheck.List.update(source, true, books.isNotEmpty())) {
+                    checkBook(books.first().toBook(), source)
                 }
-            } else {
-                source.addGroup("搜索链接规则为空")
             }
         }
         //校验发现书籍
@@ -176,16 +171,10 @@ class CheckSourceService : BaseService() {
             val url = source.exploreKinds().firstOrNull {
                 !it.url.isNullOrBlank()
             }?.url
-            if (url.isNullOrBlank()) {
-                source.addGroup("发现规则为空")
-            } else {
-                source.removeGroup("发现规则为空")
-                val exploreBooks = WebBook.exploreBookAwait(source, url)
-                if (exploreBooks.isEmpty()) {
-                    source.addGroup("发现失效")
-                } else {
-                    source.removeGroup("发现失效")
-                    checkBook(exploreBooks.first().toBook(), source, false)
+            if (SourceCheck.Rule.update(source, false, !url.isNullOrBlank())) {
+                val books = WebBook.exploreBookAwait(source, checkNotNull(url))
+                if (SourceCheck.List.update(source, false, books.isNotEmpty())) {
+                    checkBook(books.first().toBook(), source, false)
                 }
             }
         }
@@ -228,16 +217,13 @@ class CheckSourceService : BaseService() {
                 needSave = false
             )
         }.onFailure {
-            val bookType = if (isSearchBook) "搜索" else "发现"
             when (it) {
-                is ContentEmptyException -> source.addGroup("${bookType}正文失效")
-                is TocEmptyException -> source.addGroup("${bookType}目录失效")
+                is ContentEmptyException -> SourceCheck.Content.update(source, isSearchBook, false)
+                is TocEmptyException -> SourceCheck.Toc.update(source, isSearchBook, false)
                 else -> throw it
             }
         }.onSuccess {
-            val bookType = if (isSearchBook) "搜索" else "发现"
-            source.removeGroup("${bookType}目录失效")
-            source.removeGroup("${bookType}正文失效")
+            SourceCheck.Content.update(source, isSearchBook, true)
         }
     }
 
