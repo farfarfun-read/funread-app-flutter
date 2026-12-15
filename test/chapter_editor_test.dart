@@ -28,9 +28,15 @@ void main() {
     final bounds = tester.getRect(find.byType(ChapterEditorPanel));
     expect(tester.getTopLeft(field).dx, bounds.left + 12);
     expect(tester.getTopRight(field).dx - editor.cursorWidth - 1, bounds.right - 12);
-    expect(editor.style!.height! * editor.style!.fontSize! * 2, 47);
+    expect(editor.style!.height, ui.kTextHeightNone);
+    expect(editor.strutStyle, StrutStyle.disabled);
     expect(editor.controller!.text, text);
-    expect(editor.scrollController!.offset, greaterThan(0));
+    final painter = TextPainter(text: TextSpan(text: text, style: editor.style),
+      textDirection: TextDirection.ltr)..layout(maxWidth: tester.getSize(field).width - 3);
+    final top = painter.getOffsetForCaret(TextPosition(offset: text.length ~/ 2), Rect.zero).dy;
+    painter.dispose();
+    expect(top, greaterThan(0));
+    expect(editor.scrollController!.offset, top);
     await tester.tap(field);
     await tester.pumpAndSettle();
     final editable = tester.widget<EditableText>(find.byType(EditableText));

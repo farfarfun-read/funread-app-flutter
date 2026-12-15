@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -74,7 +76,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   }
 
   TextStyle get _style => TextStyle(
-    fontSize: 18, height: 47 / 36, letterSpacing: 0, color: Color(_config!['text']),
+    // The original EditText lets CJK and emoji fallback fonts extend individual lines.
+    fontSize: 18, height: ui.kTextHeightNone, letterSpacing: 0, color: Color(_config!['text']),
   );
 
   @override
@@ -95,7 +98,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12 - _caretMargin, 10), child: TextField(
         key: _field, controller: _controller, scrollController: _scroll,
         minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
-        style: _style, cursorColor: Color(config['accent']),
+        style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
         decoration: const InputDecoration(isCollapsed: true, contentPadding: EdgeInsets.zero),
         textAlignVertical: TextAlignVertical.top,
         onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),

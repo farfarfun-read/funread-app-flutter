@@ -90,6 +90,14 @@ def replay(browser, version, checkout, *, diagnostic):
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.set_default_timeout(10000)
 
+    def type_field(value):
+        field = page.locator("input:focus, textarea:focus").first
+        field.wait_for(state="attached")
+        # Flutter replaces the semantics input with its editing host on focus.
+        page.wait_for_timeout(250)
+        page.keyboard.insert_text(value)
+        expect(field).to_have_value(value)
+
     def capture(name, route):
         expect(page).to_have_url(base + "/vue/index.html#" + route)
         expect(page.locator(".el-loading-mask")).to_have_count(0)
@@ -209,8 +217,7 @@ def replay(browser, version, checkout, *, diagnostic):
             page.wait_for_timeout(350)
             page.screenshot(path=out / "flutter-catalog.png")
             page.mouse.click(910, 34)
-            page.locator("input:focus").first.wait_for(state="attached")
-            page.keyboard.insert_text(" 第一 ")
+            type_field(" 第一 ")
             page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
                 .some(n => (n.getAttribute('aria-label') || n.textContent).includes('(1/2)'))""")
             with page.expect_request(base + "/saveBookProgress") as progress:
@@ -236,7 +243,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 expect(page).to_have_title(title)
                 page.wait_for_timeout(700)
                 page.mouse.click(180, y)
-                page.keyboard.insert_text("离线编辑测试")
+                type_field("离线编辑测试")
                 frame(name, title)
                 assert page.url.endswith("#/" + name)
                 page.keyboard.press("Control+g")
@@ -260,7 +267,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 if name == "bookSource":
                     item.update(bookSourceType=0, ruleSearch={"name": "h2", "author": "  "})
                 page.keyboard.press("Control+a")
-                page.keyboard.insert_text(json.dumps(item, ensure_ascii=False))
+                type_field(json.dumps(item, ensure_ascii=False))
                 page.mouse.click(684, 415)
                 page.wait_for_timeout(300)
                 with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
@@ -280,8 +287,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.mouse.click(780, 205)
                 page.mouse.click(780, 277)
                 page.mouse.click(833, 109)
-                page.locator("input:focus, textarea:focus").first.wait_for(state="attached")
-                page.keyboard.insert_text("离线雪")
+                type_field("离线雪")
                 page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
                     .some(n => (n.getAttribute('aria-label') || n.textContent).includes('匹配 1 条'))""")
                 with page.expect_download() as exported:
@@ -304,8 +310,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 expect(page).to_have_title("书架")
                 page.wait_for_timeout(650)
                 page.mouse.click(117, 139)
-                page.locator("input:focus").first.wait_for(state="attached")
-                page.keyboard.insert_text(found["name"])
+                type_field(found["name"])
                 page.keyboard.press("Enter")
                 page.wait_for_function("""name => [...document.querySelectorAll('flt-semantics')]
                     .some(n => n.textContent.includes(name))""", arg=found["name"])
