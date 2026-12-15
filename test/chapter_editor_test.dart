@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -10,14 +11,20 @@ void main() {
     const channel = MethodChannel('funread/chapterEditor');
     final messenger = tester.binding.defaultBinaryMessenger;
     final changes = <Map>[];
+    final actions = <String>[];
     final text = 'line 😀\n' * 120;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff003366, 'text': 0xff111111};
+        return {'chapterTitle': '旧标题', 'labels': {'save': '保存', 'more': '更多', 'copy': '复制全文', 'reset': '重置'},
+          'saveIcon': base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff003366, 'text': 0xff111111};
       }
       if (call.method == 'ready') return {'revision': 1, 'offset': text.length ~/ 2, 'text': text};
-      expect(call.method, 'edit');
-      changes.add(call.arguments);
+      if (call.method == 'edit') {
+        changes.add(call.arguments);
+      } else {
+        actions.add(call.method);
+      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -28,7 +35,7 @@ void main() {
     final bounds = tester.getRect(find.byType(ChapterEditorPanel));
     final editableBounds = tester.getRect(find.byType(EditableText));
     expect(tester.getTopLeft(field).dx, bounds.left + 4);
-    expect(tester.getTopLeft(field).dy, bounds.top + 16);
+    expect(tester.getTopLeft(field).dy, bounds.top + kToolbarHeight + 16);
     expect(editableBounds.left, bounds.left + 12);
     expect(editableBounds.right - editor.cursorWidth - 1, bounds.right - 12);
     expect(editor.style!.height, ui.kTextHeightNone);
@@ -40,6 +47,28 @@ void main() {
     painter.dispose();
     expect(top, greaterThan(0));
     expect(editor.scrollController!.offset, top);
+    await tester.tap(find.text('旧标题'));
+    await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('title', '新标题😀')), (_) {});
+    await tester.pumpAndSettle();
+    expect(find.text('新标题😀'), findsOneWidget);
+    for (final option in ['复制全文', '重置', null]) {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      expect(find.text('重置'), findsOneWidget);
+      if (option == null) {
+        await messenger.handlePlatformMessage(channel.name,
+            channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), (_) {});
+      } else {
+        await tester.tap(find.text(option));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('复制全文'), findsNothing);
+    }
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(actions, ['title', 'openMenu', 'closeMenu', 'copy', 'openMenu', 'closeMenu', 'reset',
+      'openMenu', 'closeMenu', 'save']);
     await tester.tap(field);
     await tester.pumpAndSettle();
     final editable = tester.widget<EditableText>(find.byType(EditableText));

@@ -18,10 +18,8 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -37,6 +35,8 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     val binding by viewBinding(DialogContentEditBinding::bind)
     val viewModel by viewModels<ContentEditViewModel>()
     private lateinit var editor: ChapterEditor
+    internal var chapterTitle = ""
+        private set
 
     override fun onStart() {
         super.onStart()
@@ -44,19 +44,8 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.title = ReadBook.curTextChapter?.title
+        chapterTitle = ReadBook.curTextChapter?.title.orEmpty()
         editor = ChapterEditor.attach(this)
-        initMenu()
-        binding.toolBar.setOnClickListener {
-            lifecycleScope.launch {
-                val book = ReadBook.book ?: return@launch
-                val chapter = withContext(IO) {
-                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                } ?: return@launch
-                editTitle(chapter)
-            }
-        }
         viewModel.loadStateLiveData.observe(viewLifecycleOwner) {
             if (it) {
                 binding.rlLoading.visible()
@@ -69,23 +58,27 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
         }
     }
 
-    private fun initMenu() {
-        binding.toolBar.inflateMenu(R.menu.content_edit)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_save -> {
-                    save()
-                    dismiss()
-                }
-                R.id.menu_reset -> viewModel.initContent(true) { content ->
-                    editor.display(content, 0)
-                    ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
-                }
-                R.id.menu_copy_all -> requireContext()
-                    .sendToClip("${binding.toolBar.title}\n${editor.text.orEmpty()}")
+    internal fun requestTitleEdit() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val book = ReadBook.book ?: return@launch
+            val chapter = withContext(IO) {
+                appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+            } ?: return@launch
+            editTitle(chapter)
+        }
+    }
+
+    internal fun action(id: Int) {
+        when (id) {
+            R.id.menu_save -> {
+                save()
+                dismiss()
             }
-            return@setOnMenuItemClickListener true
+            R.id.menu_reset -> viewModel.initContent(true) { content ->
+                editor.display(content, 0)
+                ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
+            }
+            R.id.menu_copy_all -> requireContext().sendToClip("$chapterTitle\n${editor.text.orEmpty()}")
         }
     }
 
@@ -96,7 +89,8 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
                 withContext(IO) {
                     appDb.bookChapterDao.update(chapter)
                 }
-                binding.toolBar.title = chapter.getDisplayTitle()
+                chapterTitle = chapter.getDisplayTitle()
+                editor.updateTitle(chapterTitle)
                 ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
             }
         }

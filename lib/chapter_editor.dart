@@ -24,12 +24,16 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   Map? _config;
   int _revision = -1;
   String? _error;
+  bool _menuOpen = false;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'content' && mounted) _display(call.arguments);
+      if (!mounted) return;
+      if (call.method == 'content') _display(call.arguments);
+      if (call.method == 'title') setState(() => _config!['chapterTitle'] = call.arguments);
+      if (call.method == 'dismissPicker' && _menuOpen) Navigator.pop(context);
     });
     _load();
   }
@@ -89,22 +93,57 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     super.dispose();
   }
 
+  void _menu(bool open) {
+    _menuOpen = open;
+    _channel.invokeMethod<void>(open ? 'openMenu' : 'closeMenu');
+  }
+
+  Widget _toolbar(Map config) {
+    final labels = config['labels'] as Map;
+    final background = Color(config['primary']);
+    final dark = readerBrightness(background) == Brightness.dark;
+    return Material(color: background, child: SizedBox(height: kToolbarHeight,
+      child: IconTheme(data: IconThemeData(color: dark ? Colors.white70 : Colors.black54), child: Row(children: [
+        Expanded(child: InkWell(onTap: () => _channel.invokeMethod<void>('title'),
+          child: Container(alignment: AlignmentDirectional.centerStart,
+            padding: const EdgeInsetsDirectional.only(start: 16),
+            child: Text(config['chapterTitle'], overflow: TextOverflow.ellipsis, maxLines: 1,
+              style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 20,
+                fontWeight: FontWeight.w500, letterSpacing: 0))))),
+        IconButton(tooltip: labels['save'], onPressed: () => _channel.invokeMethod<void>('save'),
+          icon: ImageIcon(MemoryImage(config['saveIcon']))),
+        SizedBox(width: 40, child: PopupMenuButton<String>(
+          tooltip: labels['more'], onOpened: () => _menu(true), onCanceled: () => _menu(false),
+          onSelected: (action) {
+            _menu(false);
+            _channel.invokeMethod<void>(action);
+          },
+          itemBuilder: (_) => [for (final key in ['reset', 'copy'])
+            PopupMenuItem(value: key, child: Text(labels[key]))],
+        )),
+      ]))));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_error != null) return Material(child: TextButton(onPressed: _load, child: Text(_error!)));
     final config = _config;
-    if (config == null || _revision < 0) return const SizedBox.shrink();
+    if (config == null) return const SizedBox.shrink();
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
-      child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 8), child: TextField(
-        key: _field, controller: _controller, scrollController: _scroll,
-        minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
-        style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
-        decoration: const InputDecoration(isCollapsed: true,
-          contentPadding: EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 4)),
-        textAlignVertical: TextAlignVertical.top,
-        onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
-      )),
+      child: Column(children: [
+        _toolbar(config),
+        if (_revision >= 0) Expanded(child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 8), child: TextField(
+            key: _field, controller: _controller, scrollController: _scroll,
+            minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
+            style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
+            decoration: const InputDecoration(isCollapsed: true,
+              contentPadding: EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 4)),
+            textAlignVertical: TextAlignVertical.top,
+            onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
+        ))),
+      ]),
     ));
   }
 }

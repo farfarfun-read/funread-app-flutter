@@ -6,11 +6,13 @@ import com.farfarfun.funread.base.ReaderChoiceDialog
 import kotlinx.coroutines.launch
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.drawableBytes
 import io.flutter.plugin.common.MethodCall
 
 class ChapterEditor : ReaderPane("chapterEditor") {
     companion object {
         fun attach(dialog: ContentEditDialog): ChapterEditor {
+            dialog.binding.toolBar.visibility = View.GONE
             dialog.binding.contentView.visibility = View.GONE
             dialog.binding.chapterEditor.visibility = View.VISIBLE
             val manager = dialog.childFragmentManager
@@ -21,7 +23,21 @@ class ChapterEditor : ReaderPane("chapterEditor") {
     }
 
     override fun shouldAttachEngineToActivity() = false
-    override val labels = emptyMap<String, Int>()
+    private val host get() = requireParentFragment() as ContentEditDialog
+    override val labels = mapOf(
+        "save" to R.string.action_save, "more" to R.string.more_menu,
+        "reset" to R.string.reset, "copy" to R.string.copy_all
+    )
+
+    override fun settings() = mapOf(
+        "chapterTitle" to host.chapterTitle,
+        "saveIcon" to requireContext().drawableBytes(R.drawable.ic_save)
+    )
+
+    fun updateTitle(value: String) {
+        if (ready) channel.invokeMethod("title", value)
+    }
+
     private var ready = false
     private var revision = 0
     private var offset = 0
@@ -51,6 +67,12 @@ class ChapterEditor : ReaderPane("chapterEditor") {
                 ready = true
                 return snapshot()
             }
+            "title" -> host.requestTitleEdit()
+            "save" -> host.action(R.id.menu_save)
+            "reset" -> host.action(R.id.menu_reset)
+            "copy" -> host.action(R.id.menu_copy_all)
+            "openMenu" -> capturePickerBack(host.dialog)
+            "closeMenu" -> releasePickerBack()
             "edit" -> if (call.argument<Int>("revision") == revision) {
                 text = requireNotNull(call.argument<String>("text"))
             }
