@@ -102,7 +102,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ClipRRect(borderRadius: BorderRadius.circular(16),
           child: Image.memory(_config!['icon'], width: 68, height: 68, excludeFromSemantics: true)),
         const SizedBox(height: 12),
-        Text(name, style: TextStyle(fontSize: 21, height: 1.38, color: color('text'), fontWeight: FontWeight.bold)),
+        Text(name, style: TextStyle(fontSize: 21, height: 1.35, color: color('text'), fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
           pill(version.toLowerCase().startsWith('v') ? version : 'v$version', true),

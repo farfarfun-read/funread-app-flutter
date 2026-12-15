@@ -50,11 +50,12 @@ class _UrlOptionState extends State<UrlOptionPanel> {
     Widget field(String key, [List<String>? suggestions]) {
       void change(String value) => _values[key] = value;
       Widget input([TextEditingController? controller, FocusNode? focus]) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        padding: const EdgeInsets.fromLTRB(4, 1, 4, 7),
         child: TextField(
           controller: controller, focusNode: focus, onChanged: change, autocorrect: false,
           style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
           decoration: ruleInput(key, accent).copyWith(
+            alignLabelWithHint: true,
             constraints: const BoxConstraints(minHeight: 49),
             contentPadding: const EdgeInsets.only(top: 5),
             enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),

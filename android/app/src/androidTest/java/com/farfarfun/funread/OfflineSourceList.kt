@@ -3,6 +3,9 @@ package com.farfarfun.funread
 import android.content.Intent
 import android.os.SystemClock
 import android.widget.PopupMenu
+import android.widget.TextView
+import androidx.appcompat.widget.Toolbar
+import androidx.core.view.children
 import android.webkit.WebView
 import androidx.appcompat.widget.SearchView
 import androidx.test.core.app.ActivityScenario
@@ -25,6 +28,8 @@ import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeChapterSourceDialog
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.Debug
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
 import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
@@ -203,6 +208,15 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
                     context.getString(R.string.respondTime, 14), absent = "CI Option 1")
                 val labels = visibleText(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))
                 check(labels.indexOf("CI Option 2") < labels.indexOf("CI Option 0"))
+                scenario.onActivity { host ->
+                    val toolbar = dialog.requireView().findViewById<Toolbar>(R.id.tool_bar)
+                    val labels = toolbar.children.filterIsInstance<TextView>().toList()
+                    assertEquals(if (chapter) 1 else 2, labels.size)
+                    for (label in labels) {
+                        assertEquals(!ColorUtils.isColorLight(host.primaryColor),
+                            ColorUtils.isColorLight(label.currentTextColor))
+                    }
+                }
                 capture(if (chapter) "changeChapter" else "changeBook")
                 for (score in listOf(1, 0)) {
                     clickLabel(context.getString(R.string.like_source))

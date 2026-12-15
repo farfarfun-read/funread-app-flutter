@@ -31,6 +31,8 @@ void main() {
     expect(fields, findsNWidgets(8));
     expect(tester.getTopLeft(fields.first).dx, 36);
     expect(tester.getSize(fields.first).width, 248);
+    expect(tester.getTopLeft(fields.at(1)).dy - tester.getTopLeft(fields.first).dy, 57);
+    expect(tester.getCenter(find.text('method')).dy, greaterThan(tester.getCenter(fields.first).dy));
     expect(tester.widget<TextField>(fields.first).decoration?.enabledBorder?.borderSide.color,
       const Color(0xff444444));
     for (final (i, prefix, choice) in [(0, 'po', 'POST'), (1, 'gb', 'GBK')]) {
