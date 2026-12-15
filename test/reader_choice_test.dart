@@ -35,6 +35,36 @@ void main() {
     expect(calls.last.arguments, ' 夜间 ');
   });
 
+  for (final group in [false, true]) {
+    testWidgets('chapter title keeps empty edits and group names open the keyboard (group=$group)', (tester) async {
+      const channel = MethodChannel('funread/readerChoice');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'text': 0xff111111, 'background': 0xffeeeeee, 'accent': 0xff0000ff,
+            'labels': {'cancel': 'Cancel', 'ok': 'OK'}, 'selected': -2,
+            'title': '编辑', 'initial': '雪😀', 'cancel': group, 'autofocus': group,
+          };
+        }
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
+        width: 304, height: 150, child: ReaderChoicePanel()))));
+      await tester.pumpAndSettle();
+      expect(find.text('CANCEL'), group ? findsOneWidget : findsNothing);
+      expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, group);
+      final updated = group ? ' 新组😀 ' : '';
+      await tester.enterText(find.byType(TextFormField), updated);
+      await tester.tap(find.text('OK'));
+      expect(calls.single.method, 'save');
+      expect(calls.single.arguments, updated);
+    });
+  }
+
   for (final radio in [false, true]) {
     testWidgets('standalone choice menu exposes five entries and cancel for radio=$radio', (tester) async {
       const channel = MethodChannel('funread/readerChoice');

@@ -4,9 +4,6 @@ import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.utils.requestInputMethod
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.flow.Flow
@@ -31,20 +28,14 @@ abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
         }
     }
 
-    private fun edit(group: String? = null) {
+    private suspend fun edit(group: String? = null) {
         val title = if (group == null) R.string.add_group else R.string.group_edit
-        alert(title = getString(title)) {
-            val field = DialogEditTextBinding.inflate(layoutInflater)
-            field.editView.setHint(R.string.group_name)
-            if (group != null) field.editView.setText(group)
-            customView { field.root }
-            okButton {
-                val name = field.editView.text?.toString().orEmpty()
-                if (group != null) rename(group, name)
-                else if (name.isNotBlank()) add(name)
-            }
-            cancelButton()
-        }.requestInputMethod()
+        val name = ReaderChoiceDialog.edit(
+            childFragmentManager, getString(title), group.orEmpty(), getString(R.string.group_name),
+            autofocus = true
+        ) ?: return
+        if (group != null) rename(group, name)
+        else if (name.isNotBlank()) add(name)
     }
 
     class Groups : ReaderPane("sourceGroups") {

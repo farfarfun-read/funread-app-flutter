@@ -14,12 +14,10 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.databinding.DialogContentEditBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.webBook.WebBook
@@ -92,20 +90,14 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     }
 
     private fun editTitle(chapter: BookChapter) {
-        alert {
-            setTitle(R.string.edit)
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater)
-            alertBinding.editView.setText(chapter.title)
-            setCustomView(alertBinding.root)
-            okButton {
-                chapter.title = alertBinding.editView.text.toString()
-                lifecycleScope.launch {
-                    withContext(IO) {
-                        appDb.bookChapterDao.update(chapter)
-                    }
-                    binding.toolBar.title = chapter.getDisplayTitle()
-                    ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
+        editor.editTitle(this, chapter.title) { title ->
+            chapter.title = title
+            lifecycleScope.launch {
+                withContext(IO) {
+                    appDb.bookChapterDao.update(chapter)
                 }
+                binding.toolBar.title = chapter.getDisplayTitle()
+                ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
             }
         }
     }

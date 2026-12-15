@@ -938,7 +938,29 @@ class UpgradeParityTest {
                     val editor = com.farfarfun.funread.ui.book.read.ContentEditDialog()
                     it.onActivity { activity -> editor.show(activity.supportFragmentManager, "chapterEditor") }
                     expectVisible("甲😀乙𠮷", "Offline text")
-                    if (!cancel) screenshot("chapterEditor")
+                    if (!cancel) {
+                        screenshot("chapterEditor")
+                        // The original cache key includes the title. Seed both names before reloading.
+                        val renamed = chapter.copy(title = "CI New Title 😀")
+                        check(!BookHelp.hasContent(saved, renamed))
+                        BookHelp.saveText(saved, renamed, text)
+                        try {
+                            for ((old, new) in listOf(chapter to renamed, renamed to chapter)) {
+                                clickLabel(old.title)
+                                expectVisible(context.getString(R.string.edit), old.title)
+                                if (old === chapter) screenshot("chapterTitle")
+                                focusField(old.title)
+                                instrumentation.uiAutomation.waitForIdle(300, 5000)
+                                changeField(old.title, new.title)
+                                clickLabel(context.getString(android.R.string.ok), ignoreCase = true)
+                                expectVisible(new.title, "甲😀乙𠮷")
+                                assertEquals(new.title, appDb.bookChapterDao.getChapter(url, 0)?.title)
+                            }
+                        } finally {
+                            appDb.bookChapterDao.update(chapter)
+                            BookHelp.delContent(saved, renamed)
+                        }
+                    }
                     val modified = "$text\n手工编辑😀" + if (cancel) "取消" else ""
                     try {
                         // Opening the IME rebuilds accessibility nodes for a scrollable text field.

@@ -318,6 +318,7 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             capture("sourceGroups")
             clickLabel(context.getString(R.string.add_group))
             expectVisible(context.getString(R.string.group_name))
+            capture("sourceGroupName")
             clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
             expectVisible(context.getString(R.string.group_manage))
             scenario.onActivity {

@@ -17,7 +17,6 @@ class _ChoiceState extends State<ReaderChoicePanel> {
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
     final config = snapshot.data;
     if (config == null) return const SizedBox.shrink();
-    final items = config['items'] as List;
     final selected = config['selected'] as int;
     final radio = selected != -2;
     final color = Color(config['text']);
@@ -30,7 +29,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
             child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
               height: 1.2, fontWeight: FontWeight.w500))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextFormField(
-            initialValue: initial, onChanged: (value) => _value = value,
+            autofocus: config['autofocus'] == true, initialValue: initial, onChanged: (value) => _value = value,
             style: TextStyle(fontSize: 18, color: color, letterSpacing: 0),
             decoration: InputDecoration(hintText: config['hint'], isDense: true,
               contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
@@ -39,7 +38,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
           )),
           Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 14), child: Row(
             mainAxisAlignment: MainAxisAlignment.end, children: [
-              for (final key in ['cancel', 'ok'])
+              for (final key in [if (config['cancel'] != false) 'cancel', 'ok'])
                 TextButton(
                   onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _value ?? initial)
                       : _channel.invokeMethod<void>('cancel'),
@@ -50,6 +49,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
         ],
       )));
     }
+    final items = config['items'] as List;
     return Material(color: Color(config['background']), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if ((config['title'] as String).isNotEmpty)

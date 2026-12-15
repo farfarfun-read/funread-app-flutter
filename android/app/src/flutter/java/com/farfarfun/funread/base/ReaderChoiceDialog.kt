@@ -1,6 +1,7 @@
 package com.farfarfun.funread.base
 
 import android.content.DialogInterface
+import android.os.Bundle
 import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentManager
 import com.farfarfun.funread.help.config.AppConfig
@@ -17,19 +18,31 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
 
     companion object {
         suspend fun pick(manager: FragmentManager, call: MethodCall): Any? {
-            val tag = "readerChoice"
-            if (manager.isStateSaved || manager.findFragmentByTag(tag) != null) return null
             val choices = call.argument<List<String>>("items")
             val initial = call.argument<String>("initial")
             if ((choices == null) == (initial == null)) return null
-            val dialog = ReaderChoiceDialog()
-            dialog.arguments = bundleOf(
+            return show(manager, bundleOf(
                 "title" to call.argument<String>("title"),
                 "items" to ArrayList(choices.orEmpty()),
                 "initial" to initial,
                 "hint" to call.argument<String>("hint"),
                 "selected" to (call.argument<Int>("selected") ?: -2)
-            )
+            ))
+        }
+
+        suspend fun edit(
+            manager: FragmentManager, title: String, initial: String, hint: String? = null,
+            autofocus: Boolean = false, cancel: Boolean = true
+        ): String? = show(manager, bundleOf(
+            "title" to title, "initial" to initial, "hint" to hint,
+            "autofocus" to autofocus, "cancel" to cancel, "systemButtons" to true
+        )) as? String
+
+        private suspend fun show(manager: FragmentManager, args: Bundle): Any? {
+            val tag = "readerChoice"
+            if (manager.isStateSaved || manager.findFragmentByTag(tag) != null) return null
+            val dialog = ReaderChoiceDialog()
+            dialog.arguments = args
             dialog.showNow(manager, tag)
             return dialog.result.await()
         }
@@ -64,13 +77,18 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
     class Panel : ReaderPane("readerChoice") {
         private val host get() = requireParentFragment() as ReaderChoiceDialog
         override fun shouldAttachEngineToActivity() = false
-        override val labels = emptyMap<String, Int>()
+        override val labels: Map<String, Int>
+            get() = if (host.requireArguments().getBoolean("systemButtons")) {
+                mapOf("ok" to android.R.string.ok, "cancel" to android.R.string.cancel)
+            } else emptyMap()
 
         override fun settings() = buildMap<String, Any> {
             host.requireArguments().getString("initial")?.let { put("initial", it) }
             host.requireArguments().getString("hint")?.let { put("hint", it) }
             put("title", host.requireArguments().getString("title").orEmpty())
-            put("items", host.items)
+            if (host.requireArguments().getString("initial") == null) put("items", host.items)
+            put("cancel", host.requireArguments().getBoolean("cancel", true))
+            put("autofocus", host.requireArguments().getBoolean("autofocus"))
             put("selected", host.requireArguments().getInt("selected", -2))
         }
 
@@ -82,6 +100,7 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
                     host.dismissAllowingStateLoss()
                 }
                 "pick" -> {
+                    if (host.requireArguments().getString("initial") != null) return
                     val index = call.arguments as? Int ?: return
                     if (index !in host.items.indices) return
                     host.selection = index

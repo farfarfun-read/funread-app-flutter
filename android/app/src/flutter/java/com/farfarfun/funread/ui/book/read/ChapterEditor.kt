@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.book.read
 
 import android.view.View
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.base.ReaderChoiceDialog
+import kotlinx.coroutines.launch
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import io.flutter.plugin.common.MethodCall
@@ -26,6 +29,14 @@ class ChapterEditor : ReaderPane("chapterEditor") {
         private set
 
     private fun snapshot() = mapOf("text" to text, "offset" to offset, "revision" to revision)
+
+    fun editTitle(dialog: ContentEditDialog, title: String, save: (String) -> Unit) {
+        dialog.viewLifecycleOwner.lifecycleScope.launch {
+            ReaderChoiceDialog.edit(
+                dialog.childFragmentManager, getString(R.string.edit), title, cancel = false
+            )?.let(save)
+        }
+    }
 
     fun display(value: String, position: Int) {
         text = value
