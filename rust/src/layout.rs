@@ -71,6 +71,38 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     2
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageDrag(
+    _env: JNIEnv,
+    _object: JObject,
+    delta_x: jfloat,
+    delta_y: jfloat,
+    slop_squared: jint,
+) -> jboolean {
+    let x = delta_x as i32;
+    let y = delta_y as i32;
+    (x.wrapping_mul(x).wrapping_add(y.wrapping_mul(y)) > slop_squared) as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scrollOffset(
+    _env: JNIEnv,
+    _object: JObject,
+    forward: jboolean,
+    full_page: jboolean,
+    height: jint,
+    top: jint,
+    line_edge: jfloat,
+) -> jint {
+    let overlap = (line_edge as i32).wrapping_sub(top);
+    match (forward != 0, full_page != 0) {
+        (true, true) => height.wrapping_neg(),
+        (false, true) => height,
+        (true, false) => overlap.wrapping_neg(),
+        (false, false) => height.wrapping_sub(overlap),
+    }
+}
+
 fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
     let controls = |x: f32, y: f32| {
         let mx = (x + cx) / 2.0;

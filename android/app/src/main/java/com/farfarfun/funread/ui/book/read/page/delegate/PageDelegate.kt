@@ -8,6 +8,7 @@ import androidx.annotation.CallSuper
 import androidx.core.view.animation.PathInterpolatorCompat
 import com.google.android.material.snackbar.Snackbar
 import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
@@ -67,6 +68,16 @@ abstract class PageDelegate(protected val readView: ReadView) {
         isRunning = true
         isStarted = true
         readView.invalidate()
+    }
+
+    protected fun pastPageSlop(x: Float, y: Float): Boolean {
+        val dx = x - startX
+        val dy = y - startY
+        val threshold = readView.pageSlopSquare2
+        if (NativeCore.available) return NativeCore.pageDrag(dx, dy, threshold)
+        val a = dx.toInt()
+        val b = dy.toInt()
+        return a * a + b * b > threshold
     }
 
     protected fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, animationSpeed: Int) {

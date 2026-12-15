@@ -99,6 +99,8 @@ internal object NativeCore {
         forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
+    external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
+    external fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, lineEdge: Float): Int
     external fun curlGeometry(
         width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray
     ): Boolean

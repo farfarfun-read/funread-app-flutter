@@ -17,6 +17,28 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun scrollOverlapAndDragThresholdKeepFloatTruncationAndIntegerOverflow() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        val edges = floatArrayOf(-.9f, .1f, 7.99f, 8f, 8.99f, 9f, 46341f, Float.NaN, Float.POSITIVE_INFINITY)
+        repeat(4096) { index ->
+            val dx = edges.getOrNull(index) ?: random.nextFloat() * 2048 - 1024
+            val dy = if (index < edges.size) 0f else random.nextFloat() * 2048 - 1024
+            val threshold = if (index < edges.size) 64 else random.nextInt(0, 500000)
+            val x = dx.toInt()
+            val y = dy.toInt()
+            assertEquals(x * x + y * y > threshold, NativeCore.pageDrag(dx, dy, threshold))
+            val height = random.nextInt(1, 4096)
+            val top = random.nextInt(-100, 200)
+            val offset = x - top
+            assertEquals(-height, NativeCore.scrollOffset(true, true, height, top, dx))
+            assertEquals(height, NativeCore.scrollOffset(false, true, height, top, dx))
+            assertEquals(-offset, NativeCore.scrollOffset(true, false, height, top, dx))
+            assertEquals(height - offset, NativeCore.scrollOffset(false, false, height, top, dx))
+        }
+    }
+
+    @Test
     fun foldedPageKeepsTruncatedShadowAndFullPrecisionReflection() {
         assumeTrue(NativeCore.available)
         val random = Random(131)

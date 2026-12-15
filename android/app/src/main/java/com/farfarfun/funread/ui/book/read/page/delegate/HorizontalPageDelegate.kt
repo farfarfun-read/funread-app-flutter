@@ -12,7 +12,6 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
     protected var curRecorder = CanvasRecorderFactory.create()
     protected var prevRecorder = CanvasRecorderFactory.create()
     protected var nextRecorder = CanvasRecorderFactory.create()
-    private val slopSquare get() = readView.pageSlopSquare2
 
     override fun setDirection(direction: PageDirection) {
         super.setDirection(direction)
@@ -79,10 +78,7 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         val focusY = sumY / div
         //判断是否移动了
         if (!isMoved) {
-            val deltaX = (focusX - startX).toInt()
-            val deltaY = (focusY - startY).toInt()
-            val distance = deltaX * deltaX + deltaY * deltaY
-            isMoved = distance > slopSquare
+            isMoved = pastPageSlop(focusX, focusY)
             if (isMoved) {
                 if (sumX - startX > 0) {
                     //如果上一页不存在
