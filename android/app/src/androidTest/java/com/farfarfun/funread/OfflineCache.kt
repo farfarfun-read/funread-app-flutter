@@ -23,22 +23,27 @@ import fi.iki.elonen.NanoHTTPD
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 
 internal fun offlineCache(): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     fun notification() = manager.activeNotifications.firstOrNull { it.id == NotificationId.CacheBookService }?.notification
+    // D8 rewrites the concrete map return type only in v1.3.1.
+    val queue = CacheBook::class.java.getMethod("getCacheBookMap").invoke(CacheBook) as Map<*, *>
+    val failures = AtomicInteger()
     val release = CountDownLatch(1)
     val requests = LinkedBlockingQueue<String>()
     val server = object : NanoHTTPD("127.0.0.1", 0) {
         override fun serve(session: IHTTPSession): Response {
             requests.add(session.uri)
             if (!release.await(15, TimeUnit.SECONDS)) return newFixedLengthResponse("timeout")
+            if (failures.getAndDecrement() > 0) return newFixedLengthResponse("<main></main>")
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", "<main>离线正文😀</main>")
         }
     }
-    check(!CacheBookService.isRun && CacheBook.cacheBookMap.isEmpty())
+    check(!CacheBookService.isRun && queue.isEmpty())
     server.start()
     val origin = "http://127.0.0.1:${server.listeningPort}"
     val source = BookSource(bookSourceUrl = origin, bookSourceName = "CI Cache",
@@ -71,7 +76,7 @@ internal fun offlineCache(): String = buildString {
                     check(stopped.poll(20, TimeUnit.SECONDS) == true) { CacheBook.downloadSummary }
                     val until = SystemClock.elapsedRealtime() + 5000
                     while (notification() != null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
-                    check(notification() == null && CacheBook.cacheBookMap.isEmpty())
+                    check(notification() == null && queue.isEmpty())
                     assertEquals("保留原缓存", BookHelp.getContent(book, first))
                 }
                 start(-1)
@@ -97,6 +102,17 @@ internal fun offlineCache(): String = buildString {
                 check(requests.isEmpty())
                 assertEquals(body, BookHelp.getContent(book, last))
                 appendLine("resume /last, cached repeat 0 requests, $body")
+                BookHelp.delContent(book, last)
+                for (empty in listOf(3, 2)) {
+                    failures.set(empty)
+                    requests.clear()
+                    start(-1)
+                    awaitStop()
+                    assertEquals(List(3) { "/last" }, requests.toList())
+                    val saved = BookHelp.getContent(book, last)
+                    assertEquals(if (empty == 3) null else body, saved)
+                    appendLine("$empty empty responses, 3 requests, cache=$saved")
+                }
             }
         } finally {
             release.countDown()
