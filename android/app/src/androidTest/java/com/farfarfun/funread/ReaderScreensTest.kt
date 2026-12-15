@@ -1236,6 +1236,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun serveOfflineFlutterBrowser() {
+        offlineBrowser()
+    }
+
+    @Test
     fun searchOverWebSocket() {
         ActivityScenario.launch(AboutActivity::class.java).use {
             expectVisible("GPL-3.0")

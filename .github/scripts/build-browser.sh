@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$GITHUB_ACTIONS" == true ]]
+cd browser
+sudo apt-get update -qq
+sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
+python3 -m pip install fonttools
+mkdir -p fonts textures schemas
+for kind in book rss; do
+  cp "../android/modules/web/src/config/${kind}SourceEditConfig.ts" fields.mjs
+  node --input-type=module -e 'import fields from "./fields.mjs"; console.log(JSON.stringify(fields))' > "schemas/$kind.json"
+done
+cp ../android/modules/web/src/assets/imgs/themes/*.png textures/
+python3 - <<'PY'
+from fontTools.ttLib import TTCollection
+fonts = TTCollection("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc").fonts
+next(f for f in fonts if f["name"].getDebugName(6) == "NotoSansCJKsc-Regular").save("fonts/NotoSansCJKsc-Regular.otf")
+PY
+cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
+flutter pub get
+flutter analyze --no-pub
+flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
+cp /usr/share/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt
+cp /usr/share/doc/fonts-noto-color-emoji/copyright build/web/COPYRIGHT-Emoji.txt

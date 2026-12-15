@@ -22,6 +22,44 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
+internal fun offlineBrowser() {
+    val server = HttpServer(0)
+    val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+    server.start()
+    try {
+        for ((file, mime) in mapOf(
+            "index.html" to "text/html", "main.dart.js" to "text/javascript",
+            "canvaskit/canvaskit.wasm" to "application/wasm", "assets/fonts/NotoSansCJKsc-Regular.otf" to "font/otf",
+            "assets/schemas/book.json" to "application/json", "assets/schemas/rss.json" to "application/json"
+        )) {
+            val path = if (file == "index.html") "" else file
+            val http = URL("http://127.0.0.1:${server.listeningPort}/flutter/$path").openConnection() as HttpURLConnection
+            try {
+                http.connectTimeout = 5000
+                http.readTimeout = 15000
+                assertEquals(file, 200, http.responseCode)
+                assertEquals(file, mime, http.contentType.substringBefore(';'))
+                assertEquals(file, "nosniff", http.getHeaderField("X-Content-Type-Options"))
+                fun digest(input: java.io.InputStream) = input.use {
+                    val hash = MessageDigest.getInstance("SHA-256")
+                    val bytes = ByteArray(32768)
+                    while (true) {
+                        val read = it.read(bytes)
+                        if (read < 0) break
+                        hash.update(bytes, 0, read)
+                    }
+                    hash.digest()
+                }
+                check(digest(assets.open("web/flutter/$file")).contentEquals(digest(http.inputStream))) { file }
+            } finally {
+                http.disconnect()
+            }
+        }
+    } finally {
+        server.stop()
+    }
+}
+
 internal fun offlineWeb(bookUrl: String, original: Boolean): String {
     val server = HttpServer(0)
     val report = StringBuilder()

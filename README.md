@@ -6,6 +6,10 @@
 - [复现清单](docs/parity.md) 记录基准清点出的 497 个检查项，包含交叉项及综合流程。只有通过新旧版本对照并记录证据才勾选。新增发现单独记录，原生保留部分不计入已迁移。
 - [迁移记录](docs/progress.md) 记录每次变更的范围、验证与遗留项。
 
+## 局域网阅读
+
+GitHub Actions 构建的调试 APK 同时打包原版网页和 Flutter Web。启动应用的 Web 服务后，可从同一局域网访问服务地址下的 `/flutter/`，原版路径为 `/vue/`。Flutter 版的 CanvasKit、中文字体、表情字体、主题纹理和源表单配置随包提供。网页仍需能连到设备服务。原版随包网页在当前 Chrome 对照环境中有启动白屏问题，Flutter 页面的行为和截图仍在校准。
+
 ## 验证
 
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。调试包使用独立的 .debug 应用 ID。
