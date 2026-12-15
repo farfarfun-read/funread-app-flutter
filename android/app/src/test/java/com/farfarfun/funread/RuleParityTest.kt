@@ -32,6 +32,20 @@ import org.junit.Test
 
 class RuleParityTest {
     @Test
+    fun directTextNodesAreJoinedPerElementWithoutNestedText() {
+        assumeTrue(NativeCore.available)
+        val values = listOf(" ", "\t雪😀\n", "", "\u00a0", "\u0000", "\uD801", " a b ", "\u3000") +
+            List(2048) { " \t" + it % 21 + " " }
+        val expected = values.map { it.trim { unit -> unit <= ' ' } }.filter { it.isNotEmpty() }.joinToString("\n")
+        assertEquals(expected, NativeCore.selectorText(Array(values.size) { values[it].toCharArray() })?.concatToString())
+        val doc = Jsoup.parse("<p> 甲 <b>ignore</b> 甲 <i></i> 乙 </p><p> <b>ignore</b> </p><p> 雪😀 </p>")
+        val rows = listOf("甲\n甲\n乙", "雪😀")
+        for (rule in listOf("@CSS:p@textNodes", "tag.p@textNodes")) {
+            assertEquals(rows, AnalyzeByJSoup(doc).getStringList(rule))
+        }
+    }
+
+    @Test
     fun attributeResultsKeepFirstOccurrencesAndSkipOnlyBlankValues() {
         assumeTrue(NativeCore.available)
         val edges = listOf("", " ", "\u2007", "\u00A0\u3000", "\u0085", "\u0000", "\uD800", "\uD801",

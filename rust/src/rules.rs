@@ -871,6 +871,38 @@ fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> 
     Some(selected)
 }
 
+fn append_text_node(text: &mut Vec<u16>, node: &[u16]) {
+    // Jsoup normalizes whitespace before v1.3.1 trims only code units <= U+0020.
+    let Some(start) = node.iter().position(|&c| c > 32) else {
+        return;
+    };
+    let end = node.iter().rposition(|&c| c > 32).unwrap();
+    if !text.is_empty() {
+        text.push(10);
+    }
+    text.extend_from_slice(&node[start..=end]);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorText(
+    mut env: JNIEnv,
+    _object: JObject,
+    values: JObjectArray,
+) -> jcharArray {
+    let result = (|| {
+        let mut text = Vec::new();
+        for i in 0..env.get_array_length(&values).ok()? {
+            let node = JCharArray::from(env.get_object_array_element(&values, i).ok()?);
+            append_text_node(&mut text, &crate::content::read(&env, &node)?);
+            env.delete_local_ref(node).ok()?;
+        }
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorAttributes(
     mut env: JNIEnv,
@@ -972,6 +1004,16 @@ mod tests {
         assert_eq!(interleave(&[2, 0, 1, 4]), [0, 0, 2, 0, 3, 0, 0, 1, 3, 1]);
         assert!(interleave(&[0, 2]).is_empty());
         assert!(interleave(&[]).is_empty());
+    }
+
+    #[test]
+    fn direct_text_keeps_non_ascii_spaces_and_repeated_nodes() {
+        let mut text = Vec::new();
+        append_text_node(&mut text, &[0, 9, 32]);
+        append_text_node(&mut text, &[13, 160, 0xd800, 32]);
+        append_text_node(&mut text, &[]);
+        append_text_node(&mut text, &[160, 0xd800]);
+        assert_eq!(text, [160, 0xd800, 10, 160, 0xd800]);
     }
 
     #[test]

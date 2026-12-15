@@ -226,17 +226,13 @@ class AnalyzeByJSoup(doc: Any) {
             }
 
             "textNodes" -> for (element in elements) {
-                val tn = arrayListOf<String>()
-                val contentEs = element.textNodes()
-                for (item in contentEs) {
-                    val text = item.text().trim { it <= ' ' }
-                    if (text.isNotEmpty()) {
-                        tn.add(text)
-                    }
-                }
-                if (tn.isNotEmpty()) {
-                    textS.add(tn.joinToString("\n"))
-                }
+                val nodes = element.textNodes()
+                val joined = if (NativeCore.available && nodes.size > 1) {
+                    NativeCore.selectorText(Array(nodes.size) { nodes[it].text().toCharArray() })?.concatToString()
+                } else null
+                val text = joined ?: nodes.map { node -> node.text().trim { it <= ' ' } }
+                    .filter { it.isNotEmpty() }.joinToString("\n")
+                if (text.isNotEmpty()) textS.add(text)
             }
 
             "ownText" -> for (element in elements) {

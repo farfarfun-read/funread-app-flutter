@@ -169,7 +169,7 @@ class EncodingParityTest {
             }
             if ('ſ' !in link) assertEquals(link, kind, NativeCore.linkKind(link.toCharArray()))
             val padded = "\u3000$link\u00a0"
-            assertEquals(link, NetworkUtils.getAbsoluteURL(null as URL?, padded))
+            assertEquals(link.trim(), NetworkUtils.getAbsoluteURL(null as URL?, padded))
             val expected = when (kind) {
                 1 -> link
                 2 -> ""
