@@ -7,6 +7,9 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.debugTarget
+import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.utils.GSONStrict
+import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isJson
 import com.farfarfun.funread.utils.isJsonArray
@@ -26,6 +29,39 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun requestOptionsMatchGsonWithTheSameLenientWarnings() {
+        assumeTrue(NativeCore.available)
+        fun compare(json: String, native: Boolean) {
+            val strict = GSONStrict.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
+            val expected = strict ?: GSON.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
+            var warnings = 0
+            assertEquals(json, native, NativeCore.requestOptions(json.toCharArray()) != null)
+            val actual = AnalyzeUrl.decodeOptions(json) { warnings++ }
+            assertEquals(json, expected, actual)
+            assertEquals(json, expected?.useWebView(), actual?.useWebView())
+            assertEquals(json, expected?.getHeaderMap(), actual?.getHeaderMap())
+            assertEquals(json, expected?.getBody(), actual?.getBody())
+            assertEquals(json, if (strict == null && expected != null) 1 else 0, warnings)
+        }
+        for (web in listOf("true", "false", "null", "\"false\"", "\"False\"", "\"\"")) {
+            for (retry in listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)) {
+                for (id in listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)) {
+                    compare("""{"method":"PoSt","charset":"gbk","headers":"{\"A\":\"雪\"}",
+                        "body":"q=\u0000😀","origin":"https://域名","retry":$retry,"type":"image",
+                        "webView":$web,"webJs":"let a=1","js":"result","serverID":$id,
+                        "webViewDelayTime":$id}""", true)
+                }
+            }
+        }
+        compare("{}", true)
+        listOf(
+            "{method:'POST'}", """{"body":[{"q":"雪"}],"headers":{"z":2,"a":false}}""",
+            """{"method":"\uD800"}""", """{"webView":0}""", """{"retry":"1"}""",
+            """{"js":"a","js":"b"}""", """{"other":1}""", "[]", "{"
+        ).forEach { compare(it, false) }
+    }
+
     @Test
     fun sourceFormsOnlyCheckTrimmedOuterDelimiters() {
         assumeTrue(NativeCore.available)

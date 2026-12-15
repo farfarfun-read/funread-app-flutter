@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jint, jintArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -113,6 +113,84 @@ fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
         }
     }
     Vec::new()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum WebViewOption {
+    Flag(bool),
+    Text(String),
+}
+
+// Structured request bodies and headers need Gson's original map order and number rendering.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UrlOption {
+    method: Option<String>,
+    charset: Option<String>,
+    headers: Option<String>,
+    body: Option<String>,
+    origin: Option<String>,
+    retry: Option<i32>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    web_view: Option<WebViewOption>,
+    web_js: Option<String>,
+    js: Option<String>,
+    #[serde(rename = "serverID")]
+    server_id: Option<i64>,
+    web_view_delay_time: Option<i64>,
+}
+
+fn request_options(json: &str) -> Option<[Option<String>; 13]> {
+    if !json.trim_start().starts_with('{') {
+        return None;
+    }
+    let row: UrlOption = serde_json::from_str(json).ok()?;
+    let (text, flag) = match row.web_view {
+        Some(WebViewOption::Flag(value)) => (None, Some(value.to_string())),
+        Some(WebViewOption::Text(value)) => (Some(value), None),
+        None => (None, None),
+    };
+    Some([
+        row.method,
+        row.charset,
+        row.headers,
+        row.body,
+        row.origin,
+        row.retry.map(|v| v.to_string()),
+        row.kind,
+        text,
+        row.web_js,
+        row.js,
+        row.server_id.map(|v| v.to_string()),
+        row.web_view_delay_time.map(|v| v.to_string()),
+        flag,
+    ])
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_requestOptions(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jobjectArray {
+    let result = (|| {
+        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
+        let values = request_options(&json)?;
+        let fields = env
+            .new_object_array(values.len() as i32, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, value) in values.into_iter().enumerate() {
+            if let Some(text) = value {
+                let field = env.new_string(text).ok()?;
+                env.set_object_array_element(&fields, i as i32, field)
+                    .ok()?;
+            }
+        }
+        Some(fields.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
@@ -765,6 +843,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalar_options_preserve_flag_type_and_exact_server_id() {
+        let input = r#"{"serverID":9223372036854775807,"webView":false,"body":"雪😀"}"#;
+        let row = request_options(input).unwrap();
+        assert_eq!(row[3].as_deref(), Some("雪😀"));
+        assert_eq!(row[10].as_deref(), Some("9223372036854775807"));
+        assert_eq!(row[7], None);
+        assert_eq!(row[12].as_deref(), Some("false"));
+        for other in [
+            r#"{"headers":{}}"#,
+            r#"{"body":[]}"#,
+            r#"{"retry":"1"}"#,
+            r#"{"retry":1,"retry":2}"#,
+            r#"{"method":"\uD800"}"#,
+        ] {
+            assert!(request_options(other).is_none());
+        }
+    }
 
     #[test]
     fn form_fields_keep_blank_and_mismatched_brackets() {

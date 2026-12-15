@@ -20,9 +20,7 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
@@ -109,9 +107,7 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                     ?: throw NoStackTraceException("书籍地址格式不对")
                 val options = AnalyzeUrl.splitOptions(bookUrl).second
                 if (options != null) {
-                    val origin = GSON.fromJsonObject<AnalyzeUrl.UrlOption>(
-                        options
-                    ).getOrNull()?.getOrigin()
+                    val origin = AnalyzeUrl.decodeOptions(options)?.getOrigin()
                     origin?.let {
                         val source = appDb.bookSourceDao.getBookSource(it)
                         source?.let {

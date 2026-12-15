@@ -223,14 +223,9 @@ class AnalyzeUrl(
             baseUrl = it
         }
         if (urlOptionStr != null) {
-            var urlOption = GSONStrict.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()
-            if (urlOption == null) {
-                urlOption = GSON.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()
-                if (urlOption != null) {
-                    log("链接参数 JSON 格式不规范，请改为规范格式")
-                }
-            }
-            urlOption?.let { option ->
+            decodeOptions(urlOptionStr) {
+                log("链接参数 JSON 格式不规范，请改为规范格式")
+            }?.let { option ->
                 option.getMethod()?.let {
                     if (it.equals("POST", true)) method = RequestMethod.POST
                 }
@@ -658,6 +653,21 @@ class AnalyzeUrl(
         }
 
         internal fun formFields(body: String): Boolean = bodyKind(body) <= TEXT_BODY
+
+        internal fun decodeOptions(json: String, onLenient: () -> Unit = {}): UrlOption? {
+            if (NativeCore.available) {
+                NativeCore.requestOptions(json.toCharArray())?.let { row ->
+                    return UrlOption(
+                        method = row[0], charset = row[1], headers = row[2], body = row[3],
+                        origin = row[4], retry = row[5]?.toInt(), type = row[6],
+                        webView = row[7] ?: row[12]?.toBooleanStrict(), webJs = row[8], js = row[9],
+                        serverID = row[10]?.toLong(), webViewDelayTime = row[11]?.toLong()
+                    )
+                }
+            }
+            return GSONStrict.fromJsonObject<UrlOption>(json).getOrNull()
+                ?: GSON.fromJsonObject<UrlOption>(json).getOrNull()?.also { onLenient() }
+        }
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null
