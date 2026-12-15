@@ -424,13 +424,16 @@ class _ChapterState extends State<Chapter> {
               Positioned(left: 0, right: 0, top: 0, child: bar(tools, true)),
               Positioned(left: 0, right: 0, bottom: 0, child: bar(arrows, false)),
             ])
-          : Container(decoration: background, alignment: Alignment.center,
-            child: Material(type: MaterialType.transparency, child: SizedBox(
+          : Stack(alignment: Alignment.center, children: [
+            // The original outer paper starts one CSS pixel above the chapter border.
+            Positioned.fill(top: -1, child: DecoratedBox(decoration: background)),
+            Material(type: MaterialType.transparency, child: SizedBox(
               width: width + 136, child: Stack(children: [
               Positioned.fill(left: 68, right: 68, child: content),
               Positioned(top: 0, right: width + 76, child: tools),
               Positioned(bottom: 0, left: width + 76, child: arrows),
-            ])))),
+            ]))),
+          ]),
         )));
   }
 }

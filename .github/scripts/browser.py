@@ -152,7 +152,10 @@ def replay(browser, version, checkout, *, diagnostic):
                             delta = ImageChops.lighter(channels[0], ImageChops.lighter(channels[1], channels[2]))
                             return delta.width * delta.height - delta.histogram()[0], delta.getextrema(), dx, dy
                         best = min(compare(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4))
-                        print(section, "exact", compare(0, 0), "closest offset", best)
+                        exact = compare(0, 0)
+                        print(section, "exact", exact, "closest offset", best)
+                        if exact[0]:
+                            errors.append(f"{section} texture differs at {exact[0]} pixels")
                 diff.save(out / f"flutter-{name}-diff.png")
                 snapshots[name] = dict(title=page.title(), url=page.url, labels=labels, changed=changed)
 
