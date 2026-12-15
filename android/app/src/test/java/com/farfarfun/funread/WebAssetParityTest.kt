@@ -1,5 +1,8 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.controller.hasSaveFields
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.http.CookieStore
@@ -18,6 +21,26 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun singleAndBatchWritesKeepDistinctBlankRulesForBothSourceKinds() {
+        assumeTrue(NativeCore.available)
+        val values = listOf("", " ", "\r\n", "\u001c", "\u0085", "\u00a0", "\u200b", "\u3000", "\ud800", "雪😀")
+        for (name in values) for (url in values) {
+            val book = BookSource(bookSourceName = name, bookSourceUrl = url)
+            val feed = RssSource(sourceName = name, sourceUrl = url)
+            for (batch in listOf(true, false)) {
+                val expected = if (batch) name.isNotBlank() && url.isNotBlank()
+                    else name.isNotEmpty() && url.isNotEmpty()
+                assertEquals(expected, book.hasSaveFields(batch))
+                assertEquals(expected, feed.hasSaveFields(batch))
+            }
+        }
+        val missing = GSON.fromJsonObject<BookSource>("""{"bookSourceName":null,"bookSourceUrl":"x"}""").getOrThrow()
+        assertEquals(false, missing.hasSaveFields(false))
+        assertEquals(runCatching { missing.bookSourceName.isNotBlank() }.exceptionOrNull()?.javaClass,
+            runCatching { missing.hasSaveFields(true) }.exceptionOrNull()?.javaClass)
+    }
+
     @Test
     fun browserAndWebDavProgressMatchGsonIncludingLegacyNumbers() {
         assumeTrue(NativeCore.available)

@@ -51,6 +51,30 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webViewString
     result.unwrap_or(ptr::null_mut())
 }
 
+fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
+    [name, url].into_iter().all(|field| {
+        if batch {
+            field.iter().any(|&unit| !crate::content::kotlin_space(unit))
+        } else {
+            !field.is_empty()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceFields(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+    url: JCharArray,
+    batch: jboolean,
+) -> jboolean {
+    let name = crate::content::read(&env, &name);
+    let url = crate::content::read(&env, &url);
+    name.zip(url)
+        .is_some_and(|(n, u)| source_fields(&n, &u, batch != 0)) as jboolean
+}
+
 fn cookie_ranges(input: &[u16]) -> Vec<i32> {
     let mut result = Vec::new();
     let mut offset = 0;
@@ -236,6 +260,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_batch_writes_reject_blank_source_fields() {
+        let blank = [9, 0xa0, 0x3000];
+        assert!(source_fields(&blank, &blank, false));
+        assert!(!source_fields(&blank, &[1], true));
+        assert!(!source_fields(&[1], &blank, true));
+        assert!(!source_fields(&[1], &[], false));
+        assert!(source_fields(&[0xd800], &[0x200b], true));
+    }
 
     #[test]
     fn web_view_quotes_depend_on_the_caller() {

@@ -1,7 +1,6 @@
 package com.farfarfun.funread.api.controller
 
 
-import android.text.TextUtils
 import com.farfarfun.funread.api.ReturnData
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
@@ -26,7 +25,7 @@ object BookSourceController {
         postData ?: return returnData.setErrorMsg("数据不能为空")
         val bookSource = GSON.fromJsonObject<BookSource>(postData).getOrNull()
         if (bookSource != null) {
-            if (TextUtils.isEmpty(bookSource.bookSourceName) || TextUtils.isEmpty(bookSource.bookSourceUrl)) {
+            if (!bookSource.hasSaveFields(batch = false)) {
                 returnData.setErrorMsg("源名称和URL不能为空")
             } else {
                 appDb.bookSourceDao.insert(bookSource)
@@ -46,9 +45,7 @@ object BookSourceController {
             return ReturnData().setErrorMsg("转换源失败")
         }
         bookSources.forEach { bookSource ->
-            if (bookSource.bookSourceName.isNotBlank()
-                && bookSource.bookSourceUrl.isNotBlank()
-            ) {
+            if (bookSource.hasSaveFields(batch = true)) {
                 appDb.bookSourceDao.insert(bookSource)
                 okSources.add(bookSource)
             }

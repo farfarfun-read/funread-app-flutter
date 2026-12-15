@@ -1,7 +1,6 @@
 package com.farfarfun.funread.api.controller
 
 
-import android.text.TextUtils
 import com.farfarfun.funread.api.ReturnData
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
@@ -27,7 +26,7 @@ object RssSourceController {
         GSON.fromJsonObject<RssSource>(postData).onFailure {
             returnData.setErrorMsg("转换源失败${it.localizedMessage}")
         }.onSuccess { source ->
-            if (TextUtils.isEmpty(source.sourceName) || TextUtils.isEmpty(source.sourceUrl)) {
+            if (!source.hasSaveFields(batch = false)) {
                 returnData.setErrorMsg("源名称和URL不能为空")
             } else {
                 appDb.rssSourceDao.insert(source)
@@ -45,7 +44,7 @@ object RssSourceController {
             return ReturnData().setErrorMsg("转换源失败")
         }
         for (rssSource in source) {
-            if (rssSource.sourceName.isBlank() || rssSource.sourceUrl.isBlank()) {
+            if (!rssSource.hasSaveFields(batch = true)) {
                 continue
             }
             appDb.rssSourceDao.insert(rssSource)
