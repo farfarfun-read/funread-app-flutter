@@ -9,6 +9,7 @@ import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.R
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.help.PaintPool
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -239,20 +240,7 @@ data class TextPage(
      * 阅读进度
      */
     val readProgress: String
-        get() {
-            val df = readProgressFormatter
-            if (chapterSize == 0 || pageSize == 0 && chapterIndex == 0) {
-                return "0.0%"
-            } else if (pageSize == 0) {
-                return df.format((chapterIndex + 1.0f) / chapterSize.toDouble())
-            }
-            var percent =
-                df.format(chapterIndex * 1.0f / chapterSize + 1.0f / chapterSize * (index + 1) / pageSize.toDouble())
-            if (percent == "100.0%" && (chapterIndex + 1 != chapterSize || index + 1 != pageSize)) {
-                percent = "99.9%"
-            }
-            return percent
-        }
+        get() = readingProgress(chapterIndex, chapterSize, index, pageSize, readProgressFormatter)
 
     private fun encodedLineLength(index: Int): Int {
         val line = textLines[index]

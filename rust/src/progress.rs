@@ -113,7 +113,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPosition
     result.unwrap_or(ptr::null_mut())
 }
 
-fn manga_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
+fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
     if total == 0 || (count == 0 && chapter == 0) {
         return 0.0;
     }
@@ -127,7 +127,7 @@ fn manga_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRatio(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingRatio(
     _env: JNIEnv,
     _object: JObject,
     chapter: jint,
@@ -135,7 +135,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRatio(
     page: jint,
     count: jint,
 ) -> jdouble {
-    manga_ratio(chapter, total, page, count)
+    reading_ratio(chapter, total, page, count)
 }
 
 #[unsafe(no_mangle)]
@@ -474,11 +474,11 @@ mod tests {
 
     #[test]
     fn manga_pages_include_the_current_image() {
-        assert_eq!(manga_ratio(0, 2, 0, 0), 0.0);
-        assert_eq!(manga_ratio(1, 4, 0, 0), 0.5);
-        assert_eq!(manga_ratio(1, 4, 0, 2), 0.375);
-        assert_eq!(manga_ratio(0, 0, 2, 3), 0.0);
-        assert_eq!(manga_ratio(1, 2, 2, 3), 1.0);
+        assert_eq!(reading_ratio(0, 2, 0, 0), 0.0);
+        assert_eq!(reading_ratio(1, 4, 0, 0), 0.5);
+        assert_eq!(reading_ratio(1, 4, 0, 2), 0.375);
+        assert_eq!(reading_ratio(0, 0, 2, 3), 0.0);
+        assert_eq!(reading_ratio(1, 2, 2, 3), 1.0);
     }
 
     #[test]
