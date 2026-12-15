@@ -1,6 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+class _ExportCheck extends CustomPainter {
+  const _ExportCheck(this.checked, this.fill, this.border, this.accent, this.elapsed);
+  final bool checked;
+  final Color fill, border, accent;
+  final double elapsed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final phase = (elapsed / 300).clamp(0.0, 1.0).toDouble();
+    final radius = center.dx * (.8 + .4 * (phase - .5).abs());
+    final paint = Paint()..color = checked ? fill : Color.lerp(fill, border, phase)!;
+    canvas.drawCircle(center, radius, paint);
+    if (!checked) {
+      canvas.drawCircle(center, (center.dx - 3) * phase, paint..color = fill);
+    } else if (elapsed > 300) {
+      final tick = (Path()..moveTo(5, 9)..lineTo(9, 13)..lineTo(15, 7)).computeMetrics().first;
+      canvas.drawPath(tick.extractPath(0, tick.length * (elapsed - 300) / 40), paint
+        ..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round..color = accent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ExportCheck old) => checked != old.checked || elapsed != old.elapsed ||
+      fill != old.fill || border != old.border || accent != old.accent;
+}
+
 class ExportSectionPanel extends StatefulWidget {
   const ExportSectionPanel({super.key});
 
@@ -34,6 +61,10 @@ class _ExportSectionState extends State<ExportSectionPanel> {
     final accent = Color(config['accent']);
     final color = Color(config['text']);
     final secondary = Color(config['secondary']);
+    final checkFill = Color(config['checkFill']);
+    final checkBorder = Color(config['checkBorder']);
+    final labelStyle = TextStyle(color: _enabled ? accent : secondary, letterSpacing: 0);
+    final floatingStyle = labelStyle.copyWith(fontSize: 16);
     final style = TextStyle(fontSize: 18, color: secondary, letterSpacing: 0, height: 1.33);
     final fieldStyle = style.copyWith(color: _enabled ? color : secondary);
     final filename = config['filename'] as String;
@@ -56,8 +87,11 @@ class _ExportSectionState extends State<ExportSectionPanel> {
             }
           }),
           child: Row(children: [
-            Icon(checked ? Icons.check_circle : Icons.circle_outlined, size: 20,
-              color: checked ? accent : secondary),
+            TweenAnimationBuilder<double>(
+              key: ValueKey(checked),
+              tween: Tween(begin: 0.0, end: 340.0), duration: const Duration(milliseconds: 340),
+              builder: (_, elapsed, _) => CustomPaint(size: const Size.square(20),
+                painter: _ExportCheck(checked, checkFill, checkBorder, accent, elapsed))),
             const SizedBox(width: 16),
             Expanded(child: Text(labels[all ? 'all' : 'custom'], style: style)),
           ]),
@@ -68,8 +102,8 @@ class _ExportSectionState extends State<ExportSectionPanel> {
       Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(labels['title'], style: style.copyWith(fontSize: 20, height: 1.2, color: color, fontWeight: FontWeight.w500))),
-          const SizedBox(height: 12),
+            child: Text(labels['title'], style: style.copyWith(fontSize: 18, height: 1.17, color: color, fontWeight: FontWeight.w500))),
+          const SizedBox(height: 18),
           choice(true),
           choice(false),
           const SizedBox(height: 12),
@@ -78,9 +112,10 @@ class _ExportSectionState extends State<ExportSectionPanel> {
           }, child: TextFormField(initialValue: filename, enabled: _enabled, style: fieldStyle,
             onChanged: (value) => _filename = value,
             decoration: InputDecoration(labelText: labels['filename'], helperText: _helper,
-              labelStyle: TextStyle(color: secondary), helperStyle: TextStyle(color: secondary),
+              labelStyle: labelStyle, floatingLabelStyle: floatingStyle,
+              helperStyle: TextStyle(color: secondary, letterSpacing: 0),
               suffixIcon: _enabled ? IconButton(tooltip: 'Execute script',
-                icon: Icon(Icons.play_arrow, color: secondary),
+                icon: Transform.translate(offset: const Offset(4, 8), child: Icon(Icons.play_arrow, color: secondary)),
                 onPressed: () async {
                   final value = await _channel.invokeMethod<String>('preview', _filename ?? filename);
                   if (mounted && value != null) setState(() => _helper = value);
@@ -90,21 +125,22 @@ class _ExportSectionState extends State<ExportSectionPanel> {
             onChanged: (value) => _size = value, keyboardType: TextInputType.number,
             maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(labelText: labels['size'], counterText: '',
-              labelStyle: TextStyle(color: secondary))),
+              labelStyle: labelStyle, floatingLabelStyle: floatingStyle))),
           TextFormField(enabled: _enabled, style: fieldStyle,
             onChanged: (value) => setState(() {
               _scope = value;
               _error = false;
             }),
             decoration: InputDecoration(labelText: labels['scope'], hintText: '1-5,8,10-18',
-              labelStyle: TextStyle(color: secondary), errorText: _error ? labels['error'] : null)),
+              labelStyle: labelStyle, floatingLabelStyle: floatingStyle, errorText: _error ? labels['error'] : null)),
         ]))),
       Padding(padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4), child: Row(
         mainAxisAlignment: MainAxisAlignment.end, children: [
           for (final key in ['cancel', 'ok'])
-            TextButton(style: TextButton.styleFrom(minimumSize: const Size(80, 48)),
+            TextButton(style: TextButton.styleFrom(minimumSize: const Size(72, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8)),
               onPressed: key == 'ok' ? _export : () => _channel.invokeMethod<void>('cancel'),
-              child: Text((labels[key] as String).toUpperCase(), style: TextStyle(color: accent))),
+              child: Text((labels[key] as String).toUpperCase(), style: TextStyle(color: accent, letterSpacing: 0))),
         ])),
     ]));
   });
