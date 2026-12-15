@@ -1,0 +1,111 @@
+package com.farfarfun.funread
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.os.SystemClock
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.R
+import com.farfarfun.funread.constant.EventBus
+import com.farfarfun.funread.constant.NotificationId
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.rule.ContentRule
+import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.model.CacheBook
+import com.farfarfun.funread.service.CacheBookService
+import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.utils.eventObservable
+import fi.iki.elonen.NanoHTTPD
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+
+internal fun offlineCache(): String = buildString {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    fun notification() = manager.activeNotifications.firstOrNull { it.id == NotificationId.CacheBookService }?.notification
+    val release = CountDownLatch(1)
+    val requests = LinkedBlockingQueue<String>()
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            requests.add(session.uri)
+            if (!release.await(15, TimeUnit.SECONDS)) return newFixedLengthResponse("timeout")
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", "<main>离线正文😀</main>")
+        }
+    }
+    check(!CacheBookService.isRun && CacheBook.cacheBookMap.isEmpty())
+    server.start()
+    val origin = "http://127.0.0.1:${server.listeningPort}"
+    val source = BookSource(bookSourceUrl = origin, bookSourceName = "CI Cache",
+        ruleContent = ContentRule(content = "@CSS:main@html"))
+    val book = Book(bookUrl = "$origin/book", origin = origin, name = "CI Cache ${server.listeningPort}",
+        author = "CI", tocUrl = "$origin/toc", totalChapterNum = 3)
+    val first = BookChapter(bookUrl = book.bookUrl, url = "$origin/one", title = "已缓存")
+    val volume = first.copy(url = "卷一-1", title = "卷一", index = 1, isVolume = true)
+    val last = first.copy(url = "$origin/last", title = "未缓存", index = 2)
+    try {
+        check(!appDb.bookSourceDao.has(origin) && appDb.bookDao.getBook(book.bookUrl) == null)
+        check(!BookHelp.hasContent(book, first) && !BookHelp.hasContent(book, last))
+        appDb.bookSourceDao.insert(source)
+        try {
+            appDb.bookDao.insert(book)
+            appDb.bookChapterDao.insert(first, volume, last)
+            BookHelp.saveText(book, first, "保留原缓存")
+            ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+                val stopped = LinkedBlockingQueue<Boolean>()
+                scenario.onActivity { host ->
+                    eventObservable<String>(EventBus.UP_DOWNLOAD).observe(host) {
+                        if (it.isEmpty() && !CacheBookService.isRun) stopped.add(true)
+                    }
+                }
+                fun start(end: Int) {
+                    stopped.clear()
+                    scenario.onActivity { CacheBook.start(it, book, 0, end) }
+                }
+                fun awaitStop() {
+                    check(stopped.poll(20, TimeUnit.SECONDS) == true) { CacheBook.downloadSummary }
+                    val until = SystemClock.elapsedRealtime() + 5000
+                    while (notification() != null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+                    check(notification() == null && CacheBook.cacheBookMap.isEmpty())
+                    assertEquals("保留原缓存", BookHelp.getContent(book, first))
+                }
+                start(-1)
+                assertEquals("/last", requests.poll(10, TimeUnit.SECONDS))
+                val until = SystemClock.elapsedRealtime() + 5000
+                while (notification() == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+                val running = checkNotNull(notification())
+                check(running.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)
+                assertEquals(context.getString(R.string.offline_cache), running.extras.getString(Notification.EXTRA_TITLE))
+                running.actions.single { it.title.toString() == context.getString(R.string.cancel) }.actionIntent.send()
+                awaitStop()
+                release.countDown()
+                check(!BookHelp.hasContent(book, last))
+                appendLine("cancel /last, cache preserved, notification removed")
+                start(Int.MAX_VALUE)
+                awaitStop()
+                assertEquals(listOf("/last"), requests.toList())
+                requests.clear()
+                val body = checkNotNull(BookHelp.getContent(book, last))
+                check("离线正文😀" in body)
+                start(-1)
+                awaitStop()
+                check(requests.isEmpty())
+                assertEquals(body, BookHelp.getContent(book, last))
+                appendLine("resume /last, cached repeat 0 requests, $body")
+            }
+        } finally {
+            release.countDown()
+            CacheBook.stop(context)
+            BookHelp.clearCache(book)
+            appDb.bookDao.delete(book)
+            appDb.bookSourceDao.delete(source)
+        }
+    } finally {
+        server.stop()
+    }
+}

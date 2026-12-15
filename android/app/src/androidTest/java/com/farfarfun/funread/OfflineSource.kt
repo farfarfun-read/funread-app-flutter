@@ -138,6 +138,7 @@ internal fun offlineSource(): String = runBlocking(IO) {
     }
     result.appendLine(variableStorage())
     result.appendLine(pagedBookSource())
+    result.appendLine(offlineCache())
     result.toString()
 }
 
