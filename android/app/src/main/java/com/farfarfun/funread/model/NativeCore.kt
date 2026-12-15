@@ -203,6 +203,7 @@ internal object NativeCore {
         year: Int, month: Int, day: Int
     ): Int
     external fun unreadChapters(total: Int, current: Int): Int
+    external fun titleNumber(text: CharArray): Int
     external fun chineseNumber(text: CharArray): Int
     external fun scriptChapter(text: CharArray): String?
     external fun matchChapter(

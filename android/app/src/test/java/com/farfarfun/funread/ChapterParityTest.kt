@@ -322,6 +322,17 @@ class ChapterParityTest {
     }
 
     @Test
+    fun titleNumbersKeepRegexPriorityAndNestedPunctuation() {
+        val prefixes = listOf("", "第", "外传 第", "１，", "九、", "壹:2、", "第九章 第", "一，2.5 第")
+        val digits = listOf("", "0", "０　９", "١", "十", "两百", "仟", "一千二", "一亿", "2三", "2147483648")
+        val endings = listOf("", "章", "节", "篇", "回", "集", "话", "卷", "、", ":终", ".1", ".雪", "，第七章", "第十话😀")
+        for (prefix in prefixes) for (number in digits) for (end in endings) {
+            val title = prefix + number + end
+            assertEquals(title, ChapterMatcher.getChapterNum(title, false), ChapterMatcher.getChapterNum(title, true))
+        }
+    }
+
+    @Test
     fun matchingAfterSourceChanges() {
         val titles = listOf(
             "", "卷一", "第二章 风雪", "第2章 出发", "第三回 雪风", "4.标题",

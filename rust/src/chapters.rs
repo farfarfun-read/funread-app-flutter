@@ -257,6 +257,57 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chineseNumber
     chinese_number(&text).unwrap_or(-1)
 }
 
+fn title_number(text: &[u16]) -> i32 {
+    fn digit(c: u16) -> bool {
+        (48..=57).contains(&c) || (c != '亿' as u16 && numeral(c).is_some())
+    }
+    fn parse(digits: &[u16]) -> i32 {
+        if digits[0] < 128 {
+            String::from_utf16_lossy(digits).parse().unwrap_or(-1)
+        } else {
+            chinese_number(digits).unwrap_or(-1)
+        }
+    }
+
+    // An explicit 第…章 anywhere takes priority over a numbered prefix.
+    for (i, &unit) in text.iter().enumerate() {
+        if unit == '第' as u16 {
+            let tail = &text[i + 1..];
+            let count = tail.iter().take_while(|&&c| digit(c)).count();
+            let end = tail.get(count).and_then(|&c| char::from_u32(c as u32));
+            if count > 0 && end.is_some_and(|c| "章节篇回集话".contains(c)) {
+                return parse(&tail[..count]);
+            }
+        }
+    }
+    let mut tail = text;
+    let mut last = -1;
+    loop {
+        let count = tail.iter().take_while(|&&c| digit(c)).count();
+        if count == 0 {
+            break;
+        }
+        match tail.get(count) {
+            Some(44 | 58 | 0x3001) => last = parse(&tail[..count]),
+            Some(46) if tail.get(count + 1).is_some_and(|c| !(48..=57).contains(c)) => {
+                return parse(&tail[..count]);
+            }
+            _ => break,
+        }
+        tail = &tail[count + 1..];
+    }
+    last
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_titleNumber(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    crate::content::read(&env, &input).map_or(-1, |text| title_number(&text))
+}
+
 // JsExtensions uses the first (第)(.+?)(章) match and discards the surrounding title.
 fn script_chapter(text: &[u16]) -> Option<String> {
     let mut start = None;

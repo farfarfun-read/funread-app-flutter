@@ -26,7 +26,7 @@ internal object ChapterMatcher {
     ): Int {
         if (oldDurChapterIndex <= 0) return 0
         if (newChapterList.isEmpty()) return oldDurChapterIndex
-        val oldChapterNum = getChapterNum(oldDurChapterName)
+        val oldChapterNum = getChapterNum(oldDurChapterName, native)
         val oldName = getPureChapterName(oldDurChapterName)
         val newChapterSize = newChapterList.size
         val durIndex =
@@ -42,7 +42,7 @@ internal object ChapterMatcher {
             val names = Array(count + 1) { offset ->
                 if (offset == 0) oldName.toCharArray() else {
                     val title = newChapterList[min + offset - 1].title
-                    if (oldChapterNum > 0) numbers[offset] = getChapterNum(title)
+                    if (oldChapterNum > 0) numbers[offset] = getChapterNum(title, true)
                     if (oldName.isEmpty()) charArrayOf() else getPureChapterName(title).toCharArray()
                 }
             }
@@ -63,7 +63,7 @@ internal object ChapterMatcher {
         }
         if (nameSim < 0.96 && oldChapterNum > 0) {
             for (i in min..max) {
-                val temp = getChapterNum(newChapterList[i].title)
+                val temp = getChapterNum(newChapterList[i].title, false)
                 if (temp == oldChapterNum) {
                     newNum = temp
                     newIndex = i
@@ -98,9 +98,13 @@ internal object ChapterMatcher {
         return@lazy "\\s".toRegex()
     }
 
-    private fun getChapterNum(chapterName: String?): Int {
+    internal fun getChapterNum(chapterName: String?, native: Boolean): Int {
         chapterName ?: return -1
         val chapterName1 = StringUtils.fullToHalf(chapterName).replace(regexA, "")
+        // Java and Android use different digit sets for \d.
+        if (native && chapterName1.none { it.isSurrogate() || (it > '9' && it.isDigit()) }) {
+            return NativeCore.titleNumber(chapterName1.toCharArray())
+        }
         return StringUtils.stringToInt(
             (
                     chapterNamePattern1.matcher(chapterName1).takeIf { it.find() }
