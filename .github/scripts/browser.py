@@ -125,7 +125,7 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.locator("#debug-key").fill(key)
                     page.locator("#debug-key").press("Enter")
             elif flutter:
-                page.get_by_role("button", name="调试源", exact=True).first.click()
+                page.get_by_role("button", name="调试源", exact=True).last.click()
             else:
                 page.locator(".menu button").filter(has_text="调试源").click()
         assert saved.value.post_data_json == item, saved.value.post_data
@@ -142,7 +142,7 @@ def replay(browser, version, checkout, *, diagnostic):
         if not enter:
             count = len(writes)
             if flutter:
-                page.get_by_role("button", name="调试源", exact=True).first.click()
+                page.get_by_role("button", name="调试源", exact=True).last.click()
             else:
                 page.locator(".menu button").filter(has_text="调试源").click()
             page.wait_for_timeout(300)

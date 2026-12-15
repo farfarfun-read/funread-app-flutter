@@ -107,7 +107,7 @@ def exercise(origin, fixture):
             path = "/saveBookSource" if book_mode else "/saveRssSource"
             with page.expect_websocket() as socket, page.expect_response(origin + path) as saved:
                 if flutter:
-                    page.get_by_role("button", name="调试源", exact=True).first.click()
+                    page.get_by_role("button", name="调试源", exact=True).last.click()
                 else:
                     page.locator(".menu button").filter(has_text="调试源").click()
             assert saved.value.request.post_data_json == source and saved.value.json()["isSuccess"]

@@ -230,6 +230,8 @@
 
 [Flutter Web 四路由](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49454097086) 在 1366×900 Chrome 回放中通过书架、夜间、连续阅读、目录、字体切换、图片、WebSocket 搜索及两类源导入、编辑、筛选、下载和删除。窄屏另验 390×844 目录切章。对照原版延迟初始化的诊断副本，书架、夜间、阅读、书源、订阅源分别仍有 21559、27823、21899、99787、84394 个像素不同。
 
+[原版和覆盖升级版交叉回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49455604506) 在两次安装中均从 Flutter 页保存夜间设置、打开两章离线缓存、翻到第二章，通过 Vue 诊断副本重开并前后切章，最后核对 Room 索引、位置、标题和时间。原版安装由主机提供 Flutter 静态文件，升级后改用 APK 内的文件。两次安装均保留未修改 Vue 的启动错误截图。这组回放未覆盖书源调试和传书。
+
 [离线设备联调](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49451657268) 在 API 35 飞行模式模拟器安装 APK，Chrome 经 adb 端口转发访问应用内 HTTP 服务的 /flutter/。初始无配置、空书架、保存夜间模式、重载、从书架打开两章缓存、翻章及进度回写通过，设备端直接检查 Room 的章节号、标题、偏移和时间。此用例不使用模拟 HTTP 响应。旧 /vue/ 入口、设备端 NanoHTTPD 和 Room 仍保留。
 
 [Chrome 回放 d9329fe](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49230311494) 使用 v1.3.1 和新仓库的随包网页。两版四个入口均在 `index-CXXNiQcN.js` 获取连接状态时抛出 `Cannot access 'Be' before initialization`，页面空白，未发出业务请求。另在两个测试副本中延迟读取 Pinia 连接状态，固定浏览器接口响应后，书架、夜间书架、章节、书源和订阅源的文字相同，1366×900 截图各有 0 个变化像素。诊断副本不能替代原始入口的可用性验收。
