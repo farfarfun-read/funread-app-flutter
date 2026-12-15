@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.content.Intent
 import android.os.SystemClock
 import android.widget.PopupMenu
+import android.webkit.WebView
 import androidx.appcompat.widget.SearchView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +14,8 @@ import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.data.entities.rule.TocRule
 import fi.iki.elonen.NanoHTTPD
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.ui.about.AboutActivity
@@ -357,18 +360,38 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
         val edit = context.getString(R.string.in_favorites)
         val refresh = context.getString(R.string.refresh)
         val delete = context.getString(R.string.delete)
-        ActivityScenario.launch<ReadRssActivity>(intent).use {
+        ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
+            fun inspect(script: String): String? {
+                val results = LinkedBlockingQueue<String>()
+                scenario.onActivity { host ->
+                    host.findViewById<WebView>(R.id.web_view).evaluateJavascript(script) { value ->
+                        results.offer(value ?: "null")
+                    }
+                }
+                return results.poll(2, TimeUnit.SECONDS)
+            }
             val share = context.getString(R.string.share)
             val narrow = context.resources.configuration.screenWidthDp < 360
             expectVisible(refresh, add, "CI Offline RSS", absent = if (narrow) share else null)
             capture("rssReading")
             if (narrow) {
-                it.onActivity { host -> host.openOptionsMenu() }
+                scenario.onActivity { host -> host.openOptionsMenu() }
                 expectVisible(share, context.getString(R.string.read_aloud))
                 InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 expectVisible(refresh, add, "CI Offline RSS", absent = share)
             }
+            // Wait for a new document so the old accessibility tree cannot satisfy the refresh check.
+            assertEquals("true", inspect("window.ciBeforeRefresh = true"))
             clickLabel(refresh)
+            val deadline = SystemClock.elapsedRealtime() + 20000
+            var state: String?
+            do {
+                SystemClock.sleep(100)
+                state = inspect("""[!window.ciBeforeRefresh, document.readyState === 'complete',
+                    !!document.body && document.body.innerText.includes('CI Offline RSS'),
+                    !!document.body && document.body.innerText.includes('雪与风')]""")
+            } while (state != "[true,true,true,true]" && SystemClock.elapsedRealtime() < deadline)
+            assertEquals("RSS new document, complete, title, body", "[true,true,true,true]", state)
             expectVisible(add, "CI Offline RSS")
             clickLabel(add)
             expectVisible(article.title, article.group, delete)
