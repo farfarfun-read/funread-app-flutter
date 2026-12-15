@@ -58,6 +58,7 @@ maintenance() {
 
 if [[ "${1:-}" == screens ]]; then
     failed=0
+    python3 .github/scripts/browser-device.py || failed=1
     for shard in 0 1; do
         log="$RUNNER_TEMP/screens-$shard.txt"
         adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \

@@ -133,6 +133,7 @@ class _ShelfState extends State<Shelf> {
       selectBook(history ? {...book, 'isSeachBook': false} : book);
       await Navigator.pushNamed(context, '/chapter');
       if (!mounted) return;
+      web.document.title = '书架';
       search.clear();
       results = null;
       socket?.close();
@@ -244,7 +245,10 @@ class _ShelfState extends State<Shelf> {
                 minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10)),
               onPressed: () async {
                 await Navigator.pushNamed(context, '/${link.key}');
-                if (mounted) setState(() {});
+                if (mounted) {
+                  web.document.title = '书架';
+                  setState(() {});
+                }
               }, child: Text(link.value))),
         ]),
       ],

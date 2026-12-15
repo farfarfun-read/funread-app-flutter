@@ -151,6 +151,9 @@ jobs:
           path: ${{ runner.temp }}/comparison/
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare Chrome playback against the installed APK
+        if: github.event_name == 'workflow_dispatch' && !inputs.upgrade
+        run: python3 -m pip install playwright==1.56.0
       - name: Exercise the hybrid screens on Android
         if: github.event_name == 'workflow_dispatch' && !inputs.upgrade
         uses: reactivecircus/android-emulator-runner@v2
@@ -159,6 +162,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash .github/scripts/upgrade.sh screens
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.upgrade
+        with:
+          name: browser-device
+          path: ${{ runner.temp }}/browser-device
+          retention-days: 7
       - name: Android API 21 compatibility build
         working-directory: android
         run: ./gradlew -Plegacy :app:assembleAppDebug

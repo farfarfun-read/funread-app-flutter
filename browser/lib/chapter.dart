@@ -277,6 +277,7 @@ class _ChapterState extends State<Chapter> {
       if (keep) {
         persist();
         save();
+        session.removeItem('isSeachBook');
       }
       Navigator.pop(context);
     } catch (e) {

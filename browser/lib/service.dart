@@ -35,7 +35,11 @@ class Service {
     if (data is! Json || !data.containsKey('errorMsg') || !data.containsKey('isSuccess')) {
       throw const FormatException('后端返回内容格式错误');
     }
-    if (data['isSuccess'] != true) throw Exception(data['errorMsg']);
+    if (data['isSuccess'] != true) {
+      if (path == 'getReadConfig' && data['errorMsg'] == '没有配置') return null;
+      if (path == 'getBookshelf' && data['errorMsg'] == '还没有添加小说') return [];
+      throw Exception(data['errorMsg']);
+    }
     if (!data.containsKey('data')) throw const FormatException('后端返回内容格式错误');
     return data['data'];
   }
