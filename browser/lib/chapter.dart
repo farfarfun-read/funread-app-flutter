@@ -14,6 +14,8 @@ class Chapter extends StatefulWidget {
 }
 
 class _ChapterState extends State<Chapter> {
+  static final images = RegExp(r'''<img[^>]*src=['"]([^'"]*(?:['"][^>]+\})?)['"][^>]*>''');
+  static final single = RegExp(r'^\s*<img[^>]*src[^>]+>$');
   final session = web.window.sessionStorage;
   final scroll = ScrollController();
   final List<GlobalKey> anchors = [];
@@ -59,14 +61,15 @@ class _ChapterState extends State<Chapter> {
         chapters = (await service.request('getChapterList?url=$url') as List).cast<Json>();
       }
       if (chapter < 0 || chapter >= chapters.length) throw const FormatException('未找到章节');
-      final text = await service.request('getBookContent?url=$url&index=$chapter') as String;
+      final row = chapters[chapter]['index'] as int;
+      final text = await service.request('getBookContent?url=$url&index=$row') as String;
       if (!mounted || id != generation) return;
-      body = text.split('\n');
+      body = text.split(RegExp(r'\n+'));
       anchors.clear();
       ends.clear();
       var offset = -1;
       for (final paragraph in body) {
-        offset += paragraph.length + 1;
+        offset += paragraph.replaceAll(images, ' ').length + 1;
         ends.add(offset);
         anchors.add(GlobalKey());
       }
@@ -121,6 +124,34 @@ class _ChapterState extends State<Chapter> {
       'name': name, 'author': session.getItem('bookAuthor'), 'durChapterIndex': index,
       'durChapterTitle': title, 'durChapterPos': pos, 'durChapterTime': DateTime.now().millisecondsSinceEpoch,
     }).toJS);
+  }
+
+  Widget paragraph(String line, TextStyle style, double width) {
+    final block = single.hasMatch(line);
+    final spans = <InlineSpan>[];
+    var offset = 0;
+    for (final match in images.allMatches(line)) {
+      if (match.start > offset) spans.add(TextSpan(text: line.substring(offset, match.start)));
+      offset = match.end;
+      final src = match[1]!.trim();
+      if (src.isEmpty || RegExp(r'^(javascript:|vbscript:|data:(?!image/))', caseSensitive: false).hasMatch(src)) {
+        continue;
+      }
+      final direct = RegExp(r'^(https?:|data:|blob:)').hasMatch(src) && !RegExp(r',\s*\{').hasMatch(src);
+      String proxy(double size) => src.startsWith(service.base.toString()) ? src :
+        service.base.resolve('image?path=${Uri.encodeComponent(src)}&url=$url&width=${size.round()}').toString();
+      Widget picture(String path) => Image.network(path, fit: BoxFit.contain,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer, height: block ? null : style.fontSize,
+        errorBuilder: (_, _, _) => path == proxy(width) ? const Icon(Icons.broken_image_outlined) : picture(proxy(width)));
+      final image = picture(direct ? src : proxy(block ? width : style.fontSize! * 2));
+      if (block) {
+        return Center(child: ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
+          child: ClipRRect(borderRadius: BorderRadius.circular(8), child: image)));
+      }
+      spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: image));
+    }
+    if (offset < line.length) spans.add(TextSpan(text: line.substring(offset)));
+    return Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, style: style);
   }
 
   Future<void> catalog() async {
@@ -183,8 +214,8 @@ class _ChapterState extends State<Chapter> {
           const SizedBox(height: 40),
           for (var i = 0; i < body.length; i++) Padding(key: anchors[i],
             padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
-            child: Text(body[i], style: TextStyle(fontSize: font, color: color,
-              height: 1.0 + (spacing['line'] as num), letterSpacing: (spacing['letter'] as num).toDouble()))),
+            child: paragraph(body[i], TextStyle(fontSize: font, color: color,
+              height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
         ]))));
     Widget tool(String label, IconData icon, VoidCallback action) => Ink(decoration: popup,
       child: InkWell(onTap: action, child: SizedBox(width: 58, height: 61, child: Column(

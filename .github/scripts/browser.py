@@ -23,6 +23,7 @@ responses = {
 
 def replay(browser, version, checkout, *, diagnostic):
     assets = checkout / "android/app/src/main/assets/web/vue"
+    pictures = []
     flutter = version == "flutter"
     writes = []
     errors = []
@@ -49,7 +50,9 @@ def replay(browser, version, checkout, *, diagnostic):
                         code = code.replace("d=Be(P),we=", "d=()=>Be(P),we=").replace("d.setConnect", "d().setConnect")
                         return route.fulfill(body=code, content_type="text/javascript")
                     return route.fulfill(path=file)
-            if path == "/cover":
+            if path == "/image":
+                pictures.append(parse_qs(url.query))
+            if path in ("/cover", "/image"):
                 return route.fulfill(content_type="image/svg+xml", body=(
                     '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="126">'
                     '<rect width="90" height="126" fill="#356088"/></svg>'))
@@ -96,7 +99,7 @@ def replay(browser, version, checkout, *, diagnostic):
             page.goto(base + "/flutter/#/")
             def frame(name, token):
                 for _ in range(150):
-                    labels = page.locator("flt-semantics").evaluate_all(
+                    labels = page.locator("flt-semantics, flt-semantics input, flt-semantics textarea").evaluate_all(
                         "nodes => nodes.map(n => [n.textContent, n.getAttribute('aria-label')].join(' ')).join(' ')")
                     if token in labels:
                         break
@@ -131,16 +134,29 @@ def replay(browser, version, checkout, *, diagnostic):
             actual = json.loads(progress.value.post_data)
             for field in ("name", "author", "durChapterIndex", "durChapterPos", "durChapterTitle"):
                 assert actual[field] == book[field], actual
+            responses["/getBookContent"] = ('甲<img src="inline.png">乙\n\n'
+                '<img src="full.png">\n<img src="javascript:void(0)">')
+            page.goto("about:blank")
+            page.goto(base + "/flutter/#/chapter")
+            for _ in range(120):
+                if len(pictures) >= 2:
+                    break
+                page.wait_for_timeout(100)
+            assert sorted(pictures, key=lambda row: row["path"]) == [
+                {"path": ["full.png"], "url": [book["bookUrl"]], "width": ["800"]},
+                {"path": ["inline.png"], "url": [book["bookUrl"]], "width": ["36"]},
+            ], pictures
+            page.goto("about:blank")
+            page.add_init_script("""if (location.protocol === 'http:') localStorage.setItem('funread_web_hotkeys',
+                JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
                 page.goto("about:blank")
-                page.add_init_script("""localStorage.setItem('funread_web_hotkeys',
-                    JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
                 page.goto(base + "/flutter/#/" + name)
                 expect(page).to_have_title(title)
                 page.wait_for_timeout(700)
                 page.mouse.click(180, y)
                 page.keyboard.insert_text("离线编辑测试")
-                frame(name, "源域名")
+                frame(name, title)
                 assert page.url.endswith("#/" + name)
                 page.keyboard.press("Control+g")
                 page.wait_for_timeout(300)
@@ -208,7 +224,7 @@ def replay(browser, version, checkout, *, diagnostic):
         if len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
-            dict(pages=snapshots, requests=requests, writes=writes, errors=errors), ensure_ascii=False, indent=2))
+            dict(pages=snapshots, requests=requests, writes=writes, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
 
 

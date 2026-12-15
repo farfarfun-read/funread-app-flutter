@@ -176,7 +176,7 @@ class _SourcesState extends State<Sources> {
 
   InputDecoration decoration(String? hint) => InputDecoration(isDense: true,
     hintText: hint, hintStyle: const TextStyle(fontSize: 14, color: Color(0xffa8abb2)), hintMaxLines: 1,
-    contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 11),
+    contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 11),
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
     focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: blue)));
 
@@ -209,14 +209,14 @@ class _SourcesState extends State<Sources> {
         onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
-      child: Row(children: [
+      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32), child: Row(children: [
         SizedBox(width: 56, child: Text.rich(TextSpan(children: [
           if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Colors.red)),
           TextSpan(text: spec['title']),
         ]), textAlign: TextAlign.end, style: TextStyle(color: ink, fontSize: 14))),
         const SizedBox(width: 12),
-        Expanded(child: Semantics(label: spec['title'], child: input)),
-      ]));
+        Expanded(child: Semantics(container: true, label: spec['title'], child: input)),
+      ])));
   }
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
