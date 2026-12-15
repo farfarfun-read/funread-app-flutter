@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'reader_theme.dart';
+
+class ReaderMenuPanel extends StatefulWidget {
+  const ReaderMenuPanel({super.key});
+
+  @override
+  State<ReaderMenuPanel> createState() => _ReaderMenuState();
+}
+
+class _ReaderMenuState extends State<ReaderMenuPanel> {
+  static const _channel = MethodChannel('funread/readerMenu');
+  final _config = _channel.invokeMapMethod('config');
+  final _content = GlobalKey();
+  final _state = <Object?, Object?>{};
+  int _height = 0;
+  int? _drag;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'state') setState(() => _state.addAll(call.arguments as Map));
+    });
+  }
+
+  @override
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
+    if (!snapshot.hasData) return const SizedBox.shrink();
+    final data = {...snapshot.data!, ..._state};
+    final labels = data['labels'] as Map;
+    final color = Color(data['text'] as int);
+    final accent = Color(data['accent'] as int);
+    final max = data['max'] as int;
+    final position = (_drag ?? data['position'] as int).clamp(0, max);
+    final style = TextStyle(color: color, fontSize: 12, height: 1.5, letterSpacing: 0);
+    Widget chapter(String key) {
+      final enabled = data[key] == true;
+      return Flexible(flex: 2, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Semantics(button: true, enabled: enabled, child: InkWell(
+          onTap: enabled ? () => _channel.invokeMethod<void>(key) : null,
+          child: Container(constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Center(widthFactor: 1, child: Text(labels[key], textAlign: TextAlign.center,
+              style: style.copyWith(fontSize: 14)))),
+        )),
+      ));
+    }
+    Widget action(String key) => Semantics(button: true, child: InkWell(
+      onTap: () => _channel.invokeMethod<void>(key),
+      onLongPress: key == 'aloud' ? () => _channel.invokeMethod<void>('aloudSettings') : null,
+      child: SizedBox(width: 60, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ImageIcon(MemoryImage((data['icons'] as Map)[key]), size: 20, color: color),
+        const SizedBox(height: 3),
+        middleEllipsis(labels[key], style),
+        const SizedBox(height: 7),
+      ])),
+    ));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final height = _content.currentContext?.size?.height.ceil();
+      if (height != null && _height != height) {
+        _height = height;
+        _channel.invokeMethod<void>('height', height);
+      }
+    });
+    return Material(color: Color(data['background'] as int), child: SingleChildScrollView(child: Column(
+      key: _content, mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            chapter('previous'),
+            Expanded(flex: 3, child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                tickMarkShape: SliderTickMarkShape.noTickMark,
+                trackShape: const RectangularSliderTrackShape(),
+                trackHeight: 2, activeTrackColor: accent, thumbColor: accent,
+                inactiveTrackColor: color.withValues(alpha: .2),
+              ),
+              child: Slider(
+                value: position.toDouble(), max: max.toDouble(),
+                onChangeStart: (_) => _channel.invokeMethod<void>('seekStart'),
+                onChanged: (value) => setState(() => _drag = value.round()),
+                onChangeEnd: (value) {
+                  setState(() {
+                    _drag = null;
+                    _state['position'] = value.round();
+                  });
+                  _channel.invokeMethod<void>('seek', value.round());
+                },
+              ),
+            )),
+            chapter('next'),
+          ])),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+          for (final key in ['catalog', 'aloud', 'style', 'settings']) action(key),
+        ]),
+      ],
+    )));
+  });
+}

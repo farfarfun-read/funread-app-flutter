@@ -833,8 +833,22 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
                 screenshot("auto")
                 readerChoices(it, auto)
-                val playback = ReadAloudDialog()
-                it.onActivity { activity -> playback.show(activity.supportFragmentManager, "playback") }
+                val helpKey = "readMenuHelpVersion"
+                val oldHelp = LocalConfig.all[helpKey] as? Int
+                try {
+                    check(LocalConfig.edit().putInt(helpKey, 1).commit())
+                    it.onActivity { activity -> activity.showMenuBar() }
+                    val aloud = context.getString(R.string.read_aloud)
+                    expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter),
+                        context.getString(R.string.chapter_list), aloud, context.getString(R.string.interface_setting),
+                        context.getString(R.string.setting))
+                    screenshot("readerMenu")
+                    clickLabel(aloud, hold = true)
+                } finally {
+                    val restore = LocalConfig.edit()
+                    if (oldHelp == null) restore.remove(helpKey) else restore.putInt(helpKey, oldHelp)
+                    check(restore.commit())
+                }
                 expectVisible(context.getString(R.string.read_aloud_speed), context.getString(R.string.flow_sys),
                     context.getString(R.string.timer_m, prefs.getInt("ttsTimer", 0)))
                 screenshot("playback")
@@ -844,7 +858,10 @@ class UpgradeParityTest {
                 screenshot("playbackTimer")
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 expectVisible(context.getString(R.string.read_aloud_speed), timer, absent = "设定时间")
-                it.onActivity { playback.dismissNow() }
+                it.onActivity { activity ->
+                    activity.supportFragmentManager.fragments.filterIsInstance<ReadAloudDialog>().single().dismissNow()
+                }
+                assertEquals(expectedPosition, ReadBook.durChapterPos)
                 val converter = "chineseConverterType"
                 val oldConverter = prefs.all[converter] as? Int
                 val effective = com.farfarfun.funread.ui.book.read.EffectiveReplacesDialog()

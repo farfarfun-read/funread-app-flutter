@@ -50,7 +50,6 @@ import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.visible
 import splitties.views.onClick
-import splitties.views.onLongClick
 
 /**
  * 阅读界面菜单
@@ -62,6 +61,16 @@ class ReadMenu @JvmOverloads constructor(
     var canShowMenu: Boolean = false
     private val callBack: CallBack get() = activity as CallBack
     private val binding = ViewReadMenuBinding.inflate(LayoutInflater.from(context), this, true)
+    private val controls = ReadControls(this, binding.readerMenuControls)
+    internal var previousEnabled = false
+        private set
+    internal var nextEnabled = false
+        private set
+    internal var seekMax = 100
+        private set
+    internal var seekPosition = 0
+        private set
+    internal val menuTextColor get() = textColor
     private var confirmSkipToChapter: Boolean = false
     private var isMenuOutAnimating = false
     private val menuTopIn: Animation by lazy {
@@ -191,9 +200,9 @@ class ReadMenu @JvmOverloads constructor(
         llBrightness.background = brightnessBackground
         if (AppConfig.isEInkMode) {
             titleBar.setBackgroundResource(R.drawable.bg_eink_border_bottom)
-            llBottomBg.setBackgroundResource(R.drawable.bg_eink_border_top)
+            readerMenuControls.setBackgroundResource(R.drawable.bg_eink_border_top)
         } else {
-            llBottomBg.setBackgroundColor(bgColor)
+            readerMenuControls.setBackgroundColor(bgColor)
         }
         fabSearch.backgroundTintList = bottomBackgroundList
         fabSearch.setColorFilter(textColor)
@@ -203,16 +212,7 @@ class ReadMenu @JvmOverloads constructor(
         fabReplaceRule.setColorFilter(textColor)
         fabNightTheme.backgroundTintList = bottomBackgroundList
         fabNightTheme.setColorFilter(textColor)
-        tvPre.setTextColor(textColor)
-        tvNext.setTextColor(textColor)
-        ivCatalog.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvCatalog.setTextColor(textColor)
-        ivReadAloud.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvReadAloud.setTextColor(textColor)
-        ivFont.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvFont.setTextColor(textColor)
-        ivSetting.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvSetting.setTextColor(textColor)
+        controls.update()
         vwBrightnessPosAdjust.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         llBrightness.setOnClickListener(null)
         seekBrightness.post {
@@ -290,6 +290,7 @@ class ReadMenu @JvmOverloads constructor(
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
         callBack.onMenuShow()
+        controls.show()
         this.visible()
         binding.titleBar.visible()
         binding.bottomMenu.visible()
@@ -400,40 +401,6 @@ class ReadMenu @JvmOverloads constructor(
             AppConfig.brightnessVwPos = !AppConfig.brightnessVwPos
             upBrightnessVwPos()
         }
-        //阅读进度
-        seekReadPage.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                binding.vwMenuBg.setOnClickListener(null)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                binding.vwMenuBg.setOnClickListener { runMenuOut() }
-                when (AppConfig.progressBarBehavior) {
-                    "page" -> ReadBook.skipToPage(seekBar.progress)
-                    "chapter" -> {
-                        if (confirmSkipToChapter) {
-                            callBack.skipToChapter(seekBar.progress)
-                        } else {
-                            context.alert("章节跳转确认", "确定要跳转章节吗？") {
-                                yesButton {
-                                    confirmSkipToChapter = true
-                                    callBack.skipToChapter(seekBar.progress)
-                                }
-                                noButton {
-                                    upSeekBar()
-                                }
-                                onCancelled {
-                                    upSeekBar()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-        })
-
         //搜索
         fabSearch.setOnClickListener {
             runMenuOut {
@@ -456,42 +423,39 @@ class ReadMenu @JvmOverloads constructor(
             AppConfig.isNightTheme = !AppConfig.isNightTheme
             ThemeConfig.applyDayNight(context)
         }
+    }
 
-        //上一章
-        tvPre.setOnClickListener { ReadBook.moveToPrevChapter(upContent = true, toLast = false) }
-
-        //下一章
-        tvNext.setOnClickListener { ReadBook.moveToNextChapter(true) }
-
-        //目录
-        llCatalog.setOnClickListener {
-            runMenuOut {
-                callBack.openChapterList()
-            }
+    internal fun onReadAction(action: String) {
+        when (action) {
+            "previous" -> if (previousEnabled) ReadBook.moveToPrevChapter(upContent = true, toLast = false)
+            "next" -> if (nextEnabled) ReadBook.moveToNextChapter(true)
+            "catalog" -> runMenuOut { callBack.openChapterList() }
+            "aloud" -> runMenuOut { callBack.onClickReadAloud() }
+            "aloudSettings" -> runMenuOut { callBack.showReadAloudDialog() }
+            "style" -> runMenuOut { callBack.showReadStyle() }
+            "settings" -> runMenuOut { callBack.showMoreSetting() }
+            "seekStart" -> binding.vwMenuBg.setOnClickListener(null)
         }
+    }
 
-        //朗读
-        llReadAloud.setOnClickListener {
-            runMenuOut {
-                callBack.onClickReadAloud()
-            }
-        }
-        llReadAloud.onLongClick {
-            runMenuOut {
-                callBack.showReadAloudDialog()
-            }
-        }
-        //界面
-        llFont.setOnClickListener {
-            runMenuOut {
-                callBack.showReadStyle()
-            }
-        }
-
-        //设置
-        llSetting.setOnClickListener {
-            runMenuOut {
-                callBack.showMoreSetting()
+    internal fun finishSeek(position: Int) {
+        binding.vwMenuBg.setOnClickListener { runMenuOut() }
+        seekPosition = position.coerceIn(0, seekMax)
+        when (AppConfig.progressBarBehavior) {
+            "page" -> ReadBook.skipToPage(seekPosition)
+            "chapter" -> {
+                if (confirmSkipToChapter) {
+                    callBack.skipToChapter(seekPosition)
+                } else {
+                    context.alert("章节跳转确认", "确定要跳转章节吗？") {
+                        yesButton {
+                            confirmSkipToChapter = true
+                            callBack.skipToChapter(seekPosition)
+                        }
+                        noButton { upSeekBar() }
+                        onCancelled { upSeekBar() }
+                    }
+                }
             }
         }
     }
@@ -512,9 +476,9 @@ class ReadMenu @JvmOverloads constructor(
             } else {
                 binding.tvChapterUrl.gone()
             }
+            previousEnabled = ReadBook.durChapterIndex != 0
+            nextEnabled = ReadBook.durChapterIndex != ReadBook.simulatedChapterSize - 1
             upSeekBar()
-            binding.tvPre.isEnabled = ReadBook.durChapterIndex != 0
-            binding.tvNext.isEnabled = ReadBook.durChapterIndex != ReadBook.simulatedChapterSize - 1
         } ?: let {
             binding.tvChapterName.gone()
             binding.tvChapterUrl.gone()
@@ -522,25 +486,22 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun upSeekBar() {
-        binding.seekReadPage.apply {
-            when (AppConfig.progressBarBehavior) {
-                "page" -> {
-                    ReadBook.curTextChapter?.let {
-                        max = it.pageSize.minus(1)
-                        progress = ReadBook.durPageIndex
-                    }
-                }
-
-                "chapter" -> {
-                    max = ReadBook.simulatedChapterSize - 1
-                    progress = ReadBook.durChapterIndex
-                }
+        when (AppConfig.progressBarBehavior) {
+            "page" -> ReadBook.curTextChapter?.let {
+                seekMax = (it.pageSize - 1).coerceAtLeast(0)
+                seekPosition = ReadBook.durPageIndex.coerceIn(0, seekMax)
+            }
+            "chapter" -> {
+                seekMax = (ReadBook.simulatedChapterSize - 1).coerceAtLeast(0)
+                seekPosition = ReadBook.durChapterIndex.coerceIn(0, seekMax)
             }
         }
+        controls.update()
     }
 
     fun setSeekPage(seek: Int) {
-        binding.seekReadPage.progress = seek
+        seekPosition = seek.coerceIn(0, seekMax)
+        controls.update()
     }
 
     fun setAutoPage(autoPage: Boolean) = binding.run {
