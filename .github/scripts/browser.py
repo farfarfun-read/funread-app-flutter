@@ -133,6 +133,8 @@ def replay(browser, version, checkout, *, diagnostic):
                 assert actual[field] == book[field], actual
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
                 page.goto("about:blank")
+                page.add_init_script("""localStorage.setItem('funread_web_hotkeys',
+                    JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
                 page.goto(base + "/flutter/#/" + name)
                 expect(page).to_have_title(title)
                 page.wait_for_timeout(700)
@@ -140,7 +142,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.keyboard.insert_text("离线编辑测试")
                 frame(name, "源域名")
                 assert page.url.endswith("#/" + name)
-                page.mouse.click(684, 395)
+                page.keyboard.press("Control+g")
                 page.wait_for_timeout(300)
                 page.mouse.click(860, 175)
                 page.keyboard.press("Control+a")
@@ -154,10 +156,10 @@ def replay(browser, version, checkout, *, diagnostic):
                     item.update(bookSourceType=0, ruleSearch={"name": "h2", "author": "  "})
                 page.keyboard.press("Control+a")
                 page.keyboard.insert_text(json.dumps(item, ensure_ascii=False))
-                page.mouse.click(684, 435)
+                page.mouse.click(684, 415)
                 page.wait_for_timeout(300)
                 with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
-                    page.mouse.click(684, 635)
+                    page.mouse.click(684, 615)
                 del item["header"]
                 if name == "bookSource":
                     del item["ruleSearch"]["author"]

@@ -74,7 +74,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   }
 
   TextStyle get _style => TextStyle(
-    fontSize: 18, height: 1.29, letterSpacing: 0, color: Color(_config!['text']),
+    fontSize: 18, height: 47 / 36, letterSpacing: 0, color: Color(_config!['text']),
   );
 
   @override

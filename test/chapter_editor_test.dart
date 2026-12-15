@@ -28,6 +28,7 @@ void main() {
     final bounds = tester.getRect(find.byType(ChapterEditorPanel));
     expect(tester.getTopLeft(field).dx, bounds.left + 12);
     expect(tester.getTopRight(field).dx - editor.cursorWidth - 1, bounds.right - 12);
+    expect(editor.style!.height! * editor.style!.fontSize! * 2, 47);
     expect(editor.controller!.text, text);
     expect(editor.scrollController!.offset, greaterThan(0));
     await tester.tap(field);

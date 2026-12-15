@@ -44,6 +44,7 @@ class _SourcesState extends State<Sources> {
 
   @override
   void dispose() {
+    web.document.removeEventListener('keydown', shortcut);
     socket?.close();
     text.dispose();
     keyword.dispose();
@@ -95,8 +96,9 @@ class _SourcesState extends State<Sources> {
     select('editDebug');
     socket?.close();
     final ws = socket = web.WebSocket(service.socket(widget.book ? 'bookSourceDebug' : 'rssSourceDebug').toString());
-    final key = keyword.text.isNotEmpty ? keyword.text :
-      widget.book ? item['ruleSearch']?['checkKeyWord'] ?? '我的' : '';
+    final search = item['ruleSearch'];
+    final defaultKey = search is Json ? search['checkKeyWord'] : null;
+    final key = keyword.text.isNotEmpty ? keyword.text : (widget.book ? defaultKey ?? '我的' : '');
     setState(() => log = '');
     ws.onopen = ((web.Event _) => ws.send(jsonEncode({'tag': item[url], 'key': key}).toJS)).toJS;
     ws.onmessage = ((web.MessageEvent event) {
@@ -226,16 +228,111 @@ class _SourcesState extends State<Sources> {
             child: Text(e.value, style: TextStyle(color: e.key == active ? blue : ink, fontSize: 14))))),
       ]));
 
-  Widget tools() {
-    const actions = {
+  static const actions = {
       '推送源': Icons.upload, '拉取源': Icons.download, '生成源': Icons.keyboard_double_arrow_right,
       '编辑源': Icons.keyboard_double_arrow_left, '清空表单': Icons.delete_outline, '撤销操作': Icons.undo,
       '清除历史': Icons.delete, '调试源': Icons.play_circle_outline, '保存源': Icons.check,
     };
+
+  late final JSFunction shortcut;
+  late List<List<String>> bindings = readBindings();
+
+  List<List<String>> readBindings() {
+    const key = 'funread_web_hotkeys';
+    final raw = storage.getItem(key);
+    if (raw != null) {
+      try {
+        final items = jsonDecode(raw) as List;
+        return List.generate(actions.length, (i) => (items[i] as List).cast<String>().toList());
+      } catch (_) {
+        storage.removeItem(key);
+      }
+    }
+    return List.generate(actions.length, (_) => <String>[]);
+  }
+
+  List<String> keys(web.KeyboardEvent event) {
+    final key = event.key.toLowerCase();
+    return [
+      if (event.ctrlKey) 'ctrl', if (event.altKey) 'alt',
+      if (event.shiftKey) 'shift', if (event.metaKey) 'command',
+      if (!['control', 'alt', 'shift', 'meta'].contains(key))
+        const {' ': 'space', 'escape': 'esc', 'arrowdown': 'down', 'arrowup': 'up',
+          'arrowleft': 'left', 'arrowright': 'right'}[key] ?? key,
+    ];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    shortcut = ((web.KeyboardEvent event) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final pressed = keys(event);
+      for (var i = 0; i < bindings.length; i++) {
+        final match = bindings[i];
+        if (match.isNotEmpty && match.length == pressed.length && match.every(pressed.contains)) {
+          event.preventDefault();
+          act(actions.keys.elementAt(i));
+          break;
+        }
+      }
+    }).toJS;
+    web.document.addEventListener('keydown', shortcut);
+  }
+
+  Future<void> shortcuts() async {
+    final draft = readBindings();
+    int? recording;
+    StateSetter? update;
+    final listener = ((web.KeyboardEvent event) {
+      final row = recording;
+      if (row == null || update == null) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      update!(() {
+        if (event.key == 'Escape') {
+          recording = null;
+        } else {
+          draft[row] = keys(event);
+        }
+      });
+    }).toJS;
+    web.window.addEventListener('keydown', listener, true.toJS);
+    try {
+      await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
+        update = redraw;
+        return AlertDialog(
+          title: Text(recording == null ? '快捷键设置' : '快捷键设置 / 录入中'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < draft.length; i++) Row(children: [
+              Text(actions.keys.elementAt(i)), const SizedBox(width: 24),
+              Expanded(child: Text(draft[i].isEmpty ? '未设置' : draft[i].join(' + '))),
+              TextButton(onPressed: recording != null ? null : () => redraw(() {
+                draft[i] = [];
+                recording = i;
+              }), child: const Text('编辑')),
+            ]),
+            if (recording != null) const Text('按ESC键结束录入'),
+          ])),
+          actions: [
+            TextButton(onPressed: recording == null ? () {
+              storage.setItem('funread_web_hotkeys', jsonEncode(draft));
+              bindings = draft;
+              Navigator.pop(ctx);
+            } : null, child: const Text('保存')),
+          ],
+        );
+      }));
+    } finally {
+      web.window.removeEventListener('keydown', listener, true.toJS);
+    }
+  }
+
+  Widget tools() {
     return SizedBox(width: 128, child: Center(child: SingleChildScrollView(child: Column(
-      children: [for (final e in actions.entries) Padding(padding: const EdgeInsets.all(4),
+      children: [for (final e in {...actions, '快捷键': Icons.settings_outlined}.entries) Padding(padding: const EdgeInsets.all(4),
         child: SizedBox(width: 108, height: 32, child: OutlinedButton.icon(
-          onPressed: busy ? null : () => act(e.key), icon: Icon(e.value, size: 14), label: Text(e.key),
+          onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key), icon: Icon(e.value, size: 14), label: Text(e.key),
           style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, side: BorderSide(color: line),
             backgroundColor: e.key == '保存源' ? blue : null,
             foregroundColor: e.key == '保存源' ? Colors.white : e.key.startsWith('清') ? Colors.red : ink),
