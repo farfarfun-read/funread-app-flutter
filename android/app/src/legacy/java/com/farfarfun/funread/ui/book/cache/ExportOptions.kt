@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.cache
 
 import android.annotation.SuppressLint
+import android.view.View
 import com.farfarfun.funread.constant.AppLog
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.textfield.TextInputLayout
