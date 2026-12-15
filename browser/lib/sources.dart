@@ -23,7 +23,9 @@ class _SourcesState extends State<Sources> {
       .then((value) => jsonDecode(value) as Json);
   late Json current = empty();
   late String tab = tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab';
-  String section = 'base', filter = '';
+  String section = 'base';
+  late final previous = ModalRoute.settingsOf(context)?.arguments as (String, Set<String>)?;
+  late String filter = previous?.$1 ?? '';
   final log = TextEditingController();
   final logScroll = ScrollController();
   int revision = 0;
@@ -32,7 +34,7 @@ class _SourcesState extends State<Sources> {
   List<Json> get sources => lists[widget.book]!;
   set sources(List<Json> rows) => lists[widget.book] = rows;
   Set<String> failed = {};
-  final selected = <String>{};
+  late final selected = previous?.$2 ?? <String>{};
   bool busy = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
   String get prefix => widget.book ? 'bookSource' : 'source';
@@ -388,7 +390,6 @@ class _SourcesState extends State<Sources> {
       throw const FormatException('上传的源格式错误');
     }
     sources = data.cast<Json>().toList();
-    selected.clear();
     failed.clear();
   }
 
@@ -457,6 +458,7 @@ class _SourcesState extends State<Sources> {
           OutlinedButton(onPressed: busy || checked.isEmpty ? null : () => deleteRows(checked), child: const Text('删除')),
           OutlinedButton(onPressed: busy || sources.isEmpty ? null : () => setState(() {
             lists[!widget.book]!.clear();
+            selected.clear();
             setRows([]);
           }), child: const Text('清空')),
         ]),
@@ -557,7 +559,10 @@ class _SourcesState extends State<Sources> {
               color: Color(night ? 0xff2a3142 : 0xfff5f7fa), borderRadius: BorderRadius.circular(8)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final book in [true, false]) TextButton(onPressed: () {
-                  if (book != widget.book) Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource');
+                  if (book != widget.book) {
+                    Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
+                      arguments: (filter, selected));
+                  }
                 }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
                   minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),

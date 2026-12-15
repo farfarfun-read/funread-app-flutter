@@ -387,6 +387,12 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.get_by_role("button", name=target, exact=True).click()
                     expect(page).to_have_title(target + "管理")
                     page.wait_for_timeout(450)
+                page.mouse.click(833, 109)
+                search_input = page.locator("input:focus").first
+                expect(search_input).to_have_value("离线雪")
+                page.keyboard.press("Control+a")
+                page.keyboard.press("Backspace")
+                expect(other).to_be_checked()
                 with page.expect_download() as remaining:
                     page.get_by_role("button", name="导出", exact=True).click()
                 assert json.loads(remaining.value.path().read_text()) == [second]
@@ -518,6 +524,12 @@ def replay(browser, version, checkout, *, diagnostic):
                                         buffer=json.dumps([source, second], ensure_ascii=False).encode()))
             rows = page.locator("#source-list .el-checkbox")
             expect(rows).to_have_count(2)
+            if name == "bookSource":
+                # Vue reuses the mounted selection when the second list contains the same URLs.
+                expect(page.locator(".list-meta")).to_contain_text("已选 2 条")
+                for row in rows.all():
+                    row.locator(".source-name").click()
+            expect(page.locator("#source-list .el-checkbox.is-checked")).to_have_count(0)
             for row in rows.all():
                 row.locator(".source-name").click()
             expect(page.locator(".list-meta")).to_contain_text("已选 2 条")
