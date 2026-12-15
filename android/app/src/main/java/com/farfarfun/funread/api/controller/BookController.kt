@@ -269,7 +269,7 @@ object BookController {
      */
     suspend fun saveBookProgress(postData: String?): ReturnData {
         val returnData = ReturnData()
-        GSON.fromJsonObject<BookProgress>(postData)
+        BookProgress.decode(postData)
             .onFailure { it.printOnDebug() }
             .getOrNull()?.let { bookProgress ->
                 appDb.bookDao.getBook(bookProgress.name, bookProgress.author)?.let { book ->

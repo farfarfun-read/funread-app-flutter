@@ -1,9 +1,55 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
-use jni::objects::{JLongArray, JObjectArray};
-use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong};
+use jni::objects::{JLongArray, JObjectArray, JValue};
+use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject};
 use std::collections::HashMap;
 use std::ptr;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BookProgress {
+    name: String,
+    author: String,
+    dur_chapter_index: i32,
+    dur_chapter_pos: i32,
+    dur_chapter_time: i64,
+    dur_chapter_title: Option<String>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readProgress(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jobject {
+    let result = (|| {
+        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
+        if !json.trim_start().starts_with('{') {
+            return None;
+        }
+        let row: BookProgress = serde_json::from_str(&json).ok()?;
+        let name = env.new_string(row.name).ok()?;
+        let author = env.new_string(row.author).ok()?;
+        let title = match row.dur_chapter_title {
+            Some(value) => JObject::from(env.new_string(value).ok()?),
+            None => JObject::null(),
+        };
+        env.new_object(
+            "com/farfarfun/funread/data/entities/BookProgress",
+            "(Ljava/lang/String;Ljava/lang/String;IIJLjava/lang/String;)V",
+            &[
+                JValue::Object(&name),
+                JValue::Object(&author),
+                JValue::Int(row.dur_chapter_index),
+                JValue::Int(row.dur_chapter_pos),
+                JValue::Long(row.dur_chapter_time),
+                JValue::Object(&title),
+            ],
+        )
+        .ok()
+    })();
+    result.map_or(ptr::null_mut(), JObject::into_raw)
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchEnd(

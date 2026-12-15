@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.webViewContent
@@ -17,6 +18,33 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun browserAndWebDavProgressMatchGsonIncludingLegacyNumbers() {
+        assumeTrue(NativeCore.available)
+        val positions = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
+        val times = listOf(Long.MIN_VALUE, 0L, 1700000000000L, Long.MAX_VALUE)
+        for (index in positions) for (pos in positions) for (time in times) {
+            for (title in listOf(null, "", "𠮷😀\u0000\"雪\n")) {
+                val row = BookProgress("山海", "林\\雪", index, pos, time, title)
+                val json = GSON.toJson(row)
+                assertEquals(row, NativeCore.readProgress(json.toCharArray()))
+                assertEquals(GSON.fromJsonObject<BookProgress>(json).getOrThrow(), BookProgress.decode(json).getOrThrow())
+            }
+        }
+        val row = """{"name":"山海","author":"林","durChapterIndex":1,"durChapterPos":2,"durChapterTime":3}"""
+        for (json in listOf(null, "", "{", "null", "{}", row.replace(":2", ":\"2\""),
+            row.replace(":1", ":2147483648"), row.replace(":2", ":2.0"), row.replace(":1", ":1.25"),
+            row.replace("山海", "\ud800"), row.replace("林", "\\udfff"),
+            row.replace("}", ""","extra":true}"""), row.replace("}", ""","durChapterPos":7}"""),
+            """["山海","林",1,2,3,null]""")) {
+            if (json != null) assertEquals(null, NativeCore.readProgress(json.toCharArray()))
+            val expected = GSON.fromJsonObject<BookProgress>(json)
+            val actual = BookProgress.decode(json)
+            assertEquals(expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
+            assertEquals(expected.getOrNull(), actual.getOrNull())
+        }
+    }
+
     @Test
     fun browserAndRssDismissVideoBeforeHistoryAndFullscreen() {
         assumeTrue(NativeCore.available)

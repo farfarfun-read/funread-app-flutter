@@ -23,7 +23,6 @@ import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.compress.ZipUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isJson
 import com.farfarfun.funread.utils.normalizeFileName
@@ -296,7 +295,7 @@ object AppWebDav {
             WebDav(url, authorization).download().let { byteArray ->
                 val json = String(byteArray)
                 if (json.isJson()) {
-                    return GSON.fromJsonObject<BookProgress>(json).getOrNull()
+                    return BookProgress.decode(json).getOrNull()
                 }
             }
         }.onFailure {

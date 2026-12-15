@@ -203,12 +203,15 @@ def replay(browser, version, checkout, *, diagnostic):
                 assert page.url.endswith("#/" + name)
                 page.keyboard.press("Control+g")
                 page.wait_for_timeout(300)
+                page.evaluate("navigator.clipboard.writeText('')")
                 page.mouse.click(860, 175)
+                page.locator("textarea:focus").first.wait_for(state="attached")
                 page.keyboard.press("Control+a")
                 page.keyboard.press("Control+c")
+                page.wait_for_function("async () => (await navigator.clipboard.readText()).length > 0")
                 copied = json.loads(page.evaluate("navigator.clipboard.readText()"))
                 prefix = "bookSource" if name == "bookSource" else "source"
-                assert copied[prefix + "Url"] == "离线编辑测试", copied
+                assert copied.get(prefix + "Url") == "离线编辑测试", copied
                 item = {prefix + "Url": "https://fixture.invalid", prefix + "Name": "离线雪😀",
                         "header": " ", "customOrder": 7, "enabled": False}
                 if name == "bookSource":
@@ -289,7 +292,7 @@ def replay(browser, version, checkout, *, diagnostic):
         assert not errors, errors
         return snapshots
     finally:
-        if len(snapshots) != (5 if diagnostic else 4):
+        if sys.exc_info()[0] is not None or len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
             dict(pages=snapshots, requests=requests, writes=writes, images=pictures, errors=errors), ensure_ascii=False, indent=2))
