@@ -690,7 +690,7 @@ class UpgradeParityTest {
                 if (auto.isAdded) auto.dismissNow()
                 book.setImageStyle(style)
                 book.setPageAnim(previous)
-                activity.upPageAnim()
+                activity.upPageAnim(false)
                 ReadBook.loadContent(false)
             }
         }
