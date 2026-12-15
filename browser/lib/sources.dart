@@ -55,7 +55,7 @@ class _SourcesState extends State<Sources> {
   void message(String value) {
     if (mounted) ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(value)));
+      ..showSnackBar(SnackBar(content: Text(value, style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Emoji']))));
   }
 
   void select(String key) {

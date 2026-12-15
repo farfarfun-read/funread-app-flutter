@@ -40,8 +40,17 @@ class Service {
     return data['data'];
   }
 
-  Future<void> loadSettings() async {
-    final value = await request('getReadConfig');
+  Future<void>? _settings;
+  Future<void> loadSettings() => _settings ??= _loadSettings();
+
+  Future<void> _loadSettings() async {
+    final dynamic value;
+    try {
+      value = await request('getReadConfig');
+    } catch (_) {
+      _settings = null;
+      rethrow;
+    }
     if (value is String) {
       try {
         final settings = jsonDecode(value);

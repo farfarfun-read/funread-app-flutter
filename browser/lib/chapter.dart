@@ -17,18 +17,18 @@ class _ChapterState extends State<Chapter> {
   static final images = RegExp(r'''<img[^>]*src=['"]([^'"]*(?:['"][^>]+\})?)['"][^>]*>''');
   static final single = RegExp(r'^\s*<img[^>]*src[^>]+>$');
   final session = web.window.sessionStorage;
-  final scroll = ScrollController();
-  final List<GlobalKey> anchors = [];
-  final ends = <int>[];
+  final scroll = ScrollController(keepScrollOffset: false);
+  final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
+  bool appending = false, jumping = false;
+  int lastSync = 0;
   List<Json> chapters = [];
-  List<String> body = [];
   String? error;
   int index = 0, pos = 0, generation = 0;
   bool loading = true;
   String get name => session.getItem('bookName') ?? '';
   String get url => Uri.encodeComponent(session.getItem('bookUrl') ?? '');
   String get title => chapters.isEmpty ? '' : chapters[index]['title'] ?? '';
-  late final JSFunction visibility;
+  late final JSFunction visibility, keyboard;
 
   @override
   void initState() {
@@ -37,7 +37,21 @@ class _ChapterState extends State<Chapter> {
       if (web.document.hidden) save();
     }).toJS;
     web.document.addEventListener('visibilitychange', visibility);
-    scroll.addListener(recordPosition);
+    keyboard = ((web.KeyboardEvent event) {
+      if (loading || jumping || error != null || ModalRoute.of(context)?.isCurrent != true) return;
+      final key = event.key;
+      if (!const ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].contains(key)) return;
+      event.preventDefault();
+      if (event.type == 'keydown') return;
+      if (key == 'ArrowUp' || key == 'ArrowDown') {
+        page(key == 'ArrowUp' ? -1 : 1);
+      } else {
+        turn(key == 'ArrowLeft' ? -1 : 1);
+      }
+    }).toJS;
+    web.window.addEventListener('keydown', keyboard);
+    web.window.addEventListener('keyup', keyboard);
+    scroll.addListener(onScroll);
     load(int.tryParse(session.getItem('chapterIndex') ?? '') ?? 0,
       position: int.tryParse(session.getItem('chapterPos') ?? '') ?? 0);
   }
@@ -45,55 +59,119 @@ class _ChapterState extends State<Chapter> {
   @override
   void dispose() {
     web.document.removeEventListener('visibilitychange', visibility);
+    web.window.removeEventListener('keydown', keyboard);
+    web.window.removeEventListener('keyup', keyboard);
     scroll.dispose();
     super.dispose();
   }
 
-  Future<void> load(int chapter, {int position = 0}) async {
+  Future<void> load(int chapter, {int position = 0, bool append = false, bool sync = false}) async {
     final id = ++generation;
-    setState(() {
-      loading = true;
-      error = null;
-    });
+    if (append) {
+      appending = true;
+      save();
+    } else {
+      setState(() {
+        loading = true;
+        appending = false;
+        error = null;
+      });
+    }
     try {
       if (url.isEmpty) throw const FormatException('未选择书籍');
       if (chapters.isEmpty) {
+        await service.loadSettings();
         chapters = (await service.request('getChapterList?url=$url') as List).cast<Json>();
       }
       if (chapter < 0 || chapter >= chapters.length) throw const FormatException('未找到章节');
       final row = chapters[chapter]['index'] as int;
       final text = await service.request('getBookContent?url=$url&index=$row') as String;
       if (!mounted || id != generation) return;
-      body = text.split(RegExp(r'\n+'));
-      anchors.clear();
-      ends.clear();
-      var offset = -1;
-      for (final paragraph in body) {
-        offset += paragraph.replaceAll(images, ' ').length + 1;
-        ends.add(offset);
-        anchors.add(GlobalKey());
-      }
-      setState(() {
+      if (!append) {
+        lines.clear();
         index = chapter;
         pos = position;
+      }
+      lines.add((chapter: chapter, end: 0, key: GlobalKey(), text: null));
+      var offset = -1;
+      for (final paragraph in text.split(RegExp(r'\n+'))) {
+        offset += paragraph.replaceAll(images, ' ').length + 1;
+        lines.add((chapter: chapter, end: offset, key: GlobalKey(), text: paragraph));
+      }
+      setState(() {
         loading = false;
+        appending = false;
       });
+      if (append) return;
       persist();
+      if (sync) save();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || id != generation || !scroll.hasClients) return;
-        final target = ends.indexWhere((end) => end >= position);
-        if (position == 0 || target < 0) {
-          scroll.jumpTo(0);
-        } else {
-          final anchor = anchors[target].currentContext;
+        final target = lines.indexWhere((line) => line.end >= position);
+        if (target > 0) {
+          final anchor = lines[target].key.currentContext;
           if (anchor != null) Scrollable.ensureVisible(anchor);
+        } else {
+          scroll.jumpTo(0);
         }
+        checkBottom();
       });
     } catch (e) {
-      if (mounted && id == generation) setState(() {
-        error = e.toString();
-        loading = false;
-      });
+      if (!mounted || id != generation) return;
+      if (append) {
+        appending = false;
+        notify('获取章节内容失败！$e');
+      } else {
+        setState(() {
+          error = e.toString();
+          loading = false;
+        });
+      }
+    }
+  }
+
+  void notify(String message) {
+    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void turn(int step) {
+    final target = index + step;
+    if (target < 0 || target >= chapters.length) {
+      notify(step < 0 ? '本章是第一章' : '本章是最后一章');
+      return;
+    }
+    notify(step < 0 ? '上一章' : '下一章');
+    load(target, sync: true);
+  }
+
+  Future<void> page(int step) async {
+    if (!scroll.hasClients) return;
+    final view = scroll.position;
+    final target = (view.pixels + step * (view.viewportDimension - 100))
+        .clamp(0.0, view.maxScrollExtent).toDouble();
+    if (target == view.pixels) {
+      notify(step < 0 ? '已到达页面顶部' : '已到达页面底部');
+      return;
+    }
+    final duration = service.config['jumpDuration'] as int;
+    if (duration <= 0) {
+      scroll.jumpTo(target);
+    } else {
+      jumping = true;
+      try {
+        await scroll.animateTo(target, duration: Duration(milliseconds: duration), curve: Curves.easeInOutQuad);
+      } finally {
+        jumping = false;
+      }
+    }
+  }
+
+  void checkBottom() {
+    if (loading || appending || !scroll.hasClients || lines.isEmpty ||
+        service.config['infiniteLoading'] != true) return;
+    final next = lines.last.chapter + 1;
+    if (next < chapters.length && scroll.position.extentAfter <= scroll.position.viewportDimension * .2 + 64) {
+      load(next, append: true);
     }
   }
 
@@ -104,18 +182,34 @@ class _ChapterState extends State<Chapter> {
     });
   }
 
-  void recordPosition() {
+  void onScroll() {
     if (loading || error != null || !scroll.hasClients) return;
-    var length = 0;
-    for (var i = 0; i < anchors.length; i++) {
-      final box = anchors[i].currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize || box.localToGlobal(Offset.zero).dy > 0) break;
-      length = ends[i];
+    // ChapterContent.vue observes the first 24 pixels at the top of the viewport.
+    var low = 0, high = lines.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      final box = lines[mid].key.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      if (box.localToGlobal(Offset.zero).dy <= 24) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
-    if (length != pos) {
-      pos = length;
-      persist();
+    if (low > 0 || scroll.offset == 0) {
+      final line = lines[low > 0 ? low - 1 : 0];
+      if (index != line.chapter || pos != line.end) {
+        if (index != line.chapter) setState(() => index = line.chapter);
+        pos = line.end;
+        persist();
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (now - lastSync >= 60000) {
+          lastSync = now;
+          save();
+        }
+      }
     }
+    checkBottom();
   }
 
   void save() {
@@ -210,12 +304,13 @@ class _ChapterState extends State<Chapter> {
       child: SingleChildScrollView(controller: scroll,
         padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: mobile ? 24 : 62),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: TextStyle(fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 40),
-          for (var i = 0; i < body.length; i++) Padding(key: anchors[i],
-            padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
-            child: paragraph(body[i], TextStyle(fontSize: font, color: color,
-              height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
+          for (final line in lines)
+            if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: (font * 1.35).round() * 1.75),
+              child: Text(chapters[line.chapter]['title'], style: TextStyle(height: 1.4,
+                fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
+            else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
+              child: paragraph(line.text!, TextStyle(fontSize: font, color: color,
+                height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
         ]))));
     Widget tool(String label, IconData icon, VoidCallback action) => Ink(decoration: popup,
       child: InkWell(onTap: action, child: SizedBox(width: 58, height: 61, child: Column(
@@ -233,7 +328,7 @@ class _ChapterState extends State<Chapter> {
     final arrows = Ink(decoration: popup, child: Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min, children: [
         for (final step in [-1, 1]) IconButton(color: color, tooltip: step < 0 ? '上一章' : '下一章',
-          onPressed: index + step >= 0 && index + step < chapters.length ? () => load(index + step) : null,
+          onPressed: () => turn(step),
           icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right)),
       ]));
     return PopScope(onPopInvokedWithResult: (popped, _) { if (popped) save(); },

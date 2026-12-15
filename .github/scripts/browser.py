@@ -148,6 +148,35 @@ def replay(browser, version, checkout, *, diagnostic):
                 {"path": ["inline.png"], "url": [book["bookUrl"]], "width": ["36"]},
             ], pictures
             page.goto("about:blank")
+            responses["/getChapterList"].append(dict(index=1, title="第二章", url="/two", bookUrl=book["bookUrl"]))
+            responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(25))
+            responses["/getReadConfig"] = json.dumps(dict(infiniteLoading=True, jumpDuration=0))
+            page.goto(base + "/flutter/#/chapter")
+            expect(page).to_have_title("离线山海 | 第一章")
+            page.wait_for_timeout(450)
+            with page.expect_request(lambda r: "/getBookContent?" in r.url and "index=1" in r.url):
+                page.keyboard.press("ArrowDown")
+            page.wait_for_timeout(400)
+            recent = "JSON.parse(localStorage.readingRecent)"
+            first = page.evaluate(recent)
+            assert first["chapterIndex"] == 0 and first["chapterPos"] > 0, first
+            ends = []
+            pos = -1
+            for line in responses["/getBookContent"].splitlines():
+                pos += len(line.encode("utf-16-le")) // 2 + 1
+                ends.append(pos)
+            assert first["chapterPos"] in ends, first
+            assert writes[-1][0] == "/saveBookProgress" and writes[-1][1]["durChapterIndex"] == 0
+            page.keyboard.press("ArrowDown")
+            page.wait_for_function(recent + ".chapterIndex === 1")
+            expect(page).to_have_title("离线山海 | 第二章")
+            for key, index in [("ArrowLeft", 0), ("ArrowRight", 1)]:
+                with page.expect_request(base + "/saveBookProgress") as progress:
+                    page.keyboard.press(key)
+                saved = json.loads(progress.value.post_data)
+                assert saved["durChapterIndex"] == index and saved["durChapterPos"] == 0, saved
+                page.wait_for_timeout(250)
+            page.goto("about:blank")
             page.add_init_script("""if (location.protocol === 'http:') localStorage.setItem('funread_web_hotkeys',
                 JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
@@ -192,12 +221,15 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.mouse.click(780, 205)
                 page.mouse.click(780, 277)
                 page.mouse.click(833, 109)
+                page.locator("input:focus, textarea:focus").first.wait_for(state="attached")
                 page.keyboard.insert_text("离线雪")
-                page.wait_for_timeout(400)
+                page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
+                    .some(n => (n.getAttribute('aria-label') || n.textContent).includes('匹配 1 条'))""")
                 with page.expect_download() as exported:
                     page.get_by_role("button", name="导出", exact=True).click()
                 assert exported.value.suggested_filename.startswith("BookSource_" if name == "bookSource" else "RssSource_")
-                assert json.loads(exported.value.path().read_text()) == [item]
+                exported_rows = json.loads(exported.value.path().read_text())
+                assert exported_rows == [item], exported_rows
                 endpoint = "/deleteBookSources" if name == "bookSource" else "/deleteRssSources"
                 with page.expect_request(base + endpoint, timeout=5000) as deleted:
                     page.get_by_role("button", name="删除", exact=True).click()
