@@ -5,5 +5,5 @@
     <FrameLayout
         android:id="@+id/shelf_link"
         android:layout_width="match_parent"
-        android:layout_height="176dp" />
+        android:layout_height="169dp" />
 </FrameLayout>

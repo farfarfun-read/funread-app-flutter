@@ -26,12 +26,14 @@ void main() {
     expect(find.text('添加到书架'), findsOneWidget);
     final arcs = find.byWidgetPredicate((w) => w is CustomPaint && w.size == const Size.square(48));
     expect(arcs, findsOneWidget);
+    expect(tester.getCenter(arcs).dy, 88);
+    expect(tester.getTopLeft(find.text('取消')).dy, 134);
     await tester.pump(const Duration(milliseconds: 32));
     await messenger.handlePlatformMessage(channel.name,
       channel.codec.encodeMethodCall(const MethodCall('loading', false)), null);
     await tester.pumpAndSettle();
     expect(arcs, findsNothing);
-    expect(heights.single, 179);
+    expect(heights.single, 169);
     await tester.tap(find.text('取消'));
     await tester.tap(find.text('取消'));
     expect(cancels, 1);

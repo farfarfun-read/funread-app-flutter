@@ -96,6 +96,18 @@ for screen in sys.argv[2:] or screens:
             print(f"{phase} {screen} dark cover pixels {ink[1]}, original {ink[0]}")
             if not ink[0] or ink[1] < ink[0] / 3:
                 failures.append(f"{phase} missing default cover on {screen}")
+        if screen in ("shelfLink", "rssShelfLink"):
+            # Sample the blank strip between the spinner and Cancel against the dimmed window.
+            edges = []
+            for frame in (original, other):
+                x = frame.width * 3 // 5
+                strip = frame.crop((x, 0, x + 1, frame.height)).convert("L")
+                bright = [y for y in range(frame.height // 4, frame.height * 3 // 4)
+                          if strip.getpixel((0, y)) > 210]
+                edges.append((bright[0], bright[-1]) if bright else None)
+            print(f"{phase} {screen} vertical bounds {edges[1]}, original {edges[0]}")
+            if not edges[0] or edges[1] != edges[0]:
+                failures.append(f"{phase} wrong loading window height on {screen}")
         if screen == "waitProgress":
             # Spinner phase varies. Check the message in the light dialog, not the dimmed activity.
             region = (original.width * 2 // 5, original.height * 46 // 100,

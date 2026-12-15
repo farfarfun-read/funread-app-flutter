@@ -53,12 +53,12 @@ class _WaitPanelState extends State<WaitPanel> {
       if (widget.shelfLink) {
         final scale = MediaQuery.textScalerOf(context);
         // The original keeps space for three invisible book metadata rows while loading.
-        final rows = scale.scale(16) * 1.5 + scale.scale(14) * 3;
+        final rows = scale.scale(16) * (22 / 16) + scale.scale(14) * (38 / 14);
         return Material(color: Color(config['background']), child: SingleChildScrollView(
           child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(padding: const EdgeInsets.all(18), child: Text(config['labels']['title'],
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(config['text']),
-                height: 1.5, letterSpacing: 0))),
+                height: 22 / 16, letterSpacing: 0))),
             SizedBox(height: rows, child: Center(
               child: (_loading ?? config['loading'] as bool) ? _RotatingArcs(Color(config['accent'])) : null)),
             Align(alignment: Alignment.centerRight, child: Semantics(button: true, child: InkWell(
@@ -68,7 +68,7 @@ class _WaitPanelState extends State<WaitPanel> {
                 _channel.invokeMethod<void>('cancel');
               },
               child: Padding(padding: const EdgeInsets.all(16), child: Text(config['labels']['cancel'],
-                style: TextStyle(fontSize: 14, height: 1.5, letterSpacing: 0, color: Color(config['secondary'])))),
+                style: TextStyle(fontSize: 14, height: 19 / 14, letterSpacing: 0, color: Color(config['secondary'])))),
             ))),
           ]),
         ));
@@ -103,7 +103,7 @@ class _RotatingArcs extends StatefulWidget {
 
 class _RotatingArcsState extends State<_RotatingArcs> with SingleTickerProviderStateMixin {
   int angle = 10;
-  int sweep = 0;
+  int sweep = 10;
   bool growing = true;
 
   // RotateLoading advances ten degrees per frame and shrinks twice as fast as it grows.
@@ -147,6 +147,8 @@ class _ArcsPainter extends CustomPainter {
     for (final start in [angle, angle + 180]) {
       canvas.drawArc(ring.shift(const Offset(2, 2)), start * pi / 180, sweep * pi / 180, false,
         brush..color = const Color(0x1a000000));
+    }
+    for (final start in [angle, angle + 180]) {
       canvas.drawArc(ring, start * pi / 180, sweep * pi / 180, false, brush..color = color);
     }
   }
