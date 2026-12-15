@@ -81,7 +81,7 @@ def exercise(origin, fixture):
             page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')].some(n =>
                 [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
 
-        def debug(client, book_mode):
+        def debug(client, book_mode, attempt=1):
             flutter = client == "Flutter"
             name = "bookSource" if book_mode else "rssSource"
             title = "书源管理" if book_mode else "订阅源管理"
@@ -117,9 +117,10 @@ def exercise(origin, fixture):
                 page.locator("#source-json").blur()
                 page.locator(".menu button").filter(has_text="编辑源").click()
             page.wait_for_timeout(350)
-            sent, received = [], []
+            sent, received, socket_errors = [], [], []
             def record(ws):
                 watch_frames(ws, sent, received)
+                ws.on("socketerror", lambda message: socket_errors.append(message))
             page.on("websocket", record)
             path = "/saveBookSource" if book_mode else "/saveRssSource"
             with page.expect_websocket() as socket:
@@ -133,9 +134,24 @@ def exercise(origin, fixture):
                 assert response.request.post_data_json == source and response.json()["isSuccess"]
             ws = socket.value
             assert ws.url == f"ws://127.0.0.1:{port + 1}/{name}Debug"
-            if not ws.is_closed():
-                ws.wait_for_event("close", timeout=20000)
-            page.remove_listener("websocket", record)
+            try:
+                if not ws.is_closed():
+                    ws.wait_for_event("close", timeout=20000)
+            except Exception:
+                if not socket_errors:
+                    raise
+            finally:
+                page.remove_listener("websocket", record)
+            if socket_errors:
+                evidence = json.dumps([sent, received, socket_errors], ensure_ascii=False, indent=2)
+                (out / f"{client}-{name}-failure-{attempt}.json").write_text(evidence)
+                # The stock APK dispatches each frame independently, including close.
+                if (phase == "original" and attempt < 3 and not faults and
+                        sent == [dict(tag=address, key=key)] and
+                        all("Data frame received after close" in error for error in socket_errors)):
+                    print("Original APK sent data after closing", client, name, attempt)
+                    return debug(client, book_mode, attempt + 1)
+                raise AssertionError(evidence)
             (out / f"{client}-{name}.json").write_text(json.dumps([sent, received], ensure_ascii=False, indent=2))
             assert sent == [dict(tag=address, key=key)], sent
             start, end = ("开始解析正文页", "正文页解析完成") if book_mode else ("开始解析", "解析完成")
