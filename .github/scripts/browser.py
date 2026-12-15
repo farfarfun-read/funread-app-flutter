@@ -147,6 +147,9 @@ def replay(browser, version, checkout, *, diagnostic):
         page.mouse.click(40, 140)
         expect(edit).to_have_count(0)
         assert stored() == saved
+        # A previous recording notice would shift the following push result down by one row.
+        page.wait_for_function("""() => ![...document.querySelectorAll('flt-semantics, .el-message')]
+            .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('点击空白处结束录入'))""")
         page.wait_for_timeout(250)
 
     def check_push(name, first, second):

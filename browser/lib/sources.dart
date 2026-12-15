@@ -64,10 +64,9 @@ class _SourcesState extends State<Sources> {
 
   final notices = <Widget>[];
 
-  void message(String value, {bool success = false, bool info = false}) {
-    if (!mounted) return;
+  Widget noticeBox(String value, {bool success = false, bool info = false}) {
     final tint = Color(info ? 0xff909399 : success ? 0xff67c23a : 0xfff56c6c);
-    final notice = Padding(padding: const EdgeInsets.only(top: 16),
+    return Padding(padding: const EdgeInsets.only(top: 16),
       child: Semantics(container: true, liveRegion: true, child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
@@ -78,6 +77,11 @@ class _SourcesState extends State<Sources> {
         Flexible(child: Text(value.replaceAll(RegExp(r'[ \t\r\n]+'), ' '),
           style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
       ]))));
+  }
+
+  void message(String value, {bool success = false, bool info = false}) {
+    if (!mounted) return;
+    final notice = noticeBox(value, success: success, info: info);
     setState(() => notices.add(notice));
     Future<void>.delayed(const Duration(seconds: 3), () {
       if (mounted) setState(() => notices.remove(notice));
@@ -356,6 +360,16 @@ class _SourcesState extends State<Sources> {
     final draft = readBindings();
     int? recording;
     StateSetter? update;
+    void notifyRecording() {
+      final entry = OverlayEntry(builder: (_) => IgnorePointer(child: Align(alignment: Alignment.topCenter,
+        child: Material(type: MaterialType.transparency,
+          child: noticeBox('按ESC键或者点击空白处结束录入', info: true)))));
+      Overlay.of(context).insert(entry);
+      Future<void>.delayed(const Duration(seconds: 3), () {
+        entry.remove();
+        entry.dispose();
+      });
+    }
     final listener = ((web.KeyboardEvent event) {
       final row = recording;
       if (row == null || update == null) return;
@@ -371,7 +385,7 @@ class _SourcesState extends State<Sources> {
     }).toJS;
     web.window.addEventListener('keydown', listener, true.toJS);
     try {
-      await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
+      await showDialog<void>(context: context, barrierColor: const Color(0x80000000), builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
         update = redraw;
         final size = MediaQuery.sizeOf(ctx);
         final enabled = recording == null;
@@ -393,7 +407,8 @@ class _SourcesState extends State<Sources> {
                   storage.setItem('funread_web_hotkeys', jsonEncode(draft));
                   bindings = draft;
                   Navigator.pop(ctx);
-                }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line)),
+                }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line),
+                  minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(Icons.check_circle, size: 14), label: const Text('保存')),
               ]),
               const SizedBox(height: 16),
@@ -401,15 +416,26 @@ class _SourcesState extends State<Sources> {
                 SizedBox(width: 70, child: Text(actions.keys.elementAt(i), textAlign: TextAlign.end,
                   style: TextStyle(color: subtle, fontSize: 14))),
                 const SizedBox(width: 21),
-                Expanded(child: Text(draft[i].isEmpty ? '未设置' : draft[i].join(' + '),
-                  style: TextStyle(color: subtle, fontSize: 14))),
+                Expanded(child: draft[i].isEmpty ? Text('未设置', style: TextStyle(color: subtle, fontSize: 14))
+                  : Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      for (final key in draft[i].indexed) ...[
+                        if (key.$1 > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Text('+', style: TextStyle(color: subtle))),
+                        Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
+                            border: Border.all(color: line), borderRadius: BorderRadius.circular(4),
+                            boxShadow: [BoxShadow(color: line, offset: const Offset(0, 2))]),
+                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12))),
+                      ],
+                    ])),
                 TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
                   draft[i] = [];
                   recording = i;
-                }), style: TextButton.styleFrom(foregroundColor: subtle),
+                  notifyRecording();
+                }), style: TextButton.styleFrom(foregroundColor: subtle,
+                  minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(Icons.edit_outlined, size: 14), label: const Text('编辑')),
               ]),
-              if (!enabled) const Text('按ESC键或者点击空白处结束录入'),
             ])),
           ),
         );
