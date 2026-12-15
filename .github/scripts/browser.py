@@ -340,7 +340,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.wait_for_timeout(300)
                 with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
                     page.mouse.click(684, 615)
-                saved.value.response().finished()
+                assert saved.value.response().json()["isSuccess"]
                 del item["header"]
                 if name == "bookSource":
                     del item["ruleSearch"]["author"]
@@ -513,6 +513,93 @@ def replay(browser, version, checkout, *, diagnostic):
         page.close()
 
 
+def upload(browser, flutter):
+    version = "flutter" if flutter else "original"
+    page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
+    page.set_default_timeout(12000)
+    faults, requests = [], []
+    page.on("pageerror", lambda error: faults.append(str(error)))
+    page.add_init_script("""
+        localStorage.setItem('remoteUrl', 'https://remote.invalid/');
+        window.forms = [];
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function(body) {
+            if (body instanceof FormData) {
+                const file = body.get('fileData');
+                window.forms.push([body.get('fileName'), file.name, file.size, Array.from(body.keys())]);
+            }
+            return send.apply(this, arguments);
+        }
+    """)
+
+    def serve(route):
+        request = route.request
+        path = urlsplit(request.url).path
+        if request.url.startswith(base + "/"):
+            if flutter and path.startswith("/flutter/"):
+                if file := flutter_asset(Path.cwd(), path):
+                    return route.fulfill(path=file)
+            if not flutter and path == "/uploadBook/index.html":
+                return route.fulfill(path=root / "original/android/app/src/main/assets/web/uploadBook/index.html")
+            if path == "/addLocalBook":
+                requests.append(request.method)
+                assert request.headers["content-type"].startswith("multipart/form-data; boundary=")
+                if len(requests) == 1:
+                    return route.fulfill(json=dict(isSuccess=False, errorMsg="无法保存"))
+                if len(requests) == 2:
+                    return route.fulfill(status=502, body="<html/>")
+                return route.fulfill(json=dict(isSuccess=True, data=True))
+        faults.append(request.url)
+        route.abort()
+
+    page.route("**/*", serve)
+    def visible(text):
+        page.wait_for_function("""text => Array.from(document.querySelectorAll('flt-semantics, .page'))
+            .some(e => (e.textContent + ' ' + e.getAttribute('aria-label')).includes(text))""", arg=text)
+
+    try:
+        page.goto(base + ("/flutter/#/uploadBook" if flutter else "/uploadBook/index.html"))
+        expect(page).to_have_title("WiFi 传书 · FunRead")
+        visible("等待选择文件")
+        page.wait_for_timeout(350)
+        page.screenshot(path=out / f"{version}-upload.png")
+        files = [dict(name=name, mimeType="text/plain", buffer=b"x" * size)
+                 for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576)]]
+        with page.expect_file_chooser() as choose:
+            page.get_by_role("button", name="选择书籍文件", exact=True).click()
+        assert choose.value.is_multiple()
+        choose.value.set_files(files)
+        visible("共 3 项 · 成功 1 · 失败 2")
+        for token in ["上传失败：无法保存", "响应解析错误 (HTTP 502)", "上传成功，已导入书架", "37 B", "1.0 KB", "1.00 MB"]:
+            visible(token)
+        page.screenshot(path=out / f"{version}-upload-list.png", full_page=True)
+        page.get_by_role("button", name="清空已完成", exact=True).click()
+        visible("等待选择文件")
+        page.wait_for_timeout(250)
+        page.evaluate("""() => {
+            const data = new DataTransfer();
+            data.items.add(new File(['snow'], 'drop.txt', {type: 'text/plain'}));
+            for (const type of ['dragenter','dragover','drop']) {
+                document.elementFromPoint(520, 165).dispatchEvent(new DragEvent(type, {
+                    bubbles:true, cancelable:true, clientX:520, clientY:165, dataTransfer:data
+                }));
+            }
+        }""")
+        visible("共 1 项 · 成功 1")
+        visible("drop.txt")
+        assert requests == ["POST"] * 4
+        assert page.evaluate("window.forms") == [
+            [name, name, size, ["fileName", "fileData"]]
+            for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576), ("drop.txt", 4)]]
+        assert not faults, faults
+    except Exception:
+        print(faults, requests, page.evaluate("window.forms"))
+        page.screenshot(path=out / f"{version}-upload-error.png")
+        raise
+    finally:
+        page.close()
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome")
     stock = replay(browser, "original", root / "original", diagnostic=False)
@@ -521,6 +608,8 @@ with sync_playwright() as playwright:
     original = replay(browser, "original-diagnostic", root / "original", diagnostic=True)
     current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
     replay(browser, "flutter", Path.cwd(), diagnostic=True)
+    upload(browser, False)
+    upload(browser, True)
     browser.close()
     assert original == current, "Page content changed"
     failures = []
