@@ -8,13 +8,14 @@ typedef Json = Map<String, dynamic>;
 Uri readEndpoint(String? url) {
   final uri = Uri.tryParse(url ?? '');
   if (uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty && uri.userInfo.isEmpty) {
-    return uri.resolve('./');
+    return uri.replace(path: uri.path.endsWith('/') ? uri.path : '${uri.path}/').resolve('./');
   }
   return Uri.parse('${web.window.location.origin}/');
 }
 
 class Service {
-  Uri base = readEndpoint(web.window.localStorage.getItem('remoteUrl'));
+  Service(this.base);
+  final Uri base;
   final Json config = {
     'theme': 0, 'font': 0, 'fontSize': 18, 'readWidth': 800, 'infiniteLoading': false,
     'customFontName': '', 'jumpDuration': 1000, 'spacing': {'paragraph': 1, 'line': 0.8, 'letter': 0},
@@ -58,7 +59,25 @@ class Service {
     if (value is String) {
       try {
         final settings = jsonDecode(value);
-        if (settings is Json) config.addAll(settings);
+        if (settings is Json) {
+          final spacing = settings.remove('spacing');
+          if (spacing is Json) {
+            final defaults = config['spacing'] as Json;
+            for (final (key, min, max) in [('letter', 0, 1), ('line', .4, 2), ('paragraph', 0, 3)]) {
+              final value = spacing[key];
+              if (value is num) defaults[key] = value.clamp(min, max);
+            }
+          }
+          settings.forEach((key, val) {
+            final original = config[key];
+            if (original == null || (original is int && val is int) ||
+                (original is String && val is String) || (original is bool && val is bool)) {
+              config[key] = val;
+            }
+          });
+          config['theme'] = (config['theme'] as int).clamp(0, 6);
+          config['fontSize'] = (config['fontSize'] as int).clamp(12, 48);
+        }
       } on FormatException {
         // v1.3.1 keeps the defaults for an empty or malformed configuration.
       }
@@ -74,7 +93,7 @@ class Service {
       ? url : base.resolve('cover?path=${Uri.encodeComponent(url)}').toString();
 }
 
-final service = Service();
+final service = Service(readEndpoint(web.window.localStorage.getItem('remoteUrl')));
 
 Json? readRecent() {
   const key = 'readingRecent';

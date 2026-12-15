@@ -55,6 +55,12 @@ def replay(browser, version, checkout, *, diagnostic):
                         code = code.replace("d=Be(P),we=", "d=()=>Be(P),we=").replace("d.setConnect", "d().setConnect")
                         return route.fulfill(body=code, content_type="text/javascript")
                     return route.fulfill(path=file)
+            if flutter and path == "/offline/getReadConfig":
+                return route.fulfill(status=503, body="offline")
+            if flutter and path == "/reader/getReadConfig":
+                return route.fulfill(json=dict(isSuccess=True, data='{"theme":3,"spacing":{"line":1}}', errorMsg=""))
+            if flutter and path == "/reader/getBookshelf":
+                return route.fulfill(json=dict(isSuccess=False, errorMsg="还没有添加小说"))
             if path == "/image":
                 pictures.append(parse_qs(url.query))
             if path in ("/cover", "/image"):
@@ -330,6 +336,24 @@ def replay(browser, version, checkout, *, diagnostic):
                 expect(page).to_have_title("书架")
                 assert page.evaluate("sessionStorage.getItem('isSeachBook')") is None
             assert len([entry for entry in writes if entry[0] == "/deleteBook"]) == 1
+            page.wait_for_timeout(450)
+            page.mouse.click(110, 317)
+            page.wait_for_timeout(400)
+            for prefix in ("/offline", "/reader"):
+                page.keyboard.press("Control+a")
+                type_field(base + prefix)
+                with page.expect_response(base + prefix + "/getReadConfig") as checked:
+                    page.keyboard.press("Enter")
+                if prefix == "/offline":
+                    assert checked.value.status == 503
+                    page.wait_for_timeout(300)
+                    assert page.evaluate("localStorage.getItem('remoteUrl')") is None
+                    page.locator("input").filter(visible=True).last.focus()
+                else:
+                    assert checked.value.ok
+                    page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                        .some(n => n.textContent.includes('书架空空如也'))""")
+                    assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
             assert not errors, errors
             return snapshots
         if not diagnostic:

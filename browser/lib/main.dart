@@ -161,26 +161,52 @@ class _ShelfState extends State<Shelf> {
 
   Future<void> connect() async {
     var address = service.base.toString();
-    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('请输入后端地址'),
-      content: TextFormField(initialValue: address, onChanged: (v) => address = v.trim()),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-        TextButton(onPressed: () => Navigator.pop(ctx, address), child: const Text('确定')),
-      ],
+    String? problem;
+    var checking = false;
+    final next = await showDialog<Uri>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (_, update) {
+        Future<void> validate() async {
+          final uri = Uri.tryParse(address);
+          if (uri == null || !['http', 'https'].contains(uri.scheme) ||
+              uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.port >= 65535) {
+            update(() => problem = '输入的格式不对');
+            return;
+          }
+          final candidate = Service(readEndpoint(address));
+          update(() {
+            checking = true;
+            problem = null;
+          });
+          try {
+            await candidate.loadSettings();
+            if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx, candidate.base);
+          } catch (_) {
+            if (ctx.mounted) update(() {
+              problem = '后端连接失败，请检查趣读 Web 服务或者设置其它可用链接';
+              checking = false;
+            });
+          }
+        }
+        return AlertDialog(
+          title: const Text('提示'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('请输入 后端地址 ( 如：http://127.0.0.1:9527 或者通过内网穿透的地址)'),
+            TextFormField(initialValue: address, enabled: !checking, autofocus: true,
+              decoration: InputDecoration(errorText: problem, errorMaxLines: 3),
+              onChanged: (v) => address = v.trim(), onFieldSubmitted: (_) => validate()),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            TextButton(onPressed: checking ? null : validate, child: Text(checking ? '校验中……' : '确定')),
+          ],
+        );
+      },
     ));
-    if (value == null || !mounted) return;
-    final next = readEndpoint(value);
-    final uri = Uri.tryParse(value);
-    if (value.isNotEmpty && (uri == null || !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.origin != next.origin)) {
-      fail('地址错误');
-      return;
-    }
-    if (value.isEmpty) {
+    if (next == null || !mounted) return;
+    if (next.toString() == '${web.window.location.origin}/') {
       web.window.localStorage.removeItem('remoteUrl');
     } else {
-      web.window.localStorage.setItem('remoteUrl', value);
+      web.window.localStorage.setItem('remoteUrl', next.toString());
     }
     web.window.location.reload();
   }
