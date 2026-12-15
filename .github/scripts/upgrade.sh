@@ -128,10 +128,12 @@ for phase in original repeat warm upgrade; do
         diff -u "$out/original-components.txt" "$out/$phase-components.txt" > "$out/$phase-components.diff" || failed=1
     fi
     if [[ "$mode" != sources && "$mode" != dialogs && "$phase" != original ]]; then
-        adb exec-out run-as "$app" cat "files/comparison/$phase-selection.txt" > "$out/$phase-selection.txt" || failed=1
-        if [[ "$phase" != repeat ]]; then
-            diff -u "$out/repeat-selection.txt" "$out/$phase-selection.txt" > "$out/$phase-selection.diff" || failed=1
-        fi
+        for report in selection curl; do
+            adb exec-out run-as "$app" cat "files/comparison/$phase-$report.txt" > "$out/$phase-$report.txt" || failed=1
+            if [[ "$phase" != repeat ]]; then
+                diff -u "$out/repeat-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
+            fi
+        done
         for panel in "${reader_panels[@]}"; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
         done

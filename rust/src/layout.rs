@@ -71,6 +71,63 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     2
 }
 
+fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 19] {
+    let controls = |x: f32, y: f32| {
+        let mx = (x + cx) / 2.0;
+        let my = (y + cy) / 2.0;
+        let dx = cx - mx;
+        let dy = cy - my;
+        let a = mx - dy * dy / dx;
+        let b = my - dx * dx / if dy == 0.0 { 0.1 } else { dy };
+        (a, b, a - (cx - a) / 2.0)
+    };
+    let (mut a, mut b, mut sx) = controls(x, y);
+    if x > 0.0 && x < width && (sx < 0.0 || sx > width) {
+        if sx < 0.0 {
+            sx = width - sx;
+        }
+        let span = (cx - x).abs();
+        x = (cx - width * span / sx).abs();
+        y = (cy - (cx - x).abs() * (cy - y).abs() / span).abs();
+        (a, b, sx) = controls(x, y);
+    }
+    let sy = b - (cy - b) / 2.0;
+    // Preserve the original f32 operation order, including singular intersections at corners.
+    let cross = |px: f32, py: f32| {
+        let k = (py - y) / (px - x);
+        let d = (x * py - px * y) / (x - px);
+        let other_k = (sy - cy) / (cx - sx);
+        let other_d = (sx * sy - cx * cy) / (sx - cx);
+        let u = (other_d - d) / (k - other_k);
+        (u, k * u + d)
+    };
+    let (u, v) = cross(a, cy);
+    let (s, t) = cross(cx, b);
+    let distance = f64::from(x - cx).hypot(f64::from(y - cy)) as f32;
+    let vx = (sx + 2.0 * a + u) / 4.0;
+    let vy = (2.0 * cy + cy + v) / 4.0;
+    let wx = (cx + 2.0 * cx + s) / 4.0;
+    let wy = (2.0 * b + sy + t) / 4.0;
+    [
+        x, y, distance, sx, cy, cx, sy, a, cy, cx, b, u, v, s, t, vx, vy, wx, wy,
+    ]
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlGeometry(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    cx: jint,
+    cy: jint,
+    x: jfloat,
+    y: jfloat,
+    output: JFloatArray,
+) -> jboolean {
+    let frame = curl_geometry(width as f32, cx as f32, cy as f32, x, y);
+    env.set_float_array_region(&output, 0, &frame).is_ok() as jboolean
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
     env: JNIEnv,
@@ -595,6 +652,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curl_follows_both_axes_and_corrects_an_out_of_bounds_start() {
+        let frame = curl_geometry(320.0, 320.0, 0.0, 240.0, 60.0);
+        assert_eq!(&frame[..5], &[240.0, 60.0, 100.0, 226.25, 0.0]);
+        let frame = curl_geometry(320.0, 320.0, 640.0, 300.0, 10.0);
+        assert!(frame[0] > 300.0 && frame[1] > 10.0);
+        assert!(frame.iter().all(|v| v.is_finite()));
+    }
 
     #[test]
     fn clipped_lines_use_different_thresholds_for_text_and_images() {

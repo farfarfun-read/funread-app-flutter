@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.MotionEvent
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.screenshot
@@ -521,7 +522,25 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
                 || (mCornerY == 0 && mCornerX == viewWidth)
     }
 
+    private val curl = FloatArray(19)
+
     private fun calcPoints() {
+        if (NativeCore.available &&
+            NativeCore.curlGeometry(viewWidth, mCornerX, mCornerY, touchX, touchY, curl)
+        ) {
+            mTouchX = curl[0]
+            mTouchY = curl[1]
+            mTouchToCornerDis = curl[2]
+            mBezierStart1.set(curl[3], curl[4])
+            mBezierStart2.set(curl[5], curl[6])
+            mBezierControl1.set(curl[7], curl[8])
+            mBezierControl2.set(curl[9], curl[10])
+            mBezierEnd1.set(curl[11], curl[12])
+            mBezierEnd2.set(curl[13], curl[14])
+            mBezierVertex1.set(curl[15], curl[16])
+            mBezierVertex2.set(curl[17], curl[18])
+            return
+        }
         mTouchX = touchX
         mTouchY = touchY
 

@@ -806,9 +806,11 @@ class UpgradeParityTest {
                 savedPosition.writeText(second.toString())
             } else {
                 lateinit var selection: String
+                lateinit var curl: String
                 it.onActivity { activity ->
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
                     selection = selectionReport(view)
+                    curl = curlReport(view)
                     check(view.fillPage(PageDirection.PREV))
                     assertEquals(0, ReadBook.durChapterPos)
                     check(!view.fillPage(PageDirection.PREV))
@@ -817,6 +819,7 @@ class UpgradeParityTest {
                     assertEquals(expectedPosition, ReadBook.durChapterPos)
                 }
                 directory.resolve("$phase-selection.txt").writeText(selection)
+                directory.resolve("$phase-curl.txt").writeText(curl)
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences
                 pageKeys(it)

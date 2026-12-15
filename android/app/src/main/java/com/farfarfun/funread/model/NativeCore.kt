@@ -99,6 +99,9 @@ internal object NativeCore {
         forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
+    external fun curlGeometry(
+        width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray
+    ): Boolean
     external fun turnDelta(
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
