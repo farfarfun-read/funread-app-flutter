@@ -12,6 +12,7 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isDataUrl
 import java.net.URL
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.analyzeRule.resolvedRuleUrls
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.file.pickerActions
 import com.farfarfun.funread.ui.file.typesOfExtensions
@@ -152,6 +153,23 @@ class EncodingParityTest {
         }
         assertArrayEquals(expected.toByteArray(), NativeCore.escape(input))
         assertEquals(expected, EncoderUtils.escape(input.concatToString()))
+    }
+
+    @Test
+    fun ruleUrlListsDeduplicateAfterResolutionInFirstSeenOrder() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val values = listOf(" next ", "./next", "https://example.invalid/toc/next", "//example.invalid/toc/next",
+            "javascript:skip()", " ", null, 12, "Aa", "BB", "\uD800", "\uD801", "雪😀", "a\u0000b", "data:;base64,") +
+            List(4096) { "page/" + it % 1023 }
+        for (base in listOf(null, URL("https://example.invalid/toc/start"))) {
+            val expected = ArrayList<String>()
+            for (raw in values) {
+                val url = NetworkUtils.getAbsoluteURL(base, raw.toString())
+                if (url.isNotEmpty() && url !in expected) expected.add(url)
+            }
+            assertEquals(expected, resolvedRuleUrls(base, values))
+            assertEquals(emptyList<String>(), resolvedRuleUrls(base, emptyList<String>()))
+        }
     }
 
     @Test

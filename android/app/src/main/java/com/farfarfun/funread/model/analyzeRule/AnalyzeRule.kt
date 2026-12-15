@@ -19,6 +19,7 @@ import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.webBook.WebBook
+import com.farfarfun.funread.model.webBook.uniqueByUrl
 import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.getOrPutLimit
@@ -225,18 +226,7 @@ class AnalyzeRule(
         if (result is String) {
             result = result.split("\n")
         }
-        if (isUrl) {
-            val urlList = ArrayList<String>()
-            if (result is List<*>) {
-                for (url in result) {
-                    val absoluteURL = NetworkUtils.getAbsoluteURL(redirectUrl, url.toString())
-                    if (absoluteURL.isNotEmpty() && !urlList.contains(absoluteURL)) {
-                        urlList.add(absoluteURL)
-                    }
-                }
-            }
-            return urlList
-        }
+        if (isUrl) return resolvedRuleUrls(redirectUrl, result as? List<*> ?: emptyList<Any>())
         @Suppress("UNCHECKED_CAST")
         return result as? List<String>
     }
@@ -914,6 +904,16 @@ class AnalyzeRule(
 
     }
 
+}
+
+internal fun resolvedRuleUrls(base: URL?, values: List<*>): ArrayList<String> {
+    val urls = ArrayList<String>(values.size)
+    for (value in values) {
+        val url = NetworkUtils.getAbsoluteURL(base, value.toString())
+        if (url.isNotEmpty()) urls.add(url)
+    }
+    if (urls.size < 2) return urls
+    return urls.uniqueByUrl(fromEnd = false, reverse = false) { it }
 }
 
 internal fun rulePrefix(rule: String, json: Boolean): Int {
