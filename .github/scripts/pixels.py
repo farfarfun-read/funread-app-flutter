@@ -11,7 +11,7 @@ for screen in sys.argv[2:] or screens:
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
     for phase in ("repeat", "warm", "upgrade"):
-        resumed = screen in ("reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor") or (screen in ("edit", "edited") and phase != "warm")
+        resumed = screen in ("reader", "grid", "auto", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "chapterTitle") or (screen in ("edit", "edited") and phase != "warm")
         baseline = "repeat" if resumed else "original"
         if phase == baseline:
             continue
