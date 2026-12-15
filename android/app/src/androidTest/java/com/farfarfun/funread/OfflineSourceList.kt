@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
+import java.io.File
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeChapterSourceDialog
 import com.farfarfun.funread.help.config.LocalConfig
@@ -115,6 +117,42 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
     }
 }
 
+private fun changeCoverFixture(candidates: List<SearchBook>, capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val book = candidates.first().toBook()
+    val change = context.getString(R.string.change_cover_source)
+    val files = listOf(File(context.cacheDir, "CI first.png"), File(context.cacheDir, "CI second.jpg"))
+    check(files.none { it.exists() } && appDb.bookDao.getBook(book.bookUrl) == null)
+    try {
+        listOf(R.drawable.image_funread, R.drawable.image_rss).forEachIndexed { i, res ->
+            context.resources.openRawResource(res).use { input ->
+                files[i].outputStream().use { input.copyTo(it) }
+            }
+        }
+        appDb.searchBookDao.insert(*candidates.mapIndexed { i, item ->
+            item.copy(coverUrl = files[if (i == 0) 0 else 1].absolutePath, originName = "Cover $i")
+        }.toTypedArray())
+        appDb.bookDao.insert(book)
+        val edit = Intent(context, BookInfoEditActivity::class.java).putExtra("bookUrl", book.bookUrl)
+        ActivityScenario.launch<BookInfoEditActivity>(edit).use {
+            expectVisible(book.name, change)
+            clickLabel(change, ignoreCase = true)
+            expectVisible("默认封面", "Cover 0", "Cover 2", absent = "Cover 1")
+            capture("changeCover")
+            clickLabel("Cover 2")
+            expectVisible(files.last().name, change)
+            clickLabel(change, ignoreCase = true)
+            expectVisible("默认封面", "Cover 0", "Cover 2")
+            clickLabel("默认封面")
+            expectVisible("use_default_cover", change)
+        }
+        assertEquals(book.customCoverUrl, appDb.bookDao.getBook(book.bookUrl)?.customCoverUrl)
+    } finally {
+        appDb.bookDao.delete(book)
+        files.forEach { it.delete() }
+    }
+}
+
 private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
@@ -187,6 +225,7 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
                 }
             }
         }
+        changeCoverFixture(books, capture)
     } finally {
         server.stop()
         preferences.edit().remove(first.origin).remove(scoreKey).apply()
