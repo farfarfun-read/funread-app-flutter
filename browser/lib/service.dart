@@ -26,7 +26,7 @@ class Service {
     if (url.origin != base.origin) throw const FormatException('地址错误');
     final options = body == null ? web.RequestInit() : web.RequestInit(
       method: 'POST', body: jsonEncode(body).toJS,
-      headers: {'Content-Type': 'application/json'}.jsify()!,
+      headers: web.Headers()..set('Content-Type', 'application/json'),
     );
     final response = await web.window.fetch(url.toString().toJS, options).toDart.timeout(
       Duration(seconds: path == 'getReadConfig' ? 3 : 120));

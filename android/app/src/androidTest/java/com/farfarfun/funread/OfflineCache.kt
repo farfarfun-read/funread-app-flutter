@@ -10,6 +10,9 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.NotificationId
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -120,15 +123,26 @@ internal fun offlineCache(): String = buildString {
                 assertEquals(body, BookHelp.getContent(book, last))
                 appendLine("resume /last, cached repeat 0 requests, $body")
                 BookHelp.delContent(book, last)
-                for (empty in listOf(3, 2)) {
-                    failures.set(empty)
-                    requests.clear()
-                    start(-1)
-                    awaitStop()
-                    assertEquals(List(3) { "/last" }, requests.toList())
-                    val saved = BookHelp.getContent(book, last)
-                    assertEquals(if (empty == 3) null else body, saved)
-                    appendLine("$empty empty responses, 3 requests, cache=$saved")
+                // Idle workers may retire the book during the one-second retry delay.
+                val prefs = context.defaultSharedPreferences
+                val old = prefs.all[PreferKey.threadCount] as? Int
+                try {
+                    for ((threads, empty, attempts) in listOf(Triple(16, 3, 1), Triple(1, 3, 3), Triple(1, 2, 3))) {
+                        AppConfig.threadCount = threads
+                        failures.set(empty)
+                        requests.clear()
+                        start(-1)
+                        awaitStop()
+                        val saved = BookHelp.getContent(book, last)
+                        assertEquals("workers=$threads empty=$empty saved=$saved",
+                            List(attempts) { "/last" }, requests.toList())
+                        assertEquals(if (empty == 3) null else body, saved)
+                        appendLine("$threads workers, $empty empty responses, $attempts requests, cache=$saved")
+                    }
+                } finally {
+                    check(prefs.edit().apply {
+                        if (old == null) remove(PreferKey.threadCount) else putInt(PreferKey.threadCount, old)
+                    }.commit())
                 }
                 appDb.bookChapterDao.insert(next)
                 requests.clear()
