@@ -1,15 +1,21 @@
+import 'dart:math' show pi;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class WaitPanel extends StatefulWidget {
-  const WaitPanel({super.key});
+  const WaitPanel({super.key, this.shelfLink = false});
+
+  final bool shelfLink;
 
   @override
   State<WaitPanel> createState() => _WaitPanelState();
 }
 
 class _WaitPanelState extends State<WaitPanel> {
-  static const _channel = MethodChannel('funread/wait');
+  late final _channel = MethodChannel(widget.shelfLink ? 'funread/shelfLink' : 'funread/wait');
+  bool? _loading;
+  bool _cancelled = false;
   late final _config = _channel.invokeMapMethod('config');
   final _content = GlobalKey();
   String? _message;
@@ -19,6 +25,7 @@ class _WaitPanelState extends State<WaitPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'loading') setState(() => _loading = call.arguments as bool);
       if (call.method == 'message') setState(() => _message = call.arguments as String);
     });
   }
@@ -43,6 +50,29 @@ class _WaitPanelState extends State<WaitPanel> {
           _channel.invokeMethod<void>('height', height);
         }
       });
+      if (widget.shelfLink) {
+        final scale = MediaQuery.textScalerOf(context);
+        // The original keeps space for three invisible book metadata rows while loading.
+        final rows = scale.scale(16) * 1.5 + scale.scale(14) * 3;
+        return Material(color: Color(config['background']), child: SingleChildScrollView(
+          child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(padding: const EdgeInsets.all(18), child: Text(config['labels']['title'],
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(config['text']),
+                height: 1.5, letterSpacing: 0))),
+            SizedBox(height: rows, child: Center(
+              child: (_loading ?? config['loading'] as bool) ? _RotatingArcs(Color(config['accent'])) : null)),
+            Align(alignment: Alignment.centerRight, child: Semantics(button: true, child: InkWell(
+              onTap: () {
+                if (_cancelled) return;
+                _cancelled = true;
+                _channel.invokeMethod<void>('cancel');
+              },
+              child: Padding(padding: const EdgeInsets.all(16), child: Text(config['labels']['cancel'],
+                style: TextStyle(fontSize: 14, height: 1.5, letterSpacing: 0, color: Color(config['secondary'])))),
+            ))),
+          ]),
+        ));
+      }
       return Material(color: Color(config['background']), child: Center(
         child: SingleChildScrollView(child: Padding(
           key: _content,
@@ -61,4 +91,66 @@ class _WaitPanelState extends State<WaitPanel> {
       ));
     },
   );
+}
+
+class _RotatingArcs extends StatefulWidget {
+  const _RotatingArcs(this.color);
+  final Color color;
+
+  @override
+  State<_RotatingArcs> createState() => _RotatingArcsState();
+}
+
+class _RotatingArcsState extends State<_RotatingArcs> with SingleTickerProviderStateMixin {
+  int angle = 10;
+  int sweep = 0;
+  bool growing = true;
+
+  // RotateLoading advances ten degrees per frame and shrinks twice as fast as it grows.
+  late final ticker = createTicker((_) => setState(() {
+    angle = (angle + 10) % 360;
+    if (growing) {
+      sweep += 2;
+    } else if (sweep > 10) {
+      sweep -= 4;
+    }
+    if (sweep >= 160 || sweep <= 10) growing = !growing;
+  }));
+
+  @override
+  void initState() {
+    super.initState();
+    ticker.start();
+  }
+
+  @override
+  void dispose() {
+    ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(48), painter: _ArcsPainter(widget.color, angle, sweep));
+}
+
+class _ArcsPainter extends CustomPainter {
+  _ArcsPainter(this.color, this.angle, this.sweep);
+  final Color color;
+  final int angle;
+  final int sweep;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = (Offset.zero & size).deflate(12);
+    final brush = Paint()..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round;
+    for (final start in [angle, angle + 180]) {
+      canvas.drawArc(ring.shift(const Offset(2, 2)), start * pi / 180, sweep * pi / 180, false,
+        brush..color = const Color(0x1a000000));
+      canvas.drawArc(ring, start * pi / 180, sweep * pi / 180, false, brush..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArcsPainter old) => color != old.color || angle != old.angle || sweep != old.sweep;
 }

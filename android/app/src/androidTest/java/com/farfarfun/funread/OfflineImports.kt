@@ -17,7 +17,6 @@ import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.receiver.SharedReceiverActivity
-import com.farfarfun.funread.ui.association.AddToBookshelfDialog
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.association.OpenUrlConfirmActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
@@ -328,15 +327,11 @@ internal fun importFixture(capture: (String) -> Unit) {
                     context.startActivity(linkIntent(link, "$base/cancel").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     val activity = monitor.waitForActivityWithTimeout(10000) as OnLineImportActivity
                     check(pending.await(10, TimeUnit.SECONDS))
-                    instrumentation.runOnMainSync {
-                        val dialog = activity.supportFragmentManager.fragments.filterIsInstance<AddToBookshelfDialog>().single()
-                        val title = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_title)
-                        assertEquals(context.getString(R.string.add_to_bookshelf), title.text.toString())
-                        check(title.isShown && release.count == 1L)
-                        val cancel = dialog.requireView().findViewById<android.widget.TextView>(R.id.tv_cancel)
-                        assertEquals(context.getString(R.string.cancel), cancel.text.toString())
-                        check(cancel.isShown && cancel.isEnabled && cancel.performClick())
-                    }
+                    val cancel = context.getString(R.string.cancel)
+                    expectVisible(context.getString(R.string.add_to_bookshelf), cancel)
+                    capture("shelfLink")
+                    check(release.count == 1L)
+                    clickLabel(cancel)
                     val end = SystemClock.elapsedRealtime() + 5000
                     while (!activity.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
                     check(activity.isDestroyed)

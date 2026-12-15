@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.association
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.content.DialogInterface
 import android.os.Bundle
@@ -8,14 +7,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.MutableLiveData
-import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.databinding.DialogAddToBookshelfBinding
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.webBook.WebBook
@@ -24,7 +20,6 @@ import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
  * 添加书籍链接到书架，需要对应网站书源
@@ -34,7 +29,7 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
  * - 在所有启用的书源中匹配orgin
  * - 在所有启用的书源中使用详情页正则匹配${origin}/${path}, {origin: bookSourceUrl}
  */
-class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshelf) {
+class AddToBookshelfDialog() : ShelfLinkPrompt() {
 
     constructor(bookUrl: String, finishOnDismiss: Boolean = false) : this() {
         arguments = Bundle().apply {
@@ -43,7 +38,6 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
         }
     }
 
-    val binding by viewBinding(DialogAddToBookshelfBinding::bind)
     val viewModel by viewModels<ViewModel>()
 
     override fun onStart() {
@@ -58,7 +52,6 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
         }
     }
 
-    @SuppressLint("SetTextI18n")
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         val bookUrl = arguments?.getString("bookUrl")
         if (bookUrl.isNullOrBlank()) {
@@ -66,14 +59,9 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
             dismiss()
             return
         }
-        viewModel.loadStateLiveData.observe(this) {
-            if (it) {
-                binding.rotateLoading.visible()
-            } else {
-                binding.rotateLoading.gone()
-            }
-        }
-        viewModel.loadErrorLiveData.observe(this) {
+        showPrompt()
+        viewModel.loadStateLiveData.observe(viewLifecycleOwner) { updateLoading(it) }
+        viewModel.loadErrorLiveData.observe(viewLifecycleOwner) {
             toastOnUi(it)
             dismiss()
         }
@@ -86,9 +74,6 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                 }
                 dismiss()
             }
-        }
-        binding.tvCancel.setOnClickListener {
-            dismiss()
         }
     }
 

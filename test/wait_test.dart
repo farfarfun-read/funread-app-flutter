@@ -4,6 +4,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/wait.dart';
 
 void main() {
+  testWidgets('shelf link keeps its metadata space and handles cancel once', (tester) async {
+    const channel = MethodChannel('funread/shelfLink');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final heights = <int>[];
+    var cancels = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'labels': {'title': '添加到书架', 'cancel': '取消'}, 'loading': true,
+          'background': 0xffffffff, 'accent': 0xff224466, 'text': 0xff202020, 'secondary': 0xff606060,
+        };
+      }
+      if (call.method == 'height') heights.add(call.arguments as int);
+      if (call.method == 'cancel') cancels++;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: WaitPanel(shelfLink: true)));
+    await tester.pump();
+    expect(find.text('添加到书架'), findsOneWidget);
+    final arcs = find.byWidgetPredicate((w) => w is CustomPaint && w.size == const Size.square(48));
+    expect(arcs, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 32));
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('loading', false)), null);
+    await tester.pumpAndSettle();
+    expect(arcs, findsNothing);
+    expect(heights.single, 179);
+    await tester.tap(find.text('取消'));
+    await tester.tap(find.text('取消'));
+    expect(cancels, 1);
+  });
+
   testWidgets('progress message wraps and the dialog shrinks when the count changes', (tester) async {
     const channel = MethodChannel('funread/wait');
     final messenger = tester.binding.defaultBinaryMessenger;

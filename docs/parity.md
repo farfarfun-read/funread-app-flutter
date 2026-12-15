@@ -228,6 +228,8 @@
 
 验证内嵌 Web 项目的哈希路由和对应页面。
 
+[098ce0a 的双向设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49473578514) 在 API 35 飞行模式下通过，原版和覆盖升级版均未重试。Flutter 与 Vue 诊断副本通过设备 HTTP、WebSocket 完成书源和订阅源调试、两条源中仅一条保存成功、重新拉取和 Room 检查、搜索、章节与进度回写。原 HTML 和 Flutter 传入的 TXT 字节及入库记录通过检查。原版 APK 无 Flutter 静态文件，由测试机提供这些文件。原 Vue 直接启动仍白屏，诊断副本仅在测试中延迟 Pinia 初始化。该次回放早于 Rust 写入字段校验迁移。
+
 [Flutter Web 四路由](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49454097086) 在 1366×900 Chrome 回放中通过书架、夜间、连续阅读、目录、字体切换、图片、WebSocket 搜索及两类源导入、编辑、筛选、下载和删除。窄屏另验 390×844 目录切章。对照原版延迟初始化的诊断副本，书架、夜间、阅读、书源、订阅源分别仍有 21559、27823、21899、99787、84394 个像素不同。
 
 [原版和覆盖升级版交叉回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49455604506) 在两次安装中均从 Flutter 页保存夜间设置、打开两章离线缓存、翻到第二章，通过 Vue 诊断副本重开并前后切章，最后核对 Room 索引、位置、标题和时间。原版安装由主机提供 Flutter 静态文件，升级后改用 APK 内的文件。两次安装均保留未修改 Vue 的启动错误截图。这组回放未覆盖书源调试和传书。
