@@ -5,6 +5,8 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,6 +20,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.receiver.SharedReceiverActivity
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.association.OpenUrlConfirmActivity
+import com.farfarfun.funread.ui.association.OpenUrlConfirmDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
@@ -142,6 +145,68 @@ internal fun openUrlFixture(capture: (String) -> Unit) {
             instrumentation.removeMonitor(outbound)
             instrumentation.removeMonitor(prompt)
         }
+    }
+    sourceMenuFixture(capture)
+}
+
+private fun sourceMenuFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val dao = appDb.bookSourceDao
+    val key = "https://ci.invalid/confirm-delete"
+    val name = "CI source 雪"
+    val url = "ci-missing://menu"
+    val locale = context.resources.configuration.locales[0]
+    val no = context.getString(R.string.no).uppercase(locale)
+    val yes = context.getString(R.string.yes).uppercase(locale)
+    val question = context.getString(R.string.sure_del)
+    check(!dao.has(key))
+    dao.insert(BookSource(bookSourceUrl = key, bookSourceName = name))
+    try {
+        for (delete in listOf(false, true)) {
+            val intent = Intent(context, OpenUrlConfirmActivity::class.java)
+                .putExtra("uri", url).putExtra("sourceOrigin", key)
+                .putExtra("sourceName", name).putExtra("sourceType", SourceType.book)
+            ActivityScenario.launch<OpenUrlConfirmActivity>(intent).use { scenario ->
+                fun choose(action: Int) {
+                    expectVisible(name, url, absent = question)
+                    scenario.onActivity { activity ->
+                        val prompt = activity.supportFragmentManager.fragments
+                            .filterIsInstance<OpenUrlConfirmDialog>().single()
+                        check(checkNotNull(prompt.requireView().findViewById<Toolbar>(R.id.tool_bar)).showOverflowMenu())
+                    }
+                    val label = context.getString(action)
+                    expectVisible(label)
+                    clickLabel(label)
+                    if (action == R.string.delete_source) {
+                        expectVisible(context.getString(R.string.draw), question, name, no, yes)
+                    }
+                }
+                if (delete) {
+                    choose(R.string.delete_source)
+                    clickLabel(yes)
+                } else {
+                    choose(R.string.delete_source)
+                    capture("deleteSource")
+                    clickLabel(no)
+                    expectVisible(name, url, absent = question)
+                    check(dao.getBookSource(key)?.enabled == true)
+                    choose(R.string.delete_source)
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    expectVisible(name, url, absent = question)
+                    check(dao.getBookSource(key)?.enabled == true)
+                    choose(R.string.disable_source)
+                }
+                val end = SystemClock.elapsedRealtime() + 5000
+                while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
+                    SystemClock.sleep(50)
+                }
+                assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+                if (delete) check(!dao.has(key)) else check(dao.getBookSource(key)?.enabled == false)
+            }
+        }
+    } finally {
+        dao.delete(key)
     }
 }
 

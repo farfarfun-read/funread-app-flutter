@@ -2,23 +2,14 @@ package com.farfarfun.funread.ui.association
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import androidx.appcompat.widget.Toolbar
 import androidx.core.net.toUri
-import androidx.fragment.app.viewModels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 
-class OpenUrlConfirmDialog() : OpenUrlPrompt(),
-    Toolbar.OnMenuItemClickListener {
+class OpenUrlConfirmDialog() : OpenUrlPrompt() {
 
     constructor(
         uri: String,
@@ -36,30 +27,14 @@ class OpenUrlConfirmDialog() : OpenUrlPrompt(),
         }
     }
 
-    val viewModel by viewModels<OpenUrlConfirmViewModel>()
-
-    override fun onStart() {
-        super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        initMenu()
-        val arguments = arguments ?: return
-        viewModel.initData(arguments)
-        if (viewModel.uri.isBlank()) {
+        initMenu(binding.toolBar, R.menu.open_url_confirm)
+        val uri = arguments?.getString("uri").orEmpty()
+        if (uri.isBlank()) {
             dismiss()
             return
         }
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.subtitle = viewModel.sourceName
-        showPrompt("${viewModel.sourceName} 正在请求跳转链接/应用，是否跳转？\n\n${viewModel.uri}")
-    }
-
-    private fun initMenu() {
-        binding.toolBar.setOnMenuItemClickListener(this)
-        binding.toolBar.inflateMenu(R.menu.open_url_confirm)
-        binding.toolBar.menu.applyTint(requireContext())
+        showPrompt("$sourceName 正在请求跳转链接/应用，是否跳转？\n\n$uri")
     }
 
     override fun confirm() {
@@ -69,8 +44,8 @@ class OpenUrlConfirmDialog() : OpenUrlPrompt(),
 
     private fun openUrl() {
         try {
-            val uri = viewModel.uri.toUri()
-            val mimeType = viewModel.mimeType
+            val uri = requireArguments().getString("uri").orEmpty().toUri()
+            val mimeType = requireArguments().getString("mimeType")
             // 创建目标 Intent 并设置类型
             val targetIntent = Intent(Intent.ACTION_VIEW).apply {
                 // 同时设置 Data 和 Type
@@ -91,29 +66,6 @@ class OpenUrlConfirmDialog() : OpenUrlPrompt(),
         } catch (e: Exception) {
             AppLog.put("打开链接失败", e, true)
         }
-    }
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_disable_source -> {
-                viewModel.disableSource {
-                    dismiss()
-                }
-            }
-
-            R.id.menu_delete_source -> {
-                alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
-                    noButton()
-                    yesButton {
-                        viewModel.deleteSource {
-                            dismiss()
-                        }
-                    }
-                }
-            }
-        }
-        return false
     }
 
     override fun onDestroy() {

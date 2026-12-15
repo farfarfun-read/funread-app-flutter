@@ -5,9 +5,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import androidx.appcompat.widget.Toolbar
-import androidx.fragment.app.viewModels
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.engine.GlideException
@@ -18,12 +15,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import com.farfarfun.funread.help.source.SourceVerificationHelp
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
-import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 
 /**
@@ -32,8 +25,7 @@ import com.farfarfun.funread.utils.showDialogFragment
  * val key = "${sourceOrigin ?: ""}_verificationResult"
  * CacheManager.get(key)
  */
-class VerificationCodeDialog() : VerificationPrompt(),
-    Toolbar.OnMenuItemClickListener {
+class VerificationCodeDialog() : VerificationPrompt() {
 
     constructor(
         imageUrl: String,
@@ -49,30 +41,14 @@ class VerificationCodeDialog() : VerificationPrompt(),
         }
     }
 
-    val viewModel by viewModels<VerificationCodeViewModel>()
-
-    override fun onStart() {
-        super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
     private var sourceOrigin: String? = null
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
-        initMenu()
+        initMenu(binding.toolBar, R.menu.verification_code)
         val arguments = arguments ?: return@run
-        viewModel.initData(arguments)
-        toolBar.setBackgroundColor(primaryColor)
-        toolBar.subtitle = arguments.getString("sourceName")
         sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run
         loadImage(imageUrl, sourceOrigin)
-    }
-
-    private fun initMenu() {
-        binding.toolBar.setOnMenuItemClickListener(this)
-        binding.toolBar.inflateMenu(R.menu.verification_code)
-        binding.toolBar.menu.applyTint(requireContext())
     }
 
     @SuppressLint("CheckResult")
@@ -116,29 +92,9 @@ class VerificationCodeDialog() : VerificationPrompt(),
         dismiss()
     }
 
-    @SuppressLint("InflateParams")
     override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_ok -> confirmInput()
-
-            R.id.menu_disable_source -> {
-                viewModel.disableSource {
-                    dismiss()
-                }
-            }
-
-            R.id.menu_delete_source -> {
-                alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
-                    noButton()
-                    yesButton {
-                        viewModel.deleteSource {
-                            dismiss()
-                        }
-                    }
-                }
-            }
-        }
+        if (item.itemId != R.id.menu_ok) return super.onMenuItemClick(item)
+        confirmInput()
         return false
     }
 

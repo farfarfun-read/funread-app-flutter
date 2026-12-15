@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import com.bumptech.glide.Glide
 import com.bumptech.glide.RequestBuilder
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.databinding.FlutterVerificationBinding
@@ -16,7 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutionException
 
-abstract class VerificationPrompt : BaseDialogFragment(R.layout.flutter_verification) {
+abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) {
     val binding by viewBinding(FlutterVerificationBinding::bind)
     protected abstract fun submit(code: String)
     private lateinit var request: RequestBuilder<Bitmap>
