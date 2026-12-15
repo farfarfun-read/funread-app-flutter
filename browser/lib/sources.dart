@@ -28,6 +28,7 @@ class _SourcesState extends State<Sources> {
   web.WebSocket? socket;
   List<Json> sources = [];
   Set<String> failed = {};
+  final selected = <String>{};
   bool busy = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
   String get prefix => widget.book ? 'bookSource' : 'source';
@@ -129,8 +130,7 @@ class _SourcesState extends State<Sources> {
         case '拉取源':
           final data = await service.request('get${kind}s');
           if (!mounted) return;
-          sources = (data as List).cast<Json>().toList();
-          failed.clear();
+          setRows(data);
           select('editList');
           message('成功拉取${sources.length}条源');
         case '推送源':
@@ -340,15 +340,89 @@ class _SourcesState extends State<Sources> {
     ))));
   }
 
+  void setRows(Object? data) {
+    if (data is! List || data.any((row) => row is! Json || row[url] is! String || row[name] is! String)) {
+      throw const FormatException('上传的源格式错误');
+    }
+    sources = data.cast<Json>().toList();
+    selected.clear();
+    failed.clear();
+  }
+
+  void importFile() {
+    final input = web.HTMLInputElement()..type = 'file'..accept = '.json,.txt';
+    input.onchange = ((web.Event _) async {
+      final file = input.files?.item(0);
+      if (file == null) return;
+      try {
+        final contents = (await file.text().toDart).toDart;
+        if (mounted) setState(() => setRows(jsonDecode(contents)));
+      } catch (e) {
+        message('上传的源格式错误: $e');
+      }
+    }).toJS;
+    input.click();
+  }
+
+  void exportFile(List<Json> items) {
+    final time = DateTime.now().toIso8601String();
+    final stamp = time.substring(0, 4) + time.substring(8, 10) + time.substring(11, 19).replaceAll(':', '');
+    final content = const JsonEncoder.withIndent('    ').convert(items);
+    final blob = web.Blob([content.toJS].toJS, web.BlobPropertyBag(type: 'application/json'));
+    final objectUrl = web.URL.createObjectURL(blob);
+    try {
+      web.HTMLAnchorElement()..download = '${kind}_$stamp.json'..href = objectUrl..click();
+    } finally {
+      web.URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  Future<void> deleteRows(List<Json> items) async {
+    final urls = items.map((row) => row[url]).toSet();
+    setState(() => busy = true);
+    try {
+      await service.request('delete${kind}s', items);
+      if (!mounted) return;
+      sources.removeWhere((row) => urls.contains(row[url]));
+      selected.removeAll(urls);
+    } catch (e) {
+      message(e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Widget panel() {
     if (tab == 'editList') {
       final rows = sources.where((row) => ['Name', 'Url', 'Group', 'Comment'].any(
         (suffix) => (row['$prefix$suffix'] ?? '').toString().contains(filter))).toList();
-      return Column(children: [
-        TextField(decoration: decoration('搜索'), onChanged: (v) => setState(() => filter = v)),
+      final visible = {for (final row in rows) row[url]: row};
+      final checked = [for (final address in selected) if (visible.containsKey(address)) visible[address]!];
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextFormField(initialValue: filter, decoration: decoration('筛选源'), style: TextStyle(color: ink),
+          onChanged: (v) => setState(() => filter = v)),
+        Wrap(spacing: 6, children: [
+          OutlinedButton(onPressed: busy ? null : importFile, child: const Text('打开')),
+          OutlinedButton(onPressed: rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked),
+            child: const Text('导出')),
+          OutlinedButton(onPressed: busy || checked.isEmpty ? null : () => deleteRows(checked), child: const Text('删除')),
+          OutlinedButton(onPressed: busy || sources.isEmpty ? null : () => setState(() => setRows([])), child: const Text('清空')),
+        ]),
+        Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
+          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: ink, fontSize: 12)),
+        if (rows.isEmpty) Text(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源',
+          style: TextStyle(color: ink)),
         Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
-          return ListTile(title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink)),
+          final address = row[url] as String;
+          return ListTile(leading: Checkbox(value: selected.contains(address), semanticLabel: address,
+            onChanged: (v) => setState(() {
+              if (v == true) {
+                selected.add(address);
+              } else {
+                selected.remove(address);
+              }
+            })), title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink)),
             subtitle: Text(row[url] ?? ''), onTap: () => replace(row));
         })),
       ]);
@@ -357,9 +431,21 @@ class _SourcesState extends State<Sources> {
       TextField(controller: keyword, decoration: decoration('搜索关键字'), onSubmitted: (_) => act('调试源')),
       Expanded(child: SingleChildScrollView(child: SelectableText(log, style: TextStyle(color: ink)))),
     ]);
-    if (tab == 'editHelp') return SelectableText(widget.book
-      ? '生成源可将左侧表单转换为 JSON。编辑源可将 JSON 写回表单。调试源会先保存当前书源。'
-      : '分类地址每行填写一项，格式为名称::链接。调试源会先保存当前订阅源。', style: TextStyle(color: ink));
+    if (tab == 'editHelp') {
+      const links = {
+        'appHelp': 'APP帮助文档', 'ruleHelp': '书源制作教程', 'jsHelp': 'js变量和函数',
+        'xpathHelp': 'xpath语法教程', 'regexHelp': '正则表达式教程', 'txtTocRuleHelp': 'txt目录正则说明',
+        'debugHelp': '书源调试说明', 'httpTTSHelp': '在线朗读规则', 'webDavBookHelp': 'WebDav书籍简明使用教程',
+        'webDavHelp': 'WebDav备份教程', 'regexr': '正则表达式在线验证工具',
+      };
+      return ListView(children: [
+        for (final entry in links.entries) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+          onPressed: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : '/help/#${entry.key}',
+            '_blank', 'noopener,noreferrer'), icon: const Icon(Icons.link), label: Text(entry.value))),
+        SelectableText('常用正则提示\n^\$()[]{}.?+*| 这些是 Java 正则特殊符号，匹配需转义\n'
+          '(?s) 前缀表示跨行解析\n(?m) 前缀表示逐行匹配\n(?i) 前缀表示忽略大小写', style: TextStyle(color: ink)),
+      ]);
+    }
     return TextField(controller: text, expands: true, minLines: null, maxLines: null,
       textAlignVertical: TextAlignVertical.top, style: TextStyle(fontSize: 13, color: ink),
       decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP"));

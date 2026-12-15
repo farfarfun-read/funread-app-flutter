@@ -15,6 +15,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
 responses = {
+    "/deleteBookSources": "", "/deleteRssSources": "",
     "/saveBookSource": "", "/saveRssSource": "", "/getBookshelf": [book], "/getReadConfig": "{}", "/getBookSources": [], "/getRssSources": [],
     "/getChapterList": [dict(index=0, title="第一章", url="/one", bookUrl=book["bookUrl"])],
     "/getBookContent": "风吹过山谷。\n第二段，甲😀乙𠮷。", "/saveBookProgress": "", "/saveReadConfig": "",
@@ -180,6 +181,28 @@ def replay(browser, version, checkout, *, diagnostic):
                 if name == "bookSource":
                     del item["ruleSearch"]["author"]
                 assert saved.value.post_data_json == item, saved.value.post_data
+                page.mouse.click(933, 70)
+                page.wait_for_timeout(350)
+                second = dict(item, **{prefix + "Url": "https://second.invalid", prefix + "Name": "其他"})
+                with page.expect_file_chooser() as choose:
+                    page.mouse.click(786, 153)
+                choose.value.set_files(dict(name="fixture.json", mimeType="application/json",
+                                            buffer=json.dumps([item, second], ensure_ascii=False).encode()))
+                page.wait_for_timeout(400)
+                page.mouse.click(786, 222)
+                page.mouse.click(786, 294)
+                page.mouse.click(833, 109)
+                page.keyboard.insert_text("离线雪")
+                page.wait_for_timeout(400)
+                with page.expect_download() as exported:
+                    page.mouse.click(877, 153)
+                assert exported.value.suggested_filename.startswith("BookSource_" if name == "bookSource" else "RssSource_")
+                assert json.loads(exported.value.path().read_text()) == [item]
+                endpoint = "/deleteBookSources" if name == "bookSource" else "/deleteRssSources"
+                with page.expect_request(base + endpoint, timeout=5000) as deleted:
+                    page.mouse.click(972, 153)
+                assert deleted.value.post_data_json == [item]
+                page.evaluate("localStorage.removeItem('tabName')")
             assert not errors, errors
             return snapshots
         if not diagnostic:
