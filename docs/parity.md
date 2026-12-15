@@ -127,7 +127,9 @@
 
 [9f94415 的 API 35 四轮系统组件对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49423051714) 中，原版、重启、热启与覆盖升级的 components 报告一致。三个 Provider 均启用且不导出，无读写权限声明，仅 FileProvider 允许临时授权。ReaderProvider 的 16 条内部路径另有对照。FileProvider 五个根目录都验证了文件名、MIME、大小、内容和另一 UID 的拒绝、只读授权、撤销，noBackup 路径被拒绝。Startup 的五项初始化元数据一致。均沿用 Android 组件。媒体按键和九个服务在这轮只检查了注册信息。
 
-- [ ] `.receiver.MediaButtonReceiver` `exported=true`
+[b520b6c 的 API 35 四轮广播对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49428332449) 中，接收器启用、导出、无权限声明，四份 components 报告相同。给包内发送有序广播，缺少 KeyEvent 时低优先级接收器收到广播。播放暂停、上一首和下一首各自按下和松开的六次广播都被中断。此项覆盖 Manifest 接收与广播传播边界，Android 负责接收和中断，Rust 选择动作。音频、朗读服务和真实蓝牙设备另验。
+
+- [x] `.receiver.MediaButtonReceiver` `exported=true`
 - [x] `.api.ReaderProvider` `exported=false` `enabled=true`
 - [x] `androidx.core.content.FileProvider` `exported=false`
 - [x] `androidx.startup.InitializationProvider` `exported=false`
