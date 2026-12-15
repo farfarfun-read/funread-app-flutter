@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.help.LauncherIconHelp
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
@@ -26,6 +27,40 @@ internal fun offlineComponents(): String = buildString {
     val pkg = context.packageName
     val pm = context.packageManager
     val prefix = "com.farfarfun.funread"
+    val welcome = ComponentName(pkg, "$prefix.ui.welcome.WelcomeActivity")
+    val alternate = ComponentName(pkg, "$prefix.ui.welcome.Launcher1")
+    val components = listOf(welcome, alternate)
+    val previous = components.associateWith(pm::getComponentEnabledSetting)
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+    fun entry(): ComponentName {
+        val info = pm.queryIntentActivities(launcher, 0).single().activityInfo
+        check(info.exported && info.packageName == pkg)
+        val component = ComponentName(pkg, info.name)
+        assertEquals(component, pm.getLaunchIntentForPackage(pkg)?.component)
+        return component
+    }
+    val first = entry()
+    assertEquals(welcome, first)
+    val icons = context.resources.getStringArray(R.array.icons)
+    assertEquals(listOf("ic_launcher", "launcher1"), icons.toList())
+    try {
+        for ((value, expected) in listOf(
+            icons[1] to alternate, null to alternate, "" to alternate, "LAUNCHER1" to alternate,
+            "missing" to welcome, icons[1] to alternate, icons[0] to welcome
+        )) {
+            LauncherIconHelp.changeIcon(value)
+            assertEquals(expected, entry())
+            val icon = pm.getActivityInfo(expected, 0).iconResource
+            if (expected == alternate) assertEquals("launcher1", context.resources.getResourceEntryName(icon))
+            appendLine("launcher $value ${expected.className} ${context.resources.getResourceEntryName(icon)}")
+        }
+    } finally {
+        for ((component, state) in previous) {
+            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+        }
+        assertEquals(first, entry())
+        assertEquals(previous, components.associateWith(pm::getComponentEnabledSetting))
+    }
     for ((suffix, name) in listOf(
         "readerProvider" to "$prefix.api.ReaderProvider",
         "fileProvider" to "androidx.core.content.FileProvider",
