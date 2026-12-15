@@ -30,12 +30,15 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             ))
         }
 
+        suspend fun choose(manager: FragmentManager, title: String, items: List<String>): Int? =
+            show(manager, bundleOf("title" to title, "items" to ArrayList(items))) as? Int
+
         suspend fun edit(
             manager: FragmentManager, title: String, initial: String, hint: String? = null,
-            autofocus: Boolean = false, cancel: Boolean = true
+            autofocus: Boolean = false, cancel: Boolean = true, message: String? = null
         ): String? = show(manager, bundleOf(
             "title" to title, "initial" to initial, "hint" to hint,
-            "autofocus" to autofocus, "cancel" to cancel, "systemButtons" to true
+            "message" to message, "autofocus" to autofocus, "cancel" to cancel, "systemButtons" to true
         )) as? String
 
         private suspend fun show(manager: FragmentManager, args: Bundle): Any? {
@@ -55,7 +58,8 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
         }
         super.onStart()
         if (requireArguments().getString("initial") != null) {
-            setLayout(0.95f, 150.dpToPx())
+            val height = if (requireArguments().getString("message") == null) 150 else 190
+            setLayout(0.95f, height.dpToPx())
             return
         }
         val radio = requireArguments().getInt("selected", -2) != -2
@@ -85,6 +89,7 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
         override fun settings() = buildMap<String, Any> {
             host.requireArguments().getString("initial")?.let { put("initial", it) }
             host.requireArguments().getString("hint")?.let { put("hint", it) }
+            host.requireArguments().getString("message")?.let { put("message", it) }
             put("title", host.requireArguments().getString("title").orEmpty())
             if (host.requireArguments().getString("initial") == null) put("items", host.items)
             put("cancel", host.requireArguments().getBoolean("cancel", true))

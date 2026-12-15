@@ -13,7 +13,7 @@ void main() {
         return {
           'text': 0xff111111, 'background': 0xffeeeeee, 'accent': 0xff0000ff,
           'labels': {'cancel': 'Cancel', 'ok': 'OK'}, 'selected': -2, 'items': [],
-          'title': '样式名称', 'initial': '日间', 'hint': 'name',
+          'title': '样式名称', 'initial': '日间', 'hint': 'name', 'message': 'Variable: name, author.',
         };
       }
       calls.add(call);
@@ -21,8 +21,9 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 304, height: 150, child: ReaderChoicePanel()))));
+      width: 304, height: 190, child: ReaderChoicePanel()))));
     await tester.pumpAndSettle();
+    expect(find.text('Variable: name, author.'), findsOneWidget);
     expect(find.text('日间'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), ' 夜间 ');
     await tester.tap(find.text('CANCEL'));

@@ -28,6 +28,9 @@ class _ChoiceState extends State<ReaderChoicePanel> {
           Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
             child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
               height: 1.2, fontWeight: FontWeight.w500))),
+          if (config['message'] != null)
+            Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
+              child: Text(config['message'], style: TextStyle(fontSize: 16, color: color, letterSpacing: 0))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextFormField(
             autofocus: config['autofocus'] == true, initialValue: initial, onChanged: (value) => _value = value,
             style: TextStyle(fontSize: 18, color: color, letterSpacing: 0),

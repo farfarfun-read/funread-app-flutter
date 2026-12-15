@@ -823,7 +823,7 @@ internal fun logDialogsFixture(capture: (String) -> Unit) {
     }
 }
 
-internal fun cacheBooksFixture(capture: () -> Unit) {
+internal fun cacheBooksFixture(capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val group = 1L shl 43
     val network = Book(bookUrl = "https://cache.invalid/book", name = "Web novel", author = "Snow",
@@ -849,11 +849,53 @@ internal fun cacheBooksFixture(capture: () -> Unit) {
                 partial.name, context.getString(R.string.download_count, 2, 3),
                 context.getString(R.string.download_count, 0, 7))
             check(audio.name !in visibleText(checkNotNull(automation.rootInActiveWindow)))
-            capture()
+            capture("cache")
+            exportOptionsFixture(it, capture)
         }
     } finally {
         BookHelp.clearCache(partial)
         appDb.bookDao.delete(network, local, audio, partial)
+    }
+}
+
+private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val prefs = context.defaultSharedPreferences
+    val oldName = AppConfig.bookExportFileName
+    val type = prefs.all[PreferKey.exportType] as? Int
+    fun select(id: Int) {
+        scenario.onActivity { activity ->
+            val menu = android.widget.PopupMenu(activity, activity.window.decorView).menu
+            activity.onOptionsItemSelected(menu.add(0, id, 0, ""))
+        }
+    }
+    try {
+        AppConfig.exportType = 0
+        for (index in listOf(1, 0)) {
+            select(R.id.menu_export_type)
+            expectVisible("txt", "epub")
+            if (index == 1) capture("exportType")
+            clickLabel(if (index == 1) "epub" else "txt")
+            expectVisible("Web novel", absent = "epub")
+            assertEquals(index, AppConfig.exportType)
+        }
+        val initial = "name + author"
+        val value = " name + '雪😀' + author "
+        AppConfig.bookExportFileName = initial
+        for (save in listOf(false, true)) {
+            select(R.id.menu_export_file_name)
+            expectVisible(initial, "Variable: name, author.")
+            if (!save) capture("exportName")
+            changeField(initial, value)
+            clickLabel(context.getString(if (save) android.R.string.ok else android.R.string.cancel), ignoreCase = true)
+            expectVisible("Web novel", absent = "Variable: name, author.")
+            assertEquals(if (save) value else initial, AppConfig.bookExportFileName)
+        }
+    } finally {
+        check(prefs.edit().apply {
+            if (type == null) remove(PreferKey.exportType) else putInt(PreferKey.exportType, type)
+            putString(PreferKey.bookExportFileName, oldName)
+        }.commit())
     }
 }
 
@@ -1150,7 +1192,7 @@ class ReaderScreensTest {
 
     @Test
     fun cacheBooksExcludeAudio() {
-        cacheBooksFixture { offlineExport() }
+        cacheBooksFixture { if (it == "cache") offlineExport() }
     }
 
     @Test

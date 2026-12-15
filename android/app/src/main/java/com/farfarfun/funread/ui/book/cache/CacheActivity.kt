@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.cache
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -30,7 +29,6 @@ import com.farfarfun.funread.help.book.tryParesExportFileName
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.model.CacheBook
 import com.farfarfun.funread.service.ExportBookService
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -209,7 +207,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }
 
             R.id.menu_export_file_name -> alertExportFileName()
-            R.id.menu_export_type -> showExportTypeConfig()
+            R.id.menu_export_type -> showExportTypeConfig(exportTypes)
             R.id.menu_export_charset -> showCharsetConfig()
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             else -> if (item.groupId == R.id.menu_group) {
@@ -497,32 +495,9 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
     }
 
-    @SuppressLint("SetTextI18n")
-    private fun alertExportFileName() {
-        alert(R.string.export_file_name) {
-            val message = "Variable: name, author."
-            setMessage(message)
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "file name js"
-                editView.setText(AppConfig.bookExportFileName)
-            }
-            customView { alertBinding.root }
-            okButton {
-                AppConfig.bookExportFileName = alertBinding.editView.text?.toString()
-            }
-            cancelButton()
-        }
-    }
-
     private fun getTypeName(): String {
         return exportTypes.getOrElse(AppConfig.exportType) {
             exportTypes[0]
-        }
-    }
-
-    private fun showExportTypeConfig() {
-        selector(R.string.export_type, exportTypes) { _, i ->
-            AppConfig.exportType = i
         }
     }
 

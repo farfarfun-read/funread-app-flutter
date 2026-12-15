@@ -193,9 +193,9 @@ class UpgradeParityTest {
         }
         capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
         val export = runCatching {
-            cacheBooksFixture {
-                screenshot("cache")
-                directory.resolve("$phase-export.txt").writeText(offlineExport())
+            cacheBooksFixture { panel ->
+                screenshot(panel)
+                if (panel == "cache") directory.resolve("$phase-export.txt").writeText(offlineExport())
             }
         }
         ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
