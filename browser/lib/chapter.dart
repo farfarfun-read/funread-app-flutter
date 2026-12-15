@@ -162,11 +162,20 @@ class _ChapterState extends State<Chapter> {
     final width = (config['readWidth'] as num).toDouble();
     final font = (config['fontSize'] as num).toDouble();
     final spacing = config['spacing'];
-    final night = config['theme'] == 6;
+    final theme = (config['theme'] as int).clamp(0, 6);
+    final night = theme == 6;
+    BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
+      color: Color(colors[theme]),
+      image: theme == 4 ? null : DecorationImage(
+        image: AssetImage('textures/${kind}_$theme.png'),
+        alignment: Alignment.topLeft, fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
+    );
+    final background = paper('body', [0xffebe5d8, 0xffe8dec4, 0xffd8e7d6, 0xffd8e6ec, 0xffebcece, 0xffdcdde0, 0xff111318]);
     final color = Color(night ? 0xffe5e7eb : 0xff1f2329);
-    final popup = Color(night ? 0xff1e222b : 0xfffbf8f1);
+    final popup = paper('popup', [0xfffbf8f1, 0xfff8f2e1, 0xffeef5ec, 0xffedf5f8, 0xfffaeceb, 0xfff2f3f5, 0xff1e222b]);
     final mobile = MediaQuery.sizeOf(context).width < width + 140;
-    final content = ColoredBox(color: Color(night ? 0xff17191f : 0xfff7f3e9),
+    final content = DecoratedBox(decoration: paper('content',
+      [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
       child: SingleChildScrollView(controller: scroll,
         padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: mobile ? 24 : 62),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -177,8 +186,8 @@ class _ChapterState extends State<Chapter> {
             child: Text(body[i], style: TextStyle(fontSize: font, color: color,
               height: 1.0 + (spacing['line'] as num), letterSpacing: (spacing['letter'] as num).toDouble()))),
         ]))));
-    Widget tool(String label, IconData icon, VoidCallback action) => Material(color: popup,
-      child: InkWell(onTap: action, child: SizedBox(width: 58, height: 60, child: Column(
+    Widget tool(String label, IconData icon, VoidCallback action) => Ink(decoration: popup,
+      child: InkWell(onTap: action, child: SizedBox(width: 58, height: 61, child: Column(
         mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, size: 18, color: color), const SizedBox(height: 5),
           Text(label, style: TextStyle(fontSize: 12, color: color)),
@@ -190,7 +199,7 @@ class _ChapterState extends State<Chapter> {
         tool('顶部', Icons.keyboard_arrow_up, () => scroll.jumpTo(0)),
         tool('底部', Icons.keyboard_arrow_down, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
       ]);
-    final arrows = Material(color: popup, child: Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
+    final arrows = Ink(decoration: popup, child: Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min, children: [
         for (final step in [-1, 1]) IconButton(color: color, tooltip: step < 0 ? '上一章' : '下一章',
           onPressed: index + step >= 0 && index + step < chapters.length ? () => load(index + step) : null,
@@ -198,15 +207,17 @@ class _ChapterState extends State<Chapter> {
       ]));
     return PopScope(onPopInvokedWithResult: (popped, _) { if (popped) save(); },
       child: Title(title: title.isEmpty ? name : '$name | $title', color: color,
-        child: Scaffold(backgroundColor: Color(night ? 0xff111318 : 0xffebe5d8),
+        child: Scaffold(backgroundColor: background.color,
           body: loading ? const Center(child: CircularProgressIndicator())
           : error != null ? Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('$error · 书架')))
           : mobile ? Column(children: [tools, Expanded(child: SizedBox(width: double.infinity, child: content)), arrows])
-          : Center(child: SizedBox(width: math.max(140, width + 140), child: Stack(children: [
+          : Container(decoration: background, alignment: Alignment.center,
+            child: Material(type: MaterialType.transparency, child: SizedBox(
+              width: math.max(140, width + 140), child: Stack(children: [
               Positioned.fill(left: 70, right: 70, child: content),
               Positioned(top: 0, right: width + 79, child: tools),
               Positioned(bottom: 0, left: width + 79, child: arrows),
-            ]))),
+            ])))),
         )));
   }
 }

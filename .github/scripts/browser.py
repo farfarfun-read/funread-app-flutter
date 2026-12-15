@@ -113,10 +113,10 @@ def replay(browser, version, checkout, *, diagnostic):
 
             frame("shelf", book["name"])
             for theme in [6, 0]:
-                with page.expect_request(base + "/saveReadConfig"):
+                with page.expect_request(base + "/saveReadConfig") as setting:
                     page.mouse.click(239, 55)
                 page.mouse.move(0, 0)
-                assert writes[-1][1]["theme"] == theme
+                assert setting.value.post_data_json["theme"] == theme
                 if theme == 6:
                     frame("night", book["name"])
             page.mouse.click(470, 83)
@@ -124,9 +124,9 @@ def replay(browser, version, checkout, *, diagnostic):
             assert page.url.endswith("#/chapter")
             assert page.evaluate("sessionStorage.getItem('bookUrl')") == book["bookUrl"]
             assert page.evaluate("JSON.parse(localStorage.readingRecent).chapterIndex") == 0
-            with page.expect_request(base + "/saveBookProgress"):
+            with page.expect_request(base + "/saveBookProgress") as progress:
                 page.go_back()
-            actual = writes[-1][1]
+            actual = json.loads(progress.value.post_data)
             for field in ("name", "author", "durChapterIndex", "durChapterPos", "durChapterTitle"):
                 assert actual[field] == book[field], actual
             assert not errors, errors
