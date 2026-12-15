@@ -23,6 +23,8 @@ responses = {
 
 def replay(browser, version, checkout, *, diagnostic):
     assets = checkout / "android/app/src/main/assets/web/vue"
+    flutter = version == "flutter"
+    writes = []
     errors = []
     requests = []
     snapshots = {}
@@ -32,7 +34,12 @@ def replay(browser, version, checkout, *, diagnostic):
         url = urlsplit(request.url)
         path = url.path
         if request.url.startswith(base + "/"):
-            if path.startswith("/vue/"):
+            if flutter and path.startswith("/flutter/"):
+                folder = (checkout / "browser/build/web").resolve()
+                file = (folder / (path[9:] or "index.html")).resolve()
+                if file.is_relative_to(folder) and file.is_file():
+                    return route.fulfill(path=file)
+            if not flutter and path.startswith("/vue/"):
                 file = (assets / path[5:]).resolve()
                 if file.is_relative_to(assets.resolve()) and file.is_file():
                     if diagnostic and file.name == "index-CXXNiQcN.js":
@@ -50,6 +57,8 @@ def replay(browser, version, checkout, *, diagnostic):
                 if path in ("/getChapterList", "/getBookContent"):
                     assert parse_qs(url.query)["url"] == [book["bookUrl"]]
                 requests.append([request.method, path])
+                if request.method == "POST":
+                    writes.append([path, json.loads(request.post_data)])
                 return route.fulfill(json=dict(isSuccess=True, data=responses[path], errorMsg=""))
         errors.append("Unexpected request " + request.url)
         route.abort()
@@ -80,6 +89,48 @@ def replay(browser, version, checkout, *, diagnostic):
         page.screenshot(path=out / f"{version}-{name}.png", animations="disabled", caret="hide")
 
     try:
+        if flutter:
+            page.set_default_timeout(30000)
+            page.goto(base + "/flutter/#/")
+            def frame(name, token):
+                for _ in range(150):
+                    labels = page.locator("flt-semantics").evaluate_all(
+                        "nodes => nodes.map(n => [n.textContent, n.getAttribute('aria-label')].join(' ')).join(' ')")
+                    if token in labels:
+                        break
+                    page.wait_for_timeout(100)
+                assert token in labels, [token, labels, errors]
+                page.wait_for_timeout(400)
+                page.screenshot(path=out / f"flutter-{name}.png", animations="disabled", caret="hide")
+                before = Image.open(out / f"original-diagnostic-{name}.png").convert("RGB")
+                after = Image.open(out / f"flutter-{name}.png").convert("RGB")
+                diff = ImageChops.difference(before, after)
+                r, g, b = diff.split()
+                changed = before.width * before.height - ImageChops.lighter(r, ImageChops.lighter(g, b)).histogram()[0]
+                print(name, "Flutter changed pixels", changed, "bounds", diff.getbbox())
+                diff.save(out / f"flutter-{name}-diff.png")
+                snapshots[name] = dict(title=page.title(), url=page.url, labels=labels, changed=changed)
+
+            frame("shelf", book["name"])
+            for theme in [6, 0]:
+                with page.expect_request(base + "/saveReadConfig"):
+                    page.mouse.click(239, 55)
+                page.mouse.move(0, 0)
+                assert writes[-1][1]["theme"] == theme
+                if theme == 6:
+                    frame("night", book["name"])
+            page.mouse.click(470, 83)
+            frame("chapter", "第二段，甲😀乙𠮷。")
+            assert page.url.endswith("#/chapter")
+            assert page.evaluate("sessionStorage.getItem('bookUrl')") == book["bookUrl"]
+            assert page.evaluate("JSON.parse(localStorage.readingRecent).chapterIndex") == 0
+            with page.expect_request(base + "/saveBookProgress"):
+                page.go_back()
+            actual = writes[-1][1]
+            for field in ("name", "author", "durChapterIndex", "durChapterPos", "durChapterTitle"):
+                assert actual[field] == book[field], actual
+            assert not errors, errors
+            return snapshots
         if not diagnostic:
             for route in ["/", "/chapter", "/bookSource", "/rssSource"]:
                 page.goto("about:blank")
@@ -119,10 +170,10 @@ def replay(browser, version, checkout, *, diagnostic):
         assert not errors, errors
         return snapshots
     finally:
-        if len(snapshots) != (5 if diagnostic else 4):
+        if len(snapshots) != (3 if flutter else 5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
-            dict(pages=snapshots, requests=requests, errors=errors), ensure_ascii=False, indent=2))
+            dict(pages=snapshots, requests=requests, writes=writes, errors=errors), ensure_ascii=False, indent=2))
         page.close()
 
 
@@ -133,6 +184,7 @@ with sync_playwright() as playwright:
     print("Both unmodified bundles fail before rendering. Testing deferred initialization separately.")
     original = replay(browser, "original-diagnostic", root / "original", diagnostic=True)
     current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
+    replay(browser, "flutter", Path.cwd(), diagnostic=True)
     browser.close()
     assert original == current, "Page content changed"
     failures = []

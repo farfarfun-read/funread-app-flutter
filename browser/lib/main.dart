@@ -1,0 +1,304 @@
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:web/web.dart' as web;
+
+import 'chapter.dart';
+import 'service.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
+  runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
+    home: const Shelf(),
+    routes: {'/chapter': (_) => const Chapter()},
+  ));
+}
+
+String dateLabel(int time) {
+  final age = (DateTime.now().millisecondsSinceEpoch - time) ~/ 1000;
+  if (age <= 30) return '刚刚';
+  if (age < 60) return '${age}秒前';
+  if (age < 3600) return '${age ~/ 60}分钟前';
+  if (age < 86400) return '${age ~/ 3600}小时前';
+  if (age < 2592000) return '${age ~/ 86400}天前';
+  return DateTime.fromMillisecondsSinceEpoch(time).toIso8601String().split('T').first;
+}
+
+class Shelf extends StatefulWidget {
+  const Shelf({super.key});
+  @override
+  State<Shelf> createState() => _ShelfState();
+}
+
+class _ShelfState extends State<Shelf> {
+  final search = TextEditingController();
+  List<Json> books = [];
+  Json? recent = readRecent();
+  List<Json>? results;
+  web.WebSocket? socket;
+  String? error;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    load(settings: true);
+  }
+
+  @override
+  void dispose() {
+    socket?.close();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({bool settings = false}) async {
+    try {
+      if (settings) await service.loadSettings();
+      final list = (await service.request('getBookshelf') as List).cast<Json>();
+      // A stable sort keeps the server order when the timestamps match.
+      final ordered = list.indexed.toList()..sort((a, b) {
+        final left = a.$2['durChapterTime'] as int? ?? 0;
+        final right = b.$2['durChapterTime'] as int? ?? 0;
+        return left == right ? a.$1.compareTo(b.$1) : right.compareTo(left);
+      });
+      if (mounted) {
+        setState(() {
+          books = [for (final entry in ordered) entry.$2];
+          recent = readRecent();
+          error = null;
+          loading = false;
+        });
+      }
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  void fail(Object e) {
+    if (mounted) setState(() {
+      error = e.toString();
+      loading = false;
+    });
+  }
+
+  void online(String key) {
+    if (key.isEmpty) return;
+    socket?.close();
+    setState(() {
+      results = [];
+      loading = true;
+      error = null;
+    });
+    final ws = socket = web.WebSocket(service.socket('searchBook').toString());
+    ws.onopen = ((web.Event _) => ws.send(jsonEncode({'key': key}).toJS)).toJS;
+    ws.onmessage = ((web.MessageEvent event) {
+      if (!mounted || ws != socket) return;
+      try {
+        final batch = (jsonDecode((event.data as JSString).toDart) as List).cast<Json>();
+        setState(() {
+          results!.addAll(batch.where((b) => books.every((s) => s['bookUrl'] != b['bookUrl'])));
+          loading = false;
+        });
+      } catch (e) {
+        fail(e);
+      }
+    }).toJS;
+    ws.onerror = ((web.Event _) {
+      if (socket == ws) fail('连接异常');
+    }).toJS;
+    ws.onclose = ((web.Event _) {
+      if (mounted && socket == ws) setState(() => loading = false);
+    }).toJS;
+  }
+
+  Future<void> open(Json book, {bool history = false}) async {
+    if (history && books.every((b) => b['bookUrl'] != book['bookUrl'])) {
+      search.text = book['name'];
+      online(search.text);
+      return;
+    }
+    try {
+      if (!history && book.containsKey('respondTime')) await service.request('saveBook', book);
+      if (!mounted) return;
+      selectBook(book);
+      await Navigator.pushNamed(context, '/chapter');
+      if (!mounted) return;
+      search.clear();
+      results = null;
+      socket?.close();
+      socket = null;
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  bool get night => service.config['theme'] == 6;
+  Color get surface => Color(night ? 0xff1a1f2b : 0xffffffff);
+  Color get border => Color(night ? 0xff2a3142 : 0xffe5e7eb);
+  Color get primary => Color(night ? 0xffe5e7eb : 0xff1f2329);
+  Color get secondary => Color(night ? 0xffa3aab8 : 0xff5a606c);
+
+  Future<void> toggle() async {
+    setState(() => service.config['theme'] = night ? service.day : 6);
+    try {
+      await service.request('saveReadConfig', service.config);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> connect() async {
+    var address = service.base.toString();
+    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('请输入后端地址'),
+      content: TextFormField(initialValue: address, onChanged: (v) => address = v.trim()),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+        TextButton(onPressed: () => Navigator.pop(ctx, address), child: const Text('确定')),
+      ],
+    ));
+    if (value == null || !mounted) return;
+    final next = readEndpoint(value);
+    final uri = Uri.tryParse(value);
+    if (value.isNotEmpty && (uri == null || !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.origin != next.origin)) {
+      fail('地址错误');
+      return;
+    }
+    if (value.isEmpty) {
+      web.window.localStorage.removeItem('remoteUrl');
+    } else {
+      web.window.localStorage.setItem('remoteUrl', value);
+    }
+    web.window.location.reload();
+  }
+
+  Widget tag(String title, String label, VoidCallback? tap) {
+    final empty = tap == null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: secondary)),
+      const SizedBox(height: 12),
+      Material(color: Color(empty ? 0xfffdf6ec : 0xffe8f0ff),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4),
+          side: BorderSide(color: Color(empty ? 0xfffaecd8 : 0xffc0d6ff))),
+        child: InkWell(onTap: tap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, height: 18/13, color: Color(empty ? 0xffe6a23c : 0xff105ffa)))))),
+    ]);
+  }
+
+  Widget navigation(bool mobile) {
+    final history = tag('最近阅读', recent?['name'] ?? '尚无阅读记录',
+      recent == null ? null : () => open(recent!, history: true));
+    final status = tag('基本设定', error == null ? '已连接 ${service.base}' : '连接异常', connect);
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text('趣读', style: TextStyle(color: primary, fontWeight: FontWeight.bold, fontSize: 26, letterSpacing: 1)),
+        Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
+          child: IconButton(onPressed: toggle, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(
+            width: 24, height: 24), tooltip: night ? '切换浅色模式' : '切换深色模式',
+            icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 13, color: secondary))),
+      ]),
+      const SizedBox(height: 8),
+      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, color: secondary)),
+      const SizedBox(height: 22),
+      SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
+        style: TextStyle(color: primary, fontSize: 14),
+        onChanged: (value) => setState(() {
+          if (value.isEmpty) {
+            socket?.close();
+            socket = null;
+            results = null;
+            loading = false;
+          }
+        }),
+        decoration: InputDecoration(isDense: true, filled: true, fillColor: surface,
+          contentPadding: const EdgeInsets.symmetric(vertical: 7), hintText: '搜索书籍，在线书籍自动加入书架',
+          hintStyle: const TextStyle(color: Color(0xffa8abb2)), prefixIcon: const Icon(Icons.search, size: 16),
+          prefixIconConstraints: const BoxConstraints.tightFor(width: 32),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border))))),
+      if (mobile) ...[
+        const SizedBox(height: 16),
+        Row(children: [Expanded(child: history), const SizedBox(width: 16), Expanded(child: status)]),
+      ] else ...[
+        const SizedBox(height: 28), history, const SizedBox(height: 24), status,
+        const Spacer(),
+        Row(children: [
+          IconButton(icon: Icon(Icons.code, color: secondary), tooltip: 'GitHub', onPressed: () {
+            web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
+          }),
+          for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
+            Padding(padding: const EdgeInsets.only(right: 8), child: OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: secondary, textStyle: const TextStyle(fontSize: 12),
+                minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10)),
+              onPressed: () => web.window.location.assign('/vue/index.html#/${link.key}'), child: Text(link.value))),
+        ]),
+      ],
+    ]);
+    return Container(width: mobile ? null : 280, color: Color(night ? 0xff171b25 : 0xfff1f3f9),
+      padding: mobile ? const EdgeInsets.symmetric(horizontal: 20, vertical: 18)
+          : const EdgeInsets.fromLTRB(28, 36, 29, 24),
+      child: mobile ? body : LayoutBuilder(builder: (_, size) => SingleChildScrollView(
+        child: SizedBox(height: math.max(410, size.maxHeight), child: body))));
+  }
+
+  Widget card(Json book) {
+    final cover = book['coverUrl'] as String?;
+    final direct = cover != null && RegExp(r'^(https?:|data:|blob:)').hasMatch(cover) && !RegExp(r',\s*\{').hasMatch(cover);
+    final proxy = service.cover(cover ?? book['bookUrl']);
+    Widget image(String src) => Image.network(src, width: 82, height: 110, fit: BoxFit.cover,
+      webHtmlElementStrategy: WebHtmlElementStrategy.prefer, excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => src != proxy ? image(proxy) : const SizedBox(width: 82));
+    Widget line(String label, {bool title = false, double size = 13}) =>
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: title ? primary : secondary,
+        fontSize: title ? 16 : size, fontWeight: title ? FontWeight.bold : FontWeight.normal));
+    final author = book['author'] ?? '';
+    return Material(color: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: border)), child: InkWell(onTap: () => open(book),
+      child: Padding(padding: const EdgeInsets.all(17), child: Row(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(6), child: image(direct ? cover : proxy)),
+        const SizedBox(width: 16),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            line(book['name'], title: true),
+            if (results == null) ...[
+              line('$author  ·  共${book['totalChapterNum']}章  ·  ${dateLabel(book['lastCheckTime'] ?? 0)}', size: 12),
+              line('已读：${book['durChapterTitle'] ?? ''}'),
+            ] else ...[
+              line('$author  ${(book['kind'] as String? ?? '').split(',').take(2).join(' ')}', size: 12),
+              line(book['intro'] ?? ''),
+            ],
+            line('最新：${book['latestChapterTitle'] ?? ''}'),
+          ])),
+      ]))));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = MediaQuery.sizeOf(context).width <= 750;
+    final list = results ?? books.where((b) => ['name', 'author'].any(
+        (k) => (b[k] as String? ?? '').contains(search.text))).toList();
+    final grid = LayoutBuilder(builder: (_, size) => GridView.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: math.max(1, (size.maxWidth + 16) ~/ 336),
+        mainAxisExtent: 144, crossAxisSpacing: 16, mainAxisSpacing: 16),
+      itemCount: list.length, itemBuilder: (_, i) => card(list[i])));
+    return Title(title: '书架', color: primary, child: Scaffold(
+      backgroundColor: Color(night ? 0xff12151d : 0xfff6f7fb),
+      body: Flex(direction: mobile ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [navigation(mobile), Expanded(child: Padding(
+          padding: EdgeInsets.symmetric(vertical: mobile ? 16 : 36, horizontal: mobile ? 18 : 40),
+          child: loading ? const Center(child: CircularProgressIndicator())
+            : error != null ? Center(child: TextButton(onPressed: () => load(settings: true), child: Text(error!)))
+            : list.isEmpty ? Center(child: Text(results == null ? '书架空空如也，试试搜索添加书籍' : '未搜索到相关书籍',
+              style: TextStyle(color: secondary))) : grid))],
+      ),
+    ));
+  }
+}

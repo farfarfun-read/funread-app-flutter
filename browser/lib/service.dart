@@ -1,0 +1,94 @@
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
+
+typedef Json = Map<String, dynamic>;
+
+Uri readEndpoint(String? url) {
+  final uri = Uri.tryParse(url ?? '');
+  if (uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty && uri.userInfo.isEmpty) {
+    return uri.resolve('./');
+  }
+  return Uri.parse('${web.window.location.origin}/');
+}
+
+class Service {
+  Uri base = readEndpoint(web.window.localStorage.getItem('remoteUrl'));
+  final Json config = {
+    'theme': 0, 'font': 0, 'fontSize': 18, 'readWidth': 800, 'infiniteLoading': false,
+    'customFontName': '', 'jumpDuration': 1000, 'spacing': {'paragraph': 1, 'line': 0.8, 'letter': 0},
+  };
+  int day = 0;
+
+  Future<dynamic> request(String path, [Json? body]) async {
+    final url = base.resolve(path);
+    if (url.origin != base.origin) throw const FormatException('地址错误');
+    final options = body == null ? web.RequestInit() : web.RequestInit(
+      method: 'POST', body: jsonEncode(body).toJS,
+      headers: {'Content-Type': 'application/json'}.jsify()!,
+    );
+    final response = await web.window.fetch(url.toString().toJS, options).toDart.timeout(
+      Duration(seconds: path == 'getReadConfig' ? 3 : 120));
+    if (!response.ok) throw Exception('HTTP ${response.status}');
+    final data = jsonDecode((await response.text().toDart).toDart);
+    if (data is! Json || !data.containsKey('errorMsg') || !data.containsKey('isSuccess')) {
+      throw const FormatException('后端返回内容格式错误');
+    }
+    if (data['isSuccess'] != true) throw Exception(data['errorMsg']);
+    if (!data.containsKey('data')) throw const FormatException('后端返回内容格式错误');
+    return data['data'];
+  }
+
+  Future<void> loadSettings() async {
+    final value = await request('getReadConfig');
+    if (value is String) {
+      try {
+        final settings = jsonDecode(value);
+        if (settings is Json) config.addAll(settings);
+      } on FormatException {
+        // v1.3.1 keeps the defaults for an empty or malformed configuration.
+      }
+    }
+    if (config['theme'] is int && config['theme'] != 6) day = config['theme'];
+  }
+
+  Uri socket(String path) => base.replace(
+    scheme: base.scheme == 'https' ? 'wss' : 'ws', port: base.port + 1,
+  ).resolve(path);
+
+  String cover(String url) => url.startsWith(base.toString())
+      ? url : base.resolve('cover?path=${Uri.encodeComponent(url)}').toString();
+}
+
+final service = Service();
+
+Json? readRecent() {
+  const key = 'readingRecent';
+  final stored = web.window.localStorage.getItem(key);
+  if (stored == null) return null;
+  try {
+    final entry = jsonDecode(stored);
+    if (entry is Json && entry['bookUrl'] is String && entry['name'] is String) return entry;
+  } on FormatException {
+    // Clear corrupt history as in BookShelf.vue.
+  }
+  web.window.localStorage.removeItem(key);
+  return null;
+}
+
+void selectBook(Json book) {
+  final recent = {
+    'name': book['name'], 'author': book['author'], 'bookUrl': book['bookUrl'],
+    'chapterIndex': book['durChapterIndex'] ?? book['chapterIndex'] ?? 0,
+    'chapterPos': book['durChapterPos'] ?? book['chapterPos'] ?? 0,
+    'isSeachBook': book['isSeachBook'] ?? book.containsKey('respondTime'),
+  };
+  final session = web.window.sessionStorage;
+  session.setItem('bookName', '${recent['name']}');
+  session.setItem('bookAuthor', '${recent['author']}');
+  for (final key in ['bookUrl', 'chapterIndex', 'chapterPos', 'isSeachBook']) {
+    session.setItem(key, '${recent[key]}');
+  }
+  web.window.localStorage.setItem('readingRecent', jsonEncode(recent));
+}
