@@ -364,7 +364,7 @@ class _SourcesState extends State<Sources> {
     }
     input.onchange = readFile.toJS;
     input.oncancel = ((web.Event _) => input.remove()).toJS;
-    input.hidden = true;
+    input.setAttribute('hidden', '');
     web.document.body!.appendChild(input);
     input.click();
   }
