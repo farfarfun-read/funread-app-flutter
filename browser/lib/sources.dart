@@ -23,10 +23,14 @@ class _SourcesState extends State<Sources> {
       .then((value) => jsonDecode(value) as Json);
   late Json current = empty();
   late String tab = tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab';
-  String section = 'base', filter = '', log = '';
+  String section = 'base', filter = '';
+  final log = TextEditingController();
+  final logScroll = ScrollController();
   int revision = 0;
   web.WebSocket? socket;
-  List<Json> sources = [];
+  static final lists = {true: <Json>[], false: <Json>[]};
+  List<Json> get sources => lists[widget.book]!;
+  set sources(List<Json> rows) => lists[widget.book] = rows;
   Set<String> failed = {};
   final selected = <String>{};
   bool busy = false;
@@ -49,6 +53,8 @@ class _SourcesState extends State<Sources> {
     socket?.close();
     text.dispose();
     keyword.dispose();
+    log.dispose();
+    logScroll.dispose();
     super.dispose();
   }
 
@@ -94,22 +100,38 @@ class _SourcesState extends State<Sources> {
   }
 
   void debug(Json item) {
-    select('editDebug');
-    socket?.close();
     final ws = socket = web.WebSocket(service.socket(widget.book ? 'bookSourceDebug' : 'rssSourceDebug').toString());
     final search = item['ruleSearch'];
     final defaultKey = search is Json ? search['checkKeyWord'] : null;
-    final key = keyword.text.isNotEmpty ? keyword.text : (widget.book ? defaultKey ?? '我的' : '');
-    setState(() => log = '');
-    ws.onopen = ((web.Event _) => ws.send(jsonEncode({'tag': item[url], 'key': key}).toJS)).toJS;
-    ws.onmessage = ((web.MessageEvent event) {
-      if (mounted && socket == ws) setState(() => log += '${(event.data as JSString).toDart}\n');
+    final key = !widget.book ? '' : keyword.text.isNotEmpty ? keyword.text
+        : defaultKey is String && defaultKey.isNotEmpty ? defaultKey : '我的';
+    ws.onopen = ((web.Event _) {
+      if (mounted && socket == ws) ws.send(jsonEncode({'tag': item[url], 'key': key}).toJS);
     }).toJS;
-    ws.onerror = ((web.Event _) { if (mounted && socket == ws) message('连接异常'); }).toJS;
+    ws.onmessage = ((web.MessageEvent event) {
+      if (!mounted || socket != ws) return;
+      log.text += '${(event.data as JSString).toDart}\n';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && logScroll.hasClients) logScroll.jumpTo(logScroll.position.maxScrollExtent);
+      });
+    }).toJS;
+    ws.onerror = ((web.Event _) {
+      if (mounted && socket == ws) message('后端连接失败，请检查趣读 Web 服务或者设置其它可用链接');
+    }).toJS;
+    ws.onclose = ((web.CloseEvent _) {
+      if (socket == ws) socket = null;
+    }).toJS;
   }
 
-  Future<void> act(String action) async {
+  Future<void> act(String action, {bool restart = false}) async {
     if (busy) return;
+    if (action == '调试源') {
+      select('editDebug');
+      if (socket != null && !restart) return;
+      socket?.close();
+      socket = null;
+      log.clear();
+    }
     setState(() => busy = true);
     try {
       switch (action) {
@@ -152,6 +174,7 @@ class _SourcesState extends State<Sources> {
               message('请检查<必填>项是否全部填写');
               return;
             }
+            current = copy(item);
           }
           await service.request('save$kind', item);
           if (!mounted) return;
@@ -411,7 +434,10 @@ class _SourcesState extends State<Sources> {
           OutlinedButton(onPressed: rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked),
             child: const Text('导出')),
           OutlinedButton(onPressed: busy || checked.isEmpty ? null : () => deleteRows(checked), child: const Text('删除')),
-          OutlinedButton(onPressed: busy || sources.isEmpty ? null : () => setState(() => setRows([])), child: const Text('清空')),
+          OutlinedButton(onPressed: busy || sources.isEmpty ? null : () => setState(() {
+            lists[!widget.book]!.clear();
+            setRows([]);
+          }), child: const Text('清空')),
         ]),
         Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
           if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: ink, fontSize: 12)),
@@ -434,8 +460,12 @@ class _SourcesState extends State<Sources> {
       ]);
     }
     if (tab == 'editDebug') return Column(children: [
-      TextField(controller: keyword, decoration: decoration('搜索关键字'), onSubmitted: (_) => act('调试源')),
-      Expanded(child: SingleChildScrollView(child: SelectableText(log, style: TextStyle(color: ink)))),
+      if (widget.book) Padding(padding: const EdgeInsets.only(bottom: 4), child: TextField(
+        controller: keyword, decoration: decoration('搜索书名、作者').copyWith(prefixIcon: const Icon(Icons.search, size: 16)),
+        style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
+      Expanded(child: TextField(controller: log, scrollController: logScroll, expands: true,
+        readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
+        style: TextStyle(fontSize: 13, height: 1.55, color: ink), decoration: decoration('这里用于输出调试信息'))),
     ]);
     if (tab == 'editHelp') {
       const links = {

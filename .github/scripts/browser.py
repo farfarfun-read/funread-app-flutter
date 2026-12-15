@@ -77,7 +77,18 @@ def replay(browser, version, checkout, *, diagnostic):
     if flutter:
         page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
     page.route("**/*", serve)
+    commands = []
+    sessions = []
     def socket(ws):
+        if ws.url in ("ws://127.0.0.1:1123/bookSourceDebug", "ws://127.0.0.1:1123/rssSourceDebug"):
+            def debug(message):
+                command = json.loads(message)
+                commands.append([ws.url, command, writes[-1]])
+                sessions.append(ws)
+                ws.send("开始调试 " + command["key"])
+                ws.send("调试结束 😀")
+            ws.on_message(debug)
+            return
         if not flutter:
             return
         if ws.url != "ws://127.0.0.1:1123/searchBook":
@@ -98,6 +109,46 @@ def replay(browser, version, checkout, *, diagnostic):
         page.wait_for_timeout(250)
         page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
+
+    def check_debug(name, item, key, *, enter=False):
+        book_mode = name == "bookSource"
+        save = "/saveBookSource" if book_mode else "/saveRssSource"
+        address = item["bookSourceUrl" if book_mode else "sourceUrl"]
+        previous = len(commands)
+        with page.expect_request(base + save) as saved:
+            if enter:
+                if flutter:
+                    page.mouse.click(865, 110)
+                    type_field(key)
+                    page.keyboard.press("Enter")
+                else:
+                    page.locator("#debug-key").fill(key)
+                    page.locator("#debug-key").press("Enter")
+            elif flutter:
+                page.mouse.click(684, 575)
+            else:
+                page.locator(".menu button").filter(has_text="调试源").click()
+        assert saved.value.post_data_json == item, saved.value.post_data
+        output = f"开始调试 {key}\n调试结束 😀\n"
+        if flutter:
+            page.wait_for_function("""value => [...document.querySelectorAll('flt-semantics, textarea')]
+                .some(n => [n.textContent, n.value, n.getAttribute('aria-label')].includes(value))""", arg=output)
+        else:
+            expect(page.locator("#debug-text")).to_have_value(output)
+            expect(page.locator("#debug-key")).to_have_count(int(book_mode))
+        assert commands[previous:] == [[f"ws://127.0.0.1:1123/{name}Debug",
+                                        dict(tag=address, key=key), [save, item]]], commands
+        page.screenshot(path=out / f"{version}-{name}-debug{'-enter' if enter else ''}.png")
+        if not enter:
+            count = len(writes)
+            if flutter:
+                page.mouse.click(684, 575)
+            else:
+                page.locator(".menu button").filter(has_text="调试源").click()
+            page.wait_for_timeout(300)
+            assert len(writes) == count and len(commands) == previous + 1
+        sessions[-1].close(code=1000, reason="调试结束")
+        page.wait_for_timeout(200)
 
     def capture(name, route):
         expect(page).to_have_url(base + "/vue/index.html#" + route)
@@ -291,6 +342,9 @@ def replay(browser, version, checkout, *, diagnostic):
                 if name == "bookSource":
                     del item["ruleSearch"]["author"]
                 assert saved.value.post_data_json == item, saved.value.post_data
+                check_debug(name, item, "我的" if name == "bookSource" else "")
+                if name == "bookSource":
+                    check_debug(name, item, "春日", enter=True)
                 page.mouse.click(933, 70)
                 page.wait_for_timeout(350)
                 second = dict(item, **{prefix + "Url": "https://second.invalid", prefix + "Name": "其他"})
@@ -314,6 +368,14 @@ def replay(browser, version, checkout, *, diagnostic):
                 with page.expect_request(base + endpoint, timeout=5000) as deleted:
                     page.get_by_role("button", name="删除", exact=True).click()
                 assert deleted.value.post_data_json == [item]
+                page.wait_for_timeout(300)
+                for target in ["订阅源" if name == "bookSource" else "书源", "书源" if name == "bookSource" else "订阅源"]:
+                    page.get_by_role("button", name=target, exact=True).click()
+                    expect(page).to_have_title(target + "管理")
+                    page.wait_for_timeout(450)
+                with page.expect_download() as remaining:
+                    page.get_by_role("button", name="导出", exact=True).click()
+                assert json.loads(remaining.value.path().read_text()) == [second]
                 page.evaluate("localStorage.removeItem('tabName')")
             active_book = found
             responses["/getBookContent"] = "搜索试读正文"
@@ -399,6 +461,21 @@ def replay(browser, version, checkout, *, diagnostic):
             capture(name, "/" + name)
             if name == "bookSource":
                 page.locator('.mode-tab[href$="/rssSource"]').click()
+        for name, prefix in [("rssSource", "source"), ("bookSource", "bookSource")]:
+            if name == "bookSource":
+                page.locator('.mode-tab[href$="/bookSource"]').click()
+                expect(page.locator(".page-title")).to_have_text("书源管理")
+            page.get_by_role("tab", name="编辑源", exact=True).click()
+            source = {prefix + "Url": "https://fixture.invalid", prefix + "Name": "离线雪😀",
+                      "customOrder": 7, "enabled": False}
+            if name == "bookSource":
+                source.update(bookSourceType=0, ruleSearch={"name": "h2"})
+            page.locator("#source-json").fill(json.dumps(source, ensure_ascii=False))
+            page.locator("#source-json").blur()
+            page.locator(".menu button").filter(has_text="编辑源").click()
+            check_debug(name, source, "我的" if name == "bookSource" else "")
+            if name == "bookSource":
+                check_debug(name, source, "春日", enter=True)
         page.locator(".brand-link").click()
         expect(item).to_be_visible()
         assert not errors, errors
@@ -407,7 +484,7 @@ def replay(browser, version, checkout, *, diagnostic):
         if sys.exc_info()[0] is not None or len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
-            dict(pages=snapshots, requests=requests, writes=writes, images=pictures, errors=errors), ensure_ascii=False, indent=2))
+            dict(pages=snapshots, requests=requests, writes=writes, commands=commands, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
 
 
