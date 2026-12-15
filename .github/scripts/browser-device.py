@@ -76,7 +76,10 @@ def exercise(origin, fixture):
             address = fixture if book_mode else fixture + "/rss"
             key = "--" + fixture + "/content" if book_mode else ""
             source = (dict(bookSourceUrl=address, bookSourceName=client + " 离线书源", bookSourceType=0,
-                           ruleSearch=dict(checkKeyWord=key), ruleContent=dict(content="@CSS:main@html"))
+                           searchUrl=fixture + "/search/{{key}}",
+                           ruleSearch=dict(checkKeyWord=key, bookList="@CSS:article", name="@CSS:b@text",
+                                           author="@CSS:i@text", bookUrl="@CSS:a@href"),
+                           ruleContent=dict(content="@CSS:main@html"))
                       if book_mode else dict(sourceUrl=address, sourceName=client + " 离线订阅",
                            ruleArticles="@CSS:article", ruleTitle="@CSS:b@text", ruleLink="@CSS:a@href"))
             content = json.dumps(source, ensure_ascii=False)
@@ -126,6 +129,44 @@ def exercise(origin, fixture):
             else:
                 expect(page.locator("#debug-text")).to_have_value("".join(frame + "\n" for frame in received))
             page.screenshot(path=out / f"{client}-{name}.png")
+
+        def search(client):
+            flutter = client == "Flutter"
+            key = client.lower()
+            title = key + " 雪😀"
+            page.goto("about:blank")
+            page.goto(origin + ("/flutter/#/" if flutter else "/vue/index.html#/"))
+            if flutter:
+                visible("离线山海")
+                page.wait_for_timeout(400)
+                page.mouse.click(117, 139)
+                field = page.locator("input:focus").first
+                field.wait_for(state="attached")
+                page.wait_for_timeout(250)
+                page.keyboard.insert_text(key)
+            else:
+                expect(page.locator(".book")).to_contain_text("离线山海")
+                field = page.locator(".search-input input")
+                field.fill(key)
+            expect(field).to_have_value(key)
+            sent, received = [], []
+            page.once("websocket", lambda ws: watch_frames(ws, sent, received))
+            with page.expect_websocket() as socket:
+                page.keyboard.press("Enter")
+            ws = socket.value
+            assert ws.url == f"ws://127.0.0.1:{port + 1}/searchBook"
+            if not ws.is_closed():
+                ws.wait_for_event("close", timeout=20000)
+            assert sent == [dict(key=key)], sent
+            (out / f"{client}-search.json").write_text(json.dumps(received, ensure_ascii=False))
+            [result] = [row for frame in received for row in json.loads(frame)]
+            assert result["name"] == title and result["author"] == "甲", result
+            assert result["bookUrl"] == fixture + "/book/" + key and result["origin"] == fixture, result
+            if flutter:
+                visible(title)
+            else:
+                expect(page.locator(".book")).to_contain_text(title)
+            page.screenshot(path=out / f"{client}-search.png")
 
         diagnostic = False
         page.route("**/*", intercept)
@@ -179,6 +220,7 @@ def exercise(origin, fixture):
                 for client in ["Flutter", "Vue"]:
                     for book_mode in [True, False]:
                         debug(client, book_mode)
+                    search(client)
                 assert not faults, faults
         except Exception:
             print(faults)

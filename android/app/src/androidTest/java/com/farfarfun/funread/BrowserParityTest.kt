@@ -6,6 +6,8 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.CacheManager
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.web.HttpServer
@@ -36,6 +38,10 @@ class BrowserParityTest {
             override fun serve(session: IHTTPSession): Response {
                 val html = when (session.uri) {
                     "/content" -> "<main><p>正文 雪😀</p></main>"
+                    "/search/flutter", "/search/vue" -> {
+                        val key = session.uri.substringAfterLast('/')
+                        """<article><b>$key 雪😀</b><i>作者：甲</i><a href="/book/$key">读</a></article>"""
+                    }
                     "/rss" -> "<html><body>No articles</body></html>"
                     else -> return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "")
                 }
@@ -43,6 +49,8 @@ class BrowserParityTest {
             }
         }
         val extended = InstrumentationRegistry.getArguments().getString("sources") == "true"
+        val prefs = context.defaultSharedPreferences
+        val previousScope = prefs.getString("searchScope", null)
         var base = ""
         try {
             server.start()
@@ -50,6 +58,7 @@ class BrowserParityTest {
                 sockets.start()
                 fixture.start()
                 base = "http://127.0.0.1:${fixture.listeningPort}"
+                AppConfig.searchScope = "Browser::$base"
             }
             val details = if (extended) " ${sockets.listeningPort} $base" else ""
             val temp = File(context.filesDir, "ci-browser-starting")
@@ -79,12 +88,22 @@ class BrowserParityTest {
                 assertEquals("@CSS:main@html", source.ruleContent?.content)
                 assertEquals("Vue 离线订阅", feed.sourceName)
                 assertEquals("@CSS:article", feed.ruleArticles)
+                for (key in listOf("flutter", "vue")) {
+                    val result = checkNotNull(appDb.searchBookDao.getSearchBook("$base/book/$key"))
+                    assertEquals("$key 雪😀", result.name)
+                    assertEquals("甲", result.author)
+                    assertEquals(base, result.origin)
+                }
             }
         } finally {
             if (extended) {
                 sockets.stop()
                 fixture.stop()
+                prefs.edit().putString("searchScope", previousScope).commit()
                 if (base.isNotEmpty()) {
+                    for (key in listOf("flutter", "vue")) {
+                        appDb.searchBookDao.getSearchBook("$base/book/$key")?.let { appDb.searchBookDao.delete(it) }
+                    }
                     appDb.bookSourceDao.getBookSource(base)?.let { appDb.bookSourceDao.delete(it) }
                     appDb.rssSourceDao.getByKey("$base/rss")?.let { appDb.rssSourceDao.delete(it) }
                 }

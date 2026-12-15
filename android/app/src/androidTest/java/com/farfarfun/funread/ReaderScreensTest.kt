@@ -100,6 +100,8 @@ private val automation get() = InstrumentationRegistry.getInstrumentation().uiAu
 internal fun visibleText(node: AccessibilityNodeInfo): String = buildString {
     appendLine(node.text)
     appendLine(node.contentDescription)
+    // EditText.setError exposes validation text separately when the field is unfocused.
+    node.error?.let { appendLine(it) }
     if (android.os.Build.VERSION.SDK_INT >= 26 && node.isEditable) appendLine(node.hintText)
     for (i in 0 until node.childCount) {
         node.getChild(i)?.let { append(visibleText(it)) }
