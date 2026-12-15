@@ -149,7 +149,7 @@ def replay(browser, version, checkout, *, diagnostic):
             ], pictures
             page.goto("about:blank")
             responses["/getChapterList"].append(dict(index=1, title="第二章", url="/two", bookUrl=book["bookUrl"]))
-            responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(25))
+            responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(22))
             responses["/getReadConfig"] = json.dumps(dict(infiniteLoading=True, jumpDuration=0))
             page.goto(base + "/flutter/#/chapter")
             expect(page).to_have_title("离线山海 | 第一章")

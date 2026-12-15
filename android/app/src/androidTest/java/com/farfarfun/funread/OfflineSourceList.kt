@@ -375,29 +375,16 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
         val edit = context.getString(R.string.in_favorites)
         val refresh = context.getString(R.string.refresh)
         val delete = context.getString(R.string.delete)
-        ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
-            fun inspect(script: String): String? {
-                val results = LinkedBlockingQueue<String>()
-                scenario.onActivity { host ->
-                    host.findViewById<WebView>(R.id.web_view).evaluateJavascript(script) { value ->
-                        results.offer(value ?: "null")
-                    }
+        fun ActivityScenario<ReadRssActivity>.inspect(script: String): String? {
+            val results = LinkedBlockingQueue<String>()
+            onActivity { host ->
+                host.findViewById<WebView>(R.id.web_view).evaluateJavascript(script) { value ->
+                    results.offer(value ?: "null")
                 }
-                return results.poll(2, TimeUnit.SECONDS)
             }
-            val share = context.getString(R.string.share)
-            val narrow = context.resources.configuration.screenWidthDp < 360
-            expectVisible(refresh, add, "CI Offline RSS", absent = if (narrow) share else null)
-            capture("rssReading")
-            if (narrow) {
-                scenario.onActivity { host -> host.openOptionsMenu() }
-                expectVisible(share, context.getString(R.string.read_aloud))
-                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-                expectVisible(refresh, add, "CI Offline RSS", absent = share)
-            }
-            // Wait for a new document so the old accessibility tree cannot satisfy the refresh check.
-            assertEquals("true", inspect("window.ciBeforeRefresh = true"))
-            clickLabel(refresh)
+            return results.poll(2, TimeUnit.SECONDS)
+        }
+        fun ActivityScenario<ReadRssActivity>.awaitDocument() {
             val deadline = SystemClock.elapsedRealtime() + 20000
             var state: String?
             do {
@@ -407,6 +394,23 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                     !!document.body && document.body.innerText.includes('雪与风')]""")
             } while (state != "[true,true,true,true]" && SystemClock.elapsedRealtime() < deadline)
             assertEquals("RSS new document, complete, title, body", "[true,true,true,true]", state)
+        }
+        ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
+            val share = context.getString(R.string.share)
+            val narrow = context.resources.configuration.screenWidthDp < 360
+            scenario.awaitDocument()
+            expectVisible(refresh, add, "CI Offline RSS", absent = if (narrow) share else null)
+            capture("rssReading")
+            if (narrow) {
+                scenario.onActivity { host -> host.openOptionsMenu() }
+                expectVisible(share, context.getString(R.string.read_aloud))
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                expectVisible(refresh, add, "CI Offline RSS", absent = share)
+            }
+            // Wait for a new document so the old accessibility tree cannot satisfy the refresh check.
+            assertEquals("true", scenario.inspect("window.ciBeforeRefresh = true"))
+            clickLabel(refresh)
+            scenario.awaitDocument()
             expectVisible(add, "CI Offline RSS")
             clickLabel(add)
             expectVisible(article.title, article.group, delete)
@@ -424,7 +428,9 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
             expectVisible(edit, "CI Offline RSS", absent = add)
             awaitFavorite("CI Saved", article.group)
         }
-        ActivityScenario.launch<ReadRssActivity>(intent).use {
+        ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
+            scenario.awaitDocument()
+            capture("rssReopened")
             expectVisible(edit, "CI Offline RSS", absent = add)
             clickLabel(edit)
             expectVisible("CI Saved", article.group, delete)

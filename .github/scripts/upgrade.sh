@@ -88,7 +88,7 @@ failed=0
 mode=${1:-full}
 reader_panels=(grid auto pageAnimation imageStyle playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig aloudEnabled aloudDisabled effective chapterEditor chapterTitle)
 dialog_panels=(about update markdown crashes plainText textList photo photoZoom waitProgress)
-source_panels=(sourceList changeBook changeChapter changeToc changeCover sourceLogin webLogin sourceEdit rssEdit sourceVariable rssVariable bookVariable urlOption sourceGroups sourceGroupName pickSource rssList rssReading rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker)
+source_panels=(sourceList changeBook changeChapter changeToc changeCover sourceLogin webLogin sourceEdit rssEdit sourceVariable rssVariable bookVariable urlOption sourceGroups sourceGroupName pickSource rssList rssReading rssReopened rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker)
 if [[ "$mode" == full ]]; then
     compare_room original || failed=1
 fi
