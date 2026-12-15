@@ -13,9 +13,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
+import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.data.entities.rule.TocRule
 import fi.iki.elonen.NanoHTTPD
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -35,6 +37,7 @@ import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
+import com.farfarfun.funread.ui.rss.read.RssJsExtensions
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.ui.book.group.GroupManageDialog as BookGroups
@@ -351,6 +354,59 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
     }
 }
 
+private fun cancelRssShelfLink(scenario: ActivityScenario<ReadRssActivity>, capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val pending = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    val returned = CountDownLatch(1)
+    val server = object : NanoHTTPD("127.0.0.1", 0) {
+        override fun serve(session: IHTTPSession): Response {
+            check(session.uri == "/book")
+            pending.countDown()
+            check(release.await(30, TimeUnit.SECONDS))
+            val response = newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
+                "<h1>CI RSS Link</h1><em>CI Author</em>")
+            returned.countDown()
+            return response
+        }
+    }
+    server.start()
+    try {
+        val base = "http://127.0.0.1:${server.listeningPort}"
+        val url = "$base/book"
+        val source = BookSource(bookSourceUrl = base, bookSourceName = "CI RSS Link",
+            ruleBookInfo = BookInfoRule(name = "//h1/text()", author = "//em/text()"))
+        val dao = appDb.bookSourceDao
+        fun assertEmpty() {
+            check(appDb.bookDao.getBook(url) == null && appDb.searchBookDao.getSearchBook(url) == null)
+        }
+        check(dao.getBookSource(base) == null)
+        assertEmpty()
+        dao.insert(source)
+        try {
+            scenario.onActivity { RssJsExtensions(it).addBook(url) }
+            check(pending.await(10, TimeUnit.SECONDS))
+            val title = context.getString(R.string.add_to_bookshelf)
+            val cancel = context.getString(R.string.cancel)
+            expectVisible(title, cancel)
+            capture("rssShelfLink")
+            clickLabel(cancel)
+            expectVisible("CI Offline RSS", absent = title)
+            assertEmpty()
+            release.countDown()
+            check(returned.await(5, TimeUnit.SECONDS))
+            scenario.onActivity { check(!it.isFinishing && !it.isDestroyed) }
+            expectVisible("CI Offline RSS", absent = title)
+            assertEmpty()
+        } finally {
+            dao.delete(source)
+        }
+    } finally {
+        release.countDown()
+        server.stop()
+    }
+}
+
 private fun rssReading(origin: String, capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val article = RssArticle(origin = origin, link = "$origin/entry", title = "CI Story", group = "News",
@@ -401,6 +457,7 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
             scenario.awaitDocument()
             expectVisible(refresh, add, "CI Offline RSS", absent = if (narrow) share else null)
             capture("rssReading")
+            cancelRssShelfLink(scenario, capture)
             if (narrow) {
                 scenario.onActivity { host -> host.openOptionsMenu() }
                 expectVisible(share, context.getString(R.string.read_aloud))

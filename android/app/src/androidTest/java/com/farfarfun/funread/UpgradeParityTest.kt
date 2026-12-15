@@ -132,6 +132,7 @@ class UpgradeParityTest {
                     runCatching { webLoginFixture(::screenshot) },
                     runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) },
                     runCatching { filePickerFixture(::screenshot) },
+                    runCatching { importFixture(::screenshot) },
                     runCatching { directory.resolve("$phase-source.txt").writeText(offlineSource()) }
                 )
                 checkFixtures(fixtures)
