@@ -136,7 +136,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_isEncoded(
     encoded_field(&bytes, query != 0) as jboolean
 }
 
-fn base_url_end(url: &[u16]) -> i32 {
+fn http_url(url: &[u16]) -> bool {
     let matches = |scheme: &[u8]| {
         url.len() >= scheme.len()
             && url
@@ -144,7 +144,40 @@ fn base_url_end(url: &[u16]) -> i32 {
                 .zip(scheme)
                 .all(|(&c, b)| u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)))
     };
-    if !matches(b"http://") && !matches(b"https://") {
+    matches(b"http://") || matches(b"https://")
+}
+
+fn link_kind(url: &[u16]) -> i32 {
+    if http_url(url) {
+        return 1;
+    }
+    let starts = |s: &str| url.iter().copied().take(s.len()).eq(s.encode_utf16());
+    if starts("javascript") {
+        return 2;
+    }
+    // The two dot groups in AppPattern.dataUriRegex exclude Java line terminators.
+    if starts("data:")
+        && !url.iter().any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
+        && url[5..]
+            .windows(8)
+            .any(|part| part.iter().copied().eq(";base64,".encode_utf16()))
+    {
+        return 1;
+    }
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_linkKind(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    crate::content::read(&env, &input).map_or(-1, |url| link_kind(&url))
+}
+
+fn base_url_end(url: &[u16]) -> i32 {
+    if !http_url(url) {
         return -1;
     }
     // v1.3.1 starts at UTF-16 index nine even for one-letter hosts.
@@ -271,6 +304,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_links_distinguish_inline_content_from_relative_paths() {
+        let kind = |s: &str| link_kind(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(kind("HTTP://例子"), 1);
+        assert_eq!(kind("data:雪😀;base64,"), 1);
+        assert_eq!(kind("data:;base64,a\nb"), 0);
+        assert_eq!(kind("data:;BASE64,ABC"), 0);
+        assert_eq!(kind("javascript:void(0)"), 2);
+        assert_eq!(kind("JavaScript:void(0)"), 0);
+        assert_eq!(kind("//host/next"), 0);
+    }
 
     #[test]
     fn source_url_boundaries_and_escape_validation() {

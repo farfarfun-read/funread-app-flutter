@@ -57,6 +57,7 @@ internal object NativeCore {
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
     external fun queryFields(input: CharArray): Array<String>?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean
+    external fun linkKind(input: CharArray): Int
     external fun baseUrlEnd(input: CharArray): Int
     external fun bodyKind(input: CharArray): Int
     external fun ruleFields(input: CharArray): Array<String>?

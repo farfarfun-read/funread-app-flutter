@@ -8,6 +8,9 @@ import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
+import com.farfarfun.funread.utils.isAbsUrl
+import com.farfarfun.funread.utils.isDataUrl
+import java.net.URL
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.file.pickerActions
@@ -149,6 +152,31 @@ class EncodingParityTest {
         }
         assertArrayEquals(expected.toByteArray(), NativeCore.escape(input))
         assertEquals(expected, EncoderUtils.escape(input.concatToString()))
+    }
+
+    @Test
+    fun ruleLinksPreserveDataUrisScriptHandlingAndRelativeResolution() {
+        org.junit.Assume.assumeTrue(NativeCore.available)
+        val base = URL("https://example.invalid/path/start")
+        val prefixes = listOf("", "http://", "hTTps://", "httpſ://", "javascript", "Javascript:", "data:", "DATA:")
+        val bodies = listOf("", "雪😀", "\uD800", ";base64,", "a;base64,abc", ";BASE64,abc", "../other", "//host")
+        for (prefix in prefixes) for (body in bodies) for (line in listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029")) {
+            val link = prefix + body + line + "x"
+            val kind = when {
+                link.isAbsUrl() || link.isDataUrl() -> 1
+                link.startsWith("javascript") -> 2
+                else -> 0
+            }
+            if ('ſ' !in link) assertEquals(link, kind, NativeCore.linkKind(link.toCharArray()))
+            val padded = "\u3000$link\u00a0"
+            assertEquals(link, NetworkUtils.getAbsoluteURL(null as URL?, padded))
+            val expected = when (kind) {
+                1 -> link
+                2 -> ""
+                else -> URL(base, padded).toString()
+            }
+            assertEquals(link, expected, NetworkUtils.getAbsoluteURL(base, padded))
+        }
     }
 
     @Test

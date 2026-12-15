@@ -181,9 +181,17 @@ object NetworkUtils {
     fun getAbsoluteURL(baseURL: URL?, relativePath: String): String {
         val relativePathTrim = relativePath.trim()
         if (baseURL == null) return relativePathTrim
-        if (relativePathTrim.isAbsUrl()) return relativePathTrim
-        if (relativePathTrim.isDataUrl()) return relativePathTrim
-        if (relativePathTrim.startsWith("javascript")) return ""
+        val kind = if (NativeCore.available && relativePathTrim.getOrNull(4) != 'ſ') {
+            NativeCore.linkKind(relativePathTrim.toCharArray())
+        } else -1
+        when (kind) {
+            1 -> return relativePathTrim
+            2 -> return ""
+            -1 -> {
+                if (relativePathTrim.isAbsUrl() || relativePathTrim.isDataUrl()) return relativePathTrim
+                if (relativePathTrim.startsWith("javascript")) return ""
+            }
+        }
         var relativeUrl = relativePathTrim
         try {
             val parseUrl = URL(baseURL, relativePath)
