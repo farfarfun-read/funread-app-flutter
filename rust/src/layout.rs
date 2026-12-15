@@ -4,6 +4,68 @@ use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageFrame(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    column: jint,
+    page: jint,
+    y: jfloat,
+    full: jboolean,
+    single: jboolean,
+    asynchronous: jboolean,
+    scroll: jboolean,
+) -> jfloatArray {
+    if width <= 0 || height <= 0 || column <= 0 || page <= 0 {
+        return ptr::null_mut();
+    }
+    let (mut w, mut h) = (width, height);
+    if full != 0 || single != 0 || w > column {
+        h = h.wrapping_mul(column) / w;
+        w = column;
+    }
+    // Only the asynchronous paginated layout fits a FULL image to the remaining page.
+    let fit = full == 0 || (asynchronous != 0 && scroll == 0 && h as f32 > page as f32 - y);
+    if fit && h > page {
+        w = w.wrapping_mul(page) / h;
+        h = page;
+    }
+    let bottom = y + h as f32;
+    let advance = if single != 0 {
+        y > 0.0
+    } else {
+        fit && (bottom > page as f32 || (asynchronous != 0 && bottom == -1.0))
+    };
+    let top = if single != 0 && h < page {
+        page.wrapping_sub(h) as f32 / 2.0
+    } else if advance {
+        0.0
+    } else {
+        y
+    };
+    let left = if column > w {
+        column.wrapping_sub(w) as f32 / 2.0
+    } else {
+        0.0
+    };
+    let frame = [
+        left,
+        left + w as f32,
+        top,
+        top + h as f32,
+        if advance { 1.0 } else { 0.0 },
+    ];
+    let Ok(out) = env.new_float_array(5) else {
+        return ptr::null_mut();
+    };
+    if env.set_float_array_region(&out, 0, &frame).is_err() {
+        return ptr::null_mut();
+    }
+    out.into_raw()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
     env: JNIEnv,
     _object: JObject,

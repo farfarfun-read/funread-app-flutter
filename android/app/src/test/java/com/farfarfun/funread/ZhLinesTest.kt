@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
 import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
+import com.farfarfun.funread.ui.book.read.page.provider.imageFrame
 import com.farfarfun.funread.ui.book.read.page.provider.measuredClusters
 import com.farfarfun.funread.ui.book.read.page.provider.nativeZhLines
 import kotlin.math.abs
@@ -16,6 +17,75 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun inlinePicturesPreserveIntegerScalingCenteringAndPageBreaks() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        repeat(1024) { i ->
+            val width = random.nextInt(1, 5000)
+            val height = if (i % 13 == 0) Int.MAX_VALUE else random.nextInt(1, 6000)
+            val column = random.nextInt(1, 900)
+            val page = random.nextInt(1, 1800)
+            val y = when (i % 4) {
+                0 -> 0f
+                1 -> page.toFloat()
+                2 -> page - 0.5f
+                else -> random.nextFloat() * page
+            }
+            for (style in listOf(null, "text", "Full", "SINGLE")) {
+                for ((async, scroll) in listOf(false to false, true to false, true to true)) {
+                    var w = width
+                    var h = height
+                    var top = y
+                    var advance = false
+                    fun fitHeight() {
+                        if (h > page) {
+                            w = w * page / h
+                            h = page
+                        }
+                    }
+                    fun prepare() {
+                        if (top + h > page || async && top + h == -1f) {
+                            top = 0f
+                            advance = true
+                        }
+                    }
+                    when (style) {
+                        "Full" -> {
+                            w = column
+                            h = height * column / width
+                            if (async && !scroll && h > page - y) {
+                                fitHeight()
+                                prepare()
+                            }
+                        }
+                        "SINGLE" -> {
+                            w = column
+                            h = height * column / width
+                            fitHeight()
+                            advance = y > 0f
+                            top = if (h < page) (page - h) / 2f else 0f
+                        }
+                        else -> {
+                            if (width > column) {
+                                h = height * column / width
+                                w = column
+                            }
+                            fitHeight()
+                            prepare()
+                        }
+                    }
+                    val left = if (column > w) (column - w) / 2f else 0f
+                    val expected = floatArrayOf(left, left + w, top, top + h, if (advance) 1f else 0f)
+                    val actual = NativeCore.imageFrame(width, height, column, page, y,
+                        style == "Full", style == "SINGLE", async, scroll)
+                    assertArrayEquals(expected, checkNotNull(actual), 0f)
+                    assertArrayEquals(expected, imageFrame(width, height, column, page, y, style, async, scroll), 0f)
+                }
+            }
+        }
+    }
+
     @Test
     fun scrollOverlapAndDragThresholdKeepFloatTruncationAndIntegerOverflow() {
         assumeTrue(NativeCore.available)

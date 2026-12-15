@@ -322,62 +322,16 @@ class TextChapterLayout(
         val size = ImageProvider.getImageSize(book, src, ReadBook.bookSource)
         if (size.width > 0 && size.height > 0) {
             prepareNextPageIfNeed(durY)
-            var height = size.height
-            var width = size.width
-            when (imageStyle?.uppercase()) {
-                Book.imgStyleFull -> {
-                    width = visibleWidth
-                    height = size.height * visibleWidth / size.width
-                    if (pageAnim != PageAnim.scrollPageAnim && height > visibleHeight - durY) {
-                        if (height > visibleHeight) {
-                            width = width * visibleHeight / height
-                            height = visibleHeight
-                        }
-                        prepareNextPageIfNeed(durY + height)
-                    }
-                }
-
-                Book.imgStyleSingle -> {
-                    width = visibleWidth
-                    height = size.height * visibleWidth / size.width
-                    if (height > visibleHeight) {
-                        width = width * visibleHeight / height
-                        height = visibleHeight
-                    }
-                    if (durY > 0f) {
-                        prepareNextPageIfNeed()
-                    }
-
-                    // 图片竖直方向居中：调整 Y 坐标
-                    if (height < visibleHeight) {
-                        val adjustHeight = (visibleHeight - height) / 2f
-                        durY = adjustHeight // 将 Y 坐标设置为居中位置
-                    }
-                }
-
-                else -> {
-                    if (size.width > visibleWidth) {
-                        height = size.height * visibleWidth / size.width
-                        width = visibleWidth
-                    }
-                    if (height > visibleHeight) {
-                        width = width * visibleHeight / height
-                        height = visibleHeight
-                    }
-                    prepareNextPageIfNeed(durY + height)
-                }
-            }
+            val (start, end, top, bottom, advance) = imageFrame(
+                size.width, size.height, visibleWidth, visibleHeight, durY, imageStyle,
+                asynchronous = true, scroll = pageAnim == PageAnim.scrollPageAnim
+            )
+            if (advance != 0f) prepareNextPageIfNeed()
             val textLine = TextLine(isImage = true)
             textLine.text = " "
-            textLine.lineTop = durY + paddingTop
-            durY += height
-            textLine.lineBottom = durY + paddingTop
-            val (start, end) = if (visibleWidth > width) {
-                val adjustWidth = (visibleWidth - width) / 2f
-                Pair(adjustWidth, adjustWidth + width)
-            } else {
-                Pair(0f, width.toFloat())
-            }
+            textLine.lineTop = top + paddingTop
+            durY = bottom
+            textLine.lineBottom = bottom + paddingTop
             textLine.addColumn(
                 ImageColumn(start = absStartX + start, end = absStartX + end, src = src)
             )

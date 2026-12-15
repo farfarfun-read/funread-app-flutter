@@ -92,6 +92,10 @@ internal object NativeCore {
     ): FloatArray?
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
+    external fun imageFrame(
+        width: Int, height: Int, column: Int, page: Int, y: Float,
+        full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
+    ): FloatArray?
     external fun pageBounds(
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?
