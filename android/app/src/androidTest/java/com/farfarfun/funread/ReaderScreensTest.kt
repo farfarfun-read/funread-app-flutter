@@ -18,6 +18,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -863,6 +864,10 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
     val prefs = context.defaultSharedPreferences
     val oldName = AppConfig.bookExportFileName
     val oldCharset = prefs.getString(PreferKey.exportCharset, null)
+    val oldEpisode = prefs.getString(PreferKey.episodeExportFileName, null)
+    val custom = prefs.all[PreferKey.enableCustomExport] as? Boolean
+    val cache = ACache.get()
+    val oldPath = cache.getAsString("exportBookPath")
     val type = prefs.all[PreferKey.exportType] as? Int
     fun select(id: Int) {
         scenario.onActivity { activity ->
@@ -902,11 +907,29 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
             expectVisible("Web novel", absent = "ISO-8859-1")
             assertEquals(if (save) "ISO-8859-1" else "UTF-8", AppConfig.exportCharset)
         }
+        cache.put("exportBookPath", context.cacheDir.absolutePath)
+        AppConfig.exportType = 1
+        AppConfig.enableCustomExport = true
+        AppConfig.episodeExportFileName = "name + epubIndex"
+        scenario.onActivity { it.export(0) }
+        val all = context.getString(R.string.export_all)
+        val split = context.getString(R.string.custom_export)
+        expectVisible(all, split, "name + epubIndex")
+        capture("exportSection")
+        clickLabel(all)
+        clickLabel(split)
+        clickLabel(context.getString(R.string.ok), ignoreCase = true)
+        expectVisible(context.getString(R.string.error_scope_input))
+        clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
+        expectVisible("Web novel", absent = split)
     } finally {
+        if (oldPath == null) cache.remove("exportBookPath") else cache.put("exportBookPath", oldPath)
         check(prefs.edit().apply {
             if (type == null) remove(PreferKey.exportType) else putInt(PreferKey.exportType, type)
             putString(PreferKey.bookExportFileName, oldName)
             putString(PreferKey.exportCharset, oldCharset)
+            putString(PreferKey.episodeExportFileName, oldEpisode)
+            if (custom == null) remove(PreferKey.enableCustomExport) else putBoolean(PreferKey.enableCustomExport, custom)
         }.commit())
     }
 }

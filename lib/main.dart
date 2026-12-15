@@ -41,6 +41,7 @@ import 'rule_subscriptions.dart';
 import 'rss_history.dart';
 import 'reader_search.dart';
 import 'reader_choice.dart';
+import 'export_section.dart';
 import 'reader_form.dart';
 import 'qr_actions.dart';
 import 'source_login.dart';
@@ -135,6 +136,7 @@ class FunRead extends StatelessWidget {
       "/browserActions" => const WebLoginActions.browser(),
       "/webLogin" => const WebLoginActions(),
       "/sourceLogin" => const SourceLoginFields(),
+      "/exportSection" => const ExportSectionPanel(),
       "/readerChoice" => const ReaderChoicePanel(),
       "/readerSearch" => const ReaderSearchPanel(),
       "/search" => const SearchScreen(),
