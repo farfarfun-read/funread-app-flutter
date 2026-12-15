@@ -363,7 +363,11 @@ def replay(browser, version, checkout, *, diagnostic):
                 other.click()
                 expect(primary).to_be_checked()
                 expect(other).to_be_checked()
-                page.get_by_role("button", name="编辑 其他", exact=True).click()
+                edit = page.get_by_role("button", name="编辑 其他", exact=True)
+                assert edit.bounding_box()["x"] >= other.bounding_box()["x"] + other.bounding_box()["width"] - 1
+                edit.click()
+                page.mouse.click(180, y)
+                expect(page.locator("textarea:focus").first).to_have_value("https://second.invalid")
                 expect(primary).to_be_checked()
                 expect(other).to_be_checked()
                 assert page.evaluate("localStorage.getItem('history')") == history

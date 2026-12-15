@@ -477,6 +477,10 @@ class _SourcesState extends State<Sources> {
           void toggle() => setState(() {
             if (!selected.add(address)) selected.remove(address);
           });
+          void edit() => setState(() {
+            current = copy(row);
+            revision++;
+          });
           return Container(height: 40, margin: const EdgeInsets.only(bottom: 6),
             decoration: BoxDecoration(color: editing ? blue.withAlpha(26) : null,
               borderRadius: BorderRadius.circular(4), border: Border.all(
@@ -491,11 +495,9 @@ class _SourcesState extends State<Sources> {
                     style: TextStyle(fontSize: 14, color: marked || failed.contains(address) ? tint : subtle,
                       fontFamilyFallback: const ['Emoji'])))),
                 ])))),
-              IconButton(tooltip: '编辑 $title', icon: Icon(Icons.edit_outlined, color: subtle, size: 16),
-                onPressed: () => setState(() {
-                  current = copy(row);
-                  revision++;
-                })),
+              Semantics(container: true, excludeSemantics: true, button: true, label: '编辑 $title', onTap: edit,
+                child: IconButton(tooltip: '编辑 $title', icon: Icon(Icons.edit_outlined, color: subtle, size: 16),
+                  onPressed: edit)),
             ]));
         })),
       ]);
