@@ -2,14 +2,20 @@
 import json
 import os
 import subprocess
+import sys
 import time
+from urllib.parse import urlsplit
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
+from browser_assets import diagnostic_bundle, flutter_asset
 
 app = "com.farfarfun.funread.debug"
 out = Path(os.environ["RUNNER_TEMP"]) / "browser-device"
-out.mkdir(exist_ok=True)
+phase = sys.argv[1] if len(sys.argv) > 1 else "screens"
+if phase != "screens":
+    out /= phase
+out.mkdir(exist_ok=True, parents=True)
 
 
 def adb(*args):
@@ -45,6 +51,15 @@ def exercise(origin):
 
         def intercept(route):
             if route.request.url.startswith(origin + "/"):
+                path = urlsplit(route.request.url).path
+                if phase == "original" and path.startswith("/flutter/"):
+                    # v1.3.1 has no Flutter assets. Only supply the static site, never API responses.
+                    if file := flutter_asset(Path.cwd(), path):
+                        return route.fulfill(path=file)
+                if diagnostic and path.endswith("/index-CXXNiQcN.js"):
+                    response = route.fetch()
+                    assert response.ok
+                    return route.fulfill(body=diagnostic_bundle(response.text()), content_type="text/javascript")
                 return route.continue_()
             faults.append("External request: " + route.request.url)
             route.abort()
@@ -53,6 +68,7 @@ def exercise(origin):
             page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')].some(n =>
                 [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
 
+        diagnostic = False
         page.route("**/*", intercept)
         page.on("pageerror", lambda error: faults.append(str(error)))
         page.on("response", lambda r: print(r.status, r.url))
@@ -77,6 +93,31 @@ def exercise(origin):
             visible("缓存第二章😀")
             page.screenshot(path=out / "chapter.png")
             assert not faults, faults
+            if phase != "screens":
+                page.goto("about:blank")
+                with page.expect_event("pageerror") as error:
+                    page.goto(origin + "/vue/index.html#/")
+                assert "Cannot access 'Be' before initialization" in str(error.value)
+                page.screenshot(path=out / "vue-unmodified.png")
+                assert len(faults) == 1, faults
+                (out / "vue-startup.txt").write_text(faults.pop())
+                diagnostic = True
+                page.reload()
+                item = page.locator(".book").filter(has_text="离线山海")
+                expect(item).to_contain_text("第二章")
+                page.screenshot(path=out / "vue-shelf.png")
+                item.click()
+                expect(page.locator(".chapter")).to_contain_text("缓存第二章😀")
+                for key, index, text in [("ArrowLeft", 0, "缓存第一章"), ("ArrowRight", 1, "缓存第二章😀")]:
+                    def change(response):
+                        return (response.url == origin + "/saveBookProgress" and
+                                json.loads(response.request.post_data)["durChapterIndex"] == index)
+                    with page.expect_response(change) as progress:
+                        page.keyboard.press(key)
+                    assert progress.value.json()["isSuccess"]
+                    expect(page.locator(".chapter")).to_contain_text(text)
+                page.screenshot(path=out / "vue-chapter.png")
+                assert not faults, faults
         except Exception:
             print(faults)
             page.screenshot(path=out / "failure.png")

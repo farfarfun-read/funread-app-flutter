@@ -10,6 +10,11 @@ on:
         type: boolean
         default: false
 
+      browser:
+        description: With upgrade, compare Chrome against both installed APKs
+        type: boolean
+        default: false
+
       reader:
         description: Limit upgrade comparison to reader and maintenance
         type: boolean
@@ -56,11 +61,11 @@ jobs:
 
   android:
     concurrency:
-      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || inputs.upgrade && inputs.dialogs && '-dialogs' || '' }}
+      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.browser && '-browser' || inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || inputs.upgrade && inputs.dialogs && '-dialogs' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     # Leave time for Gradle and for publishing partial results after an emulator timeout.
-    timeout-minutes: ${{ inputs.upgrade && !inputs.reader && !inputs.sources && !inputs.dialogs && 115 || 65 }}
+    timeout-minutes: ${{ inputs.upgrade && !inputs.browser && !inputs.reader && !inputs.sources && !inputs.dialogs && 115 || 65 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -126,8 +131,11 @@ jobs:
         run: |
           android/gradlew -p android --stop
           sudo chmod a+rw /dev/kvm
+      - name: Prepare Chrome playback against the installed APK
+        if: github.event_name == 'workflow_dispatch' && (!inputs.upgrade || inputs.browser)
+        run: python3 -m pip install playwright==1.56.0
       - name: Reserve swap for four consecutive emulator runs
-        if: inputs.upgrade && !inputs.reader && !inputs.sources && !inputs.dialogs
+        if: inputs.upgrade && !inputs.browser && !inputs.reader && !inputs.sources && !inputs.dialogs
         run: |
           swap="$RUNNER_TEMP/upgrade.swap"
           sudo install -m 600 /dev/null "$swap"
@@ -137,23 +145,20 @@ jobs:
           swapon --show
       - name: Compare APKs on a clean Android emulator
         if: inputs.upgrade
-        timeout-minutes: ${{ (inputs.reader || inputs.sources || inputs.dialogs) && 45 || 90 }}
+        timeout-minutes: ${{ (inputs.browser || inputs.reader || inputs.sources || inputs.dialogs) && 45 || 90 }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/scripts/upgrade.sh ${{ inputs.reader && 'reader' || inputs.sources && 'sources' || inputs.dialogs && 'dialogs' || 'full' }}
+          script: bash .github/scripts/upgrade.sh ${{ inputs.browser && 'browser' || inputs.reader && 'reader' || inputs.sources && 'sources' || inputs.dialogs && 'dialogs' || 'full' }}
       - uses: actions/upload-artifact@v7
-        if: always() && inputs.upgrade
+        if: always() && inputs.upgrade && !inputs.browser
         with:
           name: android-comparison
           path: ${{ runner.temp }}/comparison/
           if-no-files-found: error
           retention-days: 7
-      - name: Prepare Chrome playback against the installed APK
-        if: github.event_name == 'workflow_dispatch' && !inputs.upgrade
-        run: python3 -m pip install playwright==1.56.0
       - name: Exercise the hybrid screens on Android
         if: github.event_name == 'workflow_dispatch' && !inputs.upgrade
         uses: reactivecircus/android-emulator-runner@v2
@@ -163,7 +168,7 @@ jobs:
           disable-animations: true
           script: bash .github/scripts/upgrade.sh screens
       - uses: actions/upload-artifact@v7
-        if: always() && github.event_name == 'workflow_dispatch' && !inputs.upgrade
+        if: always() && github.event_name == 'workflow_dispatch' && (!inputs.upgrade || inputs.browser)
         with:
           name: browser-device
           path: ${{ runner.temp }}/browser-device

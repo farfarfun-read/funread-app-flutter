@@ -8,6 +8,7 @@ on:
       - .github/scripts/build-browser.sh
       - .github/workflows/web.yml
       - .github/scripts/browser.py
+      - .github/scripts/browser_assets.py
   workflow_dispatch:
 
 permissions:

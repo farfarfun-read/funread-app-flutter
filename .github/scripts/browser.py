@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from PIL import Image, ImageChops
+from browser_assets import diagnostic_bundle, flutter_asset
 
 root = Path(sys.argv[1])
 out = root / "browser"
@@ -41,19 +42,13 @@ def replay(browser, version, checkout, *, diagnostic):
         path = url.path
         if request.url.startswith(base + "/"):
             if flutter and path.startswith("/flutter/"):
-                folder = (checkout / "browser/build/web").resolve()
-                file = (folder / (path[9:] or "index.html")).resolve()
-                if file.is_relative_to(folder) and file.is_file():
+                if file := flutter_asset(checkout, path):
                     return route.fulfill(path=file)
             if not flutter and path.startswith("/vue/"):
                 file = (assets / path[5:]).resolve()
                 if file.is_relative_to(assets.resolve()) and file.is_file():
                     if diagnostic and file.name == "index-CXXNiQcN.js":
-                        # Defer the circular Pinia lookup in memory, only after recording the unmodified APK.
-                        code = file.read_text()
-                        assert code.count("d=Be(P),we=") == 1 and code.count("d.setConnect") == 6
-                        code = code.replace("d=Be(P),we=", "d=()=>Be(P),we=").replace("d.setConnect", "d().setConnect")
-                        return route.fulfill(body=code, content_type="text/javascript")
+                        return route.fulfill(body=diagnostic_bundle(file.read_text()), content_type="text/javascript")
                     return route.fulfill(path=file)
             if flutter and path == "/offline/getReadConfig":
                 return route.fulfill(status=503, body="offline")

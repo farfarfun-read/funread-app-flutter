@@ -56,6 +56,14 @@ maintenance() {
     return 1
 }
 
+if [[ "${1:-}" == browser ]]; then
+    failed=0
+    python3 .github/scripts/browser-device.py original || failed=1
+    adb install -r -t build/app/outputs/apk/app/debug/*.apk
+    python3 .github/scripts/browser-device.py upgrade || failed=1
+    exit "$failed"
+fi
+
 if [[ "${1:-}" == screens ]]; then
     failed=0
     python3 .github/scripts/browser-device.py || failed=1
