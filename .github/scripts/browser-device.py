@@ -29,6 +29,7 @@ log = out / "instrumentation.txt"
 with log.open("w") as output:
     test = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-e", "class",
         "com.farfarfun.funread.BrowserParityTest", "-e", "fixture", "browser",
+        "-e", "sources", str(phase != "screens").lower(),
         app + ".test/androidx.test.runner.AndroidJUnitRunner"], stdout=output)
 
 
@@ -43,7 +44,7 @@ def wait_file(name):
     raise TimeoutError(name)
 
 
-def exercise(origin):
+def exercise(origin, fixture):
     faults = []
     with sync_playwright() as driver:
         browser = driver.chromium.launch(channel="chrome")
@@ -67,6 +68,65 @@ def exercise(origin):
         def visible(token):
             page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')].some(n =>
                 [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
+
+        def debug(client, book_mode):
+            flutter = client == "Flutter"
+            name = "bookSource" if book_mode else "rssSource"
+            title = "书源管理" if book_mode else "订阅源管理"
+            address = fixture if book_mode else fixture + "/rss"
+            key = "--" + fixture + "/content" if book_mode else ""
+            source = (dict(bookSourceUrl=address, bookSourceName=client + " 离线书源", bookSourceType=0,
+                           ruleSearch=dict(checkKeyWord=key), ruleContent=dict(content="@CSS:main@html"))
+                      if book_mode else dict(sourceUrl=address, sourceName=client + " 离线订阅",
+                           ruleArticles="@CSS:article", ruleTitle="@CSS:b@text", ruleLink="@CSS:a@href"))
+            content = json.dumps(source, ensure_ascii=False)
+            page.evaluate("localStorage.removeItem('tabName')")
+            page.goto("about:blank")
+            page.goto(origin + ("/flutter/#/" if flutter else "/vue/index.html#/") + name)
+            if flutter:
+                visible(title)
+                page.wait_for_timeout(450)
+                page.mouse.click(860, 175)
+                editor = page.locator("textarea:focus").first
+                editor.wait_for(state="attached")
+                page.wait_for_timeout(250)
+                page.keyboard.insert_text(content)
+                expect(editor).to_have_value(content)
+                page.mouse.click(684, 415)
+            else:
+                expect(page.locator(".page-title")).to_have_text(title)
+                page.locator("#source-json").fill(content)
+                page.locator("#source-json").blur()
+                page.locator(".menu button").filter(has_text="编辑源").click()
+            page.wait_for_timeout(350)
+            sent, received = [], []
+            def record(ws):
+                ws.on("framesent", lambda frame: sent.append(json.loads(frame)))
+                ws.on("framereceived", received.append)
+            page.on("websocket", record)
+            path = "/saveBookSource" if book_mode else "/saveRssSource"
+            with page.expect_websocket() as socket, page.expect_response(origin + path) as saved:
+                if flutter:
+                    page.get_by_role("button", name="调试源", exact=True).first.click()
+                else:
+                    page.locator(".menu button").filter(has_text="调试源").click()
+            assert saved.value.request.post_data_json == source and saved.value.json()["isSuccess"]
+            ws = socket.value
+            assert ws.url == f"ws://127.0.0.1:{port + 1}/{name}Debug"
+            if not ws.is_closed():
+                ws.wait_for_event("close", timeout=20000)
+            page.remove_listener("websocket", record)
+            (out / f"{client}-{name}.json").write_text(json.dumps([sent, received], ensure_ascii=False, indent=2))
+            assert sent == [dict(tag=address, key=key)], sent
+            start, end = ("开始解析正文页", "正文页解析完成") if book_mode else ("开始解析", "解析完成")
+            assert any(start in frame for frame in received) and any(end in frame for frame in received), received
+            assert all("<main>" not in frame and "<html>" not in frame for frame in received)
+            if flutter:
+                page.wait_for_function("""end => [...document.querySelectorAll('flt-semantics, textarea')]
+                    .some(n => [n.textContent, n.value, n.getAttribute('aria-label')].join(' ').includes(end))""", arg=end)
+            else:
+                expect(page.locator("#debug-text")).to_have_value("".join(frame + "\n" for frame in received))
+            page.screenshot(path=out / f"{client}-{name}.png")
 
         diagnostic = False
         page.route("**/*", intercept)
@@ -117,6 +177,9 @@ def exercise(origin):
                     assert progress.value.json()["isSuccess"]
                     expect(page.locator(".chapter")).to_contain_text(text)
                 page.screenshot(path=out / "vue-chapter.png")
+                for client in ["Flutter", "Vue"]:
+                    for book_mode in [True, False]:
+                        debug(client, book_mode)
                 assert not faults, faults
         except Exception:
             print(faults)
@@ -126,15 +189,19 @@ def exercise(origin):
             browser.close()
 
 
-port = None
+ports = []
 try:
     wait_file("ci-browser-port")
-    remote = int(adb("exec-out", "run-as", app, "cat", "files/ci-browser-port"))
-    port = int(adb("forward", "tcp:0", f"tcp:{remote}"))
-    exercise(f"http://127.0.0.1:{port}")
+    metadata = adb("exec-out", "run-as", app, "cat", "files/ci-browser-port").split()
+    port = int(adb("forward", "tcp:0", "tcp:" + metadata[0]))
+    ports.append(port)
+    if phase != "screens":
+        adb("forward", "--no-rebind", f"tcp:{port + 1}", "tcp:" + metadata[1])
+        ports.append(port + 1)
+    exercise(f"http://127.0.0.1:{port}", metadata[2] if phase != "screens" else None)
 finally:
-    if port:
-        adb("forward", "--remove", f"tcp:{port}")
+    for local in ports:
+        adb("forward", "--remove", f"tcp:{local}")
     adb("shell", "run-as", app, "touch", "files/ci-browser-finished")
     test.wait(timeout=45)
     print(log.read_text())

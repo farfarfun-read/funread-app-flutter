@@ -125,7 +125,7 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.locator("#debug-key").fill(key)
                     page.locator("#debug-key").press("Enter")
             elif flutter:
-                page.mouse.click(684, 575)
+                page.get_by_role("button", name="调试源", exact=True).first.click()
             else:
                 page.locator(".menu button").filter(has_text="调试源").click()
         assert saved.value.post_data_json == item, saved.value.post_data
@@ -142,7 +142,7 @@ def replay(browser, version, checkout, *, diagnostic):
         if not enter:
             count = len(writes)
             if flutter:
-                page.mouse.click(684, 575)
+                page.get_by_role("button", name="调试源", exact=True).first.click()
             else:
                 page.locator(".menu button").filter(has_text="调试源").click()
             page.wait_for_timeout(300)
@@ -338,6 +338,7 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.wait_for_timeout(300)
                 with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
                     page.mouse.click(684, 615)
+                saved.value.response().finished()
                 del item["header"]
                 if name == "bookSource":
                     del item["ruleSearch"]["author"]
@@ -483,6 +484,8 @@ def replay(browser, version, checkout, *, diagnostic):
     finally:
         if sys.exc_info()[0] is not None or len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
+            (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
+                "nodes => nodes.map(n => [n.tagName,n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
         (out / f"{version}.json").write_text(json.dumps(
             dict(pages=snapshots, requests=requests, writes=writes, commands=commands, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()

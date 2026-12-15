@@ -9,6 +9,8 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.web.HttpServer
+import com.farfarfun.funread.web.WebSocketServer
+import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -29,10 +31,31 @@ class BrowserParityTest {
         check(appDb.bookDao.all.isEmpty() && CacheManager.get("webReadConfig") == null)
         check(!ready.exists() && !finished.exists())
         val server = HttpServer(0)
-        server.start()
+        val sockets = WebSocketServer(0)
+        val fixture = object : NanoHTTPD("127.0.0.1", 0) {
+            override fun serve(session: IHTTPSession): Response {
+                val html = when (session.uri) {
+                    "/content" -> "<main><p>正文 雪😀</p></main>"
+                    "/rss" -> "<html><body>No articles</body></html>"
+                    else -> return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "")
+                }
+                return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
+            }
+        }
+        val extended = InstrumentationRegistry.getArguments().getString("sources") == "true"
+        var base = ""
         try {
-            ready.writeText(server.listeningPort.toString())
-            val deadline = SystemClock.elapsedRealtime() + 150000
+            server.start()
+            if (extended) {
+                sockets.start()
+                fixture.start()
+                base = "http://127.0.0.1:${fixture.listeningPort}"
+            }
+            val details = if (extended) " ${sockets.listeningPort} $base" else ""
+            val temp = File(context.filesDir, "ci-browser-starting")
+            temp.writeText("${server.listeningPort}$details")
+            check(temp.renameTo(ready))
+            val deadline = SystemClock.elapsedRealtime() + 240000
             while (CacheManager.get("webReadConfig") == null && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(100)
             }
@@ -49,7 +72,23 @@ class BrowserParityTest {
             assertEquals(0, saved.durChapterPos)
             assertEquals(second.title, saved.durChapterTitle)
             check(saved.durChapterTime > 1L)
+            if (extended) {
+                val source = checkNotNull(appDb.bookSourceDao.getBookSource(base))
+                val feed = checkNotNull(appDb.rssSourceDao.getByKey("$base/rss"))
+                assertEquals("Vue 离线书源", source.bookSourceName)
+                assertEquals("@CSS:main@html", source.ruleContent?.content)
+                assertEquals("Vue 离线订阅", feed.sourceName)
+                assertEquals("@CSS:article", feed.ruleArticles)
+            }
         } finally {
+            if (extended) {
+                sockets.stop()
+                fixture.stop()
+                if (base.isNotEmpty()) {
+                    appDb.bookSourceDao.getBookSource(base)?.let { appDb.bookSourceDao.delete(it) }
+                    appDb.rssSourceDao.getByKey("$base/rss")?.let { appDb.rssSourceDao.delete(it) }
+                }
+            }
             server.stop()
             WebService.stop(context)
             ready.delete()
