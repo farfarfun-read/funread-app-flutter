@@ -83,7 +83,8 @@ class UpgradeParityTest {
     }
 
     private fun screenshot(name: String) {
-        instrumentation.waitForIdleSync()
+        // The stock RotateLoading redraws continuously until the pending request times out.
+        if (name != "shelfLink" && name != "rssShelfLink") instrumentation.waitForIdleSync()
         SystemClock.sleep(500)
         val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         directory.resolve("$phase-$name.png").outputStream().use { stream ->

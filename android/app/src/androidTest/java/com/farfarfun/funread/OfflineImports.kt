@@ -234,7 +234,7 @@ internal fun importFixture(capture: (String) -> Unit) {
                 requests.add(path)
                 if (path == "/cancel") {
                     pending.countDown()
-                    release.await(20, TimeUnit.SECONDS)
+                    check(release.await(30, TimeUnit.SECONDS))
                 }
                 if (path.startsWith("/book") || path == "/cancel") {
                     return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",

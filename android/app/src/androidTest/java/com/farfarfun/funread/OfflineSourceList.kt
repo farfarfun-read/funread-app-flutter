@@ -398,6 +398,7 @@ private fun cancelRssShelfLink(scenario: ActivityScenario<ReadRssActivity>, capt
             val cancel = context.getString(R.string.cancel)
             expectVisible(title, cancel)
             capture("rssShelfLink")
+            check(release.count == 1L && returned.count == 1L)
             clickLabel(cancel)
             expectVisible("CI Offline RSS", absent = title)
             assertEmpty()
