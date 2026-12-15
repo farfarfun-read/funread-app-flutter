@@ -3,6 +3,21 @@ use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
 use std::collections::HashSet;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_volumePlaceholder(
+    env: JNIEnv,
+    _object: JObject,
+    url: JCharArray,
+    title: JCharArray,
+) -> jboolean {
+    let Some(title) = crate::content::read(&env, &title) else {
+        return 0;
+    };
+    crate::content::read(&env, &url)
+        .is_some_and(|url| url.starts_with(&title))
+        .into()
+}
+
 // Inclusive gaps avoid allocating one JNI element per chapter in a large book.
 fn cache_gaps(mut start: i32, end: i32, running: &mut [i32]) -> Vec<i32> {
     let mut ranges = Vec::new();

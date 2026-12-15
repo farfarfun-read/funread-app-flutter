@@ -13,6 +13,7 @@ import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.NotificationId
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.contentSample
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.ContentEmptyException
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -200,10 +201,7 @@ class CheckSourceService : BaseService() {
                 return
             }
             //校验目录
-            val toc = WebBook.getChapterListAwait(source, book).getOrThrow().asSequence()
-                .filter { !(it.isVolume && it.url.startsWith(it.title)) }
-                .take(2)
-                .toList()
+            val toc = WebBook.getChapterListAwait(source, book).getOrThrow().contentSample()
             val nextChapterUrl = toc.getOrNull(1)?.url ?: toc.first().url
             if (!CheckSource.checkContent) {
                 return

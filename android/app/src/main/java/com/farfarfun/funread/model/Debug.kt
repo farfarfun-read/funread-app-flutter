@@ -269,7 +269,7 @@ object Debug {
             .onSuccess { chapters ->
                 log(debugSource, "︽目录页解析完成")
                 log(debugSource, showTime = false)
-                val toc = chapters.filter { !(it.isVolume && it.url.startsWith(it.title)) }
+                val toc = chapters.contentSample()
                 if (toc.isEmpty()) {
                     log(debugSource, "≡没有正文章节")
                     return@onSuccess

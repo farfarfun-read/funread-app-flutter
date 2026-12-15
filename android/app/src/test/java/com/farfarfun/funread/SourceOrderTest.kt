@@ -8,6 +8,8 @@ import com.farfarfun.funread.model.analyzeRule.RuleData
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.contentSample
 import org.junit.Assert.assertEquals
 import com.farfarfun.funread.model.filteredTieOrders
 import kotlin.random.Random
@@ -16,6 +18,23 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
+    @Test
+    fun skipOnlyPlaceholderVolumesWhenSamplingContent() {
+        assumeTrue(NativeCore.available)
+        val values = listOf("", "卷", "卷一", "卷一-1", "😀", "\uD83D", "https://example.invalid", "\u0000")
+        for (url in values) for (title in values) for (volume in listOf(true, false)) {
+            val chapter = BookChapter(url = url, title = title, isVolume = volume)
+            assertEquals(volume && url.startsWith(title), chapter.isVolumePlaceholder())
+        }
+        val volume = BookChapter("卷一-1", "卷一", true, "toc")
+        val linked = volume.copy(url = "https://example.invalid")
+        val story = volume.copy(isVolume = false)
+        assertEquals("toc", volume.getAbsoluteURL())
+        assertEquals(emptyList<BookChapter>(), listOf(volume).contentSample())
+        assertEquals(listOf(story), listOf(volume, story).contentSample())
+        assertEquals(listOf(linked, story), listOf(volume, linked, volume, story, story).contentSample())
+    }
+
     @Test
     fun groupingUsesTheOriginalSeparatorsAndKotlinTrimBeforeDeduplication() {
         assumeTrue(NativeCore.available)

@@ -12,6 +12,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.exception.RegexTimeoutException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.utils.ChineseUtils
@@ -140,9 +141,15 @@ data class BookChapter(
         return displayTitle
     }
 
+    fun isVolumePlaceholder(): Boolean {
+        if (!isVolume) return false
+        return if (NativeCore.available) NativeCore.volumePlaceholder(url.toCharArray(), title.toCharArray())
+        else url.startsWith(title)
+    }
+
     fun getAbsoluteURL(): String {
         //二级目录解析的卷链接为空 返回目录页的链接
-        if (url.startsWith(title) && isVolume) return baseUrl
+        if (isVolumePlaceholder()) return baseUrl
         val (urlBefore, option) = AnalyzeUrl.splitOptions(url)
         val urlAbsoluteBefore = NetworkUtils.getAbsoluteURL(baseUrl, urlBefore)
         return if (option == null) urlAbsoluteBefore else "$urlAbsoluteBefore,$option"
@@ -169,3 +176,6 @@ data class BookChapter(
     }
 }
 
+
+internal fun List<BookChapter>.contentSample() =
+    asSequence().filterNot { it.isVolumePlaceholder() }.take(2).toList()

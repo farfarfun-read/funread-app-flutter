@@ -331,7 +331,7 @@ object BookHelp {
      */
     fun hasContent(book: Book, bookChapter: BookChapter): Boolean {
         return if (book.isLocalTxt ||
-            (bookChapter.isVolume && bookChapter.url.startsWith(bookChapter.title))
+            bookChapter.isVolumePlaceholder()
         ) {
             true
         } else {
