@@ -13,6 +13,8 @@ class ChapterEditorPanel extends StatefulWidget {
 }
 
 class _ChapterEditorState extends State<ChapterEditorPanel> {
+  // RenderEditable reserves the cursor width and a one-pixel gap on the trailing edge.
+  static const _caretMargin = 3.0;
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   final _field = GlobalKey();
@@ -64,7 +66,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         text: TextSpan(text: text, style: _style),
         textDirection: Directionality.of(field),
         textScaler: MediaQuery.textScalerOf(field),
-      )..layout(maxWidth: field.size!.width - 3);
+      )..layout(maxWidth: field.size!.width - _caretMargin);
       final top = painter.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dy;
       painter.dispose();
       _scroll.jumpTo(top.clamp(0.0, _scroll.position.maxScrollExtent));
@@ -90,7 +92,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     if (config == null || _revision < 0) return const SizedBox.shrink();
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
-      child: Padding(padding: const EdgeInsets.all(12), child: TextField(
+      child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12 - _caretMargin, 10), child: TextField(
         key: _field, controller: _controller, scrollController: _scroll,
         minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
         style: _style, cursorColor: Color(config['accent']),

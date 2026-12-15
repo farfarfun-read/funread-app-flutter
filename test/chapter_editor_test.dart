@@ -25,6 +25,9 @@ void main() {
     await tester.pumpAndSettle();
     final field = find.byType(TextField);
     final editor = tester.widget<TextField>(field);
+    final bounds = tester.getRect(find.byType(ChapterEditorPanel));
+    expect(tester.getTopLeft(field).dx, bounds.left + 12);
+    expect(tester.getTopRight(field).dx - editor.cursorWidth - 1, bounds.right - 12);
     expect(editor.controller!.text, text);
     expect(editor.scrollController!.offset, greaterThan(0));
     await tester.tap(field);
