@@ -43,17 +43,10 @@ class PageView(context: Context) : FrameLayout(context) {
     private val binding = ViewBookPageBinding.inflate(LayoutInflater.from(context), this, true)
     private val readBookActivity get() = activity as? ReadBookActivity
     private var battery = 100
-    private var tvTitle: BatteryView? = null
-    private var tvTime: BatteryView? = null
-    private var tvBattery: BatteryView? = null
-    private var tvBatteryP: BatteryView? = null
-    private var tvPage: BatteryView? = null
-    private var tvTotalProgress: BatteryView? = null
-    private var tvTotalProgress1: BatteryView? = null
-    private var tvPageAndTotal: BatteryView? = null
-    private var tvBookName: BatteryView? = null
-    private var tvTimeBattery: BatteryView? = null
-    private var tvTimeBatteryP: BatteryView? = null
+    private val slots = with(binding) {
+        arrayOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight, tvFooterLeft, tvFooterMiddle, tvFooterRight)
+    }
+    private val tips = arrayOfNulls<BatteryView>(ReadTipConfig.tipValues.size)
     private var isMainView = false
     var isScroll = false
 
@@ -91,12 +84,7 @@ class PageView(context: Context) : FrameLayout(context) {
                     else -> tipDividerColor
                 }
             }
-            tvHeaderLeft.setColor(tipColor)
-            tvHeaderMiddle.setColor(tipColor)
-            tvHeaderRight.setColor(tipColor)
-            tvFooterLeft.setColor(tipColor)
-            tvFooterMiddle.setColor(tipColor)
-            tvFooterRight.setColor(tipColor)
+            slots.forEach { slot -> slot.setColor(tipColor) }
             vwTopDivider.backgroundColor = tipDividerColor
             vwBottomDivider.backgroundColor = tipDividerColor
             upStatusBar()
@@ -155,109 +143,21 @@ class PageView(context: Context) : FrameLayout(context) {
      * 更新阅读信息
      */
     private fun upTipStyle() = binding.run {
-        tvHeaderLeft.tag = null
-        tvHeaderMiddle.tag = null
-        tvHeaderRight.tag = null
-        tvFooterLeft.tag = null
-        tvFooterMiddle.tag = null
-        tvFooterRight.tag = null
-        llHeader.isGone = when (ReadTipConfig.headerMode) {
-            1 -> false
-            2 -> true
-            else -> !ReadBookConfig.hideStatusBar
-        }
-        llFooter.isGone = when (ReadTipConfig.footerMode) {
-            1 -> true
-            else -> false
-        }
-        ReadTipConfig.apply {
-            tvHeaderLeft.isGone = tipHeaderLeft == none
-            tvHeaderRight.isGone = tipHeaderRight == none
-            tvHeaderMiddle.isGone = tipHeaderMiddle == none
-            tvFooterLeft.isInvisible = tipFooterLeft == none
-            tvFooterRight.isGone = tipFooterRight == none
-            tvFooterMiddle.isGone = tipFooterMiddle == none
-        }
-        tvTitle = getTipView(ReadTipConfig.chapterTitle)?.apply {
-            tag = ReadTipConfig.chapterTitle
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvTime = getTipView(ReadTipConfig.time)?.apply {
-            tag = ReadTipConfig.time
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvBattery = getTipView(ReadTipConfig.battery)?.apply {
-            tag = ReadTipConfig.battery
-            isBattery = true
-            textSize = 11f
-        }
-        tvPage = getTipView(ReadTipConfig.page)?.apply {
-            tag = ReadTipConfig.page
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvTotalProgress = getTipView(ReadTipConfig.totalProgress)?.apply {
-            tag = ReadTipConfig.totalProgress
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvTotalProgress1 = getTipView(ReadTipConfig.totalProgress1)?.apply {
-            tag = ReadTipConfig.totalProgress1
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvPageAndTotal = getTipView(ReadTipConfig.pageAndTotal)?.apply {
-            tag = ReadTipConfig.pageAndTotal
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvBookName = getTipView(ReadTipConfig.bookName)?.apply {
-            tag = ReadTipConfig.bookName
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvTimeBattery = getTipView(ReadTipConfig.timeBattery)?.apply {
-            tag = ReadTipConfig.timeBattery
-            isBattery = true
-            typeface = ChapterProvider.typeface
-            textSize = 11f
-        }
-        tvBatteryP = getTipView(ReadTipConfig.batteryPercentage)?.apply {
-            tag = ReadTipConfig.batteryPercentage
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-        tvTimeBatteryP = getTipView(ReadTipConfig.timeBatteryPercentage)?.apply {
-            tag = ReadTipConfig.timeBatteryPercentage
-            isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
-        }
-    }
-
-    /**
-     * 获取信息视图
-     * @param tip 信息类型
-     */
-    private fun getTipView(tip: Int): BatteryView? = binding.run {
-        return when (tip) {
-            ReadTipConfig.tipHeaderLeft -> tvHeaderLeft
-            ReadTipConfig.tipHeaderMiddle -> tvHeaderMiddle
-            ReadTipConfig.tipHeaderRight -> tvHeaderRight
-            ReadTipConfig.tipFooterLeft -> tvFooterLeft
-            ReadTipConfig.tipFooterMiddle -> tvFooterMiddle
-            ReadTipConfig.tipFooterRight -> tvFooterRight
-            else -> null
+        val layout = ReadTipConfig.layout()
+        llHeader.isGone = layout[6] == 0
+        llFooter.isGone = layout[7] == 0
+        tips.fill(null)
+        slots.forEachIndexed { index, slot ->
+            val tip = layout[index]
+            val empty = tip == ReadTipConfig.none
+            if (slot === tvFooterLeft) slot.isInvisible = empty else slot.isGone = empty
+            slot.tag = tip.takeIf { it > 0 }
+            if (tip > 0) {
+                tips[tip] = slot
+                slot.isBattery = tip == ReadTipConfig.battery || tip == ReadTipConfig.timeBattery
+                if (!slot.isBattery) slot.typeface = ChapterProvider.typeface
+                slot.textSize = if (slot.isBattery) 11f else 12f
+            }
         }
     }
 
@@ -286,7 +186,7 @@ class PageView(context: Context) : FrameLayout(context) {
      * 更新时间信息
      */
     fun upTime() {
-        tvTime?.text = timeFormat.format(Date(System.currentTimeMillis()))
+        tips[ReadTipConfig.time]?.text = timeFormat.format(Date(System.currentTimeMillis()))
         upTimeBattery()
     }
 
@@ -296,8 +196,8 @@ class PageView(context: Context) : FrameLayout(context) {
     @SuppressLint("SetTextI18n")
     fun upBattery(battery: Int) {
         this.battery = battery
-        tvBattery?.setBattery(battery)
-        tvBatteryP?.text = "$battery%"
+        tips[ReadTipConfig.battery]?.setBattery(battery)
+        tips[ReadTipConfig.batteryPercentage]?.text = "$battery%"
         upTimeBattery()
     }
 
@@ -307,8 +207,8 @@ class PageView(context: Context) : FrameLayout(context) {
     @SuppressLint("SetTextI18n")
     private fun upTimeBattery() {
         val time = timeFormat.format(Date(System.currentTimeMillis()))
-        tvTimeBattery?.setBattery(battery, time)
-        tvTimeBatteryP?.text = "$time $battery%"
+        tips[ReadTipConfig.timeBattery]?.setBattery(battery, time)
+        tips[ReadTipConfig.timeBatteryPercentage]?.text = "$time $battery%"
     }
 
     /**
@@ -351,19 +251,19 @@ class PageView(context: Context) : FrameLayout(context) {
      */
     @SuppressLint("SetTextI18n")
     fun setProgress(textPage: TextPage) = textPage.apply {
-        tvBookName?.setTextIfNotEqual(ReadBook.book?.name)
-        tvTitle?.setTextIfNotEqual(textPage.title)
+        tips[ReadTipConfig.bookName]?.setTextIfNotEqual(ReadBook.book?.name)
+        tips[ReadTipConfig.chapterTitle]?.setTextIfNotEqual(textPage.title)
         val readProgress = readProgress
-        tvTotalProgress?.setTextIfNotEqual(readProgress)
-        tvTotalProgress1?.setTextIfNotEqual("${chapterIndex.plus(1)}/${chapterSize}")
+        tips[ReadTipConfig.totalProgress]?.setTextIfNotEqual(readProgress)
+        tips[ReadTipConfig.totalProgress1]?.setTextIfNotEqual("${chapterIndex.plus(1)}/${chapterSize}")
         if (textChapter.isCompleted) {
-            tvPageAndTotal?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
-            tvPage?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
+            tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
+            tips[ReadTipConfig.page]?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
         } else {
             val pageSizeInt = pageSize
             val pageSize = if (pageSizeInt <= 0) "-" else "~$pageSizeInt"
-            tvPageAndTotal?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
-            tvPage?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
+            tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
+            tips[ReadTipConfig.page]?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
         }
     }
 

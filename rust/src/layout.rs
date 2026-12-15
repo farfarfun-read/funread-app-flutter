@@ -33,6 +33,35 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
     result.unwrap_or(ptr::null_mut())
 }
 
+// Six slots followed by the two visibility modes. Visible duplicates keep their space.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipLayout(
+    env: JNIEnv,
+    _object: JObject,
+    layout: JIntArray,
+    hide_status_bar: jboolean,
+) -> jboolean {
+    let mut data = [0; 8];
+    if env.get_array_length(&layout).ok() != Some(8)
+        || env.get_int_array_region(&layout, 0, &mut data).is_err()
+    {
+        return 0;
+    }
+    for i in 0..6 {
+        let tip = data[i];
+        if tip != 0 && (!(1..=11).contains(&tip) || data[..i].contains(&tip)) {
+            data[i] = -1;
+        }
+    }
+    data[6] = match data[6] {
+        1 => 1,
+        2 => 0,
+        _ => i32::from(hide_status_bar != 0),
+    };
+    data[7] = i32::from(data[7] != 1);
+    env.set_int_array_region(&layout, 0, &data).is_ok() as jboolean
+}
+
 // -1 pages means there is no chapter. A chapter with zero pages may still be laying out.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(

@@ -2,6 +2,7 @@ package com.farfarfun.funread.help.config
 
 import android.content.Context
 import com.farfarfun.funread.R
+import com.farfarfun.funread.model.NativeCore
 import splitties.init.appCtx
 
 @Suppress("ConstPropertyName")
@@ -89,6 +90,27 @@ object ReadTipConfig {
         set(value) {
             ReadBookConfig.config.tipDividerColor = value
         }
+
+    // Six bindings (0 empty, -1 unbound), then header and footer visibility.
+    fun layout(): IntArray {
+        val data = intArrayOf(
+            tipHeaderLeft, tipHeaderMiddle, tipHeaderRight,
+            tipFooterLeft, tipFooterMiddle, tipFooterRight,
+            headerMode, footerMode
+        )
+        if (NativeCore.available && NativeCore.tipLayout(data, ReadBookConfig.hideStatusBar)) return data
+        for (i in 0..5) {
+            val tip = data[i]
+            if (tip != none && (tip !in tipValues || data.indexOf(tip) != i)) data[i] = -1
+        }
+        data[6] = when (headerMode) {
+            1 -> 1
+            2 -> 0
+            else -> if (ReadBookConfig.hideStatusBar) 1 else 0
+        }
+        data[7] = if (footerMode == 1) 0 else 1
+        return data
+    }
 
     fun getHeaderModes(context: Context): LinkedHashMap<Int, String> {
         return linkedMapOf(

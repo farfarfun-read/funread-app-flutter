@@ -128,7 +128,7 @@ for phase in original repeat warm upgrade; do
         diff -u "$out/original-components.txt" "$out/$phase-components.txt" > "$out/$phase-components.diff" || failed=1
     fi
     if [[ "$mode" != sources && "$mode" != dialogs && "$phase" != original ]]; then
-        for report in selection curl; do
+        for report in selection curl tips; do
             adb exec-out run-as "$app" cat "files/comparison/$phase-$report.txt" > "$out/$phase-$report.txt" || failed=1
             if [[ "$phase" != repeat ]]; then
                 diff -u "$out/repeat-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
