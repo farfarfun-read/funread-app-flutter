@@ -280,11 +280,13 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         bitmap: Bitmap?
     ) {
         bitmap ?: return
-        val i = ((mBezierStart1.x + mBezierControl1.x) / 2).toInt()
-        val f1 = abs(i - mBezierControl1.x)
-        val i1 = ((mBezierStart2.y + mBezierControl2.y) / 2).toInt()
-        val f2 = abs(i1 - mBezierControl2.y)
-        val f3 = min(f1, f2)
+        val f3 = if (nativeCurl) curl[19] else {
+            val i = ((mBezierStart1.x + mBezierControl1.x) / 2).toInt()
+            val f1 = abs(i - mBezierControl1.x)
+            val i1 = ((mBezierStart2.y + mBezierControl2.y) / 2).toInt()
+            val f2 = abs(i1 - mBezierControl2.y)
+            min(f1, f2)
+        }
         mPath1.reset()
         mPath1.moveTo(mBezierVertex2.x, mBezierVertex2.y)
         mPath1.lineTo(mBezierVertex1.x, mBezierVertex1.y)
@@ -313,16 +315,22 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         }
 
         mPaint.colorFilter = mColorMatrixFilter
-        val dis = hypot(
-            mCornerX - mBezierControl1.x.toDouble(),
-            mBezierControl2.y - mCornerY.toDouble()
-        ).toFloat()
-        val f8 = (mCornerX - mBezierControl1.x) / dis
-        val f9 = (mBezierControl2.y - mCornerY) / dis
-        mMatrixArray[0] = 1 - 2 * f9 * f9
-        mMatrixArray[1] = 2 * f8 * f9
+        if (nativeCurl) {
+            mMatrixArray[0] = curl[20]
+            mMatrixArray[1] = curl[21]
+            mMatrixArray[4] = curl[22]
+        } else {
+            val dis = hypot(
+                mCornerX - mBezierControl1.x.toDouble(),
+                mBezierControl2.y - mCornerY.toDouble()
+            ).toFloat()
+            val f8 = (mCornerX - mBezierControl1.x) / dis
+            val f9 = (mBezierControl2.y - mCornerY) / dis
+            mMatrixArray[0] = 1 - 2 * f9 * f9
+            mMatrixArray[1] = 2 * f8 * f9
+            mMatrixArray[4] = 1 - 2 * f8 * f8
+        }
         mMatrixArray[3] = mMatrixArray[1]
-        mMatrixArray[4] = 1 - 2 * f8 * f8
         mMatrix.reset()
         mMatrix.setValues(mMatrixArray)
         mMatrix.preTranslate(-mBezierControl1.x, -mBezierControl1.y)
@@ -522,12 +530,13 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
                 || (mCornerY == 0 && mCornerX == viewWidth)
     }
 
-    private val curl = FloatArray(19)
+    private val curl = FloatArray(23)
+    private var nativeCurl = false
 
     private fun calcPoints() {
-        if (NativeCore.available &&
+        nativeCurl = NativeCore.available &&
             NativeCore.curlGeometry(viewWidth, mCornerX, mCornerY, touchX, touchY, curl)
-        ) {
+        if (nativeCurl) {
             mTouchX = curl[0]
             mTouchY = curl[1]
             mTouchToCornerDis = curl[2]

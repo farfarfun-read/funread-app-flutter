@@ -71,7 +71,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     2
 }
 
-fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 19] {
+fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
     let controls = |x: f32, y: f32| {
         let mx = (x + cx) / 2.0;
         let my = (y + cy) / 2.0;
@@ -108,8 +108,18 @@ fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 
     let vy = (2.0 * cy + cy + v) / 4.0;
     let wx = (cx + 2.0 * cx + s) / 4.0;
     let wy = (2.0 * b + sy + t) / 4.0;
+    // The fold shadow uses integer midpoints, but the reflection uses the unrounded controls.
+    let fx = (((sx + a) / 2.0) as i32 as f32 - a).abs();
+    let fy = (((sy + b) / 2.0) as i32 as f32 - b).abs();
+    let fold = if fx.is_nan() || fx < fy { fx } else { fy };
+    let norm = (f64::from(cx) - f64::from(a)).hypot(f64::from(b) - f64::from(cy)) as f32;
+    let dx = (cx - a) / norm;
+    let dy = (b - cy) / norm;
+    let xx = 1.0 - 2.0 * dy * dy;
+    let xy = 2.0 * dx * dy;
+    let yy = 1.0 - 2.0 * dx * dx;
     [
-        x, y, distance, sx, cy, cx, sy, a, cy, cx, b, u, v, s, t, vx, vy, wx, wy,
+        x, y, distance, sx, cy, cx, sy, a, cy, cx, b, u, v, s, t, vx, vy, wx, wy, fold, xx, xy, yy,
     ]
 }
 

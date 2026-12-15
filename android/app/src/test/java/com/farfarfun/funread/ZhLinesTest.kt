@@ -5,6 +5,9 @@ import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
 import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
 import com.farfarfun.funread.ui.book.read.page.provider.measuredClusters
 import com.farfarfun.funread.ui.book.read.page.provider.nativeZhLines
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
@@ -13,6 +16,30 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun foldedPageKeepsTruncatedShadowAndFullPrecisionReflection() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        val frame = FloatArray(23)
+        repeat(8192) { index ->
+            val width = random.nextInt(1, 4097)
+            val cx = if (index and 1 == 0) width else 0
+            val cy = if (index and 2 == 0) random.nextInt(1, 4097) else 0
+            val x = if (index % 17 == 0) cx.toFloat() else (random.nextFloat() * 2 - 1) * width
+            val y = if (index % 13 == 0) cy.toFloat() else random.nextFloat() * 4096
+            check(NativeCore.curlGeometry(width, cx, cy, x, y, frame))
+            val a = frame[7]
+            val b = frame[10]
+            val fx = abs(((frame[3] + a) / 2).toInt() - a)
+            val fy = abs(((frame[6] + b) / 2).toInt() - b)
+            val norm = hypot(cx - a.toDouble(), b - cy.toDouble()).toFloat()
+            val f = (cx - a) / norm
+            val g = (b - cy) / norm
+            val expected = floatArrayOf(min(fx, fy), 1 - 2 * g * g, 2 * f * g, 1 - 2 * f * f)
+            for (i in expected.indices) assertEquals(expected[i].toBits(), frame[19 + i].toBits())
+        }
+    }
+
     @Test
     fun horizontalAndCurlAnimationsKeepTheOriginalReleaseAndAbortTargets() {
         assumeTrue(NativeCore.available)
