@@ -463,9 +463,15 @@ class _SourcesState extends State<Sources> {
       if (widget.book) Padding(padding: const EdgeInsets.only(bottom: 4), child: TextField(
         controller: keyword, decoration: decoration('搜索书名、作者').copyWith(prefixIcon: const Icon(Icons.search, size: 16)),
         style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
-      Expanded(child: TextField(controller: log, scrollController: logScroll, expands: true,
-        readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
-        style: TextStyle(fontSize: 13, height: 1.55, color: ink), decoration: decoration('这里用于输出调试信息'))),
+      Expanded(child: ValueListenableBuilder(
+        valueListenable: log,
+        // The web engine leaves an unfocused read-only textarea empty in Chrome's accessibility tree.
+        builder: (_, value, child) => Semantics(container: true, explicitChildNodes: true,
+          liveRegion: true, label: value.text, child: child),
+        child: TextField(controller: log, scrollController: logScroll, expands: true,
+          readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
+          style: TextStyle(fontSize: 13, height: 1.55, color: ink), decoration: decoration('这里用于输出调试信息')),
+      )),
     ]);
     if (tab == 'editHelp') {
       const links = {
