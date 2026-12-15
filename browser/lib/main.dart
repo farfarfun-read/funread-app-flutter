@@ -6,22 +6,27 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import 'chapter.dart';
+import 'navigation.dart';
 import 'service.dart';
 import 'sources.dart';
 import 'upload.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
+  final standalone = <String, WidgetBuilder>{
+    '/navigation': (_) => const ServiceNavigation(),
+    '/uploadBook': (_) => const UploadBooks(),
+  };
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
     // A direct upload link must not initialize a separately configured remote shelf.
-    onGenerateInitialRoutes: web.window.location.hash == '#/uploadBook'
-        ? (route) => [MaterialPageRoute<void>(settings: RouteSettings(name: route), builder: (_) => const UploadBooks())]
+    onGenerateInitialRoutes: standalone.containsKey(Uri.base.fragment)
+        ? (route) => [MaterialPageRoute<void>(settings: RouteSettings(name: route), builder: standalone[route]!)]
         : null,
     home: const Shelf(),
     routes: {
-      '/uploadBook': (_) => const UploadBooks(),
+      ...standalone,
       '/chapter': (_) => const Chapter(),
       '/bookSource': (_) => const Sources(book: true),
       '/rssSource': (_) => const Sources(book: false),

@@ -539,6 +539,8 @@ def upload(browser, flutter):
             if flutter and path.startswith("/flutter/"):
                 if file := flutter_asset(Path.cwd(), path):
                     return route.fulfill(path=file)
+            if not flutter and path == "/index.html":
+                return route.fulfill(path=root / "original/android/app/src/main/assets/web/index.html")
             if not flutter and path == "/uploadBook/index.html":
                 return route.fulfill(path=root / "original/android/app/src/main/assets/web/uploadBook/index.html")
             if path == "/addLocalBook":
@@ -558,7 +560,19 @@ def upload(browser, flutter):
             .some(e => (e.textContent + ' ' + e.getAttribute('aria-label')).includes(text))""", arg=text)
 
     try:
-        page.goto(base + ("/flutter/#/uploadBook" if flutter else "/uploadBook/index.html"))
+        page.goto(base + ("/flutter/#/navigation" if flutter else "/index.html"))
+        expect(page).to_have_title("趣读 · FunRead Web 服务")
+        for token in ("书源管理", "订阅源管理", "网页书架", "WiFi 传书", "帮助文档", "FunRead GitHub"):
+            visible(token)
+        for width, theme in [(390, "dark"), (1366, "light")]:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=theme)
+            page.wait_for_timeout(450)
+            page.screenshot(path=out / f"{version}-navigation-{width}.png")
+        if flutter:
+            page.mouse.click(399, 592)
+        else:
+            page.locator('a[href="uploadBook/index.html"]').click()
         expect(page).to_have_title("WiFi 传书 · FunRead")
         visible("等待选择文件")
         page.wait_for_timeout(350)
@@ -587,8 +601,15 @@ def upload(browser, flutter):
         }""")
         visible("共 1 项 · 成功 1")
         visible("drop.txt")
+        forms = page.evaluate("window.forms")
+        if flutter:
+            page.get_by_role("button", name="返回导航", exact=True).click()
+        else:
+            page.locator(".back-link").click()
+        expect(page).to_have_title("趣读 · FunRead Web 服务")
+        visible("网页书架")
         assert requests == ["POST"] * 4
-        assert page.evaluate("window.forms") == [
+        assert forms == [
             [name, name, size, ["fileName", "fileData"]]
             for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576), ("drop.txt", 4)]]
         assert not faults, faults

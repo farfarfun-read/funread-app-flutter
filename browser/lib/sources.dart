@@ -520,7 +520,15 @@ class _SourcesState extends State<Sources> {
         Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
           child: Row(children: [
-            InkWell(onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
+            InkWell(onTap: () {
+              final navigator = Navigator.of(context);
+              var shelf = false;
+              navigator.popUntil((route) {
+                shelf = route.settings.name == '/';
+                return shelf || route.isFirst;
+              });
+              if (!shelf) navigator.pushNamed('/');
+            },
               child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
                 fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
             const Text('  /  ', style: TextStyle(color: Color(0xffa8abb2))),

@@ -184,7 +184,13 @@ class _UploadBooksState extends State<UploadBooks> {
                 Text('WiFi 传书', style: TextStyle(fontSize: 24, fontFamily: 'Noto Serif CJK SC',
                   fontWeight: FontWeight.bold, color: ink)), label('FunRead 局域网传输', 13),
               ])),
-              TextButton(onPressed: () => web.window.location.assign('../index.html'),
+              TextButton(onPressed: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                } else {
+                  Navigator.pushReplacementNamed(context, '/navigation');
+                }
+              },
                 style: TextButton.styleFrom(backgroundColor: soft, foregroundColor: accent),
                 child: const Text('返回导航')),
             ]),
