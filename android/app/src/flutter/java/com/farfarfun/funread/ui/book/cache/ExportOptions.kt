@@ -14,10 +14,3 @@ internal fun CacheActivity.alertExportFileName() {
         )?.let { AppConfig.bookExportFileName = it }
     }
 }
-
-internal fun CacheActivity.showExportTypeConfig(exportTypes: List<String>) {
-    lifecycleScope.launch {
-        ReaderChoiceDialog.choose(supportFragmentManager, getString(R.string.export_type), exportTypes)
-            ?.let { AppConfig.exportType = it }
-    }
-}

@@ -3,13 +3,22 @@ package com.farfarfun.funread.base
 import android.content.DialogInterface
 import android.os.Bundle
 import androidx.core.os.bundleOf
+import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.filletBackground
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+
+internal fun FragmentActivity.chooseOption(title: Int, items: List<String>, select: (Int) -> Unit) {
+    lifecycleScope.launch {
+        ReaderChoiceDialog.choose(supportFragmentManager, getString(title), items)?.let(select)
+    }
+}
 
 class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
     private val result = CompletableDeferred<Any?>()

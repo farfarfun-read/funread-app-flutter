@@ -5,7 +5,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
 
 @SuppressLint("SetTextI18n")
 internal fun CacheActivity.alertExportFileName() {
@@ -21,11 +20,5 @@ internal fun CacheActivity.alertExportFileName() {
             AppConfig.bookExportFileName = alertBinding.editView.text?.toString()
         }
         cancelButton()
-    }
-}
-
-internal fun CacheActivity.showExportTypeConfig(exportTypes: List<String>) {
-    selector(R.string.export_type, exportTypes) { _, i ->
-        AppConfig.exportType = i
     }
 }

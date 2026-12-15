@@ -650,6 +650,52 @@ class UpgradeParityTest {
         }
     }
 
+    private fun readerChoices(scenario: ActivityScenario<ReadBookActivity>, auto: AutoReadDialog) {
+        val context = instrumentation.targetContext
+        val book = checkNotNull(ReadBook.book)
+        val previous = book.config.pageAnim
+        val style = book.getImageStyle()
+        val speed = context.getString(R.string.auto_page_speed)
+        val labels = listOf(R.string.btn_default_s, R.string.page_anim_cover, R.string.page_anim_slide,
+            R.string.page_anim_simulation, R.string.page_anim_scroll, R.string.page_anim_none).map { context.getString(it) }
+        try {
+            for (index in listOf(-1, 5, 0)) {
+                clickLabel(context.getString(R.string.setting))
+                expectVisible(*labels.toTypedArray())
+                if (index == -1) {
+                    screenshot("pageAnimation")
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                } else clickLabel(labels[index])
+                expectVisible(speed)
+                assertEquals(if (index == -1) previous else index - 1, book.config.pageAnim)
+            }
+            scenario.onActivity { activity ->
+                auto.dismissNow()
+                val menu = android.widget.PopupMenu(activity, activity.window.decorView).menu
+                activity.onOptionsItemSelected(menu.add(0, R.id.menu_image_style, 0, ""))
+            }
+            expectVisible(Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText, Book.imgStyleSingle)
+            screenshot("imageStyle")
+            clickLabel(Book.imgStyleSingle)
+            val until = SystemClock.elapsedRealtime() + 5000
+            while (book.getImageStyle() != Book.imgStyleSingle && SystemClock.elapsedRealtime() < until) {
+                SystemClock.sleep(50)
+            }
+            scenario.onActivity {
+                assertEquals(Book.imgStyleSingle, book.getImageStyle())
+                assertEquals(0, book.config.pageAnim)
+            }
+        } finally {
+            scenario.onActivity { activity ->
+                if (auto.isAdded) auto.dismissNow()
+                book.setImageStyle(style)
+                book.setPageAnim(previous)
+                activity.upPageAnim()
+                ReadBook.loadContent(false)
+            }
+        }
+    }
+
     private fun offlineReading(url: String) {
         val origin = url.substringBeforeLast('/')
         val text = (1..80).joinToString("\n") { "第${it}段，甲😀乙𠮷。A short sentence with punctuation." }
@@ -776,7 +822,7 @@ class UpgradeParityTest {
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
                 screenshot("auto")
-                it.onActivity { auto.dismissNow() }
+                readerChoices(it, auto)
                 val playback = ReadAloudDialog()
                 it.onActivity { activity -> playback.show(activity.supportFragmentManager, "playback") }
                 expectVisible(context.getString(R.string.read_aloud_speed), context.getString(R.string.flow_sys),

@@ -10,6 +10,7 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst.charsets
 import com.farfarfun.funread.constant.AppLog
@@ -207,7 +208,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }
 
             R.id.menu_export_file_name -> alertExportFileName()
-            R.id.menu_export_type -> showExportTypeConfig(exportTypes)
+            R.id.menu_export_type -> chooseOption(R.string.export_type, exportTypes) { AppConfig.exportType = it }
             R.id.menu_export_charset -> showCharsetConfig()
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             else -> if (item.groupId == R.id.menu_group) {

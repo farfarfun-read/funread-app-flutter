@@ -25,7 +25,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.CacheBook
@@ -383,7 +383,7 @@ abstract class BaseReadBookActivity :
         items.add(getString(R.string.page_anim_simulation))
         items.add(getString(R.string.page_anim_scroll))
         items.add(getString(R.string.page_anim_none))
-        selector(R.string.page_anim, items) { _, i ->
+        chooseOption(R.string.page_anim, items) { i ->
             ReadBook.book?.setPageAnim(i - 1)
             success()
         }

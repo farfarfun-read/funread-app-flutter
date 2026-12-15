@@ -55,7 +55,7 @@ import com.farfarfun.funread.help.source.getSourceType
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
@@ -579,10 +579,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                         Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText,
                         Book.imgStyleSingle
                     )
-                selector(
-                    R.string.image_style,
-                    imgStyles
-                ) { _, index ->
+                chooseOption(R.string.image_style, imgStyles) { index ->
                     val imageStyle = imgStyles[index]
                     ReadBook.book?.setImageStyle(imageStyle)
                     if (imageStyle == Book.imgStyleSingle) {
