@@ -125,7 +125,7 @@ class _ExportSectionState extends State<ExportSectionPanel> {
             onChanged: (value) => _size = value, keyboardType: TextInputType.number,
             maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(labelText: labels['size'], counterText: '',
-              labelStyle: labelStyle, floatingLabelStyle: floatingStyle))),
+              labelStyle: labelStyle, floatingLabelStyle: floatingStyle)),
           TextFormField(enabled: _enabled, style: fieldStyle,
             onChanged: (value) => setState(() {
               _scope = value;
