@@ -18,6 +18,9 @@ flutter:
     - family: Noto Serif CJK SC
       fonts:
         - asset: fonts/NotoSerifCJKsc-Regular.otf
+    - family: ReaderIcons
+      fonts:
+        - asset: fonts/ReaderIcons.ttf
     - family: Emoji
       fonts:
         - asset: fonts/NotoColorEmoji.ttf

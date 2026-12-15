@@ -142,6 +142,17 @@ def replay(browser, version, checkout, *, diagnostic):
                 r, g, b = diff.split()
                 changed = before.width * before.height - ImageChops.lighter(r, ImageChops.lighter(g, b)).histogram()[0]
                 print(name, "Flutter changed pixels", changed, "bounds", diff.getbbox())
+                if name == "chapter":
+                    for section, rect in [("paper", (8, 16, 205, 850)), ("content", (300, 275, 1000, 875))]:
+                        x, y, right, bottom = rect
+                        patch = before.crop(rect)
+                        def compare(dx, dy):
+                            sample = after.crop((x + dx, y + dy, right + dx, bottom + dy))
+                            channels = ImageChops.difference(patch, sample).split()
+                            delta = ImageChops.lighter(channels[0], ImageChops.lighter(channels[1], channels[2]))
+                            return delta.width * delta.height - delta.histogram()[0], delta.getextrema(), dx, dy
+                        best = min(compare(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4))
+                        print(section, "exact", compare(0, 0), "closest offset", best)
                 diff.save(out / f"flutter-{name}-diff.png")
                 snapshots[name] = dict(title=page.title(), url=page.url, labels=labels, changed=changed)
 

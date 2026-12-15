@@ -12,7 +12,11 @@ for kind in book rss; do
 done
 cp ../android/modules/web/src/assets/imgs/themes/*.png textures/
 python3 - <<'PY'
-from fontTools.ttLib import TTCollection
+from fontTools.ttLib import TTCollection, TTFont
+icons = TTFont("../android/modules/web/src/assets/fonts/iconfont.woff")
+assert {58905, 58971, 58892, 58914, 58915, 58920, 58913} <= icons.getBestCmap().keys()
+icons.flavor = None
+icons.save("fonts/ReaderIcons.ttf")
 for family in ["Sans", "Serif"]:
     name = f"Noto{family}CJKsc-Regular"
     fonts = TTCollection(f"/usr/share/fonts/opentype/noto/Noto{family}CJK-Regular.ttc").fonts

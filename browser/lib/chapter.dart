@@ -362,33 +362,39 @@ class _ChapterState extends State<Chapter> {
               child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
                 height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
         ]))));
-    Widget tool(String label, IconData icon, VoidCallback action) => Ink(decoration: popup,
-      child: InkWell(onTap: action, child: SizedBox(width: 58, height: 61, child: Column(
+    final edge = BorderSide(color: Color(night ? 0xff303642 : 0x1a000000));
+    final toolPaper = mobile ? popup : popup.copyWith(border: Border(left: edge, right: edge, bottom: edge));
+    Widget glyph(int code) => ExcludeSemantics(child: Text(String.fromCharCode(code),
+      style: TextStyle(fontFamily: 'ReaderIcons', color: night ? color : const Color(0xff1f2329),
+        height: 1, fontSize: 16)));
+    Widget tool(String label, int icon, VoidCallback action) => Ink(decoration: toolPaper,
+      child: InkWell(onTap: action, child: SizedBox(width: 60, height: 61, child: Column(
         mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 18, color: color), const SizedBox(height: 5),
-          Text(label, style: TextStyle(fontSize: 12, color: color)),
+          glyph(icon), const SizedBox(height: 6),
+          Text(label, style: TextStyle(fontSize: 12, color: Color(night ? 0xff9ca3af : 0xad000000))),
         ]))));
     final tools = Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
       mainAxisSize: mobile ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        tool('目录', Icons.list, catalog), tool('设置', Icons.settings_outlined, settings),
-        tool('书架', Icons.book, () => Navigator.maybePop(context)),
-        tool('顶部', Icons.keyboard_arrow_up, () => scroll.jumpTo(0)),
-        tool('底部', Icons.keyboard_arrow_down, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
+        tool('目录', 58905, catalog), tool('设置', 58971, settings),
+        tool('书架', 58892, () => Navigator.maybePop(context)),
+        tool('顶部', 58914, () => scroll.jumpTo(0)),
+        tool('底部', 58915, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
       ]);
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         for (final step in [-1, 1]) TextButton(onPressed: () => turn(step),
           child: Row(children: [
-            if (step < 0) Icon(Icons.chevron_left, color: color),
+            if (step < 0) glyph(58920),
             Text(step < 0 ? '上一章' : '下一章', style: TextStyle(color: color)),
-            if (step > 0) Icon(Icons.chevron_right, color: color),
+            if (step > 0) glyph(58913),
           ])),
-      ])) : Ink(decoration: popup, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final step in [-1, 1]) SizedBox.square(dimension: 44, child: IconButton(color: color,
-          tooltip: step < 0 ? '上一章' : '下一章', iconSize: 18, onPressed: () => turn(step),
-          icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right))),
-      ]));
+      ])) : Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final step in [-1, 1]) Ink(decoration: toolPaper,
+          child: SizedBox.square(dimension: 44, child: IconButton(color: color,
+            tooltip: step < 0 ? '上一章' : '下一章', onPressed: () => turn(step),
+            icon: glyph(step < 0 ? 58920 : 58913)))),
+      ]);
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
       offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
       child: Material(elevation: 4, child: Ink(decoration: popup, child: child))));
@@ -422,8 +428,8 @@ class _ChapterState extends State<Chapter> {
             child: Material(type: MaterialType.transparency, child: SizedBox(
               width: width + 136, child: Stack(children: [
               Positioned.fill(left: 68, right: 68, child: content),
-              Positioned(top: 0, right: width + 77, child: tools),
-              Positioned(bottom: 0, left: width + 77, child: arrows),
+              Positioned(top: 0, right: width + 76, child: tools),
+              Positioned(bottom: 0, left: width + 76, child: arrows),
             ])))),
         )));
   }
