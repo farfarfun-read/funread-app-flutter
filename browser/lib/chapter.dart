@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'catalog.dart';
 import 'reading_settings.dart';
 import 'service.dart';
 
@@ -250,14 +251,13 @@ class _ChapterState extends State<Chapter> {
     return Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, style: style);
   }
 
+  bool showTools = false;
+
   Future<void> catalog() async {
-    final target = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
-      title: Text(name), children: [
-        for (var i = 0; i < chapters.length; i++)
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i), child: Text(chapters[i]['title'])),
-      ],
-    ));
-    if (target != null && mounted) await load(target);
+    final target = await showDialog<int>(context: context,
+      barrierColor: MediaQuery.sizeOf(context).width < 776 ? Colors.black54 : Colors.transparent,
+      builder: (_) => Catalog(chapters: chapters, current: index));
+    if (target != null && mounted) await load(target, sync: true);
   }
 
   Timer? pendingSave;
@@ -317,7 +317,7 @@ class _ChapterState extends State<Chapter> {
     final content = DecoratedBox(decoration: paper('content',
       [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
       child: SingleChildScrollView(controller: scroll,
-        padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: mobile ? 24 : 62),
+        padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: 64),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final line in lines)
             if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: (font * 1.35).round() * 1.75),
@@ -334,25 +334,41 @@ class _ChapterState extends State<Chapter> {
           Icon(icon, size: 18, color: color), const SizedBox(height: 5),
           Text(label, style: TextStyle(fontSize: 12, color: color)),
         ]))));
-    final tools = Flex(direction: mobile ? Axis.horizontal : Axis.vertical, mainAxisSize: MainAxisSize.min,
+    final tools = Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: mobile ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         tool('目录', Icons.list, catalog), tool('设置', Icons.settings_outlined, settings),
         tool('书架', Icons.book, () => Navigator.pop(context)),
         tool('顶部', Icons.keyboard_arrow_up, () => scroll.jumpTo(0)),
         tool('底部', Icons.keyboard_arrow_down, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
       ]);
-    final arrows = Ink(decoration: popup, child: Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
-      mainAxisSize: MainAxisSize.min, children: [
-        for (final step in [-1, 1]) IconButton(color: color, tooltip: step < 0 ? '上一章' : '下一章',
-          onPressed: () => turn(step),
-          icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right)),
+    final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        for (final step in [-1, 1]) TextButton(onPressed: () => turn(step),
+          child: Row(children: [
+            if (step < 0) Icon(Icons.chevron_left, color: color),
+            Text(step < 0 ? '上一章' : '下一章', style: TextStyle(color: color)),
+            if (step > 0) Icon(Icons.chevron_right, color: color),
+          ])),
+      ])) : Ink(decoration: popup, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final step in [-1, 1]) SizedBox.square(dimension: 44, child: IconButton(color: color,
+          tooltip: step < 0 ? '上一章' : '下一章', iconSize: 18, onPressed: () => turn(step),
+          icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right))),
       ]));
+    Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
+      offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
+      child: Material(elevation: 4, child: Ink(decoration: popup, child: child))));
     return PopScope(onPopInvokedWithResult: (popped, _) { if (popped) save(); },
       child: Title(title: title.isEmpty ? name : '$name | $title', color: color,
         child: Scaffold(backgroundColor: background.color,
           body: loading ? const Center(child: CircularProgressIndicator())
           : error != null ? Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('$error · 书架')))
-          : mobile ? Column(children: [tools, Expanded(child: SizedBox(width: double.infinity, child: content)), arrows])
+          : mobile ? Stack(children: [
+              Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => showTools = !showTools), child: content)),
+              Positioned(left: 0, right: 0, top: 0, child: bar(tools, true)),
+              Positioned(left: 0, right: 0, bottom: 0, child: bar(arrows, false)),
+            ])
           : Container(decoration: background, alignment: Alignment.center,
             child: Material(type: MaterialType.transparency, child: SizedBox(
               width: width + 136, child: Stack(children: [

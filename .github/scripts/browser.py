@@ -1,5 +1,6 @@
 """Compare both packaged sites on the same browser with all HTTP requests intercepted."""
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -189,7 +190,31 @@ def replay(browser, version, checkout, *, diagnostic):
             with page.expect_request(base + "/saveReadConfig") as setting:
                 page.get_by_role("button", name="关闭", exact=True).click()
             assert setting.value.post_data_json["infiniteLoading"] is False
+            page.mouse.click(1230, 300)
+            page.wait_for_timeout(350)
+            page.mouse.click(244, 33)
+            page.wait_for_timeout(350)
+            page.screenshot(path=out / "flutter-catalog.png")
+            page.mouse.click(910, 34)
+            page.locator("input:focus").first.wait_for(state="attached")
+            page.keyboard.insert_text(" 第一 ")
+            page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
+                .some(n => (n.getAttribute('aria-label') || n.textContent).includes('(1/2)'))""")
+            with page.expect_request(base + "/saveBookProgress") as progress:
+                page.mouse.click(385, 82)
+            assert json.loads(progress.value.post_data)["durChapterIndex"] == 0
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_timeout(450)
+            page.mouse.click(215, 371)
+            page.wait_for_timeout(300)
+            page.mouse.click(40, 32)
+            page.wait_for_timeout(350)
+            page.screenshot(path=out / "flutter-mobile-catalog.png")
+            with page.expect_request(base + "/saveBookProgress") as progress:
+                page.mouse.click(100, 121)
+            assert json.loads(progress.value.post_data)["durChapterIndex"] == 1
             page.goto("about:blank")
+            page.set_viewport_size({"width": 1366, "height": 900})
             page.add_init_script("""if (location.protocol === 'http:') localStorage.setItem('funread_web_hotkeys',
                 JSON.stringify([[],[],['ctrl','g'],[],[],[],[],[],[]]))""")
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
@@ -205,11 +230,16 @@ def replay(browser, version, checkout, *, diagnostic):
                 page.wait_for_timeout(300)
                 page.evaluate("navigator.clipboard.writeText('')")
                 page.mouse.click(860, 175)
-                page.locator("textarea:focus").first.wait_for(state="attached")
+                editor = page.locator("textarea:focus").first
+                editor.wait_for(state="attached")
+                expect(editor).to_have_value(re.compile("离线编辑测试"))
+                generated = editor.input_value()
                 page.keyboard.press("Control+a")
+                expect(editor).to_have_js_property("selectionStart", 0)
+                expect(editor).to_have_js_property("selectionEnd", len(generated))
                 page.keyboard.press("Control+c")
-                page.wait_for_function("async () => (await navigator.clipboard.readText()).length > 0")
-                copied = json.loads(page.evaluate("navigator.clipboard.readText()"))
+                page.wait_for_function("async text => (await navigator.clipboard.readText()) === text", arg=generated)
+                copied = json.loads(generated)
                 prefix = "bookSource" if name == "bookSource" else "source"
                 assert copied.get(prefix + "Url") == "离线编辑测试", copied
                 item = {prefix + "Url": "https://fixture.invalid", prefix + "Name": "离线雪😀",
