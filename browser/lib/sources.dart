@@ -447,26 +447,41 @@ class _SourcesState extends State<Sources> {
         (suffix) => (row['$prefix$suffix'] ?? '').toString().contains(filter))).toList();
       final visible = {for (final row in rows) row[url]: row};
       final checked = [for (final address in selected) if (visible.containsKey(address)) visible[address]!];
+      Widget action(String label, IconData icon, VoidCallback? onPressed, {bool danger = false}) {
+        final red = Color(night ? 0xffe88080 : 0xfff56c6c);
+        return SizedBox(width: 80, height: 32, child: OutlinedButton.icon(
+          onPressed: onPressed, icon: Icon(icon, size: 14), label: Text(label),
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
+            textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
+            side: BorderSide(color: danger ? Colors.transparent : line),
+            backgroundColor: danger ? red : surface, disabledBackgroundColor: danger ? red.withAlpha(128) : surface,
+            foregroundColor: danger ? Colors.white : subtle, disabledForegroundColor: danger ? Colors.white : line)));
+      }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextFormField(initialValue: filter, decoration: decoration('筛选源'), style: TextStyle(color: ink),
-          onChanged: (v) => setState(() => filter = v)),
+        SizedBox(height: 32, child: TextFormField(initialValue: filter,
+          decoration: decoration('筛选源').copyWith(
+            prefixIcon: const Icon(Icons.search, color: Color(0xffa8abb2), size: 16),
+            prefixIconConstraints: const BoxConstraints.tightFor(width: 34), contentPadding: EdgeInsets.zero),
+          style: TextStyle(color: ink, fontSize: 14),
+          onChanged: (v) => setState(() => filter = v))),
         const SizedBox(height: 8),
-        Wrap(spacing: 6, children: [
-          OutlinedButton(onPressed: busy ? null : importFile, child: const Text('打开')),
-          OutlinedButton(onPressed: rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked),
-            child: const Text('导出')),
-          OutlinedButton(onPressed: busy || checked.isEmpty ? null : () => deleteRows(checked), child: const Text('删除')),
-          OutlinedButton(onPressed: busy || sources.isEmpty ? null : () => setState(() {
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          action('打开', Icons.folder_outlined, busy ? null : importFile),
+          action('导出', Icons.download_outlined, rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked)),
+          action('删除', Icons.delete_outline, busy || checked.isEmpty ? null : () => deleteRows(checked), danger: true),
+          action('清空', Icons.delete_outline, busy || sources.isEmpty ? null : () => setState(() {
             lists[!widget.book]!.clear();
             selected.clear();
             setRows([]);
-          }), child: const Text('清空')),
+          }), danger: true),
         ]),
+        const SizedBox(height: 4),
         Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
-          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: ink, fontSize: 12)),
+          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: const TextStyle(color: Color(0xff909399), fontSize: 12, height: 1.4)),
         if (rows.isEmpty) Text(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源',
           style: TextStyle(color: ink)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
           final address = row[url] as String;
@@ -485,7 +500,8 @@ class _SourcesState extends State<Sources> {
             decoration: BoxDecoration(color: editing ? blue.withAlpha(26) : null,
               borderRadius: BorderRadius.circular(4), border: Border.all(
                 color: editing ? blue : marked || failed.contains(address) ? tint : line)),
-            child: Row(children: [
+            padding: const EdgeInsets.only(right: 18),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: Semantics(container: true, enabled: true, checked: marked, label: '$title $address', onTap: toggle,
                 excludeSemantics: true, child: InkWell(onTap: toggle, child: Row(children: [
                   const SizedBox(width: 12),

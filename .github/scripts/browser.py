@@ -686,8 +686,10 @@ with sync_playwright() as playwright:
     replay(browser, "flutter", Path.cwd(), diagnostic=True)
     upload(browser, False)
     upload(browser, True)
-    for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390"):
-        before = Image.open(out / f"original-{name}.png").convert("RGB")
+    for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
+                 "bookSource-list", "rssSource-list"):
+        baseline = "original-diagnostic" if name.endswith("Source-list") else "original"
+        before = Image.open(out / f"{baseline}-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:
             print(name, "different page sizes", before.size, after.size)
