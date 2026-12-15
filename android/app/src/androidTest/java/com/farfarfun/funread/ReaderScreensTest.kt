@@ -917,12 +917,34 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
         scenario.onActivity { it.export(0) }
         val all = context.getString(R.string.export_all)
         val split = context.getString(R.string.custom_export)
-        expectVisible(all, split, "name + epubIndex")
+        fun expectFilenameEnabled(enabled: Boolean) {
+            fun findField(node: AccessibilityNodeInfo): Boolean {
+                if (node.text?.contains("name + epubIndex") == true && node.isEnabled == enabled) return true
+                for (i in 0 until node.childCount) {
+                    if (node.getChild(i)?.let(::findField) == true) return true
+                }
+                return false
+            }
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            do {
+                if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache()
+                if (automation.rootInActiveWindow?.let(::findField) == true) return
+                SystemClock.sleep(100)
+            } while (SystemClock.elapsedRealtime() < deadline)
+            error("Export filename enabled=$enabled not observed")
+        }
+        expectVisible(all, split, "name + epubIndex", "Execute script")
+        expectFilenameEnabled(true)
         capture("exportSection")
         clickLabel(all)
+        expectFilenameEnabled(false)
         expectVisible(all, split, absent = "Execute script")
         clickLabel(split)
-        expectVisible("Execute script")
+        expectFilenameEnabled(true)
+        // Material clears the original end-icon description when switching to END_ICON_NONE.
+        val phase = InstrumentationRegistry.getArguments().getString("phase")
+        if (phase == null || phase == "upgrade") expectVisible("Execute script")
+        capture("exportSectionReopened")
         clickLabel(context.getString(R.string.ok), ignoreCase = true)
         expectVisible(context.getString(R.string.error_scope_input))
         clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
