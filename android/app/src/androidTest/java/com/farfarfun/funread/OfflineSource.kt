@@ -1,5 +1,14 @@
 package com.farfarfun.funread
 
+import androidx.test.core.app.ActivityScenario
+import com.farfarfun.funread.constant.EventBus
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.model.CheckSource
+import com.farfarfun.funread.model.Debug
+import com.farfarfun.funread.ui.about.AboutActivity
+import com.farfarfun.funread.utils.eventObservable
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssArticle
@@ -185,6 +194,7 @@ private suspend fun pagedBookSource(): String {
                     val text = data.toString(Charsets.UTF_8)
                     if (path == "/form") text else session.headers["content-type"]?.substringBefore(';') + "|" + text
                 }
+                "/empty" -> "<main>无结果</main>"
                 "/search/2" -> """<article><b>山海</b><i>作者：甲</i><a href="/book">阅读</a></article>"""
                 "/book" -> """<h1>山海</h1><em>甲 著</em><a href="/toc">目录</a>"""
                 "/toc" -> """<li data-vip="YES" data-pay="no"><a href="/one">第一章</a></li>
@@ -259,11 +269,65 @@ private suspend fun pagedBookSource(): String {
             val query = AnalyzeUrl("$origin/query?word=雪 甲&symbol=%2B&x=a+b", source = source)
                 .getStrResponseAwait().body
             assertEquals("word=%E9%9B%AA%20%E7%94%B2&symbol=%2B&x=a+b", query)
-            return listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, bodies, prefetch, query).toString()
+            val report = listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, bodies, prefetch, query)
+            return report.toString() + "\n" + checkService(source, requests, expected)
         } finally {
             BookHelp.clearCache(book)
         }
     } finally {
         server.stop()
+    }
+}
+
+private fun checkService(
+    source: BookSource, requests: ConcurrentLinkedQueue<String>, full: List<String>
+): String = buildString {
+    val url = source.bookSourceUrl
+    val dao = appDb.bookSourceDao
+    check(!dao.has(url) && !Debug.isChecking)
+    val flags = sourceCheckFlags()
+    val timeout = CheckSource.timeout
+    val done = LinkedBlockingQueue<Int>()
+    try {
+        setupSourceChecks(30000L, List(5) { true })
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            scenario.onActivity { host ->
+                eventObservable<Int>(EventBus.CHECK_SOURCE_DONE).observe(host) { done.add(it) }
+            }
+            fun runCheck(search: String?, explore: String?, paths: List<String>, groups: Set<String>) {
+                val input = source.copy(
+                    searchUrl = search, exploreUrl = explore, bookUrlPattern = "never-match",
+                    bookSourceGroup = "保留,搜索目录失效,校验超时,发现正文失效",
+                    bookSourceComment = "// Error: 旧错误\n\n备注😀", respondTime = -1
+                )
+                dao.insert(input)
+                val part = checkNotNull(dao.getBookSourcePart(url))
+                requests.clear()
+                scenario.onActivity { CheckSource.start(it, listOf(part)) }
+                assertEquals(0, done.poll(40, TimeUnit.SECONDS))
+                check(!Debug.isChecking)
+                val result = checkNotNull(dao.getBookSource(url))
+                val message = Debug.debugMessageMap[url].orEmpty()
+                assertEquals(message, paths.map { "$it local" }, requests.toList())
+                assertEquals(message, groups + "保留", result.bookSourceGroup.orEmpty().split(',').toSet())
+                val failure = groups.any { "失效" in it }
+                assertTrue(result.respondTime >= 0)
+                assertEquals(failure, result.respondTime >= CheckSource.timeout)
+                val reason = result.getInvalidGroupNames()
+                val status = if (failure) "校验失败:$reason" else "校验成功"
+                assertTrue(message, message.endsWith(status))
+                assertEquals(if (failure) "// Error: $reason\n\n备注😀" else "备注😀", result.bookSourceComment)
+                appendLine(listOf(requests.toList(), result.bookSourceGroup, result.bookSourceComment, status))
+            }
+            runCheck(" ", "无链接", emptyList(), setOf("搜索链接规则为空", "发现规则为空"))
+            runCheck("$url/empty", "空::$url/empty", listOf("/empty", "/empty"), setOf("搜索失效", "发现失效"))
+            runCheck("$url/search/2", null, full, emptySet())
+            CheckSource.checkInfo = false
+            runCheck("$url/search/2", "分类::$url/search/2", listOf("/search/2", "/search/2"), emptySet())
+        }
+    } finally {
+        setupSourceChecks(timeout, flags)
+        Debug.debugMessageMap.remove(url)
+        dao.delete(url)
     }
 }
