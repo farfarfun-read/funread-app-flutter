@@ -5,6 +5,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.rss.read.RssHtml
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.webViewContent
 import org.apache.commons.text.StringEscapeUtils
@@ -21,6 +22,25 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun rssPageStylesAndArticleWhitespaceMatchTemplateIndentation() {
+        assumeTrue(NativeCore.available)
+        val lines = listOf("", "\n", "\r", "\r\n", "\r\n\n", "\n  \n", "\n\u00a0\t\u3000", "\n" + " ".repeat(22))
+        for (separator in lines) {
+            val styles = listOf(null, "", "   ", "img{width:20%}", "a$separator b", "$separator\uD800", "p$separator")
+            for (style in styles) {
+                for (body in listOf("", "雪😀", "<style>x</style>", "<STYLE>", "<style media='x'>", "\uDFFF")) {
+                    for (content in listOf(body + separator, separator + body, body + separator + "乙")) {
+                        val expected = RssHtml.legacy(content, style)
+                        val native = NativeCore.rssHtml(content.toCharArray(), style.orEmpty().toCharArray())
+                        assertEquals(expected, native?.concatToString())
+                        assertEquals(expected, RssHtml.render(content, style))
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun singleAndBatchWritesKeepDistinctBlankRulesForBothSourceKinds() {
         assumeTrue(NativeCore.available)

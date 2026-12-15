@@ -4,6 +4,75 @@ use jni::objects::{JCharArray, JObject};
 use jni::sys::{jboolean, jcharArray, jintArray};
 use std::ptr;
 
+fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
+    let tag = "<style>";
+    if style.is_empty()
+        && content
+            .windows(tag.len())
+            .any(|chunk| chunk.iter().copied().eq(tag.encode_utf16()))
+    {
+        return content.to_vec();
+    }
+    // Kotlin trimIndent considers all lines, including newlines inside either substitution.
+    let mut html = Vec::with_capacity(content.len() + style.len() + 320);
+    html.extend("                    <style>\n                        ".encode_utf16());
+    if style.is_empty() {
+        html.extend(
+            concat!(
+                "img{max-width:100% !important; width:auto; height:auto;}\n",
+                "                        video{object-fit:fill; max-width:100% !important; width:auto; height:auto;}\n",
+                "                        body{word-wrap:break-word; height:auto;max-width: 100%; width:auto;}"
+            )
+            .encode_utf16(),
+        );
+    } else {
+        html.extend_from_slice(style);
+    }
+    html.extend("\n                    </style>\n                    ".encode_utf16());
+    html.extend_from_slice(content);
+    html.push(10);
+    let mut cr = false;
+    html.retain_mut(|unit| {
+        let skip = cr && *unit == 10;
+        cr = *unit == 13;
+        if cr {
+            *unit = 10;
+        }
+        !skip
+    });
+    html.pop();
+    let lines = html.split(|&unit| unit == 10);
+    let indent = lines
+        .clone()
+        .filter_map(|line| line.iter().position(|&c| !crate::content::kotlin_space(c)))
+        .min()
+        .unwrap_or(0);
+    let mut output = Vec::with_capacity(html.len());
+    for (index, line) in lines.enumerate() {
+        if index != 0 {
+            output.push(10);
+        }
+        output.extend_from_slice(&line[indent.min(line.len())..]);
+    }
+    output
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rssHtml(
+    env: JNIEnv,
+    _object: JObject,
+    content: JCharArray,
+    style: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let html = rss_html(&read(&env, &content)?, &read(&env, &style)?);
+        let output = env.new_char_array(html.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &html).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 fn entities(mut text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     while let Some(pos) = text.find('&') {
@@ -179,6 +248,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageRanges(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rss_keeps_authored_style_and_uses_the_common_indent() {
+        let text: Vec<_> = "<style>\r\nx".encode_utf16().collect();
+        assert_eq!(rss_html(&text, &[]), text);
+        let styled = rss_html(&[0xd800, 13, 10, 32, 120], &[121]);
+        assert!(styled.ends_with(&[0xd800, 10, 120]));
+        let simple = rss_html(&[120], &[121]);
+        let expected = "<style>\n    y\n</style>\nx";
+        assert!(simple.into_iter().eq(expected.encode_utf16()));
+    }
 
     #[test]
     fn image_offsets_preserve_utf16_and_inline_options() {
