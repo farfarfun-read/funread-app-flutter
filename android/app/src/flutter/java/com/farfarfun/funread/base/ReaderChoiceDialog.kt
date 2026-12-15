@@ -76,11 +76,7 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             return
         }
         val radio = requireArguments().getInt("selected", -2) != -2
-        val title = when {
-            requireArguments().getString("title").isNullOrEmpty() -> 0
-            radio -> 54
-            else -> 56
-        }
+        val title = if (requireArguments().getString("title").isNullOrEmpty()) 0 else 54
         resize(8 + title + (if (radio) 48 else 0) + items.size * 48)
     }
 
