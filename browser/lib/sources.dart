@@ -449,6 +449,7 @@ class _SourcesState extends State<Sources> {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextFormField(initialValue: filter, decoration: decoration('筛选源'), style: TextStyle(color: ink),
           onChanged: (v) => setState(() => filter = v)),
+        const SizedBox(height: 8),
         Wrap(spacing: 6, children: [
           OutlinedButton(onPressed: busy ? null : importFile, child: const Text('打开')),
           OutlinedButton(onPressed: rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked),
@@ -463,19 +464,37 @@ class _SourcesState extends State<Sources> {
           if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: ink, fontSize: 12)),
         if (rows.isEmpty) Text(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源',
           style: TextStyle(color: ink)),
+        const SizedBox(height: 8),
         Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
           final address = row[url] as String;
-          return ListTile(leading: Checkbox(value: selected.contains(address), semanticLabel: address,
-            onChanged: (v) => setState(() {
-              if (v == true) {
-                selected.add(address);
-              } else {
-                selected.remove(address);
-              }
-            })), title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink,
-                fontFamilyFallback: const ['Emoji'])),
-            subtitle: Text(row[url] ?? ''), onTap: () => replace(row));
+          final title = row[name] as String;
+          final editing = address == current[url];
+          final marked = selected.contains(address);
+          final tint = failed.contains(address) ? const Color(0xfff56c6c) : blue;
+          void toggle() => setState(() {
+            if (!selected.add(address)) selected.remove(address);
+          });
+          return Container(height: 40, margin: const EdgeInsets.only(bottom: 6),
+            decoration: BoxDecoration(color: editing ? blue.withAlpha(26) : null,
+              borderRadius: BorderRadius.circular(4), border: Border.all(
+                color: editing ? blue : marked || failed.contains(address) ? tint : line)),
+            child: Row(children: [
+              Expanded(child: Semantics(container: true, enabled: true, checked: marked, label: '$title $address', onTap: toggle,
+                excludeSemantics: true, child: InkWell(onTap: toggle, child: Row(children: [
+                  const SizedBox(width: 12),
+                  Icon(marked ? Icons.check_box : Icons.check_box_outline_blank, color: marked ? tint : line, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(child: Tooltip(message: title, child: Text(title, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: marked || failed.contains(address) ? tint : subtle,
+                      fontFamilyFallback: const ['Emoji'])))),
+                ])))),
+              IconButton(tooltip: '编辑 $title', icon: Icon(Icons.edit_outlined, color: subtle, size: 16),
+                onPressed: () => setState(() {
+                  current = copy(row);
+                  revision++;
+                })),
+            ]));
         })),
       ]);
     }

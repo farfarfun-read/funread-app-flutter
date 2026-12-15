@@ -356,8 +356,19 @@ def replay(browser, version, checkout, *, diagnostic):
                 choose.value.set_files(dict(name="fixture.json", mimeType="application/json",
                                             buffer=json.dumps([item, second], ensure_ascii=False).encode()))
                 page.wait_for_timeout(400)
-                page.mouse.click(780, 205)
-                page.mouse.click(780, 277)
+                history = page.evaluate("localStorage.getItem('history')")
+                primary = page.get_by_role("checkbox", name="离线雪😀 https://fixture.invalid")
+                other = page.get_by_role("checkbox", name="其他 https://second.invalid")
+                primary.click()
+                other.click()
+                expect(primary).to_be_checked()
+                expect(other).to_be_checked()
+                page.get_by_role("button", name="编辑 其他", exact=True).click()
+                expect(primary).to_be_checked()
+                expect(other).to_be_checked()
+                assert page.evaluate("localStorage.getItem('history')") == history
+                page.wait_for_timeout(250)
+                page.screenshot(path=out / f"flutter-{name}-list.png")
                 page.mouse.click(833, 109)
                 type_field("离线雪")
                 page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
@@ -499,6 +510,22 @@ def replay(browser, version, checkout, *, diagnostic):
             check_debug(name, source, "我的" if name == "bookSource" else "")
             if name == "bookSource":
                 check_debug(name, source, "春日", enter=True)
+            page.get_by_role("tab", name="源列表", exact=True).click()
+            second = dict(source, **{prefix + "Url": "https://second.invalid", prefix + "Name": "其他"})
+            with page.expect_file_chooser() as choose:
+                page.get_by_role("button", name="打开", exact=True).click()
+            choose.value.set_files(dict(name="fixture.json", mimeType="application/json",
+                                        buffer=json.dumps([source, second], ensure_ascii=False).encode()))
+            rows = page.locator("#source-list .el-checkbox")
+            expect(rows).to_have_count(2)
+            for row in rows.all():
+                row.locator(".source-name").click()
+            expect(page.locator(".list-meta")).to_contain_text("已选 2 条")
+            rows.last.locator("button").click()
+            expect(page.locator(".list-meta")).to_contain_text("已选 2 条")
+            expect(page.locator("#source-edit textarea:visible").first).to_have_value("https://second.invalid")
+            page.wait_for_timeout(250)
+            page.screenshot(path=out / f"{version}-{name}-list.png")
         page.locator(".brand-link").click()
         expect(item).to_be_visible()
         assert not errors, errors
