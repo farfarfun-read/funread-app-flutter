@@ -130,7 +130,7 @@ class _ShelfState extends State<Shelf> {
     try {
       if (!history && book.containsKey('respondTime')) await service.request('saveBook', book);
       if (!mounted) return;
-      selectBook(book);
+      selectBook(history ? {...book, 'isSeachBook': false} : book);
       await Navigator.pushNamed(context, '/chapter');
       if (!mounted) return;
       search.clear();

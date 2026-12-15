@@ -16,6 +16,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
 responses = {
+    "/saveBook": "", "/deleteBook": "",
     "/deleteBookSources": "", "/deleteRssSources": "",
     "/saveBookSource": "", "/saveRssSource": "", "/getBookshelf": [book], "/getReadConfig": "{}", "/getBookSources": [], "/getRssSources": [],
     "/getChapterList": [dict(index=0, title="第一章", url="/one", bookUrl=book["bookUrl"])],
@@ -31,6 +32,8 @@ def replay(browser, version, checkout, *, diagnostic):
     errors = []
     requests = []
     snapshots = {}
+    found = dict(book, name="在线雪原", bookUrl="https://source.invalid/search", respondTime=117)
+    active_book = book
 
     def serve(route):
         request = route.request
@@ -60,7 +63,7 @@ def replay(browser, version, checkout, *, diagnostic):
                     '<rect width="90" height="126" fill="#356088"/></svg>'))
             if path in responses:
                 if path in ("/getChapterList", "/getBookContent"):
-                    assert parse_qs(url.query)["url"] == [book["bookUrl"]]
+                    assert parse_qs(url.query)["url"] == [active_book["bookUrl"]]
                 requests.append([request.method, path])
                 if request.method == "POST":
                     writes.append([path, json.loads(request.post_data)])
@@ -73,7 +76,17 @@ def replay(browser, version, checkout, *, diagnostic):
     if flutter:
         page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
     page.route("**/*", serve)
-    page.route_web_socket("**/*", lambda ws: None)
+    def socket(ws):
+        if not flutter:
+            return
+        if ws.url != "ws://127.0.0.1:1123/searchBook":
+            errors.append("Unexpected socket " + ws.url)
+            return
+        def search(message):
+            assert json.loads(message) == {"key": found["name"]}, message
+            ws.send(json.dumps([book, found], ensure_ascii=False))
+        ws.on_message(search)
+    page.route_web_socket("**/*", socket)
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.set_default_timeout(10000)
 
@@ -281,6 +294,37 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.get_by_role("button", name="删除", exact=True).click()
                 assert deleted.value.post_data_json == [item]
                 page.evaluate("localStorage.removeItem('tabName')")
+            active_book = found
+            responses["/getBookContent"] = "搜索试读正文"
+            responses["/getReadConfig"] = "{}"
+            responses["/getChapterList"] = [dict(index=0, title="第一章", url="/one", bookUrl=found["bookUrl"])]
+            for keep in [False, True]:
+                page.goto("about:blank")
+                page.goto(base + "/flutter/#/")
+                expect(page).to_have_title("书架")
+                page.wait_for_timeout(650)
+                page.mouse.click(117, 139)
+                page.locator("input:focus").first.wait_for(state="attached")
+                page.keyboard.insert_text(found["name"])
+                page.keyboard.press("Enter")
+                page.wait_for_function("""name => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => n.textContent.includes(name))""", arg=found["name"])
+                with page.expect_request(base + "/saveBook") as added:
+                    page.mouse.click(470, 83)
+                assert added.value.post_data_json == found
+                expect(page).to_have_title("在线雪原 | 第一章")
+                page.wait_for_timeout(350)
+                page.mouse.click(244, 153)
+                page.screenshot(path=out / "flutter-keep.png")
+                with page.expect_request(base + ("/saveBookProgress" if keep else "/deleteBook")) as action:
+                    page.get_by_role("button", name="确认" if keep else "否", exact=True).click()
+                payload = json.loads(action.value.post_data)
+                assert payload["name"] == found["name"] and payload["author"] == found["author"]
+                if not keep:
+                    assert payload["bookUrl"] == found["bookUrl"] and payload["isSeachBook"] is True
+                expect(page).to_have_title("书架")
+                assert page.evaluate("sessionStorage.getItem('isSeachBook')") is None
+            assert len([entry for entry in writes if entry[0] == "/deleteBook"]) == 1
             assert not errors, errors
             return snapshots
         if not diagnostic:

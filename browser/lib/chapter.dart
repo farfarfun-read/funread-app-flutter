@@ -251,7 +251,40 @@ class _ChapterState extends State<Chapter> {
     return Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, style: style);
   }
 
-  bool showTools = false;
+  bool showTools = false, leaving = false;
+  PointerDownEvent? press;
+  bool get temporary => session.getItem('isSeachBook') == 'true';
+
+  Future<void> leave() async {
+    if (leaving) return;
+    leaving = true;
+    try {
+      final keep = await showDialog<bool>(context: context, barrierDismissible: false,
+        builder: (ctx) => AlertDialog(title: const Text('放入书架'),
+          content: Text('是否将《$name》放入书架？'), actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('否')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认')),
+          ]));
+      if (keep == null || !mounted) return;
+      if (!keep) {
+        await service.request('deleteBook', {
+          'name': name, 'author': session.getItem('bookAuthor'), 'bookUrl': session.getItem('bookUrl'),
+          'chapterIndex': index, 'chapterPos': pos, 'isSeachBook': true,
+        });
+      }
+      if (!mounted) return;
+      session.removeItem('isSeachBook');
+      if (keep) {
+        persist();
+        save();
+      }
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) notify('$e');
+    } finally {
+      leaving = false;
+    }
+  }
 
   Future<void> catalog() async {
     final target = await showDialog<int>(context: context,
@@ -338,7 +371,7 @@ class _ChapterState extends State<Chapter> {
       mainAxisSize: mobile ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         tool('目录', Icons.list, catalog), tool('设置', Icons.settings_outlined, settings),
-        tool('书架', Icons.book, () => Navigator.pop(context)),
+        tool('书架', Icons.book, () => Navigator.maybePop(context)),
         tool('顶部', Icons.keyboard_arrow_up, () => scroll.jumpTo(0)),
         tool('底部', Icons.keyboard_arrow_down, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
       ]);
@@ -358,14 +391,29 @@ class _ChapterState extends State<Chapter> {
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
       offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
       child: Material(elevation: 4, child: Ink(decoration: popup, child: child))));
-    return PopScope(onPopInvokedWithResult: (popped, _) { if (popped) save(); },
+    return PopScope(canPop: !temporary, onPopInvokedWithResult: (popped, _) {
+      if (popped) {
+        if (!leaving) save();
+      } else if (temporary) {
+        leave();
+      }
+    },
       child: Title(title: title.isEmpty ? name : '$name | $title', color: color,
         child: Scaffold(backgroundColor: background.color,
           body: loading ? const Center(child: CircularProgressIndicator())
-          : error != null ? Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('$error · 书架')))
+          : error != null ? Center(child: TextButton(onPressed: () => Navigator.maybePop(context), child: Text('$error · 书架')))
           : mobile ? Stack(children: [
-              Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => showTools = !showTools), child: content)),
+              Positioned.fill(child: Listener(behavior: HitTestBehavior.opaque,
+                onPointerDown: (event) => press = event,
+                onPointerCancel: (_) => press = null,
+                onPointerUp: (event) {
+                  final start = press;
+                  press = null;
+                  if (start != null && start.pointer == event.pointer && (event.position - start.position).distance < 12 &&
+                      event.timeStamp - start.timeStamp < const Duration(milliseconds: 500)) {
+                    setState(() => showTools = !showTools);
+                  }
+                }, child: content)),
               Positioned(left: 0, right: 0, top: 0, child: bar(tools, true)),
               Positioned(left: 0, right: 0, bottom: 0, child: bar(arrows, false)),
             ])
