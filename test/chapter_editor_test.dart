@@ -36,6 +36,7 @@ void main() {
     final editableBounds = tester.getRect(find.byType(EditableText));
     expect(tester.getTopLeft(field).dx, bounds.left + 4);
     expect(tester.getTopLeft(field).dy, bounds.top + kToolbarHeight + 16);
+    expect(tester.getBottomRight(field).dy, bounds.bottom - 9);
     expect(editableBounds.left, bounds.left + 12);
     expect(editableBounds.right - editor.cursorWidth - 1, bounds.right - 12);
     expect(editor.style!.height, ui.kTextHeightNone);

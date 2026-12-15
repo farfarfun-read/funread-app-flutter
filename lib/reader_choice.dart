@@ -32,13 +32,14 @@ class _ChoiceState extends State<ReaderChoicePanel> {
       final charsets = config['charsets'] as List?;
       if (charsets != null) _charset ??= TextEditingController(text: initial);
       final style = TextStyle(fontSize: 18, color: color, letterSpacing: 0);
+      final singleAction = config['cancel'] == false;
       final field = InputDecorationThemeData(isDense: true,
-        contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
+        contentPadding: EdgeInsets.only(top: singleAction ? 11 : 12, bottom: singleAction ? 1 : 4),
         enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
         focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)));
       final editor = Material(color: Color(config['background']), child: SingleChildScrollView(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+          Padding(padding: EdgeInsets.fromLTRB(24, singleAction ? 21 : 20, 24, 0),
             child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
               height: 1.2, fontWeight: FontWeight.w500))),
           if (config['message'] != null)
@@ -56,9 +57,9 @@ class _ChoiceState extends State<ReaderChoicePanel> {
                 (entry) => entry.label.toLowerCase().startsWith(query.toLowerCase())).toList(),
               dropdownMenuEntries: [for (final name in charsets) DropdownMenuEntry<String>(value: name, label: name)],
             )),
-          Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 14), child: Row(
+          Padding(padding: EdgeInsetsDirectional.only(end: 12, top: singleAction ? 15 : 14), child: Row(
             mainAxisAlignment: MainAxisAlignment.end, children: [
-              for (final key in [if (config['cancel'] != false) 'cancel', 'ok'])
+              for (final key in [if (!singleAction) 'cancel', 'ok'])
                 TextButton(
                   onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _charset?.text ?? _value ?? initial)
                       : _channel.invokeMethod<void>('cancel'),

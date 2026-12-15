@@ -58,6 +58,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('CANCEL'), group ? findsOneWidget : findsNothing);
       expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isFalse);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration!.contentPadding, EdgeInsets.only(top: group ? 12 : 11, bottom: group ? 4 : 1));
       final updated = group ? ' 新组😀 ' : '';
       await tester.enterText(find.byType(TextFormField), updated);
       await tester.tap(find.text('OK'));

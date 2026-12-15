@@ -106,13 +106,14 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       child: IconTheme(data: IconThemeData(color: dark ? Colors.white70 : Colors.black54), child: Row(children: [
         Expanded(child: InkWell(onTap: () => _channel.invokeMethod<void>('title'),
           child: Container(alignment: AlignmentDirectional.centerStart,
-            padding: const EdgeInsetsDirectional.only(start: 16),
+            padding: const EdgeInsetsDirectional.only(start: 16, top: 2),
             child: Text(config['chapterTitle'], overflow: TextOverflow.ellipsis, maxLines: 1,
               style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 20,
                 fontWeight: FontWeight.w500, letterSpacing: 0))))),
         IconButton(tooltip: labels['save'], onPressed: () => _channel.invokeMethod<void>('save'),
           icon: ImageIcon(MemoryImage(config['saveIcon']))),
         SizedBox(width: 40, child: PopupMenuButton<String>(
+          padding: const EdgeInsetsDirectional.only(end: 4),
           tooltip: labels['more'], onOpened: () => _menu(true), onCanceled: () => _menu(false),
           onSelected: (action) {
             _menu(false);
@@ -134,12 +135,14 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       child: Column(children: [
         _toolbar(config),
         if (_revision >= 0) Expanded(child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 8), child: TextField(
+          padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 9), child: TextField(
             key: _field, controller: _controller, scrollController: _scroll,
             minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
             style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
-            decoration: const InputDecoration(isCollapsed: true,
-              contentPadding: EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 4)),
+            decoration: InputDecoration(isCollapsed: true,
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
+                color: Color(config['text']).withAlpha(128))),
+              contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 3)),
             textAlignVertical: TextAlignVertical.top,
             onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
         ))),
