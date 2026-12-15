@@ -113,10 +113,10 @@ for phase in original repeat warm upgrade; do
     elif [[ "$mode" == dialogs ]]; then
         files=("${dialog_panels[@]/%/.png}")
     else
-        files=(info.png chapters.png reader.png positions.txt)
+        files=(info.png chapters.png reader.png positions.txt webdav.txt)
     fi
     if [[ "$mode" == full ]]; then
-        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png exportType.png exportName.png exportCharset.png exportSection.png exportSectionReopened.png export.txt dictionary.png dictionaryLater.png dictEdit.png "${dialog_panels[@]/%/.png}" lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png audio.png audioTimer.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt webdav.txt shared.txt sockets.txt provider.txt)
+        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png exportType.png exportName.png exportCharset.png exportSection.png exportSectionReopened.png export.txt dictionary.png dictionaryLater.png dictEdit.png "${dialog_panels[@]/%/.png}" lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png audio.png audioTimer.png openUrl.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt shared.txt sockets.txt provider.txt)
     fi
     if [[ "$mode" == dialogs || "$mode" == full ]]; then
         files+=(photo.txt photoZoom.txt components.txt)
@@ -155,7 +155,9 @@ adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved
 if [[ "$mode" == reader ]]; then
     python3 .github/scripts/pixels.py "$out" info chapters reader "${reader_panels[@]}" | tee "$out/pixels.txt" || failed=1
     for phase in repeat warm upgrade; do
-        diff -u "$out/original-positions.txt" "$out/$phase-positions.txt" > "$out/$phase-positions.diff" || failed=1
+        for report in positions webdav; do
+            diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
+        done
     done
     maintenance "$out/maintenance-upgrade.txt" || failed=1
     adb uninstall "$app"

@@ -124,7 +124,13 @@ class UpgradeParityTest {
         val suite = InstrumentationRegistry.getArguments().getString("suite")
         if (phase != "original" && suite in listOf("full", "sources")) verifyRetainedCache()
         when (suite) {
-            "reader" -> return offlineReading(readerUrl)
+            "reader" -> {
+                checkFixtures(listOf(
+                    runCatching { directory.resolve("$phase-webdav.txt").writeText(offlineWebDav()) },
+                    runCatching { offlineReading(readerUrl) }
+                ))
+                return
+            }
             "dialogs" -> return checkFixtures(dialogs())
             "sources" -> {
                 val fixtures = listOf(
