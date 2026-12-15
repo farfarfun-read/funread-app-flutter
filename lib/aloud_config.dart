@@ -39,6 +39,9 @@ class _AloudConfigState extends State<AloudConfigPanel> {
 
   Future<void> _load() async {
     final revision = ++_revision;
+    // Room can refresh the engines while the first pair of icons is still decoding.
+    final defer = widget.engines && _config == null;
+    if (defer) WidgetsBinding.instance.deferFirstFrame();
     try {
       final config = await _channel.invokeMapMethod('config');
       if (!mounted || revision != _revision) return;
@@ -61,6 +64,8 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       });
     } on PlatformException catch (error) {
       if (mounted && revision == _revision) setState(() => _error = error.message ?? error.code);
+    } finally {
+      if (defer) WidgetsBinding.instance.allowFirstFrame();
     }
   }
 
