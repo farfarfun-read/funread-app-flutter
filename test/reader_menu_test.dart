@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_menu.dart';
 
+import 'reader_panel.dart';
+
 void main() {
   testWidgets('reader menu follows chapter edges, seeks on release and separates long press', (tester) async {
     const channel = MethodChannel('funread/readerMenu');
@@ -27,7 +29,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
       width: 320, height: 120, child: ReaderMenuPanel()))));
-    await tester.pumpAndSettle();
+    await waitForPanel(tester, 4);
     expect(calls.single.method, 'height');
     expect(calls.single.arguments, greaterThanOrEqualTo(104));
     calls.clear();

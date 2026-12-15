@@ -843,6 +843,7 @@ class UpgradeParityTest {
                         context.getString(R.string.chapter_list), aloud, context.getString(R.string.interface_setting),
                         context.getString(R.string.setting))
                     screenshot("readerMenu")
+                    readerPrompts(it, ::screenshot)
                     clickLabel(aloud, hold = true)
                 } finally {
                     val restore = LocalConfig.edit()

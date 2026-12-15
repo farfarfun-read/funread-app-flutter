@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_chapter_jump" translatable="false">章节跳转确认</string>
+    <string name="reader_chapter_jump_message" translatable="false">确定要跳转章节吗？</string>
+</resources>

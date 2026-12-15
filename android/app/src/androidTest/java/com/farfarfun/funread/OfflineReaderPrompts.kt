@@ -1,0 +1,99 @@
+package com.farfarfun.funread
+
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.ui.book.read.ReadBookActivity
+import com.farfarfun.funread.ui.book.read.ReadMenu
+import com.farfarfun.funread.utils.defaultSharedPreferences
+import org.junit.Assert.assertEquals
+
+internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val prefs = context.defaultSharedPreferences
+    val browser = PreferKey.readUrlOpenInBrowser
+    val progress = PreferKey.progressBarBehavior
+    val original = prefs.all
+    val chapters = ReadBook.simulatedChapterSize
+    val position = ReadBook.durChapterPos
+    val prior = context.getString(R.string.previous_chapter)
+    val no = context.getString(R.string.no)
+    val question = context.getString(R.string.use_browser_open)
+    fun openBrowserPrompt() {
+        scenario.onActivity { activity ->
+            check(checkNotNull(activity.findViewById<View>(R.id.tv_chapter_name)).performLongClick())
+        }
+        expectVisible(context.getString(R.string.open_fun), question, no, context.getString(android.R.string.ok))
+    }
+    try {
+        AppConfig.readUrlInBrowser = true
+        openBrowserPrompt()
+        capture("readerBrowser")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        expectVisible(prior, absent = question)
+        check(AppConfig.readUrlInBrowser)
+        openBrowserPrompt()
+        clickLabel(no)
+        expectVisible(prior, absent = question)
+        check(!AppConfig.readUrlInBrowser)
+        openBrowserPrompt()
+        clickLabel(context.getString(android.R.string.ok))
+        expectVisible(prior, absent = question)
+        check(AppConfig.readUrlInBrowser)
+
+        check(prefs.edit().putString(progress, "chapter").commit())
+        scenario.onActivity { activity ->
+            ReadBook.simulatedChapterSize = 5
+            checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
+        }
+        // Both APKs place the slider between the two chapter labels.
+        fun row(node: AccessibilityNodeInfo): Int? {
+            if (node.text?.toString() == prior || node.contentDescription?.toString() == prior) {
+                return Rect().apply { node.getBoundsInScreen(this) }.centerY()
+            }
+            for (i in 0 until node.childCount) row(node.getChild(i) ?: continue)?.let { return it }
+            return null
+        }
+        for (back in listOf(false, true)) {
+            instrumentation.waitForIdleSync()
+            SystemClock.sleep(300)
+            val y = checkNotNull(row(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
+            val x = context.resources.displayMetrics.widthPixels / 2f
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y.toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                instrumentation.sendPointerSync(event)
+                event.recycle()
+            }
+            expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes))
+            if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            else {
+                capture("readerChapter")
+                clickLabel(no)
+            }
+            expectVisible(prior, absent = "章节跳转确认")
+            assertEquals(0, ReadBook.durChapterIndex)
+            assertEquals(position, ReadBook.durChapterPos)
+        }
+    } finally {
+        val restore = prefs.edit()
+        if (browser in original) restore.putBoolean(browser, original[browser] as Boolean) else restore.remove(browser)
+        if (progress in original) restore.putString(progress, original[progress] as String) else restore.remove(progress)
+        check(restore.commit())
+        scenario.onActivity { activity ->
+            ReadBook.simulatedChapterSize = chapters
+            checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
+        }
+    }
+}

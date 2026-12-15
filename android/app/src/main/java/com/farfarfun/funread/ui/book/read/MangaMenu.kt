@@ -14,7 +14,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.databinding.ViewMangaMenuBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.source.getSourceType
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
@@ -187,15 +186,7 @@ class MangaMenu @JvmOverloads constructor(
             }
         }
         val chapterViewLongClickListener = OnLongClickListener {
-            context.alert(R.string.open_fun) {
-                setMessage(R.string.use_browser_open)
-                okButton {
-                    AppConfig.readUrlInBrowser = true
-                }
-                noButton {
-                    AppConfig.readUrlInBrowser = false
-                }
-            }
+            confirmBrowser()
             true
         }
         tvChapterName.setOnClickListener(chapterViewClickListener)

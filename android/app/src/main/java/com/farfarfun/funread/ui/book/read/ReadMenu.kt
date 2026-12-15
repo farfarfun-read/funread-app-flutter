@@ -24,7 +24,6 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.source.getSourceType
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.Selector
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.bottomBackground
@@ -353,15 +352,7 @@ class ReadMenu @JvmOverloads constructor(
             if (ReadBook.isLocalBook) {
                 return@OnLongClickListener true
             }
-            context.alert(R.string.open_fun) {
-                setMessage(R.string.use_browser_open)
-                okButton {
-                    AppConfig.readUrlInBrowser = true
-                }
-                noButton {
-                    AppConfig.readUrlInBrowser = false
-                }
-            }
+            confirmBrowser()
             true
         }
         tvChapterName.setOnClickListener(chapterViewClickListener)
@@ -447,17 +438,15 @@ class ReadMenu @JvmOverloads constructor(
                 if (confirmSkipToChapter) {
                     callBack.skipToChapter(seekPosition)
                 } else {
-                    context.alert("章节跳转确认", "确定要跳转章节吗？") {
-                        yesButton {
-                            confirmSkipToChapter = true
-                            callBack.skipToChapter(seekPosition)
-                        }
-                        noButton { upSeekBar() }
-                        onCancelled { upSeekBar() }
-                    }
+                    confirmChapter()
                 }
             }
         }
+    }
+
+    internal fun acceptChapter() {
+        confirmSkipToChapter = true
+        callBack.skipToChapter(seekPosition)
     }
 
     private fun initAnimation() {
