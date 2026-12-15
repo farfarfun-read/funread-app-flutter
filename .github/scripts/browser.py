@@ -591,6 +591,7 @@ def upload(browser, flutter):
             page.emulate_media(color_scheme=scheme)
             page.wait_for_timeout(350)
             page.screenshot(path=out / f"{version}-upload-list{suffix}.png", full_page=True)
+            assert page.evaluate("document.documentElement.scrollWidth") == width, (version, width)
         page.set_viewport_size({"width": 1366, "height": 900})
         page.emulate_media(color_scheme="light")
         page.wait_for_timeout(350)

@@ -1,6 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+class ServiceIcon extends CustomPainter {
+  const ServiceIcon(this.route, this.color);
+  final String route;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final path = switch (route) {
+      '/' => (Path()
+        ..moveTo(4, 19.5)..lineTo(4, 4.5)..arcToPoint(const Offset(6.5, 2), radius: const Radius.circular(2.5))
+        ..lineTo(20, 2)..lineTo(20, 22)..lineTo(6.5, 22)
+        ..arcToPoint(const Offset(6.5, 17), radius: const Radius.circular(2.5))..lineTo(20, 17)),
+      '/bookSource' => (Path()
+        ..moveTo(16, 18)..lineTo(22, 12)..lineTo(16, 6)
+        ..moveTo(8, 6)..lineTo(2, 12)..lineTo(8, 18)),
+      '/rssSource' => (Path()
+        ..moveTo(4, 11)..arcToPoint(const Offset(13, 20), radius: const Radius.circular(9))
+        ..moveTo(4, 4)..arcToPoint(const Offset(20, 20), radius: const Radius.circular(16))
+        ..addOval(const Rect.fromLTWH(4, 18, 2, 2))),
+      _ => (Path()
+        ..moveTo(21, 15)..lineTo(21, 19)..arcToPoint(const Offset(19, 21), radius: const Radius.circular(2))
+        ..lineTo(5, 21)..arcToPoint(const Offset(3, 19), radius: const Radius.circular(2))..lineTo(3, 15)
+        ..moveTo(17, 8)..lineTo(12, 3)..lineTo(7, 8)..moveTo(12, 3)..lineTo(12, 15)),
+    };
+    canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
+      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(ServiceIcon oldDelegate) => route != oldDelegate.route || color != oldDelegate.color;
+}
+
 class ServiceNavigation extends StatefulWidget {
   const ServiceNavigation({super.key});
   @override
@@ -10,10 +43,10 @@ class ServiceNavigation extends StatefulWidget {
 class _ServiceNavigationState extends State<ServiceNavigation> {
   String? hover, focus;
   static const entries = [
-    ('/', Icons.menu_book_outlined, '网页书架', '浏览同步书架、搜索在线书籍，在电脑或平板浏览器中沉浸阅读'),
-    ('/bookSource', Icons.edit_outlined, '书源管理', '可视化编辑、导入导出与实时调试书源规则，支持快捷键高效操作'),
-    ('/rssSource', Icons.rss_feed, '订阅源管理', '管理与调试 RSS 订阅源规则，快速同步推送至手机端 FunRead'),
-    ('/uploadBook', Icons.upload_outlined, 'WiFi 传书', '拖拽或选择本地 TXT、EPUB、UMD、PDF 等电子书文件一键传至手机'),
+    ('/', '网页书架', '浏览同步书架、搜索在线书籍，在电脑或平板浏览器中沉浸阅读'),
+    ('/bookSource', '书源管理', '可视化编辑、导入导出与实时调试书源规则，支持快捷键高效操作'),
+    ('/rssSource', '订阅源管理', '管理与调试 RSS 订阅源规则，快速同步推送至手机端 FunRead'),
+    ('/uploadBook', 'WiFi 传书', '拖拽或选择本地 TXT、EPUB、UMD、PDF 等电子书文件一键传至手机'),
   ];
 
   @override
@@ -27,7 +60,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
     final width = MediaQuery.sizeOf(context).width;
     final pad = (width * .05).clamp(20.0, 48.0).toDouble();
     final font = (width * .05).clamp(28.0, 40.0).toDouble();
-    Widget tile(String route, IconData icon, String title, String description) {
+    Widget tile(String route, String title, String description) {
       final active = hover == route;
       final focused = focus == route;
       return Semantics(link: true, child: AnimatedContainer(
@@ -47,7 +80,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
               Container(width: 44, height: 44, decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12)),
-                child: Icon(icon, size: 22, color: accent)),
+                alignment: Alignment.center, child: CustomPaint(size: const Size.square(22), painter: ServiceIcon(route, accent))),
               Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
               Text(description, style: TextStyle(fontSize: 13, height: 1.55, color: secondary)),
             ])),
@@ -75,8 +108,8 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
                 final columns = ((size.maxWidth + 16) ~/ 236).clamp(1, 3);
                 final itemWidth = (size.maxWidth - 16 * (columns - 1)) / columns;
                 return SizedBox(width: size.maxWidth, child: Wrap(spacing: 16, runSpacing: 16, children: [
-                  for (final (route, icon, title, description) in entries)
-                    SizedBox(width: itemWidth, child: tile(route, icon, title, description)),
+                  for (final (route, title, description) in entries)
+                    SizedBox(width: itemWidth, child: tile(route, title, description)),
                 ]));
               }),
               const SizedBox(height: 32),

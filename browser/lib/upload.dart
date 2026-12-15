@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'navigation.dart';
+
 class _DropBorder extends CustomPainter {
   const _DropBorder(this.color);
   final Color color;
@@ -23,25 +25,6 @@ class _DropBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(_DropBorder oldDelegate) => color != oldDelegate.color;
-}
-
-class _UploadIcon extends CustomPainter {
-  const _UploadIcon(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24);
-    final path = Path()
-      ..moveTo(21, 15)..lineTo(21, 19)..arcToPoint(const Offset(19, 21), radius: const Radius.circular(2))
-      ..lineTo(5, 21)..arcToPoint(const Offset(3, 19), radius: const Radius.circular(2))..lineTo(3, 15)
-      ..moveTo(17, 8)..lineTo(12, 3)..lineTo(7, 8)..moveTo(12, 3)..lineTo(12, 15);
-    canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
-      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-  }
-
-  @override
-  bool shouldRepaint(_UploadIcon oldDelegate) => color != oldDelegate.color;
 }
 
 class _Transfer {
@@ -249,7 +232,7 @@ class _UploadBooksState extends State<UploadBooks> {
                 child: DefaultTextStyle.merge(textAlign: TextAlign.center, child: Column(children: [
                   Container(width: 52, height: 52, decoration: BoxDecoration(
                     color: soft, borderRadius: BorderRadius.circular(14)), alignment: Alignment.center,
-                    child: CustomPaint(size: const Size.square(26), painter: _UploadIcon(accent))),
+                    child: CustomPaint(size: const Size.square(26), painter: ServiceIcon('/uploadBook', accent))),
                   const SizedBox(height: 14),
                   label('拖拽电子书文件到此处，或点击选择文件', 17, color: ink, bold: true),
                   const SizedBox(height: 8),
