@@ -15,7 +15,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
 responses = {
-    "/getBookshelf": [book], "/getReadConfig": "{}", "/getBookSources": [], "/getRssSources": [],
+    "/saveBookSource": "", "/saveRssSource": "", "/getBookshelf": [book], "/getReadConfig": "{}", "/getBookSources": [], "/getRssSources": [],
     "/getChapterList": [dict(index=0, title="第一章", url="/one", bookUrl=book["bookUrl"])],
     "/getBookContent": "风吹过山谷。\n第二段，甲😀乙𠮷。", "/saveBookProgress": "", "/saveReadConfig": "",
 }
@@ -65,6 +65,8 @@ def replay(browser, version, checkout, *, diagnostic):
 
     page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN",
                             timezone_id="Asia/Shanghai", service_workers="block")
+    if flutter:
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
     page.route("**/*", serve)
     page.route_web_socket("**/*", lambda ws: None)
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
@@ -129,6 +131,37 @@ def replay(browser, version, checkout, *, diagnostic):
             actual = json.loads(progress.value.post_data)
             for field in ("name", "author", "durChapterIndex", "durChapterPos", "durChapterTitle"):
                 assert actual[field] == book[field], actual
+            for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
+                page.goto("about:blank")
+                page.goto(base + "/flutter/#/" + name)
+                expect(page).to_have_title(title)
+                page.wait_for_timeout(700)
+                page.mouse.click(180, y)
+                page.keyboard.insert_text("离线编辑测试")
+                frame(name, "源域名")
+                assert page.url.endswith("#/" + name)
+                page.mouse.click(684, 395)
+                page.wait_for_timeout(300)
+                page.mouse.click(860, 175)
+                page.keyboard.press("Control+a")
+                page.keyboard.press("Control+c")
+                copied = json.loads(page.evaluate("navigator.clipboard.readText()"))
+                prefix = "bookSource" if name == "bookSource" else "source"
+                assert copied[prefix + "Url"] == "离线编辑测试", copied
+                item = {prefix + "Url": "https://fixture.invalid", prefix + "Name": "离线雪😀",
+                        "header": " ", "customOrder": 7, "enabled": False}
+                if name == "bookSource":
+                    item.update(bookSourceType=0, ruleSearch={"name": "h2", "author": "  "})
+                page.keyboard.press("Control+a")
+                page.keyboard.insert_text(json.dumps(item, ensure_ascii=False))
+                page.mouse.click(684, 435)
+                page.wait_for_timeout(300)
+                with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
+                    page.mouse.click(684, 635)
+                del item["header"]
+                if name == "bookSource":
+                    del item["ruleSearch"]["author"]
+                assert saved.value.post_data_json == item, saved.value.post_data
             assert not errors, errors
             return snapshots
         if not diagnostic:
@@ -170,7 +203,7 @@ def replay(browser, version, checkout, *, diagnostic):
         assert not errors, errors
         return snapshots
     finally:
-        if len(snapshots) != (3 if flutter else 5 if diagnostic else 4):
+        if len(snapshots) != (5 if diagnostic else 4):
             page.screenshot(path=out / f"{version}-error.png")
         (out / f"{version}.json").write_text(json.dumps(
             dict(pages=snapshots, requests=requests, writes=writes, errors=errors), ensure_ascii=False, indent=2))

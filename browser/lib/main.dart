@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import 'chapter.dart';
 import 'service.dart';
+import 'sources.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
@@ -14,7 +15,11 @@ void main() {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
     home: const Shelf(),
-    routes: {'/chapter': (_) => const Chapter()},
+    routes: {
+      '/chapter': (_) => const Chapter(),
+      '/bookSource': (_) => const Sources(book: true),
+      '/rssSource': (_) => const Sources(book: false),
+    },
   ));
 }
 
@@ -237,7 +242,10 @@ class _ShelfState extends State<Shelf> {
             Padding(padding: const EdgeInsets.only(right: 8), child: OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: secondary, textStyle: const TextStyle(fontSize: 12),
                 minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10)),
-              onPressed: () => web.window.location.assign('/vue/index.html#/${link.key}'), child: Text(link.value))),
+              onPressed: () async {
+                await Navigator.pushNamed(context, '/${link.key}');
+                if (mounted) setState(() {});
+              }, child: Text(link.value))),
         ]),
       ],
     ]);

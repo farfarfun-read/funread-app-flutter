@@ -21,7 +21,7 @@ class Service {
   };
   int day = 0;
 
-  Future<dynamic> request(String path, [Json? body]) async {
+  Future<dynamic> request(String path, [Object? body]) async {
     final url = base.resolve(path);
     if (url.origin != base.origin) throw const FormatException('地址错误');
     final options = body == null ? web.RequestInit() : web.RequestInit(

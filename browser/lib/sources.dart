@@ -1,0 +1,310 @@
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:web/web.dart' as web;
+
+import 'service.dart';
+
+class Sources extends StatefulWidget {
+  const Sources({super.key, required this.book});
+  final bool book;
+  @override
+  State<Sources> createState() => _SourcesState();
+}
+
+class _SourcesState extends State<Sources> {
+  final text = TextEditingController();
+  final keyword = TextEditingController();
+  final storage = web.window.localStorage;
+  final tabs = const {'editTab': '编辑源', 'editDebug': '调试源', 'editList': '源列表', 'editHelp': '帮助信息'};
+  late final schema = rootBundle.loadString('schemas/${widget.book ? 'book' : 'rss'}.json')
+      .then((value) => jsonDecode(value) as Json);
+  late Json current = empty();
+  late String tab = tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab';
+  String section = 'base', filter = '', log = '';
+  int revision = 0;
+  web.WebSocket? socket;
+  List<Json> sources = [];
+  Set<String> failed = {};
+  bool busy = false;
+  String get kind => widget.book ? 'BookSource' : 'RssSource';
+  String get prefix => widget.book ? 'bookSource' : 'source';
+  String get url => '${prefix}Url';
+  String get name => '${prefix}Name';
+  String get title => widget.book ? '书源管理' : '订阅源管理';
+  bool get night => service.config['theme'] == 6;
+  Color get ink => Color(night ? 0xffe5e7eb : 0xff1f2329);
+  Color get line => Color(night ? 0xff2a3142 : 0xffdcdfe6);
+  static const blue = Color(0xff105ffa);
+
+  Json empty() => widget.book ? {for (final key in ['ruleSearch', 'ruleBookInfo', 'ruleToc', 'ruleContent', 'ruleExplore']) key: <String, dynamic>{}} : {};
+  Json copy(Json value) => jsonDecode(jsonEncode(value)) as Json;
+
+  @override
+  void dispose() {
+    socket?.close();
+    text.dispose();
+    keyword.dispose();
+    super.dispose();
+  }
+
+  void message(String value) {
+    if (mounted) ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  void select(String key) {
+    storage.setItem('tabName', key);
+    setState(() => tab = key);
+  }
+
+  void replace(Json item, {bool undo = false}) {
+    Json history;
+    try {
+      history = jsonDecode(storage.getItem('history') ?? '') as Json;
+      if (history['new'] is! List || history['old'] is! List) throw const FormatException();
+    } catch (_) {
+      history = {'new': [], 'old': []};
+    }
+    final stack = history[undo ? 'old' : 'new'] as List;
+    if (undo) {
+      final items = history['new'] as List;
+      if (items.isEmpty) return;
+      item = items.removeLast() as Json;
+    }
+    stack.add(current);
+    if (stack.length > 50) stack.removeAt(0);
+    storage.setItem('history', jsonEncode(history));
+    setState(() {
+      current = copy(item);
+      revision++;
+    });
+  }
+
+  void normalize(Json item) {
+    item.removeWhere((_, value) => value == null || value is String && value.trim().isEmpty);
+    for (final value in item.values.whereType<Json>()) {
+      normalize(value);
+    }
+  }
+
+  void debug(Json item) {
+    select('editDebug');
+    socket?.close();
+    final ws = socket = web.WebSocket(service.socket(widget.book ? 'bookSourceDebug' : 'rssSourceDebug').toString());
+    final key = keyword.text.isNotEmpty ? keyword.text :
+      widget.book ? item['ruleSearch']?['checkKeyWord'] ?? '我的' : '';
+    setState(() => log = '');
+    ws.onopen = ((web.Event _) => ws.send(jsonEncode({'tag': item[url], 'key': key}).toJS)).toJS;
+    ws.onmessage = ((web.MessageEvent event) {
+      if (mounted && socket == ws) setState(() => log += '${(event.data as JSString).toDart}\n');
+    }).toJS;
+    ws.onerror = ((web.Event _) { if (mounted && socket == ws) message('连接异常'); }).toJS;
+  }
+
+  Future<void> act(String action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      switch (action) {
+        case '生成源':
+          text.text = const JsonEncoder.withIndent('    ').convert(current);
+          select('editTab');
+        case '编辑源':
+          final item = jsonDecode(text.text);
+          if (item is! Json) throw const FormatException('粘贴的源格式错误');
+          replace(item);
+        case '撤销操作':
+          replace({}, undo: true);
+        case '清空表单':
+        case '清除历史':
+          replace(empty());
+          text.clear();
+          if (action == '清除历史') storage.setItem('history', '{"new":[],"old":[]}');
+        case '拉取源':
+          final data = await service.request('get${kind}s');
+          if (!mounted) return;
+          sources = (data as List).cast<Json>().toList();
+          failed.clear();
+          select('editList');
+          message('成功拉取${sources.length}条源');
+        case '推送源':
+          select('editList');
+          if (sources.isEmpty) {
+            message('空空如也');
+            return;
+          }
+          final data = await service.request('save${kind}s', sources) as List;
+          final saved = data.map((v) => v[url]).toSet();
+          failed = sources.map((v) => v[url] as String).where((v) => !saved.contains(v)).toSet();
+          message('共计: ${sources.length} 条  成功: ${data.length} 条  失败: ${failed.length} 条');
+        case '调试源':
+        case '保存源':
+          final item = copy(current);
+          if (action == '保存源') {
+            normalize(item);
+            if ([name, url, if (widget.book) 'bookSourceType'].any((key) => item[key] == null)) {
+              message('请检查<必填>项是否全部填写');
+              return;
+            }
+          }
+          await service.request('save$kind', item);
+          if (!mounted) return;
+          if (action == '调试源') {
+            debug(item);
+            return;
+          }
+          final rows = {for (final row in sources) row[url]: row};
+          rows[item[url]] = item;
+          sources = rows.values.toList();
+          message('源《${item[name]}》已成功保存到「FunRead」');
+        case '主题':
+          service.config['theme'] = night ? service.day : 6;
+          await service.request('saveReadConfig', service.config);
+      }
+    } catch (e) {
+      message(e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  InputDecoration decoration(String? hint) => InputDecoration(isDense: true,
+    hintText: hint, hintStyle: const TextStyle(fontSize: 14, color: Color(0xffa8abb2)), hintMaxLines: 1,
+    contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 11),
+    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
+    focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: blue)));
+
+  Widget field(Json spec) {
+    final id = spec['id'] as String;
+    final group = spec['namespace'] as String?;
+    final nested = group == null ? current : current[group];
+    final value = nested is Json ? nested[id] : null;
+    void change(Object? v) {
+      if (group == null) {
+        current[id] = v;
+      } else {
+        if (current[group] is! Json) current[group] = <String, dynamic>{};
+        current[group][id] = v;
+      }
+    }
+    final number = spec['type'] == 'Number';
+    final choices = spec['array'] as List?;
+    final input = switch (spec['type']) {
+      'Boolean' => Align(alignment: Alignment.centerLeft, child: Switch(
+        value: value == true, onChanged: (v) => setState(() => change(v)))),
+      'Array' => DropdownButtonFormField<int>(initialValue: value is int && value >= 0 && value < choices!.length ? value : null,
+        hint: const Text('Select'), decoration: decoration(null), isExpanded: true,
+        items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
+        onChanged: change),
+      _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: number ? 1 : null,
+        keyboardType: number ? TextInputType.number : TextInputType.multiline,
+        inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
+        decoration: decoration(spec['hint']), style: TextStyle(fontSize: 14, color: ink),
+        onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
+    };
+    return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
+      child: Row(children: [
+        SizedBox(width: 56, child: Text.rich(TextSpan(children: [
+          if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Colors.red)),
+          TextSpan(text: spec['title']),
+        ]), textAlign: TextAlign.end, style: TextStyle(color: ink, fontSize: 14))),
+        const SizedBox(width: 12),
+        Expanded(child: Semantics(label: spec['title'], child: input)),
+      ]));
+  }
+
+  Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
+    Container(height: 40, decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+      child: ListView(scrollDirection: Axis.horizontal, children: [
+        for (final e in labels.entries) Padding(padding: const EdgeInsets.only(right: 40),
+          child: InkWell(onTap: () => tap(e.key), child: Container(alignment: Alignment.center,
+            decoration: e.key == active ? const BoxDecoration(border: Border(bottom: BorderSide(color: blue, width: 2))) : null,
+            child: Text(e.value, style: TextStyle(color: e.key == active ? blue : ink, fontSize: 14))))),
+      ]));
+
+  Widget tools() {
+    const actions = {
+      '推送源': Icons.upload, '拉取源': Icons.download, '生成源': Icons.keyboard_double_arrow_right,
+      '编辑源': Icons.keyboard_double_arrow_left, '清空表单': Icons.delete_outline, '撤销操作': Icons.undo,
+      '清除历史': Icons.delete, '调试源': Icons.play_circle_outline, '保存源': Icons.check,
+    };
+    return SizedBox(width: 128, child: Center(child: SingleChildScrollView(child: Column(
+      children: [for (final e in actions.entries) Padding(padding: const EdgeInsets.all(4),
+        child: SizedBox(width: 108, height: 32, child: OutlinedButton.icon(
+          onPressed: busy ? null : () => act(e.key), icon: Icon(e.value, size: 14), label: Text(e.key),
+          style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, side: BorderSide(color: line),
+            backgroundColor: e.key == '保存源' ? blue : null,
+            foregroundColor: e.key == '保存源' ? Colors.white : e.key.startsWith('清') ? Colors.red : ink),
+        )))],
+    ))));
+  }
+
+  Widget panel() {
+    if (tab == 'editList') {
+      final rows = sources.where((row) => ['Name', 'Url', 'Group', 'Comment'].any(
+        (suffix) => (row['$prefix$suffix'] ?? '').toString().contains(filter))).toList();
+      return Column(children: [
+        TextField(decoration: decoration('搜索'), onChanged: (v) => setState(() => filter = v)),
+        Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
+          final row = rows[i];
+          return ListTile(title: Text(row[name] ?? '', style: TextStyle(color: failed.contains(row[url]) ? Colors.red : ink)),
+            subtitle: Text(row[url] ?? ''), onTap: () => replace(row));
+        })),
+      ]);
+    }
+    if (tab == 'editDebug') return Column(children: [
+      TextField(controller: keyword, decoration: decoration('搜索关键字'), onSubmitted: (_) => act('调试源')),
+      Expanded(child: SingleChildScrollView(child: SelectableText(log, style: TextStyle(color: ink)))),
+    ]);
+    if (tab == 'editHelp') return SelectableText(widget.book
+      ? '生成源可将左侧表单转换为 JSON。编辑源可将 JSON 写回表单。调试源会先保存当前书源。'
+      : '分类地址每行填写一项，格式为名称::链接。调试源会先保存当前订阅源。', style: TextStyle(color: ink));
+    return TextField(controller: text, expands: true, minLines: null, maxLines: null,
+      textAlignVertical: TextAlignVertical.top, style: TextStyle(fontSize: 13, color: ink),
+      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP"));
+  }
+
+  @override
+  Widget build(BuildContext context) => Title(title: title, color: ink,
+    child: Scaffold(backgroundColor: Color(night ? 0xff1a1f2b : 0xffffffff),
+      body: SafeArea(child: Column(children: [
+        Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+          child: Row(children: [
+            InkWell(onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
+              child: Text('趣读', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
+            Text('   /   $title   ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: ink)),
+            for (final book in [true, false]) TextButton(onPressed: () {
+              if (book != widget.book) Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource');
+            }, style: TextButton.styleFrom(minimumSize: const Size(44, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
+              child: Text(book ? '书源' : '订阅源', style: TextStyle(color: book == widget.book ? blue : Colors.grey, fontSize: 12))),
+            const Spacer(),
+            IconButton(onPressed: () => act('主题'), icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 14, color: ink)),
+          ])),
+        Expanded(child: FutureBuilder<Json>(future: schema, builder: (_, snap) {
+          if (snap.hasError) return Text('${snap.error}');
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final groups = snap.requireData;
+          final fields = (groups[section]['children'] as List).cast<Json>();
+          return SingleChildScrollView(scrollDirection: Axis.horizontal, child: SizedBox(
+            width: MediaQuery.sizeOf(context).width.clamp(900, double.infinity).toDouble(),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
+              Expanded(child: Column(children: [
+                strip({for (final g in groups.entries) g.key: g.value['name']}, section,
+                  (key) => setState(() => section = key)),
+                Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
+                  children: fields.map(field).toList())),
+              ])),
+              tools(),
+              Expanded(child: Column(children: [
+                strip(tabs, tab, select),
+                Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
+              ])),
+            ]))));
+        })),
+      ]))));
+}

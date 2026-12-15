@@ -95,7 +95,8 @@ internal fun offlineExport(): String {
             assertEquals(5, entries.size)
             for ((i, entry) in entries.withIndex()) {
                 val html = zip.getInputStream(entry).bufferedReader().use { it.readText() }
-                check("Part ${i + 1}" in html && "🔒" !in html)
+                val heading = """<h2 class="head"><span class="chapter-sequence-number">Part</span><br />${i + 1}</h2>"""
+                check(heading in html && "🔒" !in html) { "${entry.name}: $html" }
                 when (i) {
                     0 -> check("null" !in html && "段落1" !in html)
                     2 -> check("null" in html)
