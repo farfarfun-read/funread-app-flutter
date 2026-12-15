@@ -42,13 +42,14 @@ class _ExportSectionState extends State<ExportSectionPanel> {
       return Padding(padding: const EdgeInsetsDirectional.only(start: 6, top: 12),
         child: Semantics(checked: checked, child: InkWell(
           onTap: () => setState(() {
+            final wasChecked = all ? _all : _custom;
             if (all) {
-              _all = !checked;
+              _all = !wasChecked;
             } else {
-              _custom = !checked;
+              _custom = !wasChecked;
             }
             // Both Android checkboxes can be unchecked. Only checking one changes field state.
-            if (!checked) {
+            if (!wasChecked) {
               _all = all;
               _custom = !all;
               _enabled = !all;

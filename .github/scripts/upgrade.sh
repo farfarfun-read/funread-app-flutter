@@ -4,7 +4,8 @@ set -euo pipefail
 app=com.farfarfun.funread.debug
 # Retain host resource readings in the Actions log even if the runner is stopped.
 while true; do
-    free --mebi | grep '^Mem:'
+    free --mebi
+    ps -eo pid,comm,rss --sort=-rss | sed -n '1,6p'
     df -h "$RUNNER_TEMP" | tail -1
     sleep 45
 done >&2 &

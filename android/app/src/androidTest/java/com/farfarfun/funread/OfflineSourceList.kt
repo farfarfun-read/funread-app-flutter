@@ -407,10 +407,6 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                     !!document.body && document.body.innerText.includes('雪与风')]""")
             } while (state != "[true,true,true,true]" && SystemClock.elapsedRealtime() < deadline)
             assertEquals("RSS new document, complete, title, body", "[true,true,true,true]", state)
-            // Chromium replaces its virtual nodes when the document reloads.
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
-            }
             expectVisible(add, "CI Offline RSS")
             clickLabel(add)
             expectVisible(article.title, article.group, delete)

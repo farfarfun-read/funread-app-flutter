@@ -109,9 +109,12 @@ internal fun visibleText(node: AccessibilityNodeInfo): String = buildString {
 internal fun expectVisible(vararg expected: String, absent: String? = null) {
     val deadline = SystemClock.elapsedRealtime() + 20000
     var actual = ""
+    var misses = 0
     while (SystemClock.elapsedRealtime() < deadline) {
         actual = automation.rootInActiveWindow?.let(::visibleText).orEmpty()
         if (expected.all { actual.contains(it) } && (absent == null || absent !in actual)) return
+        // Chromium can reuse a WebView node ID on refresh or Activity recreation.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ++misses % 5 == 0) automation.clearCache()
         SystemClock.sleep(200)
     }
     throw AssertionError("Expected ${expected.toList()}, excluded $absent in $actual")
@@ -917,7 +920,9 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
         expectVisible(all, split, "name + epubIndex")
         capture("exportSection")
         clickLabel(all)
+        expectVisible(all, split, absent = "Execute script")
         clickLabel(split)
+        expectVisible("Execute script")
         clickLabel(context.getString(R.string.ok), ignoreCase = true)
         expectVisible(context.getString(R.string.error_scope_input))
         clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)

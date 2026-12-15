@@ -30,6 +30,22 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 
+private const val cacheBookUrl = "https://offline.invalid/cache-lifecycle"
+
+internal fun verifyRetainedCache() {
+    val marker = InstrumentationRegistry.getInstrumentation().targetContext.filesDir.resolve("ci-cache-pid")
+    check(marker.readText().toInt() != android.os.Process.myPid())
+    val book = checkNotNull(appDb.bookDao.getBook(cacheBookUrl))
+    val chapters = appDb.bookChapterDao.getChapterList(cacheBookUrl)
+    assertEquals(3, chapters.size)
+    assertEquals("保留原缓存", BookHelp.getContent(book, chapters.first()))
+    assertEquals("后台缓存", chapters.last().title)
+    check("离线正文😀" in checkNotNull(BookHelp.getContent(book, chapters.last())))
+    check(marker.delete())
+    BookHelp.clearCache(book)
+    appDb.bookDao.delete(book)
+}
+
 internal fun offlineCache(): String = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -56,7 +72,7 @@ internal fun offlineCache(): String = buildString {
         ruleContent = ContentRule(content = "@CSS:main@html"))
     val phase = InstrumentationRegistry.getArguments().getString("phase")
     val marker = context.filesDir.resolve("ci-cache-pid")
-    val book = Book(bookUrl = "https://offline.invalid/cache-lifecycle", origin = origin, name = "CI Cache",
+    val book = Book(bookUrl = cacheBookUrl, origin = origin, name = "CI Cache",
         author = "CI", tocUrl = "$origin/toc", totalChapterNum = 3)
     val first = BookChapter(bookUrl = book.bookUrl, url = "$origin/one", title = "已缓存")
     val volume = first.copy(url = "卷一-1", title = "卷一", index = 1, isVolume = true)
@@ -65,13 +81,6 @@ internal fun offlineCache(): String = buildString {
     var retain = false
     try {
         check(!appDb.bookSourceDao.has(origin) && appDb.bookDao.getBook(book.bookUrl) == null)
-        if (phase in listOf("repeat", "warm", "upgrade")) {
-            check(marker.readText().toInt() != android.os.Process.myPid())
-            assertEquals("保留原缓存", BookHelp.getContent(book, first))
-            check("离线正文😀" in checkNotNull(BookHelp.getContent(book, next)))
-            check(marker.delete())
-            BookHelp.clearCache(book)
-        }
         check(!BookHelp.hasContent(book, first) && !BookHelp.hasContent(book, last))
         appDb.bookSourceDao.insert(source)
         try {
@@ -167,8 +176,11 @@ internal fun offlineCache(): String = buildString {
             background.countDown()
             release.countDown()
             CacheBook.stop(context)
-            if (!retain) BookHelp.clearCache(book)
-            appDb.bookDao.delete(book)
+            // Startup removes cached files for books no longer on the shelf.
+            if (!retain) {
+                BookHelp.clearCache(book)
+                appDb.bookDao.delete(book)
+            }
             appDb.bookSourceDao.delete(source)
         }
     } finally {

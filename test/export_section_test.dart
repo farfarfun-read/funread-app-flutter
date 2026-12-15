@@ -36,6 +36,10 @@ void main() {
     expect(find.text('Book1.epub'), findsOneWidget);
     await tap('OK');
     expect(find.text('Invalid range'), findsOneWidget);
+    await tester.tap(find.text('All'));
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Execute script'), findsOneWidget);
     await tap('All');
     expect(find.byTooltip('Execute script'), findsNothing);
     expect(tester.widgetList<TextField>(find.byType(TextField)).every((field) => field.enabled == false), isTrue);

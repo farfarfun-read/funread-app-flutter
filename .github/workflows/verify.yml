@@ -119,6 +119,15 @@ jobs:
         run: |
           android/gradlew -p android --stop
           sudo chmod a+rw /dev/kvm
+      - name: Reserve swap for four consecutive emulator runs
+        if: inputs.upgrade && !inputs.reader && !inputs.sources && !inputs.dialogs
+        run: |
+          swap="$RUNNER_TEMP/upgrade.swap"
+          sudo install -m 600 /dev/null "$swap"
+          sudo fallocate -l 8G "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
+          swapon --show
       - name: Compare APKs on a clean Android emulator
         if: inputs.upgrade
         timeout-minutes: ${{ (inputs.reader || inputs.sources || inputs.dialogs) && 45 || 90 }}

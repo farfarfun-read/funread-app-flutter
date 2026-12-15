@@ -119,7 +119,9 @@ class UpgradeParityTest {
         assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
         val readerUrl = "https://offline.invalid/reader"
         if (phase == "original") check(directory.mkdir())
-        when (InstrumentationRegistry.getArguments().getString("suite")) {
+        val suite = InstrumentationRegistry.getArguments().getString("suite")
+        if (phase != "original" && suite in listOf("full", "sources")) verifyRetainedCache()
+        when (suite) {
             "reader" -> return offlineReading(readerUrl)
             "dialogs" -> return checkFixtures(dialogs())
             "sources" -> {
