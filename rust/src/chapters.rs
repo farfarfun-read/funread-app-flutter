@@ -114,7 +114,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportVolumes
             let rows = env.new_int_array(volume.len() as i32).ok()?;
             env.set_int_array_region(&rows, 0, volume).ok()?;
             let rows = env.auto_local(rows);
-            env.set_object_array_element(&result, i as i32, &rows).ok()?;
+            env.set_object_array_element(&result, i as i32, &rows)
+                .ok()?;
         }
         Some(result.into_raw())
     })();

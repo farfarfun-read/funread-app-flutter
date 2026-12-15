@@ -27,13 +27,13 @@ internal fun offlineExport(): String {
             url = "${book.bookUrl}/$i", isVip = i == 1)
     }
     val directory = createTempDirectory(context.cacheDir.toPath(), "offline-export").toFile()
-    fun export(type: String) {
+    fun export(type: String, split: Boolean = false) {
         val intent = Intent(context, ExportBookService::class.java).apply {
             action = IntentAction.start
             putExtra("bookUrl", book.bookUrl)
             putExtra("exportType", type)
             putExtra("exportPath", directory.absolutePath)
-            if (type == "epub") {
+            if (split) {
                 putExtra("epubSize", 2)
                 putExtra("epubScope", "4,1-2,2,6-8")
             }
@@ -47,7 +47,7 @@ internal fun offlineExport(): String {
             if (type == "txt") {
                 val file = files.singleOrNull() ?: continue
                 if ("段落5" in file.readText(charset(AppConfig.exportCharset))) return
-            } else if (files.size == 2 && files.all { file ->
+            } else if (files.size == (if (split) 2 else 1) && files.all { file ->
                     try {
                         ZipFile(file).use { it.size() > 0 }
                     } catch (_: java.io.IOException) {
@@ -66,7 +66,7 @@ internal fun offlineExport(): String {
         val text = txt.readText(charset(AppConfig.exportCharset))
         check("离线简介" in text && "段落5" in text)
         val result = StringBuilder().appendLine(txt.name).appendLine(text)
-        export("epub")
+        export("epub", split = true)
         val volumes = directory.listFiles()!!.filter { it.extension == "epub" }.sortedBy { it.name }
         assertEquals(2, volumes.size)
         val expected = listOf(listOf(1, 2), listOf(4))
@@ -80,6 +80,28 @@ internal fun offlineExport(): String {
                     check("段落${expected[i][j]}" in html)
                     result.appendLine(entry.name).appendLine(html)
                 }
+            }
+        }
+        volumes.forEach { check(it.delete()) }
+        BookHelp.delContent(book, chapters[0])
+        BookHelp.delContent(book, chapters[2])
+        chapters[0].isVolume = true
+        appDb.bookChapterDao.insert(chapters[0])
+        export("epub")
+        val whole = directory.listFiles()!!.single { it.extension == "epub" }
+        result.appendLine(whole.name)
+        ZipFile(whole).use { zip ->
+            val entries = zip.entries().asSequence().filter { "/chapter_" in it.name }.sortedBy { it.name }.toList()
+            assertEquals(5, entries.size)
+            for ((i, entry) in entries.withIndex()) {
+                val html = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                check("Part ${i + 1}" in html && "🔒" !in html)
+                when (i) {
+                    0 -> check("null" !in html && "段落1" !in html)
+                    2 -> check("null" in html)
+                    else -> check("段落${i + 1}" in html)
+                }
+                result.appendLine(entry.name).appendLine(html)
             }
         }
         return result.toString()
