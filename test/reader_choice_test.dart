@@ -37,7 +37,7 @@ void main() {
   });
 
   for (final group in [false, true]) {
-    testWidgets('chapter title keeps empty edits and group names open the keyboard (group=$group)', (tester) async {
+    testWidgets('chapter and group names wait for focus and preserve input (group=$group)', (tester) async {
       const channel = MethodChannel('funread/readerChoice');
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <MethodCall>[];
@@ -46,7 +46,7 @@ void main() {
           return {
             'text': 0xff111111, 'background': 0xffeeeeee, 'accent': 0xff0000ff,
             'labels': {'cancel': 'Cancel', 'ok': 'OK'}, 'selected': -2,
-            'title': '编辑', 'initial': '雪😀', 'cancel': group, 'autofocus': group,
+            'title': '编辑', 'initial': '雪😀', 'cancel': group,
           };
         }
         calls.add(call);
@@ -57,7 +57,7 @@ void main() {
         width: 304, height: 150, child: ReaderChoicePanel()))));
       await tester.pumpAndSettle();
       expect(find.text('CANCEL'), group ? findsOneWidget : findsNothing);
-      expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, group);
+      expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isFalse);
       final updated = group ? ' 新组😀 ' : '';
       await tester.enterText(find.byType(TextFormField), updated);
       await tester.tap(find.text('OK'));
@@ -65,6 +65,39 @@ void main() {
       expect(calls.single.arguments, updated);
     });
   }
+
+  testWidgets('charset suggestions match prefixes and allow a custom value', (tester) async {
+    const channel = MethodChannel('funread/readerChoice');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'text': 0xff111111, 'background': 0xffeeeeee, 'accent': 0xff0000ff,
+          'labels': {'cancel': 'Cancel', 'ok': 'OK'}, 'title': '字符集', 'initial': 'UTF-8',
+          'hint': 'charset', 'charsets': ['UTF-8', 'GBK', 'GB2312', 'ASCII'],
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ReaderChoicePanel()));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).controller!.text, 'UTF-8');
+    await tester.tap(field);
+    await tester.enterText(field, 'gb');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GBK').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    expect(calls.single.arguments, 'GBK');
+    await tester.enterText(field, ' ISO-8859-1 ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    expect(calls.last.arguments, ' ISO-8859-1 ');
+  });
 
   for (final radio in [false, true]) {
     testWidgets('standalone choice menu exposes five entries and cancel for radio=$radio', (tester) async {

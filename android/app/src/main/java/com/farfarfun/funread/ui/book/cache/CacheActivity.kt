@@ -12,7 +12,8 @@ import com.google.android.material.textfield.TextInputLayout
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.AppConst.charsets
+import com.farfarfun.funread.base.CharsetSetting
+import com.farfarfun.funread.base.chooseCharset
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
@@ -22,7 +23,6 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.databinding.ActivityCacheBookBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.databinding.DialogSelectSectionExportBinding
 import com.farfarfun.funread.help.book.getExportFileName
 import com.farfarfun.funread.help.book.isAudio
@@ -503,18 +503,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     }
 
     private fun showCharsetConfig() {
-        alert(R.string.set_charset) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "charset name"
-                editView.setFilterValues(charsets)
-                editView.setText(AppConfig.exportCharset)
-            }
-            customView { alertBinding.root }
-            okButton {
-                AppConfig.exportCharset = alertBinding.editView.text?.toString() ?: "UTF-8"
-            }
-            cancelButton()
-        }
+        chooseCharset(CharsetSetting.Export)
     }
 
     private fun sureCacheBook(action: () -> Unit) {

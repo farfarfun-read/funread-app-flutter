@@ -11,19 +11,32 @@ class ReaderChoicePanel extends StatefulWidget {
 class _ChoiceState extends State<ReaderChoicePanel> {
   static const _channel = MethodChannel('funread/readerChoice');
   String? _value;
+  TextEditingController? _charset;
+
+  @override
+  void dispose() {
+    _charset?.dispose();
+    super.dispose();
+  }
+
   final _config = _channel.invokeMapMethod('config');
 
   @override
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
     final config = snapshot.data;
     if (config == null) return const SizedBox.shrink();
-    final selected = config['selected'] as int;
-    final radio = selected != -2;
     final color = Color(config['text']);
     final accent = Color(config['accent']);
     final initial = config['initial'] as String?;
     if (initial != null) {
-      return Material(color: Color(config['background']), child: SingleChildScrollView(child: Column(
+      final charsets = config['charsets'] as List?;
+      if (charsets != null) _charset ??= TextEditingController(text: initial);
+      final style = TextStyle(fontSize: 18, color: color, letterSpacing: 0);
+      final field = InputDecorationThemeData(isDense: true,
+        contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
+        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)));
+      final editor = Material(color: Color(config['background']), child: SingleChildScrollView(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
             child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
@@ -31,19 +44,23 @@ class _ChoiceState extends State<ReaderChoicePanel> {
           if (config['message'] != null)
             Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
               child: Text(config['message'], style: TextStyle(fontSize: 16, color: color, letterSpacing: 0))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextFormField(
-            autofocus: config['autofocus'] == true, initialValue: initial, onChanged: (value) => _value = value,
-            style: TextStyle(fontSize: 18, color: color, letterSpacing: 0),
-            decoration: InputDecoration(hintText: config['hint'], isDense: true,
-              contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2))),
-          )),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: charsets == null ? TextFormField(
+              initialValue: initial, onChanged: (value) => _value = value,
+              style: style, decoration: InputDecoration(hintText: config['hint']).applyDefaults(field),
+            ) : DropdownMenu<String>(
+              controller: _charset, expandedInsets: EdgeInsets.zero, requestFocusOnTap: true,
+              showTrailingIcon: false, enableFilter: true, enableSearch: false, hintText: config['hint'],
+              inputDecorationTheme: field, textStyle: style,
+              filterCallback: (entries, query) => entries.where(
+                (entry) => entry.label.toLowerCase().startsWith(query.toLowerCase())).toList(),
+              dropdownMenuEntries: [for (final name in charsets) DropdownMenuEntry<String>(value: name, label: name)],
+            )),
           Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 14), child: Row(
             mainAxisAlignment: MainAxisAlignment.end, children: [
               for (final key in [if (config['cancel'] != false) 'cancel', 'ok'])
                 TextButton(
-                  onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _value ?? initial)
+                  onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _charset?.text ?? _value ?? initial)
                       : _channel.invokeMethod<void>('cancel'),
                   child: Text((config['labels'][key] as String).toUpperCase(), style: TextStyle(color: accent)),
                 ),
@@ -51,7 +68,18 @@ class _ChoiceState extends State<ReaderChoicePanel> {
           )),
         ],
       )));
+      if (charsets == null) return editor;
+      return Stack(children: [
+        Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
+          onTap: () => _channel.invokeMethod<void>('cancel'))),
+        Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(
+          child: FractionallySizedBox(widthFactor: .95, child: ClipRRect(
+            borderRadius: BorderRadius.circular(12), child: editor)),
+        )),
+      ]);
     }
+    final selected = config['selected'] as int;
+    final radio = selected != -2;
     final items = config['items'] as List;
     return Material(color: Color(config['background']), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [

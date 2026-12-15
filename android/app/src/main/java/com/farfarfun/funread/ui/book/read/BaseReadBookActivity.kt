@@ -15,11 +15,11 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.AppConst.charsets
+import com.farfarfun.funread.base.CharsetSetting
+import com.farfarfun.funread.base.chooseCharset
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.databinding.ActivityBookReadBinding
 import com.farfarfun.funread.databinding.DialogDownloadChoiceBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.databinding.DialogSimulatedReadingBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
@@ -359,20 +359,7 @@ abstract class BaseReadBookActivity :
     }
 
     fun showCharsetConfig() {
-        alert(R.string.set_charset) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "charset"
-                editView.setFilterValues(charsets)
-                editView.setText(ReadBook.book?.charset)
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let {
-                    ReadBook.setCharset(it)
-                }
-            }
-            cancelButton()
-        }
+        chooseCharset(CharsetSetting.Reader)
     }
 
     fun showPageAnimConfig(success: () -> Unit) {

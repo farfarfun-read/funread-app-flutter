@@ -32,7 +32,7 @@ abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
         val title = if (group == null) R.string.add_group else R.string.group_edit
         val name = ReaderChoiceDialog.edit(
             childFragmentManager, getString(title), group.orEmpty(), getString(R.string.group_name),
-            autofocus = true
+            requestKeyboard = true
         ) ?: return
         if (group != null) rename(group, name)
         else if (name.isNotBlank()) add(name)

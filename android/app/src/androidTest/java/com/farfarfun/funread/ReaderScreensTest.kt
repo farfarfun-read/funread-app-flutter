@@ -862,6 +862,7 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val prefs = context.defaultSharedPreferences
     val oldName = AppConfig.bookExportFileName
+    val oldCharset = prefs.getString(PreferKey.exportCharset, null)
     val type = prefs.all[PreferKey.exportType] as? Int
     fun select(id: Int) {
         scenario.onActivity { activity ->
@@ -891,10 +892,21 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
             expectVisible("Web novel", absent = "Variable: name, author.")
             assertEquals(if (save) value else initial, AppConfig.bookExportFileName)
         }
+        AppConfig.exportCharset = "UTF-8"
+        for (save in listOf(false, true)) {
+            select(R.id.menu_export_charset)
+            expectVisible("UTF-8", context.getString(R.string.set_charset))
+            if (!save) capture("exportCharset")
+            changeField("UTF-8", "ISO-8859-1")
+            clickLabel(context.getString(if (save) android.R.string.ok else android.R.string.cancel), ignoreCase = true)
+            expectVisible("Web novel", absent = "ISO-8859-1")
+            assertEquals(if (save) "ISO-8859-1" else "UTF-8", AppConfig.exportCharset)
+        }
     } finally {
         check(prefs.edit().apply {
             if (type == null) remove(PreferKey.exportType) else putInt(PreferKey.exportType, type)
             putString(PreferKey.bookExportFileName, oldName)
+            putString(PreferKey.exportCharset, oldCharset)
         }.commit())
     }
 }

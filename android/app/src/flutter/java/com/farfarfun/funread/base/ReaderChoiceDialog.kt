@@ -2,6 +2,7 @@ package com.farfarfun.funread.base
 
 import android.content.DialogInterface
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -44,10 +45,10 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
 
         suspend fun edit(
             manager: FragmentManager, title: String, initial: String, hint: String? = null,
-            autofocus: Boolean = false, cancel: Boolean = true, message: String? = null
+            requestKeyboard: Boolean = false, cancel: Boolean = true, message: String? = null
         ): String? = show(manager, bundleOf(
             "title" to title, "initial" to initial, "hint" to hint,
-            "message" to message, "autofocus" to autofocus, "cancel" to cancel, "systemButtons" to true
+            "message" to message, "requestKeyboard" to requestKeyboard, "cancel" to cancel, "systemButtons" to true
         )) as? String
 
         private suspend fun show(manager: FragmentManager, args: Bundle): Any? {
@@ -56,6 +57,9 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             val dialog = ReaderChoiceDialog()
             dialog.arguments = args
             dialog.showNow(manager, tag)
+            if (args.getBoolean("requestKeyboard")) {
+                dialog.dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            }
             return dialog.result.await()
         }
     }
@@ -102,7 +106,6 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             put("title", host.requireArguments().getString("title").orEmpty())
             if (host.requireArguments().getString("initial") == null) put("items", host.items)
             put("cancel", host.requireArguments().getBoolean("cancel", true))
-            put("autofocus", host.requireArguments().getBoolean("autofocus"))
             put("selected", host.requireArguments().getInt("selected", -2))
         }
 
