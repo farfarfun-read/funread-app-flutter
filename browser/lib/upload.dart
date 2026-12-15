@@ -5,6 +5,26 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+class _DropBorder extends CustomPainter {
+  const _DropBorder(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(1), const Radius.circular(13)));
+    final outline = path.computeMetrics().first;
+    final step = outline.length / (outline.length / 10).round();
+    final paint = Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2;
+    for (double offset = 0; offset < outline.length; offset += step) {
+      canvas.drawPath(outline.extractPath(offset, offset + step * .6), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DropBorder oldDelegate) => color != oldDelegate.color;
+}
+
 class _Transfer {
   _Transfer(web.File source) : file = source, name = source.name, bytes = source.size;
 
@@ -173,6 +193,7 @@ class _UploadBooksState extends State<UploadBooks> {
           label(task.message, 12, color: task.success == null ? secondary : color),
         ]));
     }
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
     final pad = (MediaQuery.sizeOf(context).width * .04).clamp(16.0, 40.0).toDouble();
     return Title(title: 'WiFi 传书 · FunRead', color: ink, child: Scaffold(
       backgroundColor: tone(0xfff6f7fb, 0xff12151d),
@@ -191,14 +212,17 @@ class _UploadBooksState extends State<UploadBooks> {
                   Navigator.pushReplacementNamed(context, '/navigation');
                 }
               },
-                style: TextButton.styleFrom(backgroundColor: soft, foregroundColor: accent),
+                style: TextButton.styleFrom(backgroundColor: soft, foregroundColor: accent,
+                  visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(76, 31), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  textStyle: const TextStyle(fontSize: 13, letterSpacing: 0)),
                 child: const Text('返回导航')),
             ]),
             card(Semantics(label: '选择或拖拽电子书文件上传', button: true, child: InkWell(
               key: zone, onTap: () => input.click(), onHover: (value) => setState(() => hovering = value),
-              child: Container(padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                decoration: BoxDecoration(border: Border.all(color: hovering ? accent : border, width: 2),
-                  borderRadius: BorderRadius.circular(14), color: hovering ? soft : null),
+              child: CustomPaint(foregroundPainter: _DropBorder(hovering ? accent : border),
+                child: Container(padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 22),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: hovering ? soft : null),
                 child: DefaultTextStyle.merge(textAlign: TextAlign.center, child: Column(children: [
                   Container(width: 52, height: 52, decoration: BoxDecoration(
                     color: soft, borderRadius: BorderRadius.circular(14)), child: Icon(Icons.upload, size: 26, color: accent)),
@@ -209,20 +233,23 @@ class _UploadBooksState extends State<UploadBooks> {
                   const SizedBox(height: 18),
                   Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
                     TextButton(onPressed: () => input.click(), style: TextButton.styleFrom(
-                      backgroundColor: accent, foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 18)), child: const Text('选择书籍文件')),
+                      backgroundColor: accent, foregroundColor: Colors.white, shape: shape,
+                      minimumSize: const Size(122, 40), visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('选择书籍文件')),
                     OutlinedButton(onPressed: done + failed == 0 ? null
                       : () => setState(() => tasks.removeWhere((t) => t.success != null)),
                       style: OutlinedButton.styleFrom(side: BorderSide(color: border), foregroundColor: ink,
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 18)), child: const Text('清空已完成')),
+                        backgroundColor: subtle, shape: shape, minimumSize: const Size(108, 40),
+                        visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('清空已完成')),
                   ]),
                 ])),
-              )))),
+              ))))),
             card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Wrap(alignment: WrapAlignment.spaceBetween, children: [
                 label('传输列表', 15, color: ink, bold: true),
                 Semantics(liveRegion: true, child: label(summary, 12)),
               ]),
+              SizedBox(height: tasks.isEmpty ? 10 : 4),
               if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
                 child: Center(child: label('暂无传输任务，上传后的书籍会自动导入手机书架', 13))),
               for (final task in tasks.reversed) row(task),

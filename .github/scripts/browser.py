@@ -631,6 +631,17 @@ with sync_playwright() as playwright:
     replay(browser, "flutter", Path.cwd(), diagnostic=True)
     upload(browser, False)
     upload(browser, True)
+    for name in ("navigation-390", "navigation-1366", "upload", "upload-list"):
+        before = Image.open(out / f"original-{name}.png").convert("RGB")
+        after = Image.open(out / f"flutter-{name}.png").convert("RGB")
+        if before.size != after.size:
+            print(name, "different page sizes", before.size, after.size)
+            continue
+        diff = ImageChops.difference(before, after)
+        red, green, blue = diff.split()
+        changed = ImageChops.lighter(red, ImageChops.lighter(green, blue))
+        print(name, "Flutter changed pixels", before.width * before.height - changed.histogram()[0], "bounds", diff.getbbox())
+        diff.save(out / f"flutter-{name}-diff.png")
     browser.close()
     assert original == current, "Page content changed"
     failures = []
