@@ -125,6 +125,7 @@ internal object NativeCore {
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
     external fun silentParagraph(types: ByteArray): Boolean
     external fun speechOffset(lengths: IntArray, position: Int): Int
+    external fun mediaKey(action: Int, code: Int, chapters: Boolean): Int
     external fun mediaButton(
         speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, canStart: Boolean
     ): Int

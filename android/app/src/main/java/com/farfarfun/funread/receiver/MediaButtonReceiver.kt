@@ -33,6 +33,7 @@ class MediaButtonReceiver : BroadcastReceiver() {
         }
     }
 
+    internal enum class Command { Ignore, PrevChapter, NextChapter, PrevParagraph, NextParagraph, Toggle }
     internal enum class Action { Ignore, PauseBoth, ResumeBoth, PauseAudio, ResumeAudio, NotifyReader, Start }
 
     companion object {
@@ -49,28 +50,29 @@ class MediaButtonReceiver : BroadcastReceiver() {
                 val action: Int = keyEvent.action
                 if (action == KeyEvent.ACTION_DOWN) {
                     LogUtils.d(TAG, "Receive mediaButton event, keycode:$keycode")
-                    when (keycode) {
-                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                            if (context.getPrefBoolean("mediaButtonPerNext", false)) {
-                                ReadBook.moveToPrevChapter(true)
-                            } else {
-                                ReadAloud.prevParagraph(context)
-                            }
-                        }
-
-                        KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                            if (context.getPrefBoolean("mediaButtonPerNext", false)) {
-                                ReadBook.moveToNextChapter(true)
-                            } else {
-                                ReadAloud.nextParagraph(context)
-                            }
-                        }
-
-                        else -> readAloud(context)
-                    }
+                }
+                val skip = keycode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || keycode == KeyEvent.KEYCODE_MEDIA_NEXT
+                val chapters = action == KeyEvent.ACTION_DOWN && skip && context.getPrefBoolean("mediaButtonPerNext", false)
+                when (mediaKey(action, keycode, chapters)) {
+                    Command.Ignore -> Unit
+                    Command.PrevChapter -> ReadBook.moveToPrevChapter(true)
+                    Command.NextChapter -> ReadBook.moveToNextChapter(true)
+                    Command.PrevParagraph -> ReadAloud.prevParagraph(context)
+                    Command.NextParagraph -> ReadAloud.nextParagraph(context)
+                    Command.Toggle -> readAloud(context)
                 }
             }
             return true
+        }
+
+        internal fun mediaKey(action: Int, code: Int, chapters: Boolean): Command {
+            if (NativeCore.available) return Command.entries[NativeCore.mediaKey(action, code, chapters)]
+            if (action != KeyEvent.ACTION_DOWN) return Command.Ignore
+            return when (code) {
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (chapters) Command.PrevChapter else Command.PrevParagraph
+                KeyEvent.KEYCODE_MEDIA_NEXT -> if (chapters) Command.NextChapter else Command.NextParagraph
+                else -> Command.Toggle
+            }
         }
 
         internal fun mediaButton(

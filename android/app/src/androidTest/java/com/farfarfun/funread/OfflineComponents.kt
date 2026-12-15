@@ -1,14 +1,22 @@
 package com.farfarfun.funread
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Environment
 import android.provider.OpenableColumns
+import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 
 @Suppress("DEPRECATION")
@@ -37,6 +45,7 @@ internal fun offlineComponents(): String = buildString {
         .single { it.activityInfo.name == "$prefix.receiver.MediaButtonReceiver" }.activityInfo
     check(media.enabled && media.exported && media.permission == null)
     appendLine("${media.name} exported=${media.exported} permission=${media.permission}")
+    append(mediaBroadcasts(context))
     val playback = listOf("TTSReadAloudService", "HttpReadAloudService", "AudioPlayService")
     val sync = listOf("CacheBookService", "ExportBookService", "CheckSourceService", "WebService", "DownloadService")
     for (name in playback + sync + "WebTileService") {
@@ -96,4 +105,44 @@ internal fun offlineComponents(): String = buildString {
     val error = runCatching { FileProvider.getUriForFile(context, "$pkg.fileProvider", outside) }.exceptionOrNull()
     check(error is IllegalArgumentException)
     appendLine("noBackup denied")
+}
+
+private fun mediaBroadcasts(context: Context): String = buildString {
+    val prefs = context.defaultSharedPreferences
+    val saved = listOf("readAloudByMediaButton", "mediaButtonPerNext").associateWith { prefs.all[it] }
+    // A lower-priority receiver runs only if the manifest receiver did not abort delivery.
+    val tail = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            resultCode = 1
+        }
+    }
+    val filter = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = -1 }
+    ContextCompat.registerReceiver(context, tail, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    try {
+        check(prefs.edit().putBoolean("readAloudByMediaButton", false)
+            .putBoolean("mediaButtonPerNext", false).commit())
+        fun send(event: KeyEvent?) {
+            val intent = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(context.packageName)
+            if (event != null) intent.putExtra(Intent.EXTRA_KEY_EVENT, event)
+            val result = LinkedBlockingQueue<Int>()
+            context.sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    result.add(resultCode)
+                }
+            }, null, 0, null, null)
+            val delivered = result.poll(10, TimeUnit.SECONDS)
+            assertEquals("media key $event", if (event == null) 1 else 0, delivered)
+            appendLine("media code=${event?.keyCode} action=${event?.action} tail=$delivered")
+        }
+        send(null)
+        for (code in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT)) {
+            send(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            send(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+    } finally {
+        context.unregisterReceiver(tail)
+        check(prefs.edit().apply {
+            saved.forEach { (key, value) -> if (value == null) remove(key) else putBoolean(key, value as Boolean) }
+        }.commit())
+    }
 }

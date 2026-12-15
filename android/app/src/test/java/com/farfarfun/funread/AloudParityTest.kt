@@ -1,11 +1,13 @@
 package com.farfarfun.funread
 
 import android.media.AudioManager
+import android.view.KeyEvent
 import android.telephony.TelephonyManager
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.receiver.MediaButtonReceiver.Action
+import com.farfarfun.funread.receiver.MediaButtonReceiver.Command
 import com.farfarfun.funread.service.changeSpeechOnCall
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -14,6 +16,22 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class AloudParityTest {
+    @Test
+    fun onlyMediaKeyDownRoutesToChaptersParagraphsOrPlayback() {
+        assumeTrue(NativeCore.available)
+        val codes = listOf(KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_UNKNOWN)
+        for (action in 0..2) for (code in codes) for (chapters in listOf(false, true)) {
+            val expected = when {
+                action != KeyEvent.ACTION_DOWN -> Command.Ignore
+                code == KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (chapters) Command.PrevChapter else Command.PrevParagraph
+                code == KeyEvent.KEYCODE_MEDIA_NEXT -> if (chapters) Command.NextChapter else Command.NextParagraph
+                else -> Command.Toggle
+            }
+            assertEquals(expected, MediaButtonReceiver.mediaKey(action, code, chapters))
+        }
+    }
+
     @Test
     fun mediaKeysPreferPlayingServicesBeforeCheckingReaderPreferences() {
         assumeTrue(NativeCore.available)

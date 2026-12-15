@@ -27,6 +27,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudio(
     next_audio(mode, current, count, draw)
 }
 
+// Android KeyEvent media codes, mapped to MediaButtonReceiver.Command ordinals.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaKey(
+    _env: JNIEnv,
+    _object: JObject,
+    action: jint,
+    code: jint,
+    chapters: jboolean,
+) -> jint {
+    match (action, code, chapters != 0) {
+        (0, 88, true) => 1,
+        (0, 87, true) => 2,
+        (0, 88, false) => 3,
+        (0, 87, false) => 4,
+        (0, _, _) => 5,
+        _ => 0,
+    }
+}
+
 // MediaButtonReceiver.Action order. A running speech service also controls audio.
 fn media_button(tts: i32, audio: i32, key: bool, enabled: bool, reader: bool, open: bool) -> i32 {
     match (tts, audio) {
