@@ -189,7 +189,7 @@ class _UploadBooksState extends State<UploadBooks> {
                 child: const Text('返回导航')),
             ]),
             card(Semantics(label: '选择或拖拽电子书文件上传', button: true, child: InkWell(
-              key: zone, onTap: input.click, onHover: (value) => setState(() => hovering = value),
+              key: zone, onTap: () => input.click(), onHover: (value) => setState(() => hovering = value),
               child: Container(padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
                 decoration: BoxDecoration(border: Border.all(color: hovering ? accent : border, width: 2),
                   borderRadius: BorderRadius.circular(14), color: hovering ? soft : null),
@@ -202,7 +202,7 @@ class _UploadBooksState extends State<UploadBooks> {
                   label('支持 TXT、EPUB、UMD、PDF、MOBI、AZW3、CBZ、ZIP/RAR/7Z 等本地书籍格式', 13),
                   const SizedBox(height: 18),
                   Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-                    TextButton(onPressed: input.click, style: TextButton.styleFrom(
+                    TextButton(onPressed: () => input.click(), style: TextButton.styleFrom(
                       backgroundColor: accent, foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 18)), child: const Text('选择书籍文件')),
                     OutlinedButton(onPressed: done + failed == 0 ? null
