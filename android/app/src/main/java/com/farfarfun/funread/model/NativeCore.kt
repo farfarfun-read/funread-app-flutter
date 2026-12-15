@@ -181,6 +181,7 @@ internal object NativeCore {
     ): IntArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cacheGaps(start: Int, end: Int, running: IntArray): IntArray?
+    external fun cacheEnd(end: Int, last: Int): Int
     external fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
     external fun exportChapters(input: ByteArray, count: Int): IntArray?

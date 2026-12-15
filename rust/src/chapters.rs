@@ -45,6 +45,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheGaps(
     result.unwrap_or(std::ptr::null_mut())
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheEnd(
+    _env: JNIEnv,
+    _object: JObject,
+    end: jint,
+    last: jint,
+) -> jint {
+    if end < 0 { last } else { end.min(last) }
+}
+
 fn cache_retry(stopped: bool, cancelled: bool, failures: i32) -> bool {
     !stopped && (cancelled || failures < 3)
 }

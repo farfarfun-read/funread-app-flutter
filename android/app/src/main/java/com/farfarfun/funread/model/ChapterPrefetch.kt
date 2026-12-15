@@ -1,11 +1,14 @@
 package com.farfarfun.funread.model
 
+internal fun prefetchEnd(current: Int, limit: Int, ahead: Int, forward: Boolean): Int = when {
+    NativeCore.available -> NativeCore.prefetchEnd(current, limit, ahead, forward)
+    forward -> minOf(current + ahead, limit)
+    else -> current - minOf(5, ahead)
+}
+
 internal fun prefetchRange(current: Int, count: Int, ahead: Int, forward: Boolean): IntProgression {
-    val end = when {
-        NativeCore.available -> NativeCore.prefetchEnd(current, count, ahead, forward)
-        forward -> minOf(current + ahead, count)
-        else -> current - minOf(5, ahead)
-    }
+    // Readers can request the TOC sentinel. Shelf downloads pass the last chapter index.
+    val end = prefetchEnd(current, count, ahead, forward)
     return if (forward) current + 2..end else current - 2 downTo end
 }
 

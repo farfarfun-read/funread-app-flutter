@@ -14,6 +14,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
+import com.farfarfun.funread.model.cacheEnd
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.activityPendingIntent
@@ -134,12 +135,7 @@ class CacheBookService : BaseService() {
                     book.update()
                 }
             }
-            val end2 = if (end < 0) {
-                book.lastChapterIndex
-            } else {
-                min(end, book.lastChapterIndex)
-            }
-            cacheBook.addDownload(start, end2)
+            cacheBook.addDownload(start, cacheEnd(end, book.lastChapterIndex))
             notificationContent = CacheBook.downloadSummary
             upCacheBookNotification()
         }.onFinally {

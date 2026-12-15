@@ -22,6 +22,7 @@ import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.sync
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
+import com.farfarfun.funread.model.prefetchEnd
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.CacheBookService
@@ -204,10 +205,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
     @Synchronized
     private fun addDownload(source: BookSource, book: Book) {
         if (AppConfig.preDownloadNum == 0) return
-        val endIndex = min(
-            book.totalChapterNum - 1,
-            book.durChapterIndex.plus(AppConfig.preDownloadNum)
-        )
+        val endIndex = prefetchEnd(book.durChapterIndex, book.lastChapterIndex, AppConfig.preDownloadNum, true)
         val cacheBook = CacheBook.getOrCreate(source, book)
         cacheBook.addDownload(book.durChapterIndex, endIndex)
     }

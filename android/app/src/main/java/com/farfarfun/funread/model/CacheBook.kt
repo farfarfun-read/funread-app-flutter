@@ -50,6 +50,12 @@ internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<
     }
 }
 
+internal fun cacheEnd(end: Int, last: Int): Int = when {
+    NativeCore.available -> NativeCore.cacheEnd(end, last)
+    end < 0 -> last
+    else -> minOf(end, last)
+}
+
 internal fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean {
     if (NativeCore.available) return NativeCore.cacheRetry(stopped, cancelled, failures)
     return !stopped && (cancelled || failures < 3)

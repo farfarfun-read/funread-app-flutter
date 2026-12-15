@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.enqueueChapters
+import com.farfarfun.funread.model.cacheEnd
+import com.farfarfun.funread.model.prefetchEnd
 import com.farfarfun.funread.model.cacheRetry
 import com.farfarfun.funread.model.PrefetchAction
 import com.farfarfun.funread.model.prefetchAction
@@ -346,6 +348,19 @@ class ProgressParityTest {
                 for (index in range) if (index !in active) expected.add(index)
                 actual.enqueueChapters(range.first, range.last, active)
                 assertEquals(expected.toList(), actual.toList())
+            }
+        }
+    }
+
+    @Test
+    fun shelfAndServiceDownloadsStopBeforeTheReaderTocSentinel() {
+        assumeTrue(NativeCore.available)
+        val limits = listOf(Int.MIN_VALUE, -1, 0, 1, 20, Int.MAX_VALUE)
+        for (count in limits) for (value in limits) {
+            val last = count - 1
+            assertEquals(if (value < 0) last else minOf(value, last), cacheEnd(value, last))
+            for (current in limits) {
+                assertEquals(minOf(current + value, last), prefetchEnd(current, last, value, true))
             }
         }
     }
