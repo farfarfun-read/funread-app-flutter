@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from PIL import Image, ImageChops
-from browser_assets import diagnostic_bundle, flutter_asset
+from browser_assets import diagnostic_bundle, flutter_asset, watch_frames
 
 root = Path(sys.argv[1])
 out = root / "browser"
@@ -98,6 +98,8 @@ def replay(browser, version, checkout, *, diagnostic):
             assert json.loads(message) == {"key": found["name"]}, message
             ws.send(json.dumps([book, found], ensure_ascii=False))
         ws.on_message(search)
+    frames = dict(sent=[], received=[])
+    page.on("websocket", lambda ws: watch_frames(ws, **frames))
     page.route_web_socket("**/*", socket)
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.set_default_timeout(10000)
@@ -507,7 +509,7 @@ def replay(browser, version, checkout, *, diagnostic):
             (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
                 "nodes => nodes.map(n => [n.tagName,n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
         (out / f"{version}.json").write_text(json.dumps(
-            dict(pages=snapshots, requests=requests, writes=writes, commands=commands, images=pictures, errors=errors), ensure_ascii=False, indent=2))
+            dict(pages=snapshots, requests=requests, writes=writes, commands=commands, frames=frames, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
 
 

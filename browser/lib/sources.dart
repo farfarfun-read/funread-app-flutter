@@ -226,7 +226,7 @@ class _SourcesState extends State<Sources> {
       'Array' => DropdownButtonFormField<int>(
         initialValue: value is int && value >= 0 && value < choices!.length ? value : null,
         hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
-        decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 11)),
+        decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
         icon: const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xffa8abb2)),
         style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
@@ -235,7 +235,7 @@ class _SourcesState extends State<Sources> {
         keyboardType: number ? TextInputType.number : TextInputType.multiline,
         inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
         decoration: decoration(spec['hint']).copyWith(
-          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 11)),
+          contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11)),
         style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
         onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
     };
@@ -371,6 +371,7 @@ class _SourcesState extends State<Sources> {
         icon: Icon(e.value, size: 14), label: Text(e.key),
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 0),
+          visualDensity: VisualDensity.standard,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
           side: BorderSide(color: save || debug || danger ? Color.lerp(surface, tint, save ? 1 : .4)! : line),
           backgroundColor: save ? blue : debug || danger ? Color.lerp(surface, tint, .1) : null,
@@ -530,7 +531,8 @@ class _SourcesState extends State<Sources> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final book in [true, false]) TextButton(onPressed: () {
                   if (book != widget.book) Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource');
-                }, style: TextButton.styleFrom(minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
+                  minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
                   child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_assets import diagnostic_bundle, flutter_asset
+from browser_assets import diagnostic_bundle, flutter_asset, watch_frames
 
 app = "com.farfarfun.funread.debug"
 out = Path(os.environ["RUNNER_TEMP"]) / "browser-device"
@@ -101,8 +101,7 @@ def exercise(origin, fixture):
             page.wait_for_timeout(350)
             sent, received = [], []
             def record(ws):
-                ws.on("framesent", lambda frame: sent.append(json.loads(frame)))
-                ws.on("framereceived", received.append)
+                watch_frames(ws, sent, received)
             page.on("websocket", record)
             path = "/saveBookSource" if book_mode else "/saveRssSource"
             with page.expect_websocket() as socket, page.expect_response(origin + path) as saved:
