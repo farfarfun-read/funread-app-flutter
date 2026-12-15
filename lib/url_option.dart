@@ -57,7 +57,7 @@ class _UrlOptionState extends State<UrlOptionPanel> {
           decoration: ruleInput(key, accent).copyWith(
             alignLabelWithHint: true,
             constraints: const BoxConstraints(minHeight: 49),
-            contentPadding: const EdgeInsets.only(top: 5),
+            contentPadding: const EdgeInsets.only(top: 3, bottom: 2),
             enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
           ),
           maxLines: suggestions != null || key == 'retry' ? 1 : null,

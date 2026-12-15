@@ -52,10 +52,14 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
     final config = _config;
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     if (config == null) return const SizedBox.shrink();
-    final caption = (MediaQuery.textScalerOf(context).scale(16) * 1.4).ceilToDouble();
+    const captionHeight = 1.25;
+    final caption = (MediaQuery.textScalerOf(context).scale(16) * captionHeight).ceilToDouble();
+    final density = MediaQuery.devicePixelRatioOf(context);
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
       child: LayoutBuilder(builder: (context, bounds) {
-        final height = (bounds.maxWidth / 3 - 24).clamp(0.0, bounds.maxWidth) * 7 / 5;
+        // CoverImageView.onMeasure truncates 7:5 in physical pixels.
+        final width = ((bounds.maxWidth / 3 - 24).clamp(0.0, bounds.maxWidth) * density).round();
+        final height = (width * 7 ~/ 5) / density;
         return GridView.builder(
           padding: EdgeInsets.zero,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -76,7 +80,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
                 )),
                 const SizedBox(height: 8),
                 Text(row['source'], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, height: 1.4, color: Color(config['text']))),
+                  style: TextStyle(fontSize: 16, height: captionHeight, letterSpacing: 0, color: Color(config['text']))),
               ])),
             );
           },

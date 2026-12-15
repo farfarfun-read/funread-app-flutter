@@ -31,10 +31,20 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
       messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     });
-    await tester.pumpWidget(const MaterialApp(home: Center(
-      child: SizedBox(width: 312, height: 420, child: ChangeCoverGrid()))));
-    await tester.pumpAndSettle();
     final covers = find.byType(AndroidView);
+    Future<void> showGrid(double width, double density) async {
+      await tester.pumpWidget(MaterialApp(home: MediaQuery(
+        data: MediaQueryData(devicePixelRatio: density),
+        child: Center(child: SizedBox(width: width, height: 420, child: const ChangeCoverGrid())),
+      )));
+      await tester.pumpAndSettle();
+    }
+    await showGrid(288, 1);
+    expect(tester.getSize(covers.first), const Size(72, 100));
+    expect(tester.getTopLeft(covers.at(3)).dy - tester.getTopLeft(covers.first).dy, 152);
+    await showGrid(288, 2);
+    expect(tester.getSize(covers.first), const Size(72, 100.5));
+    await showGrid(312, 1);
     expect(covers, findsNWidgets(4));
     expect(tester.getSize(covers.first), const Size(80, 112));
     expect(tester.getTopLeft(covers.at(3)).dx, tester.getTopLeft(covers.first).dx);
