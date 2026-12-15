@@ -385,7 +385,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_downloadType(
     _object: JObject,
     raw: JCharArray,
 ) -> jcharArray {
-    transform_name(env, raw, download_type)
+    crate::content::transform(env, raw, download_type)
 }
 
 #[unsafe(no_mangle)]
@@ -394,7 +394,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_urlSuffix(
     _object: JObject,
     url: JCharArray,
 ) -> jcharArray {
-    transform_name(env, url, url_suffix)
+    crate::content::transform(env, url, url_suffix)
 }
 
 #[unsafe(no_mangle)]
@@ -403,7 +403,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachePrefix(
     _object: JObject,
     title: JCharArray,
 ) -> jcharArray {
-    transform_name(env, title, cache_prefix)
+    crate::content::transform(env, title, cache_prefix)
 }
 
 #[unsafe(no_mangle)]
@@ -412,19 +412,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileN
     _object: JObject,
     key: JCharArray,
 ) -> jcharArray {
-    transform_name(env, key, file_name)
-}
-
-fn transform_name(env: JNIEnv, key: JCharArray, transform: fn(&[u16]) -> Vec<u16>) -> jcharArray {
-    let result = (|| {
-        let mut units = vec![0; env.get_array_length(&key).ok()? as usize];
-        env.get_char_array_region(&key, 0, &mut units).ok()?;
-        let name = transform(&units);
-        let result = env.new_char_array(name.len().try_into().ok()?).ok()?;
-        env.set_char_array_region(&result, 0, &name).ok()?;
-        Some(result.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+    crate::content::transform(env, key, file_name)
 }
 
 #[cfg(test)]

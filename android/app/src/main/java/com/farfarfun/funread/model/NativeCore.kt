@@ -185,6 +185,7 @@ internal object NativeCore {
     external fun exportChapters(input: ByteArray, count: Int): IntArray?
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
     external fun mergeSearch(input: ByteArray): IntArray?
+    external fun invalidGroups(names: CharArray): CharArray?
     external fun groupRanges(text: CharArray): IntArray?
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int

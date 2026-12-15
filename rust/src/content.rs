@@ -153,6 +153,16 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
     Some(units)
 }
 
+pub(crate) fn transform(env: JNIEnv, input: JCharArray, f: fn(&[u16]) -> Vec<u16>) -> jcharArray {
+    let result = (|| {
+        let value = f(&read(&env, &input)?);
+        let output = env.new_char_array(value.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &value).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 // Android ICU and the JVM differ on non-ASCII whitespace in the original expressions.
 pub(crate) fn regex_space(unit: u16, unicode: bool) -> bool {
     matches!(unit, 9..=13 | 32)

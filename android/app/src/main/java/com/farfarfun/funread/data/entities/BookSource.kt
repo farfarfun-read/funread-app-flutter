@@ -218,9 +218,11 @@ data class BookSource(
     }
 
     fun getInvalidGroupNames(): String {
-        return bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.filter {
-            "失效" in it || it == "校验超时"
-        }?.joinToString() ?: ""
+        val groups = bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet() ?: return ""
+        if (NativeCore.available) {
+            NativeCore.invalidGroups(groups.joinToString(",").toCharArray())?.let { return String(it) }
+        }
+        return groups.filter { "失效" in it || it == "校验超时" }.joinToString()
     }
 
     fun getDisplayVariableComment(otherComment: String): String =

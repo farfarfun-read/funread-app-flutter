@@ -31,6 +31,23 @@ class SourceOrderTest {
     }
 
     @Test
+    fun invalidGroupsPreserveHashSetOrderAndTheOriginalFailureMessage() {
+        assumeTrue(NativeCore.available)
+        val values = listOf("搜索链接规则为空", "发现规则为空", "校验超时", "校验超时中", "失效", "失效😀",
+            "搜索目录失效", "发现正文失效", "\ud800失效\udfff", "失 效", "js失效", " ")
+        val source = BookSource()
+        assertEquals("", source.getInvalidGroupNames())
+        for (a in values) for (b in values) {
+            source.bookSourceGroup = " $a；$b，$a; 原分组 "
+            val names = source.bookSourceGroup!!.split(AppPattern.splitGroupRegex)
+                .map { it.trim() }.filterNot { it.isBlank() }.toTypedArray().toHashSet()
+            val expected = names.filter { "失效" in it || it == "校验超时" }.joinToString()
+            assertEquals(expected, String(requireNotNull(NativeCore.invalidGroups(names.joinToString(",").toCharArray()))))
+            assertEquals(expected, source.getInvalidGroupNames())
+        }
+    }
+
+    @Test
     fun candidateSortingKeepsTiesStableAndOnlyUsesChapterDetailsWhenEnabled() {
         assumeTrue(NativeCore.available)
         val random = Random(131)

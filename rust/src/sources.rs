@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JLongArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jint, jintArray, jstring};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
 use std::cmp::Reverse;
 use std::ptr;
 
@@ -31,6 +31,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_groupRanges(
     input: JCharArray,
 ) -> jintArray {
     crate::rules::ranges(env, input, group_ranges)
+}
+
+// BookSource hands over deduplicated names in JVM HashSet iteration order.
+fn invalid_groups(input: &[u16]) -> Vec<u16> {
+    let mut result = Vec::new();
+    for name in input.split(|&unit| unit == 44) {
+        if name.windows(2).any(|w| w == ['失' as u16, '效' as u16])
+            || name.iter().copied().eq("校验超时".encode_utf16())
+        {
+            if !result.is_empty() {
+                result.extend([44, 32]);
+            }
+            result.extend_from_slice(name);
+        }
+    }
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_invalidGroups(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jcharArray {
+    crate::content::transform(env, input, invalid_groups)
 }
 
 fn source_comment(previous: &str, error: Option<&str>) -> String {
@@ -270,6 +295,14 @@ mod tests {
         let text: Vec<u16> = " 雪；　，😀;a b,雪".encode_utf16().collect();
         assert_eq!(group_ranges(&text), [1, 2, 5, 7, 8, 11, 12, 13]);
         assert_eq!(group_ranges(&[0xd800, 44, 0xa0, 0x85]), [0, 1, 3, 4]);
+    }
+
+    #[test]
+    fn invalid_groups_keep_order_and_only_match_exact_timeouts() {
+        let raw = "超时,失效😀,校验超时了,校验超时,发现规则为空,搜索失效";
+        let input: Vec<_> = raw.encode_utf16().collect();
+        let expected: Vec<_> = "失效😀, 校验超时, 搜索失效".encode_utf16().collect();
+        assert_eq!(invalid_groups(&input), expected);
     }
 
     #[test]
