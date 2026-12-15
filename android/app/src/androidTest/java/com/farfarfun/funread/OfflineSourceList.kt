@@ -37,7 +37,6 @@ import com.farfarfun.funread.ui.book.source.manage.GroupManageDialog
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
-import com.farfarfun.funread.ui.rss.read.RssJsExtensions
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.ui.book.group.GroupManageDialog as BookGroups
@@ -384,7 +383,16 @@ private fun cancelRssShelfLink(scenario: ActivityScenario<ReadRssActivity>, capt
         assertEmpty()
         dao.insert(source)
         try {
-            scenario.onActivity { RssJsExtensions(it).addBook(url) }
+            scenario.onActivity { host ->
+                host.findViewById<WebView>(R.id.web_view).evaluateJavascript("""
+                    const link = document.createElement('a');
+                    link.href = '$url';
+                    link.textContent = 'CI RSS Link';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                """, null)
+            }
             check(pending.await(10, TimeUnit.SECONDS))
             val title = context.getString(R.string.add_to_bookshelf)
             val cancel = context.getString(R.string.cancel)
@@ -512,6 +520,14 @@ internal fun rssListFixture(capture: (String) -> Unit) {
     val dao = appDb.rssSourceDao
     val first = RssSource(
         sourceUrl = "https://rss.invalid/first", sourceName = "CI RSS A", sourceGroup = "北",
+        shouldOverrideUrlLoading = """
+            if (String(url).startsWith("http://127.0.0.1:") && String(url).endsWith("/book")) {
+                java.addBook(String(url));
+                true;
+            } else {
+                false;
+            }
+        """.trimIndent(),
         customOrder = -705
     )
     val second = first.copy(
