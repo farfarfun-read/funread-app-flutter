@@ -65,6 +65,8 @@ for screen in sys.argv[2:] or screens:
             "sourceList": [(250, 140)],
             "rssList": [(250, 114)],
             "replaceList": [(250, 106)],
+            "auto": [(40, 548), (120, 548), (200, 548), (280, 548)],
+            "playback": [(46, 549), (122, 549), (198, 549), (274, 549)],
             "speechEngines": [(242, 202), (278, 202)],
         }
         for x, y in icon_centers.get(screen.removesuffix("Later"), []):

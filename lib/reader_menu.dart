@@ -12,7 +12,7 @@ class ReaderMenuPanel extends StatefulWidget {
 
 class _ReaderMenuState extends State<ReaderMenuPanel> {
   static const _channel = MethodChannel('funread/readerMenu');
-  final _config = _channel.invokeMapMethod('config');
+  late final Future<Map?> _config;
   final _content = GlobalKey();
   final _state = <Object?, Object?>{};
   int _height = 0;
@@ -21,9 +21,23 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   @override
   void initState() {
     super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    _config = _load().whenComplete(binding.allowFirstFrame);
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'state') setState(() => _state.addAll(call.arguments as Map));
     });
+  }
+
+  Future<Map?> _load() async {
+    final config = await _channel.invokeMapMethod('config');
+    if (mounted && config != null) {
+      await Future.wait([
+        for (final bytes in (config['icons'] as Map).values)
+          precacheImage(MemoryImage(bytes), context),
+      ]);
+    }
+    return config;
   }
 
   @override

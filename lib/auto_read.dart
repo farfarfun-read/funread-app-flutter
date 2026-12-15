@@ -30,7 +30,9 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
         if (call.method == 'timer') setState(() => _timer = (call.arguments as int).clamp(0, 180));
       });
     }
-    _load();
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    _load().whenComplete(binding.allowFirstFrame);
   }
 
   @override
