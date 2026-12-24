@@ -552,13 +552,17 @@ class UpgradeParityTest {
                 check(activity.onKeyDown(code, KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, repeat)))
             }
             val end = SystemClock.elapsedRealtime() + 5000
+            // stopScroll posts the running flag reset after the position changes.
+            var previouslySettled = false
             while (SystemClock.elapsedRealtime() < end) {
                 var settled = false
                 scenario.onActivity { activity ->
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
-                    settled = view.pageDelegate?.isRunning == false && ReadBook.durChapterPos == expected
+                    val delegate = checkNotNull(view.pageDelegate)
+                    settled = !delegate.isStarted && !delegate.isRunning && ReadBook.durChapterPos == expected
                 }
-                if (settled) return
+                if (settled && previouslySettled) return
+                previouslySettled = settled
                 SystemClock.sleep(50)
             }
             error("Reader key $code repeat $repeat expected $expected but reached ${ReadBook.durChapterPos}")

@@ -6,7 +6,10 @@ pub(crate) fn kotlin_space(c: u16) -> bool {
 
 pub(crate) fn trim_utf16(input: &[u16]) -> &[u16] {
     let visible = |&unit: &u16| !kotlin_space(unit);
-    match (input.iter().position(visible), input.iter().rposition(visible)) {
+    match (
+        input.iter().position(visible),
+        input.iter().rposition(visible),
+    ) {
         (Some(start), Some(end)) => &input[start..=end],
         _ => &[],
     }
