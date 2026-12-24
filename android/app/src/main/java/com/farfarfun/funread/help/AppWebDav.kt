@@ -283,24 +283,21 @@ object AppWebDav {
         return UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
     }
 
-    /**
-     * 获取书籍进度
-     */
+    // Only a missing file permits syncReaderProgress to create remote progress.
     suspend fun getBookProgress(book: Book): BookProgress? {
+        val auth = authorization ?: throw WebDavException(appCtx.getString(R.string.webdav_application_authorization_error))
         val url = getProgressUrl(book.name, book.author)
-        kotlin.runCatching {
-            val authorization = authorization ?: return null
-            WebDav(url, authorization).download().let { byteArray ->
-                val json = String(byteArray)
-                if (json.isJson()) {
-                    return BookProgress.decode(json).getOrNull()
-                }
-            }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("获取书籍进度失败\n${it.localizedMessage}", it)
+        val bytes = try {
+            WebDav(url, auth).download()
+        } catch (error: WebDavException) {
+            if (error.statusCode == 404) return null
+            throw error
         }
-        return null
+        val json = String(bytes)
+        require(json.isJson()) { "阅读进度格式错误" }
+        val progress = BookProgress.decode(json).getOrThrow()
+        require(progress.name == book.name && progress.author == book.author) { "阅读进度与书籍不匹配" }
+        return progress
     }
 
     private fun pendingProgress(files: List<WebDavFile>, books: List<Book>): List<Book> {
@@ -325,15 +322,20 @@ object AppWebDav {
         if (!NetworkUtils.isAvailable()) return
         val files = WebDav(bookProgressUrl, authorization).listFiles()
         pendingProgress(files, appDb.bookDao.all).forEach { book ->
-            getBookProgress(book)?.let { bookProgress ->
-                if (bookProgress.comparePosition(book) > 0) {
-                    book.durChapterIndex = bookProgress.durChapterIndex
-                    book.durChapterPos = bookProgress.durChapterPos
-                    book.durChapterTitle = bookProgress.durChapterTitle
-                    book.durChapterTime = bookProgress.durChapterTime
-                    book.syncTime = System.currentTimeMillis()
-                    appDb.bookDao.update(book)
-                }
+            val bookProgress = try {
+                getBookProgress(book)
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                AppLog.put("获取书籍进度失败\n${error.localizedMessage}", error)
+                return@forEach
+            } ?: return@forEach
+            if (bookProgress.comparePosition(book) > 0) {
+                book.durChapterIndex = bookProgress.durChapterIndex
+                book.durChapterPos = bookProgress.durChapterPos
+                book.durChapterTitle = bookProgress.durChapterTitle
+                book.durChapterTime = bookProgress.durChapterTime
+                book.syncTime = System.currentTimeMillis()
+                appDb.bookDao.update(book)
             }
         }
     }

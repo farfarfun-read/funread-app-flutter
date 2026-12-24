@@ -1284,7 +1284,7 @@ class ReaderScreensTest {
 
     @Test
     fun webDavFileOperations() {
-        offlineWebDav()
+        offlineWebDav(checkFailures = true)
     }
 
     @Test

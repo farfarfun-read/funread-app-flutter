@@ -43,7 +43,7 @@ class ProgressWriteTest {
     }
 }
 
-internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispatchers.IO) {
+internal fun offlineWebDav(upload: Boolean = false, checkFailures: Boolean = false): String = runBlocking(Dispatchers.IO) {
     val credentials = Authorization("ci", "synthetic")
     val requests = ConcurrentLinkedQueue<String>()
     val writes = ConcurrentLinkedQueue<String>()
@@ -63,6 +63,7 @@ internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispat
     val server = object : NanoHTTPD("127.0.0.1", 0) {
         @Volatile var created = false
         @Volatile var progress = ""
+        @Volatile var progressStatus = Status.OK
         @Volatile var uploaded: ByteArray? = null
 
         override fun serve(session: IHTTPSession): Response {
@@ -89,6 +90,7 @@ internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispat
             if (!basic) return status(Status.UNAUTHORIZED)
             if (path == "/ci/bookProgress/雪 A_CI.json") {
                 if (method == Method.GET) {
+                    if (progressStatus != Status.OK) return status(progressStatus)
                     if (progress.isEmpty()) return status(Status.NOT_FOUND)
                     return newFixedLengthResponse(Status.OK, "application/json; charset=utf-8", progress)
                 }
@@ -169,11 +171,14 @@ internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispat
             "DELETE /books/雪 A.txt", "DELETE /books/雪 A.txt", "GET /books/雪 A.txt"
         ), requests.map { it.removeSuffix(" auth=true") })
         val webDav = requests.toList() + rows
-        val progress = readerSync(origin, upload) { server.progress = it?.let { row -> GSON.toJson(row) }.orEmpty() }
+        val progress = readerSync(origin, upload, checkFailures) { code, body ->
+            server.progressStatus = code
+            server.progress = body
+        }
         val transfer = requests.filter { it.startsWith("GET /ci/") || it.startsWith("PUT /ci/") }
         val path = "/ci/bookProgress/雪 A_CI.json auth=true"
         val expected = if (upload) List(6) { listOf("GET $path", "PUT $path", "GET $path") }.flatten() else List(6) { "GET $path" }
-        assertEquals(expected, transfer)
+        assertEquals(if (checkFailures) expected + List(5) { "GET $path" } else expected, transfer)
         assertEquals(if (upload) 6 else 0, writes.size)
         (webDav + transfer + progress + writes).joinToString("\n")
     } finally {
@@ -182,7 +187,9 @@ internal fun offlineWebDav(upload: Boolean = false): String = runBlocking(Dispat
     }
 }
 
-private suspend fun readerSync(origin: String, writing: Boolean, serve: (BookProgress?) -> Unit): List<String> {
+private suspend fun readerSync(
+    origin: String, writing: Boolean, checkFailures: Boolean, serve: (Status, String) -> Unit
+): List<String> {
     val prefs = InstrumentationRegistry.getInstrumentation().targetContext.defaultSharedPreferences
     val original = prefs.all
     check(original[PreferKey.webDavAccount] == null && original[PreferKey.webDavPassword] == null)
@@ -209,7 +216,7 @@ private suspend fun readerSync(origin: String, writing: Boolean, serve: (BookPro
         ReadManga.book = book
         for (comic in listOf(false, true)) {
             for (remote in remotes) {
-                serve(remote)
+                serve(Status.OK, remote?.let { GSON.toJson(it) }.orEmpty())
                 val events = LinkedBlockingQueue<String>()
                 val newer: (BookProgress) -> Unit = { events.offer("new $it") }
                 val upload: () -> Unit = { events.offer("upload") }
@@ -226,6 +233,18 @@ private suspend fun readerSync(origin: String, writing: Boolean, serve: (BookPro
                 assertEquals(local, BookProgress(book))
                 if (writing) assertEquals(local, AppWebDav.getBookProgress(book))
                 results.add("comic=$comic $event")
+            }
+        }
+        if (checkFailures) {
+            serve(Status.NOT_FOUND, "")
+            check(AppWebDav.getBookProgress(book) == null)
+            for (status in listOf(Status.FORBIDDEN, Status.INTERNAL_ERROR)) {
+                serve(status, "")
+                check(runCatching { AppWebDav.getBookProgress(book) }.exceptionOrNull() is WebDavException)
+            }
+            for (body in listOf("{", GSON.toJson(local.copy(author = "other")))) {
+                serve(Status.OK, body)
+                check(runCatching { AppWebDav.getBookProgress(book) }.isFailure)
             }
         }
         return results

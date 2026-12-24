@@ -442,17 +442,17 @@ open class WebDav(
             }
 
             if (response.message.isNotBlank() || body.isBlank()) {
-                throw WebDavException("${url}\n${response.code}:${response.message}")
+                throw WebDavException("${url}\n${response.code}:${response.message}", response.code)
             }
             val document = Jsoup.parse(body)
             val exception = document.getElementsByTag("s:exception").firstOrNull()?.text()
             val message = document.getElementsByTag("s:message").firstOrNull()?.text()
             if (exception == "ObjectNotFound") {
                 throw ObjectNotFoundException(
-                    message ?: "$path doesn't exist. code:${response.code}"
+                    message ?: "$path doesn't exist. code:${response.code}", response.code
                 )
             }
-            throw WebDavException(message ?: "未知错误 code:${response.code}")
+            throw WebDavException(message ?: "未知错误 code:${response.code}", response.code)
         }
     }
 
