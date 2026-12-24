@@ -7,7 +7,10 @@ import androidx.core.graphics.withClip
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.AutoPageEvent
+import com.farfarfun.funread.api.AutoPageState
+import com.farfarfun.funread.api.autoPageStep
+import com.farfarfun.funread.api.next
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
 import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
@@ -18,35 +21,23 @@ import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
 class AutoPager(private val readView: ReadView) : Runnable {
     // Reuse the same [fractional pixels, pending scroll, reveal height] across frames.
     private val motion = DoubleArray(3)
-    var isRunning = false
-        private set
-    private var isPausing = false
-    private var isEInkMode = false
+    private var state = AutoPageState.STOPPED
+    val isRunning get() = state != AutoPageState.STOPPED
     private var lastTimeMillis = 0L
     private var canvasRecorder = CanvasRecorderFactory.create()
     private val paint by lazy { Paint() }
 
-
     fun start() {
-        isRunning = true
-        isEInkMode = AppConfig.isEInkMode
+        if (isRunning) return
+        state = state.next(if (AppConfig.isEInkMode) AutoPageEvent.START_TIMER else AutoPageEvent.START)
         readView.curPage.upSelectAble(false)
-        if (isEInkMode) {
-            readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
-        } else {
-            paint.color = ThemeStore.accentColor
-            lastTimeMillis = SystemClock.uptimeMillis()
-            readView.invalidate()
-        }
+        if (state == AutoPageState.ANIMATING) paint.color = ThemeStore.accentColor
+        schedule()
     }
 
     fun stop() {
-        if (!isRunning) {
-            return
-        }
-        isRunning = false
-        isPausing = false
-        isEInkMode = false
+        if (!isRunning) return
+        state = state.next(AutoPageEvent.STOP)
         readView.removeCallbacks(this)
         readView.curPage.upSelectAble(AppConfig.textSelectAble)
         readView.invalidate()
@@ -55,33 +46,38 @@ class AutoPager(private val readView: ReadView) : Runnable {
     }
 
     fun pause() {
-        if (!isRunning) {
-            return
-        }
-        isPausing = true
+        state = state.next(AutoPageEvent.PAUSE)
         readView.removeCallbacks(this)
     }
 
     fun resume() {
-        if (!isRunning) {
-            return
-        }
-        isPausing = false
-        if (isEInkMode) {
-            readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
-        } else {
-            lastTimeMillis = SystemClock.uptimeMillis()
-            readView.invalidate()
+        state = state.next(AutoPageEvent.RESUME)
+        schedule()
+    }
+
+    private fun schedule() {
+        when (state) {
+            AutoPageState.TIMER -> {
+                // A page change can reset the timer inside fillPage.
+                readView.removeCallbacks(this)
+                readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
+            }
+            AutoPageState.ANIMATING -> {
+                lastTimeMillis = SystemClock.uptimeMillis()
+                readView.invalidate()
+            }
+            else -> Unit
         }
     }
 
     fun reset() {
-        if (isEInkMode) {
-            readView.removeCallbacks(this)
-            readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
-        } else {
-            motion.fill(0.0)
-            canvasRecorder.invalidate()
+        when (state) {
+            AutoPageState.TIMER -> schedule()
+            AutoPageState.TIMER_PAUSED -> Unit
+            else -> {
+                motion.fill(0.0)
+                canvasRecorder.invalidate()
+            }
         }
     }
 
@@ -91,12 +87,12 @@ class AutoPager(private val readView: ReadView) : Runnable {
     }
 
     fun onDraw(canvas: Canvas) {
-        if (!isRunning || isEInkMode) {
+        if (state != AutoPageState.ANIMATING && state != AutoPageState.PAUSED) {
             return
         }
 
         if (readView.isScroll) {
-            if (!isPausing) {
+            if (state == AutoPageState.ANIMATING) {
                 readView.curPage.scroll(-motion[1].toInt())
                 motion[1] = 0.0
             }
@@ -116,49 +112,23 @@ class AutoPager(private val readView: ReadView) : Runnable {
                 bottom.toFloat(),
                 paint
             )
-            if (!isPausing) readView.postInvalidate()
+            if (state == AutoPageState.ANIMATING) readView.postInvalidate()
         }
 
     }
 
     fun computeOffset() {
-        if (!isRunning || isPausing || isEInkMode) {
-            return
-        }
-
-        val currentTime = SystemClock.uptimeMillis()
-        val elapsedTime = currentTime - lastTimeMillis
-        lastTimeMillis = currentTime
-
-        val height = readView.height
-        val seconds = ReadBookConfig.autoReadSpeed
-        val turn = if (NativeCore.available) {
-            NativeCore.autoPageStep(motion, height, seconds, elapsedTime, readView.isScroll)
-        } else {
-            motion[0] += height / (seconds * 1000.0) * elapsedTime
-            if (motion[0] < 1) return
-            val offset = motion[0].toInt()
-            motion[0] -= offset
-            motion[1] = offset.toDouble()
-            if (readView.isScroll) return
-            motion[2] = (motion[2].toInt() + offset).toDouble()
-            motion[2] >= height
-        }
-        if (turn) {
+        if (state != AutoPageState.ANIMATING) return
+        val now = SystemClock.uptimeMillis()
+        val elapsed = now - lastTimeMillis
+        lastTimeMillis = now
+        if (autoPageStep(motion, readView.height, ReadBookConfig.autoReadSpeed, elapsed, readView.isScroll)) {
             if (readView.fillPage(PageDirection.NEXT)) reset() else stop()
         }
     }
 
     override fun run() {
-        if (!isRunning || isPausing) {
-            return
-        }
-
-        if (!readView.fillPage(PageDirection.NEXT)) {
-            stop()
-        } else {
-            readView.postDelayed(this, ReadBookConfig.autoReadSpeed * 1000L)
-        }
+        if (state != AutoPageState.TIMER) return
+        if (readView.fillPage(PageDirection.NEXT)) schedule() else stop()
     }
-
 }

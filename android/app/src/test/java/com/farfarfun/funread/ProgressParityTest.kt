@@ -1,5 +1,9 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.AutoPageEvent
+import com.farfarfun.funread.api.AutoPageState
+import com.farfarfun.funread.api.autoPageStep
+import com.farfarfun.funread.api.next
 import com.farfarfun.funread.api.mangaPageKey
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.ProgressMode
@@ -564,6 +568,22 @@ class ProgressParityTest {
     }
 
     @Test
+    fun automaticPageLifecycleRetainsDisplayMode() {
+        for ((start, active, paused) in listOf(
+            Triple(AutoPageEvent.START, AutoPageState.ANIMATING, AutoPageState.PAUSED),
+            Triple(AutoPageEvent.START_TIMER, AutoPageState.TIMER, AutoPageState.TIMER_PAUSED)
+        )) {
+            val stopped = AutoPageState.STOPPED
+            assertEquals(active, stopped.next(start))
+            assertEquals(paused, active.next(AutoPageEvent.PAUSE))
+            assertEquals(paused, paused.next(AutoPageEvent.PAUSE))
+            assertEquals(active, paused.next(AutoPageEvent.RESUME))
+            assertEquals(stopped, paused.next(AutoPageEvent.STOP))
+            assertEquals(stopped, stopped.next(AutoPageEvent.RESUME))
+        }
+    }
+
+    @Test
     fun automaticPageStepsMatchOriginalFrameByFrame() {
         val intervals = longArrayOf(0, 1, 8, 16, 17, 33, 100, 500, 2000, 120001)
         for (height in listOf(0, 1, 640, 1920, 2341)) for (speed in listOf(-1, 0, 1, 10, 46, 120)) {
@@ -585,7 +605,7 @@ class ProgressParityTest {
                         turn = progress >= height
                     }
                 }
-                assertEquals(turn, NativeCore.autoPageStep(motion, height, seconds, elapsed, scroll))
+                assertEquals(turn, autoPageStep(motion, height, seconds, elapsed, scroll))
                 assertEquals(fraction.toBits(), motion[0].toBits())
                 assertEquals(offset, motion[1].toInt())
                 assertEquals(progress, motion[2].toInt())

@@ -167,6 +167,7 @@ internal object NativeCore {
     external fun hitLine(bounds: FloatArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): Int
     external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int
     external fun selectionActions(pageAndLines: IntArray): ByteArray?
+    external fun autoPageState(state: Int, event: Int): Int
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
     ): Boolean

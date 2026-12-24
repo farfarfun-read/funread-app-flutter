@@ -82,6 +82,10 @@ Android 业务 API 从 Room 提取展示字段，通过 JNI 调用同一 Rust �
 
 RssHistoryApi 负责记录、列表、计数和清空。Room 按链接去重，重复阅读保留第一次记录，按阅读时间倒序返回。Flutter 只收到标题、记录文本和链接位置。URLSpan 由当前窗口持有，清空后到达的旧索引不能打开其他地址。清空确认沿用共享 Flutter 面板，选择否或返回不写入，确认后删除全部记录，数据库成功后才发送 cleared。API 21–23 保留原生确认框。确认期间另有新记录写入时，沿用原版全量清空行为。
 
+## 自动翻页
+
+AutoPager 提交开始、暂停、恢复和停止事件。Flutter 构建通过 AutoPageDecision 与 NativeCore 调用 rust/src/api/auto_page.rs。Rust 返回下一状态并计算滚动位移、剩余不足一像素的位移和翻页进度。Android 托管时钟、绘制、定时回调及页面切换，暂停时保留进度，停止后清理回调和绘制缓存。API 21 兼容构建单独保留 Kotlin 实现。
+
 ## 未通过项与验收
 
 - TocViewModel.kt 仍直接读写书籍和章节。书签搜索的章节与笔记分支已统一限定书名和作者。

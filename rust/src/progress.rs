@@ -275,26 +275,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tapAction(
     api::tap::action(zone, &actions, playing != 0)
 }
 
-fn auto_page_step(
-    motion: &mut [f64; 3],
-    height: i32,
-    seconds: i32,
-    elapsed: i64,
-    scroll: bool,
-) -> bool {
-    let [fraction, offset, progress] = motion;
-    *fraction += height as f64 / (seconds as f64 * 1000.0) * elapsed as f64;
-    if *fraction < 1.0 {
-        return false;
-    }
-    let pixels = *fraction as i32;
-    *fraction -= pixels as f64;
-    *offset = pixels as f64;
-    if scroll {
-        return false;
-    }
-    *progress = (*progress as i32).wrapping_add(pixels) as f64;
-    *progress >= height as f64
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_autoPageState(
+    _env: JNIEnv,
+    _object: JObject,
+    state: jint,
+    event: jint,
+) -> jint {
+    api::auto_page::next_state(state, event)
 }
 
 #[unsafe(no_mangle)]
@@ -311,7 +299,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_autoPageStep(
     if env.get_double_array_region(&state, 0, &mut motion).is_err() {
         return 0;
     }
-    let turn = auto_page_step(&mut motion, height, seconds, elapsed, scroll != 0);
+    let turn = api::auto_page::step(&mut motion, height, seconds, elapsed, scroll != 0);
     (env.set_double_array_region(&state, 0, &motion).is_ok() && turn) as jboolean
 }
 
@@ -536,17 +524,6 @@ mod tests {
         let mut expected: Vec<_> = "12345678".encode_utf16().collect();
         expected.push(0xd83d);
         assert_eq!(cache_prefix(&title), expected);
-    }
-
-    #[test]
-    fn automatic_paging_preserves_pending_scroll_and_partial_pixels() {
-        let mut motion = [0.0, 3.0, 99.0];
-        assert!(!auto_page_step(&mut motion, 100, 1, 5, true));
-        assert_eq!(motion, [0.5, 3.0, 99.0]);
-        assert!(!auto_page_step(&mut motion, 100, 1, 10, true));
-        assert_eq!(motion, [0.5, 1.0, 99.0]);
-        assert!(auto_page_step(&mut motion, 100, 1, 5, false));
-        assert_eq!(motion, [0.0, 1.0, 100.0]);
     }
 
     #[test]

@@ -45,6 +45,7 @@ import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.config.MoreConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadStyleDialog
@@ -553,6 +554,31 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkInkTimer(activity: ReadBookActivity) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
+        val pager = view.autoPager
+        val handler = checkNotNull(view.handler)
+        val ink = AppConfig.isEInkMode
+        check(!pager.isRunning)
+        try {
+            AppConfig.isEInkMode = true
+            pager.start()
+            check(handler.hasCallbacks(pager))
+            pager.pause()
+            pager.reset()
+            check(pager.isRunning && !handler.hasCallbacks(pager))
+            pager.resume()
+            check(handler.hasCallbacks(pager))
+            pager.stop()
+            pager.resume()
+            check(!pager.isRunning && !handler.hasCallbacks(pager))
+        } finally {
+            pager.stop()
+            AppConfig.isEInkMode = ink
+        }
+    }
+
     private fun hardwareTurns(scenario: ActivityScenario<ReadBookActivity>) {
         val prefs = instrumentation.targetContext.defaultSharedPreferences
         val initial = prefs.all
@@ -851,6 +877,7 @@ class UpgradeParityTest {
                 val prefs = context.defaultSharedPreferences
                 pageKeys(it)
                 hardwareTurns(it)
+                if (phase == "upgrade") it.onActivity { activity -> checkInkTimer(activity) }
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))
