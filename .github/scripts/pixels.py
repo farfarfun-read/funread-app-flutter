@@ -31,6 +31,16 @@ for screen in sys.argv[2:] or screens:
         total = original.width * original.height
         count = total - changed.histogram()[0]
         print(f"{phase} {screen} changed {count}/{total} pixels, bounds {diff.getbbox()}")
+        if screen == "rssFavoriteEdit":
+            # Sample the blank right side of both fields, away from text and buttons.
+            def rules(frame):
+                x = frame.width * 3 // 4
+                return [y for y in range(frame.height * 2 // 5, frame.height * 3 // 5)
+                        if frame.getpixel((x, y))[0] < 200]
+
+            expected, actual = rules(original), rules(other)
+            if len(expected) != 2 or actual != expected:
+                failures.append(f"{phase} {screen} underline rows {actual}, original {expected}")
         if screen in ("photo", "photoZoom"):
             # A strip of the About activity is visible outside the dialog on every side.
             try:

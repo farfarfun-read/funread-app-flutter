@@ -56,7 +56,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Old'), findsOneWidget);
       expect(find.text('News'), findsOneWidget);
-      for (final field in find.byType(TextFormField).evaluate()) {
+      final fields = find.byType(TextFormField);
+      expect(tester.getTopLeft(fields.last).dy - tester.getTopLeft(fields.first).dy, 60);
+      for (final field in fields.evaluate()) {
         final rect = tester.getRect(find.byWidget(field.widget));
         expect(rect.left, 36);
         expect(rect.right, 284);

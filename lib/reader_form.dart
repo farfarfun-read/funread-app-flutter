@@ -72,7 +72,7 @@ class _ReaderFormState extends State<ReaderForm> {
     Widget button(String key) => Semantics(button: true, child: InkWell(
       onTap: () => _action(key == 'ok' ? 'save' : key),
       child: Padding(padding: const EdgeInsets.all(12), child: Text(labels[key],
-        style: TextStyle(color: accent, fontSize: 14, height: 1.4, letterSpacing: 0))),
+        style: TextStyle(color: accent, fontSize: 14, height: 19 / 14, letterSpacing: 0))),
     ));
     Widget caption(String value) => Padding(padding: const EdgeInsets.all(3), child: Text(value,
       style: TextStyle(color: accent, fontSize: 14, letterSpacing: 0)));
@@ -82,7 +82,9 @@ class _ReaderFormState extends State<ReaderForm> {
         child: Material(color: Color(config['card']), borderRadius: BorderRadius.circular(14),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(height: kToolbarHeight, child: AppBar(primary: false, elevation: widget.variable ? 5 : 0,
-              automaticallyImplyLeading: false, title: Text(widget.variable ? config['title'] : labels['favorite']),
+              automaticallyImplyLeading: false, title: widget.variable
+                  ? Text(config['title'])
+                  : Text(labels['favorite'], style: const TextStyle(letterSpacing: 0)),
               actions: [
                 if (widget.variable) IconButton(tooltip: labels['save'],
                   icon: ImageIcon(MemoryImage(config['save'])), onPressed: () => _action('save')),
@@ -103,11 +105,16 @@ class _ReaderFormState extends State<ReaderForm> {
                 Padding(padding: const EdgeInsets.all(3), child: SelectableText(config['comment'],
                   style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0))),
               ] else for (final key in ['title', 'group'])
-                Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 0), child: TextFormField(
+                Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 0), child: TextFormField(
                   initialValue: _draft[key], maxLines: null,
                   cursorColor: accent, style: TextStyle(fontSize: 18, color: Color(config['text'])),
                   decoration: ruleInput(labels[key == 'group' ? 'groupName' : key], accent)
-                      .copyWith(contentPadding: const EdgeInsets.only(top: 1, bottom: 2)),
+                      .copyWith(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        contentPadding: const EdgeInsets.only(top: 2, bottom: 1),
+                        enabledBorder: UnderlineInputBorder(
+                          borderSide: BorderSide(color: Color(config['text']).withValues(alpha: .47))),
+                      ),
                   onChanged: (value) => _draft[key] = value,
                 )),
               if (_error != null) Text(_error!),
