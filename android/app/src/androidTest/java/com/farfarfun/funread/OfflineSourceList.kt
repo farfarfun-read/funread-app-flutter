@@ -459,6 +459,23 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                     !!document.body && document.body.innerText.includes('雪与风')]""")
             } while (state != "[true,true,true,true]" && SystemClock.elapsedRealtime() < deadline)
             assertEquals("RSS new document, complete, title, body", "[true,true,true,true]", state)
+            // DOM readiness can precede Chromium's next rendered accessibility tree.
+            val rendered = CountDownLatch(1)
+            onActivity { host ->
+                val web = host.findViewById<WebView>(R.id.web_view)
+                web.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        web.postOnAnimation {
+                            web.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                            rendered.countDown()
+                        }
+                    }
+                })
+            }
+            check(rendered.await(5, TimeUnit.SECONDS)) { "RSS WebView did not present the document" }
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            }
         }
         ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
             val share = context.getString(R.string.share)
