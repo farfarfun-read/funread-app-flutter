@@ -14,7 +14,7 @@ import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.data.entities.RssStar
+import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.TTS
 import com.farfarfun.funread.help.http.newCallResponseBody
@@ -36,7 +36,9 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
     var tts: TTS? = null
     val contentLiveData = MutableLiveData<String>()
     val urlLiveData = MutableLiveData<AnalyzeUrl>()
-    var rssStar: RssStar? = null
+    private val favoriteWrites = IO.limitedParallelism(1)
+    var isFavorite = false
+        private set
     val upTtsMenuData = MutableLiveData<Boolean>()
     val upStarMenuData = MutableLiveData<Boolean>()
     var headerMap: Map<String, String> = emptyMap()
@@ -50,8 +52,9 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
                 rssSource?.getHeaderMap() ?: emptyMap()
             }
             if (link != null) {
-                rssStar = appDb.rssStarDao.get(origin, link)
-                rssArticle = rssStar?.toRssArticle() ?: appDb.rssArticleDao.get(origin, link)
+                val saved = RssFavoritesApi.savedArticle(origin, link)
+                isFavorite = saved != null
+                rssArticle = saved ?: appDb.rssArticleDao.get(origin, link)
                 val rssArticle = rssArticle ?: return@execute
                 if (!rssArticle.description.isNullOrBlank()) {
                     contentLiveData.postValue(rssArticle.description!!)
@@ -99,10 +102,7 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
             .onSuccess(IO) { body ->
                 rssArticle.description = body
                 appDb.rssArticleDao.insert(rssArticle)
-                rssStar?.let {
-                    it.description = body
-                    appDb.rssStarDao.insert(it)
-                }
+                RssFavoritesApi.updateBody(rssArticle.origin, rssArticle.link, body)
                 contentLiveData.postValue(body)
             }.onError {
                 contentLiveData.postValue("加载正文失败\n${it.stackTraceToString()}")
@@ -126,51 +126,29 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun favorite() {
-        execute {
-            rssStar?.let {
-                appDb.rssStarDao.delete(it.origin, it.link)
-                rssStar = null
-            } ?: rssArticle?.toStar()?.let {
-                appDb.rssStarDao.insert(it)
-                rssStar = it
-            }
+    private fun changeFavorite(action: (RssArticle) -> Boolean) {
+        val article = rssArticle ?: return
+        execute(context = favoriteWrites) {
+            isFavorite = action(article)
         }.onSuccess {
             upStarMenuData.postValue(true)
+        }.onError {
+            context.toastOnUi(it.localizedMessage ?: it.toString())
         }
     }
 
-    fun addFavorite() {
-        execute {
-            rssStar ?: rssArticle?.toStar()?.let {
-                appDb.rssStarDao.insert(it)
-                rssStar = it
-            }
-        }.onSuccess {
-            upStarMenuData.postValue(true)
-        }
+    fun addFavorite() = changeFavorite {
+        RssFavoritesApi.add(it)
+        true
     }
 
-    fun updateFavorite() {
-        execute {
-            rssArticle?.toStar()?.let {
-                appDb.rssStarDao.update(it)
-                rssStar = it
-            }
-        }.onSuccess {
-            upStarMenuData.postValue(true)
-        }
+    fun updateFavorite(title: String?, group: String?) = changeFavorite {
+        RssFavoritesApi.edit(it, title, group)
     }
 
-    fun delFavorite() {
-        execute {
-            rssStar?.let {
-                appDb.rssStarDao.delete(it.origin, it.link)
-                rssStar = null
-            }
-        }.onSuccess {
-            upStarMenuData.postValue(true)
-        }
+    fun delFavorite() = changeFavorite {
+        RssFavoritesApi.delete(it.origin, it.link)
+        false
     }
 
     fun saveImage(webPic: String?, uri: Uri) {

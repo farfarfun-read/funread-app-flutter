@@ -15,6 +15,7 @@ flowchart TB
     F[Flutter 页面] -->|lib/api.dart 同步 FFI| P[api.rs · 主题与阅读数据]
     P --> L[color.rs · sRGB 相对亮度]
     P --> S
+    C2[RSS 文章与收藏编辑器] --> K
     F -->|收藏操作| K[RssFavoritesApi.kt · Android 本地业务 API]
     K -->|JNI 分组| P
     K --> Q[Room · 收藏、书签和阅读记录]
@@ -71,7 +72,9 @@ Flutter 的 sections 请求经 BookmarkApi 查询 Room，在 IO 线程调用 Rus
 
 Android 业务 API 从 Room 提取展示字段，通过 JNI 调用同一 Rust 分组逻辑。Flutter 只接收分组快照。订阅只发 changed，Activity 销毁时 lifecycleScope 取消。页面用 generation 丢弃晚到快照，重新进入时重新读取。查询失败时显示重试，解析失败不解释成空列表。快照与通知均不写入数据库。
 
-当前列表的删除由 RssFavoritesApi 负责，单条按 origin 和 link 联合定位，按组与全部删除使用不同方法。删除以单条 SQL 执行，同一目标重复删除不影响其他条目。封面和打开文章时按联合键重查，已删除的条目不再打开。文章详情和旧版编辑器仍有独立写入入口，尚未合并。
+当前列表的删除由 RssFavoritesApi 负责，单条按 origin 和 link 联合定位，按组与全部删除使用不同方法。删除以单条 SQL 执行，同一目标重复删除不影响其他条目。封面和打开文章时按联合键重查，已删除的条目不再打开。文章详情和收藏列表通过同一个 API 写入。详情页按原版在打开编辑器时先收藏，取消只丢弃编辑。重复添加不替换现有条目。Flutter 发送原始草稿，Rust 决定空白字段保留原值，旧版由 Kotlin 处理。编辑只更新标题、分组和收藏时间，正文回调只更新已有收藏的正文。删除后返回的旧回调无法插入新行。
+
+详情页内的添加、编辑与删除在单个 IO 队列执行，由 ViewModel 的作用域管理。Room 是权威状态，重新打开文章时重读。列表与详情跨页面并发、删除后立即重建同键记录的版本区分尚未验证。备份还原、订阅地址变更与旧版收藏列表仍有独立存储入口。
 
 ## 未通过项与验收
 

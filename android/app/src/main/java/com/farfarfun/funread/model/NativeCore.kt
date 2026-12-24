@@ -207,6 +207,7 @@ internal object NativeCore {
     const val BOOKMARK_SECTIONS = 1
     const val BOOKMARK_MARKDOWN = 2
     const val FAVORITE_GROUPS = 3
+    const val FAVORITE_EDIT = 4
     const val BOOK_MARKDOWN = 5
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?

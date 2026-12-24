@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'api.dart';
 import 'reader_theme.dart';
 
 class ReaderForm extends StatefulWidget {
@@ -49,7 +48,7 @@ class _ReaderFormState extends State<ReaderForm> {
         });
       } else {
         final data = method != 'save' ? null
-          : widget.variable ? _draft['variable'] : favoriteEdit(_config!, _draft);
+          : widget.variable ? _draft['variable'] : _draft;
         await _editor.invokeMethod<void>(method, data);
       }
     } on Exception catch (error) {

@@ -70,7 +70,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(calls.single.method, action.value);
-      expect(calls.single.arguments, action.value == 'save' ? {'title': ' 新的标题 ', 'group': 'News'} : null);
+      expect(calls.single.arguments, action.value == 'save' ? {'title': ' 新的标题 ', 'group': '\u3000'} : null);
     }
   });
 

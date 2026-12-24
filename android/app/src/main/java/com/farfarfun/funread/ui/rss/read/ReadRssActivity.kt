@@ -185,15 +185,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun updateFavorite(title: String?, group: String?) {
-        viewModel.rssArticle?.let {
-            if (title != null) {
-                it.title = title
-            }
-            if (group != null) {
-                it.group = group
-            }
-        }
-        viewModel.updateFavorite()
+        viewModel.updateFavorite(title, group)
     }
 
     override fun deleteFavorite() {
@@ -327,9 +319,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     private fun upStarMenu() {
-        updateArticleStar(viewModel.rssArticle != null, viewModel.rssStar != null)
+        updateArticleStar(viewModel.rssArticle != null, viewModel.isFavorite)
         starMenuItem?.isVisible = viewModel.rssArticle != null
-        if (viewModel.rssStar != null) {
+        if (viewModel.isFavorite) {
             starMenuItem?.setIcon(R.drawable.ic_star)
             starMenuItem?.setTitle(R.string.in_favorites)
         } else {

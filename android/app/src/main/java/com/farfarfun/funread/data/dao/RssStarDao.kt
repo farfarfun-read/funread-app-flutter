@@ -25,8 +25,14 @@ interface RssStarDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg rssStar: RssStar)
 
-    @Update
-    fun update(vararg rssStar: RssStar)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun addIfAbsent(star: RssStar)
+
+    @Query("update rssStars set title = :title, `group` = :group, starTime = :time where origin = :origin and link = :link")
+    fun edit(origin: String, link: String, title: String, group: String, time: Long): Int
+
+    @Query("update rssStars set description = :body where origin = :origin and link = :link")
+    fun updateBody(origin: String, link: String, body: String)
 
     @Query("update rssStars set origin = :origin where origin = :oldOrigin")
     fun updateOrigin(origin: String, oldOrigin: String)

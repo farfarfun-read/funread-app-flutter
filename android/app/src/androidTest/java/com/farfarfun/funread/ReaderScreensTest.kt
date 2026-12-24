@@ -1388,6 +1388,29 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun rssFavoriteLateWritesCannotRestoreDeletedEntries() {
+        val origin = "https://rss.invalid/favorite-${System.nanoTime()}"
+        val article = RssStar(origin = origin, title = "雪", link = "$origin/1", group = "A").toRssArticle()
+        try {
+            RssFavoritesApi.add(article)
+            check(RssFavoritesApi.edit(article, " 甲😀 ", "\u3000"))
+            RssFavoritesApi.add(article.copy(title = "stale", group = "stale"))
+            RssFavoritesApi.updateBody(origin, article.link, "body")
+            val saved = checkNotNull(RssFavoritesApi.savedArticle(origin, article.link))
+            assertEquals(" 甲😀 ", saved.title)
+            assertEquals("A", saved.group)
+            assertEquals("body", saved.description)
+            RssFavoritesApi.delete(origin, article.link)
+            RssFavoritesApi.updateBody(origin, article.link, "late")
+            check(!RssFavoritesApi.edit(article, "late", "B"))
+            assertEquals(null, RssFavoritesApi.savedArticle(origin, article.link))
+            assertEquals(" 甲😀 ", article.title)
+        } finally {
+            appDb.rssStarDao.delete(origin)
+        }
+    }
+
+    @Test
     fun rssFavoritesFromRoom() {
         val origin = "https://rss.invalid/${System.nanoTime()}"
         val first = RssStar(
