@@ -88,6 +88,7 @@ import com.farfarfun.funread.ui.book.search.SearchScopeDialog
 import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
+import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertArrayEquals
@@ -1379,8 +1380,10 @@ class ReaderScreensTest {
         try {
             ActivityScenario.launch(RssFavoritesActivity::class.java).use {
                 expectVisible("A-Books", "B-News", "Autumn", "2026-03-01")
-                appDb.rssStarDao.delete(origin, first.link)
+                repeat(2) { RssFavoritesApi.delete(origin, first.link) }
                 expectVisible("Spring")
+                assertEquals(null, RssFavoritesApi.lookup(origin, first.link))
+                assertEquals("Spring", RssFavoritesApi.lookup(origin, second.link)?.title)
             }
         } finally {
             appDb.rssStarDao.delete(origin)

@@ -15,6 +15,9 @@ flowchart TB
     F[Flutter 页面] -->|lib/api.dart 同步 FFI| P[api.rs · 主题与阅读数据]
     P --> L[color.rs · sRGB 相对亮度]
     P --> S
+    F -->|收藏操作| K[RssFavoritesApi.kt · Android 本地业务 API]
+    K -->|JNI 分组| P
+    K --> Q[Room · RSS 收藏存储]
     B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
     B --> S[serde_json · JSON 解析]
     T --> S
@@ -45,9 +48,15 @@ lib/api.dart 与 hook/build.dart 使用同名资产。旧符号 funread_color_li
 
 funread_json 保留操作编号 0 至 4，分别为阅读记录、书签分组、书签导出、收藏分组、收藏编辑。Rust API 独占分发，三个业务模块对绑定层不可见。输入为借用的 UTF-8 JSON，结果由 Dart 在 finally 中调用 funread_free 释放一次。输入在外层 finally 释放。旧 ABI 将未知操作和解析错误统一为 null，Dart 映射为 FormatException。这些调用同步、无状态，不持有订阅，不触发持久化。
 
+## RSS 收藏列表
+
+Android 业务 API 从 Room 提取展示字段，通过 JNI 调用同一 Rust 分组逻辑。Flutter 只接收分组快照。订阅只发 changed，Activity 销毁时 lifecycleScope 取消。页面用 generation 丢弃晚到快照，重新进入时重新读取。查询失败时显示重试，解析失败不解释成空列表。快照与通知均不写入数据库。
+
+当前列表的删除由 RssFavoritesApi 负责，单条按 origin 和 link 联合定位，按组与全部删除使用不同方法。删除以单条 SQL 执行，同一目标重复删除不影响其他条目。封面和打开文章时按联合键重查，已删除的条目不再打开。文章详情和旧版编辑器仍有独立写入入口，尚未合并。
+
 ## 未通过项与验收
 
-- Flutter 宿主 BookmarkFragment.kt、RssFavoritesActivity.kt 直接使用 Room DAO。需要把查询、写入和订阅生命周期迁入业务 API。
+- Flutter 宿主 BookmarkFragment.kt、AllBookmarkActivity.kt 直接使用 Room DAO。需要把查询、写入和订阅生命周期迁入业务 API。
 - rust/src/progress.rs 仍有 JNI 函数直接决定预取和按键行为。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。后续逐用例拆开，保留原版对照。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。

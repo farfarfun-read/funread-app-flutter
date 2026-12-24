@@ -1,8 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'api.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/favorites');
@@ -45,8 +46,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
     final generation = ++_generation;
     try {
       _config ??= (await _channel.invokeMapMethod('config'))!;
-      final data = await _channel.invokeMethod<String>('all');
-      final groups = await compute(favoriteGroups, data!);
+      final data = await _channel.invokeMethod<String>('groups');
+      final groups = await compute(jsonDecode, data!) as Map<String, dynamic>;
       if (!mounted || generation != _generation) return;
       final names = groups.keys.toList();
       if (_tabs == null || !listEquals(names, _names)) {

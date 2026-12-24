@@ -89,7 +89,7 @@ void main() {
           },
         };
       }
-      if (call.method == 'all') return jsonEncode(rows);
+      if (call.method == 'groups') return jsonEncode({'A': [rows[1]], 'B': [rows[0], rows[2]]});
       calls.add(call);
       return null;
     });

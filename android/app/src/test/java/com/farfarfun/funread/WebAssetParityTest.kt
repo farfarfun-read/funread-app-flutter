@@ -26,6 +26,19 @@ import java.io.File
 
 class WebAssetParityTest {
     @Test
+    fun favoriteSnapshotPreservesSortedGroupsAndNewestFirstRows() {
+        assumeTrue(NativeCore.available)
+        val rows = listOf("B" to "New", "A" to "Other", "B" to "Old").map { (group, title) ->
+            mapOf("group" to group, "title" to title, "origin" to "雪", "link" to title)
+        }
+        val json = checkNotNull(NativeCore.favoriteGroups(GSON.toJson(rows).toByteArray())).decodeToString()
+        val groups = com.google.gson.JsonParser.parseString(json).asJsonObject
+        assertEquals(listOf("A", "B"), groups.keySet().toList())
+        assertEquals(listOf("New", "Old"), groups.getAsJsonArray("B").map { it.asJsonObject["title"].asString })
+        assertEquals(null, NativeCore.favoriteGroups("[{}]".toByteArray()))
+    }
+
+    @Test
     fun webLinksKeepTheOriginalPerPageConfirmationRules() {
         assumeTrue(NativeCore.available)
         val schemes = listOf(null, "", "http", "https", "jsbridge", "funread", "legado", "yuedu",

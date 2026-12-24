@@ -5,9 +5,8 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.base.readerImage
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
-import com.farfarfun.funread.utils.GSON
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -26,27 +25,23 @@ class RssFavoritesActivity : ReaderFlutterActivity("favorites") {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         lifecycleScope.launch {
-            appDb.rssStarDao.liveAll().collect {
+            RssFavoritesApi.changes().collect {
                 channel.invokeMethod("changed", null)
             }
         }
     }
 
     override suspend fun handle(call: MethodCall): Any? = withContext(IO) {
-        val dao = appDb.rssStarDao
         when (call.method) {
-            "all" -> GSON.toJson(dao.all.map {
-                mapOf("title" to it.title, "origin" to it.origin, "link" to it.link,
-                    "image" to it.image, "group" to it.group, "pubDate" to it.pubDate)
-            })
-            "deleteGroup" -> dao.deleteByGroup(call.arguments as String)
-            "deleteAll" -> dao.deleteAll()
+            "groups" -> RssFavoritesApi.groups()
+            "deleteGroup" -> RssFavoritesApi.deleteGroup(call.arguments as String)
+            "deleteAll" -> RssFavoritesApi.deleteAll()
             else -> {
                 val origin = requireNotNull(call.argument<String>("origin"))
                 val link = requireNotNull(call.argument<String>("link"))
-                val mark = dao.get(origin, link) ?: return@withContext null
+                if (call.method == "delete") return@withContext RssFavoritesApi.delete(origin, link)
+                val mark = RssFavoritesApi.lookup(origin, link) ?: return@withContext null
                 when (call.method) {
-                    "delete" -> dao.delete(origin, link)
                     "open" -> withContext(kotlinx.coroutines.Dispatchers.Main) {
                         startActivity(Intent(this@RssFavoritesActivity, ReadRssActivity::class.java)
                             .putExtra("title", mark.title).putExtra("origin", origin).putExtra("link", link))
