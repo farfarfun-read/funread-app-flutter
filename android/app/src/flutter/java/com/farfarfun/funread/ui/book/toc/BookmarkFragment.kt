@@ -9,8 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.Bookmark
+import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.ui.book.bookmark.editBookmark
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Job
@@ -19,7 +18,7 @@ import kotlinx.coroutines.launch
 
 class BookmarkFragment : ReaderPane("chapterBookmarks"), TocViewModel.BookmarkCallBack {
     private val model by activityViewModels<TocViewModel>()
-    private var results = emptyList<Bookmark>()
+    private var results = emptyList<BookmarkApi.Entry>()
     private var ready = false
     private var query: Job? = null
 
@@ -44,9 +43,7 @@ class BookmarkFragment : ReaderPane("chapterBookmarks"), TocViewModel.BookmarkCa
         val book = model.bookData.value ?: return
         query?.cancel()
         query = viewLifecycleOwner.lifecycleScope.launch {
-            val dao = appDb.bookmarkDao
-            val marks = if (searchKey.isNullOrBlank()) dao.flowByBook(book.name, book.author)
-                else dao.flowSearch(book.name, book.author, searchKey)
+            val marks = BookmarkApi.forBook(book.name, book.author, searchKey)
             marks.catch { AppLog.put("目录界面获取书签数据失败", it) }.collect {
                 results = it
                 if (ready) channel.invokeMethod("list", entries())

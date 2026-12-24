@@ -202,7 +202,11 @@ internal object NativeCore {
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?
     external fun urlSuffix(url: CharArray): CharArray?
-    external fun favoriteGroups(rows: ByteArray): ByteArray?
+    const val BOOKMARK_SECTIONS = 1
+    const val BOOKMARK_MARKDOWN = 2
+    const val FAVORITE_GROUPS = 3
+    const val BOOK_MARKDOWN = 5
+    external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(key: CharArray): CharArray?
     // -1 means no matching backup, -2 asks the caller to use the Kotlin path.

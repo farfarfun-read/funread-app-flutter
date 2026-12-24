@@ -6,7 +6,7 @@ import android.view.ViewGroup
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.embedding.android.RenderMode
@@ -63,15 +63,13 @@ class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, tru
             val original = checkNotNull(dialog.bookmark)
             when (call.method) {
                 "save" -> {
-                    val mark = original.copy(
-                        bookText = requireNotNull(call.argument<String>("bookText")),
-                        content = requireNotNull(call.argument<String>("content"))
-                    )
-                    withContext(IO) { appDb.bookmarkDao.insert(mark) }
+                    val text = requireNotNull(call.argument<String>("bookText"))
+                    val note = requireNotNull(call.argument<String>("content"))
+                    withContext(IO) { BookmarkApi.save(original, text, note) }
                 }
                 "delete" -> {
                     check(dialog.canDelete)
-                    withContext(IO) { appDb.bookmarkDao.delete(original) }
+                    withContext(IO) { BookmarkApi.delete(original.time) }
                 }
                 "cancel" -> Unit
                 else -> error("Unknown bookmark action")

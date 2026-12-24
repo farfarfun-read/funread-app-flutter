@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.api.controller.hasSaveFields
+import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookProgress
@@ -26,16 +27,33 @@ import java.io.File
 
 class WebAssetParityTest {
     @Test
+    fun bookmarksKeepDistinctSingleAndAllBookHeaders() {
+        assumeTrue(NativeCore.available)
+        val mark = Bookmark(time = Long.MAX_VALUE, bookName = "雪", bookAuthor = "",
+            chapterName = "序", bookText = "雪😀", content = "一\n二")
+        val rows = listOf(mark)
+        fun render(operation: Int, input: Any): String {
+            val bytes = checkNotNull(NativeCore.appJson(operation, GSON.toJson(input).toByteArray()))
+            return GSON.fromJson(bytes.decodeToString(), String::class.java)
+        }
+        val body = "#### 序\n\n###### 原文\n 雪😀\n\n###### 摘要\n 一\n二\n\n"
+        assertEquals(body, render(NativeCore.BOOKMARK_MARKDOWN, rows))
+        assertEquals("## 雪 \n\n$body", render(NativeCore.BOOK_MARKDOWN, listOf("雪", "", rows)))
+        assertEquals(null, NativeCore.appJson(-1, "[]".toByteArray()))
+        assertEquals(null, NativeCore.appJson(NativeCore.BOOKMARK_SECTIONS, "[{}]".toByteArray()))
+    }
+
+    @Test
     fun favoriteSnapshotPreservesSortedGroupsAndNewestFirstRows() {
         assumeTrue(NativeCore.available)
         val rows = listOf("B" to "New", "A" to "Other", "B" to "Old").map { (group, title) ->
             mapOf("group" to group, "title" to title, "origin" to "雪", "link" to title)
         }
-        val json = checkNotNull(NativeCore.favoriteGroups(GSON.toJson(rows).toByteArray())).decodeToString()
+        val json = checkNotNull(NativeCore.appJson(NativeCore.FAVORITE_GROUPS, GSON.toJson(rows).toByteArray())).decodeToString()
         val groups = com.google.gson.JsonParser.parseString(json).asJsonObject
         assertEquals(listOf("A", "B"), groups.keySet().toList())
         assertEquals(listOf("New", "Old"), groups.getAsJsonArray("B").map { it.asJsonObject["title"].asString })
-        assertEquals(null, NativeCore.favoriteGroups("[{}]".toByteArray()))
+        assertEquals(null, NativeCore.appJson(NativeCore.FAVORITE_GROUPS, "[{}]".toByteArray()))
     }
 
     @Test

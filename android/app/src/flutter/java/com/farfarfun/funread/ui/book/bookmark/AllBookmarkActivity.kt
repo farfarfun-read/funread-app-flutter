@@ -4,9 +4,8 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.GSON
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -33,16 +32,18 @@ class AllBookmarkActivity : ReaderFlutterActivity("bookmarks") {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         lifecycleScope.launch {
-            appDb.bookmarkDao.flowAll().collectLatest {
+            BookmarkApi.changes().collectLatest {
                 channel.invokeMethod("changed", null)
             }
         }
     }
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
-        "all" -> withContext(IO) { GSON.toJson(appDb.bookmarkDao.all) }
+        "sections" -> withContext(IO) { BookmarkApi.sections() }
         "export" -> {
-            model.pendingMarkdown = call.arguments as String?
+            model.pendingMarkdown = if (call.arguments as Boolean) withContext(IO) {
+                BookmarkApi.markdown()
+            } else null
             exportDir.launch { requestCode = if (model.pendingMarkdown == null) 1 else 2 }
         }
         "save", "delete" -> editBookmark(call)
@@ -51,13 +52,12 @@ class AllBookmarkActivity : ReaderFlutterActivity("bookmarks") {
 }
 
 internal suspend fun editBookmark(call: MethodCall) = withContext(IO) {
-    val id = requireNotNull(call.argument<Number>("time")).toLong()
-    val mark = requireNotNull(appDb.bookmarkDao.findByTime(id))
-    if (call.method == "delete") {
-        appDb.bookmarkDao.delete(mark)
-    } else {
-        mark.bookText = requireNotNull(call.argument<String>("bookText"))
-        mark.content = requireNotNull(call.argument<String>("content"))
-        appDb.bookmarkDao.update(mark)
+    val id = requireNotNull(call.argument<Number>("time"))
+    require(id is Long || id is Int)
+    when (call.method) {
+        "delete" -> BookmarkApi.delete(id.toLong())
+        "save" -> BookmarkApi.update(id.toLong(), requireNotNull(call.argument<String>("bookText")),
+            requireNotNull(call.argument<String>("content")))
+        else -> error("Unknown bookmark action")
     }
 }

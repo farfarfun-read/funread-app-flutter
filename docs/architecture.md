@@ -1,6 +1,6 @@
 # FunRead 三层迁移
 
-已接入 WebDAV 根目录、进度文件格式、主题明暗判断和五种本地 JSON 操作。Android 上沿用同一进程和同一个动态库，库名 funread_core 保持 ABI 兼容。业务 API 与技术核心在 Rust 中分模块。模块共享构建与版本，暂时无法单独发布。分仓能独立管理发布权限，拆进程能隔离故障，两者都会增加版本协调或 IPC 成本。离线阅读无需增加服务或监听端口。
+已接入 WebDAV 根目录、进度文件格式、主题明暗判断和六种本地 JSON 操作。Android 上沿用同一进程和同一个动态库，库名 funread_core 保持 ABI 兼容。业务 API 与技术核心在 Rust 中分模块。模块共享构建与版本，暂时无法单独发布。分仓能独立管理发布权限，拆进程能隔离故障，两者都会增加版本协调或 IPC 成本。离线阅读无需增加服务或监听端口。
 
 ```mermaid
 flowchart TB
@@ -17,7 +17,10 @@ flowchart TB
     P --> S
     F -->|收藏操作| K[RssFavoritesApi.kt · Android 本地业务 API]
     K -->|JNI 分组| P
-    K --> Q[Room · RSS 收藏存储]
+    K --> Q[Room · 收藏与书签存储]
+    F -->|书签操作| M[BookmarkApi.kt · Android 本地业务 API]
+    M -->|JNI 分组与导出| P
+    M --> Q
     B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
     B --> S[serde_json · JSON 解析]
     T --> S
@@ -46,7 +49,13 @@ flowchart TB
 
 lib/api.dart 与 hook/build.dart 使用同名资产。旧符号 funread_color_light 和 Android JNI 均调用 api::light_theme，API 忽略透明度并按 0.5 判定。color.rs 仅计算相对亮度。ReaderTheme 可替换明暗判断进行控件测试。
 
-funread_json 保留操作编号 0 至 4，分别为阅读记录、书签分组、书签导出、收藏分组、收藏编辑。Rust API 独占分发，三个业务模块对绑定层不可见。输入为借用的 UTF-8 JSON，结果由 Dart 在 finally 中调用 funread_free 释放一次。输入在外层 finally 释放。旧 ABI 将未知操作和解析错误统一为 null，Dart 映射为 FormatException。这些调用同步、无状态，不持有订阅，不触发持久化。
+funread_json 与 JNI appJson 共享编号 0 至 5，分别为阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑、单书导出。Rust API 独占分发，三个业务模块对绑定层不可见。输入为借用的 UTF-8 JSON，结果由 Dart 在 finally 中调用 funread_free 释放一次。输入在外层 finally 释放。旧 ABI 将未知操作和解析错误统一为 null，Dart 映射为 FormatException。这些调用同步、无状态，不持有订阅，不触发持久化。
+
+## 书签列表与导出
+
+Flutter 的 sections 请求经 BookmarkApi 查询 Room，在 IO 线程调用 Rust 分组后返回展示快照。页面依次处理 changed 与快照，使用请求序号忽略过期结果。目录搜索在更换关键字和视图销毁时取消旧订阅。编辑以 time 定位，只更新原文与笔记。删除后旧列表的写入返回错误，不能重新插入。阅读器新建书签继续从宿主提供的书籍和章节信息创建。
+
+界面仅传导出格式。全部书签的 Markdown 在选择目录前生成，ViewModel 暂存结果，选择完成或取消后释放。单书导出由 API 读取指定书名和作者的书签，即使为空也保留标题。全部书签的标题仅在书名和作者均变化时写入。旧版继续使用 Kotlin 格式化，JSON 保留 Gson。Android 负责目录授权、打开和关闭输出流，失败沿用原日志和提示。备份与还原仍走原存储实现。
 
 ## RSS 收藏列表
 
@@ -56,7 +65,7 @@ Android 业务 API 从 Room 提取展示字段，通过 JNI 调用同一 Rust �
 
 ## 未通过项与验收
 
-- Flutter 宿主 BookmarkFragment.kt、AllBookmarkActivity.kt 直接使用 Room DAO。需要把查询、写入和订阅生命周期迁入业务 API。
+- TocViewModel.kt 仍直接读写书籍和章节。原 BookmarkDao.flowSearch 的笔记内容分支没有限定书籍，可能匹配其他书的笔记，本次保留原版查询语义。
 - rust/src/progress.rs 仍有 JNI 函数直接决定预取和按键行为。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。后续逐用例拆开，保留原版对照。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。

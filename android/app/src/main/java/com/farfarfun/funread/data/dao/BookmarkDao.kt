@@ -48,8 +48,11 @@ interface BookmarkDao {
     )
     fun search(bookName: String, bookAuthor: String, key: String): List<Bookmark>
 
-    @Query("select * from bookmarks where time = :time")
-    fun findByTime(time: Long): Bookmark?
+    @Query("update bookmarks set bookText = :text, content = :note where time = :time")
+    fun updateText(time: Long, text: String, note: String): Int
+
+    @Query("delete from bookmarks where time = :time")
+    fun deleteByTime(time: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg bookmark: Bookmark)

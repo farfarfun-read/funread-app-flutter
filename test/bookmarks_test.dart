@@ -105,7 +105,9 @@ void main() {
           },
         };
       }
-      if (call.method == 'all') return jsonEncode([bookmark]);
+      if (call.method == 'sections') {
+        return jsonEncode([{'title': '雪山(甲)', 'entries': [bookmark]}]);
+      }
       writes.add(call);
       return null;
     });
@@ -119,6 +121,15 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('雪山(甲)'), findsOneWidget);
+    for (final format in {'导出': false, '导出(MD)': true}.entries) {
+      await tester.tap(find.byType(PopupMenuButton<bool>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(format.key));
+      await tester.pumpAndSettle();
+      expect(writes.single.method, 'export');
+      expect(writes.single.arguments, format.value);
+      writes.clear();
+    }
     for (final action in ['取消','确认','删除']) {
       expect(tester.widget<Text>(find.text('第一章')).style?.color, const Color(0xff666666));
       await tester.tap(find.text('第一章'));

@@ -11,6 +11,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         2 => bookmarks::markdown(bytes),
         3 => favorites::groups(bytes),
         4 => favorites::edit(bytes),
+        5 => bookmarks::book_markdown(bytes),
         _ => return None,
     }
     .ok()
@@ -70,8 +71,8 @@ mod tests {
 
     #[test]
     fn invalid_requests_never_produce_a_partial_result() {
-        assert!(json(5, b"[]").is_none());
-        for operation in 0..=4 {
+        assert!(json(6, b"[]").is_none());
+        for operation in 0..=5 {
             assert!(json(operation, b"{").is_none());
         }
     }

@@ -29,7 +29,7 @@ mod web;
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JObject};
-use jni::sys::jbyteArray;
+use jni::sys::{jbyteArray, jint};
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
@@ -56,15 +56,16 @@ pub unsafe extern "C" fn funread_free(text: *mut c_char) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_favoriteGroups(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_appJson(
     env: JNIEnv,
     _object: JObject,
+    operation: jint,
     rows: JByteArray,
 ) -> jbyteArray {
     let result = (|| {
         let rows = env.convert_byte_array(rows).ok()?;
-        let groups = api::json(3, &rows)?;
-        let output = env.byte_array_from_slice(groups.as_bytes()).ok()?;
+        let json = api::json(operation.try_into().ok()?, &rows)?;
+        let output = env.byte_array_from_slice(json.as_bytes()).ok()?;
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

@@ -15,7 +15,7 @@ internal object RssFavoritesApi {
             mapOf("title" to it.title, "origin" to it.origin, "link" to it.link,
                 "image" to it.image, "group" to it.group, "pubDate" to it.pubDate)
         }
-        return checkNotNull(NativeCore.favoriteGroups(GSON.toJson(rows).toByteArray())).decodeToString()
+        return checkNotNull(NativeCore.appJson(NativeCore.FAVORITE_GROUPS, GSON.toJson(rows).toByteArray())).decodeToString()
     }
 
     data class Article(val title: String, val image: String?)

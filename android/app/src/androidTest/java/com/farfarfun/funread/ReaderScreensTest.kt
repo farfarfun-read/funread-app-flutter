@@ -88,6 +88,7 @@ import com.farfarfun.funread.ui.book.search.SearchScopeDialog
 import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
+import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
@@ -1356,12 +1357,23 @@ class ReaderScreensTest {
     fun bookmarksFromRoom() {
         val mark = Bookmark(
             time = -System.nanoTime(), bookName = "Snow", bookAuthor = "Author",
-            chapterName = "Chapter One", bookText = "正文", content = "Note"
+            chapterIndex = 4, chapterPos = 88, chapterName = "Chapter One", bookText = "正文", content = "Note"
         )
         appDb.bookmarkDao.insert(mark)
         try {
             ActivityScenario.launch(AllBookmarkActivity::class.java).use {
                 expectVisible("Snow(Author)", "Chapter One", "正文", "Note")
+                BookmarkApi.update(mark.time, "正文😀", "Updated")
+                expectVisible("正文😀", "Updated")
+                val saved = appDb.bookmarkDao.getByBook(mark.bookName, mark.bookAuthor).single { it.time == mark.time }
+                assertEquals(mark.copy(bookText = "正文😀", content = "Updated"), saved)
+                val output = java.io.ByteArrayOutputStream()
+                BookmarkApi.writeBookMarkdown(output, mark.bookName, mark.bookAuthor)
+                assertEquals("## Snow Author\n\n#### Chapter One\n\n###### 原文\n 正文😀\n\n###### 摘要\n Updated\n\n",
+                    output.toString("UTF-8"))
+                BookmarkApi.delete(mark.time)
+                check(runCatching { BookmarkApi.update(mark.time, "", "") }.exceptionOrNull() is IllegalStateException)
+                check(appDb.bookmarkDao.getByBook(mark.bookName, mark.bookAuthor).none { it.time == mark.time })
             }
         } finally {
             appDb.bookmarkDao.delete(mark)

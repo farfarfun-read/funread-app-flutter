@@ -50,16 +50,37 @@ pub fn markdown(input: &[u8]) -> serde_json::Result<String> {
             author = &mark.book_author;
             writeln!(text, "## {name} {author}\n").unwrap();
         }
-        writeln!(text, "#### {}\n", mark.chapter_name).unwrap();
-        writeln!(text, "###### 原文\n {}\n", mark.book_text).unwrap();
-        writeln!(text, "###### 摘要\n {}\n", mark.content).unwrap();
+        write_entry(&mut text, mark);
     }
     serde_json::to_string(&text)
+}
+
+pub fn book_markdown(input: &[u8]) -> serde_json::Result<String> {
+    let (name, author, marks): (String, String, Vec<Bookmark>) = serde_json::from_slice(input)?;
+    let mut text = format!("## {name} {author}\n\n");
+    for mark in &marks {
+        write_entry(&mut text, mark);
+    }
+    serde_json::to_string(&text)
+}
+
+fn write_entry(text: &mut String, mark: &Bookmark) {
+    writeln!(text, "#### {}\n", mark.chapter_name).unwrap();
+    writeln!(text, "###### 原文\n {}\n", mark.book_text).unwrap();
+    writeln!(text, "###### 摘要\n {}\n", mark.content).unwrap();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_book_keeps_its_heading() {
+        let input = serde_json::to_vec(&("雪", "", Vec::<Bookmark>::new())).unwrap();
+        let json = book_markdown(&input).unwrap();
+        assert_eq!(serde_json::from_str::<String>(&json).unwrap(), "## 雪 \n\n");
+        assert!(book_markdown(b"[]").is_err());
+    }
 
     #[test]
     fn groups_by_title_and_author_but_keeps_legacy_markdown_headers() {

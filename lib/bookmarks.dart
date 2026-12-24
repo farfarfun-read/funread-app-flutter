@@ -1,8 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'api.dart';
 import 'reader_theme.dart';
 
 class BookmarksScreen extends StatefulWidget {
@@ -51,8 +52,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         if (mounted) _showMarks(state!);
         return;
       }
-      final json = await _channel.invokeMethod<String>('all');
-      final groups = await compute(bookmarkSections, json!);
+      final json = await _channel.invokeMethod<String>('sections');
+      final groups = await compute(jsonDecode, json!) as List<dynamic>;
       if (!mounted || _generation != generation) return;
       setState(() {
         _groups = groups;
@@ -85,10 +86,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   Future<void> _export(bool markdown) async {
     try {
-      final content = markdown
-          ? await compute(bookmarkMarkdown, (await _channel.invokeMethod<String>('all'))!)
-          : null;
-      if (mounted) await _channel.invokeMethod<void>('export', content);
+      await _channel.invokeMethod<void>('export', markdown);
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));

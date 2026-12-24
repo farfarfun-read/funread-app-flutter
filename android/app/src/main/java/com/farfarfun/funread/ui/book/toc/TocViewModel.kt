@@ -13,7 +13,7 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.openOutputStream
 import com.farfarfun.funread.utils.toastOnUi
@@ -87,9 +87,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
             val fileName = "bookmark-${book.name} ${book.author}.json"
             val doc = FileDoc.fromUri(treeUri, true)
             doc.createFileIfNotExist(fileName).writeText(
-                GSON.toJson(
-                    appDb.bookmarkDao.getByBook(book.name, book.author)
-                )
+                BookmarkApi.bookJson(book.name, book.author)
             )
         }.onError {
             AppLog.put("导出失败\n${it.localizedMessage}", it, true)
@@ -107,14 +105,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
             val fileDoc = treeDoc.createFileIfNotExist(fileName)
                 .openOutputStream()
                 .getOrThrow()
-            fileDoc.use { outputStream ->
-                outputStream.write("## ${book.name} ${book.author}\n\n".toByteArray())
-                appDb.bookmarkDao.getByBook(book.name, book.author).forEach {
-                    outputStream.write("#### ${it.chapterName}\n\n".toByteArray())
-                    outputStream.write("###### 原文\n ${it.bookText}\n\n".toByteArray())
-                    outputStream.write("###### 摘要\n ${it.content}\n\n".toByteArray())
-                }
-            }
+            fileDoc.use { BookmarkApi.writeBookMarkdown(it, book.name, book.author) }
         }.onError {
             AppLog.put("导出失败\n${it.localizedMessage}", it, true)
         }.onSuccess {
