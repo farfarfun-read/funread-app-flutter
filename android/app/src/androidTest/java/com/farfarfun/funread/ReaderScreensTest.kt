@@ -95,6 +95,8 @@ import com.farfarfun.funread.api.RssHistoryApi
 import com.farfarfun.funread.ui.rss.article.ReadRecordDialog
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -1359,6 +1361,25 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.readRecordDao.delete(*records)
+        }
+    }
+
+    @Test
+    fun bookmarkSearchStaysInCurrentBook() = runBlocking {
+        val dao = appDb.bookmarkDao
+        val time = -System.nanoTime()
+        val mark = Bookmark(time, "Search $time", "Author", chapterName = "第一章", content = "笔记")
+        val rows = arrayOf(mark, mark.copy(time = time - 1, bookAuthor = "Other"),
+            mark.copy(time = time - 2, bookName = "Other"))
+        dao.insert(*rows)
+        try {
+            for (key in listOf("一章", "笔记")) {
+                assertEquals(listOf(mark), dao.search(mark.bookName, mark.bookAuthor, key))
+                val entries = BookmarkApi.forBook(mark.bookName, mark.bookAuthor, key).first()
+                assertEquals(listOf(time), entries.map { it.time })
+            }
+        } finally {
+            dao.delete(*rows)
         }
     }
 
