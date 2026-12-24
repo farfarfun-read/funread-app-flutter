@@ -146,7 +146,8 @@ internal object NativeCore {
         immediate: Boolean, playing: Boolean, duringPlayback: Boolean, manga: Boolean
     ): Int
     external fun pageKey(keys: ByteArray, code: Int): Boolean
-    external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int
+    external fun tapAction(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean,
+        actions: IntArray, playing: Boolean): Int
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
     external fun silentParagraph(types: ByteArray): Boolean

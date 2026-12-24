@@ -1021,6 +1021,33 @@ class UpgradeParityTest {
                 expectVisible(context.getString(R.string.click_regional_config), context.getString(R.string.menu),
                     context.getString(R.string.prev_page), context.getString(R.string.next_page))
                 screenshot("grid")
+                val centerKey = "clickActionMiddleCenter"
+                val originalCenter = prefs.all[centerKey] as? Int
+                val gridTitle = context.getString(R.string.click_regional_config)
+                val chooser = context.getString(R.string.select_action)
+                val menuAction = context.getString(R.string.menu)
+                val noAction = context.getString(R.string.non_action)
+                try {
+                    clickLabel(menuAction)
+                    expectVisible(chooser, noAction)
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    expectVisible(gridTitle, menuAction, absent = chooser)
+                    assertEquals(originalCenter, prefs.all[centerKey])
+                    clickLabel(menuAction)
+                    expectVisible(chooser, noAction)
+                    clickLabel(noAction)
+                    expectVisible(gridTitle, noAction, absent = chooser)
+                    assertEquals(-1, prefs.getInt(centerKey, 0))
+                    clickLabel(noAction)
+                    expectVisible(chooser, menuAction)
+                    clickLabel(menuAction)
+                    expectVisible(gridTitle, menuAction, absent = chooser)
+                    assertEquals(0, prefs.getInt(centerKey, -1))
+                } finally {
+                    val restore = prefs.edit()
+                    if (originalCenter == null) restore.remove(centerKey) else restore.putInt(centerKey, originalCenter)
+                    check(restore.commit())
+                }
                 for (cancel in listOf(false, true)) {
                     val editor = com.farfarfun.funread.ui.book.read.ContentEditDialog()
                     it.onActivity { activity -> editor.show(activity.supportFragmentManager, "chapterEditor") }

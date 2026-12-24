@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.book.read.page
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.RectF
 import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -14,7 +13,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.tapAction
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
@@ -99,15 +98,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
     private val slopSquare by lazy { ViewConfiguration.get(context).scaledTouchSlop }
     private var pageSlopSquare: Int = slopSquare
     var pageSlopSquare2: Int = pageSlopSquare * pageSlopSquare
-    private val tlRect = RectF()
-    private val tcRect = RectF()
-    private val trRect = RectF()
-    private val mlRect = RectF()
-    private val mcRect = RectF()
-    private val mrRect = RectF()
-    private val blRect = RectF()
-    private val bcRect = RectF()
-    private val brRect = RectF()
     private val boundary by lazy { BreakIterator.getWordInstance(Locale.getDefault()) }
     private val upProgressThrottle = throttle(200) { post { upProgress() } }
     val autoPager = AutoPager(this)
@@ -128,21 +118,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
         }
     }
 
-    private fun setRect9x() {
-        tlRect.set(0f, 0f, width * 0.33f, height * 0.33f)
-        tcRect.set(width * 0.33f, 0f, width * 0.66f, height * 0.33f)
-        trRect.set(width * 0.36f, 0f, width.toFloat(), height * 0.33f)
-        mlRect.set(0f, height * 0.33f, width * 0.33f, height * 0.66f)
-        mcRect.set(width * 0.33f, height * 0.33f, width * 0.66f, height * 0.66f)
-        mrRect.set(width * 0.66f, height * 0.33f, width.toFloat(), height * 0.66f)
-        blRect.set(0f, height * 0.66f, width * 0.33f, height.toFloat())
-        bcRect.set(width * 0.33f, height * 0.66f, width * 0.66f, height.toFloat())
-        brRect.set(width * 0.66f, height * 0.66f, width.toFloat(), height.toFloat())
-    }
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (!NativeCore.available) setRect9x()
         prevPage.x = -w.toFloat()
         pageDelegate?.setViewSize(w, h)
         if (w > 0 && h > 0) {
@@ -391,54 +368,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     private fun onSingleTapUp() {
         if (isTextSelected) return
-        if (NativeCore.available) {
-            val zone = NativeCore.tapZone(startX, startY, width, height, isAbortAnim)
-            if (zone >= 0) click(AppConfig.clickActionAt(zone))
-            return
-        }
-        when {
-            mcRect.contains(startX, startY) -> if (!isAbortAnim) {
-                click(AppConfig.clickActionMC)
-            }
-
-            bcRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBC)
-            }
-
-            blRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBL)
-            }
-
-            brRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionBR)
-            }
-
-            mlRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionML)
-            }
-
-            mrRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionMR)
-            }
-
-            tlRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTL)
-            }
-
-            tcRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTC)
-            }
-
-            trRect.contains(startX, startY) -> {
-                click(AppConfig.clickActionTR)
-            }
-        }
-    }
-
-    /**
-     * 点击
-     */
-    private fun click(action: Int) {
+        val action = tapAction(startX, startY, width, height, isAbortAnim, BaseReadAloudService.isPlay())
         when (action) {
             0 -> {
                 pageDelegate?.dismissSnackBar()
@@ -461,13 +391,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 { context.longToastOnUi(context.getString(R.string.upload_book_success)) },
                 { context.longToastOnUi(context.getString(R.string.sync_book_progress_success)) })
 
-            13 -> {
-                if (BaseReadAloudService.isPlay()) {
-                    ReadAloud.pause(context)
-                } else {
-                    ReadAloud.resume(context)
-                }
-            }
+            13 -> ReadAloud.pause(context)
+            14 -> ReadAloud.resume(context)
         }
     }
 

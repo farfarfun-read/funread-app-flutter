@@ -549,6 +549,21 @@ class ProgressParityTest {
     }
 
     @Test
+    fun tapBindingsRejectInvalidGridsAndUseCurrentPlaybackState() {
+        fun tap(actions: IntArray, playing: Boolean = false) =
+            NativeCore.tapAction(50f, 50f, 100, 100, false, actions, playing)
+        assertEquals(-1, tap(IntArray(8)))
+        assertEquals(-1, tap(IntArray(10)))
+        val actions = IntArray(9)
+        assertEquals(0, tap(actions))
+        actions[4] = 13
+        assertEquals(14, tap(actions))
+        assertEquals(13, tap(actions, true))
+        actions[4] = 14
+        assertEquals(-1, tap(actions))
+    }
+
+    @Test
     fun automaticPageStepsMatchOriginalFrameByFrame() {
         val intervals = longArrayOf(0, 1, 8, 16, 17, 33, 100, 500, 2000, 120001)
         for (height in listOf(0, 1, 640, 1920, 2341)) for (speed in listOf(-1, 0, 1, 10, 46, 120)) {

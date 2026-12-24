@@ -251,27 +251,28 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKeyAction
     })
 }
 
-fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {
-    if !(x >= 0.0 && x < width && y >= 0.0 && y < height) {
-        return -1;
-    }
-    // The top-center rectangle wins its overlap with top-right in v1.3.1.
-    let axis = |p, size: f32| i32::from(p >= size * 0.33) + i32::from(p >= size * 0.66);
-    let cell = axis(y, height) * 3 + axis(x, width);
-    if interrupted && cell == 4 { -1 } else { cell }
-}
-
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tapZone(
-    _env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tapAction(
+    env: JNIEnv,
     _object: JObject,
     x: jfloat,
     y: jfloat,
     width: jint,
     height: jint,
     interrupted: jboolean,
+    bindings: JIntArray,
+    playing: jboolean,
 ) -> jint {
-    tap_zone(x, y, width as f32, height as f32, interrupted != 0)
+    let mut actions = [0; 9];
+    if env.get_array_length(&bindings).ok() != Some(9) {
+        return -1;
+    }
+    let read = env.get_int_array_region(&bindings, 0, &mut actions);
+    if read.is_err() {
+        return -1;
+    }
+    let zone = api::tap::tap_zone(x, y, width as f32, height as f32, interrupted != 0);
+    api::tap::action(zone, &actions, playing != 0)
 }
 
 fn auto_page_step(
@@ -546,14 +547,6 @@ mod tests {
         assert_eq!(motion, [0.5, 1.0, 99.0]);
         assert!(auto_page_step(&mut motion, 100, 1, 5, false));
         assert_eq!(motion, [0.0, 1.0, 100.0]);
-    }
-
-    #[test]
-    fn tap_zones_exclude_outer_edges_and_interrupted_center() {
-        assert_eq!(tap_zone(33.0, 33.0, 100.0, 100.0, false), 4);
-        assert_eq!(tap_zone(33.0, 33.0, 100.0, 100.0, true), -1);
-        assert_eq!(tap_zone(66.0, 0.0, 100.0, 100.0, true), 2);
-        assert_eq!(tap_zone(100.0, 99.0, 100.0, 100.0, false), -1);
     }
 
     #[test]

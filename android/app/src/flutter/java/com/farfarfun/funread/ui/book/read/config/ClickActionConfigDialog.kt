@@ -11,7 +11,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.ReaderChoiceDialog
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.putPrefInt
@@ -82,15 +82,14 @@ class ClickActionConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_conte
                 "close" -> host.dismissAllowingStateLoss()
                 "select" -> {
                     val zone = call.arguments as Int
-                    val key = host.keys[zone]
+                    val key = host.keys.getOrNull(zone) ?: error("Unknown tap zone")
                     val actions = host.actions
-                    requireContext().selector(getString(R.string.select_action), actions.values.toList()) { _, i ->
-                        if (isAdded) {
-                            val action = actions.keys.elementAt(i)
-                            putPrefInt(key, action)
-                            channel.invokeMethod("changed", mapOf("index" to zone, "title" to actions[action]))
-                        }
-                    }
+                    val index = ReaderChoiceDialog.choose(childFragmentManager,
+                        getString(R.string.select_action), actions.values.toList()) ?: return
+                    if (!isAdded) return
+                    val action = actions.keys.elementAt(index)
+                    putPrefInt(key, action)
+                    channel.invokeMethod("changed", mapOf("index" to zone, "title" to actions[action]))
                 }
                 else -> error("Unknown grid action")
             }

@@ -1339,7 +1339,7 @@ class ReaderScreensTest {
             for (x in samples(w)) for (y in samples(h)) for (stop in listOf(false, true)) {
                 val cell = listOf(4, 7, 6, 8, 3, 5, 0, 1, 2).firstOrNull { rects[it].contains(x, y) }
                 val expected = if (stop && cell == 4) -1 else cell ?: -1
-                assertEquals(expected, NativeCore.tapZone(x, y, w, h, stop))
+                assertEquals(expected, NativeCore.tapAction(x, y, w, h, stop, IntArray(9) { it }, false))
             }
         }
     }

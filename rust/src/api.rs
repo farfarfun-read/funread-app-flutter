@@ -4,6 +4,7 @@ mod favorites;
 pub(crate) mod page_keys;
 pub(crate) mod progress;
 mod records;
+pub(crate) mod tap;
 
 use crate::{codec, color};
 
