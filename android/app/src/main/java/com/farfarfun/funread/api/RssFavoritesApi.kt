@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import androidx.annotation.Keep
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.model.NativeCore
@@ -27,6 +28,7 @@ internal object RssFavoritesApi {
 
     fun add(article: RssArticle) = dao.addIfAbsent(article.toStar())
 
+    @Keep
     private data class Fields(val title: String, val group: String)
 
     fun edit(article: RssArticle, title: String?, group: String?): Boolean {

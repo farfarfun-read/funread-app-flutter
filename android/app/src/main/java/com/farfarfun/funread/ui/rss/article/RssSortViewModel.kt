@@ -6,7 +6,7 @@ import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
-import com.farfarfun.funread.data.entities.RssReadRecord
+import com.farfarfun.funread.api.RssHistoryApi
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.help.source.removeSortCache
 
@@ -49,12 +49,7 @@ class RssSortViewModel(application: Application) : BaseViewModel(application) {
 
     fun read(rssArticle: RssArticle) {
         execute {
-            val rssReadRecord = RssReadRecord(
-                record = rssArticle.link,
-                title = rssArticle.title,
-                readTime = System.currentTimeMillis()
-            )
-            appDb.rssReadRecordDao.insertRecord(rssReadRecord)
+            RssHistoryApi.record(rssArticle.link, rssArticle.title)
         }
     }
 
@@ -77,18 +72,11 @@ class RssSortViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun getRecords(): List<RssReadRecord> {
-        return appDb.rssReadRecordDao.getRecords()
-    }
+    internal fun getRecords() = RssHistoryApi.rows()
 
-    fun countRecords() : Int {
-        return appDb.rssReadRecordDao.countRecords
-    }
+    fun countRecords() = RssHistoryApi.count()
 
     fun deleteAllRecord() {
-        execute {
-            appDb.rssReadRecordDao.deleteAllRecord()
-        }
+        execute { RssHistoryApi.clear() }
     }
-
 }

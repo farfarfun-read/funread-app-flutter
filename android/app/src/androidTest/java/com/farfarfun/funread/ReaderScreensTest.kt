@@ -91,6 +91,8 @@ import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.api.ReadRecordApi
 import com.farfarfun.funread.api.RssFavoritesApi
+import com.farfarfun.funread.api.RssHistoryApi
+import com.farfarfun.funread.ui.rss.article.ReadRecordDialog
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertArrayEquals
@@ -1384,6 +1386,44 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.bookmarkDao.delete(mark)
+        }
+    }
+
+    @Test
+    fun rssHistoryClearRequiresConfirmation() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("fixture") == "clean")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = appDb.rssReadRecordDao
+        val initial = dao.getRecords()
+        val link = "https://rss.invalid/history"
+        val title = "CI history"
+        val locale = context.resources.configuration.locales[0]
+        val clear = context.getString(R.string.clear).uppercase(locale)
+        val question = context.getString(R.string.sure_del)
+        val no = context.getString(R.string.no).uppercase(locale)
+        val yes = context.getString(R.string.yes).uppercase(locale)
+        try {
+            RssHistoryApi.record(link, title)
+            RssHistoryApi.record(link, "Duplicate")
+            assertEquals(initial.size + 1, RssHistoryApi.count())
+            ActivityScenario.launch(RssFavoritesActivity::class.java).use { scenario ->
+                scenario.onActivity { ReadRecordDialog().show(it.supportFragmentManager, "history") }
+                expectVisible(clear, title, link)
+                val summary = RssHistoryApi.count().toString() + " " + context.getString(R.string.read_record)
+                clickLabel(clear)
+                expectVisible(question, summary, no, yes)
+                clickLabel(no)
+                expectVisible(clear, title, absent = question)
+                assertEquals(initial.size + 1, RssHistoryApi.count())
+                clickLabel(clear)
+                expectVisible(question, summary, yes)
+                clickLabel(yes)
+                expectVisible(clear, absent = title)
+                assertEquals(0, RssHistoryApi.count())
+            }
+        } finally {
+            dao.deleteAllRecord()
+            if (initial.isNotEmpty()) dao.insertRecord(*initial.toTypedArray())
         }
     }
 

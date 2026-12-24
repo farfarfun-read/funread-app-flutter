@@ -12,7 +12,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
-import com.farfarfun.funread.data.entities.RssReadRecord
+import com.farfarfun.funread.api.RssHistoryApi
 import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
 import com.farfarfun.funread.databinding.ItemRssReadRecordBinding
 import com.farfarfun.funread.lib.dialogs.alert
@@ -63,8 +63,8 @@ class ReadRecordDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
         return true
     }
 
-    inner class ReadRecordAdapter(context: Context) :
-        RecyclerAdapter<RssReadRecord, ItemRssReadRecordBinding>(context) {
+    private inner class ReadRecordAdapter(context: Context) :
+        RecyclerAdapter<RssHistoryApi.Row, ItemRssReadRecordBinding>(context) {
 
         override fun getViewBinding(parent: ViewGroup): ItemRssReadRecordBinding {
             return ItemRssReadRecordBinding.inflate(inflater, parent, false)
@@ -73,7 +73,7 @@ class ReadRecordDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
         override fun convert(
             holder: ItemViewHolder,
             binding: ItemRssReadRecordBinding,
-            item: RssReadRecord,
+            item: RssHistoryApi.Row,
             payloads: MutableList<Any>
         ) {
             binding.textTitle.text = item.title
