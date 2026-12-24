@@ -187,7 +187,7 @@ internal object NativeCore {
     external fun fileCredits(stem: CharArray): IntArray?
     external fun prefetchBounds(current: Int, count: Int, ahead: Int, forward: Boolean): IntArray
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
-    external fun pageLookup(starts: IntArray, pos: Int, direction: Int): Int
+    external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double
     external fun photoScroll(start: Float, end: Float, extent: Float, delta: Float): Boolean
     external fun photoRotation(degrees: Float): Float

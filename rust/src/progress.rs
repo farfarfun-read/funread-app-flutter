@@ -303,32 +303,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_autoPageStep(
     (env.set_double_array_region(&state, 0, &motion).is_ok() && turn) as jboolean
 }
 
-fn page_index(starts: &[i32], pos: i32) -> i32 {
-    // Equal offsets can occur on illustrated pages. Match fastBinarySearchBy's midpoint.
-    let (mut lo, mut hi) = (0, starts.len());
-    while lo < hi {
-        let mid = lo + (hi - lo - 1) / 2;
-        match starts[mid].cmp(&pos) {
-            std::cmp::Ordering::Less => lo = mid + 1,
-            std::cmp::Ordering::Greater => hi = mid,
-            std::cmp::Ordering::Equal => return mid as i32,
-        }
-    }
-    lo as i32 - 1
-}
-
-fn page_lookup(starts: &[i32], pos: i32, direction: i32) -> i32 {
-    let index = page_index(starts, pos);
-    match direction {
-        0 => index,
-        -1 | 1 => starts
-            .get((index + direction) as usize)
-            .copied()
-            .unwrap_or(-1),
-        _ => i32::MIN,
-    }
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageLookup(
     mut env: JNIEnv,
@@ -336,12 +310,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageLookup(
     starts: JIntArray,
     pos: jint,
     direction: jint,
+    last_end: jint,
 ) -> jint {
-    // SAFETY: Kotlin publishes one immutable snapshot after layout. Only read its
+    // SAFETY: Kotlin publishes immutable snapshots of laid-out pages. Only read their
     // elements and release the guard before making another JNI call.
     let slice = unsafe { env.get_array_elements_critical(&starts, ReleaseMode::NoCopyBack) };
     match slice {
-        Ok(values) => page_lookup(&values, pos, direction),
+        Ok(values) => api::pages::lookup(&values, pos, direction, last_end),
         Err(_) => i32::MIN,
     }
 }
@@ -524,21 +499,6 @@ mod tests {
         let mut expected: Vec<_> = "12345678".encode_utf16().collect();
         expected.push(0xd83d);
         assert_eq!(cache_prefix(&title), expected);
-    }
-
-    #[test]
-    fn page_offset_lookup_keeps_utf16_positions_and_first_midpoint() {
-        assert_eq!(page_index(&[], 0), -1);
-        let starts = [0, 3, 3, 7, 10];
-        assert_eq!(page_index(&starts, -1), -1);
-        assert_eq!(page_index(&starts, 2), 0);
-        assert_eq!(page_index(&starts, 3), 2);
-        assert_eq!(page_index(&starts, 6), 2);
-        assert_eq!(page_index(&starts, i32::MAX), 4);
-        assert_eq!(page_lookup(&starts, -1, 1), starts[0]);
-        assert_eq!(page_lookup(&starts, 3, -1), starts[1]);
-        assert_eq!(page_lookup(&starts, 3, 1), starts[3]);
-        assert_eq!(page_lookup(&starts, i32::MAX, 1), -1);
     }
 
     #[test]

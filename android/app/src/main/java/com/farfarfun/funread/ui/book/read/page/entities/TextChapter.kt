@@ -9,9 +9,8 @@ import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextChapterLayout
-import com.farfarfun.funread.utils.fastBinarySearchBy
+import com.farfarfun.funread.api.lookupPagePosition
 import kotlinx.coroutines.CoroutineScope
-import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -57,7 +56,7 @@ data class TextChapter(
 
     var listener: LayoutProgressListener? = null
 
-    var isCompleted = false
+    @Volatile var isCompleted = false
 
     val paragraphs by lazy {
         paragraphsInternal
@@ -240,32 +239,14 @@ data class TextChapter(
     fun getPageIndexByCharIndex(charIndex: Int): Int = lookupPage(charIndex, 0)
 
     private fun lookupPage(charIndex: Int, direction: Int): Int {
-        val pageSize = pages.size
-        if (pageSize == 0) {
-            return -1
-        }
-        if (isCompleted && NativeCore.available) {
-            val starts = pageStarts ?: IntArray(pageSize) {
-                pages[it].chapterPosition
-            }.also { pageStarts = it }
-            if (starts.size == pageSize) {
-                val result = NativeCore.pageLookup(starts, charIndex, direction)
-                if (result != Int.MIN_VALUE) return result
-            }
-        }
-        val bIndex = pages.fastBinarySearchBy(charIndex, 0, pageSize) {
-            it.chapterPosition
-        }
-        var index = abs(bIndex + 1) - 1
-        // 判断是否已经排版到 charIndex ，没有则返回 -1
-        if (!isCompleted && index == pageSize - 1) {
-            val page = pages[index]
-            val pageEndPos = page.chapterPosition + page.charSize
-            if (charIndex > pageEndPos) index = -1
-        }
-        if (direction == 0) return index
-        val target = index + direction
-        return if (target in 0 until pageSize) getReadLength(target) else -1
+        val complete = isCompleted
+        val size = pages.size
+        if (size == 0) return -1
+        // Layout only appends completed pages. Never mutate a snapshot borrowed by Rust.
+        val starts = pageStarts?.takeIf { it.size == size }
+            ?: IntArray(size) { pages[it].chapterPosition }.also { pageStarts = it }
+        val lastEnd = if (complete) Int.MAX_VALUE else starts.last() + pages[size - 1].charSize
+        return lookupPagePosition(starts, charIndex, direction, lastEnd)
     }
 
     fun clearSearchResult() {

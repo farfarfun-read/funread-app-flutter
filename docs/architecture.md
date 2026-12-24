@@ -86,6 +86,10 @@ RssHistoryApi 负责记录、列表、计数和清空。Room 按链接去重，�
 
 AutoPager 提交开始、暂停、恢复和停止事件。Flutter 构建通过 AutoPageDecision 与 NativeCore 调用 rust/src/api/auto_page.rs。Rust 返回下一状态并计算滚动位移、剩余不足一像素的位移和翻页进度。Android 托管时钟、绘制、定时回调及页面切换，暂停时保留进度，停止后清理回调和绘制缓存。API 21 兼容构建单独保留 Kotlin 实现。
 
+## 章节分页定位
+
+TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。rust/src/api/pages.rs 处理当前位置、相邻页位置和未排版边界。JNI 仅在调用期间借用不可变数组。旧兼容构建在独立源集中保留 Kotlin 查找。页面布局与文本测量仍在 Android。
+
 ## 未通过项与验收
 
 - TocViewModel.kt 仍直接读写书籍和章节。书签搜索的章节与笔记分支已统一限定书名和作者。

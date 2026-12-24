@@ -9,6 +9,7 @@ import com.farfarfun.funread.help.book.duplicateTitleEnd
 import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.lookupPagePosition
 import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.fastBinarySearchBy
 import org.junit.Assert.assertEquals
@@ -278,10 +279,13 @@ class ChapterParityTest {
             for (position in (-2..(size * 3 + 2)).toList() + listOf(Int.MIN_VALUE, Int.MAX_VALUE)) {
                 val index = starts.fastBinarySearchBy(position, 0, size) { it }
                 val current = kotlin.math.abs(index + 1) - 1
-                assertEquals(current, NativeCore.pageLookup(input, position, 0))
-                for (direction in listOf(-1, 1)) {
-                    val expected = starts.getOrNull(current + direction) ?: -1
-                    assertEquals(expected, NativeCore.pageLookup(input, position, direction))
+                for (end in listOf(Int.MAX_VALUE, (starts.lastOrNull() ?: 0) + "甲😀".length)) {
+                    val visible = if (current == starts.lastIndex && position > end) -1 else current
+                    assertEquals(visible, lookupPagePosition(input, position, 0, end))
+                    for (direction in listOf(-1, 1)) {
+                        val expected = starts.getOrNull(visible + direction) ?: -1
+                        assertEquals(expected, lookupPagePosition(input, position, direction, end))
+                    }
                 }
             }
             assertEquals(starts, input.toList())

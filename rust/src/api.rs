@@ -3,6 +3,7 @@ mod bookmarks;
 pub(crate) mod books;
 mod favorites;
 pub(crate) mod page_keys;
+pub(crate) mod pages;
 pub(crate) mod progress;
 mod records;
 pub(crate) mod tap;
