@@ -2,14 +2,13 @@ mod aloud;
 mod api;
 mod backup;
 mod book_type;
-mod bookmarks;
 mod chapters;
 mod codec;
+mod color;
 mod complete;
 mod content;
 mod encoding;
 mod epub;
-mod favorites;
 mod font;
 mod html;
 mod imports;
@@ -17,7 +16,6 @@ mod layout;
 mod manga;
 mod mobi;
 mod progress;
-mod records;
 mod reflow;
 mod rules;
 mod search;
@@ -40,16 +38,7 @@ pub unsafe extern "C" fn funread_json(operation: u32, input: *const c_char) -> *
         return ptr::null_mut();
     }
     let bytes = unsafe { CStr::from_ptr(input) }.to_bytes();
-    let output = match operation {
-        0 => records::page(bytes),
-        1 => bookmarks::sections(bytes),
-        2 => bookmarks::markdown(bytes),
-        3 => favorites::groups(bytes),
-        4 => favorites::edit(bytes),
-        _ => return ptr::null_mut(),
-    };
-    output
-        .ok()
+    api::json(operation, bytes)
         .and_then(|s| CString::new(s).ok())
         .map_or(ptr::null_mut(), CString::into_raw)
 }

@@ -1,4 +1,25 @@
-use crate::codec;
+mod bookmarks;
+mod favorites;
+mod records;
+
+use crate::{codec, color};
+
+pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
+    match operation {
+        0 => records::page(bytes),
+        1 => bookmarks::sections(bytes),
+        2 => bookmarks::markdown(bytes),
+        3 => favorites::groups(bytes),
+        4 => favorites::edit(bytes),
+        _ => return None,
+    }
+    .ok()
+}
+
+pub(crate) fn light_theme(argb: u32) -> bool {
+    let [_, r, g, b] = argb.to_be_bytes();
+    color::luminance(r, g, b) >= 0.5
+}
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -46,6 +67,14 @@ pub(crate) fn web_dav_root(url: &[u16], directory: &[u16]) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_requests_never_produce_a_partial_result() {
+        assert!(json(5, b"[]").is_none());
+        for operation in 0..=4 {
+            assert!(json(operation, b"{").is_none());
+        }
+    }
 
     #[test]
     fn default_root_and_explicit_slashes_match_existing_installations() {

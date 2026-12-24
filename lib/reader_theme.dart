@@ -1,33 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core.dart';
+import 'api.dart';
 
 Brightness readerBrightness(Color color) => colorLight(color.toARGB32()) ? Brightness.light : Brightness.dark;
 
 class ReaderTheme extends StatelessWidget {
-  const ReaderTheme({super.key, required this.config, required this.child});
+  const ReaderTheme({super.key, required this.config, required this.child, this.brightness = readerBrightness});
 
   final Map config;
   final Widget child;
+  final Brightness Function(Color) brightness;
 
   @override
   Widget build(BuildContext context) {
     final background = Color(config['background']);
     final primary = Color(config['primary']);
     final navigation = Color(config['navigation'] ?? config['background']);
-    final dark = readerBrightness(primary) == Brightness.dark;
+    final dark = brightness(primary) == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         systemNavigationBarColor: navigation,
         systemNavigationBarContrastEnforced: false,
         systemNavigationBarIconBrightness:
-            readerBrightness(navigation) == Brightness.dark
+            brightness(navigation) == Brightness.dark
                 ? Brightness.light : Brightness.dark,
       ),
       child: Theme(
         data: ThemeData(
-          brightness: readerBrightness(background),
+          brightness: brightness(background),
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,

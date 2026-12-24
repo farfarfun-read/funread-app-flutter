@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/bookmarks.dart';
-import 'package:funread_app_flutter/core.dart';
+import 'package:funread_app_flutter/api.dart';
 
 void main() {
   final bookmark = {

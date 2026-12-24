@@ -29,6 +29,17 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun themeDecisionMatchesFlutterAcrossAlphaValues() {
+        for (alpha in 0..255) {
+            val mask = alpha shl 24
+            assertEquals(false, NativeCore.colorLight(mask or 0xbbbbbb))
+            assertEquals(true, NativeCore.colorLight(mask or 0xbcbcbc))
+            assertEquals(true, NativeCore.colorLight(mask or 0x00ff00))
+            assertEquals(false, NativeCore.colorLight(mask or 0xff00ff))
+        }
+    }
+
+    @Test
     fun mangaAndTextPrefetchKeepTheTocSentinelAndCheckRetriesAtEachStep() {
         for (current in listOf(-1, 0, 1, 5, 11, 14, Int.MAX_VALUE, Int.MIN_VALUE)) {
             for (ahead in listOf(0, 1, 2, 3, 5, 6, 20, Int.MAX_VALUE)) {

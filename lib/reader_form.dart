@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core.dart';
+import 'api.dart';
 import 'reader_theme.dart';
 
 class ReaderForm extends StatefulWidget {

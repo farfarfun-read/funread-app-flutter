@@ -1,6 +1,6 @@
 # FunRead 三层迁移
 
-当前先迁移 WebDAV 根目录和进度文件格式。Android 上沿用同一进程和同一个动态库，库名 funread_core 保持 ABI 兼容。业务 API 与技术核心在 Rust 中分模块。模块共享构建与版本，暂时无法单独发布。分仓能独立管理发布权限，拆进程能隔离故障，两者都会增加版本协调或 IPC 成本。离线阅读无需增加服务或监听端口。
+已接入 WebDAV 根目录、进度文件格式、主题明暗判断和五种本地 JSON 操作。Android 上沿用同一进程和同一个动态库，库名 funread_core 保持 ABI 兼容。业务 API 与技术核心在 Rust 中分模块。模块共享构建与版本，暂时无法单独发布。分仓能独立管理发布权限，拆进程能隔离故障，两者都会增加版本协调或 IPC 成本。离线阅读无需增加服务或监听端口。
 
 ```mermaid
 flowchart TB
@@ -12,6 +12,9 @@ flowchart TB
       A -->|NativeCore.kt 与 progress.rs 的 JNI 绑定| B
     end
     C -->|用户请求同步| A
+    F[Flutter 页面] -->|lib/api.dart 同步 FFI| P[api.rs · 主题与阅读数据]
+    P --> L[color.rs · sRGB 相对亮度]
+    P --> S
     B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
     B --> S[serde_json · JSON 解析]
     T --> S
@@ -36,9 +39,14 @@ flowchart TB
 | 本地章节与位置 | 当前阅读器及 Room，按书籍持久化 | 从 Room 恢复。BookController 和批量下载也能更新，尚未收敛为唯一业务写入方 |
 | 远端进度 | 本次操作由 AppWebDav 上传单个文件 | 通过 GET 重读。多设备并发与迟到回调仍待验证 |
 
+## Flutter 本地调用
+
+lib/api.dart 与 hook/build.dart 使用同名资产。旧符号 funread_color_light 和 Android JNI 均调用 api::light_theme，API 忽略透明度并按 0.5 判定。color.rs 仅计算相对亮度。ReaderTheme 可替换明暗判断进行控件测试。
+
+funread_json 保留操作编号 0 至 4，分别为阅读记录、书签分组、书签导出、收藏分组、收藏编辑。Rust API 独占分发，三个业务模块对绑定层不可见。输入为借用的 UTF-8 JSON，结果由 Dart 在 finally 中调用 funread_free 释放一次。输入在外层 finally 释放。旧 ABI 将未知操作和解析错误统一为 null，Dart 映射为 FormatException。这些调用同步、无状态，不持有订阅，不触发持久化。
+
 ## 未通过项与验收
 
-- lib/reader_theme.dart 经 lib/core.dart 直调 theme.rs 的颜色算法。需要改为通过主题业务 API 获取展示结果。
 - Flutter 宿主 BookmarkFragment.kt、RssFavoritesActivity.kt 直接使用 Room DAO。需要把查询、写入和订阅生命周期迁入业务 API。
 - rust/src/progress.rs 仍有 JNI 函数直接决定预取和按键行为。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。后续逐用例拆开，保留原版对照。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。

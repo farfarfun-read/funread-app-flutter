@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core.dart';
+import 'api.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/favorites');
