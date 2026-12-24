@@ -8,11 +8,11 @@ import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.model.enqueueChapters
 import com.farfarfun.funread.model.cacheEnd
 import com.farfarfun.funread.utils.verificationField
-import com.farfarfun.funread.model.prefetchEnd
+import com.farfarfun.funread.api.prefetchEnd
 import com.farfarfun.funread.model.cacheRetry
-import com.farfarfun.funread.model.PrefetchAction
-import com.farfarfun.funread.model.prefetchAction
-import com.farfarfun.funread.model.prefetchRange
+import com.farfarfun.funread.api.PrefetchAction
+import com.farfarfun.funread.api.prefetchAction
+import com.farfarfun.funread.api.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.speechQueue
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig

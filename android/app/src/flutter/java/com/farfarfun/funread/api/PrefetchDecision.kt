@@ -1,0 +1,14 @@
+package com.farfarfun.funread.api
+
+import com.farfarfun.funread.model.NativeCore
+
+internal fun prefetchEnd(current: Int, limit: Int, ahead: Int, forward: Boolean): Int =
+    NativeCore.prefetchBounds(current, limit, ahead, forward).last()
+
+internal fun prefetchRange(current: Int, count: Int, ahead: Int, forward: Boolean): IntProgression {
+    val (start, end) = NativeCore.prefetchBounds(current, count, ahead, forward)
+    return if (forward) start..end else start downTo end
+}
+
+internal fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): PrefetchAction =
+    PrefetchAction.entries[NativeCore.prefetchAction(index, count, downloaded, failures)]

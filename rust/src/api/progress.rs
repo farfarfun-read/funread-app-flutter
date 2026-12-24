@@ -34,10 +34,41 @@ pub(crate) fn decide(
     }
 }
 
+// The reader passes the TOC sentinel as its limit. Shelf downloads pass the last index.
+pub(crate) fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: bool) -> [i32; 2] {
+    if forward {
+        let end = current.wrapping_add(ahead).min(limit);
+        [current.wrapping_add(2), end]
+    } else {
+        let end = current.wrapping_sub(ahead.min(5));
+        [current.wrapping_sub(2), end]
+    }
+}
+
+pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures: i32) -> i32 {
+    if downloaded || failures >= 3 || index < 0 {
+        0
+    } else if index > count.wrapping_sub(1) {
+        1
+    } else {
+        2
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Action::*;
-    use super::decide;
+    use super::{decide, prefetch_action, prefetch_bounds};
+
+    #[test]
+    fn prefetch_rechecks_retry_and_cache_state_at_the_toc_boundary() {
+        assert_eq!(prefetch_bounds(8, 10, 7, true), [10, 10]);
+        assert_eq!(prefetch_bounds(8, 10, 7, false), [6, 3]);
+        assert_eq!(prefetch_action(10, 10, false, 2), 1);
+        assert_eq!(prefetch_action(10, 10, false, 3), 0);
+        assert_eq!(prefetch_action(9, 10, true, 0), 0);
+        assert_eq!(prefetch_action(9, 10, false, 0), 2);
+    }
 
     #[test]
     fn missing_and_hidden_progress_depend_on_sync_mode() {

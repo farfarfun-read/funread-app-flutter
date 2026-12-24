@@ -91,20 +91,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readProgress(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchEnd(
-    _env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchBounds(
+    env: JNIEnv,
     _object: JObject,
     current: jint,
     count: jint,
     ahead: jint,
     forward: jboolean,
-) -> jint {
-    if forward != 0 {
-        // The index just past the last chapter asks the reader to refresh the TOC.
-        current.wrapping_add(ahead).min(count)
-    } else {
-        current.wrapping_sub(ahead.min(5))
-    }
+) -> jintArray {
+    let bounds = api::progress::prefetch_bounds(current, count, ahead, forward != 0);
+    int_pair(&env, bounds)
 }
 
 #[unsafe(no_mangle)]
@@ -116,13 +112,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchActio
     downloaded: jboolean,
     failures: jint,
 ) -> jint {
-    if downloaded != 0 || failures >= 3 || index < 0 {
-        0
-    } else if index > count.wrapping_sub(1) {
-        1
-    } else {
-        2
-    }
+    api::progress::prefetch_action(index, count, downloaded != 0, failures)
 }
 
 fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
@@ -143,7 +133,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPosition
     count: jint,
     hide_title: jboolean,
 ) -> jintArray {
-    let position = manga_position(previous, index, count, hide_title != 0);
+    int_pair(&env, manga_position(previous, index, count, hide_title != 0))
+}
+
+fn int_pair(env: &JNIEnv, position: [i32; 2]) -> jintArray {
     let result = (|| {
         let array = env.new_int_array(2).ok()?;
         env.set_int_array_region(&array, 0, &position).ok()?;

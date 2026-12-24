@@ -1,5 +1,9 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.PrefetchAction
+import com.farfarfun.funread.api.prefetchAction
+import com.farfarfun.funread.api.prefetchRange
+
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book

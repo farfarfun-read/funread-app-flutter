@@ -22,7 +22,7 @@ import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.sync
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
-import com.farfarfun.funread.model.prefetchEnd
+import com.farfarfun.funread.api.prefetchEnd
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.CacheBookService
