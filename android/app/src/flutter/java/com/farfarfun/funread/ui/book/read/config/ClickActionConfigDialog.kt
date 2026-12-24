@@ -85,8 +85,8 @@ class ClickActionConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_conte
                     val key = host.keys.getOrNull(zone) ?: error("Unknown tap zone")
                     val actions = host.actions
                     val index = ReaderChoiceDialog.choose(childFragmentManager,
-                        getString(R.string.select_action), actions.values.toList()) ?: return
-                    if (!isAdded) return
+                        getString(R.string.select_action), actions.values.toList()) ?: return null
+                    if (!isAdded) return null
                     val action = actions.keys.elementAt(index)
                     putPrefInt(key, action)
                     channel.invokeMethod("changed", mapOf("index" to zone, "title" to actions[action]))

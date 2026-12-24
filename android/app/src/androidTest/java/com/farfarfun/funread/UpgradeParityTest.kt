@@ -86,7 +86,19 @@ class UpgradeParityTest {
         // The stock RotateLoading redraws continuously until the pending request times out.
         if (name != "shelfLink" && name != "rssShelfLink") instrumentation.waitForIdleSync()
         SystemClock.sleep(500)
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        var bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        if (name == "auto" || name == "playback") {
+            // Semantics may be ready before the texture reaches the compositor.
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val y = bitmap.height * 548 / 640
+                val background = bitmap.getPixel(0, y)
+                if ((0 until bitmap.width).any { bitmap.getPixel(it, y) != background }) break
+                bitmap.recycle()
+                SystemClock.sleep(100)
+                bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            }
+        }
         directory.resolve("$phase-$name.png").outputStream().use { stream ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
         }
