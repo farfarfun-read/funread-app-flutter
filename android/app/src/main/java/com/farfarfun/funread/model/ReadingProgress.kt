@@ -1,5 +1,8 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.ProgressAction
+import com.farfarfun.funread.api.ProgressMode
+import com.farfarfun.funread.api.actionFor
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
@@ -53,16 +56,14 @@ internal fun syncReaderProgress(
     }.onError {
         AppLog.put("拉取阅读进度失败", it)
     }.onSuccess { progress ->
-        val order = progress?.comparePosition(book) ?: -1
-        if (progress == null || order < 0) {
-            Coroutine.async {
+        when (progress.actionFor(book, ProgressMode.SYNC)) {
+            ProgressAction.UPLOAD -> Coroutine.async {
                 AppWebDav.uploadBookProgress(BookProgress(book), uploadSuccessAction)
                 book.update()
             }
-        } else if (order > 0) {
-            newProgressAction?.invoke(progress)
-        } else {
-            syncSuccessAction?.invoke()
+            ProgressAction.NOTIFY -> newProgressAction?.invoke(checkNotNull(progress))
+            ProgressAction.EQUAL -> syncSuccessAction?.invoke()
+            else -> Unit
         }
     }
 }
@@ -80,13 +81,14 @@ internal fun BaseViewModel.loadReaderProgress(
         AppLog.put("拉取阅读进度失败《${book.name}》\n${it.localizedMessage}", it)
     }.onSuccess { progress ->
         progress ?: return@onSuccess
-        val order = progress.comparePosition(book)
-        if (order < 0) {
-            alertSync?.invoke(progress)
-        } else if (order > 0 && progress.durChapterIndex < book.simulatedTotalChapterNum()) {
-            applyProgress(progress)
-            AppLog.put("自动同步阅读进度成功《${book.name}》 ${progress.durChapterTitle}")
-            context.toastOnUi(message)
+        when (progress.actionFor(book, ProgressMode.OPEN, book.simulatedTotalChapterNum())) {
+            ProgressAction.PROMPT -> alertSync?.invoke(progress)
+            ProgressAction.APPLY -> {
+                applyProgress(progress)
+                AppLog.put("自动同步阅读进度成功《${book.name}》 ${progress.durChapterTitle}")
+                context.toastOnUi(message)
+            }
+            else -> Unit
         }
     }
 }

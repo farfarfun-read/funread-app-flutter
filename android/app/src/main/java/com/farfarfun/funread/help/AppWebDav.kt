@@ -2,6 +2,9 @@ package com.farfarfun.funread.help
 
 import android.net.Uri
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ProgressAction
+import com.farfarfun.funread.api.ProgressMode
+import com.farfarfun.funread.api.actionFor
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
@@ -329,7 +332,7 @@ object AppWebDav {
                 AppLog.put("获取书籍进度失败\n${error.localizedMessage}", error)
                 return@forEach
             } ?: return@forEach
-            if (bookProgress.comparePosition(book) > 0) {
+            if (bookProgress.actionFor(book, ProgressMode.BATCH) == ProgressAction.APPLY) {
                 book.durChapterIndex = bookProgress.durChapterIndex
                 book.durChapterPos = bookProgress.durChapterPos
                 book.durChapterTitle = bookProgress.durChapterTitle

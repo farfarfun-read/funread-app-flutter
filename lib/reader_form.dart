@@ -78,7 +78,9 @@ class _ReaderFormState extends State<ReaderForm> {
       style: TextStyle(color: accent, fontSize: 14, letterSpacing: 0)));
     return ReaderTheme(config: config, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _action('cancel'))),
-      Padding(padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(16), child: Center(
+      // Android centers odd-height dialogs by rounding the top edge down.
+      Padding(padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(16) +
+          EdgeInsets.only(bottom: widget.variable ? 0 : 1 / MediaQuery.devicePixelRatioOf(context)), child: Center(
         child: Material(color: Color(config['card']), borderRadius: BorderRadius.circular(14),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(height: kToolbarHeight, child: AppBar(primary: false, elevation: widget.variable ? 5 : 0,

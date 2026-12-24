@@ -1,6 +1,7 @@
 mod bookmarks;
 pub(crate) mod books;
 mod favorites;
+pub(crate) mod progress;
 mod records;
 
 use crate::{codec, color};

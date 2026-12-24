@@ -198,15 +198,19 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressTarge
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressOrder(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressAction(
     _env: JNIEnv,
     _object: JObject,
+    mode: jint,
+    present: jboolean,
     remote_index: jint,
     remote_pos: jint,
     index: jint,
     pos: jint,
+    chapters: jint,
 ) -> jint {
-    (remote_index, remote_pos).cmp(&(index, pos)) as jint
+    let remote = (present != 0).then_some((remote_index, remote_pos));
+    api::progress::decide(mode, remote, (index, pos), chapters) as jint
 }
 
 #[unsafe(no_mangle)]

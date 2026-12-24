@@ -1,5 +1,7 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.ProgressAction
+import com.farfarfun.funread.api.ProgressMode
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.readingProgress
@@ -466,8 +468,21 @@ class ProgressParityTest {
                 i > j || a > b -> 1
                 else -> 0
             }
-            assertEquals("($i,$a) vs ($j,$b)", expected, NativeCore.progressOrder(i, a, j, b))
+            fun action(mode: ProgressMode, limit: Int = 0) = ProgressAction.entries[
+                NativeCore.progressAction(mode.ordinal, true, i, a, j, b, limit)]
+            assertEquals(when (expected) {
+                -1 -> ProgressAction.UPLOAD
+                0 -> ProgressAction.EQUAL
+                else -> ProgressAction.NOTIFY
+            }, action(ProgressMode.SYNC))
+            assertEquals(if (expected > 0) ProgressAction.APPLY else ProgressAction.IGNORE,
+                action(ProgressMode.BATCH))
             for (chapters in values) {
+                assertEquals(when {
+                    expected < 0 -> ProgressAction.PROMPT
+                    expected > 0 && i < chapters -> ProgressAction.APPLY
+                    else -> ProgressAction.IGNORE
+                }, action(ProgressMode.OPEN, chapters))
                 val target = if (i < chapters && (j != i || b != a)) {
                     if (i == j) 1 else 2
                 } else 0

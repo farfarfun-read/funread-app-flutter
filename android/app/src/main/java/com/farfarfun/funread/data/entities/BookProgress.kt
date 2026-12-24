@@ -54,17 +54,4 @@ data class BookProgress(
         }
         return GSON.toJson(this).toByteArray()
     }
-
-    internal fun comparePosition(book: Book): Int {
-        if (NativeCore.available) {
-            return NativeCore.progressOrder(
-                durChapterIndex, durChapterPos, book.durChapterIndex, book.durChapterPos
-            )
-        }
-        return if (durChapterIndex == book.durChapterIndex) {
-            durChapterPos.compareTo(book.durChapterPos)
-        } else {
-            durChapterIndex.compareTo(book.durChapterIndex)
-        }
-    }
 }
