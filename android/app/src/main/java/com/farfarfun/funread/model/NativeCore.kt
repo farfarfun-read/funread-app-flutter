@@ -28,6 +28,7 @@ internal object NativeCore {
     external fun inlineVariable(length: Int): Boolean
     external fun variableComment(comment: CharArray, hint: CharArray): CharArray?
     external fun sourceComment(previous: CharArray, error: CharArray?): String?
+    external fun readerMode(kind: Int, manga: Boolean): Int
     external fun sourceType(kind: Int): Int
     external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?
     external fun scopeNames(input: CharArray): IntArray?
@@ -202,6 +203,7 @@ internal object NativeCore {
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?
     external fun urlSuffix(url: CharArray): CharArray?
+    const val RECORD_PAGE = 0
     const val BOOKMARK_SECTIONS = 1
     const val BOOKMARK_MARKDOWN = 2
     const val FAVORITE_GROUPS = 3

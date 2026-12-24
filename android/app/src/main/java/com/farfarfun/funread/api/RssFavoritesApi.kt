@@ -2,7 +2,6 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.utils.GSON
 import kotlinx.coroutines.flow.map
 
 internal object RssFavoritesApi {
@@ -15,7 +14,7 @@ internal object RssFavoritesApi {
             mapOf("title" to it.title, "origin" to it.origin, "link" to it.link,
                 "image" to it.image, "group" to it.group, "pubDate" to it.pubDate)
         }
-        return checkNotNull(NativeCore.appJson(NativeCore.FAVORITE_GROUPS, GSON.toJson(rows).toByteArray())).decodeToString()
+        return renderJson(NativeCore.FAVORITE_GROUPS, rows)
     }
 
     data class Article(val title: String, val image: String?)

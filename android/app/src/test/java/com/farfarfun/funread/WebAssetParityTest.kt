@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.api.controller.hasSaveFields
+import com.farfarfun.funread.api.renderJson
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
@@ -26,6 +27,25 @@ import org.junit.Test
 import java.io.File
 
 class WebAssetParityTest {
+    @Test
+    fun recordPagesKeepGlobalTimeAndStableTiesAcrossSortOrders() {
+        assumeTrue(NativeCore.available)
+        val records = listOf("甲", "乙", "丙").mapIndexed { i, name ->
+            mapOf("bookName" to name, "readTime" to if (i == 0) 1000 else 3000,
+                "lastRead" to if (i == 2) 10 else 0, "date" to "today")
+        }
+        for ((sort, order) in listOf("甲乙丙", "乙丙甲", "丙甲乙").withIndex()) {
+            val json = renderJson(NativeCore.RECORD_PAGE, mapOf(
+                "total" to 60001, "sort" to sort, "records" to records
+            ))
+            val page = com.google.gson.JsonParser.parseString(json).asJsonObject
+            assertEquals("1分钟", page["total"].asString)
+            val rows = page.getAsJsonArray("rows")
+            assertEquals(order, rows.joinToString("") { it.asJsonObject["name"].asString })
+            assertEquals("today", rows.joinToString("") { it.asJsonObject["date"].asString })
+        }
+    }
+
     @Test
     fun bookmarksKeepDistinctSingleAndAllBookHeaders() {
         assumeTrue(NativeCore.available)

@@ -17,10 +17,14 @@ flowchart TB
     P --> S
     F -->|收藏操作| K[RssFavoritesApi.kt · Android 本地业务 API]
     K -->|JNI 分组| P
-    K --> Q[Room · 收藏与书签存储]
+    K --> Q[Room · 收藏、书签和阅读记录]
     F -->|书签操作| M[BookmarkApi.kt · Android 本地业务 API]
     M -->|JNI 分组与导出| P
     M --> Q
+    F -->|阅读记录| N[ReadRecordApi.kt]
+    N -->|JNI 排序与时长| P
+    N --> Q
+    N -->|书籍类型和漫画开关| Bk[api/books.rs · 选择阅读器]
     B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
     B --> S[serde_json · JSON 解析]
     T --> S
@@ -50,6 +54,12 @@ flowchart TB
 lib/api.dart 与 hook/build.dart 使用同名资产。旧符号 funread_color_light 和 Android JNI 均调用 api::light_theme，API 忽略透明度并按 0.5 判定。color.rs 仅计算相对亮度。ReaderTheme 可替换明暗判断进行控件测试。
 
 funread_json 与 JNI appJson 共享编号 0 至 5，分别为阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑、单书导出。Rust API 独占分发，三个业务模块对绑定层不可见。输入为借用的 UTF-8 JSON，结果由 Dart 在 finally 中调用 funread_free 释放一次。输入在外层 finally 释放。旧 ABI 将未知操作和解析错误统一为 null，Dart 映射为 FormatException。这些调用同步、无状态，不持有订阅，不触发持久化。
+
+## 阅读记录与打开书籍
+
+ReadRecordApi 管理本页查询、删除和偏好。更改排序前限制为 0 至 2，非法请求保持旧值。Room 按书名汇总多台设备的时长，搜索不改变全局总计。Android 负责中文比较和本地日期，Rust API 生成时间文字并执行稳定排序。Flutter 按请求序号丢弃过期查询响应。删除按书名作用于所有设备，清空使用独立操作，失败由界面显示并保留当前快照。
+
+打开时按书名取原查询的首项，查不到时转搜索。宿主只接收书籍地址和阅读器类型。阅读记录、书架、文件关联和导入等共用目标选择。音频优先，开启漫画界面时仅非本地图片书使用漫画阅读器，其他使用正文阅读器。平台保留原 Intent 标志、参数及自定义回调，API 21–23 走 Kotlin 兼容路径。
 
 ## 书签列表与导出
 

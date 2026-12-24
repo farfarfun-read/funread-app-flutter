@@ -1,4 +1,5 @@
 mod bookmarks;
+pub(crate) mod books;
 mod favorites;
 mod records;
 

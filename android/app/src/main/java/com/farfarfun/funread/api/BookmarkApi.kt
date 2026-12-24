@@ -13,15 +13,10 @@ internal object BookmarkApi {
 
     fun changes() = dao.flowAll().map { Unit }
 
-    private fun render(operation: Int, input: Any): String {
-        val bytes = GSON.toJson(input).toByteArray()
-        return checkNotNull(NativeCore.appJson(operation, bytes)).decodeToString()
-    }
-
-    fun sections() = render(NativeCore.BOOKMARK_SECTIONS, dao.all)
+    fun sections() = renderJson(NativeCore.BOOKMARK_SECTIONS, dao.all)
 
     fun markdown(): String = checkNotNull(GSON.fromJson(
-        render(NativeCore.BOOKMARK_MARKDOWN, dao.all), String::class.java
+        renderJson(NativeCore.BOOKMARK_MARKDOWN, dao.all), String::class.java
     ))
 
     fun bookJson(name: String, author: String): String = GSON.toJson(dao.getByBook(name, author))
@@ -29,7 +24,7 @@ internal object BookmarkApi {
     fun writeBookMarkdown(output: OutputStream, name: String, author: String) {
         val marks = dao.getByBook(name, author)
         if (NativeCore.available) {
-            val json = render(NativeCore.BOOK_MARKDOWN, listOf(name, author, marks))
+            val json = renderJson(NativeCore.BOOK_MARKDOWN, listOf(name, author, marks))
             output.write(checkNotNull(GSON.fromJson(json, String::class.java)).toByteArray())
         } else {
             output.write("## $name $author\n\n".toByteArray())

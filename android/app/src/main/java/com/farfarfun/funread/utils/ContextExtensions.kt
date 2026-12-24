@@ -38,12 +38,10 @@ import androidx.preference.PreferenceManager
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.api.ReaderTarget
+import com.farfarfun.funread.api.readerTarget
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.IntentHelp
-import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.isImage
-import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -65,16 +63,16 @@ fun Context.startActivityForBook(
     book: Book,
     configIntent: Intent.() -> Unit = {},
 ) {
-    val cls = when {
-        book.isAudio -> AudioPlayActivity::class.java
-        !book.isLocal && book.isImage && AppConfig.showMangaUi -> ReadMangaActivity::class.java
-        else -> ReadBookActivity::class.java
+    startActivity(readerIntent(book.readerTarget()).apply(configIntent))
+}
+
+internal fun Context.readerIntent(target: ReaderTarget): Intent {
+    val cls = when (target.mode) {
+        ReaderTarget.Mode.AUDIO -> AudioPlayActivity::class.java
+        ReaderTarget.Mode.MANGA -> ReadMangaActivity::class.java
+        ReaderTarget.Mode.TEXT -> ReadBookActivity::class.java
     }
-    val intent = Intent(this, cls)
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    intent.putExtra("bookUrl", book.bookUrl)
-    intent.apply(configIntent)
-    startActivity(intent)
+    return Intent(this, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("bookUrl", target.url)
 }
 
 

@@ -89,6 +89,7 @@ import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.api.BookmarkApi
+import com.farfarfun.funread.api.ReadRecordApi
 import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
 import com.google.android.material.tabs.TabLayout
@@ -1347,6 +1348,12 @@ class ReaderScreensTest {
         try {
             ActivityScenario.launch(ReadRecordActivity::class.java).use {
                 expectVisible(name, "1分钟1秒")
+                val before = ReadRecordApi.settings()
+                check(runCatching { ReadRecordApi.sort(3) }.exceptionOrNull() is IllegalArgumentException)
+                assertEquals(before, ReadRecordApi.settings())
+                assertEquals(null, ReadRecordApi.target(name))
+                ReadRecordApi.delete(name)
+                assertEquals(null, appDb.readRecordDao.getReadTime(name))
             }
         } finally {
             appDb.readRecordDao.delete(*records)

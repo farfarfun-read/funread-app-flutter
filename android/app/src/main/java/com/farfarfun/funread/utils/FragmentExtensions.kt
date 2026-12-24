@@ -14,14 +14,8 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.readerTarget
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.isImage
-import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
-import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
-import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
 
 inline fun <reified T : DialogFragment> Fragment.showDialogFragment(
@@ -93,16 +87,7 @@ fun Fragment.startActivityForBook(
     book: Book,
     configIntent: Intent.() -> Unit = {},
 ) {
-    val cls = when {
-        book.isAudio -> AudioPlayActivity::class.java
-        !book.isLocal && book.isImage && AppConfig.showMangaUi -> ReadMangaActivity::class.java
-        else -> ReadBookActivity::class.java
-    }
-    val intent = Intent(requireActivity(), cls)
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    intent.putExtra("bookUrl", book.bookUrl)
-    intent.apply(configIntent)
-    startActivity(intent)
+    startActivity(requireActivity().readerIntent(book.readerTarget()).apply(configIntent))
 }
 
 fun Fragment.showHelp(fileName: String) {

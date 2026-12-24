@@ -22,6 +22,24 @@ import java.util.regex.Pattern
 
 class ChapterParityTest {
     @Test
+    fun readerModeKeepsAudioPriorityAndLocalComicFallback() {
+        val flags = listOf(false, true)
+        for (audio in flags) for (image in flags) for (local in flags) for (manga in flags) {
+            var type = 0
+            if (audio) type = type or BookType.audio
+            if (image) type = type or BookType.image
+            if (local) type = type or BookType.local
+            val expected = when {
+                audio -> 1
+                !local && image && manga -> 2
+                else -> 0
+            }
+            assertEquals(expected, NativeCore.readerMode(type, manga))
+            assertEquals(expected, NativeCore.readerMode(type or BookType.archive or BookType.webFile, manga))
+        }
+    }
+
+    @Test
     fun dialogueBreaksKeepTheReverseScanBoundaryAndUtf16Offsets() {
         val parts = listOf("", "“甲”", "\"乙\"", "“😀”说完", "旁白“甲”", "回答：“乙”",
             "缺引号”", "“”", "”甲“", "。”尾", "“甲”呀", "“测试\uD800”", "引，\"甲\"")
