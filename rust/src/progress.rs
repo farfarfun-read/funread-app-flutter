@@ -133,7 +133,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPosition
     count: jint,
     hide_title: jboolean,
 ) -> jintArray {
-    int_pair(&env, manga_position(previous, index, count, hide_title != 0))
+    int_pair(
+        &env,
+        manga_position(previous, index, count, hide_title != 0),
+    )
 }
 
 fn int_pair(env: &JNIEnv, position: [i32; 2]) -> jintArray {
