@@ -1,8 +1,10 @@
 mod aloud;
+mod api;
 mod backup;
 mod book_type;
 mod bookmarks;
 mod chapters;
+mod codec;
 mod complete;
 mod content;
 mod encoding;

@@ -1,3 +1,4 @@
+use crate::api::{self, BookProgress};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
 use jni::objects::{JLongArray, JObjectArray, JValue};
@@ -7,16 +8,22 @@ use jni::sys::{
 use std::collections::HashMap;
 use std::ptr;
 
-#[derive(serde::Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BookProgress {
-    name: String,
-    author: String,
-    dur_chapter_index: i32,
-    dur_chapter_pos: i32,
-    dur_chapter_time: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    dur_chapter_title: Option<String>,
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webDavRoot(
+    env: JNIEnv,
+    _object: JObject,
+    url: JCharArray,
+    directory: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let url = crate::content::read(&env, &url)?;
+        let directory = crate::content::read(&env, &directory)?;
+        let root = api::web_dav_root(&url, &directory);
+        let out = env.new_char_array(root.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&out, 0, &root).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
@@ -45,14 +52,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeProgress
                 Some(read(&title)?)
             },
         };
-        let json = if sorted != 0 {
-            serde_json::to_string_pretty(&serde_json::to_value(row).ok()?)
-        } else {
-            serde_json::to_string_pretty(&row)
-        }
-        .ok()?
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
+        let json = row.upload_json(sorted != 0)?;
         Some(env.byte_array_from_slice(json.as_bytes()).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
@@ -66,10 +66,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readProgress(
 ) -> jobject {
     let result = (|| {
         let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
-        if !json.trim_start().starts_with('{') {
-            return None;
-        }
-        let row: BookProgress = serde_json::from_str(&json).ok()?;
+        let row = BookProgress::decode(&json)?;
         let name = env.new_string(row.name).ok()?;
         let author = env.new_string(row.author).ok()?;
         let title = match row.dur_chapter_title {

@@ -202,6 +202,7 @@ internal object NativeCore {
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?
     external fun urlSuffix(url: CharArray): CharArray?
+    external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(key: CharArray): CharArray?
     // -1 means no matching backup, -2 asks the caller to use the Kotlin path.
     external fun latestBackup(names: Array<CharArray>, modified: LongArray): Int

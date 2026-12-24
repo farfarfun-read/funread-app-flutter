@@ -547,6 +547,18 @@ class ProgressParityTest {
     }
 
     @Test
+    fun webDavRootKeepsOriginalDirectoryAndSlashRules() {
+        val urls = listOf("", " \u3000", "https://a", "\thttps://a/ ", "https://a//", "https://雪/a%20b", "\ud800")
+        val dirs = listOf("", " ", "/", " /雪/ ", "a/b", "\u00a0😀\u3000", "\u0085", "\udfff")
+        for (url in urls) for (dir in dirs) {
+            var expected = url.trim().ifEmpty { "https://dav.jianguoyun.com/dav/" }
+            if (!expected.endsWith("/")) expected += "/"
+            if (dir.trim().isNotEmpty()) expected += dir.trim() + "/"
+            assertEquals(expected, NativeCore.webDavRoot(url.toCharArray(), dir.toCharArray())?.concatToString())
+        }
+    }
+
+    @Test
     fun webDavSelectionMatchesTheOriginalReverseScanAndLastDuplicateWinsMap() {
         val random = kotlin.random.Random(131)
         val keys = listOf("书_作者", "a/b_😀", "a:b_😀", " %2F_&", "x_\uD800", "_")

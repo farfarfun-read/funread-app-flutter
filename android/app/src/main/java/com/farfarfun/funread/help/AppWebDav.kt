@@ -59,14 +59,16 @@ object AppWebDav {
 
     private val rootWebDavUrl: String
         get() {
-            val configUrl = appCtx.getPrefString(PreferKey.webDavUrl)?.trim()
-            var url = if (configUrl.isNullOrEmpty()) defaultWebDavUrl else configUrl
-            if (!url.endsWith("/")) url = "${url}/"
-            AppConfig.webDavDir?.trim()?.let {
-                if (it.isNotEmpty()) {
-                    url = "${url}${it}/"
-                }
+            val configured = appCtx.getPrefString(PreferKey.webDavUrl).orEmpty()
+            val directory = AppConfig.webDavDir.orEmpty()
+            if (NativeCore.available) {
+                NativeCore.webDavRoot(configured.toCharArray(), directory.toCharArray())
+                    ?.let { return it.concatToString() }
             }
+            var url = configured.trim().ifEmpty { defaultWebDavUrl }
+            if (!url.endsWith("/")) url += "/"
+            val dir = directory.trim()
+            if (dir.isNotEmpty()) url += "$dir/"
             return url
         }
 
@@ -83,8 +85,7 @@ object AppWebDav {
                 WebDav(bookProgressUrl, mAuthorization).makeAsDir()
                 WebDav(exportsWebDavUrl, mAuthorization).makeAsDir()
                 WebDav(bgWebDavUrl, mAuthorization).makeAsDir()
-                val rootBooksUrl = "${rootWebDavUrl}books/"
-                defaultBookWebDav = RemoteBookWebDav(rootBooksUrl, mAuthorization)
+                defaultBookWebDav = RemoteBookWebDav(exportsWebDavUrl, mAuthorization)
                 authorization = mAuthorization
             }
         }

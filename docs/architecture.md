@@ -1,0 +1,45 @@
+# FunRead 三层迁移
+
+当前先迁移 WebDAV 根目录和进度文件格式。Android 上沿用同一进程和同一个动态库，库名 funread_core 保持 ABI 兼容。业务 API 与技术核心在 Rust 中分模块。模块共享构建与版本，暂时无法单独发布。分仓能独立管理发布权限，拆进程能隔离故障，两者都会增加版本协调或 IPC 成本。离线阅读无需增加服务或监听端口。
+
+```mermaid
+flowchart TB
+  subgraph phone[读者设备 · Android 应用进程]
+    C[Client · 正文与漫画阅读界面]
+    subgraph API[业务 API]
+      A[ReadingProgress.kt 与 AppWebDav.kt · 过渡期同步编排]
+      B[api.rs · 根目录与进度数据契约]
+      A -->|NativeCore.kt 与 progress.rs 的 JNI 绑定| B
+    end
+    C -->|用户请求同步| A
+    B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
+    B --> S[serde_json · JSON 解析]
+    T --> S
+    A --> D[技术核心 WebDav.kt · HTTP 传输]
+  end
+  D -->|已配置的 WebDAV 请求| R[远端主机 · WebDAV 服务]
+```
+
+调用结果沿原路返回。图中仅列本用例，现存越界见下表。平台提供偏好、协程、网络和 JNI 资源。Rust 借用本次调用的数组，结果复制到 JVM 数组，局部引用随 JNI 返回释放，无跨请求句柄。WebDav 用 use 关闭响应。
+
+## 手动同步与失败路径
+
+1. 正文与漫画都通过 syncReaderProgress 发起同步。关闭同步或没有当前书籍时返回。Android 读取已配置地址和目录，Rust API 按原版规则补默认地址和斜杠。目录拼接不负责验证远端身份。
+2. AppWebDav 使用已配置的认证信息读取进度。API 按章节和位置比较。相等时通知成功，远端领先时通知界面等待确认。远端落后或缺失时上传本地快照。
+3. 进度字段采用原版 camelCase，空标题省略，字段顺序随宿主。Rust 无法编码时仅在发出 PUT 前回退 Gson，API 21–23 保留 Kotlin。一次同步只有一个上传实现。成功后触发回调。自动打开书籍时的同步另有提示和章节上限规则。
+4. **未通过**。旧读取流程将下载异常和空结果都映射为 null，手动同步可能误写远端。上传异常仍由 AppWebDav 记录，取消时检查协程状态。超时后需重新 GET 核对，暂无稳定错误码、请求版本条件或并发写保护。不得假定回调缺失就表示服务端没有写入。
+
+| 状态 | 当前写入方与范围 | 恢复与不足 |
+|---|---|---|
+| 地址、目录和同步开关 | Android 设置写入应用偏好 | 重启读取偏好，API 每次计算目录，未缓存凭据 |
+| 当前授权 | AppWebDav.upConfig 管理进程内授权 | 重启重新检查。旧版鉴权失败会移除保存的密码 |
+| 本地章节与位置 | 当前阅读器及 Room，按书籍持久化 | 从 Room 恢复。BookController 和批量下载也能更新，尚未收敛为唯一业务写入方 |
+| 远端进度 | 本次操作由 AppWebDav 上传单个文件 | 通过 GET 重读。多设备并发与迟到回调仍待验证 |
+
+## 未通过项与验收
+
+- lib/reader_theme.dart 经 lib/core.dart 直调 theme.rs 的颜色算法。需要改为通过主题业务 API 获取展示结果。
+- Flutter 宿主 BookmarkFragment.kt、RssFavoritesActivity.kt 直接使用 Room DAO。需要把查询、写入和订阅生命周期迁入业务 API。
+- rust/src/progress.rs 仍有 JNI 函数直接决定预取和按键行为。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。后续逐用例拆开，保留原版对照。
+- codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
+- 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。
