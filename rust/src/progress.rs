@@ -1,11 +1,13 @@
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
 use jni::objects::{JLongArray, JObjectArray, JValue};
-use jni::sys::{jboolean, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject};
+use jni::sys::{
+    jboolean, jbyteArray, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject,
+};
 use std::collections::HashMap;
 use std::ptr;
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BookProgress {
     name: String,
@@ -13,7 +15,47 @@ struct BookProgress {
     dur_chapter_index: i32,
     dur_chapter_pos: i32,
     dur_chapter_time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     dur_chapter_title: Option<String>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeProgress(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+    author: JCharArray,
+    index: jint,
+    position: jint,
+    time: jlong,
+    title: JCharArray,
+    sorted: jboolean,
+) -> jbyteArray {
+    let result = (|| {
+        let read = |value| String::from_utf16(&crate::content::read(&env, value)?).ok();
+        let row = BookProgress {
+            name: read(&name)?,
+            author: read(&author)?,
+            dur_chapter_index: index,
+            dur_chapter_pos: position,
+            dur_chapter_time: time,
+            dur_chapter_title: if title.is_null() {
+                None
+            } else {
+                Some(read(&title)?)
+            },
+        };
+        let json = if sorted != 0 {
+            serde_json::to_string_pretty(&serde_json::to_value(row).ok()?)
+        } else {
+            serde_json::to_string_pretty(&row)
+        }
+        .ok()?
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+        Some(env.byte_array_from_slice(json.as_bytes()).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

@@ -14,6 +14,19 @@ data class BookProgress(
 ) {
 
     companion object {
+        // Gson iterates declared fields. ART and the host JVM may enumerate them differently.
+        private val sortedFields by lazy {
+            val fields = BookProgress::class.java.declaredFields
+                .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) || it.isSynthetic }
+                .map { it.name }
+            val keys = listOf("name", "author", "durChapterIndex", "durChapterPos", "durChapterTime", "durChapterTitle")
+            when (fields) {
+                keys -> false
+                keys.sorted() -> true
+                else -> null
+            }
+        }
+
         internal fun decode(json: String?): Result<BookProgress> {
             if (json != null && NativeCore.available) {
                 NativeCore.readProgress(json.toCharArray())?.let { return Result.success(it) }
@@ -31,6 +44,16 @@ data class BookProgress(
         durChapterTime = book.durChapterTime,
         durChapterTitle = book.durChapterTitle
     )
+
+    internal fun uploadBytes(): ByteArray {
+        if (NativeCore.available) {
+            sortedFields?.let { sorted ->
+                NativeCore.writeProgress(name.toCharArray(), author.toCharArray(), durChapterIndex,
+                    durChapterPos, durChapterTime, durChapterTitle?.toCharArray(), sorted)?.let { return it }
+            }
+        }
+        return GSON.toJson(this).toByteArray()
+    }
 
     internal fun comparePosition(book: Book): Int {
         if (NativeCore.available) {

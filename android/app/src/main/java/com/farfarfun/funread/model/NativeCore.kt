@@ -44,6 +44,10 @@ internal object NativeCore {
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
     external fun webHostAllowed(origin: ByteArray, request: ByteArray): Boolean
+    external fun writeProgress(
+        name: CharArray, author: CharArray, index: Int, position: Int, time: Long,
+        title: CharArray?, sorted: Boolean
+    ): ByteArray?
     external fun readProgress(input: CharArray): com.farfarfun.funread.data.entities.BookProgress?
     external fun rssHtml(content: CharArray, style: CharArray): CharArray?
     external fun sourceFields(name: CharArray, url: CharArray, batch: Boolean): Boolean

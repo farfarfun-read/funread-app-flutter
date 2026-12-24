@@ -18,7 +18,6 @@ import com.farfarfun.funread.lib.webdav.WebDavFile
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
@@ -247,9 +246,8 @@ object AppWebDav {
         if (!NetworkUtils.isAvailable()) return
         try {
             val bookProgress = BookProgress(book)
-            val json = GSON.toJson(bookProgress)
             val url = getProgressUrl(book.name, book.author)
-            WebDav(url, authorization).upload(json.toByteArray(), "application/json")
+            WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
             book.syncTime = System.currentTimeMillis()
             onSuccess?.invoke()
         } catch (e: Exception) {
@@ -263,9 +261,8 @@ object AppWebDav {
             val authorization = authorization ?: return
             if (!AppConfig.syncBookProgress) return
             if (!NetworkUtils.isAvailable()) return
-            val json = GSON.toJson(bookProgress)
             val url = getProgressUrl(bookProgress.name, bookProgress.author)
-            WebDav(url, authorization).upload(json.toByteArray(), "application/json")
+            WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
             onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()

@@ -17,6 +17,7 @@ import com.farfarfun.funread.web.socket.SocketCommand
 import com.farfarfun.funread.web.socket.socketCommand
 import com.farfarfun.funread.web.HttpServer
 import com.farfarfun.funread.web.utils.WebAsset
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -94,6 +95,33 @@ class WebAssetParityTest {
         assertEquals(false, missing.hasSaveFields(false))
         assertEquals(runCatching { missing.bookSourceName.isNotBlank() }.exceptionOrNull()?.javaClass,
             runCatching { missing.hasSaveFields(true) }.exceptionOrNull()?.javaClass)
+    }
+
+    @Test
+    fun webDavUploadsMatchGsonBytesInBothFieldOrders() {
+        assumeTrue(NativeCore.available)
+        val positions = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
+        val times = listOf(Long.MIN_VALUE, 0L, 1700000000000L, Long.MAX_VALUE)
+        val controls = (0..31).map { it.toChar() }.joinToString("")
+        for (index in positions) for (pos in positions) for (time in times) {
+            for (title in listOf(null, "", "𠮷😀\"雪\n", "$controls\u2028\u2029")) {
+                val row = BookProgress("山海<&=>", "林\\雪", index, pos, time, title)
+                val expected = GSON.toJson(row).toByteArray()
+                assertArrayEquals(expected, row.uploadBytes())
+                val fields = GSON.toJsonTree(row).asJsonObject.entrySet().associate { it.key to it.value }
+                for (sorted in listOf(false, true)) {
+                    val bytes = NativeCore.writeProgress(row.name.toCharArray(), row.author.toCharArray(),
+                        index, pos, time, title?.toCharArray(), sorted)
+                    assertArrayEquals(if (sorted) GSON.toJson(fields.toSortedMap()).toByteArray() else expected, bytes)
+                }
+            }
+        }
+        for (title in listOf("\ud800", "\udfff")) {
+            val row = BookProgress("书", "作者", 1, 2, 3, title)
+            assertEquals(null, NativeCore.writeProgress(row.name.toCharArray(), row.author.toCharArray(),
+                1, 2, 3, title.toCharArray(), false))
+            assertArrayEquals(GSON.toJson(row).toByteArray(), row.uploadBytes())
+        }
     }
 
     @Test
