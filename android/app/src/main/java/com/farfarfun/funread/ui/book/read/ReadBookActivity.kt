@@ -59,7 +59,7 @@ import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.textPageKey
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
@@ -692,28 +692,8 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun dispatchPageKey(code: Int, release: Boolean, repeat: Boolean): Boolean {
-        val prev = !release && isPrevKey(code)
-        val next = !release && !prev && isNextKey(code)
-        val volume = (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) &&
-            !prev && !next && AppConfig.volumeKeyPage && (AppConfig.volumeKeyPageOnPlay || !BaseReadAloudService.isPlay())
-        val immediate = !release && AppConfig.keyPageOnLongPress
-        val action = if (NativeCore.available) {
-            NativeCore.pageKeyAction(code, prev, next, volume, release, repeat, immediate)
-        } else {
-            val direction = when {
-                release -> if (volume) 4 else 0
-                prev -> -1
-                next -> 1
-                code == KeyEvent.KEYCODE_PAGE_UP || volume && code == KeyEvent.KEYCODE_VOLUME_UP -> -1
-                code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_SPACE || volume -> 1
-                else -> 0
-            }
-            when {
-                release || direction == 0 || immediate -> direction
-                repeat -> 3
-                else -> direction * 2
-            }
-        }
+        val action = textPageKey(code, !release && isPrevKey(code), !release && isNextKey(code),
+            release, repeat, BaseReadAloudService.isPlay())
         when (action) {
             -1 -> keyPage(PageDirection.PREV)
             1 -> keyPage(PageDirection.NEXT)

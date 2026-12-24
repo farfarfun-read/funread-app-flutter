@@ -5,7 +5,6 @@ import android.app.DatePickerDialog
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -29,7 +28,7 @@ import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.CacheBook
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.matchesPageKey
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ClickActionConfigDialog
@@ -376,14 +375,7 @@ abstract class BaseReadBookActivity :
         }
     }
 
-    fun isPrevKey(keyCode: Int) = matchesPageKey(PreferKey.prevKeys, keyCode)
+    fun isPrevKey(keyCode: Int) = matchesPageKey(getPrefString(PreferKey.prevKeys), keyCode)
 
-    fun isNextKey(keyCode: Int) = matchesPageKey(PreferKey.nextKeys, keyCode)
-
-    private fun matchesPageKey(key: String, code: Int): Boolean {
-        if (code == KeyEvent.KEYCODE_UNKNOWN) return false
-        val keys = getPrefString(key) ?: return false
-        if (NativeCore.available) return NativeCore.pageKey(keys.toByteArray(), code)
-        return keys.split(",").contains(code.toString())
-    }
+    fun isNextKey(keyCode: Int) = matchesPageKey(getPrefString(PreferKey.nextKeys), keyCode)
 }

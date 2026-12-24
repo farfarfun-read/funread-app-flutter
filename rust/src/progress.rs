@@ -219,12 +219,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKey(
     let Ok(keys) = env.convert_byte_array(keys) else {
         return 0;
     };
-    let expected = code.to_string();
-    (code != 0 && keys.split(|&b| b == b',').any(|s| s == expected.as_bytes())) as jboolean
+    api::page_keys::matches(&keys, code) as jboolean
 }
 
-// Sign is direction. Magnitudes 1 and 2 turn immediately or through debounce.
-// 3 consumes an ignored repeat and 4 ends a volume-key turn.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKeyAction(
     _env: JNIEnv,
@@ -236,30 +233,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageKeyAction
     release: jboolean,
     repeat: jboolean,
     immediate: jboolean,
+    playing: jboolean,
+    during_playback: jboolean,
+    manga: jboolean,
 ) -> jint {
-    if release != 0 {
-        return if volume != 0 && matches!(code, 24 | 25) {
-            4
-        } else {
-            0
-        };
-    }
-    let direction = match code {
-        _ if prev != 0 => -1,
-        _ if next != 0 => 1,
-        24 if volume != 0 => -1,
-        25 if volume != 0 => 1,
-        92 => -1,
-        93 | 62 => 1,
-        _ => return 0,
-    };
-    if immediate != 0 {
-        direction
-    } else if repeat != 0 {
-        3
-    } else {
-        direction * 2
-    }
+    api::page_keys::action(api::page_keys::KeyEvent {
+        code,
+        prev: prev != 0,
+        next: next != 0,
+        volume: volume != 0,
+        playing: playing != 0,
+        during_playback: during_playback != 0,
+        release: release != 0,
+        repeat: repeat != 0,
+        immediate: immediate != 0,
+        manga: manga != 0,
+    })
 }
 
 fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {

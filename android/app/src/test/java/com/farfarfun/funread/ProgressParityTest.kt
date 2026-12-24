@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.mangaPageKey
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.ProgressMode
 import com.farfarfun.funread.constant.AppPattern
@@ -509,7 +510,30 @@ class ProgressParityTest {
                 }
                 val skipRepeat = repeat && !immediate && !release && expected != 0
                 assertEquals(if (skipRepeat) 3 else expected,
-                    NativeCore.pageKeyAction(code, prev, next, volume, release, repeat, immediate))
+                    NativeCore.pageKeyAction(code, prev, next, volume, release, repeat, immediate,
+                        playing = false, duringPlayback = false, manga = false))
+            }
+        }
+    }
+
+    @Test
+    fun mangaAndTextKeysKeepSeparatePlaybackRules() {
+        for (code in listOf(0, 24, 25, 62, 92, 93, 123)) {
+            val direction = when (code) {
+                24 -> -1
+                25 -> 1
+                else -> 0
+            }
+            assertEquals(direction, mangaPageKey(code))
+            if (direction == 0) continue
+            for (allow in listOf(false, true)) {
+                fun key(release: Boolean = false, custom: Boolean = false) =
+                    NativeCore.pageKeyAction(code, prev = custom, next = false, volume = true,
+                        release = release, repeat = false, immediate = true, playing = true,
+                        duringPlayback = allow, manga = false)
+                assertEquals(if (allow) direction else 0, key())
+                assertEquals(if (allow) 4 else 0, key(release = true))
+                assertEquals(-1, key(custom = true))
             }
         }
     }

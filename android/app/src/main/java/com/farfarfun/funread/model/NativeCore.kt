@@ -142,7 +142,8 @@ internal object NativeCore {
     external fun reduceDialogue(text: CharArray): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKeyAction(
-        code: Int, prev: Boolean, next: Boolean, volume: Boolean, release: Boolean, repeat: Boolean, immediate: Boolean
+        code: Int, prev: Boolean, next: Boolean, volume: Boolean, release: Boolean, repeat: Boolean,
+        immediate: Boolean, playing: Boolean, duringPlayback: Boolean, manga: Boolean
     ): Int
     external fun pageKey(keys: ByteArray, code: Int): Boolean
     external fun tapZone(x: Float, y: Float, width: Int, height: Int, interrupted: Boolean): Int

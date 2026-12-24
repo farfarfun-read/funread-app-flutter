@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.manga
 
 import android.annotation.SuppressLint
+import com.farfarfun.funread.api.mangaPageKey
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -788,18 +789,12 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> {
-                scrollToPrev()
-                return true
-            }
-
-            KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                scrollToNext()
-                return true
-            }
+        when (mangaPageKey(keyCode)) {
+            -1 -> scrollToPrev()
+            1 -> scrollToNext()
+            else -> return super.onKeyDown(keyCode, event)
         }
-        return super.onKeyDown(keyCode, event)
+        return true
     }
 
     override fun updateEepaper(value: Int) {
