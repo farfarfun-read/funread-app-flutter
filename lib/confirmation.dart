@@ -44,8 +44,10 @@ class _ConfirmationState extends State<ConfirmationPanel> {
       return Material(color: Color(config['background']), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Flexible(child: SingleChildScrollView(child: Padding(
-            key: _message, padding: alert ? const EdgeInsets.fromLTRB(24, 20, 24, 26) : const EdgeInsets.all(16),
+          Flexible(child: SingleChildScrollView(child: Container(
+            key: _message,
+            constraints: alert ? const BoxConstraints(minHeight: 102) : null,
+            padding: alert ? const EdgeInsets.fromLTRB(24, 20, 24, 4) : const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (config['labels']['title'] != null) Padding(padding: EdgeInsets.only(bottom: alert ? 10 : 12),
                 child: Text(config['labels']['title'], style: TextStyle(

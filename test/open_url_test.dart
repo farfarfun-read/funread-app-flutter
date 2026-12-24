@@ -4,36 +4,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/confirmation.dart';
 
 void main() {
-  testWidgets('reader prompts use the alert insets and two 64 by 48 actions', (tester) async {
-    const channel = MethodChannel('funread/readerPrompt');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final actions = <String>[];
-    int? height;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'labels': {'title': 'Jump', 'ok': 'YES', 'cancel': 'NO'}, 'message': 'Change page?',
-          'background': 0xfff6f7fb, 'text': 0xff000000, 'accent': 0xff334455};
-      }
-      if (call.method == 'height') {
-        height = call.arguments;
-      } else {
-        actions.add(call.method);
-      }
-      return null;
+  for (final message in ['Change page?', 'Delete?\nCI source 雪', 'Delete?\nA long name\ncontinued']) {
+    testWidgets('reader alert fits the message and keeps both actions for $message', (tester) async {
+      const channel = MethodChannel('funread/readerPrompt');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final actions = <String>[];
+      int? height;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {'labels': {'title': 'Jump', 'ok': 'YES', 'cancel': 'NO'}, 'message': message,
+            'background': 0xfff6f7fb, 'text': 0xff000000, 'accent': 0xff334455};
+        }
+        if (call.method == 'height') {
+          height = call.arguments;
+        } else {
+          actions.add(call.method);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final expectedHeight = message.split('\n').length > 2 ? 176.0 : 158.0;
+      await tester.pumpWidget(MaterialApp(home: Align(alignment: Alignment.topLeft,
+        child: SizedBox(width: 304, height: expectedHeight, child: const ConfirmationPanel('readerPrompt')))));
+      await tester.pumpAndSettle();
+      expect(height, expectedHeight);
+      expect(tester.getTopLeft(find.text('Jump')), const Offset(24, 20));
+      expect(tester.getTopLeft(find.text(message)), const Offset(24, 56));
+      expect(tester.getRect(find.byType(InkWell).first), Rect.fromLTWH(164, expectedHeight - 52, 64, 48));
+      expect(tester.getRect(find.byType(InkWell).last), Rect.fromLTWH(228, expectedHeight - 52, 64, 48));
+      await tester.tap(find.text('YES'));
+      await tester.tap(find.text('NO'));
+      expect(actions, ['ok']);
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.topLeft,
-      child: SizedBox(width: 304, height: 158, child: ConfirmationPanel('readerPrompt')))));
-    await tester.pumpAndSettle();
-    expect(height, 158);
-    expect(tester.getTopLeft(find.text('Jump')), const Offset(24, 20));
-    expect(tester.getTopLeft(find.text('Change page?')), const Offset(24, 56));
-    expect(tester.getRect(find.byType(InkWell).first), const Rect.fromLTWH(164, 106, 64, 48));
-    expect(tester.getRect(find.byType(InkWell).last), const Rect.fromLTWH(228, 106, 64, 48));
-    await tester.tap(find.text('YES'));
-    await tester.tap(find.text('NO'));
-    expect(actions, ['ok']);
-  });
+  }
 
   testWidgets('maintenance shows a title and can decline without authorizing cleanup', (tester) async {
     const channel = MethodChannel('funread/maintenance');
