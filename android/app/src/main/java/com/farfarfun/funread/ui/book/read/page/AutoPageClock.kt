@@ -1,37 +1,28 @@
 package com.farfarfun.funread.ui.book.read.page
 
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.SystemClock
-import androidx.core.graphics.withClip
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.api.AutoPageEvent
 import com.farfarfun.funread.api.AutoPageState
 import com.farfarfun.funread.api.autoPageStep
 import com.farfarfun.funread.api.next
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
-import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
 
 /**
  * 自动翻页
  */
-class AutoPager(private val readView: ReadView) : Runnable {
+open class AutoPageClock(protected val readView: ReadView) : Runnable {
     // Reuse the same [fractional pixels, pending scroll, reveal height] across frames.
     private val motion = DoubleArray(3)
     private var state = AutoPageState.STOPPED
     val isRunning get() = state != AutoPageState.STOPPED
     private var lastTimeMillis = 0L
-    private var canvasRecorder = CanvasRecorderFactory.create()
-    private val paint by lazy { Paint() }
-
     fun start() {
         if (isRunning) return
         state = state.next(if (AppConfig.isEInkMode) AutoPageEvent.START_TIMER else AutoPageEvent.START)
         readView.curPage.upSelectAble(false)
-        if (state == AutoPageState.ANIMATING) paint.color = ThemeStore.accentColor
         schedule()
     }
 
@@ -42,7 +33,7 @@ class AutoPager(private val readView: ReadView) : Runnable {
         readView.curPage.upSelectAble(AppConfig.textSelectAble)
         readView.invalidate()
         reset()
-        canvasRecorder.recycle()
+        releaseOverlay()
     }
 
     fun pause() {
@@ -76,15 +67,14 @@ class AutoPager(private val readView: ReadView) : Runnable {
             AutoPageState.TIMER_PAUSED -> Unit
             else -> {
                 motion.fill(0.0)
-                canvasRecorder.invalidate()
+                invalidateOverlay()
             }
         }
     }
 
-    fun upRecorder() {
-        canvasRecorder.recycle()
-        canvasRecorder = CanvasRecorderFactory.create()
-    }
+    open fun releaseOverlay() = Unit
+    protected open fun invalidateOverlay() = Unit
+    protected open fun drawOverlay(canvas: Canvas, bottom: Int) = Unit
 
     internal val revealHeight: Int?
         get() = if (!readView.isScroll && (state == AutoPageState.ANIMATING || state == AutoPageState.PAUSED))
@@ -99,30 +89,12 @@ class AutoPager(private val readView: ReadView) : Runnable {
             if (state == AutoPageState.ANIMATING) {
                 readView.curPage.scroll(-motion[1].toInt())
                 motion[1] = 0.0
+                if (readView.curPage.flutterPaints) readView.postInvalidateOnAnimation()
             }
         } else {
-            if (readView.curPage.flutterPaints) {
-                if (state == AutoPageState.ANIMATING) readView.postInvalidate()
-                return
-            }
-            val bottom = motion[2].toInt()
-            val width = readView.width
-
-            canvasRecorder.recordIfNeeded(readView.nextPage)
-            canvas.withClip(0, 0, width, bottom) {
-                canvasRecorder.draw(this)
-            }
-
-            canvas.drawRect(
-                0f,
-                bottom.toFloat() - 1,
-                width.toFloat(),
-                bottom.toFloat(),
-                paint
-            )
+            drawOverlay(canvas, motion[2].toInt())
             if (state == AutoPageState.ANIMATING) readView.postInvalidate()
         }
-
     }
 
     fun computeOffset() {

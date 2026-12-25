@@ -29,7 +29,6 @@ import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
-import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -62,7 +61,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private var pageOffset = 0
     private var autoPager: AutoPager? = null
     private var isScroll = false
-    private val renderRunnable by lazy { Runnable { preRenderPage() } }
 
     //绘制图片的paint
     val imagePaint by lazy {
@@ -151,35 +149,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             pageDelegate?.abortAnim()
         }
         postInvalidate()
-    }
-
-    fun submitRenderTask() {
-        renderThread.submit(renderRunnable)
-    }
-
-    private fun preRenderPage() {
-        val view = this
-        var invalidate = false
-        pageFactory.run {
-            if (hasPrev() && prevPage.render(view)) {
-                invalidate = true
-            }
-            if (curPage.render(view)) {
-                invalidate = true
-            }
-            if (hasNext() && nextPage.render(view) && callBack.isScroll) {
-                invalidate = true
-            }
-            if (hasNextPlus() && nextPlusPage.render(view) && callBack.isScroll
-                && relativeOffset(2) < ChapterProvider.visibleHeight
-            ) {
-                invalidate = true
-            }
-            if (invalidate) {
-                postInvalidate()
-                pageDelegate?.postInvalidate()
-            }
-        }
     }
 
     /**
@@ -532,7 +501,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         return null
     }
 
-    private fun relativeOffset(relativePos: Int): Float {
+    internal fun relativeOffset(relativePos: Int): Float {
         return when (relativePos) {
             0 -> pageOffset.toFloat()
             1 -> pageOffset + textPage.height
@@ -576,11 +545,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     companion object {
-        private val renderThread by lazy {
-            Executors.newSingleThreadExecutor {
-                Thread(it, "TextPageRender")
-            }
-        }
         private val cursorWidth = 24.dpToPx()
     }
 

@@ -68,7 +68,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val reader = checkNotNull(requireActivity().findViewById<ReadView>(R.id.read_view))
-        val text = checkNotNull(reader.curPage.findViewById<ContentTextView>(R.id.content_text_view))
+        val text = reader.curPage.contentView
         this.reader = reader
         view.alpha = 0f
         val listener = ViewTreeObserver.OnPreDrawListener {
@@ -214,7 +214,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             }
         }
         if (neighbor != null) {
-            val other = checkNotNull(neighbor.findViewById<ContentTextView>(R.id.content_text_view))
+            val other = neighbor.contentView
             frame["neighbor"] = pageFrame(neighbor, other, visible)
         }
         imageIds = visible
@@ -242,7 +242,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 val top = offset + line.lineTop
                 if (top > clip.bottom || top + line.height < clip.top) continue
                 val runs = ArrayList<String>()
-                val positions = FloatArray(line.columns.size * 3)
+                val whole = line.checkFastDraw()
+                val positions = ArrayList<Float>()
                 for (column in line.columns) {
                     if (column is ImageColumn) {
                         val token = imageIds[column] ?: ++nextImage
@@ -254,21 +255,30 @@ class ReaderSurface : ReaderPane("readerSurface") {
                         continue
                     }
                     if (column !is TextColumn) continue
-                    val at = runs.size * 3
-                    runs.add(column.charData)
-                    positions[at] = column.start
-                    positions[at + 1] = column.end
-                    positions[at + 2] = (if (column.selected) 1f else 0f) +
-                        (if (line.isReadAloud || column.isSearchResult) 2f else 0f)
+                    if (whole && !column.selected) continue
+                    if (!whole) runs.add(column.charData)
+                    positions.add(column.start)
+                    positions.add(column.end)
+                    positions.add((if (column.selected) 1f else 0f) +
+                        (if (line.isReadAloud || column.isSearchResult) 2f else 0f))
                 }
-                if (runs.isEmpty()) continue
-                lines.add(mapOf(
-                    "runs" to runs, "positions" to positions.asList(), "title" to line.isTitle,
+                if (!whole && runs.isEmpty()) continue
+                val row = mutableMapOf<String, Any>(
+                    "runs" to runs, "positions" to positions, "title" to line.isTitle,
                     "top" to top, "base" to offset + line.lineBase, "bottom" to offset + line.lineBottom,
                     "left" to line.lineStart + line.indentWidth, "right" to line.lineEnd,
                     "underline" to (underline && !line.isImage),
                     "ink" to (AppConfig.isEInkMode && (line.isReadAloud || line.searchResultColumnCount > 0))
-                ))
+                )
+                if (whole) {
+                    row["text"] = line.text.drop(line.indentSize)
+                    row["start"] = line.startX
+                    row["offset"] = line.extraLetterSpacingOffsetX
+                    row["extra"] = line.extraLetterSpacing
+                    row["words"] = line.wordSpacing
+                    row["accent"] = line.isReadAloud
+                }
+                lines.add(row)
             }
         }
         val path = ReadBookConfig.textFont

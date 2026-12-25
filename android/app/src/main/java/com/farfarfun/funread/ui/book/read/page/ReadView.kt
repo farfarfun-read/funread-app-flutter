@@ -420,7 +420,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         (pageDelegate as? ScrollPageDelegate)?.noAnim = AppConfig.noAnimScrollPage
         if (upRecorder) {
             (pageDelegate as? HorizontalPageDelegate)?.upRecorder()
-            autoPager.upRecorder()
+            autoPager.releaseOverlay()
         }
         pageDelegate?.setViewSize(width, height)
         if (isScroll) {
@@ -582,7 +582,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         if (!AppConfig.optimizeRender) {
             return
         }
-        curPage.submitRenderTask()
+        preparePages()
     }
 
     fun isLongScreenShot(): Boolean {

@@ -71,6 +71,15 @@ void main() {
       ..line(p1: const Offset(10, 42), p2: const Offset(100, 42), strokeWidth: 2));
     await send();
     expect(calls.map((call) => call.method), ['ready', 'font', 'painted']);
+    frame['lines'] = [
+      {'text': 'office 字', 'accent': true, 'start': 10.0, 'offset': -1.0, 'extra': .1,
+        'words': 3.0, 'runs': [], 'positions': [25.0, 40.0, 1.0],
+        'top': 12.0, 'base': 36.0, 'bottom': 44.0},
+    ];
+    await send();
+    expect(painted, paints
+      ..paragraph()
+      ..rect(rect: const Rect.fromLTRB(25, 12, 40, 44)));
     frame['decor'] = {
       'paper': 0xffeeeeee, 'backgroundId': 0, 'rules': [[0, 29, 300, 30, 0xff222222]],
       'slots': [

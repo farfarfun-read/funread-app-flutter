@@ -217,20 +217,30 @@ class ReaderTextPainter extends CustomPainter {
       final shift = data['halfSpacing'] == true ? (style['spacing'] as double) / 2 : 0.0;
       final runs = line['runs'] as List;
       final positions = line['positions'] as List;
-      for (var i = 0; i < runs.length; i++) {
+      ui.Paragraph shape(String text, bool accent, {double? letters, double? words}) {
+        final builder = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: TextDirection.ltr))
+          ..pushStyle(ui.TextStyle(fontFamily: family, fontSize: style['size'],
+            letterSpacing: letters, wordSpacing: words,
+            fontWeight: FontWeight.values[weight], color: Color(data[accent ? 'accent' : 'color'])))
+          ..addText(text);
+        return builder.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
+      }
+      final whole = line['text'] as String?;
+      if (whole != null) {
+        final letters = (style['spacing'] as double) + (line['extra'] as double) * (style['size'] as double);
+        final paragraph = shape(whole, line['accent'] == true, letters: letters, words: line['words']);
+        final offset = data['halfSpacing'] == true ? shift : line['offset'] as double;
+        canvas.drawParagraph(paragraph, Offset(line['start'] + offset, base - paragraph.alphabeticBaseline));
+        paragraph.dispose();
+      }
+      for (var i = 0; i < positions.length ~/ 3; i++) {
         final left = positions[3 * i] as double;
         final right = positions[3 * i + 1] as double;
         final flags = (positions[3 * i + 2] as double).toInt();
         final accent = flags & 2 != 0;
-        final text = runs[i] as String;
+        final text = whole == null ? runs[i] as String : '';
         if (text.trim().isNotEmpty) {
-          final glyph = glyphs.putIfAbsent((text, title, accent), () {
-            final builder = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: TextDirection.ltr))
-              ..pushStyle(ui.TextStyle(fontFamily: family, fontSize: style['size'],
-                fontWeight: FontWeight.values[weight], color: Color(data[accent ? 'accent' : 'color'])))
-              ..addText(text);
-            return builder.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
-          });
+          final glyph = glyphs.putIfAbsent((text, title, accent), () => shape(text, accent));
           canvas.drawParagraph(glyph, Offset(left + shift, base - glyph.alphabeticBaseline));
         }
         if (flags & 1 != 0) canvas.drawRect(Rect.fromLTRB(left, top, right, bottom), selection);

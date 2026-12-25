@@ -283,9 +283,7 @@ class PageView(context: Context) : FrameLayout(context) {
         binding.contentTextView.setAutoPager(autoPager)
     }
 
-    fun submitRenderTask() {
-        binding.contentTextView.submitRenderTask()
-    }
+    internal val contentView get() = binding.contentTextView
 
     fun setIsScroll(value: Boolean) {
         isScroll = value
