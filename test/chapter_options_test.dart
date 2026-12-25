@@ -13,7 +13,7 @@ void main() {
         if (call.method == 'config') {
           return {
             'simulation': simulation, 'enabled': false, 'date': '2024-02-29',
-            'start': 1, 'value': 20, 'card': 0xffffffff, 'text': 0xff000000,
+            'start': 1, 'value': 20, 'text': 0xff000000,
             'background': 0xffffffff, 'primary': 0xff334455, 'accent': 0xff334455,
             'labels': {for (final key in ['title', 'start', 'end', 'chapter', 'to', 'cancel',
               'ok', 'enabled', 'first', 'daily', 'date']) key: key},
@@ -23,13 +23,16 @@ void main() {
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(const MaterialApp(home: ChapterOptionsPanel()));
+      await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
+        width: 320, height: 580, child: ChapterOptionsPanel()))));
       await tester.pumpAndSettle();
       if (!simulation) {
         expect(tester.getSize(find.byType(TextFormField).first).width, 60);
-        expect(tester.widget<FractionallySizedBox>(find.byType(FractionallySizedBox).first).widthFactor, 1);
+        expect(tester.getTopLeft(find.text('title')).dx - tester.getTopLeft(find.byType(ChapterOptionsPanel)).dx, 24);
       }
       if (simulation) {
+        expect(tester.getCenter(find.byType(TextFormField).first).dy,
+          tester.getCenter(find.byType(TextFormField).last).dy);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.text('2024-02-29'));

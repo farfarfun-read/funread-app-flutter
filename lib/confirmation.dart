@@ -32,6 +32,7 @@ class _ConfirmationState extends State<ConfirmationPanel> {
       if (config == null) return const SizedBox.shrink();
       final link = widget.channel == 'openUrl';
       final alert = widget.channel == 'readerPrompt';
+      final cloud = alert && config['cloud'] == true;
       MediaQuery.sizeOf(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _answered) return;
@@ -47,14 +48,14 @@ class _ConfirmationState extends State<ConfirmationPanel> {
           Flexible(child: SingleChildScrollView(child: Container(
             key: _message,
             constraints: alert ? const BoxConstraints(minHeight: 102) : null,
-            padding: alert ? const EdgeInsets.fromLTRB(24, 20, 24, 4) : const EdgeInsets.all(16),
+            padding: alert ? EdgeInsets.fromLTRB(24, 20, 24, cloud ? 1 : 4) : const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (config['labels']['title'] != null) Padding(padding: EdgeInsets.only(bottom: alert ? 10 : 12),
                 child: Text(config['labels']['title'], style: TextStyle(
                   fontSize: 20, height: alert ? 1.3 : null, letterSpacing: alert ? 0 : null,
                   fontWeight: FontWeight.w500, color: Color(config['text'])))),
               Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']),
-                height: alert ? 1.25 : (link ? 22 / 16 : null), letterSpacing: link || alert ? 0 : null)),
+                height: cloud ? 19 / 16 : (alert ? 1.25 : (link ? 22 / 16 : null)), letterSpacing: link || alert ? 0 : null)),
             ]),
           ))),
           Padding(

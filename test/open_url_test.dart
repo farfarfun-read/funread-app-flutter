@@ -38,6 +38,27 @@ void main() {
     });
   }
 
+  testWidgets('cloud progress fits three lines in the original compact window', (tester) async {
+    const channel = MethodChannel('funread/readerPrompt');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    int? height;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'cloud': true, 'labels': {'title': 'Cloud', 'ok': 'OK', 'cancel': 'NO'},
+          'message': 'Remote\nprogress\nchanged', 'background': 0xfff6f7fb,
+          'text': 0xff000000, 'accent': 0xff334455};
+      }
+      if (call.method == 'height') height = call.arguments;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Align(alignment: Alignment.topLeft,
+      child: SizedBox(width: 320, height: 170, child: ConfirmationPanel('readerPrompt')))));
+    await tester.pumpAndSettle();
+    expect(height, 170);
+    expect(tester.getRect(find.byType(InkWell).last), const Rect.fromLTWH(244, 118, 64, 48));
+  });
+
   testWidgets('maintenance shows a title and can decline without authorizing cleanup', (tester) async {
     const channel = MethodChannel('funread/maintenance');
     final messenger = tester.binding.defaultBinaryMessenger;

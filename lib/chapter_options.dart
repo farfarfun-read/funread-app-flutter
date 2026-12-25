@@ -100,7 +100,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     final bool simulation = c['simulation'];
     final accent = Color(c['accent']);
     final text = TextStyle(color: Color(c['text']), fontSize: 16, letterSpacing: 0);
-    Widget number(String key, String hint) => SizedBox(width: simulation ? 96 : 60,
+    Widget number(String key, String hint) => SizedBox(width: simulation ? 52 : 60,
       child: TextFormField(
         initialValue: _fields[key], keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
@@ -111,25 +111,41 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
         style: text.copyWith(fontSize: 14), cursorColor: accent,
         onChanged: (s) => _fields[key] = s,
       ));
-    Widget row(String key, Widget child) => ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 62),
-      child: Row(children: [Expanded(child: Text(labels[key], style: text)), child]),
+    Widget row(String key, Widget child, {double height = 63}) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height),
+      child: Row(children: [
+        Flexible(child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: key == 'enabled' ? 90 : 100),
+          child: Text(labels[key], style: text))),
+        if (key == 'date') Flexible(flex: 2, child: child) else child,
+      ]),
     );
+    Widget fields() {
+      final first = row('first', number('start', labels['start']));
+      final daily = row('daily', number('value', '3'));
+      return LayoutBuilder(builder: (_, bounds) {
+        if (bounds.maxWidth < 240 || MediaQuery.textScalerOf(context).scale(16) > 18) {
+          return Column(children: [first, daily]);
+        }
+        return Row(children: [Expanded(child: first), const SizedBox(width: 8), Expanded(child: daily)]);
+      });
+    }
     return ReaderTheme(config: c, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _act('cancel'))),
-      Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: FractionallySizedBox(
-        widthFactor: simulation ? .95 : 1, child: Material(color: Color(c['card']), borderRadius: BorderRadius.circular(14),
+      Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Material(color: Color(c['background']), borderRadius: BorderRadius.circular(12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
                 child: Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500))),
-              if (simulation) Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 32),
+              if (simulation) Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 36),
                 child: Column(children: [
                   row('enabled', Switch(value: _enabled, activeThumbColor: accent,
-                    onChanged: (value) => setState(() => _enabled = value))),
-                  row('date', TextButton(onPressed: () => _act('date'), child: Text(_date, style: text))),
-                  row('first', number('start', labels['start'])),
-                  row('daily', number('value', '3')),
+                    onChanged: (value) => setState(() => _enabled = value)), height: 60),
+                  row('date', TextButton(onPressed: () => _act('date'),
+                    child: Text(_date, style: text.copyWith(fontWeight: FontWeight.normal))), height: 65),
+                  fields(),
                 ]),
               ) else Padding(padding: const EdgeInsets.all(16), child: Wrap(
                 alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,

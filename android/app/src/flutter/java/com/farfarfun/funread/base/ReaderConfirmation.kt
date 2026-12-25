@@ -18,14 +18,17 @@ internal fun FragmentActivity.readerConfirmation(
     val host = this
     val prompt = object : ReaderWindow(host, "readerPrompt"), DefaultLifecycleObserver {
         override val labels = mapOf("title" to titleId, "ok" to positive, "cancel" to R.string.no)
+        private val cloud = titleId == R.string.get_book_progress
         private var answered = false
 
-        override fun settings() = context.confirmationSettings(labels, message)
+        override fun settings() = context.confirmationSettings(labels, message) + ("cloud" to cloud)
 
         private fun resize(dp: Int) {
             val decor = window?.decorView ?: return
             val height = dp.dpToPx() + decor.paddingTop + decor.paddingBottom
-            setLayout(0.95f, height.coerceAtMost(host.windowManager.windowSize.heightPixels))
+            val screen = host.windowManager.windowSize
+            val width = if (cloud) minOf(screen.widthPixels, 560.dpToPx()) else (screen.widthPixels * .95f).toInt()
+            setLayout(width, height.coerceAtMost(screen.heightPixels))
         }
 
         override fun onStart() {
