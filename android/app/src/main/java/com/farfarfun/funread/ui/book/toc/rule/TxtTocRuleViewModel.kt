@@ -5,21 +5,15 @@ import com.farfarfun.funread.api.enableTxtTocRules
 import com.farfarfun.funread.api.reorderTxtTocRules
 import com.farfarfun.funread.api.moveTocRules
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.deleteTocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.help.DefaultData
 
 class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
 
-    fun save(txtTocRule: TxtTocRule) {
-        execute {
-            appDb.txtTocRuleDao.insert(txtTocRule)
-        }
-    }
-
     fun del(vararg txtTocRule: TxtTocRule) {
         execute {
-            appDb.txtTocRuleDao.delete(*txtTocRule)
+            deleteTocRules(txtTocRule)
         }
     }
 

@@ -3,7 +3,8 @@ package com.farfarfun.funread.ui.dict.rule
 import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleEditDialog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.dictionaryRule
+import com.farfarfun.funread.api.saveDictionaryRule
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
@@ -26,7 +27,7 @@ class DictRuleEditDialog() : RuleEditDialog() {
     private fun DictRule.fields() = mapOf("name" to name, "url" to urlRule, "show" to showRule)
 
     override fun load(): Map<String, String> {
-        original = arguments?.getString("name")?.let { appDb.dictRuleDao.getByName(it) }
+        original = arguments?.getString("name")?.let { dictionaryRule(it) }
         return (original ?: DictRule()).fields()
     }
 
@@ -42,10 +43,7 @@ class DictRuleEditDialog() : RuleEditDialog() {
     }
 
     override suspend fun save(): Boolean = withContext(IO) {
-        appDb.runInTransaction {
-            original?.let { appDb.dictRuleDao.delete(it) }
-            appDb.dictRuleDao.insert(rule)
-        }
+        saveDictionaryRule(arguments?.getString("name"), rule)
         true
     }
 }

@@ -5,7 +5,7 @@ import com.farfarfun.funread.api.enableDictRules
 import com.farfarfun.funread.api.reorderDictRules
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.deleteDictionaryRules
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.utils.toastOnUi
@@ -31,7 +31,7 @@ class DictRuleViewModel(application: Application) : BaseViewModel(application) {
 
     fun delete(vararg dictRule: DictRule) {
         execute {
-            appDb.dictRuleDao.delete(*dictRule)
+            deleteDictionaryRules(dictRule)
         }.onError {
             val msg = "删除字典规则出错\n${it.localizedMessage}"
             AppLog.put(msg, it)

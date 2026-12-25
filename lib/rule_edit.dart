@@ -56,10 +56,6 @@ class _RuleEditState extends State<RuleEditPanel> {
       }
     } on PlatformException catch (e) {
       if (!mounted) return;
-      if (method == 'save' && _config?['serverType'] == null) {
-        await _channel.invokeMethod<void>('cancel');
-        return;
-      }
       setState(() {
         _saving = false;
         _error = e.message ?? e.code;

@@ -76,7 +76,7 @@ void main() {
     expect(saves.last, {'name': '雪', 'regex': '^Part [0-9]+', 'example': 'Part 1'});
   });
 
-  testWidgets('dictionary edit copies drafts, ignores invalid paste and closes after a failed save', (tester) async {
+  testWidgets('dictionary edit copies drafts, ignores invalid paste and retains a draft after a failed save', (tester) async {
     const channel = MethodChannel('funread/ruleEdit');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
@@ -121,6 +121,12 @@ void main() {
     await tester.tap(find.byTooltip('save'));
     await tester.pumpAndSettle();
     expect(calls.singleWhere((call) => call.method == 'save').arguments, pasted);
-    expect(calls.last.method, 'cancel');
+    expect(calls.last.method, 'save');
+    expect(find.text('disk full'), findsOneWidget);
+    expect(find.text('山海'), findsOneWidget);
+    await tester.tap(find.byTooltip('save'));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'save').length, 2);
+    expect(calls.last.arguments, pasted);
   });
 }

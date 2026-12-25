@@ -11,7 +11,7 @@ import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.tocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
 import com.farfarfun.funread.lib.dialogs.alert
@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 
 abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleViewModel>(),
     SelectActionBar.CallBack,
-    TxtTocRuleEditDialog.Callback,
     PopupMenu.OnMenuItemClickListener {
 
     override val viewModel by viewModels<TxtTocRuleViewModel>()
@@ -65,7 +64,7 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
 
     private fun initData() {
         lifecycleScope.launch {
-            appDb.txtTocRuleDao.observeAll().catch {
+            tocRules().catch {
                 AppLog.put("TXT目录规则界面获取数据失败\n${it.localizedMessage}", it)
                 emit(emptyList())
             }.flowOn(IO).conflate().collect { tocRules ->
@@ -112,10 +111,6 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
 
     override fun onClickSelectBarMainAction() {
         delSourceDialog()
-    }
-
-    override fun saveTxtTocRule(txtTocRule: TxtTocRule) {
-        viewModel.save(txtTocRule)
     }
 
     fun enable(row: TxtTocRule, enabled: Boolean) {

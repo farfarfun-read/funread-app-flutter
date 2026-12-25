@@ -11,7 +11,7 @@ import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.dictionaryRules
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.databinding.ActivityDictRuleBinding
 import com.farfarfun.funread.lib.dialogs.alert
@@ -66,7 +66,7 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
 
     private fun observeDictRuleData() {
         lifecycleScope.launch {
-            appDb.dictRuleDao.flowAll().catch {
+            dictionaryRules().catch {
                 AppLog.put("字典规则获取数据失败\n${it.localizedMessage}", it)
                 emit(emptyList())
             }.flowOn(IO).collect {

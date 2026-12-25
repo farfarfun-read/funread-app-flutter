@@ -11,7 +11,8 @@ import androidx.fragment.app.viewModels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.dictionaryRule
+import com.farfarfun.funread.api.saveDictionaryRule
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.databinding.DialogDictRuleEditBinding
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -47,7 +48,7 @@ class DictRuleEditDialog() : BaseDialogFragment(R.layout.dialog_dict_rule_edit, 
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_save -> viewModel.save(getDictRule()) {
+            R.id.menu_save -> viewModel.save(arguments?.getString("name"), getDictRule()) {
                 dismissAllowingStateLoss()
             }
             R.id.menu_copy_rule -> viewModel.copyRule(getDictRule())
@@ -79,22 +80,19 @@ class DictRuleEditDialog() : BaseDialogFragment(R.layout.dialog_dict_rule_edit, 
         fun initData(name: String?, onFinally: () -> Unit) {
             execute {
                 if (dictRule == null && name != null) {
-                    dictRule = appDb.dictRuleDao.getByName(name)
+                    dictRule = dictionaryRule(name)
                 }
             }.onFinally {
                 onFinally.invoke()
             }
         }
 
-        fun save(newDictRule: DictRule, onFinally: () -> Unit) {
+        fun save(original: String?, newDictRule: DictRule, success: () -> Unit) {
             execute {
-                dictRule?.let {
-                    appDb.dictRuleDao.delete(it)
-                }
-                appDb.dictRuleDao.insert(newDictRule)
+                saveDictionaryRule(original, newDictRule)
                 dictRule = newDictRule
-            }.onFinally {
-                onFinally.invoke()
+            }.onSuccess { success() }.onError {
+                context.toastOnUi(it.localizedMessage ?: "Error")
             }
         }
 

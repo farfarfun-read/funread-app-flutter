@@ -29,6 +29,9 @@ interface DictRuleDao {
     @Query("UPDATE dictRules SET sortNumber = :value WHERE name = :name")
     fun upOrder(name: String, value: Int)
 
+    @Query("UPDATE dictRules SET name = :name, urlRule = :url, showRule = :show WHERE name = :original")
+    fun edit(original: String, name: String, url: String, show: String)
+
     @Delete
     fun delete(vararg dictRule: DictRule)
 

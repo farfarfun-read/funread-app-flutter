@@ -11,7 +11,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.tocRule as loadTocRule
+import com.farfarfun.funread.api.saveTocRule
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.databinding.DialogTocRegexEditBinding
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -19,7 +20,6 @@ import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.*
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers
-import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
 class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit, true),
@@ -34,7 +34,6 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
 
     private val binding by viewBinding(DialogTocRegexEditBinding::bind)
     private val viewModel by viewModels<ViewModel>()
-    private val callback get() = (parentFragment as? Callback) ?: activity as? Callback
 
     override fun onStart() {
         super.onStart()
@@ -58,9 +57,7 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
             R.id.menu_save -> {
-                val tocRule = getRuleFromView()
-                if (checkValid(tocRule)) {
-                    callback?.saveTxtTocRule(getRuleFromView())
+                viewModel.save(arguments?.getLong("id"), getRuleFromView().copy()) {
                     dismissAllowingStateLoss()
                 }
             }
@@ -69,22 +66,6 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
                 upRuleView(it)
             }
         }
-        return true
-    }
-
-    private fun checkValid(tocRule: TxtTocRule): Boolean {
-        if (tocRule.name.isEmpty()) {
-            toastOnUi("名称不能为空")
-            return false
-        }
-
-        try {
-            Pattern.compile(tocRule.rule, Pattern.MULTILINE)
-        } catch (ex: PatternSyntaxException) {
-            AppLog.put("正则语法错误或不支持(txt)：${ex.localizedMessage}", ex, true)
-            return false
-        }
-
         return true
     }
 
@@ -114,9 +95,19 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
             if (tocRule != null) return
             execute {
                 if (id == null) return@execute
-                tocRule = appDb.txtTocRuleDao.get(id)
+                tocRule = loadTocRule(id)
             }.onFinally {
                 finally.invoke(tocRule)
+            }
+        }
+
+        fun save(id: Long?, row: TxtTocRule, success: () -> Unit) {
+            execute { saveTocRule(id, row) }.onSuccess { success() }.onError {
+                if (it is PatternSyntaxException) {
+                    AppLog.put("正则语法错误或不支持(txt)：${it.localizedMessage}", it, true)
+                } else {
+                    context.toastOnUi(it.localizedMessage ?: "Error")
+                }
             }
         }
 
@@ -137,11 +128,4 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
         }
 
     }
-
-    interface Callback {
-
-        fun saveTxtTocRule(txtTocRule: TxtTocRule)
-
-    }
-
 }

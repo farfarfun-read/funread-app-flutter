@@ -43,6 +43,9 @@ interface TxtTocRuleDao {
     @Update(onConflict = OnConflictStrategy.REPLACE)
     fun update(vararg rule: TxtTocRule)
 
+    @Query("UPDATE txtTocRules SET name = :name, rule = :rule, example = :example WHERE id = :id")
+    fun edit(id: Long, name: String, rule: String, example: String?)
+
     @Delete
     fun delete(vararg rule: TxtTocRule)
 

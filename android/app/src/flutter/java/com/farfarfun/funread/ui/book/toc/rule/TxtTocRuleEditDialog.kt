@@ -4,22 +4,19 @@ import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleEditDialog
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.tocRule
+import com.farfarfun.funread.api.saveTocRule
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
-import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.withContext
 import io.flutter.plugin.common.MethodCall
-import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
 class TxtTocRuleEditDialog() : RuleEditDialog() {
     constructor(id: Long?) : this() {
         if (id != null) arguments = Bundle().apply { putLong("id", id) }
-    }
-
-    interface Callback {
-        fun saveTxtTocRule(txtTocRule: TxtTocRule)
     }
 
     override val emptyClipboard = "剪贴板为空"
@@ -31,7 +28,7 @@ class TxtTocRuleEditDialog() : RuleEditDialog() {
     private fun TxtTocRule.fields() = mapOf("name" to name, "regex" to rule, "example" to example)
 
     override fun load(): Map<String, String?> {
-        current = arguments?.getLong("id")?.let { appDb.txtTocRuleDao.get(it) }
+        current = arguments?.getLong("id")?.let { tocRule(it) }
         return current?.fields().orEmpty()
     }
 
@@ -47,18 +44,13 @@ class TxtTocRuleEditDialog() : RuleEditDialog() {
 
     override suspend fun save(): Boolean {
         val row = checkNotNull(current)
-        if (row.name.isEmpty()) {
-            toastOnUi("名称不能为空")
-            return false
-        }
+        val id = arguments?.getLong("id")
         try {
-            Pattern.compile(row.rule, Pattern.MULTILINE)
+            withContext(IO) { saveTocRule(id, row) }
         } catch (ex: PatternSyntaxException) {
             AppLog.put("正则语法错误或不支持(txt)：${ex.localizedMessage}", ex, true)
             return false
         }
-        val callback = (parentFragment as? Callback) ?: activity as? Callback
-        callback?.saveTxtTocRule(row)
         return true
     }
 }

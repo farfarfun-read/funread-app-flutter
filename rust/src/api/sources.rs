@@ -1,5 +1,16 @@
 use std::cmp::Reverse;
 
+// Only a live edit may reuse its own key. A new rule or rename needs a free key.
+pub(crate) fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: bool) -> i32 {
+    if editing && !exists {
+        1
+    } else if occupied && !(editing && same_key) {
+        2
+    } else {
+        0
+    }
+}
+
 // A deeper lookup includes all the preceding steps. A refresh always loads details.
 pub(crate) fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
     match (info, toc, words) {
@@ -275,6 +286,16 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_edits_cannot_replace_a_different_row_or_revive_a_deleted_rule() {
+        assert_eq!(rule_write(false, false, false, false), 0);
+        assert_eq!(rule_write(false, false, false, true), 2);
+        assert_eq!(rule_write(true, true, true, true), 0);
+        assert_eq!(rule_write(true, true, false, false), 0);
+        assert_eq!(rule_write(true, true, false, true), 2);
+        assert_eq!(rule_write(true, false, true, false), 1);
+    }
 
     #[test]
     fn editing_groups_respects_tokens_and_repeated_names() {

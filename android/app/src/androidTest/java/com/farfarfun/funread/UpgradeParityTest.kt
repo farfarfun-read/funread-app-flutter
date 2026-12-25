@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.setShelfUpdates
+import com.farfarfun.funread.api.saveDictionaryRule
+import com.farfarfun.funread.api.saveTocRule
 import com.farfarfun.funread.api.enableDictRules
 import com.farfarfun.funread.api.reorderDictRules
 import com.farfarfun.funread.api.enableTxtTocRules
@@ -332,6 +334,19 @@ class UpgradeParityTest {
             reorderDictRules(mapOf(row to 12))
             val current = checkNotNull(dict.getByName(row.name))
             check(!current.enabled && current.sortNumber == 12 && current.urlRule == "edited")
+            val other = DictRule(name = "CI occupied dictionary")
+            check(dict.getByName(other.name) == null)
+            try {
+                saveDictionaryRule(null, other)
+                check(runCatching { saveDictionaryRule(row.name, other) }.isFailure)
+                check(dict.getByName(other.name)?.urlRule == "")
+                check(dict.getByName(row.name)?.urlRule == "edited")
+                saveDictionaryRule(row.name, row.copy(showRule = "new"))
+                val changed = checkNotNull(dict.getByName(row.name))
+                check(changed.showRule == "new" && !changed.enabled && changed.sortNumber == 12)
+            } finally {
+                dict.delete(other)
+            }
             dict.delete(current)
             enableDictRules(listOf(row), true)
             check(dict.getByName(row.name) == null)
@@ -348,7 +363,12 @@ class UpgradeParityTest {
             reorderTxtTocRules(mapOf(stale to 42))
             val saved = checkNotNull(dao.get(stale.id))
             check(saved.name == "edited" && !saved.enable && saved.serialNumber == 42)
+            check(runCatching { saveTocRule(stale.id, stale.copy(rule = "[")) }.isFailure)
+            check(dao.get(stale.id)?.name == "edited")
+            saveTocRule(stale.id, stale.copy(rule = "^Chapter"))
+            check(dao.get(stale.id)?.serialNumber == 42 && dao.get(stale.id)?.enable == false)
             dao.delete(saved)
+            check(runCatching { saveTocRule(stale.id, stale) }.isFailure)
             enableTxtTocRules(listOf(stale), true)
             check(dao.get(stale.id) == null)
         } finally {

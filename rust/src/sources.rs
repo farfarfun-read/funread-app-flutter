@@ -5,6 +5,18 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleWrite(
+    _env: JNIEnv,
+    _object: JObject,
+    editing: jboolean,
+    exists: jboolean,
+    same_key: jboolean,
+    occupied: jboolean,
+) -> jint {
+    rule_write(editing != 0, exists != 0, same_key != 0, occupied != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_editGroups(
     env: JNIEnv,
     _object: JObject,

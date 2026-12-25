@@ -10,7 +10,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.tocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.databinding.DialogTocRegexBinding
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -33,8 +33,7 @@ import kotlinx.coroutines.launch
  * txt目录规则
  */
 abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
-    Toolbar.OnMenuItemClickListener,
-    TxtTocRuleEditDialog.Callback {
+    Toolbar.OnMenuItemClickListener {
 
     private val importTocRuleKey = "tocRuleUrl"
     internal val viewModel: TxtTocRuleViewModel by viewModels()
@@ -89,7 +88,7 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
 
     private fun initData() {
         viewLifecycleOwner.lifecycleScope.launch {
-            appDb.txtTocRuleDao.observeAll().catch {
+            tocRules().catch {
                 AppLog.put("TXT目录规则对话框获取数据失败\n${it.localizedMessage}", it)
                 emit(emptyList())
             }.flowOn(IO).conflate().collect { tocRules ->
@@ -119,10 +118,6 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
             R.id.menu_help -> showHelp("txtTocRuleHelp")
         }
         return false
-    }
-
-    override fun saveTxtTocRule(txtTocRule: TxtTocRule) {
-        viewModel.save(txtTocRule)
     }
 
     private fun showImportDialog() {
