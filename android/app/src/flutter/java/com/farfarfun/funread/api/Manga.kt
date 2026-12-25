@@ -27,3 +27,18 @@ internal fun mangaInk(pixels: IntArray, threshold: Int) {
 
 internal fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, images: Int) =
     MangaLoad.entries[NativeCore.mangaLoad(current, index, volume, length, images)]
+
+internal fun mangaRows(sources: List<String>, volume: Boolean, hidden: Boolean) =
+    checkNotNull(NativeCore.mangaRows(Array(sources.size) { sources[it].toCharArray() }, volume, hidden))
+
+internal fun mangaFilter(ink: Boolean, gray: Boolean, threshold: Int) = NativeCore.mangaFilter(ink, gray, threshold)
+
+internal fun mangaMotion(
+    mode: MangaAuto, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,
+    noAnimation: Boolean, noSnap: Boolean, speed: Int
+): MangaMotion {
+    val state = checkNotNull(NativeCore.mangaMotion(
+        mode.ordinal, visible, menu, loading, horizontal, noAnimation, noSnap, speed
+    ))
+    return MangaMotion(MangaAuto.entries[state[0]], state[1] != 0, state[2] != 0, state[3])
+}

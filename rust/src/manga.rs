@@ -1,8 +1,8 @@
 use crate::api::manga::*;
 use crate::content::read;
 use jni::JNIEnv;
-use jni::objects::{JBooleanArray, JCharArray, JIntArray, JObject, ReleaseMode};
-use jni::sys::{jboolean, jcharArray, jfloatArray, jint};
+use jni::objects::{JBooleanArray, JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
+use jni::sys::{jboolean, jcharArray, jfloatArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -128,4 +128,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaLoad(
     images: jint,
 ) -> jint {
     load(current, index, volume != 0, length, images) as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaFilter(
+    _env: JNIEnv,
+    _object: JObject,
+    ink: jboolean,
+    gray: jboolean,
+    threshold: jint,
+) -> jint {
+    filter(ink != 0, gray != 0, threshold)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRows(
+    mut env: JNIEnv,
+    _object: JObject,
+    sources: JObjectArray,
+    volume: jboolean,
+    hidden: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let count = env.get_array_length(&sources).ok()?;
+        let rows = chapter_rows(count, volume != 0, hidden != 0, |i| {
+            let src = JCharArray::from(env.get_object_array_element(&sources, i).ok()?);
+            let units = read(&env, &src)?;
+            env.delete_local_ref(src).ok()?;
+            Some(units)
+        })?;
+        let output = env.new_int_array(rows.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &rows).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaMotion(
+    env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+    visible: jboolean,
+    menu: jboolean,
+    loading: jboolean,
+    horizontal: jboolean,
+    no_animation: jboolean,
+    no_snap: jboolean,
+    speed: jint,
+) -> jintArray {
+    let flags = [visible, menu, loading, horizontal, no_animation, no_snap];
+    let state = motion(mode, flags.map(|flag| flag != 0), speed);
+    let result = (|| {
+        let output = env.new_int_array(4).ok()?;
+        env.set_int_array_region(&output, 0, &state).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }

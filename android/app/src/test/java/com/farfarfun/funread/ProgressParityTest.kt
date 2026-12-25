@@ -6,6 +6,10 @@ import com.farfarfun.funread.api.AutoPageState
 import com.farfarfun.funread.api.autoPageStep
 import com.farfarfun.funread.api.next
 import com.farfarfun.funread.api.mangaPageKey
+import com.farfarfun.funread.api.MangaAuto
+import com.farfarfun.funread.api.mangaMotion
+import com.farfarfun.funread.api.mangaFilter
+import com.farfarfun.funread.api.mangaRows
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode
@@ -41,6 +45,59 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun mangaChapterRowsRetainOnlyAdjacentDeduplicationAndVolumeTitles() {
+        assumeTrue(NativeCore.available)
+        val values = listOf("", "相同", "😀", "\ud800", "\ud801")
+        for (volume in listOf(false, true)) for (hidden in listOf(false, true)) {
+            assertEquals(listOf(if (volume) 2 else 1), mangaRows(emptyList(), volume, hidden).toList())
+            for (a in values) for (b in values) {
+                val sources = listOf(a, a, b, a)
+                val kept = sources.indices.filter { it == 0 || sources[it - 1] != sources[it] }
+                assertEquals(listOf(if (hidden) 0 else 1) + kept, mangaRows(sources, volume, hidden).toList())
+            }
+        }
+        val large = List(2048) { (it / 2).toString() }
+        assertEquals(listOf(0) + (0..2046 step 2), mangaRows(large, false, true).toList())
+    }
+
+    @Test
+    fun mangaTimerAndSnapFollowAllReaderAndMenuStates() {
+        for (mode in MangaAuto.entries) for (mask in 0 until 64) {
+            val visible = mask and 1 != 0
+            val menu = mask and 2 != 0
+            val loading = mask and 4 != 0
+            val horizontal = mask and 8 != 0
+            val noAnimation = mask and 16 != 0
+            val noSnap = mask and 32 != 0
+            for (speed in listOf(0, 1, 3, 15, 9999, Int.MAX_VALUE)) {
+                val state = mangaMotion(mode, visible, menu, loading, horizontal, noAnimation, noSnap, speed)
+                val running = if (visible && !menu && !loading) mode else MangaAuto.Off
+                assertEquals(running, state.running)
+                assertEquals(horizontal && !noAnimation, state.snapOption)
+                assertEquals(horizontal && !noAnimation && !noSnap && mode != MangaAuto.Scroll, state.snap)
+                val value = speed.coerceIn(1, 9999)
+                val millis = when (running) {
+                    MangaAuto.Page -> value * 1000
+                    MangaAuto.Scroll -> kotlin.math.ceil(16f / value * 10000).toInt()
+                    MangaAuto.Off -> 0
+                }
+                assertEquals(millis, state.millis)
+            }
+        }
+    }
+
+    @Test
+    fun mangaFiltersSurviveRestoringTheDisabledGrayFlag() {
+        assumeTrue(NativeCore.available)
+        for (threshold in listOf(-1, 0, 150, 255, 256)) {
+            assertEquals(threshold.coerceIn(0, 255), mangaFilter(true, false, threshold))
+            assertEquals(-1, mangaFilter(false, false, threshold))
+            assertEquals(-2, mangaFilter(false, true, threshold))
+            assertEquals(-2, mangaFilter(true, true, threshold))
+        }
+    }
+
     @Test
     fun mangaLoadOnlyReportsMissingContentForTheCurrentChapter() {
         for (index in 0..4) for (volume in listOf(false, true)) {

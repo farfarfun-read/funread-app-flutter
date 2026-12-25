@@ -31,6 +31,7 @@ import 'group_edit.dart';
 import 'my.dart';
 import 'logs.dart';
 import 'manga_footer.dart';
+import 'manga_status.dart';
 import 'confirmation.dart';
 import 'page_keys.dart';
 import 'wait.dart';
@@ -167,6 +168,7 @@ class FunRead extends StatelessWidget {
       "/padding" => const ReaderLayoutPanel(),
       "/mangaFilter" => const ReaderLayoutPanel.manga(),
       "/mangaFooter" => const MangaFooterPanel(),
+      "/mangaStatus" => const MangaStatusPanel(),
       "/tips" => const ReaderLayoutPanel(tips: true),
       _ => const RecordsScreen(),
     },

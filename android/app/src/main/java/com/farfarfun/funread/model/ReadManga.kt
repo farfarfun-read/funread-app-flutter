@@ -3,6 +3,7 @@ package com.farfarfun.funread.model
 import com.farfarfun.funread.api.MangaLoad
 import com.farfarfun.funread.api.mangaLoad
 import com.farfarfun.funread.api.mangaPosition
+import com.farfarfun.funread.api.mangaRows
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
@@ -31,7 +32,6 @@ import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
 import com.farfarfun.funread.ui.book.manga.entities.MangaContent
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
-import com.farfarfun.funread.utils.mapIndexed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
@@ -41,7 +41,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -536,37 +535,19 @@ object ReadManga : CoroutineScope by MainScope() {
     }
 
     private suspend fun getManageChapter(chapter: BookChapter, content: String): MangaChapter {
-        val list = BookHelp.flowImages(chapter, content)
-            .distinctUntilChanged().mapIndexed { index, src ->
-                MangaPage(
-                    chapterIndex = chapter.index,
-                    chapterSize = chapterSize,
-                    mImageUrl = src,
-                    index = index,
-                    mChapterName = chapter.title
-                )
-            }.toList()
-
-        val imageCount = list.size
-
-        list.forEach {
-            it.imageCount = imageCount
+        val sources = BookHelp.flowImages(chapter, content).toList()
+        val rows = mangaRows(sources, chapter.isVolume, AppConfig.hideMangaTitle)
+        val imageCount = rows.size - 1
+        val pages = buildList<BaseMangaPage> {
+            when (rows[0]) {
+                1 -> add(ReaderLoading(chapter.index, -1, "阅读 ${chapter.title}"))
+                2 -> add(ReaderLoading(chapter.index, -1, chapter.title, true))
+            }
+            for (i in 1 until rows.size) {
+                add(MangaPage(chapter.index, chapterSize, sources[rows[i]], i - 1, imageCount, chapter.title))
+            }
+            if (rows[0] == 1) add(ReaderLoading(chapter.index, imageCount, "已读完 ${chapter.title}"))
         }
-
-        if (AppConfig.hideMangaTitle && imageCount > 0) {
-            return MangaChapter(chapter, list, imageCount)
-        }
-
-        val pages = mutableListOf<BaseMangaPage>()
-
-        if (imageCount == 0 && chapter.isVolume) {
-            pages.add(ReaderLoading(chapter.index, -1, chapter.title, true))
-        } else {
-            pages.add(ReaderLoading(chapter.index, -1, "阅读 ${chapter.title}"))
-            pages.addAll(list)
-            pages.add(ReaderLoading(chapter.index, imageCount, "已读完 ${chapter.title}"))
-        }
-
         return MangaChapter(chapter, pages, imageCount)
     }
 

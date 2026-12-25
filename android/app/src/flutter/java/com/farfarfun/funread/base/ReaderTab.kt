@@ -74,10 +74,12 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
         }
     }
 
+    protected open val restoreSystemBars = true
+
     override fun onResume() {
         super.onResume()
         // Flutter attaches its own system bar defaults to the host window.
-        if (parentFragment !is androidx.fragment.app.DialogFragment &&
+        if (restoreSystemBars && parentFragment !is androidx.fragment.app.DialogFragment &&
             parentFragment?.parentFragment !is androidx.fragment.app.DialogFragment
         ) {
             view?.post { (activity as? BaseActivity<*>)?.setupSystemBar() }

@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.manga.config
 
 import androidx.annotation.Keep
-import com.farfarfun.funread.ui.widget.ReaderInfoBarView
 
 @Keep
 data class MangaFooterConfig(
@@ -11,7 +10,12 @@ data class MangaFooterConfig(
     var hidePageNumber: Boolean = false,
     var hideProgressRatioLabel: Boolean = false,
     var hideProgressRatio: Boolean = false,
-    var footerOrientation: Int = ReaderInfoBarView.ALIGN_LEFT,//默认靠左
+    var footerOrientation: Int = MangaFooterConfig.ALIGN_LEFT,//默认靠左
     var hideFooter: Boolean = false,
     var hideChapterName:Boolean=false,
-)
+) {
+    companion object {
+        const val ALIGN_LEFT = 0
+        const val ALIGN_CENTER = 1
+    }
+}

@@ -213,6 +213,12 @@ internal object NativeCore {
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
+    external fun mangaMotion(
+        mode: Int, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,
+        noAnimation: Boolean, noSnap: Boolean, speed: Int
+    ): IntArray?
+    external fun mangaRows(sources: Array<CharArray>, volume: Boolean, hidden: Boolean): IntArray?
+    external fun mangaFilter(ink: Boolean, gray: Boolean, threshold: Int): Int
     external fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, images: Int): Int
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?
     external fun progressTarget(remoteIndex: Int, remotePos: Int, index: Int, pos: Int, chapters: Int): Int

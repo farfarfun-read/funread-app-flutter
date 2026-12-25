@@ -21,7 +21,6 @@ import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaEpaperDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
-import com.farfarfun.funread.ui.widget.ReaderInfoBarView
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.eventObservable
@@ -175,7 +174,7 @@ internal fun mangaSettingsFixture(capture: (String) -> Unit) {
             change(R.string.manga_check_page_number, expected.copy(hidePageNumber = true))
             change(R.string.manga_check_progress_label, expected.copy(hideProgressRatioLabel = true))
             change(R.string.hide, expected.copy(hideFooter = true))
-            change(R.string.manga_radio_center, expected.copy(footerOrientation = ReaderInfoBarView.ALIGN_CENTER))
+            change(R.string.manga_radio_center, expected.copy(footerOrientation = MangaFooterConfig.ALIGN_CENTER))
             scenario.onActivity { options.dismissNow() }
             assertEquals(GSON.toJson(expected), AppConfig.mangaFooterConfig)
         }

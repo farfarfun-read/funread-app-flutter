@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.manga.recyclerview
 
 import androidx.recyclerview.widget.RecyclerView
+import com.farfarfun.funread.api.MangaAuto
+import com.farfarfun.funread.api.MangaMotion
 import androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -13,63 +15,41 @@ class ScrollTimer(
     private val recyclerView: RecyclerView,
     private val coroutineScope: CoroutineScope,
 ) : RecyclerView.OnScrollListener() {
-    private var distance = 1
-    private var mScrollPageJob: Job? = null
-    var isEnabled: Boolean = false
-        set(value) {
-            if (field != value) {
-                field = value
-                if (value) {
-                    recyclerView.addOnScrollListener(this)
-                    startScroll()
-                } else {
-                    recyclerView.removeOnScrollListener(this)
-                    recyclerView.stopScroll()
+    private var running = MangaAuto.Off
+    private var millis = 0
+    private var pages: Job? = null
+
+    internal fun applyMotion(state: MangaMotion) {
+        if (running == state.running && millis == state.millis) return
+        pages?.cancel()
+        pages = null
+        if (running == MangaAuto.Scroll) {
+            recyclerView.removeOnScrollListener(this)
+            recyclerView.stopScroll()
+        }
+        running = state.running
+        millis = state.millis
+        when (running) {
+            MangaAuto.Off -> Unit
+            MangaAuto.Scroll -> {
+                recyclerView.addOnScrollListener(this)
+                callback.scrollBy(millis)
+            }
+            MangaAuto.Page -> pages = coroutineScope.launch {
+                while (isActive) {
+                    delay(millis.toLong())
+                    callback.scrollPage()
                 }
             }
         }
-
-    var isEnabledPage: Boolean = false
-        set(value) {
-            if (field != value) {
-                field = value
-                if (value) {
-                    mScrollPageJob?.cancel()
-                    startScrollPage()
-                } else {
-                    mScrollPageJob?.cancel()
-                }
-            }
-        }
-
-    override fun onScrollStateChanged(
-        recyclerView: RecyclerView,
-        newState: Int,
-    ) {
-        if (newState == SCROLL_STATE_IDLE) {
-            startScroll()
-        }
     }
 
-    fun setSpeed(distance: Int) {
-        this.distance = distance
-    }
-
-    private fun startScroll() {
-        callback.scrollBy(distance)
-    }
-
-    private fun startScrollPage() {
-        mScrollPageJob = coroutineScope.launch {
-            while (isActive) {
-                delay(distance.times(1000L))
-                callback.scrollPage()
-            }
-        }
+    override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+        if (running == MangaAuto.Scroll && newState == SCROLL_STATE_IDLE) callback.scrollBy(millis)
     }
 
     interface ScrollCallback {
-        fun scrollBy(distance: Int)
+        fun scrollBy(millis: Int)
         fun scrollPage()
     }
 }

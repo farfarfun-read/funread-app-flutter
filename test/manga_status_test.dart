@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/manga_status.dart';
+
+void main() {
+  const channel = MethodChannel('funread/mangaStatus');
+  for (final ink in [false, true]) {
+    testWidgets('comic loading, retry and footer follow the latest update (ink=$ink)', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final retries = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'state': {'revision': 0, 'loading': true},
+            'ink': ink, 'labels': {'loading': '载入中'},
+            'accent': 0xff008855, 'text': 0xff101010, 'background': 0xffeeeeee,
+            'outline': 0xc8ffffff, 'foreground': 0xc8000000,
+          };
+        }
+        if (call.method == 'retry') retries.add(call.arguments);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      Future<void> update(int revision, Map<String, Object> state) async {
+        await messenger.handlePlatformMessage(channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('state', {'revision': revision, ...state})), (_) {});
+        await tester.pump();
+      }
+
+      await tester.pumpWidget(const MaterialApp(home: MangaStatusPanel()));
+      await tester.pump();
+      expect(find.text('载入中'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), ink ? findsNothing : findsOneWidget);
+      await update(1, {'loading': true, 'message': '目录为空', 'retry': false});
+      expect(find.text('目录为空'), findsOneWidget);
+      expect(find.byType(TextButton), findsNothing);
+      await update(2, {'loading': true, 'message': '断网', 'retry': true});
+      await tester.tap(find.text('重新加载'));
+      expect(retries, [2]);
+      await update(3, {'loading': true});
+      expect(find.text('断网'), findsNothing);
+      await update(4, {'loading': false, 'hidden': false, 'center': true,
+        'label': '第一话 2/4', 'clock': '12:01'});
+      await update(2, {'loading': true, 'message': '断网', 'retry': true});
+      expect(find.text('第一话 2/4'), findsWidgets);
+      expect(find.text('12:01'), findsWidgets);
+      expect(find.text('断网'), findsNothing);
+      await update(5, {'loading': false, 'hidden': true});
+      expect(find.text('第一话 2/4'), findsNothing);
+      expect(find.text('12:01'), findsNothing);
+    });
+  }
+}

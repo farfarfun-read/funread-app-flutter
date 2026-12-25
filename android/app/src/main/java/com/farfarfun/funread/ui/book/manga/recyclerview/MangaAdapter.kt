@@ -27,6 +27,8 @@ import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.api.mangaMatrix
+import com.farfarfun.funread.api.mangaFilter
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation
 import com.farfarfun.funread.ui.book.manga.entities.GrayscaleTransformation
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
@@ -40,7 +42,6 @@ class MangaAdapter(private val context: Context) :
     private val inflater: LayoutInflater = LayoutInflater.from(context)
     private lateinit var mConfig: MangaColorFilterConfig
     private var mTransformation: BitmapTransformation? = null
-    private var currentMangaEInkThreshold = 0
 
     companion object {
         private const val LOADING_VIEW = 0
@@ -94,7 +95,7 @@ class MangaAdapter(private val context: Context) :
                 binding.flProgress
             )
             binding.retry.setOnClickListener {
-                val item = mDiffer.currentList[layoutPosition]
+                val item = getItem(bindingAdapterPosition)
                 if (item is MangaPage) {
                     val isLastImage = item.imageCount > 0 && item.index == item.imageCount - 1
                     loadImageWithRetry(
@@ -238,31 +239,15 @@ class MangaAdapter(private val context: Context) :
         notifyItemRangeChanged(0, itemCount)
     }
 
-    fun enableMangaEInk(enable: Boolean, value: Int) {
-        if (enable) {
-            currentMangaEInkThreshold = value
-            mTransformation = EpaperTransformation(currentMangaEInkThreshold)
-        } else {
-            mTransformation = null
+    fun applyFilter(threshold: Int = AppConfig.mangaEInkThreshold) {
+        val mode = mangaFilter(AppConfig.enableMangaEInk, AppConfig.enableMangaGray, threshold)
+        val next = when (mode) {
+            -2 -> GrayscaleTransformation()
+            -1 -> null
+            else -> EpaperTransformation(mode)
         }
-        notifyItemRangeChanged(0, itemCount)
-    }
-
-    fun updateThreshold(mangaEInkThreshold: Int) {
-        if (currentMangaEInkThreshold != mangaEInkThreshold) {
-            currentMangaEInkThreshold = mangaEInkThreshold
-            mTransformation = EpaperTransformation(currentMangaEInkThreshold)
-            notifyItemRangeChanged(0, itemCount)
-        }
-    }
-
-    //开启灰色图片
-    fun enableGray(enable: Boolean) {
-        mTransformation = if (enable) {
-            GrayscaleTransformation()
-        } else {
-            null
-        }
+        if (next == mTransformation) return
+        mTransformation = next
         notifyItemRangeChanged(0, itemCount)
     }
 }

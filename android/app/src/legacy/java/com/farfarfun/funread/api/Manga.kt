@@ -59,3 +59,34 @@ internal fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, i
         else -> MangaLoad.Current
     }
 }
+
+internal fun mangaRows(sources: List<String>, volume: Boolean, hidden: Boolean): IntArray {
+    val indices = sources.indices.filter { it == 0 || sources[it] != sources[it - 1] }
+    val header = when {
+        indices.isEmpty() && volume -> 2
+        indices.isNotEmpty() && hidden -> 0
+        else -> 1
+    }
+    return (listOf(header) + indices).toIntArray()
+}
+
+internal fun mangaFilter(ink: Boolean, gray: Boolean, threshold: Int) = when {
+    gray -> -2
+    ink -> threshold.coerceIn(0, 255)
+    else -> -1
+}
+
+internal fun mangaMotion(
+    mode: MangaAuto, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,
+    noAnimation: Boolean, noSnap: Boolean, speed: Int
+): MangaMotion {
+    val option = horizontal && !noAnimation
+    val running = if (visible && !menu && !loading) mode else MangaAuto.Off
+    val value = speed.coerceIn(1, 9999)
+    val millis = when (running) {
+        MangaAuto.Off -> 0
+        MangaAuto.Page -> value * 1000
+        MangaAuto.Scroll -> kotlin.math.ceil(16f / value * 10000).toInt()
+    }
+    return MangaMotion(running, option, option && !noSnap && mode != MangaAuto.Scroll, millis)
+}

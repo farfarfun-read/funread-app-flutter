@@ -5,7 +5,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.ui.widget.ReaderInfoBarView
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.postEvent
@@ -49,7 +48,7 @@ class MangaFooterSettingDialog : MangaSettingsDialog() {
 
         override fun settings() = mapOf(
             "flags" to host.flags.mapValues { it.value.get() } +
-                ("center" to (host.config.footerOrientation == ReaderInfoBarView.ALIGN_CENTER))
+                ("center" to (host.config.footerOrientation == MangaFooterConfig.ALIGN_CENTER))
         )
 
         override suspend fun handle(call: MethodCall): Any? {
@@ -59,7 +58,7 @@ class MangaFooterSettingDialog : MangaSettingsDialog() {
             }
             val value = call.arguments as Boolean
             if (call.method == "center") {
-                host.config.footerOrientation = if (value) ReaderInfoBarView.ALIGN_CENTER else ReaderInfoBarView.ALIGN_LEFT
+                host.config.footerOrientation = if (value) MangaFooterConfig.ALIGN_CENTER else MangaFooterConfig.ALIGN_LEFT
             } else {
                 host.flags.getValue(call.method).set(value)
             }

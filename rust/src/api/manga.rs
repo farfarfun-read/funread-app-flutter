@@ -1,3 +1,55 @@
+// Modes are off, timed page turns and continuous scroll. Pausing keeps the requested mode.
+pub(crate) fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
+    let [visible, menu, loading, horizontal, no_animation, no_snap] = flags;
+    let running = if visible && !menu && !loading && matches!(mode, 1 | 2) {
+        mode
+    } else {
+        0
+    };
+    let option = horizontal && !no_animation;
+    let snap = option && !no_snap && mode != 2;
+    let speed = speed.clamp(1, 9999);
+    let millis = match running {
+        1 => speed * 1000,
+        2 => (16.0 / speed as f32 * 10000.0).ceil() as i32,
+        _ => 0,
+    };
+    [running, option.into(), snap.into(), millis]
+}
+
+// Gray wins when an old backup contains both mutually exclusive flags.
+pub(crate) fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
+    match (gray, ink) {
+        (true, _) => -2,
+        (false, false) => -1,
+        (false, true) => threshold.clamp(0, 255),
+    }
+}
+
+// Header: images only, chapter boundaries, or a single volume title. Then source indices.
+pub(crate) fn chapter_rows(
+    count: i32,
+    volume: bool,
+    hide_title: bool,
+    mut source: impl FnMut(i32) -> Option<Vec<u16>>,
+) -> Option<Vec<i32>> {
+    let mut rows = vec![0];
+    let mut previous = None;
+    for i in 0..count {
+        let value = source(i)?;
+        if previous.as_ref() != Some(&value) {
+            rows.push(i);
+            previous = Some(value);
+        }
+    }
+    rows[0] = match (rows.len() == 1, volume, hide_title) {
+        (true, true, _) => 2,
+        (false, _, true) => 0,
+        _ => 1,
+    };
+    Some(rows)
+}
+
 pub(crate) fn footer(hidden: [u8; 7], labels: [Vec<u16>; 5], numbers: [i32; 4]) -> Vec<u16> {
     let [name, page_label, chapter_label, ratio_label, ratio] = labels;
     let [page, pages, chapter, chapters] = numbers;
@@ -140,6 +192,42 @@ pub(crate) fn load(current: i32, index: i32, volume: bool, length: i32, images: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scroll_pauses_and_never_overrides_disabled_snap() {
+        let mut flags = [true, false, false, true, false, false];
+        assert_eq!(motion(2, flags, 3), [2, 1, 0, 53334]);
+        assert_eq!(motion(1, flags, 3), [1, 1, 1, 3000]);
+        flags[1] = true;
+        assert_eq!(motion(2, flags, 3), [0, 1, 0, 0]);
+        flags[5] = true;
+        assert_eq!(motion(0, flags, 0), [0, 1, 0, 0]);
+        flags[4] = true;
+        assert_eq!(motion(1, flags, 0), [0, 0, 0, 0]);
+        flags[1] = false;
+        assert_eq!(motion(1, flags, 0), [1, 0, 0, 1000]);
+    }
+
+    #[test]
+    fn chapter_markers_keep_nonconsecutive_duplicates_and_empty_volumes() {
+        let input = [1, 1, 2, 1];
+        let source = |i: i32| Some(vec![input[i as usize]]);
+        assert_eq!(chapter_rows(4, false, true, source).unwrap(), [0, 0, 2, 3]);
+        assert_eq!(chapter_rows(4, true, false, source).unwrap(), [1, 0, 2, 3]);
+        assert_eq!(chapter_rows(0, true, true, source).unwrap(), [2]);
+        assert_eq!(chapter_rows(0, false, false, source).unwrap(), [1]);
+        assert!(chapter_rows(1, false, false, |_| None).is_none());
+    }
+
+    #[test]
+    fn restoring_filters_does_not_clear_ink_when_gray_is_disabled() {
+        assert_eq!(filter(false, false, 150), -1);
+        assert_eq!(filter(true, false, 150), 150);
+        assert_eq!(filter(true, false, -1), 0);
+        assert_eq!(filter(true, false, 256), 255);
+        assert_eq!(filter(true, true, 150), -2);
+        assert_eq!(filter(false, true, 150), -2);
+    }
 
     #[test]
     fn manga_failures_only_reach_the_current_chapter() {

@@ -108,6 +108,18 @@ class MangaReadingTest {
                 awaitPage(index)
             }
             capture("mangaView")
+            if (phase == "upgrade") {
+                scenario.onActivity {
+                    it.showLoading()
+                    it.loadFail("offline comic retry", false)
+                }
+                expectVisible("offline comic retry", absent = "重新加载")
+                scenario.onActivity { it.loadFail("offline comic retry", true) }
+                expectVisible("offline comic retry", "重新加载")
+                clickLabel("重新加载")
+                expectVisible("2/4", absent = "offline comic retry")
+                awaitPage(1)
+            }
             scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuIn(false) }
             expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter))
             capture("mangaMenu")

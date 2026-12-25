@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.api.mangaPageKey
+import com.farfarfun.funread.api.mangaMotion
+import com.farfarfun.funread.api.MangaAuto
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -14,7 +16,6 @@ import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import androidx.activity.viewModels
 import android.app.Dialog
-import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -70,11 +71,8 @@ import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
-import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.DecimalFormat
-import kotlin.math.ceil
 
 class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewModel>(),
     ReadManga.Callback, ChangeBookSourceDialog.CallBack, MangaMenu.CallBack,
@@ -107,13 +105,10 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private var justInitData: Boolean = false
     private var syncDialog: Dialog? = null
-    private val mScrollTimer by lazy {
-        ScrollTimer(this, binding.recyclerView, lifecycleScope).apply {
-            setSpeed(AppConfig.mangaAutoPageSpeed)
-        }
-    }
-    private var enableAutoScrollPage = false
-    private var enableAutoScroll = false
+    private val mScrollTimer by lazy { ScrollTimer(this, binding.recyclerView, lifecycleScope) }
+    private var auto = MangaAuto.Off
+    private var resumed = false
+    private var menuVisible = false
     private val mLinearInterpolator by lazy {
         LinearInterpolator()
     }
@@ -143,7 +138,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
     override val binding by viewBinding(ActivityMangaBinding::inflate)
     override val viewModel by viewModels<ReadMangaViewModel>()
-    private val loadingViewVisible get() = binding.flLoading.isVisible
+    private lateinit var mangaStatus: MangaStatus
+    private val loadingViewVisible get() = mangaStatus.loading
     private val df by lazy {
         DecimalFormat("0.0%")
     }
@@ -154,15 +150,10 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        mangaStatus = MangaStatus.attach(this, binding)
         ReadManga.register(this)
-        upSystemUiVisibility(false)
         initRecyclerView()
-        binding.tvRetry.setOnClickListener {
-            binding.llLoading.isVisible = true
-            binding.llRetry.isGone = true
-            ReadManga.loadOrUpContent()
-        }
-        binding.pbLoading.isVisible = !AppConfig.isEInkMode
+        upSystemUiVisibility(false)
         mAdapter.addFooterView {
             ViewLoadMoreBinding.bind(loadMoreView)
         }
@@ -192,8 +183,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 ?: MangaColorFilterConfig()
         mAdapter.run {
             setMangaImageColorFilter(mangaColorFilter)
-            enableMangaEInk(AppConfig.enableMangaEInk, AppConfig.mangaEInkThreshold)
-            enableGray(AppConfig.enableMangaGray)
+            applyFilter()
         }
         setHorizontalScroll(AppConfig.enableMangaHorizontalScroll)
         binding.recyclerView.run {
@@ -253,20 +243,23 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     override fun upContent() {
         lifecycleScope.launch {
             setTitle(ReadManga.book?.name)
-            val data = withContext(IO) { ReadManga.mangaContents }
+            val book = ReadManga.book
+            val chapter = ReadManga.curMangaChapter
+            val data = ReadManga.mangaContents
             val pos = data.pos
             val list = data.items
             val curFinish = data.curFinish
             val nextFinish = data.nextFinish
             mAdapter.submitList(list) {
-                if (loadingViewVisible && curFinish) {
-                    binding.infobar.isVisible = true
+                if (book !== ReadManga.book || chapter !== ReadManga.curMangaChapter || isDestroyed) return@submitList
+                if (loadingViewVisible && curFinish && chapter != null) {
                     upInfoBar(list[pos])
                     mLayoutManager.scrollToPositionWithOffset(pos, 0)
-                    binding.flLoading.isGone = true
+                    mangaStatus.loaded()
+                    updateMotion()
                     loadMoreView.visible()
                     binding.mangaMenu.upSeekBar(
-                        ReadManga.durChapterPos, ReadManga.curMangaChapter!!.imageCount
+                        ReadManga.durChapterPos, chapter.imageCount
                     )
                 }
 
@@ -287,9 +280,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         if (page !is MangaPage) {
             return
         }
-        binding.infobar.isGone = mMangaFooterConfig.hideFooter
-        binding.infobar.textInfoAlignment = mMangaFooterConfig.footerOrientation
-        binding.infobar.update(page.footer(
+        mangaStatus.footer(mMangaFooterConfig, page.footer(
             mMangaFooterConfig, df, getString(R.string.manga_check_page_number),
             getString(R.string.manga_check_chapter), getString(R.string.manga_check_progress)
         ))
@@ -304,12 +295,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 ReadManga.syncProgress({ progress -> sureNewProgress(progress) })
             }
         }
-        if (enableAutoScrollPage) {
-            mScrollTimer.isEnabledPage = true
-        }
-        if (enableAutoScroll) {
-            mScrollTimer.isEnabled = true
-        }
+        resumed = true
+        updateMotion()
     }
 
     override fun onPause() {
@@ -329,17 +316,14 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
         ReadManga.cancelPreDownloadTask()
         networkChangedListener.unRegister()
-        mScrollTimer.isEnabledPage = false
-        mScrollTimer.isEnabled = false
+        resumed = false
+        updateMotion()
     }
 
     override fun loadFail(msg: String, retry: Boolean) {
         lifecycleScope.launch {
             if (loadingViewVisible) {
-                binding.llLoading.isGone = true
-                binding.llRetry.isVisible = true
-                binding.tvRetry.isVisible = retry
-                binding.tvMsg.text = msg
+                mangaStatus.failed(msg, retry)
             } else {
                 loadMoreView.error(null, "加载失败，点击重试")
             }
@@ -364,9 +348,14 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
     }
 
+    private fun startLoading() {
+        mangaStatus.showLoading()
+        updateMotion()
+    }
+
     override fun showLoading() {
         lifecycleScope.launch {
-            binding.flLoading.isVisible = true
+            startLoading()
         }
     }
 
@@ -376,12 +365,11 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
     }
 
-    override fun scrollBy(distance: Int) {
+    override fun scrollBy(millis: Int) {
         if (!binding.recyclerView.canScroll(1)) {
             return
         }
-        val time = ceil(16f / distance * 10000).toInt()
-        binding.recyclerView.smoothScrollBy(10000, 10000, mLinearInterpolator, time)
+        binding.recyclerView.smoothScrollBy(10000, 10000, mLinearInterpolator, millis)
     }
 
     override fun scrollPage() {
@@ -393,7 +381,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         if (book.isImage) {
-            binding.flLoading.isVisible = true
+            startLoading()
             viewModel.changeTo(book, toc)
         } else {
             toastOnUi("所选择的源不是漫画源")
@@ -432,7 +420,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
 
             R.id.menu_refresh -> {
-                binding.flLoading.isVisible = true
+                startLoading()
                 ReadManga.book?.let {
                     viewModel.refreshContentDur(it)
                 }
@@ -462,16 +450,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 setDisableClickScroll(item.isChecked)
             }
 
-            R.id.menu_enable_auto_page -> {
-                item.isChecked = !item.isChecked
-                val menuMangaAutoPageSpeed = mMenu?.findItem(R.id.menu_manga_auto_page_speed)
-                mScrollTimer.isEnabledPage = item.isChecked
-                menuMangaAutoPageSpeed?.isVisible = item.isChecked
-                enableAutoScrollPage = item.isChecked
-                enableAutoScroll = false
-                mScrollTimer.isEnabled = false
-                mMenu?.findItem(R.id.menu_enable_auto_scroll)?.isChecked = false
-            }
+            R.id.menu_enable_auto_page -> toggleAuto(MangaAuto.Page)
+            R.id.menu_enable_auto_scroll -> toggleAuto(MangaAuto.Scroll)
 
             R.id.menu_manga_auto_page_speed -> {
                 showNumberPickerDialog(
@@ -480,10 +460,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 ) {
                     AppConfig.mangaAutoPageSpeed = it
                     item.title = getString(R.string.manga_auto_page_speed, it)
-                    mScrollTimer.setSpeed(it)
-                    if (enableAutoScrollPage) {
-                        mScrollTimer.isEnabledPage = true
-                    }
+                    updateMotion()
                 }
             }
 
@@ -494,29 +471,14 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             R.id.menu_enable_horizontal_scroll -> {
                 item.isChecked = !item.isChecked
                 AppConfig.enableMangaHorizontalScroll = item.isChecked
-                mMenu?.findItem(R.id.menu_disable_horizontal_page_snap)?.isVisible = item.isChecked
                 setHorizontalScroll(item.isChecked)
+                updateMotion()
                 mAdapter.notifyDataSetChanged()
             }
 
             R.id.menu_manga_color_filter -> {
                 binding.mangaMenu.runMenuOut()
                 showDialogFragment(MangaColorFilterDialog())
-            }
-
-            R.id.menu_enable_auto_scroll -> {
-                item.isChecked = !item.isChecked
-                mScrollTimer.isEnabled = item.isChecked
-                mMenu?.findItem(R.id.menu_enable_auto_page)?.isChecked = false
-                enableAutoScroll = item.isChecked
-                enableAutoScrollPage = false
-                mScrollTimer.isEnabledPage = false
-                mMenu?.findItem(R.id.menu_manga_auto_page_speed)?.isVisible = item.isChecked
-                if (enableAutoScroll) {
-                    mPagerSnapHelper.attachToRecyclerView(null)
-                } else if (AppConfig.enableMangaHorizontalScroll) {
-                    mPagerSnapHelper.attachToRecyclerView(binding.recyclerView)
-                }
             }
 
             R.id.menu_hide_manga_title -> {
@@ -531,7 +493,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 mMenu?.findItem(R.id.menu_gray_manga)?.isChecked = false
                 AppConfig.enableMangaGray = false
                 mMenu?.findItem(R.id.menu_epaper_manga_setting)?.isVisible = item.isChecked
-                mAdapter.enableMangaEInk(item.isChecked, AppConfig.mangaEInkThreshold)
+                mAdapter.applyFilter()
             }
 
             R.id.menu_epaper_manga_setting -> {
@@ -541,24 +503,13 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             R.id.menu_disable_horizontal_page_snap -> {
                 item.isChecked = !item.isChecked
                 AppConfig.disableHorizontalPageSnap = item.isChecked
-                if (item.isChecked) {
-                    mPagerSnapHelper.attachToRecyclerView(null)
-                } else {
-                    mPagerSnapHelper.attachToRecyclerView(binding.recyclerView)
-                }
+                updateMotion()
             }
 
             R.id.menu_disable_manga_page_anim -> {
                 item.isChecked = !item.isChecked
-                mMenu?.findItem(R.id.menu_disable_horizontal_page_snap)?.isVisible = !item.isChecked
                 AppConfig.disableMangaPageAnim = item.isChecked
-                if (item.isChecked) {
-                    mPagerSnapHelper.attachToRecyclerView(null)
-                } else {
-                    if (AppConfig.enableMangaHorizontalScroll && !AppConfig.disableHorizontalPageSnap) {
-                        mPagerSnapHelper.attachToRecyclerView(binding.recyclerView)
-                    }
-                }
+                updateMotion()
             }
 
             R.id.menu_gray_manga -> {
@@ -567,7 +518,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 mMenu?.findItem(R.id.menu_epaper_manga)?.isChecked = false
                 AppConfig.enableMangaEInk = false
                 mMenu?.findItem(R.id.menu_epaper_manga_setting)?.isVisible = false
-                mAdapter.enableGray(item.isChecked)
+                mAdapter.applyFilter()
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -584,12 +535,32 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun upSystemUiVisibility(menuIsVisible: Boolean) {
         toggleSystemBar(menuIsVisible)
-        if (enableAutoScroll) {
-            mScrollTimer.isEnabled = !menuIsVisible
+        menuVisible = menuIsVisible
+        updateMotion()
+    }
+
+    private fun toggleAuto(mode: MangaAuto) {
+        auto = if (auto == mode) MangaAuto.Off else mode
+        updateMotion()
+    }
+
+    private fun updateMotion() {
+        if (!::mangaStatus.isInitialized) return
+        val state = mangaMotion(auto, resumed, menuVisible, loadingViewVisible,
+            AppConfig.enableMangaHorizontalScroll, AppConfig.disableMangaPageAnim,
+            AppConfig.disableHorizontalPageSnap, AppConfig.mangaAutoPageSpeed)
+        mMenu?.run {
+            findItem(R.id.menu_enable_auto_page).isChecked = auto == MangaAuto.Page
+            findItem(R.id.menu_enable_auto_scroll).isChecked = auto == MangaAuto.Scroll
+            findItem(R.id.menu_manga_auto_page_speed).isVisible = auto != MangaAuto.Off
+            findItem(R.id.menu_disable_horizontal_page_snap).apply {
+                isVisible = state.snapOption
+                isChecked = AppConfig.disableHorizontalPageSnap
+            }
         }
-        if (enableAutoScrollPage) {
-            mScrollTimer.isEnabledPage = !menuIsVisible
-        }
+        if (!state.snap) mPagerSnapHelper.attachToRecyclerView(null)
+        mScrollTimer.applyMotion(state)
+        if (state.snap) mPagerSnapHelper.attachToRecyclerView(binding.recyclerView)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -622,19 +593,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private fun setHorizontalScroll(enable: Boolean) {
         mAdapter.isHorizontal = enable
-        if (enable) {
-            if (!enableAutoScroll) {
-                if (AppConfig.disableHorizontalPageSnap || AppConfig.disableMangaPageAnim) {
-                    mPagerSnapHelper.attachToRecyclerView(null)
-                } else {
-                    mPagerSnapHelper.attachToRecyclerView(binding.recyclerView)
-                }
-            }
-            mLayoutManager.orientation = LinearLayoutManager.HORIZONTAL
-        } else {
-            mPagerSnapHelper.attachToRecyclerView(null)
-            mLayoutManager.orientation = LinearLayoutManager.VERTICAL
-        }
+        mLayoutManager.orientation = if (enable) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL
     }
 
     @SuppressLint("StringFormatMatches")
@@ -650,10 +609,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             AppConfig.enableMangaHorizontalScroll
         menu.findItem(R.id.menu_epaper_manga).isChecked = AppConfig.enableMangaEInk
         menu.findItem(R.id.menu_epaper_manga_setting).isVisible = AppConfig.enableMangaEInk
-        menu.findItem(R.id.menu_disable_horizontal_page_snap).run {
-            isVisible = AppConfig.enableMangaHorizontalScroll && !AppConfig.disableMangaPageAnim
-            isChecked = AppConfig.disableHorizontalPageSnap || AppConfig.disableMangaPageAnim
-        }
+        menu.findItem(R.id.menu_hide_manga_title).isChecked = AppConfig.hideMangaTitle
+        updateMotion()
         menu.findItem(R.id.menu_disable_manga_page_anim).isChecked = AppConfig.disableMangaPageAnim
         menu.findItem(R.id.menu_gray_manga).isChecked = AppConfig.enableMangaGray
     }
@@ -775,6 +732,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun updateEepaper(value: Int) {
-        mAdapter.updateThreshold(value)
+        mAdapter.applyFilter(value)
     }
 }
