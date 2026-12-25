@@ -165,7 +165,8 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'text': 0xff111111, 'labels': {}, 'sourcePicker': true, 'picker': true,
+          'text': 0xff111111, 'labels': {'clear': 'Clear'}, 'sourcePicker': true, 'picker': true,
+          'hint': 'Source', 'overflow': 'More', 'ruleActions': {9: 'Delay'},
         };
       }
       if (call.method == 'ready') {
@@ -180,6 +181,14 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
     await tester.pumpAndSettle();
     expect(find.byType(Checkbox), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+    await tester.enterText(find.byType(TextField), '雪');
+    expect(calls.removeLast().arguments, {'query': '雪'});
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delay'));
+    await tester.pumpAndSettle();
+    expect(calls.removeLast().arguments, {'item': 9});
     await tester.tap(find.text('Source (雪)').last);
     expect(calls.single.method, 'choose');
     expect(calls.single.arguments, {'id': 'b'});

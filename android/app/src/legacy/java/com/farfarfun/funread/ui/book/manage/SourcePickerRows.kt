@@ -1,5 +1,10 @@
 package com.farfarfun.funread.ui.book.manage
 
+import androidx.appcompat.widget.SearchView
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.lib.theme.primaryTextColor
+import com.farfarfun.funread.utils.applyTint
+import com.farfarfun.funread.R
 import android.view.ViewGroup
 import androidx.core.view.setPadding
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -16,6 +21,27 @@ class SourcePickerRows(private val dialog: SourcePickerDialog) :
 
     companion object {
         fun attach(dialog: SourcePickerDialog, binding: DialogSourcePickerBinding) = SourcePickerRows(dialog).also {
+            binding.toolBar.setBackgroundColor(dialog.primaryColor)
+            binding.toolBar.title = "选择书源"
+            val searchView = binding.toolBar.findViewById<SearchView>(R.id.search_view)
+            searchView.applyTint(dialog.primaryTextColor)
+            searchView.isSubmitButtonEnabled = true
+            searchView.queryHint = dialog.getString(R.string.search_book_source)
+            searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+                override fun onQueryTextSubmit(query: String?): Boolean {
+                    return false
+                }
+
+                override fun onQueryTextChange(newText: String?): Boolean {
+                    dialog.initData(newText)
+                    return false
+                }
+            })
+            binding.toolBar.toolbar.apply {
+                setOnMenuItemClickListener(dialog)
+                inflateMenu(R.menu.source_picker)
+                menu.applyTint(dialog.requireContext())
+            }
             binding.recyclerView.layoutManager = LinearLayoutManager(dialog.requireContext())
             binding.recyclerView.adapter = it
         }

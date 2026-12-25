@@ -65,11 +65,13 @@ abstract class RuleListPane<T>(
 
     protected open fun filter(value: String) = Unit
 
-    private fun ruleSettings(): Map<String, Any> {
+    protected fun ruleSettings(): Map<String, Any> {
         if (ruleMenu == 0) return emptyMap()
         val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
         if (searchHint != 0) {
-            val group = checkNotNull(header.findItem(R.id.menu_group))
+            val group = header.findItem(R.id.menu_group) ?: return mapOf(
+                "hint" to getString(searchHint), "overflow" to overflow, "ruleActions" to header.actions()
+            )
             val sort = header.findItem(R.id.action_sort)
             val sorting = if (sort == null) emptyMap() else mapOf(
                 "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),

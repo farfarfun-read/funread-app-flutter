@@ -375,13 +375,11 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             val picker = SourcePickerDialog()
             scenario.onActivity {
                 picker.showNow(it.supportFragmentManager, "pickSource")
-                picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-", false)
             }
+            scenario.filterManager("CI-", picker)
             expectVisible("CI-1 (雪)", "CI-3 (雪)", absent = "CI-2")
             capture("pickSource")
-            scenario.onActivity {
-                picker.requireView().findViewById<SearchView>(R.id.search_view).setQuery("CI-3", false)
-            }
+            scenario.filterManager("CI-3", picker)
             expectVisible("CI-3 (雪)", absent = "CI-1 (雪)")
             clickLabel("CI-3 (雪)")
             expectVisible("CI-2")
@@ -583,10 +581,11 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
     }
 }
 
-private fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value: String) {
+private fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value: String, picker: SourcePickerDialog? = null) {
     var native = false
     onActivity { activity ->
-        activity.findViewById<SearchView>(R.id.search_view)?.let {
+        val root = picker?.requireView() ?: activity.window.decorView
+        root.findViewById<SearchView>(R.id.search_view)?.let {
             native = true
             it.setQuery(value, false)
         }

@@ -6,6 +6,10 @@ internal enum class SourceFilter {
     All, Enabled, Disabled, Login, Ungrouped, ExploreOn, ExploreOff, Group, Text
 }
 
+internal fun enabledSourceRows(query: String?) = with(appDb.bookSourceDao) {
+    if (query.isNullOrEmpty()) flowEnabled() else flowSearchEnabled(query)
+}
+
 internal fun enabledSourceGroups() = appDb.bookSourceDao.flowEnabledGroups()
 
 internal fun sourceGroups(list: GroupList) = when (list) {

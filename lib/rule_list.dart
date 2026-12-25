@@ -340,6 +340,7 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   Widget _searchHeader(Map config) {
+    final picker = config['sourcePicker'] == true;
     final fg = readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
     final shade = readerBrightness(Color(config['background'])) == Brightness.dark
         ? const Color(0x10ffffff) : const Color(0x10000000);
@@ -350,7 +351,8 @@ class _RuleListState extends State<RuleListScreen> {
     }
     void action(int item) => _send('ruleAction', {'item': item});
     return AppBar(
-      leading: BackButton(onPressed: () => _send('back', {})), titleSpacing: 0,
+      primary: !picker, automaticallyImplyLeading: false, titleSpacing: picker ? 16 : 0,
+      leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
       title: Container(height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
         decoration: BoxDecoration(color: shade, borderRadius: BorderRadius.circular(35),
           border: Border.all(color: shade, width: .5)),
@@ -375,7 +377,7 @@ class _RuleListState extends State<RuleListScreen> {
           itemBuilder: (_) => [for (final item in Map<int, String>.from(config['sortActions']).entries)
             CheckedPopupMenuItem(value: item.key, checked: _checked.contains(item.key), child: Text(item.value))],
         ),
-        PopupMenuButton<Object>(
+        if (config['groupActions'] != null) PopupMenuButton<Object>(
           tooltip: config['groupLabel'], icon: ImageIcon(MemoryImage(config['groupIcon'])),
           onSelected: (value) {
             if (value is int) action(value);
@@ -453,7 +455,7 @@ class _RuleListState extends State<RuleListScreen> {
           child: _ruleHeader(config),
         ),
         Expanded(child: list),
-        if (config['picker'] == true) _ruleButtons(config),
+        if (config['picker'] == true && config['ruleTitle'] != null) _ruleButtons(config),
         if (bar != null) ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
           child: SingleChildScrollView(primary: false, child: SelectionBar(
