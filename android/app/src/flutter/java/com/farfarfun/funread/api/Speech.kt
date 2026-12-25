@@ -27,3 +27,7 @@ internal fun speechStart(
     page: Int, start: Int, split: Boolean, last: Int?, count: Int,
     lengths: IntArray, ranges: IntArray, whole: IntArray
 ): IntArray? = NativeCore.speechStart(page, start, split, last != null, last ?: 0, count, lengths, ranges, whole)
+
+internal fun speechMove(
+    queue: IntArray, mode: SpeechMove, index: Int, position: Int, offset: Int, page: Int, next: Int
+): IntArray? = NativeCore.speechMove(queue, mode.ordinal, index, position, offset, page, next)

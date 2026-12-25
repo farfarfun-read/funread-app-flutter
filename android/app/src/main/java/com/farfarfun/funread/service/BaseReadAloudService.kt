@@ -30,7 +30,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseService
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.NotificationId
@@ -45,7 +44,9 @@ import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.api.changeSpeechOnCall
 import com.farfarfun.funread.api.speechQueue
-import com.farfarfun.funread.api.speechStep
+import com.farfarfun.funread.api.SpeechMove
+import com.farfarfun.funread.api.speechEntries
+import com.farfarfun.funread.api.speechMove
 import com.farfarfun.funread.api.timerMinutes
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.receiver.MediaButtonReceiver
@@ -123,6 +124,7 @@ abstract class BaseReadAloudService : BaseService(),
         ReadAloudPhoneStateListener()
     }
     internal var contentList = emptyList<String>()
+    private var entries = IntArray(0)
     internal var nowSpeak: Int = 0
     internal var readAloudNumber: Int = 0
     internal var textChapter: TextChapter? = null
@@ -140,6 +142,7 @@ abstract class BaseReadAloudService : BaseService(),
     var readAloudByPage = false
         private set
     private var waitNewReadAloud = true
+    private var speechRequest = 0L
 
     private val broadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -237,24 +240,30 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun newReadAloud(play: Boolean, pageIndex: Int, startPos: Int) {
+        val request = ++speechRequest
+        val chapter = ReadBook.curTextChapter ?: return
+        val last = toLast
         execute(executeContext = IO) {
-            val chapter = ReadBook.curTextChapter ?: return@execute
             if (!chapter.isCompleted) return@execute
             val split = getPrefBoolean(PreferKey.readAloudByPage)
             val queue = chapter.getNeedReadAloud(0, split, 0).speechQueue()
-            val (position, index, offset) = checkNotNull(chapter.speechCursor(pageIndex, startPos, split, toLast, queue.size)) {
+            val (position, index, offset) = checkNotNull(chapter.speechCursor(pageIndex, startPos, split, last, queue.size)) {
                 "无法定位朗读段落"
             }
-            this@BaseReadAloudService.pageIndex = pageIndex
-            textChapter = chapter
-            readAloudByPage = split
-            contentList = queue
-            readAloudNumber = position
-            nowSpeak = index
-            paragraphStartPos = offset
-            toLast = false
-            waitNewReadAloud = false
+            val fragments = if (split) chapter.getParagraphs(true) else emptyList()
+            val metadata = speechEntries(queue) { fragments.getOrNull(it)?.isParagraphEnd == false }
             launch(Main) {
+                if (request != speechRequest || chapter !== ReadBook.curTextChapter) return@launch
+                this@BaseReadAloudService.pageIndex = pageIndex
+                textChapter = chapter
+                readAloudByPage = split
+                contentList = queue
+                entries = metadata
+                readAloudNumber = position
+                nowSpeak = index
+                paragraphStartPos = offset
+                toLast = false
+                waitNewReadAloud = false
                 if (play) play() else pageChanged = true
             }
         }.onError {
@@ -317,67 +326,46 @@ abstract class BaseReadAloudService : BaseService(),
         postEvent(EventBus.TTS_PROGRESS, progress)
     }
 
-    protected fun stepParagraph(forward: Boolean) {
-        val length = contentList[nowSpeak].length
-        readAloudNumber = speechStep(readAloudNumber, length, paragraphStartPos, forward)
+    private fun prevP() { moveSpeech(SpeechMove.PREVIOUS) }
+
+    private fun nextP() { moveSpeech(SpeechMove.NEXT) }
+
+    internal fun moveSpeech(mode: SpeechMove): Boolean {
+        if (waitNewReadAloud) return false
+        val chapter = textChapter ?: return false
+        val page = chapter.getReadLength(pageIndex)
+        val next = chapter.getPage(pageIndex + 1)?.chapterPosition ?: -1
+        val (index, position, turn, change) = speechMove(entries, mode, nowSpeak,
+            readAloudNumber, paragraphStartPos, page, next) ?: return false
+        if (change != 0) {
+            waitNewReadAloud = true
+            toLast = change < 0
+            if (toLast) {
+                if (!ReadBook.moveToPrevChapter(true)) {
+                    waitNewReadAloud = false
+                    toLast = false
+                }
+            } else {
+                readAloudNumber = position
+                nextChapter()
+            }
+            return false
+        }
+        val manual = mode == SpeechMove.PREVIOUS || mode == SpeechMove.NEXT
+        if (manual) playStop()
+        nowSpeak = index
+        readAloudNumber = position
         paragraphStartPos = 0
-    }
-
-    private fun prevP() {
-        if (waitNewReadAloud) {
-            return
+        pageIndex += turn
+        when (turn) {
+            -1 -> ReadBook.moveToPrevPage()
+            1 -> ReadBook.moveToNextPage()
         }
-        if (nowSpeak > 0) {
-            playStop()
-            do {
-                nowSpeak--
-                stepParagraph(forward = false)
-            } while (AppPattern.silentParagraph(contentList[nowSpeak]))
-            textChapter?.let {
-                if (readAloudByPage) {
-                    val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber++
-                }
-                if (readAloudNumber < it.getReadLength(pageIndex)) {
-                    pageIndex--
-                    ReadBook.moveToPrevPage()
-                }
-            }
-            upTtsProgress(readAloudNumber + 1)
+        if (manual) {
+            upTtsProgress(position + 1)
             play()
-        } else {
-            toLast = true
-            waitNewReadAloud = true
-            ReadBook.moveToPrevChapter(true)
         }
-    }
-
-    private fun nextP() {
-        if (waitNewReadAloud) {
-            return
-        }
-        if (nowSpeak < contentList.size - 1) {
-            playStop()
-            stepParagraph(forward = true)
-            nowSpeak++
-            textChapter?.let {
-                if (readAloudByPage) {
-                    val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber--
-                }
-                if (pageIndex + 1 < it.pageSize
-                    && readAloudNumber >= it.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                }
-            }
-            upTtsProgress(readAloudNumber + 1)
-            play()
-        } else {
-            waitNewReadAloud = true
-            nextChapter()
-        }
+        return true
     }
 
     private fun setTimer(minute: Int) {

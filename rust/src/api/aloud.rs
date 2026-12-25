@@ -188,6 +188,60 @@ impl SpeechStart {
     }
 }
 
+// Modes match SpeechMove. Entries hold UTF-16 length and flags (silent, page continuation).
+pub(crate) fn advance(
+    entries: &[i32],
+    mode: i32,
+    index: i32,
+    position: i32,
+    offset: i32,
+    page_start: i32,
+    next_page: Option<i32>,
+) -> Option<[i32; 4]> {
+    let (queue, tail) = entries.as_chunks::<2>();
+    if !tail.is_empty() || !(0..=3).contains(&mode) {
+        return None;
+    }
+    let mut cursor = usize::try_from(index).ok()?;
+    let mut pos = position;
+    let mut skip = offset;
+    let backward = mode == 0;
+    let manual = mode <= 1;
+    loop {
+        let current = queue.get(cursor)?;
+        if backward {
+            if cursor == 0 {
+                return Some([index, position, 0, -1]);
+            }
+            cursor -= 1;
+            pos = speech_step(pos, queue[cursor][0], skip, false);
+        } else {
+            pos = speech_step(pos, current[0], skip, true);
+            cursor += 1;
+            if cursor == queue.len() {
+                return Some([index, if manual { position } else { pos }, 0, 1]);
+            }
+        }
+        skip = 0;
+        // HTTP plays a silent clip. System TTS skips punctuation-only paragraphs.
+        if !matches!(mode, 0 | 2) || queue[cursor][1] & 1 == 0 {
+            break;
+        }
+    }
+    let mut page = 0;
+    if manual {
+        if queue[cursor][1] & 2 != 0 {
+            pos = pos.wrapping_add(if backward { 1 } else { -1 });
+        }
+        if backward && pos < page_start {
+            page = -1;
+        } else if !backward && next_page.is_some_and(|start| pos >= start) {
+            page = 1;
+        }
+    }
+    Some([cursor as i32, pos, page, 0])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +266,20 @@ mod tests {
         assert_eq!(resolve(&request), Some([9, 1, 1]));
         request.count = 0;
         assert_eq!(resolve(&request), None);
+    }
+
+    #[test]
+    fn paragraph_moves_distinguish_tts_http_manual_and_chapter_boundaries() {
+        let queue = [3, 0, 2, 1, 4, 2];
+        let run = |mode| advance(&queue, mode, 0, 1, 1, 0, Some(4));
+        assert_eq!(run(0), Some([0, 1, 0, -1]));
+        assert_eq!(run(1), Some([1, 4, 1, 0]));
+        assert_eq!(run(2), Some([2, 7, 0, 0]));
+        assert_eq!(run(3), Some([1, 4, 0, 0]));
+        let leading = [1, 1, 2, 1, 4, 0];
+        assert_eq!(advance(&leading, 0, 2, 5, 0, 5, None), Some([2, 5, 0, -1]));
+        assert_eq!(advance(&queue, 2, 2, 7, 1, 0, None), Some([2, 11, 0, 1]));
+        assert_eq!(advance(&queue, 1, 9, 0, 0, 0, None), None);
     }
 
     #[test]

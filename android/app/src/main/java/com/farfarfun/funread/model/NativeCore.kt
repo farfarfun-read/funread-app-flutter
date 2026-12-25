@@ -151,6 +151,9 @@ internal object NativeCore {
     external fun aloudText(pages: Array<CharArray>, split: Boolean, start: Int): CharArray?
     external fun speechRanges(text: CharArray, limit: Int): IntArray?
     external fun silentParagraph(types: ByteArray): Boolean
+    external fun speechMove(
+        queue: IntArray, mode: Int, index: Int, position: Int, offset: Int, page: Int, next: Int
+    ): IntArray?
     external fun speechStart(
         page: Int, start: Int, split: Boolean, last: Boolean, lastPosition: Int, count: Int,
         lengths: IntArray, ranges: IntArray, whole: IntArray

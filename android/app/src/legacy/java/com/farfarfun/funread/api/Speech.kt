@@ -48,3 +48,33 @@ internal fun speechStart(
     }
     return intArrayOf(position, index, offset)
 }
+
+internal fun speechMove(
+    queue: IntArray, mode: SpeechMove, index: Int, position: Int, offset: Int, page: Int, next: Int
+): IntArray? {
+    if (index !in 0 until queue.size / 2 || queue.size % 2 != 0) return null
+    val backward = mode == SpeechMove.PREVIOUS
+    val manual = backward || mode == SpeechMove.NEXT
+    var cursor = index
+    var pos = position
+    var skip = offset
+    do {
+        if (backward) {
+            if (cursor == 0) return intArrayOf(index, position, 0, -1)
+            cursor--
+            pos = speechStep(pos, queue[cursor * 2], skip, false)
+        } else {
+            pos = speechStep(pos, queue[cursor * 2], skip, true)
+            cursor++
+            if (cursor == queue.size / 2) return intArrayOf(index, if (manual) position else pos, 0, 1)
+        }
+        skip = 0
+    } while ((backward || mode == SpeechMove.SYSTEM_DONE) && (queue[cursor * 2 + 1] and 1) != 0)
+    if (manual && (queue[cursor * 2 + 1] and 2) != 0) pos += if (backward) 1 else -1
+    val turn = when {
+        backward && pos < page -> -1
+        mode == SpeechMove.NEXT && next >= 0 && pos >= next -> 1
+        else -> 0
+    }
+    return intArrayOf(cursor, pos, turn, 0)
+}

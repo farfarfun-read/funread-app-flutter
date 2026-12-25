@@ -224,3 +224,26 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechStart(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechMove(
+    env: JNIEnv,
+    _object: JObject,
+    queue: JIntArray,
+    mode: jint,
+    index: jint,
+    position: jint,
+    offset: jint,
+    page: jint,
+    next: jint,
+) -> jintArray {
+    let result = (|| {
+        let entries = read_ints(&env, &queue)?;
+        let next = (next >= 0).then_some(next);
+        let moved = advance(&entries, mode, index, position, offset, page, next)?;
+        let output = env.new_int_array(4).ok()?;
+        env.set_int_array_region(&output, 0, &moved).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

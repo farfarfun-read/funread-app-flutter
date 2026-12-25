@@ -11,6 +11,9 @@ import com.farfarfun.funread.receiver.MediaButtonReceiver.Command
 import com.farfarfun.funread.api.changeSpeechOnCall
 import com.farfarfun.funread.api.paragraphNumber
 import com.farfarfun.funread.api.speechPages
+import com.farfarfun.funread.api.SpeechMove
+import com.farfarfun.funread.api.speechEntries
+import com.farfarfun.funread.api.speechMove
 import com.farfarfun.funread.api.speechStart
 import com.farfarfun.funread.api.speechStep
 import org.junit.Assert.assertArrayEquals
@@ -104,6 +107,25 @@ class AloudParityTest {
                 assertEquals(if (expected < 0) -1 else expected + 1, paragraphNumber(input, pos))
             }
         }
+    }
+
+    @Test
+    fun speechMovesPreserveSilentClipsBoundariesAndPageSplitCorrections() {
+        assumeTrue(NativeCore.available)
+        val queue = speechEntries(listOf("甲😀", "……", "第二段")) { it == 2 }
+        assertArrayEquals(intArrayOf(3, 0, 2, 1, 3, 2), queue)
+        fun move(mode: SpeechMove, index: Int, pos: Int, offset: Int = 0) =
+            speechMove(queue, mode, index, pos, offset, 4, 7)
+        assertArrayEquals(intArrayOf(2, 7, 0, 0), move(SpeechMove.SYSTEM_DONE, 0, 1, 1))
+        assertArrayEquals(intArrayOf(1, 4, 0, 0), move(SpeechMove.HTTP_DONE, 0, 1, 1))
+        assertArrayEquals(intArrayOf(2, 6, 0, 0), move(SpeechMove.NEXT, 1, 4))
+        assertArrayEquals(intArrayOf(0, 0, -1, 0), move(SpeechMove.PREVIOUS, 2, 7))
+        assertArrayEquals(intArrayOf(2, 10, 0, 1), move(SpeechMove.HTTP_DONE, 2, 6))
+        assertNull(move(SpeechMove.NEXT, -1, 0))
+        assertNull(move(SpeechMove.PREVIOUS, 3, 0))
+        val leading = speechEntries(listOf("。", "——", "甲")) { false }
+        assertArrayEquals(intArrayOf(2, 5, 0, -1),
+            speechMove(leading, SpeechMove.PREVIOUS, 2, 5, 0, 0, -1))
     }
 
     @Test

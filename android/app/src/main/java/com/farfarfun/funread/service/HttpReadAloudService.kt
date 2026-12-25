@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.SpeechMove
+
 import com.farfarfun.funread.api.speechQueue
 
 import android.annotation.SuppressLint
@@ -146,15 +148,6 @@ class HttpReadAloudService : BaseReadAloudService(),
     override fun playStop() {
         exoPlayer.stop()
         playIndexJob?.cancel()
-    }
-
-    private fun updateNextPos() {
-        stepParagraph(forward = true)
-        if (nowSpeak < contentList.lastIndex) {
-            nowSpeak++
-        } else {
-            nextChapter()
-        }
     }
 
     private fun downloadAndPlayAudios() {
@@ -537,7 +530,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             Player.STATE_ENDED -> {
                 // 结束
                 playErrorNo = 0
-                updateNextPos()
+                moveSpeech(SpeechMove.HTTP_DONE)
                 exoPlayer.stop()
                 exoPlayer.clearMediaItems()
             }
@@ -565,8 +558,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             playErrorNo = 0
         }
-        updateNextPos()
-        upPlayPos()
+        if (moveSpeech(SpeechMove.HTTP_DONE)) upPlayPos()
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -584,7 +576,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 exoPlayer.prepare()
             } else {
                 exoPlayer.clearMediaItems()
-                updateNextPos()
+                moveSpeech(SpeechMove.HTTP_DONE)
             }
         }
     }

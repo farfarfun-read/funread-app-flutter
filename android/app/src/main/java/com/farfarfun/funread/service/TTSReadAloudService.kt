@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.SpeechMove
+
 import android.app.PendingIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -196,9 +198,8 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         override fun onStart(s: String) {
             LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
             textChapter?.let {
-                if (AppPattern.silentParagraph(contentList[nowSpeak])) {
-                    nextParagraph()
-                }
+                val text = contentList.getOrNull(nowSpeak) ?: return
+                if (AppPattern.silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
                 if (pageIndex + 1 < it.pageSize
                     && readAloudNumber + 1 > it.getReadLength(pageIndex + 1)
                 ) {
@@ -211,7 +212,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
 
         override fun onDone(s: String) {
             LogUtils.d(TAG, "onDone utteranceId:$s")
-            nextParagraph()
+            moveSpeech(SpeechMove.SYSTEM_DONE)
         }
 
         override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
@@ -235,25 +236,13 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 TAG,
                 "onError nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId errorCode:$errorCode"
             )
-            nextParagraph()
-        }
-
-        private fun nextParagraph() {
-            //跳过全标点段落
-            do {
-                stepParagraph(forward = true)
-                nowSpeak++
-                if (nowSpeak >= contentList.size) {
-                    nextChapter()
-                    return
-                }
-            } while (AppPattern.silentParagraph(contentList[nowSpeak]))
+            moveSpeech(SpeechMove.SYSTEM_DONE)
         }
 
         @Deprecated("Deprecated in Java")
         override fun onError(s: String) {
             LogUtils.d(TAG, "onError nowSpeak:$nowSpeak pageIndex:$pageIndex s:$s")
-            nextParagraph()
+            moveSpeech(SpeechMove.SYSTEM_DONE)
         }
 
     }
