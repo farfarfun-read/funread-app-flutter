@@ -31,16 +31,13 @@ class ChangeChapterSourceViewModel(application: Application) :
         nextChapterUrl: String?,
         success: (content: String) -> Unit,
         error: (msg: String) -> Unit
-    ) {
-        execute {
-            val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
-                ?: throw NoStackTraceException("书源不存在")
-            WebBook.getContentAwait(bookSource, book, chapter, nextChapterUrl, false)
-        }.onSuccess {
-            success.invoke(it)
-        }.onError {
-            error.invoke(it.localizedMessage ?: "获取正文出错")
-        }
+    ) = execute {
+        val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+            ?: throw NoStackTraceException("书源不存在")
+        WebBook.getContentAwait(bookSource, book, chapter, nextChapterUrl, false)
+    }.onSuccess {
+        success.invoke(it)
+    }.onError {
+        error.invoke(it.localizedMessage ?: "获取正文出错")
     }
-
 }

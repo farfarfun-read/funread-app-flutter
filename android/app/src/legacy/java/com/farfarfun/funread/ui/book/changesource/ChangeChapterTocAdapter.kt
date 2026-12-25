@@ -1,6 +1,10 @@
 package com.farfarfun.funread.ui.book.changesource
 
 import android.view.ViewGroup
+import androidx.activity.addCallback
+import androidx.core.view.isVisible
+import com.farfarfun.funread.databinding.DialogChapterChangeSourceBinding
+import com.farfarfun.funread.lib.theme.elevation
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
@@ -17,12 +21,28 @@ class ChangeChapterTocAdapter(private val callback: ChangeChapterSourceDialog) :
 
     private var durChapterIndex = 0
 
+    private val panel get() = DialogChapterChangeSourceBinding.bind(callback.requireView())
+
+    fun attach() {
+        panel.ivHideToc.setOnClickListener { callback.hideChapters() }
+        panel.flHideToc.elevation = callback.requireContext().elevation
+        callback.activity?.onBackPressedDispatcher?.addCallback(callback.viewLifecycleOwner) {
+            if (panel.clToc.isVisible) callback.hideChapters() else callback.dismissAllowingStateLoss()
+        }
+    }
+
+    fun loading() { panel.loadingToc.isVisible = true }
+    fun hide() { panel.clToc.isVisible = false }
+
     fun show(chapters: List<BookChapter>?, current: Int) {
-        val list = callback.requireView().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler_view_toc)
+        val binding = panel
+        binding.clToc.isVisible = true
+        binding.loadingToc.isVisible = chapters == null
+        val list = binding.recyclerViewToc
         if (list.adapter !== this) list.adapter = this
         durChapterIndex = current
         setItems(chapters)
-        if (chapters != null) list.scrollToPosition(current - 5)
+        if (chapters != null) list.scrollToPosition((current - 5).coerceAtLeast(0))
     }
 
     override fun getViewBinding(parent: ViewGroup): ItemChapterListBinding {

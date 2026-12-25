@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chapters.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/changeSource');
@@ -32,8 +33,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             rows.first['url'] != _rows.first['url'] && rows.any((row) => row['url'] == _rows.first['url']);
         setState(() => _rows = rows);
         if (firstChanged) _scroll('top');
-      } else if (call.method == 'dismissPicker' && mounted && Navigator.canPop(context)) {
-        Navigator.pop(context);
+      } else if (call.method == 'dismissPicker' && mounted) {
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        } else if (_panel['toc']?['visible'] == true) {
+          await _channel.invokeMethod<void>('hideChapters');
+        }
       } else if (call.method == 'panel' && mounted) {
         setState(() => _panel = call.arguments);
       }
@@ -209,12 +214,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     if (config == null) return const SizedBox.shrink();
     final text = Color(config['text']);
+    final Map? toc = _panel['toc'];
     Widget arrow(String key, IconData icon, String target) => SizedBox.square(dimension: 36,
       child: IconButton(padding: EdgeInsets.zero, tooltip: config['labels'][key],
         icon: Icon(icon, color: text), onPressed: () => _scroll(target)));
     return ReaderTheme(config: config, child: Scaffold(
       backgroundColor: Color(config['background']),
-      body: Column(children: [
+      body: Stack(children: [Column(children: [
         _toolbar(config),
         SizedBox(height: 2, child: _panel['searching'] == true ? const LinearProgressIndicator() : null),
         Expanded(child: Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
@@ -230,6 +236,20 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
                 style: TextStyle(color: text, fontSize: 12))))),
             arrow('up', Icons.arrow_drop_up, 'top'), arrow('down', Icons.arrow_drop_down, 'bottom'),
           ]))),
+      ]),
+        if (toc != null && toc['visible'] == true)
+          Positioned.fill(top: kToolbarHeight, child: Material(color: Color(config['background']),
+            child: Column(children: [
+              Material(color: Color(config['background']), elevation: 4, child: Tooltip(
+                message: config['labels']['hide'], child: InkWell(
+                  onTap: () => _channel.invokeMethod<void>('hideChapters'),
+                  child: SizedBox(height: 36, width: double.infinity,
+                    child: Icon(Icons.keyboard_arrow_down, color: text))))),
+              Expanded(child: Stack(fit: StackFit.expand, children: [
+                ChapterListScreen(key: ValueKey(toc['generation'])),
+                if (toc['busy'] == true) const AbsorbPointer(child: Center(child: CircularProgressIndicator())),
+              ])),
+            ]))),
       ]),
     ));
   }

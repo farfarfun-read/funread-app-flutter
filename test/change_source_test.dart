@@ -24,7 +24,7 @@ void main() {
             'red': 0xffff0000, 'lightRed': 0xffffcccc, 'blue': 0xff0000ff, 'lightBlue': 0xffccccff,
             'labels': {for (final key in ['like', 'dislike', 'top', 'bottom', 'edit', 'disable', 'delete',
               'screen', 'refresh', 'stop', 'up', 'down', 'more', 'manage', 'refreshList', 'checkAuthor',
-              'loadWords', 'loadInfo', 'loadToc', 'group', 'all', 'close']) key: key},
+              'loadWords', 'loadInfo', 'loadToc', 'group', 'all', 'close', 'hide']) key: key},
           };
         }
         if (call.method == 'ready') {
@@ -90,6 +90,29 @@ void main() {
       await tester.tap(find.byTooltip('close'));
       await tester.pumpAndSettle();
       expect(calls.last.arguments, {'key': 'screen', 'value': ''});
+      if (chapter) {
+        const chapters = MethodChannel('funread/chapters');
+        messenger.setMockMethodCallHandler(chapters, (call) async {
+          if (call.method == 'config') {
+            return {'picker': true, 'background': 0xffffffff, 'volume': 0xffcccccc,
+              'accent': 0xff006622, 'text': 0xff333333, 'secondary': 0xff666666,
+              'labels': {'success': 'selected'}};
+          }
+          if (call.method == 'ready') {
+            return {'current': 0, 'start': 0, 'generation': 2, 'label': '', 'meta': [0], 'words': false};
+          }
+          return [[0, 'CI First', null, null, false, false, true]];
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(chapters, null));
+        await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
+          const MethodCall('panel', {'toc': {'visible': true, 'generation': 2}})), null);
+        await tester.pumpAndSettle();
+        expect(find.text('CI First'), findsOneWidget);
+        await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), null);
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'hideChapters');
+      }
     });
   }
 }

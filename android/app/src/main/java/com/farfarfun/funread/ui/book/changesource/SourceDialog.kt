@@ -27,13 +27,12 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-abstract class SourceDialog(layout: Int) : BaseDialogFragment(layout) {
+abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourceLayout(chapterMode)) {
     abstract val viewModel: ChangeBookSourceViewModel
     abstract fun selectSource(searchBook: SearchBook)
     protected val callBack: ChangeBookSourceDialog.CallBack? get() = activity as? ChangeBookSourceDialog.CallBack
     val oldBookUrl get() = callBack?.oldBook?.bookUrl
     val results: ChangeSourceAdapter by lazy { ChangeSourceAdapter(this) }
-    val chapterMode get() = this is ChangeChapterSourceDialog
     val heading get() = (viewModel as? ChangeChapterSourceViewModel)?.chapterTitle ?: viewModel.name
     var groups: List<String> = emptyList()
         private set

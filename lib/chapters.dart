@@ -51,7 +51,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
       _config = await _channel.invokeMapMethod('config');
       if (!mounted) return;
       final state = await _channel.invokeMapMethod('ready');
-      if (mounted) _replace(state!);
+      if (mounted && state != null) _replace(state);
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }

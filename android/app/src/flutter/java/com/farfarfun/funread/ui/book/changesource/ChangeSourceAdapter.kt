@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.book.changesource
 
 import android.view.View
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.base.readerChannel
+import io.flutter.embedding.engine.FlutterEngine
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -8,6 +11,8 @@ import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.alert
 import io.flutter.plugin.common.MethodCall
+
+internal fun sourceLayout(chapter: Boolean) = R.layout.dialog_change_source
 
 class ChangeSourceAdapter(private val host: SourceDialog) {
     private var books = emptyList<SearchBook>()
@@ -52,8 +57,20 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
         private val host get() = requireParentFragment() as SourceDialog
         private val adapter get() = host.results
         private var ready = false
+        private var showingChapters = false
+
+        private val toc get() = (host as? ChangeChapterSourceDialog)?.tocAdapter
+
+        override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+            super.configureFlutterEngine(flutterEngine)
+            if (host.chapterMode) requireContext().readerChannel(
+                flutterEngine, lifecycleScope, "chapters", mapOf("success" to R.string.success),
+                { mapOf("picker" to true, "volume" to requireContext().getColor(R.color.btn_bg_press)) }
+            ) { toc?.handle(it) }
+        }
 
         override val labels = mapOf(
+            "hide" to R.string.hide,
             "screen" to R.string.screen, "refresh" to R.string.refresh, "stop" to R.string.stop,
             "manage" to R.string.book_source_manage, "refreshList" to R.string.refresh_list,
             "checkAuthor" to R.string.checkAuthor, "loadWords" to R.string.load_word_count,
@@ -84,8 +101,15 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
         }
 
         fun updatePanel() {
-            if (ready) channel.invokeMethod("panel", mapOf(
-                "searching" to host.searching, "progress" to host.progress,
+            if (!ready) return
+            val chapters = toc?.state()
+            val visible = chapters?.get("visible") == true
+            if (visible != showingChapters) {
+                showingChapters = visible
+                if (visible) capturePickerBack(host.dialog) else releasePickerBack()
+            }
+            channel.invokeMethod("panel", mapOf(
+                "toc" to chapters, "searching" to host.searching, "progress" to host.progress,
                 "groups" to host.groups, "group" to AppConfig.searchGroup,
                 "checkAuthor" to AppConfig.changeSourceCheckAuthor,
                 "loadInfo" to AppConfig.changeSourceLoadInfo, "loadToc" to AppConfig.changeSourceLoadToc,
@@ -104,7 +128,11 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
                 return null
             }
             if (call.method == "pickerClosed") {
-                releasePickerBack()
+                if (!showingChapters) releasePickerBack()
+                return null
+            }
+            if (call.method == "hideChapters") {
+                (host as? ChangeChapterSourceDialog)?.hideChapters()
                 return null
             }
             if (call.method == "command") {

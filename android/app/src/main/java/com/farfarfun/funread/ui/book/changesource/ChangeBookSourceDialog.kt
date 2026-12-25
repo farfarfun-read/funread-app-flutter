@@ -14,7 +14,7 @@ import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 /**
  * 换源界面
  */
-class ChangeBookSourceDialog() : SourceDialog(R.layout.dialog_book_change_source) {
+class ChangeBookSourceDialog() : SourceDialog(false) {
     constructor(name: String, author: String) : this() {
         arguments = Bundle().apply {
             putString("name", name)

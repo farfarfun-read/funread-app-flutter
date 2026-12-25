@@ -37,6 +37,8 @@ import splitties.init.appCtx
 import splitties.views.onLongClick
 
 
+internal fun sourceLayout(chapter: Boolean) = if (chapter) R.layout.dialog_chapter_change_source else R.layout.dialog_book_change_source
+
 class ChangeSourceAdapter(
     private val host: SourceDialog
 ) : DiffRecyclerAdapter<SearchBook, ItemChangeSourceBinding>(host.requireContext()) {
