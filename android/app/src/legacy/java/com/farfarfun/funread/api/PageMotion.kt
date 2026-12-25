@@ -112,3 +112,25 @@ internal fun curlGeometry(width: Int, cx: Int, cy: Int, x: Float, y: Float, outp
     output[21] = 2 * f * g
     output[22] = 1 - 2 * f * f
 }
+
+internal fun Touch.handle(event: TouchEvent, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Touch {
+    if (event == TouchEvent.DOWN) return if (selected) Touch.CLEAR else Touch.PRESS
+    val pressed = this == Touch.PRESS || this == Touch.CLEAR
+    val moving = this == Touch.MOVE || this == Touch.SELECT
+    if (!pressed && !moving && this != Touch.HOLD) return Touch.IGNORE
+    return when (event) {
+        TouchEvent.MOVE -> when {
+            !moving && abs(dx) <= slop && abs(dy) <= slop -> Touch.IGNORE
+            selected -> Touch.SELECT
+            else -> Touch.MOVE
+        }
+        TouchEvent.TIMEOUT -> if (pressed) Touch.HOLD else Touch.IGNORE
+        TouchEvent.UP, TouchEvent.CANCEL -> when {
+            event == TouchEvent.UP && this == Touch.PRESS && !dragged -> Touch.TAP
+            selected -> Touch.MENU
+            dragged -> Touch.RELEASE
+            else -> Touch.END
+        }
+        else -> Touch.IGNORE
+    }
+}

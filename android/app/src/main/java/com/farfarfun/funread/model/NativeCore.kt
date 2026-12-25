@@ -125,6 +125,7 @@ internal object NativeCore {
         forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
+    external fun readerTouch(previous: Int, event: Int, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Int
     external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
     external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean
     external fun turnLayers(width: Int, offset: Float, forward: Boolean, cover: Boolean): FloatArray?

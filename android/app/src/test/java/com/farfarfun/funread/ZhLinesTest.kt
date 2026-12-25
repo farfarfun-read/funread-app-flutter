@@ -1,5 +1,8 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.Touch
+import com.farfarfun.funread.api.TouchEvent
+import com.farfarfun.funread.api.handle
 import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.api.scrollStep
@@ -29,6 +32,24 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun readerTouchPreservesSlopAndSelectionPriority() {
+        assumeTrue(NativeCore.available)
+        fun Touch.input(event: TouchEvent, y: Float = 0f, selected: Boolean = false, dragged: Boolean = false) =
+            handle(event, 0f, y, 5, selected, dragged)
+        assertEquals(Touch.IGNORE, Touch.END.input(TouchEvent.UP))
+        assertEquals(Touch.CLEAR, Touch.END.input(TouchEvent.DOWN, selected = true))
+        assertEquals(Touch.END, Touch.CLEAR.input(TouchEvent.UP))
+        assertEquals(Touch.IGNORE, Touch.PRESS.input(TouchEvent.MOVE, -5f))
+        assertEquals(Touch.MOVE, Touch.PRESS.input(TouchEvent.MOVE, 5.01f))
+        assertEquals(Touch.MOVE, Touch.MOVE.input(TouchEvent.MOVE))
+        assertEquals(Touch.HOLD, Touch.PRESS.input(TouchEvent.TIMEOUT))
+        assertEquals(Touch.SELECT, Touch.HOLD.input(TouchEvent.MOVE, 6f, true))
+        assertEquals(Touch.MENU, Touch.SELECT.input(TouchEvent.CANCEL, selected = true, dragged = true))
+        assertEquals(Touch.RELEASE, Touch.MOVE.input(TouchEvent.UP, dragged = true))
+        assertEquals(Touch.TAP, Touch.PRESS.input(TouchEvent.UP))
+    }
+
     @Test
     fun finalColumnCoordinatesMatchLegacyIndentAndOverflow() {
         assumeTrue(NativeCore.available)

@@ -22,3 +22,6 @@ internal fun turnDelta(
 internal fun curlGeometry(width: Int, cx: Int, cy: Int, x: Float, y: Float, output: FloatArray) {
     check(NativeCore.curlGeometry(width, cx, cy, x, y, output))
 }
+
+internal fun Touch.handle(event: TouchEvent, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean) =
+    Touch.entries[NativeCore.readerTouch(ordinal, event.ordinal, dx, dy, slop, selected, dragged)]

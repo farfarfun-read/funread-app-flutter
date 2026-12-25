@@ -1,3 +1,53 @@
+// Active actions are also the state for the next event. Ignore leaves it unchanged.
+#[repr(i32)]
+#[derive(Debug, PartialEq)]
+pub(crate) enum Touch {
+    Ignore,
+    Press,
+    Clear,
+    Hold,
+    Move,
+    Select,
+    Tap,
+    Menu,
+    Release,
+    End,
+}
+
+pub(crate) fn touch(
+    previous: i32,
+    event: i32,
+    [dx, dy]: [f32; 2],
+    slop: i32,
+    selected: bool,
+    dragged: bool,
+) -> Touch {
+    use Touch::*;
+    if event == 0 {
+        return if selected { Clear } else { Press };
+    }
+    let moving = previous == Move as i32 || previous == Select as i32;
+    let pressed = previous == Press as i32 || previous == Clear as i32;
+    if !moving && !pressed && previous != Hold as i32 {
+        return Ignore;
+    }
+    match event {
+        1 if moving || dx.abs() > slop as f32 || dy.abs() > slop as f32 => {
+            if selected {
+                Select
+            } else {
+                Move
+            }
+        }
+        2 if pressed => Hold,
+        3 if previous == Press as i32 && !dragged => Tap,
+        3 | 4 if selected => Menu,
+        3 | 4 if dragged => Release,
+        3 | 4 => End,
+        _ => Ignore,
+    }
+}
+
 pub(crate) fn drag(delta_x: f32, delta_y: f32, slop_squared: i32) -> bool {
     let x = delta_x as i32;
     let y = delta_y as i32;
@@ -181,6 +231,26 @@ pub(crate) fn turn_delta(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_uninterrupted_press_taps_and_cancel_can_finish_selection() {
+        use Touch::*;
+        let next = |state: Touch, event, distance, selected, dragged| {
+            touch(state as i32, event, [distance, 0.0], 8, selected, dragged)
+        };
+        assert_eq!(next(Ignore, 0, 0., true, false), Clear);
+        assert_eq!(next(Clear, 3, 0., false, false), End);
+        assert_eq!(next(Press, 1, -8., false, false), Ignore);
+        assert_eq!(next(Press, 1, -8.01, false, false), Move);
+        assert_eq!(next(Move, 1, 0., false, false), Move);
+        assert_eq!(next(Move, 3, 0., false, true), Release);
+        assert_eq!(next(Press, 2, 0., false, false), Hold);
+        assert_eq!(next(Hold, 1, 10., true, false), Select);
+        assert_eq!(next(Select, 4, 0., true, true), Menu);
+        assert_eq!(next(Press, 3, 0., false, false), Tap);
+        assert_eq!(next(Press, 4, 0., false, false), End);
+        assert_eq!(next(End, 3, 0., false, false), Ignore);
+    }
 
     #[test]
     fn slide_and_cover_translate_different_layers_and_reject_reverse_drag() {

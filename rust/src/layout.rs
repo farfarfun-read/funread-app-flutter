@@ -722,3 +722,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBreak(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerTouch(
+    _env: JNIEnv,
+    _object: JObject,
+    previous: jint,
+    event: jint,
+    dx: jfloat,
+    dy: jfloat,
+    slop: jint,
+    selected: jboolean,
+    dragged: jboolean,
+) -> jint {
+    page_motion::touch(previous, event, [dx, dy], slop, selected != 0, dragged != 0) as jint
+}
