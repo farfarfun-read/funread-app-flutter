@@ -19,7 +19,7 @@ void main() {
       }
       if (call.method == 'config') {
         return {
-          'values': [13, 42, 7, 17], 'text': 0xff222222, 'accent': 0xff00aa44,
+          'limits': [45, 100, 20, 20], 'values': [13, 42, 7, 17], 'text': 0xff222222, 'accent': 0xff00aa44,
           'background': 0xffffffff, 'divider': 0xffdddddd, 'minus': pixel, 'plus': pixel,
           'checkFill': 0xffffffff, 'checkEdge': 0x30000000,
           'weight': 0, 'converter': 1, 'share': false, 'selected': 0, 'animation': 1,
@@ -80,7 +80,7 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') {
           return {
-            'values': values, 'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
+            'limits': List.filled(values.length, 255), 'values': values, 'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
             'minus': pixel, 'plus': pixel,
             'labels': {for (final key in ['minus', 'plus', 'color', 'brightness', 'epaper', 'threshold']) key: key},
           };
@@ -123,7 +123,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'text': 0xff202020, 'accent': 0xff00aa44,
-          'mode': 0, 'values': [12, 42, 43], 'minus': pixel, 'plus': pixel,
+          'mode': 0, 'limits': [10, 100, 100], 'values': [12, 42, 43], 'minus': pixel, 'plus': pixel,
           'labels': {for (final key in ['title', 'start', 'center', 'hide', 'size', 'top', 'bottom',
             'minus', 'plus', 'header', 'footer', 'both', 'visibility', 'left', 'middle', 'right',
             'color', 'dividerColor']) key: key},
@@ -175,6 +175,7 @@ void main() {
           'background': 0xffffffff, 'text': 0xff333333, 'secondary': 0xff777777, 'accent': 0xff006622,
           'labels': {'header': '页眉', 'body': '正文', 'footer': '页脚', 'line': '显示线',
             'top': '上', 'left': '左', 'right': '右', 'bottom': '下', 'minus': '减', 'plus': '加'},
+          'limits': [100, 100, 100, 100, 200, 100, 100, 100, 100, 100, 100, 100],
           'header': true, 'footer': false, 'values': [-2, 1, 2, 3, 150, 150, 6, 7, 8, 9, 10, 11],
           'minus': pixel, 'plus': pixel,
         };

@@ -1,3 +1,14 @@
+pub(crate) fn slider_limits(panel: &str) -> Option<&'static [i32]> {
+    Some(match panel {
+        "readStyle" => &[45, 100, 20, 20],
+        "padding" => &[100, 100, 100, 100, 200, 100, 100, 100, 100, 100, 100, 100],
+        "tips" => &[10, 100, 100],
+        "mangaFilter" => &[255; 5],
+        "mangaEpaper" => &[255],
+        _ => return None,
+    })
+}
+
 pub(crate) fn number_bounds(key: &str) -> Option<[i32; 2]> {
     Some(match key {
         "preDownloadNum" | "pageTouchSlop" => [0, 9999],
@@ -104,6 +115,16 @@ mod tests {
         assert_eq!(keep_awake(-1, 30000, false), -1);
         assert_eq!(keep_awake(60, 30000, true), -1);
         assert_eq!(keep_awake(i32::MAX, 0, false), 2147483647000);
+    }
+
+    #[test]
+    fn sliders_follow_the_original_panel_order() {
+        assert_eq!(slider_limits("readStyle").unwrap(), [45, 100, 20, 20]);
+        assert_eq!(slider_limits("padding").unwrap()[4], 200);
+        assert_eq!(slider_limits("tips").unwrap(), [10, 100, 100]);
+        assert_eq!(slider_limits("mangaFilter").unwrap(), [255; 5]);
+        assert_eq!(slider_limits("mangaEpaper").unwrap(), [255]);
+        assert!(slider_limits("unknown").is_none());
     }
 
     #[test]

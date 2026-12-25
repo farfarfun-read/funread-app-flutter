@@ -99,7 +99,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
 ) -> jintArray {
     let result = (|| {
         let mut slots = [0; 6];
-        if env.get_array_length(&current).ok()? != 6 || !(0..6).contains(&index) {
+        if env.get_array_length(&current).ok()? != 6
+            || !(0..6).contains(&index)
+            || !(0..=11).contains(&value)
+        {
             return None;
         }
         env.get_int_array_region(&current, 0, &mut slots).ok()?;
@@ -823,6 +826,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_numberBounds(
         let bounds = reader_settings::number_bounds(&key)?;
         let output = env.new_int_array(2).ok()?;
         env.set_int_array_region(&output, 0, &bounds).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sliderLimits(
+    mut env: JNIEnv,
+    _object: JObject,
+    panel: JString,
+) -> jintArray {
+    let result = (|| {
+        let name: String = env.get_string(&panel).ok()?.into();
+        let limits = reader_settings::slider_limits(&name)?;
+        let output = env.new_int_array(limits.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, limits).ok()?;
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

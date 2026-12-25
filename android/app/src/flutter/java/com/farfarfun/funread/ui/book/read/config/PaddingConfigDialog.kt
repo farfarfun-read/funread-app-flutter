@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ReaderSliders
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -48,17 +49,8 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
             "left" to R.string.padding_left, "right" to R.string.padding_right,
             "minus" to R.string.reduce, "plus" to R.string.plus
         )
-        private val edges = listOf(
-            ReadBookConfig::headerPaddingTop, ReadBookConfig::headerPaddingBottom,
-            ReadBookConfig::headerPaddingLeft, ReadBookConfig::headerPaddingRight,
-            ReadBookConfig::paddingTop, ReadBookConfig::paddingBottom,
-            ReadBookConfig::paddingLeft, ReadBookConfig::paddingRight,
-            ReadBookConfig::footerPaddingTop, ReadBookConfig::footerPaddingBottom,
-            ReadBookConfig::footerPaddingLeft, ReadBookConfig::footerPaddingRight
-        )
-
         override fun settings() = mapOf(
-            "values" to edges.map { it.get() },
+            "values" to ReaderSliders.paddingValues(), "limits" to ReaderSliders.padding,
             "header" to ReadBookConfig.showHeaderLine, "footer" to ReadBookConfig.showFooterLine,
             "menu" to requireContext().getCompatColor(R.color.background_menu),
             "stroke" to requireContext().getCompatColor(R.color.transparent30),
@@ -71,7 +63,7 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
             when (call.method) {
                 "edge" -> {
                     val i = call.argument<Int>("index")!!
-                    edges[i].set(call.argument<Int>("value")!!.coerceIn(0, if (i == 4) 200 else 100))
+                    ReaderSliders.setPadding(i, requireNotNull(call.argument<Int>("value")))
                     body = i in 4..7
                 }
                 "header" -> ReadBookConfig.showHeaderLine = call.arguments as Boolean

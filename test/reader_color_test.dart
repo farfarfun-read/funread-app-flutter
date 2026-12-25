@@ -21,7 +21,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: ReaderColor()));
+    await tester.pumpWidget(const MaterialApp(restorationScopeId: 'readerColor', home: ReaderColor()));
     await tester.pumpAndSettle();
     return calls;
   }
@@ -40,6 +40,10 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'FEECEB');
     await tester.enterText(find.byType(TextField), '#123abc');
     await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    await tester.restartAndRestore();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '#123abc');
     expect(calls, isEmpty);
     await tester.tap(find.text('选择'));
     expect(calls.single.method, 'select');

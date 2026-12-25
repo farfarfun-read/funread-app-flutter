@@ -4,7 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.ReaderSliders
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -55,14 +55,6 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             "both" to R.string.header_footer, "color" to R.string.text_color,
             "dividerColor" to R.string.tip_divider_color
         )
-        private val sizes = listOf(
-            ReadBookConfig::titleSize, ReadBookConfig::titleTopSpacing, ReadBookConfig::titleBottomSpacing
-        )
-        private val slots = listOf(
-            ReadTipConfig::tipHeaderLeft, ReadTipConfig::tipHeaderMiddle, ReadTipConfig::tipHeaderRight,
-            ReadTipConfig::tipFooterLeft, ReadTipConfig::tipFooterMiddle, ReadTipConfig::tipFooterRight
-        )
-
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
             observeEvent<String>(EventBus.TIP_COLOR) { channel.invokeMethod("choices", choices()) }
@@ -72,7 +64,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             mapOf(
                 "header" to getHeaderModes(requireContext())[headerMode].orEmpty(),
                 "footer" to getFooterModes(requireContext())[footerMode].orEmpty(),
-                "slots" to slots.map { tipNames.getOrElse(tipValues.indexOf(it.get())) { tipNames[none] } },
+                "slots" to ReaderSliders.slotValues().map { tipNames.getOrElse(tipValues.indexOf(it)) { tipNames[none] } },
                 "color" to if (tipColor == 0) tipColorNames.first() else "#${tipColor.hexString}",
                 "dividerColor" to when (tipDividerColor) {
                     -1, 0 -> tipDividerColorNames[tipDividerColor + 1]
@@ -83,7 +75,8 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
 
         override fun settings() = with(ReadTipConfig) {
             mapOf(
-                "mode" to ReadBookConfig.titleMode, "values" to sizes.map { it.get() },
+                "mode" to ReadBookConfig.titleMode, "values" to ReaderSliders.titleValues(),
+                "limits" to ReaderSliders.tips,
                 "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
                 "plus" to requireContext().drawableBytes(R.drawable.ic_add),
                 "choices" to choices(),
@@ -108,7 +101,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                 }
                 "edge" -> {
                     val i = requireNotNull(call.argument<Int>("index"))
-                    sizes[i].set(requireNotNull(call.argument<Int>("value")).coerceIn(0, if (i == 0) 10 else 100))
+                    ReaderSliders.setTitle(i, requireNotNull(call.argument<Int>("value")))
                     postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
                 }
                 "select" -> {
@@ -118,14 +111,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                         when (field) {
                             "header" -> headerMode = getHeaderModes(requireContext()).keys.elementAt(i)
                             "footer" -> footerMode = getFooterModes(requireContext()).keys.elementAt(i)
-                            "slots" -> {
-                                val index = requireNotNull(call.argument<Int>("slot"))
-                                require(index in slots.indices)
-                                val value = tipValues[i]
-                                val current = IntArray(slots.size) { slots[it].get() }
-                                val updated = checkNotNull(NativeCore.tipSlots(current, index, value))
-                                slots.forEachIndexed { j, slot -> slot.set(updated[j]) }
-                            }
+                            "slots" -> ReaderSliders.setSlot(requireNotNull(call.argument<Int>("slot")), i)
                             "color", "dividerColor" -> {
                                 val text = field == "color"
                                 val custom = if (text) 1 else 2

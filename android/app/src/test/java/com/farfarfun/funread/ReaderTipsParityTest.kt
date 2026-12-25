@@ -124,5 +124,9 @@ class ReaderTipsParityTest {
         assertNull(NativeCore.tipSlots(IntArray(5), 2, 3))
         assertNull(NativeCore.tipSlots(IntArray(6), -1, 3))
         assertNull(NativeCore.tipSlots(IntArray(6), 6, 3))
+        assertNull(NativeCore.tipSlots(IntArray(6), 0, -1))
+        assertNull(NativeCore.tipSlots(IntArray(6), 0, 12))
+        assertArrayEquals(intArrayOf(10, 100, 100), NativeCore.sliderLimits("tips"))
+        assertNull(NativeCore.sliderLimits("unknown"))
     }
 }

@@ -18,7 +18,7 @@ class ReaderColor extends StatefulWidget {
   State<ReaderColor> createState() => _ReaderColorState();
 }
 
-class _ReaderColorState extends State<ReaderColor> {
+class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   final _hex = TextEditingController();
   Map? _config;
   late Color _initial;
@@ -31,6 +31,33 @@ class _ReaderColorState extends State<ReaderColor> {
   Color get color => _hsv.toColor();
   String label(String name) => _config!['labels'][name];
   String hex(Color value) => value.toARGB32().toRadixString(16).substring(2).toUpperCase();
+
+  @override
+  String get restorationId => 'draft';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    if (_config != null) _restoreDraft();
+  }
+
+  void _restoreDraft() {
+    _custom = bucket?.read<bool>('custom') ?? _config!['custom'];
+    _base = Color(bucket?.read<int>('base') ?? _initial.toARGB32());
+    _hsv = HSVColor.fromColor(_initial);
+    _hsv = HSVColor.fromAHSV(1, bucket?.read<double>('hue') ?? _hsv.hue,
+        bucket?.read<double>('saturation') ?? _hsv.saturation,
+        bucket?.read<double>('brightness') ?? _hsv.value);
+    _hex.text = bucket?.read<String>('hex') ?? hex(color);
+  }
+
+  void _saveDraft() {
+    bucket?.write('custom', _custom);
+    bucket?.write('base', _base.toARGB32());
+    bucket?.write('hue', _hsv.hue);
+    bucket?.write('saturation', _hsv.saturation);
+    bucket?.write('brightness', _hsv.value);
+    bucket?.write('hex', _hex.text);
+  }
 
   @override
   void initState() {
@@ -53,10 +80,8 @@ class _ReaderColorState extends State<ReaderColor> {
         if (!mounted) return;
         setState(() {
           _config = config;
-          _custom = config['custom'];
-          _initial = _base = Color(config['color'] | 0xff000000);
-          _hsv = HSVColor.fromColor(_initial);
-          _hex.text = hex(color);
+          _initial = Color(config['color'] | 0xff000000);
+          _restoreDraft();
           _busy = false;
           _error = null;
         });
@@ -75,6 +100,7 @@ class _ReaderColorState extends State<ReaderColor> {
     setState(() {
       _hsv = next;
       _hex.text = hex(color);
+      _saveDraft();
     });
   }
 
@@ -82,6 +108,7 @@ class _ReaderColorState extends State<ReaderColor> {
     final digits = text.replaceFirst('#', '');
     final value = digits.length == 3 ? digits.split('').map((d) => '0$d').join() : digits;
     setState(() => _hsv = HSVColor.fromColor(Color(0xff000000 | (int.tryParse(value, radix: 16) ?? 0))));
+    _saveDraft();
   }
 
   Widget _swatch(Color value, {bool shade = false}) {
@@ -187,6 +214,7 @@ class _ReaderColorState extends State<ReaderColor> {
             _custom = !_custom;
             _base = color;
             _hex.text = hex(color);
+            _saveDraft();
           }), child: Text(label(_custom ? 'presets' : 'custom'))),
           TextButton(onPressed: () => _invoke('select'), child: Text(label('ok'))),
         ]),

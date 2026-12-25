@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.view.ViewGroup
 import androidx.core.graphics.drawable.toBitmap
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ReaderSliders
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -65,8 +66,7 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
 
         private fun state() = with(ReadBookConfig) {
             mapOf(
-                "values" to listOf(textSize - 5, (letterSpacing * 100).toInt() + 50,
-                    lineSpacingExtra, paragraphSpacing),
+                "values" to ReaderSliders.styleValues(), "limits" to ReaderSliders.style,
                 "share" to shareLayout, "selected" to styleSelect,
                 "weight" to textBold, "converter" to AppConfig.chineseConverterType,
                 "animation" to ReadBook.pageAnim()
@@ -109,14 +109,8 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
                     host.reader.showPaddingConfig()
                 }
                 "edge" -> {
-                    val v = call.argument<Int>("value") ?: return null
-                    when (call.argument<Int>("index")) {
-                        0 -> ReadBookConfig.textSize = v.coerceIn(0, 45) + 5
-                        1 -> ReadBookConfig.letterSpacing = (v.coerceIn(0, 100) - 50) / 100f
-                        2 -> ReadBookConfig.lineSpacingExtra = v.coerceIn(0, 20)
-                        3 -> ReadBookConfig.paragraphSpacing = v.coerceIn(0, 20)
-                        else -> return null
-                    }
+                    ReaderSliders.setStyle(requireNotNull(call.argument<Int>("index")),
+                        requireNotNull(call.argument<Int>("value")))
                     postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
                     return null
                 }

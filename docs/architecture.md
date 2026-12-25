@@ -484,3 +484,7 @@ Flutter 数字输入 → NumberSettings → Rust reader_settings 校验七个键
 ### 设置维护
 
 Flutter 确认框只提交维护动作。MaintenanceApi 从应用上下文取目录，不接受页面传入路径。Rust maintenance 在首次删除前检查两处目标的目录类型和名称，拒绝根目录符号链接，保留系统 WebView 根目录。清理中途失败可能已有部分文件被删除，提示失败，可重试，不重启。数据库整理通过 Room 的写连接执行 VACUUM。legacy 仍用原文件工具。
+
+### 阅读滑块和选色草稿
+
+Rust reader_settings 提供样式、边距、标题和两类漫画滤镜上限。ReaderSliders 按同一组上限约束阅读样式写入，Flutter 只用返回值配置滑块。页眉页脚六槽修改校验目标位置和内容编号后再写入。选色路由独立使用 Flutter 状态恢复，保留色阶基色、HSV、输入原文和活动面板，只有确认操作会写入偏好。

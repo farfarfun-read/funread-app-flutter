@@ -78,6 +78,8 @@ class FunRead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
+    restorationScopeId: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/readerColor'
+        ? 'readerColor' : null,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [
       Locale('en'),

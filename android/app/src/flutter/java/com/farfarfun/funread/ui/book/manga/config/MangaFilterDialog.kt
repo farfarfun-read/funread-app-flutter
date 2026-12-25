@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ReaderSliders
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -53,8 +54,10 @@ abstract class MangaFilterDialog : MangaSettingsDialog() {
             "minus" to R.string.reduce, "plus" to R.string.plus
         )
 
+        private val limits get() = if (host is MangaEpaperDialog) ReaderSliders.epaper else ReaderSliders.manga
+
         override fun settings() = mapOf(
-            "values" to host.values,
+            "values" to host.values, "limits" to limits,
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
             "plus" to requireContext().drawableBytes(R.drawable.ic_add)
         )
@@ -62,7 +65,11 @@ abstract class MangaFilterDialog : MangaSettingsDialog() {
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
                 "height" -> host.resize(call.arguments as Int)
-                "edge" -> host.change(call.argument<Int>("index")!!, call.argument<Int>("value")!!.coerceIn(0, 255))
+                "edge" -> {
+                    val index = requireNotNull(call.argument<Int>("index"))
+                    require(index in limits.indices)
+                    host.change(index, requireNotNull(call.argument<Int>("value")).coerceIn(0, limits[index]))
+                }
                 else -> error("Unknown manga filter action")
             }
             return null

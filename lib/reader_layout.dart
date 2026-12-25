@@ -24,8 +24,7 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
   late List<int> _values;
   late final _channel = MethodChannel('funread/${widget.page}');
 
-  int _max(int i) => widget.style ? const [45, 100, 20, 20][i]
-      : widget.manga ? 255 : widget.tips && i == 0 ? 10 : i == 4 ? 200 : 100;
+  int _max(int i) => _config!['limits'][i] as int;
 
   @override
   void initState() {
