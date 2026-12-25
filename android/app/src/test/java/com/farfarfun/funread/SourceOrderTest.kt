@@ -19,6 +19,25 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun supersededLookupCannotRestartOrEndTheNextSearch() = kotlinx.coroutines.runBlocking {
+        val transitions = mutableListOf<Boolean>()
+        val lookup = com.farfarfun.funread.api.SourceLookup(this) { transitions.add(it) }
+        val first = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val last = kotlinx.coroutines.CompletableDeferred<Unit>()
+        lookup.start {
+            first.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        first.await()
+        lookup.start { error("superseded before dispatch") }
+        lookup.start { last.complete(Unit) }
+        last.await()
+        kotlinx.coroutines.yield()
+        assertEquals(false, lookup.active)
+        assertEquals(listOf(true, true, true, false), transitions)
+    }
+
+    @Test
     fun candidateCatalogSeparatesAmbiguousKeysAndDropsOversizedReplacements() {
         assumeTrue(NativeCore.available)
         val catalog = com.farfarfun.funread.api.SourceCatalog()
