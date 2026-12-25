@@ -10,6 +10,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
@@ -86,29 +87,19 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
             val changeSourceDelay = AppConfig.batchChangeSourceDelay * 1000L
             books.forEachIndexed { index, book ->
                 batchChangeSourceProcessLiveData.postValue("${index + 1} / ${books.size}")
-                if (book.isLocal) return@forEachIndexed
-                if (book.origin == source.bookSourceUrl) return@forEachIndexed
-                val newBook = WebBook.preciseSearchAwait(source, book.name, book.author)
-                    .onFailure {
-                        AppLog.put("搜索书籍出错\n${it.localizedMessage}", it, true)
-                    }.getOrNull() ?: return@forEachIndexed
-                kotlin.runCatching {
-                    if (newBook.tocUrl.isEmpty()) {
-                        WebBook.getBookInfoAwait(source, newBook)
-                    }
-                }.onFailure {
-                    AppLog.put("获取书籍详情出错\n${it.localizedMessage}", it, true)
-                    return@forEachIndexed
+                ensureActive()
+                if (book.isLocal || book.origin == source.bookSourceUrl) return@forEachIndexed
+                try {
+                    val next = WebBook.preciseSearchAwait(source, book.name, book.author).getOrThrow()
+                    if (next.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, next)
+                    val toc = WebBook.getChapterListAwait(source, next).getOrThrow()
+                    ensureActive()
+                    val current = appDb.bookDao.getBook(book.bookUrl) ?: return@forEachIndexed
+                    current.switchSourceTo(next, toc)
+                } catch (e: Exception) {
+                    ensureActive()
+                    AppLog.put("《${book.name}》换源失败\n${e.localizedMessage}", e, true)
                 }
-                WebBook.getChapterListAwait(source, newBook)
-                    .onFailure {
-                        AppLog.put("获取目录出错\n${it.localizedMessage}", it, true)
-                    }.getOrNull()?.let { toc ->
-                        book.migrateTo(newBook, toc)
-                        book.removeType(BookType.updateError)
-                        appDb.bookDao.insert(newBook)
-                        appDb.bookChapterDao.insert(*toc.toTypedArray())
-                    }
                 delay(changeSourceDelay)
             }
         }.onStart {

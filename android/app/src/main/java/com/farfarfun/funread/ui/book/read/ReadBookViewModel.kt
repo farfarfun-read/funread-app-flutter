@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
-import com.farfarfun.funread.help.book.switchSourceTo
+import com.farfarfun.funread.api.switchSourceTo
 import android.app.Application
 import android.content.Intent
 import android.net.Uri

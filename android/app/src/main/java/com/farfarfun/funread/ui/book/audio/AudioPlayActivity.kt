@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.book.audio
 
-import com.farfarfun.funread.help.book.switchSourceTo
+import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.constant.AppLog
 import android.os.Bundle
 import androidx.activity.viewModels

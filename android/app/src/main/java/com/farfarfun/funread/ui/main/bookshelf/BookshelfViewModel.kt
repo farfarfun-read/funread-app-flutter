@@ -10,6 +10,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.http.decompressed
@@ -25,6 +26,7 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -43,6 +45,7 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
             }
             val urls = bookUrls.split("\n")
             for (url in urls) {
+                ensureActive()
                 val bookUrl = url.trim()
                 if (bookUrl.isEmpty()) continue
                 if (appDb.bookDao.getBook(bookUrl) != null) {
@@ -69,21 +72,22 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
                     origin = bookSource.bookSourceUrl,
                     originName = bookSource.bookSourceName
                 )
-                kotlin.runCatching {
-                    WebBook.getBookInfoAwait(bookSource, book)
-                }.onSuccess {
-                    val dbBook = appDb.bookDao.getBook(it.name, it.author)
-                    if (dbBook != null) {
-                        val toc = WebBook.getChapterListAwait(bookSource, it).getOrThrow()
-                        dbBook.migrateTo(it, toc)
-                        appDb.bookDao.insert(it)
-                        appDb.bookChapterDao.insert(*toc.toTypedArray())
+                try {
+                    val result = WebBook.getBookInfoAwait(bookSource, book)
+                    val existing = appDb.bookDao.getBook(result.name, result.author)
+                    if (existing != null) {
+                        val toc = WebBook.getChapterListAwait(bookSource, result).getOrThrow()
+                        ensureActive()
+                        existing.switchSourceTo(result, toc)
                     } else {
-                        it.order = appDb.bookDao.minOrder - 1
-                        it.save()
+                        result.order = appDb.bookDao.minOrder - 1
+                        result.save()
                     }
                     successCount++
                     addBookProgressLiveData.postValue(successCount)
+                } catch (e: Exception) {
+                    ensureActive()
+                    AppLog.put("添加网址出错\n${e.localizedMessage}", e)
                 }
             }
         }.onSuccess {

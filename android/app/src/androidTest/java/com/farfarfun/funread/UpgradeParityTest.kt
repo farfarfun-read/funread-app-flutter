@@ -29,7 +29,7 @@ import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.dict.rule.DictRuleEditDialog
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.switchSourceTo
+import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.localBook.TextFile
@@ -321,7 +321,7 @@ class UpgradeParityTest {
         val next = chapter.copy(bookUrl = target.bookUrl)
         val books = appDb.bookDao
         val chapters = appDb.bookChapterDao
-        check(books.getBook(old.bookUrl) == null && books.getBook(target.bookUrl) == null)
+        check(!books.has(old.bookUrl) && !books.has(target.bookUrl) && !books.has(old.name, old.author))
         try {
             books.insert(old)
             chapters.insert(chapter)
@@ -330,6 +330,17 @@ class UpgradeParityTest {
             assertEquals(12345, books.getBook(old.bookUrl)?.durChapterPos)
             assertEquals("a", chapters.getChapter(old.bookUrl, 0)?.url)
             check(books.getBook(target.bookUrl) == null)
+            val other = old.copy(bookUrl = "ci://source/other", name = "CI other")
+            check(!books.has(other.bookUrl) && !books.has(other.name, other.author))
+            books.insert(other)
+            try {
+                check(runCatching { old.switchSourceTo(target.copy(name = other.name), listOf(next)) }.isFailure)
+                check(runCatching { old.switchSourceTo(target.copy(bookUrl = other.bookUrl),
+                    listOf(next.copy(bookUrl = other.bookUrl))) }.isFailure)
+                check(books.has(other.bookUrl) && books.has(old.bookUrl))
+            } finally {
+                books.delete(other)
+            }
             old.switchSourceTo(target, listOf(next))
             check(books.getBook(old.bookUrl) == null)
             assertEquals(12345, books.getBook(target.bookUrl)?.durChapterPos)

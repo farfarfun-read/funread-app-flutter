@@ -12,8 +12,6 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -276,20 +274,6 @@ fun Book.hasVariable(key: String): Boolean {
 
 fun Book.getFolderNameNoCache(): String {
     return cachePrefix(name) + MD5Utils.md5Encode16(bookUrl)
-}
-
-fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
-    require(toc.isNotEmpty() && toc.all { it.bookUrl == book.bookUrl }) { "换源目录为空或与书籍不匹配" }
-    val previous = this
-    previous?.migrateTo(book, toc)
-    book.removeType(BookType.updateError)
-    appDb.runInTransaction {
-        if (previous != null) appDb.bookDao.delete(previous)
-        appDb.bookDao.insert(book)
-        appDb.bookChapterDao.insert(*toc.toTypedArray())
-        check(appDb.bookChapterDao.getChapterCount(book.bookUrl) == toc.size) { "换源目录存在重复章节" }
-    }
-    if (previous != null && ReadBook.book?.bookUrl == previous.bookUrl) ReadBook.book = null
 }
 
 fun Book.getBookSource(): BookSource? {
