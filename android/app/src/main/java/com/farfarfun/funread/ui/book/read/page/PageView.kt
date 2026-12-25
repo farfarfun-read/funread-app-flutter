@@ -343,8 +343,8 @@ class PageView(context: Context) : FrameLayout(context) {
         binding.contentTextView.isMainView = true
     }
 
-    fun selectStartMove(x: Float, y: Float) {
-        binding.contentTextView.selectStartMove(x, y - headerHeight)
+    fun moveCursor(start: Boolean, x: Float, y: Float) {
+        binding.contentTextView.moveCursor(start, x, y - headerHeight)
     }
 
     fun selectStartMoveIndex(
@@ -357,10 +357,6 @@ class PageView(context: Context) : FrameLayout(context) {
 
     fun selectStartMoveIndex(textPos: TextPos) {
         binding.contentTextView.selectStartMoveIndex(textPos)
-    }
-
-    fun selectEndMove(x: Float, y: Float) {
-        binding.contentTextView.selectEndMove(x, y - headerHeight)
     }
 
     fun selectEndMoveIndex(

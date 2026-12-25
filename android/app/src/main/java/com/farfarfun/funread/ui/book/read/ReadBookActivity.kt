@@ -56,7 +56,6 @@ import com.farfarfun.funread.help.source.getSourceType
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.api.keepAwake
@@ -258,8 +257,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
         installReaderSurface()
-        binding.cursorLeft.setColorFilter(accentColor)
-        binding.cursorRight.setColorFilter(accentColor)
         binding.cursorLeft.setOnTouchListener(this)
         binding.cursorRight.setOnTouchListener(this)
         window.setBackgroundDrawable(null)
@@ -700,31 +697,11 @@ class ReadBookActivity : BaseReadBookActivity(),
         when (event.action) {
             MotionEvent.ACTION_DOWN -> textActionMenu.dismiss()
             MotionEvent.ACTION_MOVE -> {
-                when (v.id) {
-                    R.id.cursor_left -> if (!readView.curPage.getReverseStartCursor()) {
-                        readView.curPage.selectStartMove(
-                            event.rawX + cursorLeft.width,
-                            event.rawY - cursorLeft.height
-                        )
-                    } else {
-                        readView.curPage.selectEndMove(
-                            event.rawX - cursorRight.width,
-                            event.rawY - cursorRight.height
-                        )
-                    }
-
-                    R.id.cursor_right -> if (readView.curPage.getReverseEndCursor()) {
-                        readView.curPage.selectStartMove(
-                            event.rawX + cursorLeft.width,
-                            event.rawY - cursorLeft.height
-                        )
-                    } else {
-                        readView.curPage.selectEndMove(
-                            event.rawX - cursorRight.width,
-                            event.rawY - cursorRight.height
-                        )
-                    }
-                }
+                val page = readView.curPage
+                val start = if (v === cursorLeft) !page.getReverseStartCursor() else page.getReverseEndCursor()
+                val handle = if (start) cursorLeft else cursorRight
+                val x = if (start) event.rawX + handle.width else event.rawX - handle.width
+                page.moveCursor(start, x, event.rawY - handle.height)
             }
 
             MotionEvent.ACTION_UP -> {

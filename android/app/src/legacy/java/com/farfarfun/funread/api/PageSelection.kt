@@ -1,6 +1,13 @@
 package com.farfarfun.funread.api
 
 internal object PageSelection {
+    fun cursorMove(start: Boolean, fromStart: Int, fromEnd: Int, recheck: Boolean): CursorMove {
+        val crossed = if (start) fromEnd > 0 else fromStart < 0
+        if (recheck) return if (crossed) CursorMove.SWAP else CursorMove.KEEP
+        if ((if (start) fromStart else fromEnd) == 0) return CursorMove.KEEP
+        return if (crossed) CursorMove.RECHECK else CursorMove.MOVE
+    }
+
     fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int {
         for (i in bounds.indices step 2) if (x > bounds[i] && x < bounds[i + 1]) return i / 2
         return if (drag && bounds.isNotEmpty() && x > bounds[0]) bounds.size / 2 else -1

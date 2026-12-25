@@ -10,6 +10,37 @@ pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
     }
 }
 
+#[repr(i32)]
+#[derive(Debug, PartialEq)]
+pub(crate) enum CursorMove {
+    Keep,
+    Move,
+    Recheck,
+    Swap,
+}
+
+// A crossing must still hold when tested at the opposite handle's edge.
+pub(crate) fn cursor_move(
+    start: bool,
+    from_start: i32,
+    from_end: i32,
+    recheck: bool,
+) -> CursorMove {
+    use CursorMove::*;
+    let crossing = if start { from_end > 0 } else { from_start < 0 };
+    let same = if start {
+        from_start == 0
+    } else {
+        from_end == 0
+    };
+    match (recheck, crossing, same) {
+        (true, true, _) => Swap,
+        (true, false, _) | (false, _, true) => Keep,
+        (false, true, false) => Recheck,
+        (false, false, false) => Move,
+    }
+}
+
 pub(crate) fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -> bool {
     let top = line[0] + offset;
     let bottom = line[1] + offset;
@@ -134,6 +165,18 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_crossing_requires_a_second_hit_beyond_the_opposite_edge() {
+        use CursorMove::*;
+        assert_eq!(cursor_move(true, 0, -1, false), Keep);
+        assert_eq!(cursor_move(true, 1, 0, false), Move);
+        assert_eq!(cursor_move(true, 2, 1, false), Recheck);
+        assert_eq!(cursor_move(true, 2, 0, true), Keep);
+        assert_eq!(cursor_move(true, 2, 1, true), Swap);
+        assert_eq!(cursor_move(false, -3, -3, false), Recheck);
+        assert_eq!(cursor_move(false, -1, -2, true), Swap);
+    }
 
     #[test]
     fn words_follow_utf16_offsets_and_never_split_a_display_column() {

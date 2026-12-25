@@ -10,6 +10,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.scrollStep
+import com.farfarfun.funread.api.CursorMove
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
@@ -222,48 +223,23 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
     }
 
-    /**
-     * 开始选择符移动
-     */
-    fun selectStartMove(x: Float, y: Float) {
-        touch(x, y, drag = true) { _, textPos, _, _, _ ->
-            if (selectStart.compare(textPos) == 0) {
-                return@touch
-            }
-            if (textPos.compare(selectEnd) <= 0) {
-                selectStartMoveIndex(textPos)
-            } else {
-                touch(x - 2 * cursorWidth, y, drag = true) { _, textPos, _, _, _ ->
-                    if (textPos.compare(selectEnd) > 0) {
-                        reverseStartCursor = true
-                        reverseEndCursor = false
+    fun moveCursor(start: Boolean, x: Float, y: Float, recheck: Boolean = false) {
+        touch(x, y, drag = true) { _, hit, _, _, _ ->
+            when (PageSelection.cursorMove(start, hit.compare(selectStart), hit.compare(selectEnd), recheck)) {
+                CursorMove.KEEP -> Unit
+                CursorMove.MOVE -> if (start) selectStartMoveIndex(hit) else selectEndMoveIndex(hit)
+                CursorMove.RECHECK -> moveCursor(start, x + (if (start) -2 else 2) * cursorWidth, y, true)
+                CursorMove.SWAP -> {
+                    reverseStartCursor = start
+                    reverseEndCursor = !start
+                    if (start) {
                         selectEnd.columnIndex++
                         selectStartMoveIndex(selectEnd)
-                        selectEndMoveIndex(textPos)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 结束选择符移动
-     */
-    fun selectEndMove(x: Float, y: Float) {
-        touch(x, y, drag = true) { _, textPos, _, _, _ ->
-            if (textPos.compare(selectEnd) == 0) {
-                return@touch
-            }
-            if (textPos.compare(selectStart) >= 0) {
-                selectEndMoveIndex(textPos)
-            } else {
-                touch(x + 2 * cursorWidth, y, drag = true) { _, textPos, _, _, _ ->
-                    if (textPos.compare(selectStart) < 0) {
-                        reverseEndCursor = true
-                        reverseStartCursor = false
+                        selectEndMoveIndex(hit)
+                    } else {
                         selectStart.columnIndex--
                         selectEndMoveIndex(selectStart)
-                        selectStartMoveIndex(textPos)
+                        selectStartMoveIndex(hit)
                     }
                 }
             }

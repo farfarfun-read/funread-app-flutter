@@ -778,3 +778,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlTouchY(
 ) -> jfloat {
     page_motion::curl_y(height, start, y, direction)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cursorMove(
+    _env: JNIEnv,
+    _object: JObject,
+    start: jboolean,
+    from_start: jint,
+    from_end: jint,
+    recheck: jboolean,
+) -> jint {
+    crate::api::selection::cursor_move(start != 0, from_start, from_end, recheck != 0) as jint
+}

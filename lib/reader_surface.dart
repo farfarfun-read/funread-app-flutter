@@ -170,6 +170,31 @@ class ReaderTextPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    _paintTurn(canvas, size);
+    for (final handle in data['handles'] ?? const []) {
+      final left = handle[0] == 0;
+      final top = left ? 4.0 : 4.208;
+      canvas.save();
+      canvas.translate(handle[1] / scale, handle[2] / scale);
+      canvas.scale(handle[3] / (24 * scale), handle[4] / (24 * scale));
+      if (!left) {
+        canvas.translate(24, 0);
+        canvas.scale(-1, 1);
+      }
+      final path = Path()
+        ..moveTo(12, top)
+        ..lineTo(20, top)
+        ..lineTo(20, top + 8)
+        ..cubicTo(20, top + 12.418, 16.418, top + 16, 12, top + 16)
+        ..cubicTo(7.582, top + 16, 4, top + 12.418, 4, top + 8)
+        ..cubicTo(4, top + 3.582, 7.582, top, 12, top)
+        ..close();
+      canvas.drawPath(path, Paint()..color = Color(data['accent']));
+      canvas.restore();
+    }
+  }
+
+  void _paintTurn(Canvas canvas, Size size) {
     final neighbor = data['neighbor'] as Map?;
     final turn = data['turn'] as Map?;
     if (neighbor == null || turn == null || turn.isEmpty) {

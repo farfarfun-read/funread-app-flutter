@@ -110,6 +110,7 @@ internal object NativeCore {
         full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
     ): FloatArray?
     external fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long
+    external fun cursorMove(start: Boolean, fromStart: Int, fromEnd: Int, recheck: Boolean): Int
     external fun selectionAnchor(expanded: Boolean, top: Int, bottom: Int, end: Int): Int
     external fun readerBrightness(visible: Boolean, automatic: Boolean, value: Int): Float
     external fun readerSourceActions(login: Boolean, vip: Boolean, paid: Boolean): Int

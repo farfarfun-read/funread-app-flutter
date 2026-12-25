@@ -52,6 +52,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
     private var reader: ReadView? = null
+    private var handles = emptyList<View>()
     private var beforeDraw: ViewTreeObserver.OnPreDrawListener? = null
     private var background: Bitmap? = null
     private var backgroundId = 0
@@ -71,6 +72,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
         val reader = checkNotNull(requireActivity().findViewById<ReadView>(R.id.read_view))
         val text = reader.curPage.contentView
         this.reader = reader
+        handles = listOf(R.id.cursor_left, R.id.cursor_right).map {
+            checkNotNull(requireActivity().findViewById<View>(it))
+        }
         view.alpha = 0f
         val listener = ViewTreeObserver.OnPreDrawListener {
             val show = ready && !text.longScreenshot && text.width > 0 && text.height > 0
@@ -92,6 +96,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             owner.curPage.flutterPaints = false
         }
         reader = null
+        handles = emptyList()
         beforeDraw = null
         background = null
         painted = false
@@ -202,6 +207,10 @@ class ReaderSurface : ReaderPane("readerSurface") {
             imageIds.clear()
         }
         val frame = pageFrame(reader.curPage, text, visible).toMutableMap()
+        frame["handles"] = handles.mapIndexedNotNull { index, handle ->
+            if (!handle.isVisible || handle.width == 0) return@mapIndexedNotNull null
+            listOf(index, handle.x, handle.y, handle.width, handle.height)
+        }
         var turn = emptyMap<String, Any>()
         val delegate = reader.pageDelegate
         val reveal = reader.autoPager.revealHeight

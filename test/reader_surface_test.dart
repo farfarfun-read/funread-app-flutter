@@ -118,6 +118,14 @@ void main() {
       ..rect(rect: const Rect.fromLTRB(0, 29, 300, 30))
       ..rect(style: PaintingStyle.stroke, color: const Color(0xff111111)));
     expect(calls.last.method, 'numbers');
+    frame['handles'] = [[0, 24.0, 40.0, 48, 48], [1, 96.0, 40.0, 48, 48]];
+    await send();
+    expect(painted, paints
+      ..path(color: const Color(0xff990000))
+      ..path(color: const Color(0xff990000)));
+    frame['handles'] = [];
+    await send();
+    expect(painted, isNot(paints..path()));
     frame['images'] = [{'id': 3}];
     await send();
     await send();
