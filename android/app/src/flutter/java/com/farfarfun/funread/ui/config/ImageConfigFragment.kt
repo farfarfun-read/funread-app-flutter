@@ -42,11 +42,12 @@ abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("set
     }
 
     override val labels = mapOf("select" to R.string.select_image)
-    override fun settings() = mapOf("rows" to rows())
+    private val pageTitle get() = if (cover) R.string.cover_config else R.string.welcome_style
+    override fun settings() = mapOf("rows" to rows(), "title" to getString(pageTitle))
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity().setTitle(if (cover) R.string.cover_config else R.string.welcome_style)
+        requireActivity().setTitle(pageTitle)
         val defaults = prefs.edit()
         for (key in switches) {
             if (!prefs.contains(key)) defaults.putBoolean(key, key !in offByDefault)
@@ -83,6 +84,10 @@ abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("set
     }
 
     override suspend fun handle(call: MethodCall): Any? {
+        if (call.method == "back") {
+            requireActivity().finish()
+            return null
+        }
         val key = requireNotNull(call.argument<String>("key"))
         when (call.method) {
             "toggle" -> {

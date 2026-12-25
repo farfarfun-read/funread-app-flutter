@@ -464,3 +464,7 @@ MainSources 组合分组与列表订阅，Rust 根据入口区分纯空白查询
 ### 目录刷新和进度合并
 
 MainViewModel 将刷新请求交给 ShelfRefresh，队列由主线程串行修改，按地址去重，任务随 viewModelScope 取消。并发请求数沿用用户偏好，工作线程数限制为 1 到 MAX_THREAD。Rust 更新失败位，API 在 Room 事务内复核书籍、来源、上次检查时间与更新开关，合并当前进度、阅读配置、分组、排序与自定义字段。失败只标记原地址对应的版本，拒绝修改已被占用的地址。队列排空再恢复预缓存。校验版本仍以毫秒时间为依据，同毫秒的并发更新不能完全区分。WebBook、CacheBook、Room 和阅读器通知仍是 Kotlin 依赖。
+
+### 设置页面宿主
+
+独立设置页面由 Flutter 绘制顶栏，阅读设置复用无顶栏的列表。主题、备份和其他设置直接使用 ReaderPane，不再创建不可见的原生列表或子引擎。保留 AndroidX PreferenceManager 的 XML 默认值、依赖和变更通知，挂接和释放与视图同生命周期。主题和备份按钮仅允许当前页面菜单声明的动作。旧 PreferenceFragment 及三类弹窗仅用于 legacy。

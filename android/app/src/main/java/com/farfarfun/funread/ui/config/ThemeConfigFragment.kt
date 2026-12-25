@@ -20,7 +20,6 @@ import com.farfarfun.funread.help.LauncherIconHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.prefs.ColorPreference
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.ColorUtils
@@ -34,7 +33,6 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefInt
 import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.readUri
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
@@ -96,8 +94,7 @@ class ThemeConfigFragment : SettingsFragment(),
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.theme_setting)
-        listView.setEdgeEffectColor(primaryColor)
-        activity?.addMenuProvider(this, viewLifecycleOwner)
+        bindSettingsViews()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

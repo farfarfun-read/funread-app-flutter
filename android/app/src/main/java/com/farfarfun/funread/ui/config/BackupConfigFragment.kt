@@ -28,7 +28,6 @@ import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
@@ -38,7 +37,6 @@ import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.launch
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.toEditable
@@ -136,8 +134,7 @@ class BackupConfigFragment : SettingsFragment(),
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.backup_restore)
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-        listView.setEdgeEffectColor(primaryColor)
-        activity?.addMenuProvider(this, viewLifecycleOwner)
+        bindSettingsViews()
         if (!LocalConfig.backupHelpVersionIsLast) {
             showHelp("webDavHelp")
         }

@@ -212,9 +212,35 @@ class _SettingsState extends State<SettingsPanel> {
             ])),
         ));
       }
-      return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-        child: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          children: [for (final row in rows) entry(row)])));
+      final list = ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        children: [for (final row in rows) entry(row)]);
+      final title = config['title'];
+      if (title == null) {
+        return ReaderTheme(config: config, child: Material(color: Color(config['background']), child: list));
+      }
+      void menu(String action) => _channel.invokeMethod<void>('menu', action);
+      return ReaderTheme(config: config, child: Scaffold(
+        backgroundColor: Color(config['background']),
+        appBar: AppBar(
+          leading: BackButton(onPressed: () => _channel.invokeMethod<void>('back')),
+          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            if (config['mode'] != null)
+              TextButton(onPressed: () => menu('mode'),
+                style: TextButton.styleFrom(foregroundColor:
+                  readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87),
+                child: Text((config['mode'] as String).toUpperCase())),
+            if (config['help'] != null)
+              IconButton(onPressed: () => menu('help'), tooltip: config['help'],
+                icon: ImageIcon(MemoryImage(config['helpIcon']))),
+            if (config['log'] != null)
+              PopupMenuButton<String>(onSelected: menu, itemBuilder: (_) => [
+                PopupMenuItem(value: 'log', child: Text(config['log'])),
+              ]),
+          ],
+        ),
+        body: list,
+      ));
     },
   );
 }

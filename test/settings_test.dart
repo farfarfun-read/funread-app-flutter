@@ -3,7 +3,48 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/settings.dart';
 
+import 'cover_fixture.dart';
+
 void main() {
+  testWidgets('standalone settings expose page actions and back', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    var backup = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'primary': 0xff333333, 'accent': 0xff0000ff, 'background': 0xffffffff, 'rows': [],
+          'title': backup ? '备份恢复' : '主题设置',
+          if (backup) ...{'help': '帮助', 'helpIcon': coverFixture()['image'], 'log': '日志'}
+          else 'mode': '主题模式',
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('主题设置'), findsOneWidget);
+    await tester.tap(find.text('主题模式'));
+    expect(calls.single.arguments, 'mode');
+    await tester.pumpWidget(const SizedBox());
+    backup = true;
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    expect(find.text('备份恢复'), findsOneWidget);
+    await tester.tap(find.byTooltip('帮助'));
+    expect(calls.last.arguments, 'help');
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日志'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, 'log');
+    await tester.tap(find.byType(BackButton));
+    expect(calls.last.method, 'back');
+  });
+
   testWidgets('list and launcher choices commit only the selected stored value', (tester) async {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;

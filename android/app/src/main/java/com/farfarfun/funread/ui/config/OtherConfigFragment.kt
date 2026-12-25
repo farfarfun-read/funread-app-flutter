@@ -16,7 +16,6 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.AppFreezeMonitor
 import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.receiver.SharedReceiverActivity
@@ -28,7 +27,6 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.restart
-import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
 import splitties.init.appCtx
 
@@ -70,7 +68,7 @@ class OtherConfigFragment : SettingsFragment(),
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.other_setting)
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-        listView.setEdgeEffectColor(primaryColor)
+        bindSettingsViews()
     }
 
     override fun onDestroy() {
