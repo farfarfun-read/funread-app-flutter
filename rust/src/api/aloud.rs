@@ -79,7 +79,10 @@ pub(crate) fn change_speech_on_call(state: i32, paused: bool, pending: bool) -> 
     }
 }
 
-pub(crate) fn timer_minutes(minutes: i32, add: bool) -> i32 {
+pub(crate) fn timer_minutes(minutes: i32, add: bool, paused: bool) -> i32 {
+    if !add && paused {
+        return minutes;
+    }
     match (add, minutes) {
         (true, 180) => 0,
         (true, _) => minutes.wrapping_add(10).min(180),
@@ -414,11 +417,14 @@ mod tests {
 
     #[test]
     fn playback_timer_cycles_and_only_expires_once() {
-        assert_eq!(timer_minutes(175, true), 180);
-        assert_eq!(timer_minutes(180, true), 0);
-        assert_eq!(timer_minutes(1, false), 0);
-        assert_eq!(timer_minutes(0, false), -1);
-        assert_eq!(timer_minutes(-1, false), -1);
+        assert_eq!(timer_minutes(1, false, true), 1);
+        assert_eq!(timer_minutes(0, false, true), 0);
+        assert_eq!(timer_minutes(5, true, true), 15);
+        assert_eq!(timer_minutes(175, true, false), 180);
+        assert_eq!(timer_minutes(180, true, false), 0);
+        assert_eq!(timer_minutes(1, false, false), 0);
+        assert_eq!(timer_minutes(0, false, false), -1);
+        assert_eq!(timer_minutes(-1, false, false), -1);
     }
 
     #[test]

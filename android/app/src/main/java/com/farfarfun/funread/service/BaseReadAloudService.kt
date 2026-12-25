@@ -24,7 +24,6 @@ import android.telephony.TelephonyManager
 import androidx.annotation.CallSuper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import com.farfarfun.funread.R
@@ -48,7 +47,6 @@ import com.farfarfun.funread.api.speechQueue
 import com.farfarfun.funread.api.SpeechMove
 import com.farfarfun.funread.api.speechEntries
 import com.farfarfun.funread.api.speechMove
-import com.farfarfun.funread.api.timerMinutes
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -63,9 +61,6 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.audioManager
@@ -118,7 +113,9 @@ abstract class BaseReadAloudService : BaseService(),
     private var needResumeOnAudioFocusGain = false
     private var needResumeOnCallStateIdle = false
     private var registeredPhoneStateListener = false
-    private var dsJob: Job? = null
+    private val sleepTimer = PlaybackTimer(this, EventBus.READ_ALOUD_DS,
+        paused = { pause }, update = { timeMinute = it },
+        notifyPlayer = ::upReadAloudNotification, stop = { ReadAloud.stop(this) })
     private var upNotificationJob: Coroutine<*>? = null
     private var cover: Bitmap =
         BitmapFactory.decodeResource(appCtx.resources, R.drawable.icon_read_book)
@@ -148,7 +145,7 @@ abstract class BaseReadAloudService : BaseService(),
         initBroadcastReceiver()
         initPhoneStateListener()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
-        setTimer(AppConfig.ttsTimer)
+        sleepTimer.set(AppConfig.ttsTimer)
         if (AppConfig.ttsTimer > 0) {
             toastOnUi("朗读定时 ${AppConfig.ttsTimer} 分钟")
         }
@@ -219,8 +216,8 @@ abstract class BaseReadAloudService : BaseService(),
             IntentAction.nextParagraph -> nextP()
             IntentAction.prev -> prevChapter()
             IntentAction.next -> nextChapter()
-            IntentAction.addTimer -> addTimer()
-            IntentAction.setTimer -> setTimer(intent.getIntExtra("minute", 0))
+            IntentAction.addTimer -> sleepTimer.add(timeMinute)
+            IntentAction.setTimer -> sleepTimer.set(intent.getIntExtra("minute", 0))
             IntentAction.stop -> stopSelf()
         }
         return super.onStartCommand(intent, flags, startId)
@@ -283,7 +280,7 @@ abstract class BaseReadAloudService : BaseService(),
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
         postEvent(EventBus.ALOUD_STATE, Status.PAUSE)
         ReadBook.uploadProgress()
-        doDs()
+        sleepTimer.set(timeMinute)
     }
 
     @CallSuper
@@ -347,41 +344,6 @@ abstract class BaseReadAloudService : BaseService(),
             play()
         }
         return true
-    }
-
-    private fun setTimer(minute: Int) {
-        timeMinute = minute
-        doDs()
-    }
-
-    private fun addTimer() {
-        timeMinute = timerMinutes(timeMinute, add = true)
-        doDs()
-    }
-
-    /**
-     * 定时
-     */
-    @Synchronized
-    private fun doDs() {
-        postEvent(EventBus.READ_ALOUD_DS, timeMinute)
-        upReadAloudNotification()
-        dsJob?.cancel()
-        dsJob = lifecycleScope.launch {
-            while (isActive) {
-                delay(60000)
-                if (!pause) {
-                    timeMinute = timerMinutes(timeMinute, add = false)
-                    if (timeMinute == 0) {
-                        ReadAloud.stop(this@BaseReadAloudService)
-                        postEvent(EventBus.READ_ALOUD_DS, timeMinute)
-                        break
-                    }
-                }
-                postEvent(EventBus.READ_ALOUD_DS, timeMinute)
-                upReadAloudNotification()
-            }
-        }
     }
 
     /**
@@ -460,7 +422,7 @@ abstract class BaseReadAloudService : BaseService(),
                 }
 
                 override fun onCustomAction(action: String, extras: Bundle?) {
-                    if (action == "ACTION_ADD_TIMER") addTimer()
+                    if (action == "ACTION_ADD_TIMER") sleepTimer.add(timeMinute)
                 }
 
                 override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {

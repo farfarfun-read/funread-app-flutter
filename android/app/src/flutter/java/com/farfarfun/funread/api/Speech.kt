@@ -5,7 +5,8 @@ import com.farfarfun.funread.model.NativeCore
 internal fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean) =
     NativeCore.changeSpeechOnCall(state, paused, pending)
 
-internal fun timerMinutes(minutes: Int, add: Boolean) = NativeCore.timerMinutes(minutes, add)
+internal fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean) =
+    NativeCore.timerMinutes(minutes, add, paused)
 
 internal fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean) =
     NativeCore.speechStep(position, length, offset, forward)

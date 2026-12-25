@@ -313,8 +313,10 @@ class ProgressParityTest {
                 added += 10
                 if (added > 180) added = 180
             }
-            assertEquals(added, NativeCore.timerMinutes(minutes, true))
-            assertEquals(if (minutes >= 0) minutes - 1 else minutes, NativeCore.timerMinutes(minutes, false))
+            assertEquals(added, NativeCore.timerMinutes(minutes, true, false))
+            assertEquals(added, NativeCore.timerMinutes(minutes, true, true))
+            assertEquals(minutes, NativeCore.timerMinutes(minutes, false, true))
+            assertEquals(if (minutes >= 0) minutes - 1 else minutes, NativeCore.timerMinutes(minutes, false, false))
         }
     }
 

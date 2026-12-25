@@ -8,9 +8,9 @@ internal fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean) =
     else -> false
 }
 
-internal fun timerMinutes(minutes: Int, add: Boolean) = if (add) {
+internal fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean) = if (add) {
     if (minutes == 180) 0 else (minutes + 10).coerceAtMost(180)
-} else if (minutes >= 0) minutes - 1 else minutes
+} else if (!paused && minutes >= 0) minutes - 1 else minutes
 
 internal fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean) =
     if (forward) position + (length + 1 - offset) else position - (length + 1 + offset)

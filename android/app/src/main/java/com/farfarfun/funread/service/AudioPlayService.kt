@@ -1,6 +1,5 @@
 package com.farfarfun.funread.service
 
-import com.farfarfun.funread.api.timerMinutes
 
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
@@ -100,7 +99,9 @@ class AudioPlayService : BaseService(),
     private var broadcastReceiver: BroadcastReceiver? = null
     private var needResumeOnAudioFocusGain = false
     private var position = AudioPlay.book?.durChapterPos ?: 0
-    private var dsJob: Job? = null
+    private val sleepTimer = PlaybackTimer(this, EventBus.AUDIO_DS,
+        paused = { pause }, update = { timeMinute = it },
+        notifyPlayer = ::upAudioPlayNotification, stop = { AudioPlay.stop() })
     private var upNotificationJob: Coroutine<*>? = null
     private var upPlayProgressJob: Job? = null
     private var playSpeed: Float = 1f
@@ -116,7 +117,7 @@ class AudioPlayService : BaseService(),
         initMediaSession()
         initBroadcastReceiver()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
-        doDs()
+        sleepTimer.set(timeMinute)
         execute {
             ImageLoader
                 .loadBitmap(this@AudioPlayService, AudioPlay.book?.getDisplayCover())
@@ -166,8 +167,8 @@ class AudioPlayService : BaseService(),
                 IntentAction.prev -> AudioPlay.prev()
                 IntentAction.next -> AudioPlay.next()
                 IntentAction.adjustSpeed -> upSpeed(intent.getFloatExtra("adjust", 1f))
-                IntentAction.addTimer -> addTimer()
-                IntentAction.setTimer -> setTimer(intent.getIntExtra("minute", 0))
+                IntentAction.addTimer -> sleepTimer.add(timeMinute)
+                IntentAction.setTimer -> sleepTimer.set(intent.getIntExtra("minute", 0))
                 IntentAction.adjustProgress -> {
                     adjustProgress(intent.getIntExtra("position", position))
                 }
@@ -377,40 +378,6 @@ class AudioPlayService : BaseService(),
         toastOnUi(errorMsg)
     }
 
-    private fun setTimer(minute: Int) {
-        timeMinute = minute
-        doDs()
-    }
-
-    private fun addTimer() {
-        timeMinute = timerMinutes(timeMinute, add = true)
-        doDs()
-    }
-
-    /**
-     * 定时
-     */
-    private fun doDs() {
-        postEvent(EventBus.AUDIO_DS, timeMinute)
-        upAudioPlayNotification()
-        dsJob?.cancel()
-        dsJob = lifecycleScope.launch {
-            while (isActive) {
-                delay(60000)
-                if (!pause) {
-                    timeMinute = timerMinutes(timeMinute, add = false)
-                    if (timeMinute == 0) {
-                        AudioPlay.stop()
-                        postEvent(EventBus.AUDIO_DS, timeMinute)
-                        break
-                    }
-                }
-                postEvent(EventBus.AUDIO_DS, timeMinute)
-                upAudioPlayNotification()
-            }
-        }
-    }
-
     /**
      * 每隔1秒发送播放进度
      */
@@ -477,7 +444,7 @@ class AudioPlayService : BaseService(),
 
                 when (action) {
                     APP_ACTION_STOP -> stopSelf()
-                    APP_ACTION_TIMER -> addTimer()
+                    APP_ACTION_TIMER -> sleepTimer.add(timeMinute)
                 }
             }
         })

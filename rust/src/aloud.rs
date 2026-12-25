@@ -107,8 +107,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_timerMinutes(
     _object: JObject,
     minutes: jint,
     add: jboolean,
+    paused: jboolean,
 ) -> jint {
-    timer_minutes(minutes, add != 0)
+    timer_minutes(minutes, add != 0, paused != 0)
 }
 
 #[unsafe(no_mangle)]
