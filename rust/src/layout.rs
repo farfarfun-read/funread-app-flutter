@@ -9,6 +9,27 @@ use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerToolbar(
+    _env: JNIEnv,
+    _object: JObject,
+    local: jboolean,
+    txt: jboolean,
+    epub: jboolean,
+    shelf: jboolean,
+    dav: jboolean,
+    addition: jboolean,
+) -> jint {
+    reader_settings::toolbar(
+        local != 0,
+        txt != 0,
+        epub != 0,
+        shelf != 0,
+        dav != 0,
+        addition != 0,
+    )
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_keepAwake(
     _env: JNIEnv,
     _object: JObject,

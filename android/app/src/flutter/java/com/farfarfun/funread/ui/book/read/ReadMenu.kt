@@ -1,5 +1,13 @@
 package com.farfarfun.funread.ui.book.read
 
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.help.AppWebDav
+import com.farfarfun.funread.help.book.isEpub
+import com.farfarfun.funread.help.book.isLocalTxt
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.graphics.Color
 import android.util.AttributeSet
@@ -9,9 +17,7 @@ import android.view.Menu
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isVisible
-import androidx.core.view.iterator
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
@@ -33,32 +39,78 @@ import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.startActivity
 
-internal fun Menu.actions(children: Map<Int, Menu> = emptyMap()): List<Map<String, Any>> = buildList {
-    for (item in this@actions) {
-        if (!item.isVisible) continue
-        add(buildMap {
-            put("id", item.itemId)
-            put("title", item.title.toString())
-            if (item.isCheckable) put("checked", item.isChecked)
-            children[item.itemId]?.let { put("children", it.actions()) }
-        })
-    }
-}
-
 class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val callBack get() = activity as ReadBookActivity
     private val controls = ReadControls(this)
-    private fun inflateActions(resource: Int) = PopupMenu(context, this).apply { inflate(resource) }.menu
-    // The activity has no native action bar in this variant.
     internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
-    private val toolbar by lazy { inflateActions(R.menu.book_read) }
-    private val source by lazy { inflateActions(R.menu.book_read_source) }
+    private val toolbar by lazy { context.commands(R.menu.book_read) }
+    private val source by lazy { context.commands(R.menu.book_read_source) }
     private val longPress by lazy {
         mapOf(
-            R.id.menu_change_source to inflateActions(R.menu.book_read_change_source),
-            R.id.menu_refresh to inflateActions(R.menu.book_read_refresh)
+            R.id.menu_change_source to context.commands(R.menu.book_read_change_source),
+            R.id.menu_refresh to context.commands(R.menu.book_read_refresh)
         )
     }
+    private var davBook: Book? = null
+    private var davCheck: kotlinx.coroutines.Job? = null
+
+    internal fun refreshToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu? = null) {
+        davCheck?.cancel()
+        davBook = null
+        val book = ReadBook.book ?: return
+        if (!ReadBook.inBookshelf) return
+        davCheck = callBack.lifecycleScope.launch {
+            if (withContext(IO) { AppWebDav.isOk } && ReadBook.book === book) {
+                davBook = book
+                controls.update()
+            }
+        }
+    }
+
+    internal fun refreshChecks() = controls.update()
+
+    private fun commands(sourceOnly: Boolean): List<ReaderCommand> {
+        val book = ReadBook.book ?: return emptyList()
+        val chapter = ReadBook.curTextChapter
+        val flags = NativeCore.readerToolbar(ReadBook.isLocalBook, book.isLocalTxt, book.isEpub,
+            ReadBook.inBookshelf, davBook === book, AppConfig.showReadTitleBarAddition)
+        if (sourceOnly) {
+            if (flags and 16 == 0) return emptyList()
+            val available = NativeCore.readerSourceActions(!ReadBook.bookSource?.loginUrl.isNullOrEmpty(),
+                chapter?.isVip == true, chapter?.isPay == true)
+            return source.filter {
+                when (it.id) {
+                    R.id.menu_login -> available and 1 != 0
+                    R.id.menu_chapter_pay -> available and 2 != 0
+                    else -> true
+                }
+            }
+        }
+        return toolbar.mapNotNull { command ->
+            val visible = when (command.group) {
+                R.id.menu_group_on_line -> flags and 1 != 0
+                R.id.menu_group_local -> flags and 1 == 0
+                R.id.menu_group_text -> flags and 2 != 0
+                R.id.menu_group_epub -> flags and 4 != 0
+                else -> when (command.id) {
+                    R.id.menu_reverse_content -> flags and 1 != 0
+                    R.id.menu_get_progress, R.id.menu_cover_progress -> flags and 8 != 0
+                    else -> command.visible
+                }
+            }
+            if (!visible) return@mapNotNull null
+            val checked = when (command.id) {
+                R.id.menu_enable_replace -> book.getUseReplaceRule()
+                R.id.menu_same_title_removed -> chapter?.sameTitleRemoved == true
+                R.id.menu_re_segment -> book.getReSegment()
+                R.id.menu_del_ruby_tag -> book.getDelTag(Book.rubyTag)
+                R.id.menu_del_h_tag -> book.getDelTag(Book.hTag)
+                else -> null
+            }
+            command.copy(checked = checked, children = longPress[command.id].orEmpty().filter { it.visible })
+        }
+    }
+
     var canShowMenu = false
     val barVisible get() = isVisible && popup == null
     private var popup: Map<String, Any>? = null
@@ -177,15 +229,10 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         val chapter = ReadBook.curTextChapter
         val local = ReadBook.isLocalBook
         val bookSource = ReadBook.bookSource
-        val flags = NativeCore.readerSourceActions(!bookSource?.loginUrl.isNullOrEmpty(),
-            chapter?.isVip == true, chapter?.isPay == true)
-        source.findItem(R.id.menu_login).isVisible = flags and 1 != 0
-        source.findItem(R.id.menu_chapter_pay).isVisible = flags and 2 != 0
-        toolbar.findItem(R.id.menu_same_title_removed).isChecked = chapter?.sameTitleRemoved == true
         return mapOf(
             "popup" to (popup ?: emptyMap<String, Any>()),
             "revision" to revision, "animate" to animate, "closing" to closing,
-            "title" to ReadBook.book?.name.orEmpty(), "actions" to toolbar.actions(longPress),
+            "title" to ReadBook.book?.name.orEmpty(), "actions" to commands(false).map { it.data() },
             "content" to context.getString(R.string.content), "more" to context.getString(R.string.more_menu),
             "primary" to if (immersive) menuBgColor else context.primaryColor,
             "titleText" to if (immersive) menuTextColor else context.getPrimaryTextColor(ColorUtils.isColorLight(context.primaryColor)),
@@ -193,7 +240,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
             "chapter" to chapter?.title.orEmpty(),
             "url" to if (local) "" else chapter?.chapter?.getAbsoluteURL().orEmpty(),
             "source" to if (local) "" else (bookSource?.bookSourceName ?: context.getString(R.string.book_source)),
-            "sourceActions" to if (local) emptyList() else source.actions(),
+            "sourceActions" to commands(true).map { it.data() },
             "brightnessVisible" to brightnessVisible, "automatic" to automatic,
             "brightness" to AppConfig.readBrightness.coerceIn(0, 255),
             "right" to AppConfig.brightnessVwPos, "disabled" to context.buttonDisabledColor
@@ -208,7 +255,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         animate = anim
         closing = false
         callBack.onMenuShow()
-        callBack.onPrepareOptionsMenu(toolbar)
+        refreshToolbar()
         upBookView()
         isVisible = true
         callBack.upSystemUiVisibility()
@@ -254,17 +301,14 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     private fun selectAction(id: Int) {
-        val item = toolbar.findItem(id) ?: source.findItem(id)?.takeUnless { ReadBook.isLocalBook || !AppConfig.showReadTitleBarAddition }
-            ?: longPress.entries.firstNotNullOfOrNull { (parent, entries) ->
-                if (toolbar.findItem(parent)?.isVisible == true) entries.findItem(id) else null
-            } ?: return
-        if (!item.isVisible || !item.isEnabled) return
+        if (commands(false).none { it.id == id || it.children.any { child -> child.id == id } } &&
+            commands(true).none { it.id == id }) return
         when (id) {
             R.id.menu_login -> callBack.showLogin()
             R.id.menu_chapter_pay -> callBack.payAction()
             R.id.menu_edit_source -> callBack.openSourceEditActivity()
             R.id.menu_disable_source -> callBack.disableSource()
-            else -> callBack.onCompatOptionsItemSelected(item)
+            else -> callBack.runReaderCommand(id)
         }
         controls.update()
     }

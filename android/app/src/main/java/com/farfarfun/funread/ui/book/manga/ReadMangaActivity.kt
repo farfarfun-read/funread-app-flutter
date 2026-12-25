@@ -62,7 +62,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private lateinit var mMangaFooterConfig: MangaFooterConfig
 
-    private var mMenu: Menu? = null
+    private var snapOption = false
 
     private val networkChangedListener by lazy {
         NetworkChangedListener(this)
@@ -281,8 +281,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     @SuppressLint("StringFormatMatches")
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_manga, menu)
-        upMenu(menu)
+        binding.mangaMenu.prepareToolbar(menu)
+        updateMotion()
         return super.onCompatCreateOptionsMenu(menu)
     }
 
@@ -291,7 +291,12 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
      */
     @SuppressLint("StringFormatMatches", "NotifyDataSetChanged")
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+        runMangaCommand(item.itemId)
+        return super.onCompatOptionsItemSelected(item)
+    }
+
+    internal fun runMangaCommand(id: Int) {
+        when (id) {
             R.id.menu_change_source -> {
                 binding.mangaMenu.runMenuOut()
                 ReadManga.book?.let {
@@ -319,22 +324,19 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     AppConfig.mangaPreDownloadNum
                 ) {
                     AppConfig.mangaPreDownloadNum = it
-                    item.title = getString(R.string.pre_download_m, it)
                     mangaStatus.setPreloadCount(it)
                     binding.mangaMenu.refresh()
                 }
             }
 
             R.id.menu_disable_manga_scale -> {
-                item.isChecked = !item.isChecked
-                AppConfig.disableMangaScale = item.isChecked
-                mangaStatus.setDisableMangaScale(item.isChecked)
+                AppConfig.disableMangaScale = !AppConfig.disableMangaScale
+                mangaStatus.setDisableMangaScale(AppConfig.disableMangaScale)
             }
 
             R.id.menu_disable_click_scroll -> {
-                item.isChecked = !item.isChecked
-                AppConfig.disableClickScroll = item.isChecked
-                mangaStatus.setDisableClickScroll(item.isChecked)
+                AppConfig.disableClickScroll = !AppConfig.disableClickScroll
+                mangaStatus.setDisableClickScroll(AppConfig.disableClickScroll)
             }
 
             R.id.menu_enable_auto_page -> toggleAuto(MangaAuto.Page)
@@ -346,9 +348,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     AppConfig.mangaAutoPageSpeed
                 ) {
                     AppConfig.mangaAutoPageSpeed = it
-                    item.title = getString(R.string.manga_auto_page_speed, it)
                     updateMotion()
-                    binding.mangaMenu.refresh()
                 }
             }
 
@@ -357,9 +357,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
 
             R.id.menu_enable_horizontal_scroll -> {
-                item.isChecked = !item.isChecked
-                AppConfig.enableMangaHorizontalScroll = item.isChecked
-                mangaStatus.setHorizontalScroll(item.isChecked)
+                AppConfig.enableMangaHorizontalScroll = !AppConfig.enableMangaHorizontalScroll
+                mangaStatus.setHorizontalScroll(AppConfig.enableMangaHorizontalScroll)
                 updateMotion()
             }
 
@@ -369,17 +368,13 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
 
             R.id.menu_hide_manga_title -> {
-                item.isChecked = !item.isChecked
-                AppConfig.hideMangaTitle = item.isChecked
+                AppConfig.hideMangaTitle = !AppConfig.hideMangaTitle
                 ReadManga.loadContent()
             }
 
             R.id.menu_epaper_manga -> {
-                item.isChecked = !item.isChecked
-                AppConfig.enableMangaEInk = item.isChecked
-                mMenu?.findItem(R.id.menu_gray_manga)?.isChecked = false
+                AppConfig.enableMangaEInk = !AppConfig.enableMangaEInk
                 AppConfig.enableMangaGray = false
-                mMenu?.findItem(R.id.menu_epaper_manga_setting)?.isVisible = item.isChecked
                 mangaStatus.applyFilter()
             }
 
@@ -388,27 +383,22 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
 
             R.id.menu_disable_horizontal_page_snap -> {
-                item.isChecked = !item.isChecked
-                AppConfig.disableHorizontalPageSnap = item.isChecked
+                AppConfig.disableHorizontalPageSnap = !AppConfig.disableHorizontalPageSnap
                 updateMotion()
             }
 
             R.id.menu_disable_manga_page_anim -> {
-                item.isChecked = !item.isChecked
-                AppConfig.disableMangaPageAnim = item.isChecked
+                AppConfig.disableMangaPageAnim = !AppConfig.disableMangaPageAnim
                 updateMotion()
             }
 
             R.id.menu_gray_manga -> {
-                item.isChecked = !item.isChecked
-                AppConfig.enableMangaGray = item.isChecked
-                mMenu?.findItem(R.id.menu_epaper_manga)?.isChecked = false
+                AppConfig.enableMangaGray = !AppConfig.enableMangaGray
                 AppConfig.enableMangaEInk = false
-                mMenu?.findItem(R.id.menu_epaper_manga_setting)?.isVisible = false
                 mangaStatus.applyFilter()
             }
         }
-        return super.onCompatOptionsItemSelected(item)
+        binding.mangaMenu.refresh()
     }
 
     override fun openBookInfoActivity() {
@@ -436,15 +426,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         val state = mangaMotion(auto, resumed, menuVisible, loadingViewVisible,
             AppConfig.enableMangaHorizontalScroll, AppConfig.disableMangaPageAnim,
             AppConfig.disableHorizontalPageSnap, AppConfig.mangaAutoPageSpeed)
-        mMenu?.run {
-            findItem(R.id.menu_enable_auto_page).isChecked = auto == MangaAuto.Page
-            findItem(R.id.menu_enable_auto_scroll).isChecked = auto == MangaAuto.Scroll
-            findItem(R.id.menu_manga_auto_page_speed).isVisible = auto != MangaAuto.Off
-            findItem(R.id.menu_disable_horizontal_page_snap).apply {
-                isVisible = state.snapOption
-                isChecked = AppConfig.disableHorizontalPageSnap
-            }
-        }
+        snapOption = state.snapOption
+        binding.mangaMenu.refresh()
         mangaStatus.motion(state)
     }
 
@@ -466,23 +449,32 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         return super.dispatchKeyEvent(event)
     }
 
+    internal fun mangaVisible(id: Int) = when (id) {
+        R.id.menu_manga_auto_page_speed -> auto != MangaAuto.Off
+        R.id.menu_disable_horizontal_page_snap -> snapOption
+        R.id.menu_epaper_manga_setting -> AppConfig.enableMangaEInk
+        else -> true
+    }
+
     @SuppressLint("StringFormatMatches")
-    private fun upMenu(menu: Menu) {
-        this.mMenu = menu
-        menu.findItem(R.id.menu_pre_manga_number).title =
-            getString(R.string.pre_download_m, AppConfig.mangaPreDownloadNum)
-        menu.findItem(R.id.menu_disable_manga_scale).isChecked = AppConfig.disableMangaScale
-        menu.findItem(R.id.menu_disable_click_scroll).isChecked = AppConfig.disableClickScroll
-        menu.findItem(R.id.menu_manga_auto_page_speed).title =
-            getString(R.string.manga_auto_page_speed, AppConfig.mangaAutoPageSpeed)
-        menu.findItem(R.id.menu_enable_horizontal_scroll).isChecked =
-            AppConfig.enableMangaHorizontalScroll
-        menu.findItem(R.id.menu_epaper_manga).isChecked = AppConfig.enableMangaEInk
-        menu.findItem(R.id.menu_epaper_manga_setting).isVisible = AppConfig.enableMangaEInk
-        menu.findItem(R.id.menu_hide_manga_title).isChecked = AppConfig.hideMangaTitle
-        updateMotion()
-        menu.findItem(R.id.menu_disable_manga_page_anim).isChecked = AppConfig.disableMangaPageAnim
-        menu.findItem(R.id.menu_gray_manga).isChecked = AppConfig.enableMangaGray
+    internal fun mangaTitle(id: Int) = when (id) {
+        R.id.menu_pre_manga_number -> getString(R.string.pre_download_m, AppConfig.mangaPreDownloadNum)
+        R.id.menu_manga_auto_page_speed -> getString(R.string.manga_auto_page_speed, AppConfig.mangaAutoPageSpeed)
+        else -> null
+    }
+
+    internal fun mangaChecked(id: Int) = when (id) {
+        R.id.menu_disable_manga_scale -> AppConfig.disableMangaScale
+        R.id.menu_disable_click_scroll -> AppConfig.disableClickScroll
+        R.id.menu_enable_auto_page -> auto == MangaAuto.Page
+        R.id.menu_enable_auto_scroll -> auto == MangaAuto.Scroll
+        R.id.menu_enable_horizontal_scroll -> AppConfig.enableMangaHorizontalScroll
+        R.id.menu_disable_horizontal_page_snap -> AppConfig.disableHorizontalPageSnap
+        R.id.menu_epaper_manga -> AppConfig.enableMangaEInk
+        R.id.menu_hide_manga_title -> AppConfig.hideMangaTitle
+        R.id.menu_disable_manga_page_anim -> AppConfig.disableMangaPageAnim
+        R.id.menu_gray_manga -> AppConfig.enableMangaGray
+        else -> null
     }
 
     private fun upLayoutInDisplayCutoutMode() {

@@ -3,9 +3,8 @@ package com.farfarfun.funread.ui.book.read
 import android.content.Context
 import android.graphics.Color
 import android.util.AttributeSet
-import android.view.MenuItem
+import android.view.Menu
 import android.widget.FrameLayout
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.drawableBytes
@@ -18,10 +17,9 @@ import com.farfarfun.funread.utils.activity
 class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val host get() = activity as ReadMangaActivity
     private val controls = ReadControls(this)
-    // Inflate the localized action metadata only. Flutter renders both bars and the popup.
-    private val actions by lazy {
-        PopupMenu(context, this).menu.also { host.onCompatCreateOptionsMenu(it) }
-    }
+    internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
+    private val actions by lazy { context.commands(R.menu.book_manga) }
+
     private val icons = mapOf(
         R.id.menu_change_source to R.drawable.ic_exchange,
         R.id.menu_refresh to R.drawable.ic_refresh_black_24dp,
@@ -47,7 +45,11 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
         "max" to seekMax, "position" to seekPosition,
         "title" to ReadManga.book?.name.orEmpty(),
         "revision" to revision, "animate" to animate, "closing" to closing,
-        "actions" to actions.actions()
+        "actions" to actions.mapNotNull {
+            if (!host.mangaVisible(it.id)) null else it.copy(
+                title = host.mangaTitle(it.id) ?: it.title, checked = host.mangaChecked(it.id)
+            ).data()
+        }
     )
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
@@ -102,10 +104,8 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
                 host.skipToPage(index)
             }
             "action" -> {
-                val item: MenuItem = actions.findItem(index ?: return) ?: return
-                if (!item.isVisible || !item.isEnabled) return
-                host.onCompatOptionsItemSelected(item)
-                controls.update()
+                if (index == null || actions.none { it.id == index } || !host.mangaVisible(index)) return
+                host.runMangaCommand(index)
             }
         }
     }

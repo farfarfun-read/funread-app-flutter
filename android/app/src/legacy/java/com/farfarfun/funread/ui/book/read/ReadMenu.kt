@@ -1,6 +1,14 @@
 package com.farfarfun.funread.ui.book.read
 
 import android.annotation.SuppressLint
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.help.AppWebDav
+import com.farfarfun.funread.help.book.isEpub
+import com.farfarfun.funread.help.book.isLocalTxt
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PorterDuff
@@ -8,6 +16,9 @@ import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.Menu
+import androidx.core.view.get
+import androidx.core.view.size
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.utils.applyOpenTint
 import com.farfarfun.funread.utils.iconItemOnLongClick
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -216,6 +227,42 @@ class ReadMenu @JvmOverloads constructor(
     fun reset() {
         upColorConfig()
         initView(true)
+    }
+
+    private var toolbar: Menu? = null
+
+    internal fun refreshToolbar(menu: Menu? = toolbar) {
+        toolbar = menu ?: return
+        refreshChecks()
+        (activity as ReadBookActivity).lifecycleScope.launch {
+            val show = ReadBook.inBookshelf && withContext(IO) { AppWebDav.isOk }
+            if (toolbar !== menu) return@launch
+            menu.findItem(R.id.menu_get_progress)?.isVisible = show
+            menu.findItem(R.id.menu_cover_progress)?.isVisible = show
+            refreshMenuColorFilter()
+        }
+    }
+
+    internal fun refreshChecks() {
+        val menu = toolbar ?: return
+        val book = ReadBook.book ?: return
+        val onLine = !book.isLocal
+        for (i in 0 until menu.size) {
+            val item = menu[i]
+            when (item.groupId) {
+                R.id.menu_group_on_line -> item.isVisible = onLine
+                R.id.menu_group_local -> item.isVisible = !onLine
+                R.id.menu_group_text -> item.isVisible = book.isLocalTxt
+                R.id.menu_group_epub -> item.isVisible = book.isEpub
+                else -> when (item.itemId) {
+                    R.id.menu_enable_replace -> item.isChecked = book.getUseReplaceRule()
+                    R.id.menu_re_segment -> item.isChecked = book.getReSegment()
+                    R.id.menu_reverse_content -> item.isVisible = onLine
+                    R.id.menu_del_ruby_tag -> item.isChecked = book.getDelTag(Book.rubyTag)
+                    R.id.menu_del_h_tag -> item.isChecked = book.getDelTag(Book.hTag)
+                }
+            }
+        }
     }
 
     internal fun prepareToolbar(menu: Menu) {

@@ -10,6 +10,21 @@ pub(crate) fn source_actions(login: bool, vip: bool, paid: bool) -> i32 {
     i32::from(login) | (i32::from(login && vip && !paid) << 1)
 }
 
+pub(crate) fn toolbar(
+    local: bool,
+    txt: bool,
+    epub: bool,
+    shelf: bool,
+    dav: bool,
+    addition: bool,
+) -> i32 {
+    i32::from(!local)
+        | (i32::from(local && txt) << 1)
+        | (i32::from(epub) << 2)
+        | (i32::from(shelf && dav) << 3)
+        | (i32::from(!local && addition) << 4)
+}
+
 // Changes without a live action are picked up by the next gesture or command.
 pub(crate) fn change(key: &str) -> &'static str {
     match key {
@@ -48,6 +63,14 @@ pub(crate) fn keep_awake(seconds: i32, system_ms: i32, auto_page: bool) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toolbar_limits_source_text_and_sync_to_their_book_types() {
+        assert_eq!(toolbar(false, true, false, false, true, true), 17);
+        assert_eq!(toolbar(true, true, false, true, false, true), 2);
+        assert_eq!(toolbar(true, false, true, true, true, true), 12);
+        assert_eq!(toolbar(false, false, false, true, true, false), 9);
+    }
 
     #[test]
     fn hidden_brightness_defers_to_the_system_and_paid_chapters_hide_payment() {

@@ -5,6 +5,9 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.Menu
+import androidx.core.view.iterator
+import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import android.view.animation.Animation
 import android.widget.FrameLayout
 import androidx.core.view.isGone
@@ -212,7 +215,25 @@ class MangaMenu @JvmOverloads constructor(
         }
     }
 
-    fun refresh() = controls.update()
+    private var toolbar: Menu? = null
+
+    internal fun prepareToolbar(menu: Menu) {
+        (activity as ReadMangaActivity).menuInflater.inflate(R.menu.book_manga, menu)
+        toolbar = menu
+        refresh()
+    }
+
+    fun refresh() {
+        toolbar?.let { menu ->
+            val host = activity as ReadMangaActivity
+            for (item in menu) {
+                item.isVisible = host.mangaVisible(item.itemId)
+                host.mangaTitle(item.itemId)?.let { item.title = it }
+                host.mangaChecked(item.itemId)?.let { item.isChecked = it }
+            }
+        }
+        controls.update()
+    }
 
     fun upSeekBar(value: Int, count: Int) {
         seekMax = (count - 1).coerceAtLeast(0)

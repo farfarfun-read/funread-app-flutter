@@ -16,8 +16,6 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Dialog
 import androidx.core.net.toUri
-import androidx.core.view.get
-import androidx.core.view.size
 import androidx.lifecycle.lifecycleScope
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
 import com.farfarfun.funread.base.readerConfirmation
@@ -44,7 +42,6 @@ import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isEpub
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.help.book.isMobi
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.update
@@ -208,7 +205,6 @@ class ReadBookActivity : BaseReadBookActivity(),
             viewModel.saveImage(it.value, uri)
         }
     }
-    private var menu: Menu? = null
     private var backupJob: Job? = null
     private var tts: TTS? = null
     val textActionMenu: TextActionMenu by lazy {
@@ -384,10 +380,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (menu.findItem(R.id.menu_change_source) != null) {
-            this.menu = menu
-            upMenu()
-        }
+        if (menu.findItem(R.id.menu_change_source) != null) binding.readMenu.refreshToolbar(menu)
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -397,49 +390,14 @@ class ReadBookActivity : BaseReadBookActivity(),
         return super.onMenuOpened(featureId, menu)
     }
 
-    /**
-     * 更新菜单
-     */
-    private fun upMenu() {
-        val menu = menu ?: return
-        val book = ReadBook.book ?: return
-        val onLine = !book.isLocal
-        for (i in 0 until menu.size) {
-            val item = menu[i]
-            when (item.groupId) {
-                R.id.menu_group_on_line -> item.isVisible = onLine
-                R.id.menu_group_local -> item.isVisible = !onLine
-                R.id.menu_group_text -> item.isVisible = book.isLocalTxt
-                R.id.menu_group_epub -> item.isVisible = book.isEpub
-                else -> when (item.itemId) {
-                    R.id.menu_enable_replace -> item.isChecked = book.getUseReplaceRule()
-                    R.id.menu_re_segment -> item.isChecked = book.getReSegment()
-//                    R.id.menu_enable_review -> {
-//                        item.isVisible = BuildConfig.DEBUG
-//                        item.isChecked = AppConfig.enableReview
-//                    }
-
-                    R.id.menu_reverse_content -> item.isVisible = onLine
-                    R.id.menu_del_ruby_tag -> item.isChecked = book.getDelTag(Book.rubyTag)
-                    R.id.menu_del_h_tag -> item.isChecked = book.getDelTag(Book.hTag)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            val show = ReadBook.inBookshelf && withContext(IO) {
-                AppWebDav.isOk
-            }
-            menu.findItem(R.id.menu_get_progress)?.isVisible = show
-            menu.findItem(R.id.menu_cover_progress)?.isVisible = show
-            if (this@ReadBookActivity.menu === menu) binding.readMenu.refreshMenuColorFilter()
-        }
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        runReaderCommand(item.itemId)
+        binding.readMenu.refreshChecks()
+        return super.onCompatOptionsItemSelected(item)
     }
 
-    /**
-     * 菜单
-     */
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+    internal fun runReaderCommand(id: Int) {
+        when (id) {
             R.id.menu_change_source,
             R.id.menu_book_change_source -> {
                 binding.readMenu.runMenuOut()
@@ -512,33 +470,12 @@ class ReadBookActivity : BaseReadBookActivity(),
             R.id.menu_enable_replace -> changeReplaceRuleState()
             R.id.menu_re_segment -> ReadBook.book?.let {
                 it.setReSegment(!it.getReSegment())
-                item.isChecked = it.getReSegment()
                 ReadBook.loadContent(false)
             }
 
-//            R.id.menu_enable_review -> {
-//                AppConfig.enableReview = !AppConfig.enableReview
-//                item.isChecked = AppConfig.enableReview
-//                ReadBook.loadContent(false)
-//            }
-
-            R.id.menu_del_ruby_tag -> ReadBook.book?.let {
-                item.isChecked = !item.isChecked
-                if (item.isChecked) {
-                    it.addDelTag(Book.rubyTag)
-                } else {
-                    it.removeDelTag(Book.rubyTag)
-                }
-                refreshContentAll(it)
-            }
-
-            R.id.menu_del_h_tag -> ReadBook.book?.let {
-                item.isChecked = !item.isChecked
-                if (item.isChecked) {
-                    it.addDelTag(Book.hTag)
-                } else {
-                    it.removeDelTag(Book.hTag)
-                }
+            R.id.menu_del_ruby_tag, R.id.menu_del_h_tag -> ReadBook.book?.let {
+                val tag = if (id == R.id.menu_del_ruby_tag) Book.rubyTag else Book.hTag
+                if (it.getDelTag(tag)) it.removeDelTag(tag) else it.addDelTag(tag)
                 refreshContentAll(it)
             }
 
@@ -604,7 +541,6 @@ class ReadBookActivity : BaseReadBookActivity(),
 
             R.id.menu_help -> showHelp()
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     private fun refreshContentAll(book: Book) {
@@ -872,7 +808,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun upMenuView() {
         handler.post {
-            upMenu()
+            binding.readMenu.refreshToolbar()
             binding.readMenu.upBookView()
         }
     }
@@ -1444,7 +1380,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         ReadBook.book?.let {
             it.setUseReplaceRule(!it.getUseReplaceRule())
             ReadBook.saveRead()
-            menu?.findItem(R.id.menu_enable_replace)?.isChecked = it.getUseReplaceRule()
+            binding.readMenu.refreshChecks()
             viewModel.replaceRuleChanged()
         }
     }
