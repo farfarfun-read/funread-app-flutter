@@ -11,7 +11,6 @@ import com.farfarfun.funread.lib.mobi.entities.Skeleton
 import com.farfarfun.funread.lib.mobi.entities.TOC
 import com.farfarfun.funread.lib.mobi.utils.readString
 import com.farfarfun.funread.lib.mobi.utils.readUInt32
-import com.farfarfun.funread.model.NativeCore
 import java.nio.ByteBuffer
 import java.util.Locale
 
@@ -110,90 +109,17 @@ class KF8Book(
         val section = sections[index]
         val skel = section.skeleton
         val droppedFrags = section.frags.filter { it.index < startFid }
-        var droppedFragsLength = droppedFrags.sumOf { it.length }
+        val droppedFragsLength = droppedFrags.sumOf { it.length }
         val frags = section.frags.filter { it.index in startFid..endFid }
-        val length = skel.length + frags.sumOf { it.length }
-        val raw = getRaw(skel.offset, section.length)
+        val raw = readTextBytes(skel.offset, section.length)
         val lastFragDroppedLength =
             if (index == nextIndex) frags.last().length - nextPos.offset else 0
-        assemble(raw, skel, frags, droppedFragsLength, pos.offset, lastFragDroppedLength)?.let { return it }
-        val skeleton = ByteArray(length - pos.offset - lastFragDroppedLength)
-        var leftBytes = skeleton.size
-        raw.copyInto(skeleton, 0, 0, skel.length)
-        leftBytes -= skel.length
-        for ((i, frag) in frags.withIndex()) {
-            val isFirstFrag = i == 0
-            val isLastFrag = i == frags.lastIndex
-            val insertOffset = frag.insertOffset - skel.offset - droppedFragsLength
-            val offset = skel.length + frag.offset
-            skeleton.copyInto(
-                skeleton,
-                insertOffset + frag.length -
-                        (if (isFirstFrag) pos.offset else 0) -
-                        (if (isLastFrag) lastFragDroppedLength else 0),
-                insertOffset,
-                skeleton.size - leftBytes
-            )
-            raw.copyInto(
-                skeleton,
-                insertOffset,
-                offset + if (isFirstFrag) pos.offset else 0,
-                offset + frag.length - if (isLastFrag) lastFragDroppedLength else 0
-            )
-            leftBytes -= frag.length -
-                    (if (isFirstFrag) pos.offset else 0) -
-                    (if (isLastFrag && index == nextIndex) nextPos.offset else 0)
-            if (isFirstFrag) {
-                droppedFragsLength += pos.offset
-            }
-        }
-        return String(skeleton, charset)
-    }
-
-    private fun assemble(raw: ByteArray, skel: Skeleton, frags: List<Fragment>,
-                         dropped: Int = 0, start: Int = 0, tail: Int = 0): String? {
-        if (!NativeCore.available) return null
-        val parts = IntArray(frags.size * 3)
-        for ((i, frag) in frags.withIndex()) {
-            val skip = if (i == 0) start else 0
-            parts[3 * i] = frag.insertOffset - skel.offset - dropped - (start - skip)
-            parts[3 * i + 1] = frag.offset + skip
-            parts[3 * i + 2] = frag.length - skip - (if (i == frags.lastIndex) tail else 0)
-        }
-        return NativeCore.kf8Section(raw, skel.length, parts)?.let { String(it, charset) }
+        return String(assemble(raw, skel, frags, droppedFragsLength, pos.offset, lastFragDroppedLength), charset)
     }
 
     fun getSectionText(section: KF8Section): String {
-        val skel = section.skeleton
-        val frags = section.frags
-        val length = section.length
-        val raw = getRaw(skel.offset, length)
-        assemble(raw, skel, frags)?.let { return it }
-        val skeleton = ByteArray(raw.size)
-        var leftBytes = raw.size
-        raw.copyInto(skeleton, 0, 0, skel.length)
-        leftBytes -= skel.length
-        for (frag in frags) {
-            val insertOffset = frag.insertOffset - skel.offset
-            val offset = skel.length + frag.offset
-            skeleton.copyInto(
-                skeleton,
-                insertOffset + frag.length,
-                insertOffset,
-                skeleton.size - leftBytes
-            )
-            raw.copyInto(skeleton, insertOffset, offset, offset + frag.length)
-            leftBytes -= frag.length
-        }
-        return String(skeleton, charset)
-    }
-
-    private fun getRaw(offset: Int, len: Int): ByteArray {
-        val inputStream = getTextRecordInputStream()
-        val byteArray = ByteArray(len)
-        inputStream.skip(offset.toLong())
-        inputStream.read(byteArray)
-        return byteArray
+        val raw = readTextBytes(section.skeleton.offset, section.length)
+        return String(assemble(raw, section.skeleton, section.frags), charset)
     }
 
     private fun processNCX() {
@@ -219,8 +145,7 @@ class KF8Book(
             val fragStart = last?.fragEnd ?: 0
             val fragEnd = fragStart + skel.numFrag
             val frags = fragTable.slice(fragStart..<fragEnd)
-            val length = skel.length + frags.sumOf { it.length }
-            val totalLength = (last?.totalLength ?: 0) + length
+                val totalLength = (last?.totalLength ?: 0) + length
             val href = frags.firstOrNull()?.let { makePosURI(it.index, 0) } ?: ""
             val section = KF8Section(index, skel, frags, fragEnd, length, totalLength, href)
             last?.next = section

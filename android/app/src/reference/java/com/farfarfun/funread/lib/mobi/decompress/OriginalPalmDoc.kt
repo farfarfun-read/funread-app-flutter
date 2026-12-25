@@ -1,18 +1,12 @@
 package com.farfarfun.funread.lib.mobi.decompress
 
 import androidx.core.util.Pools.SynchronizedPool
-import com.farfarfun.funread.model.NativeCore
 
-class Lz77Decompressor(private val textRecordSize: Int) : Decompressor {
+internal class OriginalPalmDoc(private val textRecordSize: Int) : Decompressor {
 
     val pool = SynchronizedPool<ByteArray>(2)
 
     override fun decompress(data: ByteArray): ByteArray {
-        if (NativeCore.available) NativeCore.palmDoc(data, textRecordSize)?.let { return it }
-        return decompressOriginal(data)
-    }
-
-    internal fun decompressOriginal(data: ByteArray): ByteArray {
         val out = pool.acquire() ?: ByteArray(textRecordSize)
 
         var i = 0

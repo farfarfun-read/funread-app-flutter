@@ -137,20 +137,15 @@ pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> O
 
 // Return customOrder in the original id order. Equal neighbours trigger
 // RuleSubAdapter.upOrder(), then the moved items are written on drag end.
-pub(crate) fn move_orders(
-    orders: &mut [i32],
-    from: usize,
-    to: usize,
-    direction: i32,
-) -> Option<()> {
+pub(crate) fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) -> Option<()> {
     let range = from.min(to)..=from.max(to);
     let segment = orders.get(range.clone())?;
     let renumber = segment.windows(2).any(|pair| pair[0] == pair[1]);
-    let original = (renumber && direction == 0).then(|| segment.to_vec());
-    if renumber && direction != 0 {
+    let original = (renumber && dir == 0).then(|| segment.to_vec());
+    if renumber && dir != 0 {
         // Book sources with tied order values are reindexed in display order.
         for (index, value) in orders.iter_mut().enumerate() {
-            *value = direction.signum() * index as i32;
+            *value = dir.signum() * index as i32;
         }
     }
     let segment = &mut orders[range.clone()];

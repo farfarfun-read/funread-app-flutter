@@ -77,9 +77,8 @@ class MobiFile(var book: Book) {
 
     private fun readMobi(): MobiBook? {
         return kotlin.runCatching {
-            BookHelp.getBookPFD(book)?.let {
-                fileDescriptor = it
-                MobiReader().readMobi(it)
+            BookHelp.getBookPFD(book)?.let { descriptor ->
+                MobiReader().readMobi(descriptor).also { fileDescriptor = descriptor }
             }
         }.onFailure {
             AppLog.put("读取Mobi文件失败\n${it.localizedMessage}", it)

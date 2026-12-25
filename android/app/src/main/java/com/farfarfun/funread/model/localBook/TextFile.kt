@@ -1,7 +1,6 @@
 package com.farfarfun.funread.model.localBook
 
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -9,7 +8,6 @@ import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.exception.EmptyFileException
 import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.book.isLocalModified
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.StringUtils
@@ -25,7 +23,6 @@ class TextFile(private var book: Book) {
 
     @Suppress("ConstPropertyName")
     companion object {
-        private val padRegex = "^[\\n\\s]+".toRegex()
         private const val txtBufferSize = 8 * 1024 * 1024
         private var textFile: TextFile? = null
 
@@ -60,9 +57,6 @@ class TextFile(private var book: Book) {
 
     //默认从文件中获取数据的长度
     private val bufferSize = 512000
-
-    //没有标题的时候，每个章节的最大长度
-    private val maxLengthWithNoToc = 10 * 1024
 
     //使用正则划分目录，每个章节的最大允许长度
     private val maxLengthWithToc = 102400
@@ -137,12 +131,7 @@ class TextFile(private var book: Book) {
             )
         }
 
-        val text = String(buffer, charset)
-        if (NativeCore.available) {
-            NativeCore.textBody(text.toCharArray(), chapter.title.toCharArray(), AppPattern.unicodeSpaces)
-                ?.let { return it.concatToString() }
-        }
-        return text.substringAfter(chapter.title).replace(padRegex, "　　")
+        return textBody(String(buffer, charset), chapter.title)
     }
 
     /**
@@ -332,19 +321,6 @@ class TextFile(private var book: Book) {
         System.gc()
         System.runFinalization()
         return toc to bookWordCount
-    }
-
-    private fun chapterEnds(buffer: ByteArray, length: Int): IntArray {
-        if (NativeCore.available) NativeCore.textChapterEnds(buffer, length)?.let { return it }
-        val ends = ArrayList<Int>()
-        var start = 0
-        while (length - start > maxLengthWithNoToc) {
-            var end = start + maxLengthWithNoToc
-            while (end < length && buffer[end] != blank) end++
-            ends.add(end)
-            start = end
-        }
-        return ends.toIntArray()
     }
 
     /**

@@ -3,8 +3,6 @@ package com.farfarfun.funread.lib.mobi
 import android.os.ParcelFileDescriptor
 import com.farfarfun.funread.lib.mobi.utils.readString
 import com.farfarfun.funread.lib.mobi.utils.readUInt16
-import com.farfarfun.funread.lib.mobi.utils.readUInt32
-import com.farfarfun.funread.model.NativeCore
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -19,25 +17,33 @@ class PDBFile(private val pfd: ParcelFileDescriptor) {
 
     init {
         var buffer = ByteBuffer.allocate(79)
-        fc.read(buffer)
+        readFully(buffer, 0)
         name = buffer.readString(0, 32)
         type = buffer.readString(60, 4)
         creator = buffer.readString(64, 4)
         recordCount = buffer.readUInt16(76)
 
         buffer = ByteBuffer.allocate(recordCount * 8)
-        fc.read(buffer, 78)
-        val parsed = if (NativeCore.available) NativeCore.pdbOffsets(buffer.array()) else null
-        offsets = parsed ?: IntArray(recordCount) { buffer.readUInt32(it * 8) }
+        readFully(buffer, 78)
+        offsets = pdbOffsets(buffer)
+    }
+
+    private fun readFully(buffer: ByteBuffer, start: Long) {
+        while (buffer.hasRemaining()) {
+            check(fc.read(buffer, start + buffer.position()) > 0) { "Truncated PDB record" }
+        }
     }
 
     fun getRecordData(index: Int): ByteBuffer {
         if (index < 0 || index >= recordCount) {
             throw IndexOutOfBoundsException("Record index out of bounds")
         }
-        val len = offsets.getOrElse(index + 1) { fc.size().toInt() } - offsets[index]
-        val buffer = ByteBuffer.allocate(len)
-        fc.read(buffer, offsets[index].toLong())
+        val start = offsets[index].toLong()
+        val size = fc.size()
+        val end = offsets.getOrNull(index + 1)?.toLong() ?: size
+        require(start >= 0 && end in start..size && end - start <= Int.MAX_VALUE) { "Invalid PDB record bounds" }
+        val buffer = ByteBuffer.allocate((end - start).toInt())
+        readFully(buffer, start)
         return buffer
     }
 

@@ -4,8 +4,6 @@ import com.farfarfun.funread.lib.mobi.entities.KF6Section
 import com.farfarfun.funread.lib.mobi.entities.MobiEntryHeaders
 import com.farfarfun.funread.lib.mobi.entities.NCX
 import com.farfarfun.funread.lib.mobi.entities.TOC
-import com.farfarfun.funread.model.NativeCore
-import java.nio.CharBuffer
 
 
 /**
@@ -22,7 +20,7 @@ class KF6Book(
     lateinit var sectionIdMap: LinkedHashMap<Int, ArrayList<TOC>>
 
     init {
-        processSections()
+        sections = recordSections()
         processNCX()
         processSectionsMap()
     }
@@ -33,11 +31,7 @@ class KF6Book(
     }
 
     fun getSectionText(section: KF6Section): String {
-        val inputStream = getTextRecordInputStream()
-        val byteArray = ByteArray(section.length)
-        inputStream.skip(section.start.toLong())
-        inputStream.read(byteArray)
-        return String(byteArray, charset)
+        return String(readTextBytes(section.start, section.length), charset)
     }
 
     fun getSectionByHref(href: String): KF6Section? {
@@ -73,100 +67,6 @@ class KF6Book(
             return TOC(item.label, href, item.children?.map(::fmap))
         }
         toc = ncx.map(::fmap)
-    }
-
-    private fun recordSections(): List<KF6Section>? {
-        if (palmdoc.numTextRecords == 0) return null
-        val result = arrayListOf<KF6Section>()
-        var start = 0
-        var offset = 0
-        var state = 0
-        var tag = 0
-        fun add(end: Int) {
-            val href = "filepos:${start.toString().padStart(10, '0')}"
-            val section = KF6Section(result.size, start, end, end - start, href)
-            result.lastOrNull()?.next = section
-            result.add(section)
-        }
-        for (index in 0 until palmdoc.numTextRecords) {
-            val bytes = getTextRecord(index)
-            if (bytes.isEmpty()) return null
-            val ranges = NativeCore.mobiPageBreaks(bytes, offset, state, tag) ?: return null
-            state = ranges[0]
-            tag = ranges[1]
-            for (i in 2 until ranges.size step 2) {
-                add(ranges[i])
-                start = ranges[i + 1]
-            }
-            offset += bytes.size
-        }
-        if (start > 0) add(offset)
-        return result
-    }
-
-    private fun processSections() {
-        if (NativeCore.available) {
-            recordSections()?.let {
-                sections = it
-                return
-            }
-        }
-        val sections = arrayListOf<KF6Section>()
-        val pattern = mbpPagebreakRegex.toPattern()
-        val inputStream = getTextRecordInputStream()
-        val available = inputStream.available()
-        val reader = inputStream.reader(Charsets.ISO_8859_1)
-        var buffer = CharBuffer.allocate(4096)
-        reader.read(buffer)
-        buffer.flip()
-        val matcher = pattern.matcher(buffer)
-        var droppedOffset = 0
-        var nextStart = 0
-        var position = 0
-        while (true) {
-            if (!matcher.find()) {
-                buffer.position(position)
-                if (buffer.limit() == buffer.capacity()) {
-                    if (position > 0) {
-                        buffer.compact()
-                    } else {
-                        val newBuf = CharBuffer.allocate(buffer.capacity() * 2)
-                        newBuf.put(buffer)
-                        buffer = newBuf
-                    }
-                    droppedOffset += position
-                    position = 0
-                }
-                if (reader.read(buffer) == -1) {
-                    break
-                }
-                buffer.flip()
-                matcher.reset(buffer)
-            } else {
-                val last = sections.lastOrNull()
-                val index = sections.size
-                val start = nextStart
-                val end = matcher.start() + droppedOffset
-                nextStart = matcher.end() + droppedOffset
-                position = matcher.end()
-                val length = end - start
-                val href = "filepos:${start.toString().padStart(10, '0')}"
-                val section = KF6Section(index, start, end, length, href)
-                last?.next = section
-                sections.add(section)
-            }
-        }
-        if (nextStart > 0) {
-            val last = sections.lastOrNull()
-            val index = sections.size
-            val start = nextStart
-            val length = available - start
-            val href = "filepos:${start.toString().padStart(10, '0')}"
-            val section = KF6Section(index, start, available, length, href)
-            last?.next = section
-            sections.add(section)
-        }
-        this.sections = sections
     }
 
     companion object {

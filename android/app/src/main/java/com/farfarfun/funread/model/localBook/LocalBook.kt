@@ -9,7 +9,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
@@ -361,7 +360,7 @@ object LocalBook {
             }
         }
         if (name.isBlank()) {
-            val fields = if (NativeCore.available) NativeCore.fileCredits(tempFileName.toCharArray()) else null
+            val fields = fileCredits(tempFileName)
             if (fields == null) {
                 for (pattern in nameAuthorPatterns) {
                     pattern.matcher(tempFileName).takeIf { it.find() }?.run {

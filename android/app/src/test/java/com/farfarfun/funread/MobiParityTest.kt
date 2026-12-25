@@ -1,8 +1,11 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
+import com.farfarfun.funread.lib.mobi.decompress.OriginalPalmDoc
 import com.farfarfun.funread.lib.mobi.KF6Book
 import com.farfarfun.funread.lib.mobi.MobiReader
+import com.farfarfun.funread.lib.mobi.readMobiEntryHeaders
+import com.farfarfun.funread.lib.mobi.readOriginalHeaders
 import com.farfarfun.funread.model.NativeCore
 import java.nio.ByteBuffer
 import kotlin.random.Random
@@ -13,6 +16,19 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MobiParityTest {
+    @Test
+    fun indexHeaderBoundsAreCheckedBeforeCopyingTagDefinitions() {
+        assumeTrue(NativeCore.available)
+        val header = ByteBuffer.allocate(72)
+        header.put("INDX".toByteArray()).putInt(56).putInt(24, 2).putInt(52, 1)
+        header.position(56)
+        header.put("TAGX".toByteArray()).putInt(16).putInt(3)
+        assertArrayEquals(intArrayOf(2, 1, 3, 68, 72), NativeCore.mobiIndexHeader(header.array()))
+        for (length in 0 until 72) assertNull(NativeCore.mobiIndexHeader(header.array().copyOf(length)))
+        header.putInt(4, Int.MAX_VALUE)
+        assertNull(NativeCore.mobiIndexHeader(header.array()))
+    }
+
     @Test
     fun indexTagsPreserveOrderAndRepeatedValues() {
         assumeTrue(NativeCore.available)
@@ -84,7 +100,11 @@ class MobiParityTest {
             header.putInt(128, header.getInt(128) and 64.inv())
             assertEquals(if (version >= 8) 24 else 19, NativeCore.mobiHeader(bytes)?.size)
             val direct = ByteBuffer.allocateDirect(bytes.size).put(bytes)
-            assertEquals(reader.readMobiEntryHeaders(direct), reader.readMobiEntryHeaders(header))
+            val expected = reader.readOriginalHeaders(header.duplicate())
+            assertEquals(expected, reader.readMobiEntryHeaders(direct))
+            assertEquals(expected, reader.readMobiEntryHeaders(header))
+            val slice = ByteBuffer.allocate(307).apply { position(7) }.slice().put(bytes)
+            assertEquals(expected, reader.readMobiEntryHeaders(slice))
             assertNull(NativeCore.mobiHeader(bytes.copyOf(299)))
             header.putInt(16, 0)
             assertNull(NativeCore.mobiHeader(bytes))
@@ -120,7 +140,7 @@ class MobiParityTest {
                 val actual = mutableListOf<Int>()
                 for (base in data.indices step step) {
                     val block = data.copyOfRange(base, minOf(base + step, data.size))
-                    val ranges = checkNotNull(NativeCore.mobiPageBreaks(block, base, state, start))
+                    val ranges = checkNotNull(NativeCore.mobiPageBreaks(block, base, state, start, false))
                     state = ranges[0]
                     start = ranges[1]
                     actual.addAll(ranges.drop(2))
@@ -147,16 +167,17 @@ class MobiParityTest {
     @Test
     fun compressedRecords() {
         assumeTrue(NativeCore.available)
+        val original = OriginalPalmDoc(4096)
         val decoder = Lz77Decompressor(4096)
         val random = Random(0x4d4f4249)
         for (opcode in 0..255) for (length in 0..16) {
             val input = byteArrayOf(65, 66, 67, opcode.toByte()) + random.nextBytes(length)
-            assertArrayEquals(decoder.decompressOriginal(input), NativeCore.palmDoc(input, 4096))
+            assertArrayEquals(original.decompress(input), decoder.decompress(input))
         }
         for (distance in 0..2047) for (length in 0..7) {
             val code = 0x8000 or (distance shl 3) or length
             val input = byteArrayOf(65, 66, 67, (code shr 8).toByte(), code.toByte())
-            assertArrayEquals(decoder.decompressOriginal(input), NativeCore.palmDoc(input, 4096))
+            assertArrayEquals(original.decompress(input), decoder.decompress(input))
         }
         assertNull(NativeCore.palmDoc(byteArrayOf(65, 66), 1))
     }

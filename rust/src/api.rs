@@ -8,6 +8,7 @@ pub(crate) mod epub;
 mod favorites;
 pub(crate) mod imports;
 pub(crate) mod manga;
+pub(crate) mod mobi;
 pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
@@ -21,6 +22,7 @@ pub(crate) mod selection;
 pub(crate) mod shelf;
 pub(crate) mod sources;
 pub(crate) mod tap;
+pub(crate) mod text_file;
 pub(crate) mod typography;
 
 use crate::{codec, color};

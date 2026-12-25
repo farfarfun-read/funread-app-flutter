@@ -1,23 +1,20 @@
 package com.farfarfun.funread.lib.mobi
 
 import android.os.ParcelFileDescriptor
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.lib.mobi.entities.ExthRecordType
-import com.farfarfun.funread.lib.mobi.entities.KF8Header
-import com.farfarfun.funread.lib.mobi.entities.MobiEntryHeaders
-import com.farfarfun.funread.lib.mobi.entities.MobiHeader
-import com.farfarfun.funread.lib.mobi.entities.PalmDocHeader
-import com.farfarfun.funread.lib.mobi.utils.readString
-import com.farfarfun.funread.lib.mobi.utils.readUInt16
-import com.farfarfun.funread.lib.mobi.utils.readUInt32
-import com.farfarfun.funread.lib.mobi.utils.readUInt8
-import java.nio.ByteBuffer
-import java.nio.charset.Charset
 
 class MobiReader {
 
     fun readMobi(pfd: ParcelFileDescriptor): MobiBook {
-        val pdbFile = PDBFile(pfd)
+        return try {
+            open(PDBFile(pfd))
+        } catch (error: Throwable) {
+            runCatching { pfd.close() }.exceptionOrNull()?.let(error::addSuppressed)
+            throw error
+        }
+    }
+
+    private fun open(pdbFile: PDBFile): MobiBook {
         val record0 = pdbFile.getRecordData(0)
 
         var mobiEntryHeaders = readMobiEntryHeaders(record0)
@@ -48,122 +45,6 @@ class MobiReader {
         } else {
             KF6Book(pdbFile, mobiEntryHeaders, kf8BoundaryOffset, resourceStart)
         }
-    }
-
-    internal fun readMobiEntryHeaders(buffer: ByteBuffer): MobiEntryHeaders {
-        val fields = if (NativeCore.available && buffer.hasArray() && buffer.arrayOffset() == 0 &&
-            buffer.limit() == buffer.array().size) NativeCore.mobiHeader(buffer.array()) else null
-        val palmDocHeader = fields?.let { PalmDocHeader(it[0], it[1], it[2], it[3]) }
-            ?: readPalmDocHeader(buffer)
-        val mobiHeader = readMobiHeader(buffer, fields)
-        val exth = if (mobiHeader.exthFlag and 0b100_0000 != 0) {
-            buffer.position(mobiHeader.length + 16)
-            readExth(buffer.slice())
-        } else {
-            emptyMap()
-        }
-        val kF8Header = if (mobiHeader.version >= 8) {
-            fields?.let { KF8Header(it[19], it[20], it[21], it[22], it[23]) }
-                ?: readKF8Header(buffer)
-        } else {
-            null
-        }
-        return MobiEntryHeaders(palmDocHeader, mobiHeader, exth, kF8Header)
-    }
-
-    private fun readExth(buffer: ByteBuffer): Map<String, Any> {
-        val magic = buffer.readString(0, 4)
-        check(magic == "EXTH") { "Invalid EXTH header" }
-        val count = buffer.readUInt32(8)
-        val fields = if (NativeCore.available && buffer.hasArray()) {
-            NativeCore.mobiExth(buffer.array(), buffer.arrayOffset())
-        } else null
-        var offset = 12
-        val map = HashMap<String, Any>()
-        for (i in 0..<count) {
-            val type = fields?.get(i * 3) ?: buffer.readUInt32(offset)
-            val start = fields?.get(i * 3 + 1) ?: (offset + 8)
-            val length = fields?.get(i * 3 + 2) ?: (buffer.readUInt32(offset + 4) - 8)
-            if (type in exthRecordTypeMap) {
-                val exthRecordType = exthRecordTypeMap[type]!!
-                val name = exthRecordType.name
-                val data: Any = if (exthRecordType.type == "uint") {
-                    buffer.readUInt32(start)
-                } else {
-                    buffer.readString(start, length)
-                }
-                if (exthRecordType.many) {
-                    if (!map.contains(name)) {
-                        map[name] = arrayListOf<String>()
-                    }
-                    @Suppress("UNCHECKED_CAST")
-                    val array = map[name] as ArrayList<String>
-                    array.add(data as String)
-                } else {
-                    map[name] = data
-                }
-            }
-            offset = start + length
-        }
-        return map
-    }
-
-    private fun readPalmDocHeader(content: ByteBuffer): PalmDocHeader {
-
-        val compression = content.readUInt16(0)
-        val numTextRecords = content.readUInt16(8)
-        val recordSize = content.readUInt16(10)
-        val encryption = content.readUInt16(12)
-
-        return PalmDocHeader(compression, numTextRecords, recordSize, encryption)
-    }
-
-    private fun readMobiHeader(content: ByteBuffer, fields: IntArray?): MobiHeader {
-
-        val identifier = if (fields != null) "MOBI" else content.readString(16, 4)
-
-        check(identifier == "MOBI") { "Missing MOBI header" }
-
-        val length = fields?.get(4) ?: content.readUInt32(20)
-        val type = fields?.get(5) ?: content.readUInt32(24)
-        val encoding = fields?.get(6) ?: content.readUInt32(28)
-        val uid = fields?.get(7) ?: content.readUInt32(32)
-        val version = fields?.get(8) ?: content.readUInt32(36)
-        val titleOffset = fields?.get(9) ?: content.readUInt32(84)
-        val titleLength = fields?.get(10) ?: content.readUInt32(88)
-        val localeRegion = fields?.get(11) ?: content.readUInt8(94)
-        val localeLanguage = fields?.get(12) ?: content.readUInt8(95)
-        val resourceStar = fields?.get(13) ?: content.readUInt32(108)
-        val huffcdic = fields?.get(14) ?: content.readUInt32(112)
-        val numHuffcdic = fields?.get(15) ?: content.readUInt32(116)
-        val exthFlag = fields?.get(16) ?: content.readUInt32(128)
-        val trailingFlags = fields?.get(17) ?: content.readUInt32(240)
-        val indx = fields?.get(18) ?: content.readUInt32(244)
-        val charset: Charset = when (encoding) {
-            65001 -> Charsets.UTF_8
-            1252 -> Charset.forName("windows-1252")
-            else -> error("unknown charset $encoding")
-        }
-        val title = content.readString(titleOffset, titleLength, charset)
-
-        val lang = mobiLangMap[localeLanguage]
-        val language = lang?.getOrNull(localeRegion shr 2) ?: lang?.first() ?: ""
-
-        return MobiHeader(
-            identifier, length, type, encoding, uid, version, titleOffset, titleLength,
-            localeRegion, localeLanguage, resourceStar, huffcdic, numHuffcdic, exthFlag,
-            trailingFlags, indx, title, language
-        )
-    }
-
-    private fun readKF8Header(content: ByteBuffer): KF8Header {
-        val fdst = content.readUInt32(192)
-        val numFdst = content.readUInt32(196)
-        val frag = content.readUInt32(248)
-        val skel = content.readUInt32(252)
-        val guide = content.readUInt32(260)
-
-        return KF8Header(fdst, numFdst, frag, skel, guide)
     }
 
     companion object {
