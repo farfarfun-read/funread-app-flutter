@@ -424,3 +424,7 @@ EditorImport 按 Rust editor_input 的结果路由书源、RSS、HTTP 朗读草�
 ### 调试界面
 
 Flutter 使用 ReaderSearchField 和现有选择对话框接管调试输入、发现分类、快捷前缀与菜单。Android 传递资源、扫码结果、日志与分类，目标判定沿用 Rust debug_target。旧菜单只留在 legacy。调试会话仍共用 Kotlin Debug，需要继续迁移任务所有权与分支处理。
+
+### 调试会话与日志
+
+书源和 RSS 的页面、WebSocket 共用 SourceDebug API。Rust debug_target 分派入口，rss_debug_step 决定空列表、描述、空正文和正文请求。过渡期 API 依次调用 WebBook 与 Rss 挂起函数。每次请求有独立的日志接收器、起始时间和取消范围，同步脚本通过协程上下文取得当前接收器。关闭连接取消该连接的网络请求与待发日志，切换页面请求不会关闭另一连接。调试原文不再写入 Android Logcat。独立线程启动且不继承协程上下文的脚本无法回传该会话的日志，脚本与网络执行仍待迁移。

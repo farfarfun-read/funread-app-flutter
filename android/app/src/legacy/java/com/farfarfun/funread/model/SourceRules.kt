@@ -49,3 +49,10 @@ internal fun editGroups(current: String?, remove: String = "", add: String = "")
     groups.addAll(splitGroups(add))
     return groups.joinToString(",").ifEmpty { add }
 }
+
+internal fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean) = when {
+    empty -> 0
+    !articles || description -> 1
+    !content -> 2
+    else -> 3
+}

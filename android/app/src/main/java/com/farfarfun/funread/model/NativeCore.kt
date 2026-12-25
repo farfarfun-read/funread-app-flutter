@@ -95,6 +95,7 @@ internal object NativeCore {
     external fun interleave(lengths: IntArray): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?
     external fun debugTarget(input: CharArray): Int
+    external fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean): Int
     external fun moveOrders(
         orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
     ): IntArray?

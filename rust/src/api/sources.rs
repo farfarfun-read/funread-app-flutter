@@ -298,9 +298,30 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
     Some(())
 }
 
+pub(crate) fn rss_debug_step(empty: bool, articles: bool, description: bool, content: bool) -> i32 {
+    if empty {
+        0
+    } else if !articles || description {
+        1
+    } else if !content {
+        2
+    } else {
+        3
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_fetch_content_for_a_nonempty_rule_list_without_descriptions() {
+        assert_eq!(rss_debug_step(true, true, false, true), 0);
+        assert_eq!(rss_debug_step(false, false, false, true), 1);
+        assert_eq!(rss_debug_step(false, true, true, true), 1);
+        assert_eq!(rss_debug_step(false, true, false, false), 2);
+        assert_eq!(rss_debug_step(false, true, false, true), 3);
+    }
 
     #[test]
     fn source_filter_distinguishes_localized_commands_from_plain_search() {

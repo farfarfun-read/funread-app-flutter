@@ -2,12 +2,15 @@ package com.farfarfun.funread.ui.book.source.debug
 
 import android.app.Application
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import com.farfarfun.funread.api.debugBook
+import com.farfarfun.funread.api.editedBookSource
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.model.Debug
 
-class BookSourceDebugModel(application: Application) : BaseViewModel(application),
-    Debug.Callback {
+class BookSourceDebugModel(application: Application) : BaseViewModel(application) {
 
     var bookSource: BookSource? = null
     private var callback: ((Int, String) -> Unit)? = null
@@ -16,15 +19,13 @@ class BookSourceDebugModel(application: Application) : BaseViewModel(application
     var tocSrc: String? = null
     var contentSrc: String? = null
 
+    private var request: Job? = null
+
     fun init(sourceUrl: String?, finally: () -> Unit) {
-        sourceUrl?.let {
-            //优先使用这个，不会抛出异常
-            execute {
-                bookSource = appDb.bookSourceDao.getBookSource(sourceUrl)
-            }.onFinally {
-                finally.invoke()
-            }
-        }
+        executeLazy { sourceUrl?.let(::editedBookSource) }
+            .onSuccess { bookSource = it }
+            .onFinally { finally() }
+            .start()
     }
 
     fun observe(callback: (Int, String) -> Unit) {
@@ -32,17 +33,25 @@ class BookSourceDebugModel(application: Application) : BaseViewModel(application
     }
 
     fun startDebug(key: String, start: (() -> Unit)? = null, error: (() -> Unit)? = null) {
-        execute {
-            Debug.callback = this@BookSourceDebugModel
-            Debug.startDebug(this, bookSource!!, key)
-        }.onStart {
-            start?.invoke()
-        }.onError {
+        val source = bookSource
+        if (source == null) {
             error?.invoke()
+            return
+        }
+        request?.cancel()
+        searchSrc = null
+        bookSrc = null
+        tocSrc = null
+        contentSrc = null
+        start?.invoke()
+        request = viewModelScope.launch {
+            debugBook(source, key, Debug.Callback { state, msg ->
+                launch { printLog(state, msg) }
+            })
         }
     }
 
-    override fun printLog(state: Int, msg: String) {
+    private fun printLog(state: Int, msg: String) {
         when (state) {
             10 -> searchSrc = msg
             20 -> bookSrc = msg
@@ -51,10 +60,4 @@ class BookSourceDebugModel(application: Application) : BaseViewModel(application
             else -> callback?.invoke(state, msg)
         }
     }
-
-    override fun onCleared() {
-        super.onCleared()
-        Debug.cancelDebug(true)
-    }
-
 }

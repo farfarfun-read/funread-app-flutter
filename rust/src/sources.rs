@@ -249,3 +249,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rssDebugStep(
+    _env: JNIEnv,
+    _object: JObject,
+    empty: jboolean,
+    articles: jboolean,
+    description: jboolean,
+    content: jboolean,
+) -> jint {
+    rss_debug_step(empty != 0, articles != 0, description != 0, content != 0)
+}

@@ -35,3 +35,6 @@ internal fun editGroups(current: String?, remove: String = "", add: String = "")
     groups.addAll(names)
     return groups.joinToString(",").ifEmpty { add }
 }
+
+internal fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean) =
+    NativeCore.rssDebugStep(empty, articles, description, content)

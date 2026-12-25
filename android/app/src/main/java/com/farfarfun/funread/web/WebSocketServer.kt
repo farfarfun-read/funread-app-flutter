@@ -13,10 +13,10 @@ class WebSocketServer(port: Int) : NanoWSD(port) {
         }
         return when (handshake.uri) {
             "/bookSourceDebug" -> {
-                BookSourceDebugWebSocket(handshake)
+                SourceDebugWebSocket(handshake, rss = false)
             }
             "/rssSourceDebug" -> {
-                RssSourceDebugWebSocket(handshake)
+                SourceDebugWebSocket(handshake, rss = true)
             }
             "/searchBook" -> {
                 BookSearchWebSocket(handshake)
