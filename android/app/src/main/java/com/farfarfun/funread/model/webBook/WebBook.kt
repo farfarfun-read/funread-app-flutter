@@ -4,7 +4,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.book.addType
@@ -352,29 +351,6 @@ object WebBook {
                 nextChapterUrl = nextChapterUrl,
                 needSave = needSave
             )
-        }
-    }
-
-    /**
-     * 精准搜索
-     */
-    fun preciseSearch(
-        scope: CoroutineScope,
-        bookSourceParts: List<BookSourcePart>,
-        name: String,
-        author: String,
-        context: CoroutineContext = Dispatchers.IO,
-        semaphore: Semaphore? = null,
-    ): Coroutine<Pair<Book, BookSource>> {
-        return Coroutine.async(scope, context, semaphore = semaphore) {
-            for (s in bookSourceParts) {
-                val source = s.getBookSource() ?: continue
-                val book = preciseSearchAwait(source, name, author).getOrNull()
-                if (book != null) {
-                    return@async Pair(book, source)
-                }
-            }
-            throw NoStackTraceException("没有搜索到<$name>$author")
         }
     }
 

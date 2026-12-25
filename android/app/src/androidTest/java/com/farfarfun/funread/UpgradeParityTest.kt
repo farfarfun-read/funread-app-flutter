@@ -415,6 +415,18 @@ class UpgradeParityTest {
 
     private fun checkSourceTransaction() {
         checkSourceSelection()
+        val export = Book(bookUrl = "ci://private", name = "雪😀", author = "CI",
+            intro = "old", customIntro = "new", origin = "ci://source")
+        val output = com.farfarfun.funread.api.exportShelf(directory, listOf(export))
+        try {
+            val row = org.json.JSONArray(output.readText()).getJSONObject(0)
+            assertEquals(3, row.length())
+            assertEquals(export.name, row.getString("name"))
+            assertEquals(export.author, row.getString("author"))
+            assertEquals(export.customIntro, row.getString("intro"))
+        } finally {
+            output.delete()
+        }
         val old = Book(bookUrl = "ci://source/old", name = "CI switch", durChapterPos = 12345,
             durChapterTitle = "Chapter A", totalChapterNum = 1)
         val target = old.copy(bookUrl = "ci://source/new", durChapterPos = 0)

@@ -56,7 +56,7 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
     private val waitDialog by lazy {
         WaitDialog(requireContext()).apply {
             setOnCancelListener {
-                viewModel.addBookJob?.cancel()
+                viewModel.cancelAdd()
             }
         }
     }

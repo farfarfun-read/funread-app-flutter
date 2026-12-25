@@ -8,6 +8,26 @@ import org.junit.Test
 
 class ShelfOrderTest {
     @Test
+    fun linkedShelfImportsStopOnCyclesAndRejectNonArrays() = kotlinx.coroutines.runBlocking {
+        assumeTrue(NativeCore.available)
+        val visited = mutableListOf<String>()
+        val result = com.farfarfun.funread.api.shelfJson(" https://a ") { url ->
+            visited.add(url)
+            if (url == "https://a") " https://b " else " [] "
+        }
+        assertEquals("[]", result)
+        assertEquals(listOf("https://a", "https://b"), visited)
+        val cycle = runCatching {
+            com.farfarfun.funread.api.shelfJson("https://a") { " https://a " }
+        }
+        assertEquals("书架导入地址循环", cycle.exceptionOrNull()?.message)
+        val invalid = runCatching {
+            com.farfarfun.funread.api.shelfJson("{}") { error("unexpected fetch") }
+        }
+        assertEquals("格式不对", invalid.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun shelfInputUsesOriginalTrimAndKeepsDuplicateUrls() {
         assumeTrue(NativeCore.available)
         val text = "　😀\r\n\n a b  \na b"

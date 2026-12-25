@@ -6,6 +6,17 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.NetworkUtils
+import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.help.http.decompressed
+import com.farfarfun.funread.help.http.newCallResponseBody
+import com.farfarfun.funread.help.http.okHttpClient
+import com.farfarfun.funread.help.http.text
+import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.utils.fromJsonArray
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -71,4 +82,56 @@ internal suspend fun addShelfUrls(input: String, progress: (Int) -> Unit): Int {
         }
     }
     return successCount
+}
+
+internal suspend fun shelfJson(input: String, fetch: suspend (String) -> String): String {
+    var text = input.trim()
+    val visited = hashSetOf<String>()
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        when (shelfInput(text)) {
+            ShelfInput.Json -> return text
+            ShelfInput.Invalid -> throw NoStackTraceException("格式不对")
+            ShelfInput.Url -> {
+                if (!visited.add(text)) throw NoStackTraceException("书架导入地址循环")
+                text = fetch(text).trim()
+            }
+        }
+    }
+}
+
+internal suspend fun importShelf(input: String, group: Long, threads: Int, error: (String?) -> Unit) {
+    val json = shelfJson(input) { address ->
+        okHttpClient.newCallResponseBody { url(address) }.decompressed().text()
+    }
+    val entries = GSON.fromJsonArray<Map<String, String?>>(json).getOrThrow()
+    val sources = appDb.bookSourceDao.allEnabledPart
+    val semaphore = Semaphore(threads.coerceAtLeast(1))
+    coroutineScope {
+        for (entry in entries) {
+            ensureActive()
+            val name = entry["name"].orEmpty()
+            val author = entry["author"].orEmpty()
+            if (name.isEmpty() || appDb.bookDao.has(name, author)) continue
+            launch {
+                semaphore.withPermit {
+                    try {
+                        for (part in sources) {
+                            ensureActive()
+                            val source = part.getBookSource() ?: continue
+                            val book = WebBook.preciseSearchAwait(source, name, author).getOrNull() ?: continue
+                            ensureActive()
+                            if (group > 0) book.group = group
+                            insertShelfBook(book)
+                            return@withPermit
+                        }
+                        throw NoStackTraceException("没有搜索到<$name>$author")
+                    } catch (e: Exception) {
+                        ensureActive()
+                        error(e.localizedMessage)
+                    }
+                }
+            }
+        }
+    }
 }

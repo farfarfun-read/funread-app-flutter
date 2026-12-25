@@ -102,7 +102,7 @@ abstract class BookshelfManageHost :
 
     private fun initOtherView() {
         waitDialog.setOnCancelListener {
-            viewModel.batchChangeSourceCoroutine?.cancel()
+            viewModel.cancelChangeSource()
         }
     }
 

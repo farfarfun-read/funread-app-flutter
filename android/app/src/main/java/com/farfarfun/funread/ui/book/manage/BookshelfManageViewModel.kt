@@ -16,9 +16,8 @@ import com.farfarfun.funread.api.changeShelfSource
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
+import com.farfarfun.funread.api.SourceLookup
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
@@ -33,8 +32,9 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
     var groupName: String? = null
     val batchChangeSourceState = MutableLiveData<Boolean>()
     val batchChangeSourceProcessLiveData = MutableLiveData<String>()
-    var batchChangeSourceCoroutine: Job? = null
-        private set
+    private val changes = SourceLookup(viewModelScope + IO, batchChangeSourceState::postValue)
+
+    fun cancelChangeSource() = changes.stop()
 
     fun upCanUpdate(books: List<Book>, canUpdate: Boolean) {
         execute { setShelfUpdates(books.map { it.bookUrl }, canUpdate) }
@@ -70,21 +70,12 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
     }
 
     fun changeSource(books: List<Book>, source: BookSource) {
-        batchChangeSourceCoroutine?.cancel()
         val targets = books.map { it.copy() }
-        batchChangeSourceCoroutine = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            batchChangeSourceState.value = true
-            try {
-                withContext(IO) {
-                    changeShelfSource(targets, source, AppConfig.batchChangeSourceDelay) { text ->
-                        withContext(Main) { batchChangeSourceProcessLiveData.value = text }
-                    }
-                }
-            } finally {
-                if (batchChangeSourceCoroutine == coroutineContext[Job]) batchChangeSourceState.value = false
+        changes.start {
+            changeShelfSource(targets, source, AppConfig.batchChangeSourceDelay) { text ->
+                withContext(Main) { batchChangeSourceProcessLiveData.value = text }
             }
         }
-        batchChangeSourceCoroutine?.start()
     }
 
     fun clearCache(books: List<Book>) {

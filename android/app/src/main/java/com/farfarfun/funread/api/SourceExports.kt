@@ -1,6 +1,9 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.exception.NoStackTraceException
+import com.google.gson.stream.JsonWriter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.toBookSource
@@ -37,5 +40,23 @@ internal fun exportBookSources(
 ): File {
     val file = File(directory, "shareBookSource.json")
     file.outputStream().buffered().use { GSON.writeToOutputStream(it, sources) }
+    return file
+}
+
+internal fun exportShelf(directory: File, books: List<Book>?): File {
+    if (books == null) throw NoStackTraceException("书籍不能为空")
+    val file = File(directory, "books.json")
+    JsonWriter(file.bufferedWriter()).use { writer ->
+        writer.setIndent("  ")
+        writer.beginArray()
+        for (book in books) {
+            val row = hashMapOf<String, String?>()
+            row["name"] = book.name
+            row["author"] = book.author
+            row["intro"] = book.getDisplayIntro()
+            GSON.toJson(row, row::class.java, writer)
+        }
+        writer.endArray()
+    }
     return file
 }
