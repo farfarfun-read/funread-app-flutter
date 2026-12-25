@@ -14,7 +14,8 @@ import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceEditBinding
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.api.matchesEditor
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -93,13 +94,9 @@ class RssSourceEditActivity :
 
     override fun finish() {
         val source = getRssSource()
-        if (!source.equal(viewModel.rssSource ?: RssSource())) {
-            alert(R.string.exit) {
-                setMessage(R.string.exit_no_save)
-                positiveButton(R.string.yes)
-                negativeButton(R.string.no) {
-                    super.finish()
-                }
+        if (!source.matchesEditor(viewModel.rssSource ?: RssSource())) {
+            readerConfirmation(R.string.exit, getString(R.string.exit_no_save), positive = R.string.yes) { stay ->
+                if (stay == false) super.finish()
             }
         } else {
             super.finish()

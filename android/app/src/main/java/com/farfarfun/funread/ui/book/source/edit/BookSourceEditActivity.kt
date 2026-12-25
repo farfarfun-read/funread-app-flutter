@@ -12,7 +12,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.BookSourceType
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editorSourceGroups
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.BookInfoRule
 import com.farfarfun.funread.data.entities.rule.ContentRule
@@ -22,8 +22,9 @@ import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.databinding.ActivityBookSourceEditBinding
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.api.matchesEditor
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.book.search.SearchActivity
@@ -207,13 +208,9 @@ class BookSourceEditActivity :
 
     override fun finish() {
         val source = getSource()
-        if (!source.equal(viewModel.bookSource ?: BookSource())) {
-            alert(R.string.exit) {
-                setMessage(R.string.exit_no_save)
-                positiveButton(R.string.yes)
-                negativeButton(R.string.no) {
-                    super.finish()
-                }
+        if (!source.matchesEditor(viewModel.bookSource ?: BookSource())) {
+            readerConfirmation(R.string.exit, getString(R.string.exit_no_save), positive = R.string.yes) { stay ->
+                if (stay == false) super.finish()
             }
         } else {
             super.finish()
@@ -570,10 +567,10 @@ class BookSourceEditActivity :
     private fun alertGroups() {
         lifecycleScope.launch {
             val groups = withContext(IO) {
-                appDb.bookSourceDao.allGroups()
+                editorSourceGroups()
             }
-            selector(groups) { _, s, _ ->
-                sendText(s)
+            chooseOption(R.string.group_select, groups) { index ->
+                sendText(groups[index])
             }
         }
     }

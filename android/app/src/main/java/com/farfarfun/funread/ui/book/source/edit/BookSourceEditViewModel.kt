@@ -2,20 +2,16 @@ package com.farfarfun.funread.ui.book.source.edit
 
 import android.app.Application
 import android.content.Intent
-import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.saveBookSourceEdit
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.RuleComplete
-import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.newCallStrResponse
 import com.farfarfun.funread.help.http.okHttpClient
-import com.farfarfun.funread.help.source.SourceHelp
-import com.farfarfun.funread.help.source.clearExploreKindsCache
 import com.farfarfun.funread.help.storage.ImportOldData
-import com.farfarfun.funread.model.SharedJsScope
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
@@ -34,52 +30,29 @@ class BookSourceEditViewModel(application: Application) : BaseViewModel(applicat
     var bookSource: BookSource? = null
 
     fun initData(intent: Intent, onFinally: () -> Unit) {
-        execute {
-            val sourceUrl = intent.getStringExtra("sourceUrl")
-            var source: BookSource? = null
-            if (sourceUrl != null) {
-                source = appDb.bookSourceDao.getBookSource(sourceUrl)
-            }
-            source?.let {
-                bookSource = it
-            }
+        val key = intent.getStringExtra("sourceUrl")
+        executeLazy {
+            key?.let(::editedBookSource)
+        }.onSuccess {
+            bookSource = it
+        }.onError {
+            context.toastOnUi(it.localizedMessage)
         }.onFinally {
             onFinally()
-        }
+        }.start()
     }
 
     fun save(source: BookSource, success: ((BookSource) -> Unit)? = null) {
-        execute {
-            if (source.bookSourceUrl.isBlank() || source.bookSourceName.isBlank()) {
-                throw NoStackTraceException(context.getString(R.string.non_null_name_url))
-            }
-            val oldSource = bookSource ?: BookSource()
-            if (!source.equal(oldSource)) {
-                source.lastUpdateTime = System.currentTimeMillis()
-                if (oldSource.exploreUrl != source.exploreUrl) {
-                    oldSource.clearExploreKindsCache()
-                }
-                if (oldSource.jsLib != source.jsLib) {
-                    SharedJsScope.remove(oldSource.jsLib)
-                }
-            }
-            bookSource?.let {
-                if (it.bookSourceUrl != source.bookSourceUrl) {
-                    SourceHelp.deleteBookSource(it.bookSourceUrl)
-                } else {
-                    appDb.bookSourceDao.delete(it)
-                    SourceConfig.removeSource(it.bookSourceUrl)
-                }
-            }
-            appDb.bookSourceDao.insert(source)
-            bookSource = source
-            source
+        val original = bookSource
+        executeLazy {
+            saveBookSourceEdit(original, source)
         }.onSuccess {
+            bookSource = it
             success?.invoke(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
             it.printOnDebug()
-        }
+        }.start()
     }
 
     fun pasteSource(onSuccess: (source: BookSource) -> Unit) {

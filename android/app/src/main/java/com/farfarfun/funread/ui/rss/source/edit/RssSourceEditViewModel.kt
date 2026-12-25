@@ -2,16 +2,12 @@ package com.farfarfun.funread.ui.rss.source.edit
 
 import android.app.Application
 import android.content.Intent
-import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedRssSource
+import com.farfarfun.funread.api.saveRssSourceEdit
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.AppCacheManager
 import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.help.http.CookieStore
-import com.farfarfun.funread.help.source.removeSortCache
-import com.farfarfun.funread.model.SharedJsScope
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.getClipText
@@ -26,52 +22,29 @@ class RssSourceEditViewModel(application: Application) : BaseViewModel(applicati
     var rssSource: RssSource? = null
 
     fun initData(intent: Intent, onFinally: () -> Unit) {
-        execute {
-            val key = intent.getStringExtra("sourceUrl")
-            if (key != null) {
-                appDb.rssSourceDao.getByKey(key)?.let {
-                    rssSource = it
-                }
-            }
+        val key = intent.getStringExtra("sourceUrl")
+        executeLazy {
+            key?.let(::editedRssSource)
+        }.onSuccess {
+            rssSource = it
+        }.onError {
+            context.toastOnUi(it.localizedMessage)
         }.onFinally {
             onFinally()
-        }
+        }.start()
     }
 
     fun save(source: RssSource, success: ((RssSource) -> Unit)) {
-        execute {
-            if (source.sourceUrl.isBlank() || source.sourceName.isBlank()) {
-                throw NoStackTraceException(context.getString(R.string.non_null_name_url))
-            }
-            val oldSource = rssSource ?: RssSource()
-            if (!source.equal(oldSource)) {
-                source.lastUpdateTime = System.currentTimeMillis()
-                if (oldSource.sortUrl != source.sortUrl) {
-                    oldSource.removeSortCache()
-                }
-                if (oldSource.jsLib != source.jsLib) {
-                    SharedJsScope.remove(oldSource.jsLib)
-                }
-            }
-            rssSource?.let {
-                appDb.rssSourceDao.delete(it)
-                //更新收藏的源地址
-                if (it.sourceUrl != source.sourceUrl) {
-                    appDb.rssStarDao.updateOrigin(source.sourceUrl, it.sourceUrl)
-                    appDb.rssArticleDao.updateOrigin(source.sourceUrl, it.sourceUrl)
-                    appDb.cacheDao.deleteSourceVariables(it.sourceUrl)
-                    AppCacheManager.clearSourceVariables()
-                }
-            }
-            appDb.rssSourceDao.insert(source)
-            rssSource = source
-            source
+        val original = rssSource
+        executeLazy {
+            saveRssSourceEdit(original, source)
         }.onSuccess {
+            rssSource = it
             success(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
             it.printOnDebug()
-        }
+        }.start()
     }
 
     fun pasteSource(onSuccess: (source: RssSource) -> Unit) {

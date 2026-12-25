@@ -13,7 +13,7 @@ internal fun deleteTocRules(rows: Array<out TxtTocRule>) = appDb.txtTocRuleDao.d
 internal fun dictionaryRule(name: String) = appDb.dictRuleDao.getByName(name)
 internal fun tocRule(id: Long) = appDb.txtTocRuleDao.get(id)
 
-private fun checkWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occupied: Boolean) {
+internal fun checkWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occupied: Boolean) {
     when (ruleWrite(editing, exists, sameKey, occupied)) {
         0 -> Unit
         1 -> error("规则已删除，请重新打开")

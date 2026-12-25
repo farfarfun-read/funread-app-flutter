@@ -1,5 +1,10 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.saveBookSourceEdit
+import com.farfarfun.funread.api.saveRssSourceEdit
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.Cache
+import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.setShelfUpdates
@@ -332,7 +337,61 @@ class UpgradeParityTest {
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))
     }
 
+    private fun checkSourceEdits() = kotlinx.coroutines.runBlocking {
+        val books = appDb.bookSourceDao
+        val feeds = appDb.rssSourceDao
+        val stars = appDb.rssStarDao
+        val cache = appDb.cacheDao
+        val key = "ci://edit/%_"
+        val other = key + "2"
+        val old = BookSource(bookSourceUrl = key, bookSourceName = "CI edit")
+        val feed = RssSource(sourceUrl = "ci://feed/old", sourceName = "CI feed")
+        val renamed = feed.copy(sourceUrl = "ci://feed/new", ruleImage = "@src")
+        val star = RssStar(origin = feed.sourceUrl, link = "ci://star", title = "CI old")
+        val conflict = star.copy(origin = renamed.sourceUrl, title = "CI new")
+        val own = Cache("v_${key}_a", "old")
+        val keep = Cache("v_ci://edit/other_a", "keep")
+        check(books.getBookSource(key) == null && books.getBookSource(other) == null)
+        check(feeds.getByKey(feed.sourceUrl) == null && feeds.getByKey(renamed.sourceUrl) == null)
+        check(cache.get(own.key) == null && cache.get(keep.key) == null)
+        check(stars.get(star.origin, star.link) == null && stars.get(conflict.origin, conflict.link) == null)
+        try {
+            books.insert(old, old.copy(bookSourceUrl = other))
+            cache.insert(own, keep)
+            SourceConfig.setBookScore(other, "CI", "Test", 2)
+            val moved = old.copy(bookSourceUrl = other)
+            check(runCatching { saveBookSourceEdit(old, moved) }.isFailure)
+            check(cache.get(own.key) != null && books.getBookSource(key) != null)
+            books.delete(other)
+            saveBookSourceEdit(old, moved)
+            check(books.getBookSource(key) == null && cache.get(own.key) == null)
+            check(cache.get(keep.key)?.value == "keep" && SourceConfig.getBookScore(other, "CI", "Test") == 2)
+            check(runCatching { saveBookSourceEdit(old, old.copy()) }.isFailure)
+            feeds.insert(feed)
+            stars.insert(star, conflict)
+            check(runCatching { saveRssSourceEdit(feed, renamed) }.isFailure)
+            check(feeds.getByKey(feed.sourceUrl) != null && feeds.getByKey(renamed.sourceUrl) == null)
+            check(stars.get(star.origin, star.link)?.title == star.title)
+            stars.delete(conflict.origin, conflict.link)
+            saveRssSourceEdit(feed, renamed)
+            check(stars.get(conflict.origin, conflict.link)?.title == star.title)
+            check(feeds.getByKey(renamed.sourceUrl)?.ruleImage == "@src")
+            check(runCatching { saveRssSourceEdit(renamed.copy(ruleImage = "old"), renamed.copy()) }.isFailure)
+        } finally {
+            books.delete(key)
+            books.delete(other)
+            feeds.delete(feed.sourceUrl)
+            feeds.delete(renamed.sourceUrl)
+            stars.delete(star.origin, star.link)
+            stars.delete(conflict.origin, conflict.link)
+            cache.delete(own.key)
+            cache.delete(keep.key)
+            SourceConfig.removeSource(other)
+        }
+    }
+
     private fun checkRuleWrites() {
+        checkSourceEdits()
         val replacements = appDb.replaceRuleDao
         val replacement = ReplaceRule(id = -9007199254741001L, name = "CI stale rule")
         check(replacements.findById(replacement.id) == null)
