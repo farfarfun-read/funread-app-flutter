@@ -219,7 +219,7 @@ pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> 
             parts.extend([0, start as i32, end as i32]);
         }
     };
-    for tag in image_ranges(text).chunks_exact(4) {
+    for tag in image_ranges(text).as_chunks::<4>().0 {
         append_text(&mut parts, offset, tag[0] as usize);
         parts.extend([1, tag[2], tag[3]]);
         offset = tag[1] as usize;

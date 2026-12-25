@@ -234,6 +234,7 @@ class PageView(context: Context) : FrameLayout(context) {
         set(value) {
             if (field == value) return
             field = value
+            if (!value) invalidateContentView()
             invalidate()
         }
 

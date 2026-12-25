@@ -176,7 +176,6 @@ class TextChapterLayout(
         textPage.isCompleted = true
         textPage.textChapter = textChapter
         textPage.upLinesPosition()
-        textPage.upRenderHeight()
         textPages.add(textPage)
         channel.trySend(textPage)
         try {

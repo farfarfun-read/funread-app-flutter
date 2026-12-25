@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
@@ -12,20 +11,13 @@ import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
-import com.farfarfun.funread.help.PaintPool
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.page.ContentTextView
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
-import com.farfarfun.funread.utils.canvasrecorder.recordIfNeeded
-import com.farfarfun.funread.utils.dpToPx
 import splitties.init.appCtx
 import java.text.DecimalFormat
-import kotlin.math.ceil
-import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -41,8 +33,7 @@ data class TextPage(
     var chapterSize: Int = 0,
     var chapterIndex: Int = 0,
     var height: Float = 0f,
-    var leftLineSize: Int = 0,
-    var renderHeight: Int = 0
+    var leftLineSize: Int = 0
 ) {
 
     companion object {
@@ -56,7 +47,6 @@ data class TextPage(
     val chapterPosition: Int get() = textLines.first().chapterPosition
     val searchResult = hashSetOf<TextColumn>()
     var isMsgPage: Boolean = false
-    var canvasRecorder = CanvasRecorderFactory.create(true)
     var doublePage = false
     var paddingTop = ChapterProvider.paddingTop
     var isCompleted = false
@@ -170,8 +160,6 @@ data class TextPage(
                 addLine(textLine)
             }
             height = ChapterProvider.visibleHeight.toFloat()
-            upRenderHeight()
-            invalidate()
             isCompleted = true
         }
         return this
@@ -250,76 +238,14 @@ data class TextPage(
     }
 
     fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
-        if (AppConfig.optimizeRender) {
-            render(view)
-            canvas.withTranslation(0f, relativeOffset) {
-                canvasRecorder.draw(this)
+        canvas.withTranslation(0f, relativeOffset) {
+            for (line in lines) {
+                withTranslation(0f, line.lineTop) { line.draw(view, this) }
             }
-        } else {
-            canvas.withTranslation(0f, relativeOffset) {
-                drawPage(view, this)
-            }
-        }
-    }
-
-    private fun drawDebugInfo(canvas: Canvas) {
-        ChapterProvider.run {
-            val paint = PaintPool.obtain()
-            paint.style = Paint.Style.STROKE
-            canvas.drawRect(
-                paddingLeft.toFloat(),
-                0f,
-                (paddingLeft + visibleWidth).toFloat(),
-                height - 1.dpToPx(),
-                paint
-            )
-            PaintPool.recycle(paint)
-        }
-    }
-
-    private fun drawPage(view: ContentTextView, canvas: Canvas) {
-        for (i in lines.indices) {
-            val line = lines[i]
-            canvas.withTranslation(0f, line.lineTop) {
-                line.draw(view, this)
-            }
-        }
-    }
-
-    fun render(view: ContentTextView): Boolean {
-        if (!isCompleted) return false
-        return canvasRecorder.recordIfNeeded(view.width, renderHeight) {
-            drawPage(view, this)
-        }
-    }
-
-    fun invalidate() {
-        canvasRecorder.invalidate()
-    }
-
-    fun invalidateAll() {
-        for (i in lines.indices) {
-            lines[i].invalidateSelf()
-        }
-        invalidate()
-    }
-
-    fun recycleRecorders() {
-        canvasRecorder.recycle()
-        for (i in lines.indices) {
-            lines[i].recycleRecorder()
         }
     }
 
     fun hasImageOrEmpty(): Boolean {
         return textLines.any { it.isImage } || textLines.isEmpty()
-    }
-
-    fun upRenderHeight() {
-        renderHeight = ceil(lines.last().lineBottom).toInt()
-        if (leftLineSize > 0 && leftLineSize != lines.size) {
-            val leftHeight = ceil(lines[leftLineSize - 1].lineBottom).toInt()
-            renderHeight = max(renderHeight, leftHeight)
-        }
     }
 }

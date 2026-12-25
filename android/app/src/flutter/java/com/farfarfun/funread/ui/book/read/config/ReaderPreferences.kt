@@ -17,7 +17,6 @@ import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.ColorUtils
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.postEvent
 import io.flutter.plugin.common.MethodCall
@@ -49,10 +48,6 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
             while (xml.next() != XmlPullParser.END_DOCUMENT) {
                 if (xml.eventType != XmlPullParser.START_TAG) continue
                 val key = xml.getAttributeValue(ns, "key") ?: continue
-                if (key == PreferKey.optimizeRender && !CanvasRecorderFactory.isSupport) {
-                    defaults.remove(key)
-                    continue
-                }
                 val title = getString(xml.getAttributeResourceValue(ns, "title", 0))
                 val row = mutableMapOf<String, String>("key" to key, "title" to title)
                 when {
@@ -134,7 +129,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
             "seekBar" -> postEvent(EventBus.UP_SEEK_BAR, true)
             "animation" -> ReadBook.callBack?.upPageAnim()
             "renderer" -> {
-                AppConfig.optimizeRender = CanvasRecorderFactory.isSupport && prefs.getBoolean(key, false)
+                AppConfig.optimizeRender = prefs.getBoolean(key, false)
                 ChapterProvider.upStyle()
                 ReadBook.callBack?.upPageAnim(true)
                 ReadBook.loadContent(false)

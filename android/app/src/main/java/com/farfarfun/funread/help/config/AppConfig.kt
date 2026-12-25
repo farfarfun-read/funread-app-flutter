@@ -6,7 +6,6 @@ import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefLong
@@ -38,7 +37,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     var clickActionBR = appCtx.getPrefInt(PreferKey.clickActionBR, 1)
     var themeMode = appCtx.getPrefString(PreferKey.themeMode, "0")
     var useDefaultCover = appCtx.getPrefBoolean(PreferKey.useDefaultCover, false)
-    var optimizeRender = CanvasRecorderFactory.isSupport
+    var optimizeRender = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             && appCtx.getPrefBoolean(PreferKey.optimizeRender, false)
     var recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)
 
@@ -83,7 +82,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             PreferKey.useDefaultCover -> useDefaultCover =
                 appCtx.getPrefBoolean(PreferKey.useDefaultCover, false)
 
-            PreferKey.optimizeRender -> optimizeRender = CanvasRecorderFactory.isSupport
+            PreferKey.optimizeRender -> optimizeRender = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
                     && appCtx.getPrefBoolean(PreferKey.optimizeRender, false)
 
             PreferKey.recordLog -> recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)

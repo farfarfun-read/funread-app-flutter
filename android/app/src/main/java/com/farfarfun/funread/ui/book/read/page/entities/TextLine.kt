@@ -16,8 +16,6 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextPage.Companion.empty
 import com.farfarfun.funread.ui.book.read.page.entities.column.BaseColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
-import com.farfarfun.funread.utils.canvasrecorder.recordIfNeededThenDraw
 import com.farfarfun.funread.utils.dpToPx
 
 /**
@@ -53,13 +51,9 @@ data class TextLine(
     val lineEnd: Float get() = textColumns.lastOrNull()?.end ?: 0f
     val chapterIndices: IntRange get() = chapterPosition..chapterPosition + charSize
     val height: Float inline get() = lineBottom - lineTop
-    val canvasRecorder = CanvasRecorderFactory.create()
     var searchResultColumnCount = 0
     var isReadAloud: Boolean = false
         set(value) {
-            if (field != value) {
-                invalidate()
-            }
             if (value) {
                 textPage.hasReadAloudSpan = true
             }
@@ -97,16 +91,6 @@ data class TextLine(
     }
 
     fun draw(view: ContentTextView, canvas: Canvas) {
-        if (AppConfig.optimizeRender) {
-            canvasRecorder.recordIfNeededThenDraw(canvas, view.width, height.toInt()) {
-                drawTextLine(view, this)
-            }
-        } else {
-            drawTextLine(view, canvas)
-        }
-    }
-
-    private fun drawTextLine(view: ContentTextView, canvas: Canvas) {
         if (checkFastDraw()) {
             fastDrawTextLine(view, canvas)
         } else {
@@ -188,19 +172,6 @@ data class TextLine(
             return false
         }
         return searchResultColumnCount == 0
-    }
-
-    fun invalidate() {
-        invalidateSelf()
-        textPage.invalidate()
-    }
-
-    fun invalidateSelf() {
-        canvasRecorder.invalidate()
-    }
-
-    fun recycleRecorder() {
-        canvasRecorder.recycle()
     }
 
     @SuppressLint("NewApi")

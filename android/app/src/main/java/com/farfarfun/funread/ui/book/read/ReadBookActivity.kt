@@ -1534,9 +1534,8 @@ class ReadBookActivity : BaseReadBookActivity(),
                     5 -> if (isInitFinish) ReadBook.loadContent(resetPageOffset = false)
                     6 -> readView.upContent(resetPageOffset = false)
                     8 -> ChapterProvider.upStyle()
-                    9 -> readView.invalidateTextPage()
+                    9, 11 -> readView.curPage.invalidateContentView()
                     10 -> ChapterProvider.upLayout()
-                    11 -> readView.submitRenderTask()
                     12 -> upPageAnim()
                 }
             }

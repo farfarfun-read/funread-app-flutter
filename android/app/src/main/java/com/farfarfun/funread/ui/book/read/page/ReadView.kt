@@ -369,7 +369,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
     fun onDestroy() {
         pageDelegate?.onDestroy()
         curPage.cancelSelect()
-        invalidateTextPage()
     }
 
     /**
@@ -553,18 +552,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
         return curPage.getReadAloudPos()
     }
 
-    fun invalidateTextPage() {
-        if (!AppConfig.optimizeRender) {
-            return
-        }
-        pageFactory.run {
-            prevPage.invalidateAll()
-            curPage.invalidateAll()
-            nextPage.invalidateAll()
-            nextPlusPage.invalidateAll()
-        }
-    }
-
     fun onScrollAnimStart() {
         autoPager.pause()
     }
@@ -575,14 +562,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     fun onPageChange() {
         autoPager.reset()
-        submitRenderTask()
-    }
-
-    fun submitRenderTask() {
-        if (!AppConfig.optimizeRender) {
-            return
-        }
-        preparePages()
+        postInvalidateOnAnimation()
     }
 
     fun isLongScreenShot(): Boolean {
