@@ -16,6 +16,18 @@ import org.junit.Test
 
 class ReaderTipsParityTest {
     @Test
+    fun pageCountsKeepPendingMarkersAndLocaleSpecificProgress() {
+        assumeTrue(NativeCore.available)
+        for (complete in listOf(false, true)) for (count in listOf(-1, 0, 1, 90)) {
+            val size = if (complete) count.toString() else if (count > 0) "~$count" else "-"
+            assertArrayEquals(
+                arrayOf("4/10", "2/$size", "2/$size  30,1 %"),
+                NativeCore.pageTips(3, 10, 1, count, complete, "30,1 %")
+            )
+        }
+    }
+
+    @Test
     fun leavingATemporaryBookOnlyRemovesItOnDeclineOrDisabledPrompt() {
         assumeTrue(NativeCore.available)
         assertEquals(ExitAction.CLOSE, readerExit(true, true, ExitEvent.REQUEST))

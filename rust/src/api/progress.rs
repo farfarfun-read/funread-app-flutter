@@ -56,6 +56,49 @@ pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures
     }
 }
 
+pub(crate) fn reading_label(
+    chapter: i32,
+    total: i32,
+    page: i32,
+    count: i32,
+    formatted: &str,
+) -> &str {
+    if total == 0 || (count == 0 && chapter == 0) {
+        "0.0%"
+    } else if count != 0
+        && formatted == "100.0%"
+        && (chapter.wrapping_add(1) != total || page.wrapping_add(1) != count)
+    {
+        "99.9%"
+    } else {
+        formatted
+    }
+}
+
+pub(crate) fn page_tips(
+    chapter: i32,
+    total: i32,
+    page: i32,
+    count: i32,
+    complete: bool,
+    progress: &str,
+) -> [String; 3] {
+    let size = if complete {
+        count.to_string()
+    } else if count > 0 {
+        format!("~{count}")
+    } else {
+        "-".to_owned()
+    };
+    let number = format!("{}/{size}", page.wrapping_add(1));
+    let combined = format!("{number}  {progress}");
+    [
+        format!("{}/{total}", chapter.wrapping_add(1)),
+        number,
+        combined,
+    ]
+}
+
 pub(crate) fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
     if total == 0 || (count == 0 && chapter == 0) {
         return 0.0;
@@ -156,6 +199,20 @@ pub(crate) fn downloads(files: Vec<DavRow>, books: &[DavRow]) -> Vec<i32> {
 mod tests {
     use super::Action::*;
     use super::*;
+
+    #[test]
+    fn page_labels_preserve_unfinished_counts_and_localized_rounding() {
+        assert_eq!(reading_label(0, 1, 0, 0, "0,0%"), "0.0%");
+        assert_eq!(reading_label(0, 1, 1, 3, "100.0%"), "99.9%");
+        assert_eq!(reading_label(0, 1, 1, 3, "100,0%"), "100,0%");
+        assert_eq!(reading_label(0, 1, 2, 3, "100.0%"), "100.0%");
+        assert_eq!(
+            page_tips(1, 9, 0, 3, false, "20%"),
+            ["2/9", "1/~3", "1/~3  20%"]
+        );
+        assert_eq!(page_tips(0, 0, 0, 0, false, "")[1], "1/-");
+        assert_eq!(page_tips(0, 0, 0, 0, true, "")[1], "1/0");
+    }
 
     #[test]
     fn prefetch_rechecks_retry_and_cache_state_at_the_toc_boundary() {

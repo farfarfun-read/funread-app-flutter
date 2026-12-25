@@ -72,3 +72,11 @@ internal fun tipLayout(data: IntArray, hideStatusBar: Boolean): IntArray {
     data[7] = if (data[7] == 1) 0 else 1
     return data
 }
+
+internal fun pageTips(
+    chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String
+): Array<String> {
+    val size = if (complete) count.toString() else if (count <= 0) "-" else "~$count"
+    val number = "${page + 1}/$size"
+    return arrayOf("${chapter + 1}/$total", number, "$number  $progress")
+}

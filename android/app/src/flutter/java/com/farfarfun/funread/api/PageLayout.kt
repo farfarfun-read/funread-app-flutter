@@ -35,3 +35,7 @@ internal fun tipLayout(data: IntArray, hideStatusBar: Boolean): IntArray {
     check(NativeCore.tipLayout(data, hideStatusBar))
     return data
 }
+
+internal fun pageTips(
+    chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String
+): Array<String> = NativeCore.pageTips(chapter, total, page, count, complete, progress)

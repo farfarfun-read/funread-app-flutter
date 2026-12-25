@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.pageTips
 import com.farfarfun.funread.constant.AppConst.timeFormat
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.databinding.ViewBookPageBinding
@@ -267,16 +268,12 @@ class PageView(context: Context) : FrameLayout(context) {
         tips[ReadTipConfig.chapterTitle]?.setTextIfNotEqual(textPage.title)
         val readProgress = readProgress
         tips[ReadTipConfig.totalProgress]?.setTextIfNotEqual(readProgress)
-        tips[ReadTipConfig.totalProgress1]?.setTextIfNotEqual("${chapterIndex.plus(1)}/${chapterSize}")
-        if (textChapter.isCompleted) {
-            tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
-            tips[ReadTipConfig.page]?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
-        } else {
-            val pageSizeInt = pageSize
-            val pageSize = if (pageSizeInt <= 0) "-" else "~$pageSizeInt"
-            tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual("${index.plus(1)}/$pageSize  $readProgress")
-            tips[ReadTipConfig.page]?.setTextIfNotEqual("${index.plus(1)}/$pageSize")
-        }
+        val (chapter, page, combined) = pageTips(
+            chapterIndex, chapterSize, index, pageSize, textChapter.isCompleted, readProgress
+        )
+        tips[ReadTipConfig.totalProgress1]?.setTextIfNotEqual(chapter)
+        tips[ReadTipConfig.page]?.setTextIfNotEqual(page)
+        tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual(combined)
     }
 
     fun setAutoPager(autoPager: AutoPager?) {

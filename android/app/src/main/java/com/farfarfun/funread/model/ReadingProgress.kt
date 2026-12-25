@@ -13,18 +13,6 @@ import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.toastOnUi
-import java.text.DecimalFormat
-
-internal fun readingProgress(
-    chapter: Int, total: Int, page: Int, count: Int, format: DecimalFormat
-): String {
-    if (total == 0 || count == 0 && chapter == 0) return "0.0%"
-    val ratio = readingRatio(chapter, total, page, count)
-    val label = format.format(ratio)
-    return if (count != 0 && label == "100.0%" && (chapter + 1 != total || page + 1 != count)) {
-        "99.9%"
-    } else label
-}
 
 internal enum class ProgressTarget { UNCHANGED, POSITION, CHAPTER }
 

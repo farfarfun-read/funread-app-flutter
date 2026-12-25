@@ -3,9 +3,10 @@ use crate::api::progress::*;
 use crate::api::{self, BookProgress};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
-use jni::objects::{JLongArray, JObjectArray, JValue};
+use jni::objects::{JLongArray, JObjectArray, JString, JValue};
 use jni::sys::{
     jboolean, jbyteArray, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject,
+    jobjectArray, jstring,
 };
 use std::ptr;
 
@@ -374,4 +375,48 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileN
     key: JCharArray,
 ) -> jcharArray {
     crate::content::transform(env, key, file_name)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingLabel(
+    mut env: JNIEnv,
+    _object: JObject,
+    chapter: jint,
+    total: jint,
+    page: jint,
+    count: jint,
+    formatted: JString,
+) -> jstring {
+    let result = (|| {
+        let text: String = env.get_string(&formatted).ok()?.into();
+        let label = reading_label(chapter, total, page, count, &text);
+        Some(env.new_string(label).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTips(
+    mut env: JNIEnv,
+    _object: JObject,
+    chapter: jint,
+    total: jint,
+    page: jint,
+    count: jint,
+    complete: jboolean,
+    progress: JString,
+) -> jobjectArray {
+    let result = (|| {
+        let progress: String = env.get_string(&progress).ok()?.into();
+        let tips = page_tips(chapter, total, page, count, complete != 0, &progress);
+        let out = env
+            .new_object_array(3, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, text) in tips.into_iter().enumerate() {
+            let value = env.new_string(text).ok()?;
+            env.set_object_array_element(&out, i as i32, value).ok()?;
+        }
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }

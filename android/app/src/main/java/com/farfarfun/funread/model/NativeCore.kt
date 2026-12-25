@@ -216,6 +216,8 @@ internal object NativeCore {
     external fun prefetchBounds(current: Int, count: Int, ahead: Int, forward: Boolean): IntArray
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
+    external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
+    external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double
     external fun photoScroll(start: Float, end: Float, extent: Float, delta: Float): Boolean
     external fun photoRotation(degrees: Float): Float
