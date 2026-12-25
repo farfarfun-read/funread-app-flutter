@@ -421,3 +421,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActi
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerBrightness(
+    _env: JNIEnv,
+    _object: JObject,
+    visible: jboolean,
+    automatic: jboolean,
+    value: jint,
+) -> jfloat {
+    reader_settings::brightness(visible != 0, automatic != 0, value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSourceActions(
+    _env: JNIEnv,
+    _object: JObject,
+    login: jboolean,
+    vip: jboolean,
+    paid: jboolean,
+) -> jint {
+    reader_settings::source_actions(login != 0, vip != 0, paid != 0)
+}

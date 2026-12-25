@@ -49,6 +49,21 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun readerMenuBrightnessAndSourceVisibility() {
+        for (first in listOf(false, true)) for (second in listOf(false, true)) {
+            for (value in -1..255) {
+                val expected = if (!first || second || value == -1) -1f else value.coerceAtLeast(1) / 255f
+                assertEquals(expected, NativeCore.readerBrightness(first, second, value), 0f)
+            }
+            for (paid in listOf(false, true)) {
+                val flags = NativeCore.readerSourceActions(first, second, paid)
+                assertEquals(first, flags and 1 != 0)
+                assertEquals(first && second && !paid, flags and 2 != 0)
+            }
+        }
+    }
+
+    @Test
     fun recycledImagesReleaseOnlyTheirOwnProgressSubscription() {
         val url = "https://offline.invalid/1"
         val first = mutableListOf<Int>()

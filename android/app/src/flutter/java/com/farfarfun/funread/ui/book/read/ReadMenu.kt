@@ -1,0 +1,314 @@
+package com.farfarfun.funread.ui.book.read
+
+import android.content.Context
+import android.graphics.Color
+import android.util.AttributeSet
+import android.view.Menu
+import android.widget.FrameLayout
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.isVisible
+import androidx.core.view.iterator
+import com.farfarfun.funread.R
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.help.config.ThemeConfig
+import com.farfarfun.funread.help.source.getSourceType
+import com.farfarfun.funread.lib.theme.bottomBackground
+import com.farfarfun.funread.lib.theme.buttonDisabledColor
+import com.farfarfun.funread.lib.theme.getPrimaryTextColor
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.ui.browser.WebViewActivity
+import com.farfarfun.funread.utils.ColorUtils
+import com.farfarfun.funread.utils.activity
+import com.farfarfun.funread.utils.getPrefBoolean
+import com.farfarfun.funread.utils.openUrl
+import com.farfarfun.funread.utils.putPrefBoolean
+import com.farfarfun.funread.utils.startActivity
+
+internal fun Menu.actions(children: Map<Int, Menu> = emptyMap()): List<Map<String, Any>> = buildList {
+    for (item in this@actions) {
+        if (!item.isVisible) continue
+        add(buildMap {
+            put("id", item.itemId)
+            put("title", item.title.toString())
+            if (item.isCheckable) put("checked", item.isChecked)
+            children[item.itemId]?.let { put("children", it.actions()) }
+        })
+    }
+}
+
+class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
+    private val callBack get() = activity as ReadBookActivity
+    private val controls = ReadControls(this)
+    private fun inflateActions(resource: Int) = PopupMenu(context, this).apply { inflate(resource) }.menu
+    // The activity has no native action bar in this variant.
+    internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
+    private val toolbar by lazy { inflateActions(R.menu.book_read) }
+    private val source by lazy { inflateActions(R.menu.book_read_source) }
+    private val longPress by lazy {
+        mapOf(
+            R.id.menu_change_source to inflateActions(R.menu.book_read_change_source),
+            R.id.menu_refresh to inflateActions(R.menu.book_read_refresh)
+        )
+    }
+    var canShowMenu = false
+    private var revision = 0
+    private var animate = false
+    private var closing = false
+    private var onMenuOutEnd: (() -> Unit)? = null
+    private var confirmSkipToChapter = false
+    internal var previousEnabled = false
+        private set
+    internal var nextEnabled = false
+        private set
+    internal var seekMax = 100
+        private set
+    internal var seekPosition = 0
+        private set
+    internal var autoPageActive = false
+        private set
+    private val immersive get() = AppConfig.readBarStyleFollowPage && ReadBookConfig.durConfig.curBgType() == 0
+    val menuBgColor get() = if (immersive) {
+        runCatching { Color.parseColor(ReadBookConfig.durConfig.curBgStr()) }.getOrDefault(context.bottomBackground)
+    } else context.bottomBackground
+    internal val menuTextColor get() = if (immersive) ReadBookConfig.durConfig.curTextColor()
+        else context.getPrimaryTextColor(ColorUtils.isColorLight(menuBgColor))
+    private val brightnessVisible get() = context.getPrefBoolean(PreferKey.showBrightnessView, true)
+    private val automatic get() = context.getPrefBoolean("brightnessAuto", true)
+
+    init {
+        applyBrightness(AppConfig.readBrightness)
+    }
+
+    private fun applyBrightness(value: Int) {
+        val window = activity?.window ?: return
+        val brightness = NativeCore.readerBrightness(brightnessVisible, automatic, value)
+        window.attributes = window.attributes.apply { screenBrightness = brightness }
+    }
+
+    fun upBrightnessState() {
+        applyBrightness(AppConfig.readBrightness)
+        controls.update()
+    }
+
+    fun reset() = upBrightnessState()
+    fun refreshMenuColorFilter() = controls.update()
+
+    internal fun state(): Map<String, Any> {
+        val chapter = ReadBook.curTextChapter
+        val local = ReadBook.isLocalBook
+        val bookSource = ReadBook.bookSource
+        val flags = NativeCore.readerSourceActions(!bookSource?.loginUrl.isNullOrEmpty(),
+            chapter?.isVip == true, chapter?.isPay == true)
+        source.findItem(R.id.menu_login).isVisible = flags and 1 != 0
+        source.findItem(R.id.menu_chapter_pay).isVisible = flags and 2 != 0
+        toolbar.findItem(R.id.menu_same_title_removed).isChecked = chapter?.sameTitleRemoved == true
+        return mapOf(
+            "revision" to revision, "animate" to animate, "closing" to closing,
+            "title" to ReadBook.book?.name.orEmpty(), "actions" to toolbar.actions(longPress),
+            "content" to context.getString(R.string.content), "more" to context.getString(R.string.more_menu),
+            "primary" to if (immersive) menuBgColor else context.primaryColor,
+            "titleText" to if (immersive) menuTextColor else context.getPrimaryTextColor(ColorUtils.isColorLight(context.primaryColor)),
+            "addition" to AppConfig.showReadTitleBarAddition,
+            "chapter" to chapter?.title.orEmpty(),
+            "url" to if (local) "" else chapter?.chapter?.getAbsoluteURL().orEmpty(),
+            "source" to if (local) "" else (bookSource?.bookSourceName ?: context.getString(R.string.book_source)),
+            "sourceActions" to if (local) emptyList() else source.actions(),
+            "brightnessVisible" to brightnessVisible, "automatic" to automatic,
+            "brightness" to AppConfig.readBrightness.coerceIn(0, 255),
+            "right" to AppConfig.brightnessVwPos, "disabled" to context.buttonDisabledColor
+        )
+    }
+
+    fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
+        if (isVisible && !closing) return
+        revision++
+        animate = anim
+        closing = false
+        callBack.onMenuShow()
+        callBack.onPrepareOptionsMenu(toolbar)
+        upBookView()
+        isVisible = true
+        callBack.upSystemUiVisibility()
+        controls.show()
+    }
+
+    fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
+        if (closing || !isVisible) return
+        revision++
+        animate = anim
+        closing = true
+        callBack.onMenuHide()
+        this.onMenuOutEnd = onMenuOutEnd
+        if (anim) controls.update() else hide()
+    }
+
+    private fun hide() {
+        visibility = INVISIBLE
+        canShowMenu = false
+        closing = false
+        val done = onMenuOutEnd
+        onMenuOutEnd = null
+        done?.invoke()
+        callBack.upSystemUiVisibility()
+    }
+
+    private fun openChapterUrl() {
+        if (ReadBook.isLocalBook) return
+        val chapter = ReadBook.curTextChapter ?: return
+        val url = chapter.chapter.getAbsoluteURL()
+        if (AppConfig.readUrlInBrowser) {
+            context.openUrl(url.substringBefore(",{"))
+        } else {
+            val bookSource = ReadBook.bookSource
+            context.startActivity<WebViewActivity> {
+                putExtra("title", chapter.title)
+                putExtra("url", url)
+                putExtra("sourceOrigin", bookSource?.bookSourceUrl)
+                putExtra("sourceName", bookSource?.bookSourceName)
+                putExtra("sourceType", bookSource?.getSourceType())
+            }
+        }
+    }
+
+    private fun selectAction(id: Int) {
+        val item = toolbar.findItem(id) ?: source.findItem(id)?.takeUnless { ReadBook.isLocalBook || !AppConfig.showReadTitleBarAddition }
+            ?: longPress.entries.firstNotNullOfOrNull { (parent, entries) ->
+                if (toolbar.findItem(parent)?.isVisible == true) entries.findItem(id) else null
+            } ?: return
+        if (!item.isVisible || !item.isEnabled) return
+        when (id) {
+            R.id.menu_login -> callBack.showLogin()
+            R.id.menu_chapter_pay -> callBack.payAction()
+            R.id.menu_edit_source -> callBack.openSourceEditActivity()
+            R.id.menu_disable_source -> callBack.disableSource()
+            else -> callBack.onCompatOptionsItemSelected(item)
+        }
+        controls.update()
+    }
+
+    internal fun onReadAction(action: String, value: Int?) {
+        if (!isVisible) return
+        if (closing) {
+            if (action == "hidden" && value == revision) hide()
+            return
+        }
+        when (action) {
+            "shown" -> if (value == revision) {
+                callBack.upSystemUiVisibility()
+                if (!LocalConfig.readMenuHelpVersionIsLast) callBack.showHelp()
+            }
+            "action" -> selectAction(value ?: return)
+            "back" -> callBack.supportFinishAfterTransition()
+            "info" -> callBack.openBookInfoActivity()
+            "chapter" -> openChapterUrl()
+            "browser" -> if (!ReadBook.isLocalBook) confirmBrowser()
+            "automatic" -> {
+                context.putPrefBoolean("brightnessAuto", !automatic)
+                upBrightnessState()
+            }
+            "brightness", "saveBrightness" -> if (!automatic && brightnessVisible && value != null && value in 0..255) {
+                applyBrightness(value)
+                if (action == "saveBrightness") {
+                    AppConfig.readBrightness = value
+                    controls.update()
+                }
+            }
+            "side" -> {
+                AppConfig.brightnessVwPos = !AppConfig.brightnessVwPos
+                controls.update()
+            }
+            "seek" -> finishSeek(value ?: return)
+            "dismiss" -> runMenuOut()
+            "search" -> runMenuOut { callBack.openSearchActivity(null) }
+            "auto" -> runMenuOut { callBack.autoPage() }
+            "replace" -> callBack.openReplaceRule()
+            "night" -> {
+                AppConfig.isNightTheme = !AppConfig.isNightTheme
+                ThemeConfig.applyDayNight(context)
+            }
+            "previous" -> if (previousEnabled) ReadBook.moveToPrevChapter(upContent = true, toLast = false)
+            "next" -> if (nextEnabled) ReadBook.moveToNextChapter(true)
+            "catalog" -> runMenuOut { callBack.openChapterList() }
+            "aloud" -> runMenuOut { callBack.onClickReadAloud() }
+            "aloudSettings" -> runMenuOut { callBack.showReadAloudDialog() }
+            "style" -> runMenuOut { callBack.showReadStyle() }
+            "settings" -> runMenuOut { callBack.showMoreSetting() }
+        }
+    }
+
+    internal fun finishSeek(position: Int) {
+        seekPosition = position.coerceIn(0, seekMax)
+        when (AppConfig.progressBarBehavior) {
+            "page" -> ReadBook.skipToPage(seekPosition)
+            "chapter" -> {
+                if (confirmSkipToChapter) {
+                    callBack.skipToChapter(seekPosition)
+                } else {
+                    confirmChapter()
+                }
+            }
+        }
+    }
+
+    internal fun acceptChapter() {
+        confirmSkipToChapter = true
+        callBack.skipToChapter(seekPosition)
+    }
+
+    fun upBookView() {
+        previousEnabled = ReadBook.curTextChapter != null && ReadBook.durChapterIndex != 0
+        nextEnabled = ReadBook.curTextChapter != null && ReadBook.durChapterIndex != ReadBook.simulatedChapterSize - 1
+        upSeekBar()
+    }
+
+    fun upSeekBar() {
+        when (AppConfig.progressBarBehavior) {
+            "page" -> ReadBook.curTextChapter?.let {
+                seekMax = (it.pageSize - 1).coerceAtLeast(0)
+                seekPosition = ReadBook.durPageIndex.coerceIn(0, seekMax)
+            }
+            "chapter" -> {
+                seekMax = (ReadBook.simulatedChapterSize - 1).coerceAtLeast(0)
+                seekPosition = ReadBook.durChapterIndex.coerceIn(0, seekMax)
+            }
+        }
+        controls.update()
+    }
+
+    fun setSeekPage(seek: Int) {
+        seekPosition = seek.coerceIn(0, seekMax)
+        controls.update()
+    }
+
+    fun setAutoPage(autoPage: Boolean) {
+        autoPageActive = autoPage
+        controls.update()
+    }
+
+    interface CallBack {
+        fun autoPage()
+        fun openReplaceRule()
+        fun openChapterList()
+        fun openSearchActivity(searchWord: String?)
+        fun openSourceEditActivity()
+        fun openBookInfoActivity()
+        fun showReadStyle()
+        fun showMoreSetting()
+        fun showReadAloudDialog()
+        fun upSystemUiVisibility()
+        fun onClickReadAloud()
+        fun showHelp()
+        fun showLogin()
+        fun payAction()
+        fun disableSource()
+        fun skipToChapter(index: Int)
+        fun onMenuShow()
+        fun onMenuHide()
+    }
+
+}

@@ -104,6 +104,8 @@ internal object NativeCore {
         full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
     ): FloatArray?
     external fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long
+    external fun readerBrightness(visible: Boolean, automatic: Boolean, value: Int): Float
+    external fun readerSourceActions(login: Boolean, vip: Boolean, paid: Boolean): Int
     external fun readerSettingChange(key: String): String?
     external fun doublePage(mode: Int, wide: Boolean, tablet: Boolean, animation: Int, current: Boolean): Boolean
     external fun pageBounds(

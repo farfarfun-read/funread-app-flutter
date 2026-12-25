@@ -7,7 +7,6 @@ import android.view.MenuItem
 import android.widget.FrameLayout
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isVisible
-import androidx.core.view.iterator
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
@@ -18,7 +17,7 @@ import com.farfarfun.funread.utils.activity
 
 class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val host get() = activity as ReadMangaActivity
-    private val controls = ReadControls(this, this)
+    private val controls = ReadControls(this)
     // Inflate the localized action metadata only. Flutter renders both bars and the popup.
     private val actions by lazy {
         PopupMenu(context, this).menu.also { host.onCompatCreateOptionsMenu(it) }
@@ -48,16 +47,7 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
         "max" to seekMax, "position" to seekPosition,
         "title" to ReadManga.book?.name.orEmpty(),
         "revision" to revision, "animate" to animate, "closing" to closing,
-        "actions" to buildList<Map<String, Any>> {
-            for (item in actions) {
-                if (!item.isVisible) continue
-                add(buildMap {
-                    put("id", item.itemId)
-                    put("title", item.title.toString())
-                    if (item.isCheckable) put("checked", item.isChecked)
-                })
-            }
-        }
+        "actions" to actions.actions()
     )
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {

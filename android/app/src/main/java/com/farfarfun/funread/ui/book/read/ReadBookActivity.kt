@@ -15,7 +15,6 @@ import android.view.View
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Dialog
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
 import androidx.core.view.get
 import androidx.core.view.size
@@ -107,13 +106,11 @@ import com.farfarfun.funread.utils.Debounce
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.StartActivityContract
-import com.farfarfun.funread.utils.applyOpenTint
 import com.farfarfun.funread.utils.buildMainHandler
 import com.farfarfun.funread.utils.dismissDialogFragment
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.hexString
-import com.farfarfun.funread.utils.iconItemOnLongClick
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isTrue
@@ -146,7 +143,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     ReadView.CallBack,
     TextActionMenu.CallBack,
     ContentTextView.CallBack,
-    PopupMenu.OnMenuItemClickListener,
     ReadMenu.CallBack,
     SearchMenu.CallBack,
     ReadAloudDialog.CallBack,
@@ -385,28 +381,15 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_read, menu)
-        menu.iconItemOnLongClick(R.id.menu_change_source) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_read_change_source)
-                this.menu.applyOpenTint(this@ReadBookActivity)
-                setOnMenuItemClickListener(this@ReadBookActivity)
-            }.show()
-        }
-        menu.iconItemOnLongClick(R.id.menu_refresh) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_read_refresh)
-                this.menu.applyOpenTint(this@ReadBookActivity)
-                setOnMenuItemClickListener(this@ReadBookActivity)
-            }.show()
-        }
-        binding.readMenu.refreshMenuColorFilter()
+        binding.readMenu.prepareToolbar(menu)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        this.menu = menu
-        upMenu()
+        if (menu.findItem(R.id.menu_change_source) != null) {
+            this.menu = menu
+            upMenu()
+        }
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -450,6 +433,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
             menu.findItem(R.id.menu_get_progress)?.isVisible = show
             menu.findItem(R.id.menu_cover_progress)?.isVisible = show
+            if (this@ReadBookActivity.menu === menu) binding.readMenu.refreshMenuColorFilter()
         }
     }
 
@@ -629,10 +613,6 @@ class ReadBookActivity : BaseReadBookActivity(),
         ReadBook.clearTextChapter()
         binding.readView.upContent()
         viewModel.refreshContentAll(book)
-    }
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        return onCompatOptionsItemSelected(item)
     }
 
     /**

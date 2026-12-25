@@ -33,9 +33,11 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
     val ok = context.getString(android.R.string.ok).uppercase(locale)
     val question = context.getString(R.string.use_browser_open)
     fun openBrowserPrompt() {
+        var native = false
         scenario.onActivity { activity ->
-            check(checkNotNull(activity.findViewById<View>(R.id.tv_chapter_name)).performLongClick())
+            native = activity.findViewById<View>(R.id.tv_chapter_name)?.performLongClick() == true
         }
+        if (!native) clickLabel(checkNotNull(ReadBook.curTextChapter).title, hold = true)
         expectVisible(context.getString(R.string.open_fun), question, no, ok)
     }
     try {

@@ -1,3 +1,15 @@
+pub(crate) fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
+    if !visible || automatic || value == -1 {
+        -1.0
+    } else {
+        value.clamp(1, 255) as f32 / 255.0
+    }
+}
+
+pub(crate) fn source_actions(login: bool, vip: bool, paid: bool) -> i32 {
+    i32::from(login) | (i32::from(login && vip && !paid) << 1)
+}
+
 // Changes without a live action are picked up by the next gesture or command.
 pub(crate) fn change(key: &str) -> &'static str {
     match key {
@@ -36,6 +48,18 @@ pub(crate) fn keep_awake(seconds: i32, system_ms: i32, auto_page: bool) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_brightness_defers_to_the_system_and_paid_chapters_hide_payment() {
+        assert_eq!(brightness(false, false, 100), -1.0);
+        assert_eq!(brightness(true, true, 100), -1.0);
+        assert_eq!(brightness(true, false, -1), -1.0);
+        assert_eq!(brightness(true, false, 0), 1.0 / 255.0);
+        assert_eq!(brightness(true, false, 512), 1.0);
+        assert_eq!(source_actions(false, true, false), 0);
+        assert_eq!(source_actions(true, true, true), 1);
+        assert_eq!(source_actions(true, true, false), 3);
+    }
 
     #[test]
     fn auto_page_and_always_override_the_system_timeout() {

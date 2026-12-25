@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'manga_menu.dart';
+import 'reader_menu_overlay.dart';
 import 'reader_theme.dart';
 
 class ReaderMenuPanel extends StatefulWidget {
@@ -14,9 +14,7 @@ class ReaderMenuPanel extends StatefulWidget {
 class _ReaderMenuState extends State<ReaderMenuPanel> {
   static const _channel = MethodChannel('funread/readerMenu');
   late final Future<Map?> _config;
-  final _content = GlobalKey();
   final _state = <Object?, Object?>{};
-  int _height = 0;
   int? _drag;
 
   @override
@@ -103,17 +101,8 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         const SizedBox(height: 7),
       ])),
     ));
-    if (!manga) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final height = _content.currentContext?.size?.height.ceil();
-        if (height != null && _height != height) {
-          _height = height;
-          _channel.invokeMethod<void>('height', height);
-        }
-      });
-    }
     final controls = SingleChildScrollView(child: Column(
-      key: _content, mainAxisSize: MainAxisSize.min, children: [
+      mainAxisSize: MainAxisSize.min, children: [
         if (!manga) GestureDetector(
           behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
           onTap: () => _channel.invokeMethod<void>('dismiss'),
@@ -163,7 +152,6 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         ])),
       ],
     ));
-    if (manga) return MangaMenu(data: data, controls: controls, channel: _channel);
-    return controls;
+    return ReaderMenuOverlay(data: data, controls: controls, channel: _channel);
   });
 }

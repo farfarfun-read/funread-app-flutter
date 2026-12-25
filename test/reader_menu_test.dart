@@ -81,21 +81,60 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {'background': 0xff222222, 'text': 0xffffffff, 'accent': 0xff00aaff,
+          'primary': 0xff222222, 'divider': 0xff888888, 'revision': 7, 'animate': true,
+          'closing': false, 'title': 'Book', 'content': 'Content', 'more': 'More',
+          'addition': true, 'chapter': 'First', 'url': 'https://example.com', 'source': 'Source',
+          'sourceActions': [{'id': 3, 'title': 'Login'}],
+          'actions': [{'id': 1, 'title': 'Refresh', 'children': [{'id': 2, 'title': 'Refresh all'}]}],
+          'brightnessVisible': true, 'brightness': 100, 'automatic': true, 'disabled': 0xff888888,
           'floating': 0xff222222, 'pressed': 0xff111111, 'auto': false, 'night': false,
           'max': 12, 'position': 0, 'previous': false, 'next': true,
-          'labels': {for (final key in [...floating, 'stop']) key: key, 'previous': '上一章', 'next': '下一章',
+          'labels': {for (final key in [...floating, 'stop', 'automatic', 'side']) key: key, 'previous': '上一章', 'next': '下一章',
             'catalog': '目录', 'aloud': '朗读', 'style': '界面', 'settings': '设置'},
-          'icons': {for (final action in [...actions, ...floating, 'stop', 'day']) action: icon}};
+          'icons': {for (final action in [...actions, ...floating, 'stop', 'day', 'automatic', 'side', '1']) action: icon}};
       }
       calls.add(call);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 320, height: 220, child: ReaderMenuPanel()))));
-    await waitForPanel(tester, 8);
-    expect(calls.single.method, 'height');
-    expect(calls.single.arguments, greaterThanOrEqualTo(175));
+      width: 320, height: 580, child: ReaderMenuPanel()))));
+    await waitForPanel(tester, 11);
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'shown');
+    expect(calls.single.arguments, 7);
+    calls.clear();
+    await tester.tap(find.text('https://example.com'));
+    await tester.longPress(find.text('First'));
+    await tester.tap(find.text('Source'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['chapter', 'browser', 'opened', 'closed', 'action']);
+    expect(calls.last.arguments, 3);
+    calls.clear();
+    await tester.longPress(find.byType(ImageIcon).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh all'));
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['opened', 'closed', 'action']);
+    expect(calls.last.arguments, 2);
+    calls.clear();
+    final brightness = find.byType(Slider).first;
+    expect(tester.widget<Slider>(brightness).onChanged, isNull);
+    final left = tester.getCenter(brightness).dx;
+    await tester.tap(find.byTooltip('automatic'));
+    await tester.tap(find.byTooltip('side'));
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('state',
+        {'automatic': false, 'right': true})), (_) {});
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(brightness).dx, greaterThan(left));
+    tester.widget<Slider>(brightness).onChanged!(123.6);
+    tester.widget<Slider>(brightness).onChangeEnd!(123.6);
+    await tester.pump();
+    expect(calls.map((call) => call.method), ['automatic', 'side', 'brightness', 'saveBrightness']);
+    expect(calls.last.arguments, 124);
     calls.clear();
     for (final key in floating) {
       await tester.tap(find.byTooltip(key));
@@ -106,7 +145,7 @@ void main() {
     calls.clear();
     await tester.tap(find.text('上一章'));
     await tester.tap(find.text('下一章'));
-    final slider = find.byType(Slider);
+    final slider = find.byType(Slider).last;
     final touch = await tester.startGesture(tester.getCenter(slider));
     await tester.pump();
     expect(calls.map((call) => call.method), ['next', 'seekStart']);

@@ -7,6 +7,9 @@ import android.graphics.PorterDuff
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.Menu
+import com.farfarfun.funread.utils.applyOpenTint
+import com.farfarfun.funread.utils.iconItemOnLongClick
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.view.animation.Animation
 import android.widget.FrameLayout
@@ -212,6 +215,24 @@ class ReadMenu @JvmOverloads constructor(
     fun reset() {
         upColorConfig()
         initView(true)
+    }
+
+    internal fun prepareToolbar(menu: Menu) {
+        val host = activity as ReadBookActivity
+        host.menuInflater.inflate(R.menu.book_read, menu)
+        for ((id, resource) in mapOf(
+            R.id.menu_change_source to R.menu.book_read_change_source,
+            R.id.menu_refresh to R.menu.book_read_refresh
+        )) {
+            menu.iconItemOnLongClick(id) {
+                PopupMenu(host, it).apply {
+                    inflate(resource)
+                    this.menu.applyOpenTint(host)
+                    setOnMenuItemClickListener(host::onCompatOptionsItemSelected)
+                }.show()
+            }
+        }
+        refreshMenuColorFilter()
     }
 
     fun refreshMenuColorFilter() {

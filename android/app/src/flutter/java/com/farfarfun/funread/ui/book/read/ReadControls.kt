@@ -2,25 +2,22 @@ package com.farfarfun.funread.ui.book.read
 
 import android.graphics.Color
 import android.widget.FrameLayout
-import androidx.core.view.updateLayoutParams
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.activity
-import com.farfarfun.funread.utils.dpToPx
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
-internal class ReadControls(private val menu: FrameLayout, private val container: FrameLayout) {
-    private val manager get() = menu.activity?.supportFragmentManager
+internal class ReadControls(private val container: FrameLayout) {
+    private val manager get() = container.activity?.supportFragmentManager
     private val panel get() = manager?.findFragmentById(container.id) as? Panel
 
     fun show() {
         val fragments = manager ?: return
         if (panel == null && !fragments.isStateSaved) {
-            if (menu !is MangaMenu) container.updateLayoutParams { height = 178.dpToPx() }
             fragments.beginTransaction().add(container.id, Panel()).commitNow()
         } else update()
     }
@@ -28,16 +25,17 @@ internal class ReadControls(private val menu: FrameLayout, private val container
     fun style() = update()
 
     fun update() {
-        if (container.isAttachedToWindow) panel?.refresh()
+        if (container.isAttachedToWindow && container.visibility == android.view.View.VISIBLE) panel?.refresh()
     }
 
     class Panel : ReaderPane("readerMenu") {
         private val manga get() = requireActivity().findViewById<MangaMenu>(R.id.manga_menu)
         private val menu get() = checkNotNull(requireActivity().findViewById<ReadMenu>(R.id.read_menu))
-        override val restoreSystemBars get() = manga == null
+        override val restoreSystemBars = false
         override fun shouldAttachEngineToActivity() = false
         override fun getTransparencyMode() = TransparencyMode.transparent
         override val labels = mapOf(
+            "automatic" to R.string.brightness_auto, "side" to R.string.adjust_pos,
             "search" to R.string.search_content, "replace" to R.string.replace_rule_title,
             "night" to R.string.dark_theme, "auto" to R.string.auto_next_page, "stop" to R.string.auto_next_page_stop,
             "previous" to R.string.previous_chapter, "next" to R.string.next_chapter,
@@ -46,7 +44,7 @@ internal class ReadControls(private val menu: FrameLayout, private val container
         )
 
         private fun state() = manga?.state() ?: with(menu) {
-            mapOf(
+            menu.state() + mapOf(
                 "floating" to menuBgColor, "pressed" to ColorUtils.darkenColor(menuBgColor),
                 "night" to AppConfig.isNightTheme, "auto" to autoPageActive, "ink" to AppConfig.isEInkMode,
                 "background" to if (AppConfig.isEInkMode) Color.WHITE else menuBgColor,
@@ -58,6 +56,13 @@ internal class ReadControls(private val menu: FrameLayout, private val container
         override fun settings() = with(requireContext()) {
             manga?.let { return@with it.state() + it.appearance() }
             state() + mapOf("icons" to mapOf(
+                R.id.menu_change_source.toString() to drawableBytes(R.drawable.ic_exchange),
+                R.id.menu_refresh.toString() to drawableBytes(R.drawable.ic_refresh_black_24dp),
+                R.id.menu_download.toString() to drawableBytes(R.drawable.ic_download_line),
+                R.id.menu_toc_regex.toString() to drawableBytes(R.drawable.ic_exchange),
+                R.id.menu_set_charset.toString() to drawableBytes(R.drawable.ic_translate),
+                "automatic" to drawableBytes(R.drawable.ic_brightness_auto),
+                "side" to drawableBytes(R.drawable.ic_swap_horiz),
                 "search" to drawableBytes(R.drawable.ic_search),
                 "replace" to drawableBytes(R.drawable.ic_find_replace),
                 "night" to drawableBytes(R.drawable.ic_brightness), "day" to drawableBytes(R.drawable.ic_daytime),
@@ -74,24 +79,13 @@ internal class ReadControls(private val menu: FrameLayout, private val container
         }
 
         override suspend fun handle(call: MethodCall) {
-            val comic = manga
-            if (comic != null) {
-                when (call.method) {
-                    "opened" -> capturePickerBack(null)
-                    "closed" -> releasePickerBack()
-                    else -> comic.onReadAction(call.method, call.arguments as? Int)
-                }
-                return
-            }
             when (call.method) {
-                "height" -> {
-                    val height = call.arguments as? Int ?: return
-                    if (height > 0) requireActivity().findViewById<FrameLayout>(R.id.reader_menu_controls)
-                        ?.updateLayoutParams { this.height = height.dpToPx() }
-                }
+                "opened" -> capturePickerBack(null)
+                "closed" -> releasePickerBack()
                 else -> {
-                    if (call.method == "seek") menu.finishSeek(call.arguments as Int)
-                    else menu.onReadAction(call.method)
+                    val comic = manga
+                    if (comic != null) comic.onReadAction(call.method, call.arguments as? Int)
+                    else menu.onReadAction(call.method, call.arguments as? Int)
                 }
             }
         }
