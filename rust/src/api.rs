@@ -1,5 +1,6 @@
 pub(crate) mod aloud;
 pub(crate) mod auto_page;
+pub(crate) mod backup;
 mod bookmarks;
 pub(crate) mod books;
 pub(crate) mod chapters;

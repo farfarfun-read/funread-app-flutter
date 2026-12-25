@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.config
 
-import android.content.DialogInterface
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
@@ -25,11 +24,6 @@ class RestoreIgnoreDialog : ReaderListDialog(
 
     override fun panel() = Panel()
 
-    override fun onDismiss(dialog: DialogInterface) {
-        BackupConfig.saveIgnoreConfig()
-        super.onDismiss(dialog)
-    }
-
     class Panel : ReaderPane("restoreIgnore") {
         override val labels = mapOf("title" to R.string.restore_ignore)
         override fun settings() = with(BackupConfig) {
@@ -42,8 +36,7 @@ class RestoreIgnoreDialog : ReaderListDialog(
         override suspend fun handle(call: MethodCall): Any? {
             require(call.method == "check")
             val index = requireNotNull(call.argument<Int>("index"))
-            val key = BackupConfig.ignoreKeys.getOrNull(index) ?: return null
-            BackupConfig.ignoreConfig[key] = requireNotNull(call.argument<Boolean>("value"))
+            BackupConfig.setIgnored(index, requireNotNull(call.argument<Boolean>("value")))
             return null
         }
     }

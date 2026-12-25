@@ -152,3 +152,7 @@ rust/src/api/html.rs 负责 RSS 样式、HTML 清理顺序与图片匹配。设�
 MangaStatusPanel 通过 funread/mangaStatus 接收加载、失败、重试、页脚、时间和主题。宿主仅接收当前版本的重试，旧的返回消息不能覆盖新状态。页脚使用透明纹理，触摸穿透到阅读列表，菜单显示时位于页脚上方。Android 接收系统时钟变化，离开页面时注销监听。
 
 rust/src/api/manga.rs 按相邻图片地址去重并返回源下标和章节边界类型。滤镜恢复时灰度与墨水屏互斥，旧数据同时启用时沿用灰度。自动翻页和连续滚动只保留一个期望模式，Rust 根据前台、菜单、加载、方向和设置决定运行模式、时间与横向吸附。Android 负责定时器、RecyclerView、Glide、图片滤镜与窗口。漫画列表、工具栏和缩放绘制仍在原生端。
+
+### 备份和恢复
+
+rust/src/api/backup.rs 从已启用的分组一次生成偏好排除清单、本地书籍和阅读配置的恢复标记。备份与恢复分别在开始时固定设置，未知偏好继续传递。Android 处理 AtomicFile、SharedPreferences 类型、密码、压缩包和 Room。Flutter 收到写入成功回执后才更新勾选。原分组判断只编入 API 21 兼容构建和 Flutter 设备对照。

@@ -185,6 +185,9 @@ android {
         if (legacy) main.java.srcDir('src/reference/java')
         else test.java.srcDir('src/reference/java')
 
+        if (legacy) main.java.srcDir('src/deviceReference/java')
+        else androidTest.java.srcDir('src/deviceReference/java')
+
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
     }

@@ -10,10 +10,7 @@ internal fun BackupConfigFragment.backupIgnore() {
     }
     alert(R.string.restore_ignore) {
         multiChoiceItems(BackupConfig.ignoreTitle, checkedItems) { _, which, isChecked ->
-            BackupConfig.ignoreConfig[BackupConfig.ignoreKeys[which]] = isChecked
-        }
-        onDismiss {
-            BackupConfig.saveIgnoreConfig()
+            BackupConfig.setIgnored(which, isChecked)
         }
     }
 }

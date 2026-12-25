@@ -17,6 +17,7 @@ void main() {
         };
       }
       calls.add(call);
+      if (calls.length == 3) throw PlatformException(code: 'write', message: '保存失败');
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -32,5 +33,13 @@ void main() {
     expect(calls.map((c) => c.method), ['check', 'check']);
     expect(calls.map((c) => c.arguments), [{'index': 1, 'value': false}, {'index': 2, 'value': true}]);
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).map((c) => c.value), [false, false, true]);
+    await tester.tap(find.text('本地书籍'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存失败'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, isTrue);
+    await tester.tap(find.text('本地书籍'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存失败'), findsNothing);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, isFalse);
   });
 }

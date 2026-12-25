@@ -99,6 +99,7 @@ object Restore {
     }
 
     private suspend fun restore(path: String) {
+        val policy = BackupConfig.snapshot()
         val aes = BackupAES()
         fileToListT<Book>(path, "bookshelf.json")?.let {
             it.forEach { book ->
@@ -109,7 +110,7 @@ object Restore {
                     book.coverUrl = LocalBook.getCoverPath(book)
                 }
             val newBooks = arrayListOf<Book>()
-            val ignoreLocalBook = BackupConfig.ignoreLocalBook
+            val ignoreLocalBook = policy.ignoreLocalBook
             it.forEach { book ->
                 if (ignoreLocalBook && book.isLocal) {
                     return@forEach
@@ -221,7 +222,7 @@ object Restore {
         }?.onFailure {
             AppLog.put("恢复封面规则出错\n${it.localizedMessage}", it)
         }
-        if (!BackupConfig.ignoreReadConfig) {
+        if (!policy.ignoreReadConfig) {
             //恢复阅读界面配置
             File(path, ReadBookConfig.configFileName).takeIf {
                 it.exists()
@@ -247,7 +248,7 @@ object Restore {
             val edit = appCtx.defaultSharedPreferences.edit()
 
             map.forEach { (key, value) ->
-                if (BackupConfig.keyIsNotIgnore(key)) {
+                if (policy.includes(key)) {
                     when (key) {
                         PreferKey.webDavPassword -> {
                             kotlin.runCatching {

@@ -1312,9 +1312,13 @@ class ReaderScreensTest {
                 flags.forEachIndexed { i, key ->
                     BackupConfig.ignoreConfig[key] = mask and (1 shl i) != 0
                 }
+                val original = com.farfarfun.funread.help.storage.OriginalBackupPolicy(BackupConfig.ignoreConfig)
+                val policy = BackupConfig.snapshot()
+                assertEquals(original.ignoreReadConfig, policy.ignoreReadConfig)
+                assertEquals(original.ignoreLocalBook, policy.ignoreLocalBook)
                 for (key in keys + listOf("", "backupPath", "用户设置", "clickActionTL")) {
                     assertEquals("$key ignore mask $mask",
-                        BackupConfig.originalKeyIsNotIgnore(key), BackupConfig.keyIsNotIgnore(key))
+                        original.includes(key), policy.includes(key))
                 }
             }
         } finally {

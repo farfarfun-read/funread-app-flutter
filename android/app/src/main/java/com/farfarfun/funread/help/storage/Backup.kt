@@ -129,6 +129,7 @@ object Backup {
     }
 
     private suspend fun backup(context: Context, path: String?) {
+        val policy = BackupConfig.snapshot()
         clearStartupCache()
         LogUtils.d(TAG, "开始备份 path:$path")
         LocalConfig.lastBackup = System.currentTimeMillis()
@@ -178,7 +179,7 @@ object Backup {
         appCtx.getSharedPreferences(backupPath, "config")?.let { sp ->
             val edit = sp.edit()
             appCtx.defaultSharedPreferences.all.forEach { (key, value) ->
-                if (BackupConfig.keyIsNotIgnore(key)) {
+                if (policy.includes(key)) {
                     when (key) {
                         PreferKey.webDavPassword -> {
                             edit.putString(key, aes.encryptBase64(value.toString()))
