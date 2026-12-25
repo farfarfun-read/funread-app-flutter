@@ -14,9 +14,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
+import com.farfarfun.funread.api.fallback
 import com.farfarfun.funread.api.SourceCatalog
 import com.farfarfun.funread.api.SourceLookup
 import com.farfarfun.funread.api.moveBookSources
@@ -25,14 +25,12 @@ import kotlinx.coroutines.flow.asFlow
 import com.farfarfun.funread.help.book.releaseHtmlData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
-import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.internString
 import com.farfarfun.funread.utils.mapParallel
 import com.farfarfun.funread.utils.mapParallelSafe
 import com.farfarfun.funread.utils.onEachIndexed
-import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.coroutineScope
@@ -305,41 +303,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun stopSearch() = lookup.stop()
 
-    fun getToc(
-        book: Book,
-        onSuccess: (toc: List<BookChapter>, source: BookSource) -> Unit,
-        onError: (e: Throwable) -> Unit
-    ): Coroutine<Pair<List<BookChapter>, BookSource>> {
-        return execute {
-            val session = catalog
-            val toc = session.toc(book)
-            if (toc != null) {
-                val source = appDb.bookSourceDao.getBookSource(book.origin)
-                return@execute Pair(toc, source ?: throw NoStackTraceException("书源不存在"))
-            }
-            val result = getToc(book).getOrThrow()
-            ensureActive()
-            session.remember(book, result.first)
-            return@execute result
-        }.onSuccess {
-            onSuccess.invoke(it.first, it.second)
-        }.onError {
-            onError.invoke(it)
-        }
-    }
-
-    suspend fun getToc(book: Book): Result<Pair<List<BookChapter>, BookSource>> {
-        return kotlin.runCatching {
-            val source = appDb.bookSourceDao.getBookSource(book.origin)
-                ?: throw NoStackTraceException("书源不存在")
-            if (book.tocUrl.isEmpty()) {
-                WebBook.getBookInfoAwait(source, book)
-            }
-            val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
-            Pair(toc, source)
-        }
-    }
-
     fun disableSource(searchBook: SearchBook) {
         execute {
             appDb.bookSourceDao.enable(searchBook.origin, false)
@@ -367,28 +330,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         changed()
     }
 
-    fun autoChangeSource(
-        bookType: Int?,
-        onSuccess: (book: Book, toc: List<BookChapter>, source: BookSource) -> Unit
-    ) {
-        execute {
-            synchronized(searchBooks) { searchBooks.toList() }.forEach {
-                ensureActive()
-                if (it.type == bookType) {
-                    val book = it.toBook()
-                    val result = getToc(book).getOrNull()
-                    if (result != null) {
-                        return@execute Triple(book, result.first, result.second)
-                    }
-                }
-            }
-            throw NoStackTraceException("没有有效源")
-        }.onSuccess {
-            onSuccess.invoke(it.first, it.second, it.third)
-        }.onError {
-            context.toastOnUi("自动换源失败\n${it.localizedMessage}")
-        }
-    }
+    internal suspend fun fallback(bookType: Int?) =
+        catalog.fallback(synchronized(searchBooks) { searchBooks.toList() }, bookType)
 
     fun setBookScore(searchBook: SearchBook, score: Int) {
         execute {

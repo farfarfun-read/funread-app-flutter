@@ -66,6 +66,28 @@ class SourceOrderTest {
     }
 
     @Test
+    fun cancelledSourceRequestCannotDeliverOrReplaceANewerSelection() = kotlinx.coroutines.runBlocking {
+        val requests = com.farfarfun.funread.api.SourceRequests()
+        val first = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val last = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val seen = mutableListOf<String>()
+        requests.start(this, {
+            first.complete(Unit)
+            try { kotlinx.coroutines.awaitCancellation() } catch (_: kotlinx.coroutines.CancellationException) { "old" }
+        }) { seen.add(it.getOrThrow()) }
+        first.await()
+        requests.start(this, { "new" }) {
+            seen.add(it.getOrThrow())
+            last.complete(Unit)
+        }
+        last.await()
+        requests.start(this, { "closed" }) { seen.add(it.getOrThrow()) }
+        requests.cancel()
+        kotlinx.coroutines.yield()
+        assertEquals(listOf("new"), seen)
+    }
+
+    @Test
     fun supersededLookupCannotRestartOrEndTheNextSearch() = kotlinx.coroutines.runBlocking {
         val transitions = mutableListOf<Boolean>()
         val lookup = com.farfarfun.funread.api.SourceLookup(this) { transitions.add(it) }

@@ -5,10 +5,11 @@ import android.view.View
 import androidx.fragment.app.viewModels
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.data.entities.BookSource
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.api.SourceEdition
+import com.farfarfun.funread.api.open
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.toastOnUi
 
 
@@ -24,8 +25,7 @@ class ChangeChapterSourceDialog() : SourceDialog(true) {
 
     override val viewModel: ChangeChapterSourceViewModel by viewModels()
     internal val tocAdapter by lazy { ChangeChapterTocAdapter(this) }
-    private var request: Coroutine<*>? = null
-    private var selected: SearchBook? = null
+    private var selected: SourceEdition? = null
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         super.onFragmentCreated(view, savedInstanceState)
@@ -33,46 +33,46 @@ class ChangeChapterSourceDialog() : SourceDialog(true) {
     }
 
     override fun onDestroyView() {
-        request?.cancel()
+        requests.cancel()
         selected = null
         super.onDestroyView()
     }
 
     internal fun hideChapters() {
-        request?.cancel()
+        requests.cancel()
         selected = null
         tocAdapter.hide()
     }
 
     override fun selectSource(searchBook: SearchBook) {
-        request?.cancel()
-        selected = searchBook
+        selected = null
         tocAdapter.show(null, 0)
-        val book = searchBook.toBook()
-        request = viewModel.getToc(book, { toc: List<BookChapter>, _: BookSource ->
-            if (selected !== searchBook) return@getToc
-            val current = BookHelp.getDurChapter(viewModel.chapterIndex, viewModel.chapterTitle, toc)
-            tocAdapter.show(toc, current)
-        }, {
-            if (selected === searchBook) tocAdapter.hide()
-            AppLog.put("单章换源获取目录出错\n$it", it, true)
-        })
+        val catalog = viewModel.catalog
+        requests.start(viewLifecycleOwner.lifecycleScope, { catalog.open(searchBook) }) { result ->
+            result.onSuccess {
+                selected = it
+                val current = BookHelp.getDurChapter(viewModel.chapterIndex, viewModel.chapterTitle, it.chapters)
+                tocAdapter.show(it.chapters, current)
+            }.onFailure {
+                tocAdapter.hide()
+                AppLog.put("单章换源获取目录出错\n$it", it, true)
+            }
+        }
     }
 
     internal fun clickChapter(bookChapter: BookChapter, nextChapterUrl: String?) {
-        val source = selected ?: return
-        request?.cancel()
+        val edition = selected ?: return
         tocAdapter.loading()
-        request = viewModel.getContent(source.toBook(), bookChapter, nextChapterUrl, { content ->
-            if (selected !== source) return@getContent
-            (activity as? CallBack)?.replaceContent(content)
-            dismissAllowingStateLoss()
-        }, { msg ->
-            if (selected === source) {
+        requests.start(viewLifecycleOwner.lifecycleScope, { edition.content(bookChapter, nextChapterUrl) }) { result ->
+            result.onSuccess {
+                (activity as? CallBack)?.replaceContent(it)
+                dismissAllowingStateLoss()
+            }.onFailure {
+                selected = null
                 tocAdapter.hide()
-                toastOnUi(msg)
+                toastOnUi(it.localizedMessage ?: "获取正文出错")
             }
-        })
+        }
     }
 
     interface CallBack : ChangeBookSourceDialog.CallBack {

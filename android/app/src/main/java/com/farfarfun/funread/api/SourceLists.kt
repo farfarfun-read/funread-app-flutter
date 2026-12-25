@@ -6,6 +6,8 @@ internal enum class SourceFilter {
     All, Enabled, Disabled, Login, Ungrouped, ExploreOn, ExploreOff, Group, Text
 }
 
+internal fun enabledSourceGroups() = appDb.bookSourceDao.flowEnabledGroups()
+
 internal fun sourceGroups(list: GroupList) = when (list) {
     GroupList.Books -> appDb.bookSourceDao.flowGroups()
     GroupList.Rss -> appDb.rssSourceDao.flowGroups()

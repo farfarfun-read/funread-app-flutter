@@ -10,7 +10,8 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.api.SourceChoice
 import com.farfarfun.funread.api.sourceChoice
-import com.farfarfun.funread.help.coroutine.Coroutine
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.api.open
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 
 /**
@@ -26,7 +27,6 @@ class ChangeBookSourceDialog() : SourceDialog(false) {
 
     override val viewModel: ChangeBookSourceViewModel by viewModels()
     private var waitDialog: WaitDialog? = null
-    private var request: Coroutine<*>? = null
 
     override fun selectSource(searchBook: SearchBook) {
         val previous = oldBookUrl
@@ -41,27 +41,23 @@ class ChangeBookSourceDialog() : SourceDialog(false) {
     }
 
     private fun changeSource(searchBook: SearchBook, previous: String?) {
-        request?.cancel()
         waitDialog?.dismiss()
         val wait = WaitDialog(requireContext()).setText(R.string.load_toc)
         waitDialog = wait
         wait.show()
-        val book = viewModel.catalog.book(searchBook)
-        request = viewModel.getToc(book, { toc, source ->
+        val catalog = viewModel.catalog
+        requests.start(viewLifecycleOwner.lifecycleScope, { catalog.open(searchBook) }) { result ->
             wait.dismiss()
-            if (oldBookUrl == previous) {
-                callBack?.changeTo(source, book, toc)
+            if (oldBookUrl != previous) return@start
+            result.onSuccess {
+                callBack?.changeTo(it.source, it.book, it.chapters)
                 dismissAllowingStateLoss()
-            }
-        }, {
-            wait.dismiss()
-            AppLog.put("换源获取目录出错\n$it", it, true)
-        })
-        wait.setOnCancelListener { request?.cancel() }
+            }.onFailure { AppLog.put("换源获取目录出错\n$it", it, true) }
+        }
+        wait.setOnCancelListener { if (waitDialog === wait) requests.cancel() }
     }
 
     override fun onDestroyView() {
-        request?.cancel()
         waitDialog?.dismiss()
         waitDialog = null
         super.onDestroyView()

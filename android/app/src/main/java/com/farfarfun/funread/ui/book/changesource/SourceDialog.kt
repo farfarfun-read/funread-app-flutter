@@ -9,7 +9,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.SourceRequests
+import com.farfarfun.funread.api.enabledSourceGroups
+import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.base.readerConfirmation
@@ -75,7 +77,7 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
             }
         }
         owner.lifecycleScope.launch {
-            appDb.bookSourceDao.flowEnabledGroups().conflate().collect {
+            enabledSourceGroups().conflate().collect {
                 groups = it.distinct()
                 results.updatePanel()
             }
@@ -95,6 +97,7 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
         }
     }
 
+    internal val requests = SourceRequests()
     private var prompt: android.app.Dialog? = null
 
     internal fun confirm(title: Int, message: String, yesNo: Boolean, accept: () -> Unit) {
@@ -106,6 +109,7 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
     }
 
     override fun onDestroyView() {
+        requests.cancel()
         prompt?.dismiss()
         prompt = null
         viewModel.searchFinishCallback = null
@@ -164,8 +168,11 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
     fun deleteSource(searchBook: SearchBook) {
         viewModel.del(searchBook)
         if (oldBookUrl == searchBook.bookUrl) {
-            viewModel.autoChangeSource(callBack?.oldBook?.type) { book, toc, source ->
-                callBack?.changeTo(source, book, toc)
+            val type = callBack?.oldBook?.type
+            requests.start(viewLifecycleOwner.lifecycleScope, { viewModel.fallback(type) }) { result ->
+                if (oldBookUrl != searchBook.bookUrl) return@start
+                result.onSuccess { callBack?.changeTo(it.source, it.book, it.chapters) }
+                    .onFailure { toastOnUi("自动换源失败\n${it.localizedMessage}") }
             }
         }
     }
