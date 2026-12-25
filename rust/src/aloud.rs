@@ -5,6 +5,18 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechFailure(
+    _env: JNIEnv,
+    _object: JObject,
+    failures: jint,
+    playback: jboolean,
+    network: jboolean,
+    next: jboolean,
+) -> jint {
+    speech_failure(failures, playback != 0, network != 0, next != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechCrossing(
     _env: JNIEnv,
     _object: JObject,

@@ -50,6 +50,16 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun httpSpeechDownloadAndPlaybackHaveDifferentErrorLimits() {
+        for (count in 1..7) for (flag in listOf(true, false)) {
+            val download = NativeCore.speechFailure(count, false, flag, false)
+            val playback = NativeCore.speechFailure(count, true, false, flag)
+            assertEquals(if (count > 5) 0 else if (flag) 1 else 2, download)
+            assertEquals(if (count >= 5) 0 else if (flag) 3 else 4, playback)
+        }
+    }
+
+    @Test
     fun speechTurnsMatchThePerCharacterLoopIncludingRepeatedPageStarts() {
         for (length in 1..24) for (elapsed in 0L..100L step 5) {
             val start = NativeCore.speechElapsed(length, elapsed, 100)

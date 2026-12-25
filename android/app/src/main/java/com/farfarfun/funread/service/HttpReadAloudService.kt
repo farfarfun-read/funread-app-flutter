@@ -1,5 +1,8 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.SpeechRecovery
+import com.farfarfun.funread.api.speechFailure
+import java.util.concurrent.atomic.AtomicInteger
 import com.farfarfun.funread.api.speechCrossing
 import com.farfarfun.funread.api.speechElapsed
 import com.farfarfun.funread.api.SpeechMove
@@ -110,7 +113,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     private var speechRate: Int = AppConfig.speechRatePlay + 5
     private var downloadTask: Coroutine<*>? = null
     private var playIndexJob: Job? = null
-    private var downloadErrorNo: Int = 0
+    private val downloadErrorNo = AtomicInteger()
     private var playErrorNo = 0
     private val downloadTaskActiveLock = Mutex()
     private val loadingState = MutableStateFlow(false)
@@ -230,12 +233,6 @@ class HttpReadAloudService : BaseReadAloudService(),
             downloadTaskActiveLock.withLock {
                 ensureActive()
                 val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
-                val downloaderChannel = Channel<Downloader>()
-                launch {
-                    for (downloader in downloaderChannel) {
-                        downloader.download(null)
-                    }
-                }
                 contentList.forEachIndexed { index, content ->
                     ensureActive()
                     if (index < nowSpeak) return@forEachIndexed
@@ -254,7 +251,15 @@ class HttpReadAloudService : BaseReadAloudService(),
                         exoPlayer.addMediaSource(mediaSource)
                     }
                 }
-                preDownloadAudiosStream(httpTts, downloaderChannel)
+                val downloads = Channel<Downloader>()
+                launch {
+                    for (downloader in downloads) downloader.download(null)
+                }
+                try {
+                    preDownloadAudiosStream(httpTts, downloads)
+                } finally {
+                    downloads.close()
+                }
             }
         }.onError {
             AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
@@ -360,7 +365,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
                 currentCoroutineContext().ensureActive()
                 response.body.byteStream().let { stream ->
-                    downloadErrorNo = 0
+                    downloadErrorNo.set(0)
                     return stream
                 }
             } catch (e: Exception) {
@@ -372,33 +377,27 @@ class HttpReadAloudService : BaseReadAloudService(),
                         throw e
                     }
 
-                    is SocketTimeoutException, is ConnectException -> {
-                        downloadErrorNo++
-                        if (downloadErrorNo > 5) {
-                            val msg = "tts超时或连接错误超过5次\n${e.localizedMessage}"
-                            AppLog.put(msg, e, true)
-                            throw e
-                        }
+                }
+                val network = e is SocketTimeoutException || e is ConnectException
+                if (!network) {
+                    AppLog.put("tts下载错误\n${e.localizedMessage}", e)
+                    e.printOnDebug()
+                }
+                when (speechFailure(downloadErrorNo.incrementAndGet(), playback = false, network = network)) {
+                    SpeechRecovery.RETRY -> continue
+                    SpeechRecovery.SILENCE -> {
+                        AppLog.put("TTS下载音频出错，使用无声音频代替。\n朗读文本：$speakText")
+                        return null
                     }
-
                     else -> {
-                        downloadErrorNo++
-                        val msg = "tts下载错误\n${e.localizedMessage}"
-                        AppLog.put(msg, e)
-                        e.printOnDebug()
-                        if (downloadErrorNo > 5) {
-                            val msg1 = "TTS服务器连续5次错误，已暂停阅读。"
-                            AppLog.put(msg1, e, true)
-                            throw e
-                        } else {
-                            AppLog.put("TTS下载音频出错，使用无声音频代替。\n朗读文本：$speakText")
-                            break
-                        }
+                        val msg = if (network) "tts超时或连接错误超过5次\n${e.localizedMessage}"
+                            else "TTS服务器连续5次错误，已暂停阅读。"
+                        AppLog.put(msg, e, true)
+                        throw e
                     }
                 }
             }
         }
-        return null
     }
 
     private fun md5SpeakFileName(
@@ -569,20 +568,23 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        AppLog.put("朗读错误\n${contentList[nowSpeak]}", error)
+        AppLog.put("朗读错误\n${contentList.getOrNull(nowSpeak).orEmpty()}", error)
         deleteCurrentSpeakFile()
         playErrorNo++
-        if (playErrorNo >= 5) {
-            toastOnUi("朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})")
-            AppLog.put("朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})", error)
-            pauseReadAloud()
-        } else {
-            if (exoPlayer.hasNextMediaItem()) {
+        when (speechFailure(playErrorNo, playback = true, next = exoPlayer.hasNextMediaItem())) {
+            SpeechRecovery.NEXT_ITEM -> {
                 exoPlayer.seekToNextMediaItem()
                 exoPlayer.prepare()
-            } else {
+            }
+            SpeechRecovery.ADVANCE -> {
                 exoPlayer.clearMediaItems()
                 moveSpeech(SpeechMove.HTTP_DONE)
+            }
+            else -> {
+                val message = "朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})"
+                toastOnUi(message)
+                AppLog.put(message, error)
+                pauseReadAloud()
             }
         }
     }
@@ -592,7 +594,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             return
         }
         val mediaItem = exoPlayer.currentMediaItem ?: return
-        val filePath = mediaItem.localConfiguration!!.uri.path!!
+        val filePath = mediaItem.localConfiguration?.uri?.path ?: return
         File(filePath).delete()
     }
 

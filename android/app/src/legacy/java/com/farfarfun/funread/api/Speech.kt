@@ -12,6 +12,14 @@ internal fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean) = if (add
     if (minutes == 180) 0 else (minutes + 10).coerceAtMost(180)
 } else if (!paused && minutes >= 0) minutes - 1 else minutes
 
+internal fun speechFailure(failures: Int, playback: Boolean, network: Boolean = false, next: Boolean = false) =
+    when {
+        playback && failures >= 5 || !playback && failures > 5 -> SpeechRecovery.PAUSE
+        !playback -> if (network) SpeechRecovery.RETRY else SpeechRecovery.SILENCE
+        next -> SpeechRecovery.NEXT_ITEM
+        else -> SpeechRecovery.ADVANCE
+    }
+
 internal fun speechCrossing(position: Int, offset: Int, nextPage: Int): Int {
     if (offset < 0 || nextPage < 0) return -1
     return maxOf(offset.toLong(), nextPage + 1L - position).takeIf { it <= Int.MAX_VALUE }?.toInt() ?: -1

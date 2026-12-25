@@ -1,5 +1,7 @@
 package com.farfarfun.funread.api
 
+internal enum class SpeechRecovery { PAUSE, RETRY, SILENCE, NEXT_ITEM, ADVANCE }
+
 internal enum class SpeechMove { PREVIOUS, NEXT, SYSTEM_DONE, HTTP_DONE }
 
 // Rust reads pairs of UTF-16 length and flags. A split paragraph has no real newline.

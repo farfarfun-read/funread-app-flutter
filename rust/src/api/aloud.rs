@@ -60,6 +60,17 @@ pub(crate) fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool
     }
 }
 
+// Matches SpeechRecovery. Playback stops on the fifth error, download on the sixth.
+pub(crate) fn speech_failure(failures: i32, playback: bool, network: bool, next: bool) -> i32 {
+    match (playback, failures) {
+        (true, 5..) | (false, 6..) => 0,
+        (false, _) if network => 1,
+        (false, _) => 2,
+        (true, _) if next => 3,
+        (true, _) => 4,
+    }
+}
+
 // The original reader turns only after speaking past the next page start.
 pub(crate) fn speech_crossing(position: i32, offset: i32, next_page: i32) -> i32 {
     if offset < 0 || next_page < 0 {
@@ -369,6 +380,16 @@ mod tests {
         assert_eq!(advance(&leading, 0, 2, 5, 0, 5, None), Some([2, 5, 0, -1]));
         assert_eq!(advance(&queue, 2, 2, 7, 1, 0, None), Some([2, 11, 0, 1]));
         assert_eq!(advance(&queue, 1, 9, 0, 0, 0, None), None);
+    }
+
+    #[test]
+    fn speech_retries_only_transport_errors_and_honors_both_limits() {
+        assert_eq!(speech_failure(5, false, true, false), 1);
+        assert_eq!(speech_failure(5, false, false, false), 2);
+        assert_eq!(speech_failure(6, false, true, false), 0);
+        assert_eq!(speech_failure(4, true, false, true), 3);
+        assert_eq!(speech_failure(4, true, false, false), 4);
+        assert_eq!(speech_failure(5, true, false, true), 0);
     }
 
     #[test]

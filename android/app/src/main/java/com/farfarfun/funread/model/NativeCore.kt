@@ -200,6 +200,7 @@ internal object NativeCore {
         speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, afterExit: Boolean, active: Boolean
     ): Int
     external fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: Boolean): Int
+    external fun speechFailure(failures: Int, playback: Boolean, network: Boolean, next: Boolean): Int
     external fun speechCrossing(position: Int, offset: Int, nextPage: Int): Int
     external fun speechElapsed(length: Int, elapsed: Long, duration: Long): Int
     external fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean): Int
