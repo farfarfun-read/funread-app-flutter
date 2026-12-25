@@ -60,7 +60,7 @@ class CoverPageDelegate(readView: ReadView) : HorizontalPageDelegate(readView) {
 
             PageDirection.NEXT -> {
                 nextPage.screenshot(nextRecorder)
-                curPage.screenshot(curRecorder)
+                curPage.capturePage { screenshot(curRecorder) }
             }
 
             else -> Unit

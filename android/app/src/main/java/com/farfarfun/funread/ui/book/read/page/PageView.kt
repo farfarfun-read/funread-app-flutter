@@ -228,6 +228,16 @@ class PageView(context: Context) : FrameLayout(context) {
         binding.contentTextView.setContent(textPage)
     }
 
+    // The transition recorders need the full page, including the foreground layer.
+    internal fun <T> capturePage(draw: PageView.() -> T): T {
+        binding.contentTextView.capturingPage = true
+        return try {
+            draw(this)
+        } finally {
+            binding.contentTextView.capturingPage = false
+        }
+    }
+
     fun invalidateContentView() {
         binding.contentTextView.invalidate()
     }

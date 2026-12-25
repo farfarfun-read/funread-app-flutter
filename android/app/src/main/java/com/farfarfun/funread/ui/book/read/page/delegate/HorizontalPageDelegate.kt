@@ -22,12 +22,12 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         when (mDirection) {
             PageDirection.PREV -> {
                 prevPage.screenshot(prevRecorder)
-                curPage.screenshot(curRecorder)
+                curPage.capturePage { screenshot(curRecorder) }
             }
 
             PageDirection.NEXT -> {
                 nextPage.screenshot(nextRecorder)
-                curPage.screenshot(curRecorder)
+                curPage.capturePage { screenshot(curRecorder) }
             }
 
             else -> Unit

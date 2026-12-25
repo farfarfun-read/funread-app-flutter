@@ -95,6 +95,9 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         textPage.format()
     }
 
+    internal var foregroundRenderer: ((Canvas) -> Boolean)? = null
+    internal var capturingPage = false
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         autoPager?.onDraw(canvas)
@@ -103,27 +106,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
         check(!visibleRect.isEmpty) { "visibleRect 为空" }
         canvas.clipRect(visibleRect)
-        drawPage(canvas)
+        if (!capturingPage && foregroundRenderer?.invoke(canvas) == true) return
+        visitPages { page, offset -> page.draw(this, canvas, offset) }
     }
 
-    /**
-     * 绘制页面
-     */
-    private fun drawPage(canvas: Canvas) {
-        var relativeOffset = relativeOffset(0)
-        textPage.draw(this, canvas, relativeOffset)
-        if (!callBack.isScroll) return
-        //滚动翻页
-        if (!pageFactory.hasNext()) return
-        val textPage1 = relativePage(1)
-        relativeOffset += textPage.height
-        textPage1.draw(this, canvas, relativeOffset)
+    internal fun visitPages(draw: (TextPage, Float) -> Unit) {
+        var offset = pageOffset.toFloat()
+        draw(textPage, offset)
+        if (!callBack.isScroll || !pageFactory.hasNext()) return
+        val next = relativePage(1)
+        offset += textPage.height
+        draw(next, offset)
         if (!pageFactory.hasNextPlus()) return
-        relativeOffset += textPage1.height
-        if (relativeOffset < ChapterProvider.visibleHeight) {
-            val textPage2 = relativePage(2)
-            textPage2.draw(this, canvas, relativeOffset)
-        }
+        offset += next.height
+        if (offset < ChapterProvider.visibleHeight) draw(relativePage(2), offset)
     }
 
     override fun computeScroll() {
