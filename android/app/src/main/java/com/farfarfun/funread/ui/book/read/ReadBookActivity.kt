@@ -140,7 +140,7 @@ import kotlinx.coroutines.withContext
 class ReadBookActivity : BaseReadBookActivity(),
     View.OnTouchListener,
     ReadView.CallBack,
-    TextActionMenu.CallBack,
+    TextActionCallback,
     ContentTextView.CallBack,
     ReadMenu.CallBack,
     SearchMenu.CallBack,
@@ -771,9 +771,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 文本选择菜单操作
      */
-    override fun onMenuItemSelected(itemId: Int): Boolean {
-        when (itemId) {
-            R.id.menu_aloud -> when (AppConfig.contentSelectSpeakMod) {
+    override fun onMenuItemSelected(action: SelectionAction): Boolean {
+        when (action) {
+            SelectionAction.ALOUD -> when (AppConfig.contentSelectSpeakMod) {
                 1 -> lifecycleScope.launch {
                     binding.readView.aloudStartSelect()
                 }
@@ -781,17 +781,16 @@ class ReadBookActivity : BaseReadBookActivity(),
                 else -> speak(binding.readView.getSelectText())
             }
 
-            R.id.menu_bookmark -> binding.readView.curPage.let {
+            SelectionAction.BOOKMARK -> binding.readView.curPage.let {
                 val bookmark = it.createBookmark()
                 if (bookmark == null) {
                     toastOnUi(R.string.create_bookmark_error)
                 } else {
                     showDialogFragment(BookmarkDialog(bookmark))
                 }
-                return true
             }
 
-            R.id.menu_replace -> {
+            SelectionAction.REPLACE -> {
                 val scopes = arrayListOf<String>()
                 ReadBook.book?.name?.let {
                     scopes.add(it)
@@ -799,7 +798,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 ReadBook.bookSource?.bookSourceUrl?.let {
                     scopes.add(it)
                 }
-                val text = selectedText.lineSequence().joinToString("\n") { it.trim() }
+                val text = com.farfarfun.funread.help.book.normalizeRuleLines(selectedText)
                 replaceActivity.launch(
                     ReplaceEditActivity.startIntent(
                         this,
@@ -807,21 +806,19 @@ class ReadBookActivity : BaseReadBookActivity(),
                         scope = scopes.joinToString(";")
                     )
                 )
-                return true
             }
 
-            R.id.menu_search_content -> {
+            SelectionAction.SEARCH -> {
                 viewModel.searchContentQuery = selectedText
                 openSearchActivity(selectedText)
-                return true
             }
 
-            R.id.menu_dict -> {
+            SelectionAction.DICT -> {
                 showDialogFragment(DictDialog(selectedText))
-                return true
             }
+            else -> return false
         }
-        return false
+        return true
     }
 
     /**

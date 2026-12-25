@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.book.read.SelectionAction
 import com.farfarfun.funread.api.ExitAction
 import com.farfarfun.funread.api.ExitEvent
 import com.farfarfun.funread.api.readerExit
@@ -15,6 +16,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ReaderTipsParityTest {
+    @Test
+    fun selectionMenuKeepsTheOriginalFivePrimaryAndThreeSecondaryCommands() {
+        val labels = SelectionAction.entries.map { it.label }
+        assertEquals(listOf(R.string.replace, android.R.string.copy, R.string.bookmark,
+            R.string.read_aloud, R.string.dict), labels.take(5))
+        assertEquals(listOf(R.string.search_content, R.string.browser, R.string.share), labels.drop(5))
+    }
+
     @Test
     fun pageCountsKeepPendingMarkersAndLocaleSpecificProgress() {
         assumeTrue(NativeCore.available)

@@ -7,7 +7,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupWindow
-import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.adapter.ItemViewHolder
@@ -19,8 +18,7 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.visible
 
-@SuppressLint("RestrictedApi")
-class TextActionMenu(private val context: Context, private val callBack: CallBack) :
+class TextActionMenu(private val context: Context, private val callBack: TextActionCallback) :
     PopupWindow(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) {
 
     private val binding = PopupActionMenuBinding.inflate(LayoutInflater.from(context))
@@ -29,8 +27,8 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
     }
     private val actions = TextActions(context, callBack)
     private val menuItems get() = actions.menuItems
-    private val visibleMenuItems = arrayListOf<MenuItemImpl>()
-    private val moreMenuItems = arrayListOf<MenuItemImpl>()
+    private val visibleMenuItems = arrayListOf<TextAction>()
+    private val moreMenuItems = arrayListOf<TextAction>()
     private val expandTextMenu get() = context.getPrefBoolean(PreferKey.expandTextMenu)
 
     init {
@@ -145,7 +143,7 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
     }
 
     inner class Adapter(context: Context) :
-        RecyclerAdapter<MenuItemImpl, ItemTextBinding>(context) {
+        RecyclerAdapter<TextAction, ItemTextBinding>(context) {
 
         override fun getItemId(position: Int): Long {
             return position.toLong()
@@ -158,7 +156,7 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
         override fun convert(
             holder: ItemViewHolder,
             binding: ItemTextBinding,
-            item: MenuItemImpl,
+            item: TextAction,
             payloads: MutableList<Any>
         ) {
             with(binding) {
@@ -175,13 +173,5 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
                 true
             }
         }
-    }
-
-    interface CallBack {
-        val selectedText: String
-
-        fun onMenuItemSelected(itemId: Int): Boolean
-
-        fun onMenuActionFinally()
     }
 }

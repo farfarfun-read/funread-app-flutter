@@ -1,17 +1,12 @@
 package com.farfarfun.funread.ui.book.read
 
-import android.annotation.SuppressLint
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
-import android.view.Menu
 import androidx.annotation.RequiresApi
-import androidx.appcompat.view.SupportMenuInflater
-import androidx.appcompat.view.menu.MenuBuilder
-import androidx.appcompat.view.menu.MenuItemImpl
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
@@ -21,23 +16,38 @@ import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.toastOnUi
 
-@SuppressLint("RestrictedApi")
-internal class TextActions(private val context: Context, private val callBack: TextActionMenu.CallBack) {
-    val menuItems: List<MenuItemImpl>
+enum class SelectionAction(val label: Int) {
+    REPLACE(R.string.replace), COPY(android.R.string.copy), BOOKMARK(R.string.bookmark),
+    ALOUD(R.string.read_aloud), DICT(R.string.dict), SEARCH(R.string.search_content),
+    BROWSER(R.string.browser), SHARE(R.string.share)
+}
 
-    init {
-        val myMenu = MenuBuilder(context)
-        val otherMenu = MenuBuilder(context)
-        SupportMenuInflater(context).inflate(R.menu.content_select_action, myMenu)
+data class TextAction(val title: String, val action: SelectionAction? = null, val intent: Intent? = null)
+
+interface TextActionCallback {
+    val selectedText: String
+    fun onMenuItemSelected(action: SelectionAction): Boolean
+    fun onMenuActionFinally()
+}
+
+internal class TextActions(private val context: Context, private val callBack: TextActionCallback) {
+    val menuItems: List<TextAction> = buildList {
+        for (action in SelectionAction.entries) add(TextAction(context.getString(action.label), action))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            onInitializeMenu(otherMenu)
+            try {
+                for (info in getSupportedActivities()) {
+                    val title = info.loadLabel(context.packageManager).toString()
+                    add(TextAction(title, intent = createProcessTextIntentForResolveInfo(info)))
+                }
+            } catch (error: Exception) {
+                context.toastOnUi("获取文字操作菜单出错:${error.localizedMessage}")
+            }
         }
-        menuItems = myMenu.visibleItems + otherMenu.visibleItems
     }
 
-    fun run(item: MenuItemImpl) {
+    fun run(item: TextAction) {
         try {
-            if (!callBack.onMenuItemSelected(item.itemId)) onMenuItemSelected(item)
+            if (item.action == null || !callBack.onMenuItemSelected(item.action)) onMenuItemSelected(item)
         } finally {
             callBack.onMenuActionFinally()
         }
@@ -53,11 +63,11 @@ internal class TextActions(private val context: Context, private val callBack: T
         }
     }
 
-    private fun onMenuItemSelected(item: MenuItemImpl) {
-        when (item.itemId) {
-            R.id.menu_copy -> context.sendToClip(callBack.selectedText)
-            R.id.menu_share_str -> context.share(callBack.selectedText)
-            R.id.menu_browser -> {
+    private fun onMenuItemSelected(item: TextAction) {
+        when (item.action) {
+            SelectionAction.COPY -> context.sendToClip(callBack.selectedText)
+            SelectionAction.SHARE -> context.share(callBack.selectedText)
+            SelectionAction.BROWSER -> {
                 kotlin.runCatching {
                     val intent = if (callBack.selectedText.isAbsUrl()) {
                         Intent(Intent.ACTION_VIEW).apply {
@@ -106,25 +116,5 @@ internal class TextActions(private val context: Context, private val callBack: T
         return createProcessTextIntent()
             .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
             .setClassName(info.activityInfo.packageName, info.activityInfo.name)
-    }
-
-    /**
-     * Start with a menu Item order value that is high enough
-     * so that your "PROCESS_TEXT" menu items appear after the
-     * standard selection menu items like Cut, Copy, Paste.
-     */
-    @RequiresApi(Build.VERSION_CODES.M)
-    private fun onInitializeMenu(menu: Menu) {
-        kotlin.runCatching {
-            var menuItemOrder = 100
-            for (resolveInfo in getSupportedActivities()) {
-                menu.add(
-                    Menu.NONE, Menu.NONE,
-                    menuItemOrder++, resolveInfo.loadLabel(context.packageManager)
-                ).intent = createProcessTextIntentForResolveInfo(resolveInfo)
-            }
-        }.onFailure {
-            context.toastOnUi("获取文字操作菜单出错:${it.localizedMessage}")
-        }
     }
 }
