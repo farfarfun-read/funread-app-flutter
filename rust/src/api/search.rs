@@ -25,17 +25,7 @@ pub(crate) fn scope_names(scope: &[u16]) -> Vec<i32> {
     if let Some(end) = scope.windows(2).position(|pair| pair == [58, 58]) {
         return vec![0, end as i32];
     }
-    let mut ranges = Vec::new();
-    let mut offset = 0;
-    for part in scope.split(|&c| c == 44) {
-        let visible = |&c: &u16| !crate::codec::kotlin_space(c);
-        if let Some(start) = part.iter().position(visible) {
-            let end = part.iter().rposition(visible).unwrap() + 1;
-            ranges.extend([(offset + start) as i32, (offset + end) as i32]);
-        }
-        offset += part.len() + 1;
-    }
-    ranges
+    crate::codec::trimmed_ranges(scope, 44)
 }
 
 // JVM modified UTF-8 preserves each UTF-16 unit, including unpaired surrogates.

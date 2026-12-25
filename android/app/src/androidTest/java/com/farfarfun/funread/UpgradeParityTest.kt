@@ -463,6 +463,10 @@ class UpgradeParityTest {
             val switched = checkNotNull(books.getBook(target.bookUrl))
             check(switched.group == 7L && switched.order == 12 && !switched.canUpdate)
             assertEquals(12345, switched.durChapterPos)
+            com.farfarfun.funread.api.insertShelfBook(old, atTop = true)
+            com.farfarfun.funread.api.insertShelfBook(target.copy(name = "CI duplicate URL"))
+            check(!books.has(old.bookUrl))
+            check(books.getBook(target.bookUrl)?.name == switched.name)
             assertEquals("a", chapters.getChapter(target.bookUrl, 0)?.url)
         } finally {
             books.delete(old, target)

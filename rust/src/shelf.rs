@@ -5,6 +5,24 @@ use jni::sys::{jboolean, jint, jintArray, jlong};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bookUrls(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, input, book_urls)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfInput(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jint {
+    crate::content::read(&env, &input).map_or(0, |text| shelf_input(&text))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfFilter(
     mut env: JNIEnv,
     _object: JObject,

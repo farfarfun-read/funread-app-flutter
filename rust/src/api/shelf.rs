@@ -1,5 +1,20 @@
 use std::cmp::{Ordering, Reverse};
 
+pub(crate) fn book_urls(input: &[u16]) -> Vec<i32> {
+    crate::codec::trimmed_ranges(input, 10)
+}
+
+pub(crate) fn shelf_input(text: &[u16]) -> i32 {
+    let text = crate::codec::trim_utf16(text);
+    if super::imports::http_url(text) {
+        1
+    } else if matches!(text, [91, .., 93]) {
+        2
+    } else {
+        0
+    }
+}
+
 pub(crate) fn shelf_filter(
     size: i32,
     query: &[u8],
@@ -139,6 +154,19 @@ pub(crate) fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shelf_inputs_keep_repeated_lines_and_classify_before_fetching() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        assert_eq!(
+            book_urls(&units("　😀\r\n\n a b  \na b")),
+            [1, 3, 7, 10, 13, 16]
+        );
+        assert_eq!(shelf_input(&units("  HTTPſ://example.org ")), 1);
+        assert_eq!(shelf_input(&units("　[ ]\n")), 2);
+        assert_eq!(shelf_input(&units("file:///tmp/books")), 0);
+        assert_eq!(shelf_input(&units("[{")), 0);
+    }
 
     #[test]
     fn search_each_field_separately_in_shelf_order() {

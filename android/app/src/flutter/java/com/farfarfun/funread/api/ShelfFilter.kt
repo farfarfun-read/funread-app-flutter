@@ -18,3 +18,10 @@ internal fun List<Book>.shelfFilter(query: String): List<Book> {
     }
     return checkNotNull(NativeCore.shelfFilter(query, fields)).map { this[it] }
 }
+
+internal fun bookUrls(input: String): List<String> {
+    val offsets = checkNotNull(NativeCore.bookUrls(input.toCharArray()))
+    return List(offsets.size / 2) { i -> input.substring(offsets[2 * i], offsets[2 * i + 1]) }
+}
+
+internal fun shelfInput(text: String) = ShelfInput.entries[NativeCore.shelfInput(text.toCharArray())]

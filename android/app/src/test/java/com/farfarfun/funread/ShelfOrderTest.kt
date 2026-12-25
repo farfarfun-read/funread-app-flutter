@@ -8,6 +8,16 @@ import org.junit.Test
 
 class ShelfOrderTest {
     @Test
+    fun shelfInputUsesOriginalTrimAndKeepsDuplicateUrls() {
+        assumeTrue(NativeCore.available)
+        val text = "　😀\r\n\n a b  \na b"
+        assertEquals(listOf("😀", "a b", "a b"), com.farfarfun.funread.api.bookUrls(text))
+        assertEquals(1, NativeCore.shelfInput("  HTTPS://a".toCharArray()))
+        assertEquals(2, NativeCore.shelfInput("　[] ".toCharArray()))
+        assertEquals(0, NativeCore.shelfInput("{}".toCharArray()))
+    }
+
+    @Test
     fun shelfSearchPreservesUtf16AndFieldBoundaries() {
         assumeTrue(NativeCore.available)
         val fields = arrayOf("雪😀", "Snow", "CI", "url", "", "简介", "雪", "", "", "", " A ", "x\u0000y")

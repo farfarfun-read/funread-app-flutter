@@ -15,6 +15,20 @@ pub(crate) fn trim_utf16(input: &[u16]) -> &[u16] {
     }
 }
 
+pub(crate) fn trimmed_ranges(text: &[u16], separator: u16) -> Vec<i32> {
+    let mut ranges = Vec::new();
+    let mut offset = 0;
+    for part in text.split(|&c| c == separator) {
+        let visible = |&c: &u16| !kotlin_space(c);
+        if let Some(start) = part.iter().position(visible) {
+            let end = part.iter().rposition(visible).unwrap() + 1;
+            ranges.extend([(offset + start) as i32, (offset + end) as i32]);
+        }
+        offset += part.len() + 1;
+    }
+    ranges
+}
+
 pub(crate) fn pretty_json<T: serde::Serialize>(
     value: &T,
     sorted: bool,
