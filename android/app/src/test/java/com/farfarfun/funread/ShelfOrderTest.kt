@@ -50,6 +50,19 @@ class ShelfOrderTest {
     }
 
     @Test
+    fun mainPagesResolveOnlyVisibleDestinations() {
+        assumeTrue(NativeCore.available)
+        val names = listOf("bookshelf", "explore", "rss", "my", "unknown")
+        for (discovery in listOf(true, false)) for (rss in listOf(true, false)) {
+            val pages = listOfNotNull(0, 1.takeIf { discovery }, 2.takeIf { rss }, 3)
+            names.forEachIndexed { id, home ->
+                val index = pages.indexOf(id).coerceAtLeast(0)
+                assertArrayEquals(intArrayOf(index) + pages.toIntArray(), NativeCore.mainPages(discovery, rss, home))
+            }
+        }
+    }
+
+    @Test
     fun shelfSettingsDispatchOnlyChangedEffects() {
         assumeTrue(NativeCore.available)
         val initial = IntArray(7)

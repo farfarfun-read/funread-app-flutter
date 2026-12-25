@@ -4,20 +4,18 @@ package com.farfarfun.funread.ui.main
 
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.view.MenuItem
 import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.activity.viewModels
-import androidx.core.view.get
 import androidx.core.view.postDelayed
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.mainPages
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst.appInfo
@@ -42,7 +40,6 @@ import com.farfarfun.funread.ui.main.explore.ExploreFragment
 import com.farfarfun.funread.ui.main.my.MyFragment
 import com.farfarfun.funread.ui.main.rss.RssFragment
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
-import com.farfarfun.funread.ui.widget.text.BadgeView
 import com.farfarfun.funread.utils.isCreated
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.observeEvent
@@ -62,9 +59,7 @@ import kotlin.coroutines.resume
  * 主界面
  */
 @Suppress("PrivatePropertyName")
-class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
-    BottomNavigationView.OnNavigationItemSelectedListener,
-    BottomNavigationView.OnNavigationItemReselectedListener {
+class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
 
     override val binding by viewBinding(ActivityMainBinding::inflate)
     override val viewModel by viewModels<MainViewModel>()
@@ -79,18 +74,23 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private var exploreReselected: Long = 0
     private var pagePosition = 0
     private val fragmentMap = hashMapOf<Int, Fragment>()
-    private var bottomMenuCount = 4
     private val EXIT_INTERVAL = 2000L
-    private val realPositions = arrayOf(idBookshelf, idExplore, idRss, idMy)
+    private val initialPages = mainPages()
+    private val homePosition = initialPages.first()
+    internal var pages = initialPages.drop(1)
+        private set
     private val adapter by lazy {
         TabFragmentPageAdapter(supportFragmentManager)
     }
-    private var onUpBooksBadgeView: BadgeView? = null
+    internal val selectedPage get() = pages.getOrNull(pagePosition) ?: idBookshelf
+    internal var pendingBooks = 0
+        private set
+    private val navigation by lazy { MainNavigation(this, binding.bottomNavigationView) }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        upBottomMenu()
         initView()
-        upHomePage()
+        binding.viewPagerMain.setCurrentItem(homePosition, false)
+        navigation.update()
         onBackPressedDispatcher.addCallback(this) {
             if (pagePosition != 0) {
                 binding.viewPagerMain.currentItem = 0
@@ -139,26 +139,15 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         }
     }
 
-    override fun onNavigationItemSelected(item: MenuItem): Boolean = binding.run {
-        when (item.itemId) {
-            R.id.menu_bookshelf ->
-                viewPagerMain.setCurrentItem(0, false)
-
-            R.id.menu_discovery ->
-                viewPagerMain.setCurrentItem(realPositions.indexOf(idExplore), false)
-
-            R.id.menu_rss ->
-                viewPagerMain.setCurrentItem(realPositions.indexOf(idRss), false)
-
-            R.id.menu_my_config ->
-                viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)
+    internal fun selectPage(id: Int) {
+        val index = pages.indexOf(id)
+        if (index < 0) return
+        if (index != pagePosition) {
+            binding.viewPagerMain.setCurrentItem(index, false)
+            return
         }
-        return false
-    }
-
-    override fun onNavigationItemReselected(item: MenuItem) {
-        when (item.itemId) {
-            R.id.menu_bookshelf -> {
+        when (id) {
+            idBookshelf -> {
                 if (System.currentTimeMillis() - bookshelfReselected > 300) {
                     bookshelfReselected = System.currentTimeMillis()
                 } else {
@@ -166,11 +155,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 }
             }
 
-            R.id.menu_discovery -> {
+            idExplore -> {
                 if (System.currentTimeMillis() - exploreReselected > 300) {
                     exploreReselected = System.currentTimeMillis()
                 } else {
-                    (fragmentMap[1] as? ExploreFragment)?.compressExplore()
+                    (fragmentMap[idExplore] as? ExploreFragment)?.compressExplore()
                 }
             }
         }
@@ -182,13 +171,12 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         viewPagerMain.adapter = adapter
         viewPagerMain.addOnPageChangeListener(PageChangeCallback())
         bottomNavigationView.elevation = elevation
-        bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
-        bottomNavigationView.setOnNavigationItemReselectedListener(this@MainActivity)
-        if (AppConfig.isEInkMode) {
-            bottomNavigationView.setBackgroundResource(R.drawable.bg_eink_border_top)
-        }
+        val barHeight = bottomNavigationView.layoutParams.height
         bottomNavigationView.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val height = windowInsets.navigationBarHeight
+            if (barHeight > 0 && view.layoutParams.height != barHeight + height) {
+                view.layoutParams = view.layoutParams.apply { this.height = barHeight + height }
+            }
             view.bottomPadding = height
             windowInsets.inset(0, 0, 0, height)
         }
@@ -321,71 +309,28 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
     override fun observeLiveBus() {
         viewModel.onUpBooksLiveData.observe(this) {
-            if (onUpBooksBadgeView == null) {
-                onUpBooksBadgeView = binding.bottomNavigationView.addBadgeView(0)
-            }
-            onUpBooksBadgeView!!.setBadgeCount(it)
+            pendingBooks = it
+            navigation.update()
         }
         observeEvent<String>(EventBus.RECREATE) {
             recreate()
         }
-        observeEvent<Boolean>(EventBus.NOTIFY_MAIN) {
-            binding.apply {
-                if (it) {
-                    bottomNavigationView.menu.clear()
-                    bottomNavigationView.inflateMenu(R.menu.main_bnv)
-                    onUpBooksBadgeView = null
-                }
-                upBottomMenu()
-                if (it) {
-                    viewPagerMain.setCurrentItem(bottomMenuCount - 1, false)
-                }
-            }
+        observeEvent<Boolean>(EventBus.NOTIFY_MAIN) { showMy ->
+            val current = selectedPage
+            pages = mainPages().drop(1)
+            adapter.notifyDataSetChanged()
+            val index = if (showMy) pages.lastIndex else pages.indexOf(current).coerceAtLeast(0)
+            binding.viewPagerMain.setCurrentItem(index, false)
+            pagePosition = binding.viewPagerMain.currentItem
+            navigation.update()
         }
         observeEvent<String>(PreferKey.threadCount) {
             viewModel.upPool()
         }
     }
 
-    private fun upBottomMenu() {
-        val showDiscovery = AppConfig.showDiscovery
-        val showRss = AppConfig.showRSS
-        binding.bottomNavigationView.menu.let { menu ->
-            menu.findItem(R.id.menu_discovery).isVisible = showDiscovery
-            menu.findItem(R.id.menu_rss).isVisible = showRss
-        }
-        var index = 0
-        if (showDiscovery) {
-            index++
-            realPositions[index] = idExplore
-        }
-        if (showRss) {
-            index++
-            realPositions[index] = idRss
-        }
-        index++
-        realPositions[index] = idMy
-        bottomMenuCount = index + 1
-        adapter.notifyDataSetChanged()
-    }
-
-    private fun upHomePage() {
-        when (AppConfig.defaultHomePage) {
-            "bookshelf" -> {}
-            "explore" -> if (AppConfig.showDiscovery) {
-                binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idExplore), false)
-            }
-
-            "rss" -> if (AppConfig.showRSS) {
-                binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idRss), false)
-            }
-
-            "my" -> binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)
-        }
-    }
-
     private fun getFragmentId(position: Int): Int {
-        val id = realPositions[position]
+        val id = pages[position]
         if (id == idBookshelf) {
             return if (AppConfig.bookGroupStyle == 1) idBookshelf2 else idBookshelf1
         }
@@ -396,7 +341,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
         override fun onPageSelected(position: Int) {
             pagePosition = position
-            binding.bottomNavigationView.menu[realPositions[position]].isChecked = true
+            navigation.update()
         }
 
     }
@@ -412,6 +357,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         override fun getItemPosition(any: Any): Int {
             val position = (any as MainFragmentInterface).position
                 ?: return POSITION_NONE
+            if (position !in pages.indices) return POSITION_NONE
             val fragmentId = getId(position)
             if ((fragmentId == idBookshelf1 && any is BookshelfFragment1)
                 || (fragmentId == idBookshelf2 && any is BookshelfFragment2)
@@ -435,7 +381,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         }
 
         override fun getCount(): Int {
-            return bottomMenuCount
+            return pages.size
         }
 
         override fun instantiateItem(container: ViewGroup, position: Int): Any {

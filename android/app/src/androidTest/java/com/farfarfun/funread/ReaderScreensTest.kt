@@ -1597,16 +1597,17 @@ class ReaderScreensTest {
                     if (save) expectVisible("CI-Shelf", "37") else expectVisible("CI-Shelf", absent = "37")
                     assertEquals(save, AppConfig.showUnread)
                 }
-                scenario.onActivity { it.findViewById<View>(R.id.menu_discovery).performClick() }
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                expectVisible(context.getString(R.string.discovery), context.getString(R.string.my))
+                clickLabel(context.getString(R.string.discovery))
                 expectVisible("CI-Discovery")
-                scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
+                clickLabel(context.getString(R.string.rss))
                 expectVisible("CI-Feed")
                 appDb.rssSourceDao.update(source.copy(sourceName = "CI-Edited"))
                 expectVisible("CI-Edited")
-                scenario.onActivity { it.findViewById<View>(R.id.menu_my_config).performClick() }
-                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                clickLabel(context.getString(R.string.my))
                 expectVisible(context.getString(R.string.book_source_manage), context.getString(R.string.theme_mode))
-                scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
+                clickLabel(context.getString(R.string.rss))
                 expectVisible("CI-Edited")
             }
         } finally {

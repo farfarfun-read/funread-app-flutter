@@ -160,3 +160,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfSettings
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mainPages(
+    mut env: JNIEnv,
+    _object: JObject,
+    discovery: jboolean,
+    rss: jboolean,
+    home: JString,
+) -> jintArray {
+    let result = (|| {
+        let home = env.get_string(&home).ok()?;
+        let pages = main_pages(discovery != 0, rss != 0, home.to_bytes());
+        let output = env.new_int_array(pages.len() as jint).ok()?;
+        env.set_int_array_region(&output, 0, &pages).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

@@ -1,5 +1,28 @@
 use std::cmp::{Ordering, Reverse};
 
+// Initial position followed by stable page IDs in display order.
+pub(crate) fn main_pages(discovery: bool, rss: bool, home: &[u8]) -> Vec<i32> {
+    let mut pages = vec![0, 0];
+    if discovery {
+        pages.push(1);
+    }
+    if rss {
+        pages.push(2);
+    }
+    pages.push(3);
+    let requested = match home {
+        b"explore" => 1,
+        b"rss" => 2,
+        b"my" => 3,
+        _ => 0,
+    };
+    pages[0] = pages[1..]
+        .iter()
+        .position(|&id| id == requested)
+        .unwrap_or(0) as i32;
+    pages
+}
+
 pub(crate) fn book_urls(input: &[u16]) -> Vec<i32> {
     crate::codec::trimmed_ranges(input, 10)
 }
@@ -161,6 +184,14 @@ pub(crate) fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_uses_visible_positions() {
+        assert_eq!(main_pages(false, true, b"rss"), [1, 0, 2, 3]);
+        assert_eq!(main_pages(true, false, b"rss"), [0, 0, 1, 3]);
+        assert_eq!(main_pages(false, false, b"my"), [1, 0, 3]);
+        assert_eq!(main_pages(true, true, b"unknown"), [0, 0, 1, 2, 3]);
+    }
 
     #[test]
     fn shelf_inputs_keep_repeated_lines_and_classify_before_fetching() {

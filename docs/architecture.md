@@ -452,3 +452,7 @@ Flutter 通过保存按钮一次提交表单。BookEdits 在 Room 写事务中�
 ### 书架分组和设置
 
 ShelfScreen 展示分组快照并按 Long ID 发送点击、长按和横滑目标。ShelfHost 校验目标仍在当前分组中，切组时取消旧订阅并清空旧书，文件夹失效时回到根目录。ShelfLists 订阅 Room，按分组排序再回传。七项书架设置经 API 交给 Rust 校验，按变化位一次写偏好，宿主执行重排、刷新、角标和界面重建。分组和书籍仍是 Room 实体，目录刷新调度仍在 MainViewModel。
+
+### 首页导航
+
+mainPages 读取显示偏好，Rust 返回首页位置和可见页面 ID，隐藏目标回退到书架。MainActivity 持有 ViewPager 当前页，按 ID 拒绝已隐藏入口，向 Flutter 底栏发送页签和更新数全量快照。底栏复用原版选中和未选中图标，随 Activity 释放。原生底栏只在 legacy 编译。当前底栏使用单独的 FlutterFragment，整合首页时仍需移除多引擎和原生分页宿主。

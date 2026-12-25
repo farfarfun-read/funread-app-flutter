@@ -70,7 +70,7 @@ class BookSourceDebugActivity : SourceDebugActivity<BookSourceDebugModel>() {
 
     override fun action(name: String) {
         when (name) {
-            "scan" -> qrCodeResult.launch()
+            "scan" -> qrCodeResult.launch(Unit)
             "search" -> showDialogFragment(TextDialog("html", viewModel.searchSrc))
             "book" -> showDialogFragment(TextDialog("html", viewModel.bookSrc))
             "toc" -> showDialogFragment(TextDialog("html", viewModel.tocSrc))

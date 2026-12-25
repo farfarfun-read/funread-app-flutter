@@ -334,6 +334,7 @@ internal object NativeCore {
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
+    external fun mainPages(discovery: Boolean, rss: Boolean, home: String): IntArray?
     external fun shelfSettings(current: IntArray, draft: IntArray): IntArray?
     external fun bookUrls(input: CharArray): IntArray?
     external fun shelfInput(input: CharArray): Int

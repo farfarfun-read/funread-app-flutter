@@ -56,6 +56,7 @@ import 'search_content.dart';
 import 'search_scope.dart';
 import 'servers.dart';
 import 'shelf.dart';
+import 'main_navigation.dart';
 import 'source_debug.dart';
 import 'source_groups.dart';
 import 'source_fields.dart';
@@ -140,6 +141,7 @@ class FunRead extends StatelessWidget {
       "/about" => const AboutScreen(),
       "/update" => const UpdatePanel(),
       "/shelf" => const ShelfScreen(),
+      "/navigation" => const MainNavigation(),
       "/sourceDebug" => const SourceDebugScreen(),
       "/qrActions" => const QrActions(),
       "/browserActions" => const WebLoginActions.browser(),
