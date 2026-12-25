@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,12 +39,15 @@ internal fun offlineExport(): String {
                 putExtra("epubScope", "4,1-2,2,6-8")
             }
         }
-        checkNotNull(context.startService(intent))
+        val service = checkNotNull(context.startService(intent))
+        val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
         val deadline = SystemClock.elapsedRealtime() + 20000
         while (SystemClock.elapsedRealtime() < deadline) {
             SystemClock.sleep(100)
             val files = directory.listFiles().orEmpty().filter { it.extension == type }
-            // The two APKs expose different desugared map types. Wait for the actual output.
+            // Both APKs can still reject another request for this book after the file becomes readable.
+            @Suppress("DEPRECATION")
+            if (manager.getRunningServices(Int.MAX_VALUE).any { it.service == service }) continue
             if (type == "txt") {
                 val file = files.singleOrNull() ?: continue
                 if ("段落5" in file.readText(charset(AppConfig.exportCharset))) return

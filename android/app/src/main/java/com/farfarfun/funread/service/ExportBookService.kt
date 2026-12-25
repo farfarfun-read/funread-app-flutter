@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.ag2s.epublib.domain.Author
 import me.ag2s.epublib.domain.Date
 import me.ag2s.epublib.domain.EpubBook
@@ -92,14 +93,16 @@ class ExportBookService : BaseService() {
     private val groupKey = "${appCtx.packageName}.exportBook"
     private val waitExportBooks = linkedMapOf<String, ExportConfig>()
     private var exportJob: Job? = null
+    private var latestStartId = 0
     private var notificationContentText = appCtx.getString(R.string.service_starting)
 
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         when (intent?.action) {
             IntentAction.start -> kotlin.runCatching {
                 val bookUrl = intent.getStringExtra("bookUrl")!!
-                if (!exportProgress.contains(bookUrl)) {
+                if (!exportProgress.containsKey(bookUrl)) {
                     val exportConfig = ExportConfig(
                         path = intent.getStringExtra("exportPath")!!,
                         type = intent.getStringExtra("exportType")!!,
@@ -168,43 +171,49 @@ class ExportBookService : BaseService() {
         if (exportJob?.isActive == true) {
             return
         }
-        exportJob = lifecycleScope.launch(IO) {
+        // Serialize dequeue and shutdown with onStartCommand. Only file and database work leaves main.
+        exportJob = lifecycleScope.launch {
             while (isActive) {
                 val (bookUrl, exportConfig) = waitExportBooks.entries.firstOrNull() ?: let {
                     notificationContentText = "导出完成"
                     upExportNotification(true)
-                    stopSelf()
+                    stopSelfResult(latestStartId)
                     return@launch
                 }
                 exportProgress[bookUrl] = 0
                 waitExportBooks.remove(bookUrl)
-                val book = appDb.bookDao.getBook(bookUrl)
+                val remaining = waitExportBooks.size
+                var bookName = bookUrl
                 try {
-                    book ?: throw NoStackTraceException("获取${bookUrl}书籍出错")
-                    refreshChapterList(book)
-                    notificationContentText = getString(
-                        R.string.export_book_notification_content,
-                        book.name,
-                        waitExportBooks.size
-                    )
-                    upExportNotification()
-                    if (exportConfig.type == "epub") {
-                        if (exportConfig.epubScope.isNullOrBlank()) {
-                            exportEpub(exportConfig.path, book)
+                    withContext(IO) {
+                        val book = appDb.bookDao.getBook(bookUrl)
+                            ?: throw NoStackTraceException("获取${bookUrl}书籍出错")
+                        bookName = book.name
+                        refreshChapterList(book)
+                        notificationContentText = getString(
+                            R.string.export_book_notification_content,
+                            book.name,
+                            remaining
+                        )
+                        upExportNotification()
+                        if (exportConfig.type == "epub") {
+                            if (exportConfig.epubScope.isNullOrBlank()) {
+                                exportEpub(exportConfig.path, book)
+                            } else {
+                                CustomExporter(
+                                    exportConfig.epubScope,
+                                    exportConfig.epubSize
+                                ).export(exportConfig.path, book)
+                            }
                         } else {
-                            CustomExporter(
-                                exportConfig.epubScope,
-                                exportConfig.epubSize
-                            ).export(exportConfig.path, book)
+                            exportTxt(exportConfig.path, book)
                         }
-                    } else {
-                        exportTxt(exportConfig.path, book)
+                        exportMsg[book.bookUrl] = getString(R.string.export_success)
                     }
-                    exportMsg[book.bookUrl] = getString(R.string.export_success)
                 } catch (e: Throwable) {
                     ensureActive()
                     exportMsg[bookUrl] = e.localizedMessage ?: "ERROR"
-                    AppLog.put("导出书籍<${book?.name ?: bookUrl}>出错", e)
+                    AppLog.put("导出书籍<$bookName>出错", e)
                 } finally {
                     exportProgress.remove(bookUrl)
                     postEvent(EventBus.EXPORT_BOOK, bookUrl)
