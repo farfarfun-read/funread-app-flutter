@@ -12,6 +12,7 @@ pub(crate) mod font;
 pub(crate) mod html;
 pub(crate) mod images;
 pub(crate) mod imports;
+pub(crate) mod maintenance;
 pub(crate) mod manga;
 pub(crate) mod mobi;
 pub(crate) mod network;

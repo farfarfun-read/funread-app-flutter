@@ -44,6 +44,7 @@ internal object NativeCore {
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
+    external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
     external fun backupPlan(groups: Array<String>): ByteArray?
     external fun importRoute(path: String, host: String): String?
     external fun editorInput(kind: Int, text: CharArray): Int

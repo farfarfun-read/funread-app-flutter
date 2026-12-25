@@ -480,3 +480,7 @@ Flutter 数字输入 → NumberSettings → Rust reader_settings 校验七个键
 ### Cronet 运行时切换
 
 普通请求在拦截器入口读取当前偏好，关闭后新请求直接进入 OkHttp，已发出的请求不中断。Cronet 库未准备好时沿用原有回退。显式代理客户端移除该拦截器，更新检查、WebDAV 和库下载仍用独立客户端。移除 Cronet 初始化时反射替换进程信任管理器的代码。普通书源的 OkHttp 兼容客户端仍使用原版宽松证书策略。
+
+### 设置维护
+
+Flutter 确认框只提交维护动作。MaintenanceApi 从应用上下文取目录，不接受页面传入路径。Rust maintenance 在首次删除前检查两处目标的目录类型和名称，拒绝根目录符号链接，保留系统 WebView 根目录。清理中途失败可能已有部分文件被删除，提示失败，可重试，不重启。数据库整理通过 Room 的写连接执行 VACUUM。legacy 仍用原文件工具。

@@ -1,13 +1,10 @@
 package com.farfarfun.funread.ui.config
 
 import android.app.Application
-import android.content.Context
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.MaintenanceApi
 import com.farfarfun.funread.help.AppWebDav
-import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.restart
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.delay
@@ -23,28 +20,32 @@ class ConfigViewModel(application: Application) : BaseViewModel(application) {
 
     fun clearCache() {
         execute {
-            BookHelp.clearCache()
-            FileUtils.delete(context.cacheDir.absolutePath)
+            MaintenanceApi.clearCache()
         }.onSuccess {
             context.toastOnUi(R.string.clear_cache_success)
+        }.onError {
+            context.toastOnUi(R.string.error)
         }
     }
 
     fun clearWebViewData() {
         execute {
-            FileUtils.delete(context.getDir("webview", Context.MODE_PRIVATE))
-            FileUtils.delete(context.getDir("hws_webview", Context.MODE_PRIVATE), true)
+            MaintenanceApi.clearWebViewData()
             context.toastOnUi(R.string.clear_webview_data_success)
             delay(3000)
             appCtx.restart()
+        }.onError {
+            context.toastOnUi(R.string.error)
         }
     }
 
     fun shrinkDatabase() {
         execute {
-            appDb.openHelper.writableDatabase.execSQL("VACUUM")
+            MaintenanceApi.shrinkDatabase()
         }.onSuccess {
             context.toastOnUi(R.string.success)
+        }.onError {
+            context.toastOnUi(R.string.error)
         }
     }
 
