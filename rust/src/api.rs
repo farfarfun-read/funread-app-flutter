@@ -16,6 +16,7 @@ pub(crate) mod progress;
 pub(crate) mod reader_settings;
 mod records;
 pub(crate) mod reflow;
+pub(crate) mod rules;
 pub(crate) mod search;
 mod segment;
 pub(crate) mod selection;

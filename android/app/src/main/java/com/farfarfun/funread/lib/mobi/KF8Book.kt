@@ -145,7 +145,8 @@ class KF8Book(
             val fragStart = last?.fragEnd ?: 0
             val fragEnd = fragStart + skel.numFrag
             val frags = fragTable.slice(fragStart..<fragEnd)
-                val totalLength = (last?.totalLength ?: 0) + length
+            val length = skel.length + frags.sumOf { it.length }
+            val totalLength = (last?.totalLength ?: 0) + length
             val href = frags.firstOrNull()?.let { makePosURI(it.index, 0) } ?: ""
             val section = KF8Section(index, skel, frags, fragEnd, length, totalLength, href)
             last?.next = section

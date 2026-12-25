@@ -226,12 +226,7 @@ class AnalyzeByJSoup(doc: Any) {
             }
 
             "textNodes" -> for (element in elements) {
-                val nodes = element.textNodes()
-                val joined = if (NativeCore.available && nodes.size > 1) {
-                    NativeCore.selectorText(Array(nodes.size) { nodes[it].text().toCharArray() })?.concatToString()
-                } else null
-                val text = joined ?: nodes.map { node -> node.text().trim { it <= ' ' } }
-                    .filter { it.isNotEmpty() }.joinToString("\n")
+                val text = selectorText(element.textNodes())
                 if (text.isNotEmpty()) textS.add(text)
             }
 
@@ -254,13 +249,7 @@ class AnalyzeByJSoup(doc: Any) {
             "all" -> textS.add(elements.outerHtml())
             else -> {
                 val values = elements.map { it.attr(lastRule) }
-                if (NativeCore.available && values.size > 1) {
-                    NativeCore.selectorAttributes(Array(values.size) { values[it].toCharArray() })?.let { indexes ->
-                        for (i in indexes) textS.add(values[i])
-                        return textS
-                    }
-                }
-                values.filterTo(linkedSetOf()) { it.isNotBlank() }.toCollection(textS)
+                selectorAttributes(values, textS)
             }
         }
         return textS

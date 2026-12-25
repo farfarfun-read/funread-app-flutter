@@ -2,20 +2,6 @@ package com.farfarfun.funread.model.analyzeRule
 
 import com.farfarfun.funread.model.NativeCore
 
-internal inline fun <T> interleave(groups: List<List<T>>, add: (T) -> Unit) {
-    if (groups.isEmpty()) return
-    if (NativeCore.available) {
-        val pairs = NativeCore.interleave(IntArray(groups.size) { groups[it].size })
-        if (pairs != null) {
-            for (i in pairs.indices step 2) add(groups[pairs[i]][pairs[i + 1]])
-            return
-        }
-    }
-    for (row in groups.first().indices) for (group in groups) {
-        if (row < group.size) add(group[row])
-    }
-}
-
 //通用的规则切分处理
 class RuleAnalyzer(data: String, private val code: Boolean = false) {
 

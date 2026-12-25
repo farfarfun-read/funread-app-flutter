@@ -20,7 +20,6 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.ConcurrentRateLimiter
 import com.farfarfun.funread.help.JsExtensions
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
 import com.farfarfun.funread.help.glide.GlideHeaders
@@ -47,9 +46,6 @@ import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.get
-import com.farfarfun.funread.utils.isJsonArray
-import com.farfarfun.funread.utils.isJsonObject
-import com.farfarfun.funread.utils.isXml
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -192,24 +188,7 @@ class AnalyzeUrl(
             if (url.isNotEmpty()) ruleUrl = url
         }
         //page
-        page?.let {
-            if ('<' !in ruleUrl) return
-            if (NativeCore.available && '\u000b' !in ruleUrl && '\u000c' !in ruleUrl) {
-                NativeCore.pageUrl(ruleUrl.toCharArray(), page)?.let { resolved ->
-                    ruleUrl = resolved.concatToString()
-                    return
-                }
-            }
-            val matcher = pagePattern.matcher(ruleUrl)
-            while (matcher.find()) {
-                val pages = matcher.group(1)!!.split(",")
-                ruleUrl = if (page < pages.size) { //pages[pages.size - 1]等同于pages.last()
-                    ruleUrl.replace(matcher.group(), pages[page - 1].trim { it <= ' ' })
-                } else {
-                    ruleUrl.replace(matcher.group(), pages.last().trim { it <= ' ' })
-                }
-            }
-        }
+        if (page != null && '<' in ruleUrl) ruleUrl = resolvePage(ruleUrl, page)
     }
 
     /**
@@ -295,13 +274,8 @@ class AnalyzeUrl(
             charset == "escape" -> null
             else -> charset(charset)
         }
-        if (charset == Charsets.UTF_8 && NativeCore.available) {
-            val mode = when {
-                isQuery -> NativeCore.SOURCE_QUERY
-                checkEncoded -> NativeCore.FORM_FIELDS
-                else -> NativeCore.FORM_FIELDS_UTF8
-            }
-            NativeCore.convert(params.toByteArray(), mode)?.let { return it.toString(Charsets.US_ASCII) }
+        if (charset == Charsets.UTF_8) {
+            encodeUtf8Params(params, isQuery, checkEncoded)?.let { return it }
         }
         if (isQuery && charset != null) {
             if (NetworkUtils.encodedQuery(params)) return params
@@ -635,52 +609,20 @@ class AnalyzeUrl(
         private const val TEXT_BODY = 1
         private const val OBJECT_BODY = 2
         private const val ARRAY_BODY = 3
-        private const val XML_BODY = 4
-
-        private fun bodyKind(body: String?): Int {
-            if (body == null) return EMPTY_BODY
-            if (NativeCore.available) {
-                val kind = NativeCore.bodyKind(body.toCharArray())
-                if (kind in EMPTY_BODY..XML_BODY) return kind
-            }
-            return when {
-                body.isBlank() -> EMPTY_BODY
-                body.isJsonObject() -> OBJECT_BODY
-                body.isJsonArray() -> ARRAY_BODY
-                body.isXml() -> XML_BODY
-                else -> TEXT_BODY
-            }
-        }
 
         internal fun formFields(body: String): Boolean = bodyKind(body) <= TEXT_BODY
 
         internal fun decodeOptions(json: String, onLenient: () -> Unit = {}): UrlOption? {
-            if (NativeCore.available) {
-                NativeCore.requestOptions(json.toCharArray())?.let { row ->
-                    return UrlOption(
-                        method = row[0], charset = row[1], headers = row[2], body = row[3],
-                        origin = row[4], retry = row[5]?.toInt(), type = row[6],
-                        webView = row[7] ?: row[12]?.toBooleanStrict(), webJs = row[8], js = row[9],
-                        serverID = row[10]?.toLong(), webViewDelayTime = row[11]?.toLong()
-                    )
-                }
-            }
+            requestOptions(json)?.let { return it }
             return GSONStrict.fromJsonObject<UrlOption>(json).getOrNull()
                 ?: GSON.fromJsonObject<UrlOption>(json).getOrNull()?.also { onLenient() }
         }
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null
-            if (NativeCore.available) {
-                NativeCore.urlOptions(url.toCharArray(), AppPattern.unicodeSpaces)?.let { range ->
-                    if (range.isEmpty()) return url to null
-                    return url.take(range[0]) to url.substring(range[1])
-                }
-            }
-            val match = paramPattern.matcher(url)
-            return if (match.find()) url.take(match.start()) to url.substring(match.end()) else url to null
+            return splitRequestUrl(url)
         }
-        private val pagePattern = Pattern.compile("<(.*?)>")
+
         private val queryEncoder =
             RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
 

@@ -12,7 +12,7 @@ class ScriptBlocksTest {
     fun scriptOffsetsAndBodiesMatchBothPatternGroups() {
         assumeTrue(NativeCore.available)
         val parts = listOf("", "\u0000", "😀", "汉\n", "\ud800", "<js>", "<JS></js>", "</jS>",
-            "@jS:", "@JS:1", "<Js>@js:2</Js>", "<js>\n</JS>", "@result", "@CSS:", "<jſ>")
+            "@jS:", "@jſ:", "@JS:1", "<Js>@js:2</Js>", "<js>\n</JS>", "@result", "@CSS:", "<jſ>")
         for (a in parts) for (b in parts) for (c in parts) {
             val rule = a + b + c
             val matcher = JS_PATTERN.matcher(rule)

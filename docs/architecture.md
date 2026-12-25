@@ -134,3 +134,7 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 本地文件解析
 
 rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。MOBI 旧头部和解压逻辑仅用于兼容构建和测试。Huff/CDIC、目录组装、JS 文件名规则、异常换行文件名的正则兼容等仍需迁移。
+
+书源规则解析
+
+rust/src/api/rules.rs 处理规则前缀、脚本区间、变量与替换字段、分页、请求选项和选择器结果。分页按 UTF-16 单元匹配原串，在当前结果中执行字面替换。JNI 只转换数组和管理引用。Android 传入正则对长 s、垂直制表符等字符的匹配行为，仍负责 Jsoup 节点访问、脚本执行、Unicode 数字捕获的正则兼容、特殊字符集编码以及 Gson 结构化或非标准输入处理。旧版匹配器和请求规则保留在 legacy 构建中。

@@ -76,12 +76,12 @@ internal object NativeCore {
     external fun urlOptions(input: CharArray, unicode: Boolean): IntArray?
     external fun cookieRanges(input: CharArray): IntArray?
 
-    external fun rulePrefix(input: ByteArray, json: Boolean): Int
+    external fun rulePrefix(input: CharArray, json: Boolean): Int
     external fun innerRules(rule: CharArray, json: Boolean): IntArray?
     external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
     external fun ruleParams(input: CharArray): IntArray?
-    external fun pageUrl(input: CharArray, page: Int): CharArray?
+    external fun pageUrl(input: CharArray, page: Int, extraBreaks: Boolean): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?
     external fun selectorAttributes(values: Array<CharArray>): IntArray?
@@ -127,7 +127,7 @@ internal object NativeCore {
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean
     ): FloatArray?
-    external fun jsRanges(input: CharArray): IntArray?
+    external fun jsRanges(input: CharArray, foldLongS: Boolean): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.

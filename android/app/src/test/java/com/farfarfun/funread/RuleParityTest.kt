@@ -7,6 +7,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
+import com.farfarfun.funread.model.analyzeRule.resolvePage
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.GSON
@@ -230,7 +231,7 @@ class RuleParityTest {
         assumeTrue(NativeCore.available)
         val pattern = Regex("<(.*?)>")
         val parts = listOf("", "雪😀", "<>", "<a,b>", "<<", ">", "<a,\n", "<1,\t2 ,>", "<a,b>\u2028",
-            "< \$1 ,\\ ,c>", "<,>", "\u0085", " \u0000<　,b>")
+            "< \$1 ,\\ ,c>", "<,>", "<\ud800,b>", "<a\u000b,b>", "\u0085", " \u0000<　,b>")
         for (a in parts) for (b in parts) for (c in parts) for (page in listOf(1, 2, 3, 99)) {
             val input = a + b + c
             var expected = input
@@ -238,9 +239,11 @@ class RuleParityTest {
                 val pages = match.groupValues[1].split(",")
                 expected = expected.replace(match.value, pages[minOf(page, pages.size) - 1].trim { it <= ' ' })
             }
-            assertEquals("$input page=$page", expected, NativeCore.pageUrl(input.toCharArray(), page)?.concatToString())
+            assertEquals("$input page=$page", expected, resolvePage(input, page))
         }
-        assertEquals(null, NativeCore.pageUrl("<a,b>".toCharArray(), 0))
+        assertEquals(null, NativeCore.pageUrl("<a,b>".toCharArray(), 0, false))
+        assertEquals("unclosed<", resolvePage("unclosed<", 0))
+        assertTrue(runCatching { resolvePage("<a,b>", 0) }.exceptionOrNull() is IndexOutOfBoundsException)
     }
 
     @Test
@@ -407,7 +410,7 @@ class RuleParityTest {
     @Test
     fun explicitRulesAndDebugTargetPrecedence() {
         assumeTrue(NativeCore.available)
-        val tokens = listOf("", "@CSS:", "@cSs:", "@@", "@xPaTh:", "@JSon:", "$.", "$[", "/", "//",
+        val tokens = listOf("", "@CSS:", "@cSs:", "@cſS:", "@@", "@xPaTh:", "@JSon:", "$.", "$[", "/", "//",
             " ", "中文", "😀", "\u0000", "\ud800", "http://", "HTTPS://", "++", "--", "::", "[::1]", "httpſ://")
         for (a in tokens) for (b in tokens) for (c in tokens) {
             val input = a + b + c

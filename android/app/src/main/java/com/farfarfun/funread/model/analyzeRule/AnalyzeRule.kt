@@ -5,7 +5,6 @@ import androidx.annotation.Keep
 import com.script.CompiledScript
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
@@ -406,13 +405,7 @@ class AnalyzeRule(
                 }
             }?.let { putMap.putAll(it) }
         }
-        val ranges = if (NativeCore.available) NativeCore.putRanges(ruleStr.toCharArray()) else null
-        if (ranges != null) {
-            for (i in ranges.indices step 2) applyPut(ranges[i], ranges[i + 1])
-        } else {
-            val matcher = putPattern.matcher(ruleStr)
-            while (matcher.find()) applyPut(matcher.start(), matcher.end())
-        }
+        forEachPut(ruleStr, ::applyPut)
         return vRuleStr
     }
 
@@ -423,12 +416,7 @@ class AnalyzeRule(
         if (rule.replaceRegex.isEmpty()) return result
         val replaceRegex = rule.replaceRegex
         val replacement = rule.replacement
-        if (NativeCore.available && '$' !in replacement && '\\' !in replacement &&
-            replaceRegex.none { it.isSurrogate() || it in "{}()[].+*?^$\\|" }
-        ) {
-            NativeCore.replaceLiteral(result.toCharArray(), replaceRegex.toCharArray(),
-                replacement.toCharArray(), rule.replaceFirst)?.let { return it.concatToString() }
-        }
+        literalReplacement(result, replaceRegex, replacement, rule.replaceFirst)?.let { return it }
         val regex = compileRegexCache(replaceRegex)
         if (rule.replaceFirst) {
             /* ##match##replace### 获取第一个匹配到的结果并进行替换 */
@@ -550,9 +538,7 @@ class AnalyzeRule(
             //分离put
             rule = splitPutRule(rule, putMap)
             // Android ICU accepts non-ASCII decimal captures that JVM Pattern does not.
-            val params = if (NativeCore.available && !unicodeCapture.matcher(rule).find()) {
-                NativeCore.ruleParams(rule.toCharArray())
-            } else null
+            val params = if (unicodeCapture.matcher(rule).find()) null else parseRuleParams(rule)
             if (params == null) {
                 splitOriginalParams()
             } else {
@@ -695,26 +681,7 @@ class AnalyzeRule(
                 rule = rule.trim()
                 return
             }
-            if (NativeCore.available) {
-                NativeCore.replacementFields(rule.toCharArray())?.let { fields ->
-                    if (fields.size >= 4) replaceRegex = rule.substring(fields[2], fields[3])
-                    if (fields.size >= 6) replacement = rule.substring(fields[4], fields[5])
-                    if (fields.size == 7) replaceFirst = true
-                    rule = rule.substring(fields[0], fields[1])
-                    return
-                }
-            }
-            val ruleStrS = rule.split("##")
-            rule = ruleStrS[0].trim()
-            if (ruleStrS.size > 1) {
-                replaceRegex = ruleStrS[1]
-            }
-            if (ruleStrS.size > 2) {
-                replacement = ruleStrS[2]
-            }
-            if (ruleStrS.size > 3) {
-                replaceFirst = true
-            }
+            splitReplacement()
         }
 
         private fun isRule(ruleStr: String): Boolean {
@@ -877,7 +844,6 @@ class AnalyzeRule(
 
     companion object {
         private val unicodeCapture = Pattern.compile("\\$[0-9]?[\\p{Nd}&&[^0-9]]")
-        private val putPattern = Pattern.compile("@put:(\\{[^}]+?\\})", Pattern.CASE_INSENSITIVE)
         private val evalPattern =
             Pattern.compile("@get:\\{[^}]+?\\}|\\{\\{[\\w\\W]*?\\}\\}", Pattern.CASE_INSENSITIVE)
         private val regexPattern = Pattern.compile("\\$\\d{1,2}")
@@ -914,20 +880,4 @@ internal fun resolvedRuleUrls(base: URL?, values: List<*>): ArrayList<String> {
     }
     if (urls.size < 2) return urls
     return urls.uniqueByUrl(fromEnd = false, reverse = false) { it }
-}
-
-internal fun rulePrefix(rule: String, json: Boolean): Int {
-    if (NativeCore.available && 'ſ' !in rule) {
-        val result = NativeCore.rulePrefix(rule.take(7).toByteArray(), json)
-        if (result >= 0) return result
-    }
-    return when {
-        rule.startsWith("@CSS:", true) -> 1
-        rule.startsWith("@@") -> 2
-        rule.startsWith("@XPath:", true) -> 3
-        rule.startsWith("@Json:", true) -> 4
-        json || rule.startsWith("$.") || rule.startsWith("$[") -> 5
-        rule.startsWith("/") -> 6
-        else -> 0
-    }
 }
