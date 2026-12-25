@@ -23,14 +23,18 @@ import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.setEdgeEffectColor
 
-class BookAdapter(private val callBack: BookshelfManageActivity) :
+class BookAdapter(private val callBack: BookshelfManageActivity, private val binding: ActivityArrangeBookBinding) :
     RecyclerAdapter<Book, ItemArrangeBookBinding>(callBack),
 
     ItemTouchCallback.Callback {
     private val touch = ItemTouchCallback(this)
 
     companion object {
-        fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding) = BookAdapter(activity).apply {
+        fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding) = BookAdapter(activity, binding).apply {
+            binding.selectActionBar.setMainActionText(R.string.move_to_group)
+            binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)
+            binding.selectActionBar.setOnMenuItemClickListener(activity)
+            binding.selectActionBar.setCallBack(activity)
             val recycler = binding.recyclerView
             recycler.setEdgeEffectColor(activity.primaryColor)
             recycler.layoutManager = LinearLayoutManager(activity)
@@ -43,6 +47,8 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
             ItemTouchHelper(touch).attachToRecyclerView(recycler)
         }
     }
+
+    private fun upSelectCount() = binding.selectActionBar.upCountView(selection.size, getItems().size)
 
     fun setDrag(enabled: Boolean) { touch.isCanDrag = enabled }
 
@@ -65,7 +71,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
     }
 
     override fun onCurrentListChanged() {
-        callBack.upSelectCount()
+        upSelectCount()
     }
 
     override fun convert(
@@ -98,7 +104,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
                     } else {
                         selectedBooks.remove(it)
                     }
-                    callBack.upSelectCount()
+                    upSelectCount()
                 }
             }
             root.setOnClickListener {
@@ -109,7 +115,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
                     } else {
                         selectedBooks.remove(it)
                     }
-                    callBack.upSelectCount()
+                    upSelectCount()
                 }
             }
             if (AppConfig.openBookInfoByClickTitle) {
@@ -143,7 +149,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
             selectedBooks.clear()
         }
         notifyDataSetChanged()
-        callBack.upSelectCount()
+        upSelectCount()
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -156,7 +162,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
             }
         }
         notifyDataSetChanged()
-        callBack.upSelectCount()
+        upSelectCount()
     }
 
     fun checkSelectedInterval() {
@@ -175,7 +181,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
             }
         }
         notifyItemRangeChanged(minPosition, itemCount, bundleOf(Pair("selected", null)))
-        callBack.upSelectCount()
+        upSelectCount()
     }
 
     private fun getGroupList(groupId: Long): List<String> {
@@ -242,7 +248,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity) :
                         selectedBooks.remove(it)
                     }
                     notifyItemChanged(position, bundleOf(Pair("selected", null)))
-                    callBack.upSelectCount()
+                    upSelectCount()
                     return true
                 }
                 return false

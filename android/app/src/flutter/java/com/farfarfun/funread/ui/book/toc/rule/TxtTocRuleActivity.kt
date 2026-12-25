@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.TxtTocRule
@@ -11,7 +10,6 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
     override val selection get() = panel?.selection.orEmpty()
 
     override fun initView() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             supportFragmentManager.beginTransaction().add(R.id.toc_rule_body, Rules()).commitNow()
         }
@@ -27,7 +25,7 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<TxtTocRule>(toc = true) {
+    class Rules : RuleListPane<TxtTocRule>(toc = true, batchMenu = R.menu.txt_toc_rule_sel) {
         init {
             requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
         }

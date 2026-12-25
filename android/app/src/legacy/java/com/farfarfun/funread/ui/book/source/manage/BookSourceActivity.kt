@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.source.manage
 
+import com.farfarfun.funread.R
 import androidx.core.os.bundleOf
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -17,6 +18,10 @@ class BookSourceActivity : BookSourceHost(), BookSourceAdapter.CallBack {
     override val selection get() = adapter.selection
 
     override fun initSourceList() {
+        binding.selectActionBar.setMainActionText(R.string.delete)
+        binding.selectActionBar.inflateMenu(R.menu.book_source_sel)
+        binding.selectActionBar.setOnMenuItemClickListener(this@BookSourceActivity)
+        binding.selectActionBar.setCallBack(this@BookSourceActivity)
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.addItemDecoration(VerticalDivider(this))
         binding.recyclerView.adapter = adapter

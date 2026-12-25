@@ -128,7 +128,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         initSearchView()
         upBookSource()
         initLiveDataGroup()
-        initSelectActionBar()
         resumeCheckSource()
         if (!LocalConfig.bookSourcesHelpVersionIsLast) {
             showHelp("SourceMBookHelp")
@@ -350,13 +349,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         if (menu === groupMenu) {
             groupMenuLifecycleOwner.onMenuClosed()
         }
-    }
-
-    private fun initSelectActionBar() {
-        binding.selectActionBar.setMainActionText(R.string.delete)
-        binding.selectActionBar.inflateMenu(R.menu.book_source_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {

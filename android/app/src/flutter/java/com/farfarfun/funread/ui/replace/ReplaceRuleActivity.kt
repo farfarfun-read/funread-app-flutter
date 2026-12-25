@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.replace
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.ReplaceRule
@@ -12,7 +11,6 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
     override val selection get() = panel?.selection.orEmpty()
 
     override fun initRuleList() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             supportFragmentManager.beginTransaction().add(R.id.replace_rule_body, Rules()).commitNow()
         }
@@ -28,7 +26,7 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<ReplaceRule>(toc = false) {
+    class Rules : RuleListPane<ReplaceRule>(toc = false, batchMenu = R.menu.replace_rule_sel) {
         private val host get() = requireActivity() as ReplaceRuleActivity
         override fun id(row: ReplaceRule) = row.id.toString()
         override fun order(row: ReplaceRule) = row.order

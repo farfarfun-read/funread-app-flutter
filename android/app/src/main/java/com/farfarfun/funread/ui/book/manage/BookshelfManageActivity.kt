@@ -151,10 +151,6 @@ class BookshelfManageActivity :
     }
 
     private fun initOtherView() {
-        binding.selectActionBar.setMainActionText(R.string.move_to_group)
-        binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
         waitDialog.setOnCancelListener {
             viewModel.batchChangeSourceCoroutine?.cancel()
         }
@@ -310,10 +306,6 @@ class BookshelfManageActivity :
                 viewModel.updateBook(*array)
             }
         }
-    }
-
-    fun upSelectCount() {
-        binding.selectActionBar.upCountView(adapter.selection.size, adapter.getItems().size)
     }
 
     fun updateBook(vararg book: Book) {

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.replace
 
+import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -14,6 +15,10 @@ class ReplaceRuleActivity : ReplaceRuleHost(), ReplaceRuleAdapter.CallBack {
     override val selection get() = adapter.selection
 
     override fun initRuleList() {
+        binding.selectActionBar.setMainActionText(R.string.delete)
+        binding.selectActionBar.inflateMenu(R.menu.replace_rule_sel)
+        binding.selectActionBar.setOnMenuItemClickListener(this@ReplaceRuleActivity)
+        binding.selectActionBar.setCallBack(this@ReplaceRuleActivity)
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter

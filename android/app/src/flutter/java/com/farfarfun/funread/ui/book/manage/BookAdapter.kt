@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.manage
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.Book
@@ -9,13 +8,11 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
 
-class BookAdapter : RuleListPane<Book>(false) {
+class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menage_sel) {
     companion object {
         fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding): BookAdapter {
-            binding.recyclerView.visibility = View.GONE
-            binding.arrangeBooks.visibility = View.VISIBLE
             val manager = activity.supportFragmentManager
-            return manager.findFragmentById(R.id.arrange_books) as? BookAdapter ?: BookAdapter().also {
+            return manager.findFragmentById(binding.arrangeBooks.id) as? BookAdapter ?: BookAdapter().also {
                 manager.beginTransaction().add(R.id.arrange_books, it).commitNow()
             }
         }
@@ -27,8 +24,8 @@ class BookAdapter : RuleListPane<Book>(false) {
     private var manual = false
     override val bookOrder = true
     override val dragDirection get() = if (manual) 0 else null
-    override val labels = mapOf("assign" to R.string.group, "noGroup" to R.string.no_group)
-    override fun settings() = mapOf("books" to true)
+    override val labels = super.labels + mapOf("main" to R.string.move_to_group, "assign" to R.string.group, "noGroup" to R.string.no_group)
+    override fun settings() = batchSettings() + ("books" to true)
     override fun id(row: Book) = row.bookUrl
     override fun order(row: Book) = row.order
     override fun fields(row: Book) = mapOf(

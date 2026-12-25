@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'selection_bar.dart';
 
 const _channel = MethodChannel('funread/rules');
 
@@ -18,6 +19,8 @@ class _RuleListState extends State<RuleListScreen> {
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
   Map? _config;
+  Map? _selection;
+  final _viewport = GlobalKey();
   List<Map> _rows = [];
   String? _error;
   Timer? _edge;
@@ -30,6 +33,7 @@ class _RuleListState extends State<RuleListScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'bar') setState(() => _selection = call.arguments);
       if (call.method == 'rows') _display(List<Map>.from(call.arguments));
       if (call.method == 'selected') {
         final selected = Set<String>.from(call.arguments);
@@ -134,7 +138,7 @@ class _RuleListState extends State<RuleListScreen> {
 
   void _slide(DragUpdateDetails event) {
     _edge?.cancel();
-    final box = context.findRenderObject() as RenderBox;
+    final box = _viewport.currentContext!.findRenderObject() as RenderBox;
     final h = box.size.height;
     final y = box.globalToLocal(event.globalPosition).dy.clamp(0.0, h - 1).toDouble();
     final globalY = box.localToGlobal(Offset(0, y)).dy;
@@ -326,12 +330,27 @@ class _RuleListState extends State<RuleListScreen> {
   Widget build(BuildContext context) {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     if (_config == null) return const SizedBox.shrink();
-    return ReaderTheme(config: _config!, child: Material(
-      color: Color(_config!['background']),
-      child: Scrollbar(controller: _scroll, interactive: true, child: ReorderableListView.builder(
+    final bar = _selection;
+    final config = _config!;
+    final list = Scrollbar(key: _viewport, controller: _scroll, interactive: true,
+      child: ReorderableListView.builder(
         scrollController: _scroll, padding: EdgeInsets.zero, buildDefaultDragHandles: false,
         itemCount: _rows.length, itemBuilder: _row, onReorderItem: _move,
-      )),
+      ));
+    return ReaderTheme(config: config, child: Material(
+      color: Color(_config!['background']),
+      child: bar == null ? list : Column(children: [
+        Expanded(child: list),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
+          child: SingleChildScrollView(primary: false, child: SelectionBar(
+            config: config, selection: bar, mainLabel: config['labels']['main'],
+            menu: Map<int, String>.from(config['menu']),
+            send: (action) => _send('batch', {'revision': bar['revision'], 'action': action}),
+            onMenu: (item, opened) => _send('batch', {'revision': opened, 'item': item}),
+          )),
+        ),
+      ]),
     ));
   }
 }

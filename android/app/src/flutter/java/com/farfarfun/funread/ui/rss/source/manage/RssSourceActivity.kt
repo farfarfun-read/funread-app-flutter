@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.RssSource
@@ -12,7 +11,6 @@ class RssSourceActivity : RssSourceHost() {
     override val selection get() = panel?.selection.orEmpty()
 
     override fun initSourceList() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             supportFragmentManager.beginTransaction().add(R.id.rss_source_body, Sources()).commitNow()
         }
@@ -32,7 +30,7 @@ class RssSourceActivity : RssSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<RssSource>(toc = false) {
+    class Sources : RuleListPane<RssSource>(toc = false, batchMenu = R.menu.rss_source_sel) {
         private val host get() = requireActivity() as RssSourceActivity
         override fun id(row: RssSource) = row.sourceUrl
         override fun order(row: RssSource) = row.customOrder

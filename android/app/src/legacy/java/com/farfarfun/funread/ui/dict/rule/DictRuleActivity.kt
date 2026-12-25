@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.dict.rule
 
+import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -18,6 +19,10 @@ class DictRuleActivity : DictRuleHost(), DictRuleAdapter.CallBack {
     }
 
     override fun initRules() {
+        binding.selectActionBar.setMainActionText(R.string.delete)
+        binding.selectActionBar.inflateMenu(R.menu.dict_rule_sel)
+        binding.selectActionBar.setOnMenuItemClickListener(this@DictRuleActivity)
+        binding.selectActionBar.setCallBack(this@DictRuleActivity)
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter

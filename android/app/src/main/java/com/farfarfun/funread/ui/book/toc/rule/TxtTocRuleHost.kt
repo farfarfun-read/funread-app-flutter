@@ -60,15 +60,7 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initView()
-        initBottomActionBar()
         initData()
-    }
-
-    private fun initBottomActionBar() {
-        binding.selectActionBar.setMainActionText(R.string.delete)
-        binding.selectActionBar.inflateMenu(R.menu.txt_toc_rule_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     private fun initData() {

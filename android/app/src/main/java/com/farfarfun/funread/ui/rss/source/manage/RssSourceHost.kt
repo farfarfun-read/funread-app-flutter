@@ -80,7 +80,6 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         initSearchView()
         initGroupFlow()
         upSourceFlow()
-        initSelectActionBar()
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
@@ -173,13 +172,6 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
                 }
             })
         }
-    }
-
-    private fun initSelectActionBar() {
-        binding.selectActionBar.setMainActionText(R.string.delete)
-        binding.selectActionBar.inflateMenu(R.menu.rss_source_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     private fun initGroupFlow() {

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.source.manage
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.BookSourcePart
@@ -15,7 +14,6 @@ class BookSourceActivity : BookSourceHost() {
     override val selection get() = panel?.selection.orEmpty()
 
     override fun initSourceList() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             supportFragmentManager.beginTransaction().add(R.id.book_source_body, Sources()).commitNow()
         }
@@ -39,7 +37,7 @@ class BookSourceActivity : BookSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<BookSourcePart>(toc = false) {
+    class Sources : RuleListPane<BookSourcePart>(toc = false, batchMenu = R.menu.book_source_sel) {
         private val host get() = requireActivity() as BookSourceActivity
         private val headers = hashMapOf<String, String>()
         private val messages = hashMapOf<String, List<Any>>()

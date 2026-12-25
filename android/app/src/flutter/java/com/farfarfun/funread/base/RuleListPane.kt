@@ -1,5 +1,10 @@
 package com.farfarfun.funread.base
 
+import androidx.appcompat.widget.PopupMenu
+import com.farfarfun.funread.lib.theme.bottomBackground
+import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
+import com.farfarfun.funread.lib.theme.getPrimaryTextColor
+import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.R
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.widget.SelectActionBar
@@ -7,7 +12,7 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 
-abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boolean = false) : ReaderPane("rules") {
+abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boolean = false, private val batchMenu: Int = 0) : ReaderPane("rules") {
     var rows = emptyList<T>()
         private set
     protected open val dragDirection: Int? get() = 0
@@ -26,12 +31,28 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
 
     override fun getRenderMode() = RenderMode.surface
     override fun shouldAttachEngineToActivity() = !picker
+    private var revision = 0L
+    private val menu by lazy {
+        PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(batchMenu) }.menu
+    }
     override val labels = mapOf(
+        "inverse" to R.string.revert_selection, "main" to R.string.delete,
         "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
         "top" to R.string.to_top, "bottom" to R.string.to_bottom
     )
 
-    override fun settings() = mapOf(
+    protected fun batchSettings(): Map<String, Any> = with(requireContext()) {
+        if (batchMenu == 0) return emptyMap()
+        val light = ColorUtils.isColorLight(bottomBackground)
+        mapOf(
+            "bottom" to bottomBackground, "bottomText" to getPrimaryTextColor(light),
+            "disabled" to getPrimaryDisabledTextColor(light),
+            "menu" to (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible }
+                .associate { it.itemId to it.title.toString() }
+        )
+    }
+
+    override fun settings() = batchSettings() + mapOf(
         "toc" to toc,
         "picker" to picker,
         "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
@@ -66,13 +87,38 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
 
     protected fun refresh(full: Boolean = false) {
         val checked = selection
-        if (!picker) {
-            requireActivity().findViewById<SelectActionBar>(R.id.select_action_bar)
-                .upCountView(checked.size, rows.size)
-        }
+        revision++
         if (!ready) return
+        if (batchMenu != 0) sendBar(checked.size)
         if (full) channel.invokeMethod("rows", snapshot())
         else channel.invokeMethod("selected", checked.map(::id))
+    }
+
+    private fun sendBar(count: Int) {
+        val all = count > 0 && count == rows.size
+        val label = if (all) R.string.select_cancel_count else R.string.select_all_count
+        channel.invokeMethod("bar", mapOf(
+            "revision" to revision, "enabled" to (count > 0), "all" to all,
+            "count" to getString(label, count, rows.size)
+        ))
+    }
+
+    private fun batch(call: MethodCall) {
+        if (batchMenu == 0 || call.argument<Number>("revision")?.toLong() != revision) return
+        val host = requireActivity() as SelectActionBar.CallBack
+        val count = selection.size
+        when (call.argument<String>("action")) {
+            "all" -> host.selectAll(count != rows.size)
+            "inverse" -> if (count > 0) host.revertSelection()
+            "main" -> if (count > 0) host.onClickSelectBarMainAction()
+            null -> {
+                if (count == 0) return
+                val item = menu.findItem(requireNotNull(call.argument<Int>("item"))) ?: return
+                if (item.isVisible && item.isEnabled) {
+                    (host as PopupMenu.OnMenuItemClickListener).onMenuItemClick(item)
+                }
+            }
+        }
     }
 
     protected open fun move(from: Int, to: Int) {
@@ -91,8 +137,10 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
             "ready" -> {
                 initialRows.await()
                 ready = true
+                if (batchMenu != 0) sendBar(selection.size)
                 return snapshot()
             }
+            "batch" -> batch(call)
             "select" -> {
                 val ids = requireNotNull(call.argument<List<String>>("ids"))
                 if (call.argument<Boolean>("checked") == true) selected.addAll(ids)

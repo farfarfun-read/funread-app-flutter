@@ -56,20 +56,12 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initRules()
-        initSelectActionView()
         observeDictRuleData()
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.dict_rule, menu)
         return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    private fun initSelectActionView() {
-        binding.selectActionBar.setMainActionText(R.string.delete)
-        binding.selectActionBar.inflateMenu(R.menu.dict_rule_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     private fun observeDictRuleData() {

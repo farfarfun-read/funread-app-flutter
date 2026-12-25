@@ -6,6 +6,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
+  testWidgets('batch menu retains the selection revision it opened with', (tester) async {
+    const channel = MethodChannel('funread/rules');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
+          'text': 0xff111111, 'secondary': 0xff444444, 'bottom': 0xffffffff,
+          'bottomText': 0xff111111, 'disabled': 0xff777777, 'elevation': 2,
+          'labels': {'inverse': '反选', 'main': '删除', 'more': '更多'},
+          'menu': {23: '启用所选', 41: '停用所选'},
+        };
+      }
+      if (call.method == 'ready') return [];
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await tester.pumpAndSettle();
+    Future<void> bar(int revision, bool selected) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall('bar', {
+          'revision': revision, 'all': selected, 'enabled': selected,
+          'count': selected ? '取消全选（2/2）' : '全选（0/2）',
+        })), null);
+      await tester.pumpAndSettle();
+    }
+    await bar(1, false);
+    await tester.tap(find.text('删除'));
+    expect(calls, isEmpty);
+    await tester.tap(find.text('全选（0/2）'));
+    expect(calls.single.arguments, {'revision': 1, 'action': 'all'});
+    await bar(2, true);
+    await tester.tap(find.text('反选'));
+    expect(calls.last.arguments, {'revision': 2, 'action': 'inverse'});
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await bar(3, false);
+    await tester.tap(find.text('停用所选'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'batch');
+    expect(calls.last.arguments, {'revision': 2, 'item': 41});
+  });
+
   for (final select in [true, false]) {
     testWidgets('book groups edit and reorder by id (select=$select)', (tester) async {
       const channel = MethodChannel('funread/rules');

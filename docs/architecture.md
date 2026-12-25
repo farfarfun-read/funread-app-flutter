@@ -352,3 +352,5 @@ Rust source_choice 根据地址、媒体类型和本地标记返回忽略、确�
 Rust edit_groups 处理逗号、分号及中文分隔符，按完整名称去重和增删。平台沿用设备 HashSet 输出顺序以兼容书源导出。SourceGroups 在事务内读取当前行并只更新分组，覆盖书源、RSS 和替换规则。
 
 规则启停和拖动由 Flutter 与兼容列表提交独立意图，SourceOrder 在 Room 事务内按主键写目标列。同序时读取完整列表重编号，普通移动只写受影响行。已删除行不重建。表单保存仍走原有完整记录入口，Room 事务仍需迁出 Android。
+
+书源、RSS、TXT 目录、字典、替换规则与书架管理复用文件导入的 Flutter SelectionBar，旧 RecyclerView 与 SelectActionBar 布局仅进兼容包。RuleListPane 用原菜单资源给出允许的操作与文案，列表或选中状态刷新后拒绝旧版本的批量请求。顶部工具栏、菜单命令分发与部分确认窗口仍在 Android。

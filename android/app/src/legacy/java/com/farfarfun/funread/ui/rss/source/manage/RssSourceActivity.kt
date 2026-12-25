@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
+import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
@@ -13,6 +14,10 @@ class RssSourceActivity : RssSourceHost(), RssSourceAdapter.CallBack {
     override val selection get() = adapter.selection
 
     override fun initSourceList() {
+        binding.selectActionBar.setMainActionText(R.string.delete)
+        binding.selectActionBar.inflateMenu(R.menu.rss_source_sel)
+        binding.selectActionBar.setOnMenuItemClickListener(this@RssSourceActivity)
+        binding.selectActionBar.setCallBack(this@RssSourceActivity)
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.addItemDecoration(VerticalDivider(this))
         binding.recyclerView.adapter = adapter

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
+import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.widget.recycler.DragSelectTouchHelper
@@ -19,6 +20,10 @@ class TxtTocRuleActivity : TxtTocRuleHost(), TxtTocRuleAdapter.CallBack {
     }
 
     override fun initView() = binding.run {
+        binding.selectActionBar.setMainActionText(R.string.delete)
+        binding.selectActionBar.inflateMenu(R.menu.txt_toc_rule_sel)
+        binding.selectActionBar.setOnMenuItemClickListener(this@TxtTocRuleActivity)
+        binding.selectActionBar.setCallBack(this@TxtTocRuleActivity)
         recyclerView.setEdgeEffectColor(primaryColor)
         recyclerView.addItemDecoration(VerticalDivider(this@TxtTocRuleActivity))
         recyclerView.adapter = adapter

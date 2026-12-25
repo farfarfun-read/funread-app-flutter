@@ -86,7 +86,6 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initRuleList()
         initSearchView()
-        initSelectActionView()
         observeReplaceRuleData()
         observeGroupData()
     }
@@ -113,13 +112,6 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
             yesButton { viewModel.delSelection(selection) }
             noButton()
         }
-    }
-
-    private fun initSelectActionView() {
-        binding.selectActionBar.setMainActionText(R.string.delete)
-        binding.selectActionBar.inflateMenu(R.menu.replace_rule_sel)
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
     }
 
     private fun observeReplaceRuleData(searchKey: String? = null) {

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.dict.rule
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.DictRule
@@ -11,7 +10,6 @@ class DictRuleActivity : DictRuleHost() {
     override val selection get() = panel?.selection.orEmpty()
 
     override fun initRules() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             supportFragmentManager.beginTransaction().add(R.id.dict_rule_body, Rules()).commitNow()
         }
@@ -27,7 +25,7 @@ class DictRuleActivity : DictRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<DictRule>(toc = false) {
+    class Rules : RuleListPane<DictRule>(toc = false, batchMenu = R.menu.dict_rule_sel) {
         init {
             // Present the toolbar and list together once the Flutter surface has a frame.
             requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
