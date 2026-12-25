@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
+import com.farfarfun.funread.help.book.switchSourceTo
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -8,7 +9,6 @@ import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -19,7 +19,6 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalModified
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ImageProvider
@@ -257,18 +256,14 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         changeSourceCoroutine?.cancel()
         changeSourceCoroutine = execute {
             ReadBook.upMsg(context.getString(R.string.loading))
-            ReadBook.book?.migrateTo(book, toc)
-            book.removeType(BookType.updateError)
-            ReadBook.book?.delete()
-            appDb.bookDao.insert(book)
-            appDb.bookChapterDao.insert(*toc.toTypedArray())
+            ReadBook.book.switchSourceTo(book, toc)
             ReadBook.resetData(book)
             ReadBook.upMsg(null)
             ReadBook.loadContent(resetPageOffset = true)
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
             ReadBook.upMsg(null)
-        }.onFinally {
+        }.onSuccess {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
     }

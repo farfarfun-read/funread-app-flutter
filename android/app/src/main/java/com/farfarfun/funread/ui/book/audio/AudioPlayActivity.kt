@@ -1,18 +1,17 @@
 package com.farfarfun.funread.ui.book.audio
 
+import com.farfarfun.funread.help.book.switchSourceTo
+import com.farfarfun.funread.constant.AppLog
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.finishReader
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.AudioPlayService
@@ -27,9 +26,6 @@ import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
     override val viewModel by viewModels<AudioPlayViewModel>()
@@ -101,13 +97,12 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
             viewModel.changeTo(source, book, toc)
         } else {
             AudioPlay.stop()
-            lifecycleScope.launch {
-                withContext(IO) {
-                    AudioPlay.book?.migrateTo(book, toc)
-                    book.removeType(BookType.updateError)
-                    AudioPlay.book?.delete()
-                    appDb.bookDao.insert(book)
-                }
+            val previous = AudioPlay.book
+            viewModel.execute(scope = lifecycleScope) {
+                previous.switchSourceTo(book, toc)
+            }.onError {
+                AppLog.put("换源失败\n$it", it, true)
+            }.onSuccess {
                 startActivityForBook(book)
                 finish()
             }

@@ -1,19 +1,18 @@
 package com.farfarfun.funread.ui.book.audio
 
+import com.farfarfun.funread.help.book.switchSourceTo
 import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.getBookSource
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.webBook.WebBook
@@ -68,13 +67,13 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
         try {
             val oldBook = book.copy()
             val cList = WebBook.getChapterListAwait(bookSource, book).getOrThrow()
-            if (oldBook.bookUrl == book.bookUrl) {
-                appDb.bookDao.update(book)
-            } else {
-                appDb.bookDao.replace(oldBook, book)
+            appDb.runInTransaction {
+                if (oldBook.bookUrl == book.bookUrl) appDb.bookDao.update(book)
+                else appDb.bookDao.replace(oldBook, book)
+                appDb.bookChapterDao.delByBook(book.bookUrl)
+                appDb.bookChapterDao.insert(*cList.toTypedArray())
             }
-            appDb.bookChapterDao.delByBook(book.bookUrl)
-            appDb.bookChapterDao.insert(*cList.toTypedArray())
+            if (AudioPlay.book !== book) return false
             AudioPlay.chapterSize = cList.size
             AudioPlay.simulatedChapterSize = book.simulatedTotalChapterNum()
             AudioPlay.upDurChapter()
@@ -94,14 +93,12 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         execute {
-            AudioPlay.book?.migrateTo(book, toc)
-            book.removeType(BookType.updateError)
-            AudioPlay.book?.delete()
-            appDb.bookDao.insert(book)
-            appDb.bookChapterDao.insert(*toc.toTypedArray())
+            AudioPlay.book.switchSourceTo(book, toc)
             AudioPlay.resetData(book, source)
             titleData.postValue(book.name)
             coverData.postValue(book.getDisplayCover())
+        }.onError {
+            AppLog.put("换源失败\n$it", it, true)
         }.onSuccess {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }

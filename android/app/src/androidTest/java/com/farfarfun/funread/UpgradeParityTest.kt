@@ -29,6 +29,7 @@ import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.ui.dict.rule.DictRuleActivity
 import com.farfarfun.funread.ui.dict.rule.DictRuleEditDialog
 import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.help.book.switchSourceTo
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.localBook.TextFile
@@ -261,7 +262,10 @@ class UpgradeParityTest {
         val remoteFiles = runCatching { bookFilesFixture(true, ::screenshot) }
         val fileManager = runCatching { fileManagerFixture(::screenshot) }
         val filePicker = runCatching { filePickerFixture(::screenshot) }
-        val audio = runCatching { audioFixture(::screenshot) }
+        val audio = runCatching {
+            audioFixture(::screenshot)
+            if (phase == "upgrade") checkSourceTransaction()
+        }
         val imports = runCatching { importFixture(::screenshot) }
         val shared = runCatching {
             directory.resolve("$phase-shared.txt").writeText(sharedTextFixture())
@@ -307,6 +311,32 @@ class UpgradeParityTest {
             sourceEditors, ttsEditor, serverEditor, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))
+    }
+
+    private fun checkSourceTransaction() {
+        val old = Book(bookUrl = "ci://source/old", name = "CI switch", durChapterPos = 12345,
+            durChapterTitle = "Chapter A", totalChapterNum = 1)
+        val target = old.copy(bookUrl = "ci://source/new", durChapterPos = 0)
+        val chapter = BookChapter(bookUrl = old.bookUrl, url = "a", title = "Chapter A")
+        val next = chapter.copy(bookUrl = target.bookUrl)
+        val books = appDb.bookDao
+        val chapters = appDb.bookChapterDao
+        check(books.getBook(old.bookUrl) == null && books.getBook(target.bookUrl) == null)
+        try {
+            books.insert(old)
+            chapters.insert(chapter)
+            // Duplicate index forces Room REPLACE to drop a row. Roll back the entire switch.
+            check(runCatching { old.switchSourceTo(target, listOf(next, next.copy(url = "b"))) }.isFailure)
+            assertEquals(12345, books.getBook(old.bookUrl)?.durChapterPos)
+            assertEquals("a", chapters.getChapter(old.bookUrl, 0)?.url)
+            check(books.getBook(target.bookUrl) == null)
+            old.switchSourceTo(target, listOf(next))
+            check(books.getBook(old.bookUrl) == null)
+            assertEquals(12345, books.getBook(target.bookUrl)?.durChapterPos)
+            assertEquals("a", chapters.getChapter(target.bookUrl, 0)?.url)
+        } finally {
+            books.delete(old, target)
+        }
     }
 
     private fun checkFixtures(fixtures: List<Result<*>>) {

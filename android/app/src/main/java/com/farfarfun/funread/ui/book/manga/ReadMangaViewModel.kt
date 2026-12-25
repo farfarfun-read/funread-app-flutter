@@ -1,11 +1,11 @@
 package com.farfarfun.funread.ui.book.manga
 
+import com.farfarfun.funread.help.book.switchSourceTo
 import android.app.Application
 import android.content.Intent
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -15,7 +15,6 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalModified
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ReadManga
@@ -216,16 +215,12 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
         changeSourceCoroutine?.cancel()
         changeSourceCoroutine = execute {
             //换源中
-            ReadManga.book?.migrateTo(book, toc)
-            book.removeType(BookType.updateError)
-            ReadManga.book?.delete()
-            appDb.bookDao.insert(book)
-            appDb.bookChapterDao.insert(*toc.toTypedArray())
+            ReadManga.book.switchSourceTo(book, toc)
             ReadManga.resetData(book)
             ReadManga.loadContent()
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
-        }.onFinally {
+        }.onSuccess {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
     }

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
+import com.farfarfun.funread.help.book.switchSourceTo
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
@@ -24,7 +25,6 @@ import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
@@ -43,7 +43,6 @@ import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isEpub
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isMobi
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -906,13 +905,12 @@ class ReadBookActivity : BaseReadBookActivity(),
             viewModel.changeTo(book, toc)
         } else {
             ReadAloud.stop(this)
-            lifecycleScope.launch {
-                withContext(IO) {
-                    ReadBook.book?.migrateTo(book, toc)
-                    book.removeType(BookType.updateError)
-                    ReadBook.book?.delete()
-                    appDb.bookDao.insert(book)
-                }
+            val previous = ReadBook.book
+            viewModel.execute(scope = lifecycleScope) {
+                previous.switchSourceTo(book, toc)
+            }.onError {
+                AppLog.put("换源失败\n$it", it, true)
+            }.onSuccess {
                 startActivityForBook(book)
                 finish()
             }

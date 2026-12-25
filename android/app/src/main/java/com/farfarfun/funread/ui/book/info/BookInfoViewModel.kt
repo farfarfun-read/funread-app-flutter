@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.info
 
+import com.farfarfun.funread.help.book.switchSourceTo
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -366,17 +367,14 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         changeSourceCoroutine?.cancel()
         changeSourceCoroutine = execute {
+            if (inBookshelf) bookData.value.switchSourceTo(book, toc)
+            else bookData.value?.migrateTo(book, toc)
             bookSource = source
-            bookData.value?.migrateTo(book, toc)
-            if (inBookshelf) {
-                book.removeType(BookType.updateError)
-                bookData.value?.delete()
-                appDb.bookDao.insert(book)
-                appDb.bookChapterDao.insert(*toc.toTypedArray())
-            }
             bookData.postValue(book)
             chapterListData.postValue(toc)
-        }.onFinally {
+        }.onError {
+            AppLog.put("换源失败\n$it", it, true)
+        }.onSuccess {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
     }
