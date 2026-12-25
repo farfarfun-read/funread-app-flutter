@@ -375,14 +375,23 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             capture("sourceGroupName")
             clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
             expectVisible(context.getString(R.string.group_manage))
+            var nativeSearch = false
             scenario.onActivity {
                 dialog.dismissAllowingStateLoss()
                 // v1.3.1 consumes the first finish request while a filter is active.
                 it.finish()
                 check(!it.isFinishing)
-                it.findViewById<SearchView>(R.id.search_view)?.let { search -> check(search.query.isEmpty()) }
+                it.findViewById<SearchView>(R.id.search_view)?.let { search ->
+                    nativeSearch = true
+                    check(search.query.isEmpty())
+                 }
             }
-            expectVisible(context.getString(R.string.search_book_source))
+            if (!nativeSearch) {
+                val cleared = SystemClock.elapsedRealtime() + 10000
+                fun emptyQuery() = field("")?.let { it.text.isNullOrEmpty() || it.text.toString() == context.getString(R.string.search_book_source) } == true
+                while (!emptyQuery() && SystemClock.elapsedRealtime() < cleared) SystemClock.sleep(80)
+                check(emptyQuery())
+            }
             val picker = SourcePickerDialog()
             scenario.onActivity {
                 picker.showNow(it.supportFragmentManager, "pickSource")
@@ -592,7 +601,7 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
     }
 }
 
-private fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value: String, picker: SourcePickerDialog? = null) {
+internal fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value: String, picker: SourcePickerDialog? = null) {
     var native = false
     onActivity { activity ->
         val root = picker?.requireView() ?: activity.window.decorView

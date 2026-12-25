@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.book.import
 
-import android.view.View
+import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
@@ -19,16 +19,48 @@ import io.flutter.plugin.common.MethodCall
 internal inline fun <reified T : BookFileRows<*>> attachFiles(
     host: FragmentActivity, binding: ActivityImportBookBinding, create: () -> T
 ): T {
-    binding.recyclerView.visibility = View.GONE
-    binding.selectActionBar.visibility = View.GONE
-    binding.importFiles.visibility = View.VISIBLE
     val manager = host.supportFragmentManager
-    return manager.findFragmentById(R.id.import_files) as? T ?: create().also {
+    return manager.findFragmentById(binding.root.id) as? T ?: create().also {
         manager.beginTransaction().add(R.id.import_files, it).commitNow()
     }
 }
 
 abstract class BookFileRows<T> : ReaderPane("importFiles") {
+    private val host get() = requireActivity() as ImportHost<*>
+    private val menu by lazy {
+        PopupMenu(host, host.window.decorView).apply { inflate(host.menuResource) }.menu
+    }
+    private var path = ""
+    private var parentEnabled = true
+    private var empty = false
+    private var loading = false
+
+    fun showPath(value: String, parent: Boolean) {
+        path = value
+        parentEnabled = parent
+        sendState()
+    }
+
+    fun showEmpty(visible: Boolean) {
+        empty = visible
+        sendState()
+    }
+
+    fun showLoading(active: Boolean) {
+        loading = active
+        sendState()
+    }
+
+    private fun sendState() {
+        if (ready) channel.invokeMethod("state", mapOf(
+            "path" to path, "parent" to parentEnabled, "empty" to empty,
+            "loading" to loading, "sort" to host.sortItem
+        ))
+    }
+
+    private fun android.view.Menu.items() = (0 until size()).map { getItem(it) }
+        .filter { it.isVisible && it.isEnabled }.associate { it.itemId to it.title.toString() }
+
     private var rows = emptyList<T>()
     private var revision = 0
     private var ready = false
@@ -36,13 +68,23 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
     val checkableCount get() = rows.count { !folder(it) && !shelved(it) }
     override val labels = mapOf(
         "inverse" to R.string.revert_selection, "add" to R.string.add_to_bookshelf,
-        "more" to R.string.more_menu
+        "more" to R.string.more_menu, "parent" to R.string.go_back, "clear" to R.string.clear,
+        "sort" to R.string.sort, "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description
     )
     override fun settings() = with(requireContext()) {
         val light = ColorUtils.isColorLight(bottomBackground)
+        val local = host.localFiles
+        val action = if (local) R.id.menu_select_folder else R.id.menu_refresh
+        val sort = checkNotNull(menu.findItem(R.id.menu_sort).subMenu)
         mapOf(
+            "hint" to host.searchHint, "primaryAction" to action,
+            "actionLabel" to menu.findItem(action).title.toString(),
+            "actionIcon" to drawableBytes(if (local) R.drawable.ic_folder_open else R.drawable.ic_refresh_black_24dp),
+            "sortIcon" to drawableBytes(if (local) R.drawable.ic_sort else R.drawable.ic_baseline_sort_24),
+            "sortActions" to sort.items(), "actions" to (menu.items() - action - R.id.menu_sort),
+            "empty" to getString(if (local) R.string.empty_msg_import_book else R.string.empty),
             "folder" to drawableBytes(R.drawable.ic_folder), "book" to drawableBytes(R.drawable.ic_book_has),
-            "local" to (activity is ImportBookActivity), "bottom" to bottomBackground,
+            "local" to local, "bottom" to bottomBackground,
             "bottomText" to getPrimaryTextColor(light), "disabled" to getPrimaryDisabledTextColor(light)
         )
     }
@@ -108,10 +150,27 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
     }
 
     override suspend fun handle(call: MethodCall): Any? {
-        if (call.method == "ready") {
-            ready = true
-            sendRows()
-            return null
+        when (call.method) {
+            "ready" -> {
+                ready = true
+                sendState()
+                sendRows()
+                return null
+            }
+            "back" -> return host.finish()
+            "parent" -> {
+                if (parentEnabled) host.goBackDir()
+                return null
+            }
+            "filter" -> return host.onSearchTextChange(call.arguments as? String ?: return null)
+            "item" -> {
+                val item = menu.findItem(call.arguments as? Int ?: return null) ?: return null
+                if (item.isEnabled && item.isVisible && !item.hasSubMenu()) {
+                    host.onCompatOptionsItemSelected(item)
+                    sendState()
+                }
+                return null
+            }
         }
         if (call.argument<Int>("revision") != revision) return null
         when (call.method) {

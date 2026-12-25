@@ -345,9 +345,6 @@ class _RuleListState extends State<RuleListScreen> {
 
   Widget _searchHeader(Map config) {
     final picker = config['sourcePicker'] == true;
-    final fg = readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
-    final shade = readerBrightness(Color(config['background'])) == Brightness.dark
-        ? const Color(0x10ffffff) : const Color(0x10000000);
     void filter(String value) => _send('filter', {'query': value});
     void apply(String value) {
       _setQuery(value);
@@ -357,23 +354,7 @@ class _RuleListState extends State<RuleListScreen> {
     return AppBar(
       primary: !picker, automaticallyImplyLeading: false, titleSpacing: picker ? 16 : 0,
       leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
-      title: Container(height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
-        decoration: BoxDecoration(color: shade, borderRadius: BorderRadius.circular(35),
-          border: Border.all(color: shade, width: .5)),
-        child: Row(children: [
-          Expanded(child: TextField(
-            controller: _search, onChanged: filter, textInputAction: TextInputAction.search,
-            onSubmitted: (_) => FocusScope.of(context).unfocus(),
-            style: TextStyle(fontSize: 14, color: fg),
-            decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
-              hint: ReaderSearchHint(label: _hint ?? config['hint'], foreground: fg)),
-          )),
-          ValueListenableBuilder(valueListenable: _search, builder: (_, value, _) =>
-            value.text.isEmpty ? const SizedBox.shrink() : IconButton(
-              onPressed: () => apply(''), tooltip: config['labels']['clear'],
-              constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
-              icon: Icon(Icons.close, color: fg, size: 18))),
-        ])),
+      title: ReaderSearchField(config: config, controller: _search, hint: _hint, onChanged: filter),
       actions: [
         if (config['sortActions'] != null) PopupMenuButton<int>(
           tooltip: config['sortLabel'], icon: ImageIcon(MemoryImage(config['sortIcon'])),

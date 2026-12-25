@@ -13,6 +13,8 @@ class ImportFilesPanel extends StatefulWidget {
 
 class _ImportFilesState extends State<ImportFilesPanel> {
   static const _channel = MethodChannel('funread/importFiles');
+  final _search = TextEditingController();
+  Map _state = {};
   Map? _config;
   String? _error;
   List<Map> _rows = [];
@@ -22,7 +24,9 @@ class _ImportFilesState extends State<ImportFilesPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'rows') {
+      if (call.method == 'state') {
+        setState(() => _state = call.arguments);
+      } else if (call.method == 'rows') {
         setState(() {
           _selection = call.arguments;
           _rows = List<Map>.from(call.arguments['items']);
@@ -57,6 +61,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _search.dispose();
     super.dispose();
   }
 
@@ -108,12 +113,60 @@ class _ImportFilesState extends State<ImportFilesPanel> {
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
       textStyle: TextStyle(fontSize: 14, color: Color(config['secondary'])),
       child: Column(children: [
-        Expanded(child: Scrollbar(child: ListView.builder(padding: EdgeInsets.zero, itemExtent: 60,
+        SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top, child: _header(config)),
+        _path(config),
+        SizedBox(height: 2, child: _state['loading'] == true ? LinearProgressIndicator(color: accent) : null),
+        Expanded(child: _state['empty'] == true
+          ? Center(child: SingleChildScrollView(padding: const EdgeInsets.all(16),
+              child: Text(config['empty'], textAlign: TextAlign.center)))
+          : Scrollbar(child: ListView.builder(padding: EdgeInsets.zero, itemExtent: 60,
           itemCount: _rows.length, itemBuilder: row))),
         if (selection != null) ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
           child: SingleChildScrollView(primary: false, child: _actions(config, selection))),
       ])));
+  }
+
+  Widget _header(Map config) {
+    final labels = config['labels'];
+    void action(int id) => _channel.invokeMethod('item', id);
+    return AppBar(
+      titleSpacing: 0,
+      leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
+      title: ReaderSearchField(config: config, controller: _search,
+        onChanged: (value) => _channel.invokeMethod('filter', value)),
+      actions: [
+        IconButton(tooltip: config['actionLabel'], icon: ImageIcon(MemoryImage(config['actionIcon'])),
+          onPressed: () => action(config['primaryAction'])),
+        PopupMenuButton<int>(
+          tooltip: labels['sort'], icon: ImageIcon(MemoryImage(config['sortIcon'])), onSelected: action,
+          itemBuilder: (_) => [for (final item in Map<int, String>.from(config['sortActions']).entries)
+            CheckedPopupMenuItem(value: item.key, checked: item.key == _state['sort'], child: Text(item.value))],
+        ),
+        PopupMenuButton<int>(
+          tooltip: labels['overflow'], onSelected: action,
+          itemBuilder: (_) => [for (final item in Map<int, String>.from(config['actions']).entries)
+            PopupMenuItem(value: item.key, child: Text(item.value))],
+        ),
+      ],
+    );
+  }
+
+  Widget _path(Map config) {
+    final enabled = _state['parent'] == true;
+    final color = Color(enabled ? config['accent'] : config['disabled']);
+    return Padding(padding: const EdgeInsetsDirectional.only(start: 8, end: 12), child: Row(children: [
+      Expanded(child: Text(_state['path'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13))),
+      TextButton(
+        onPressed: enabled ? () => _channel.invokeMethod('parent') : null,
+        style: TextButton.styleFrom(minimumSize: const Size(0, 43), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero),
+        child: Container(padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(border: Border.all(color: color, width: .5), borderRadius: BorderRadius.circular(5)),
+          child: Text(config['labels']['parent'], style: TextStyle(color: color, fontWeight: FontWeight.w800))),
+      ),
+    ]));
   }
 
   Widget _actions(Map config, Map selection) {

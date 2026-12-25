@@ -3,19 +3,15 @@ package com.farfarfun.funread.ui.book.import.remote
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
-import android.view.SubMenu
 import androidx.activity.addCallback
 import androidx.activity.viewModels
-import androidx.core.view.isGone
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.backgroundColor
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
@@ -41,10 +37,12 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
 
     override val viewModel by viewModels<RemoteBookViewModel>()
     private lateinit var adapter: RemoteBookAdapter
-    private var groupMenu: SubMenu? = null
+
+    override val localFiles = false
+    override val sortItem get() = if (viewModel.sortKey == RemoteBookSort.Name)
+        R.id.menu_sort_name else R.id.menu_sort_time
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        searchView.queryHint = getString(R.string.screen) + " • " + getString(R.string.remote_book)
         onBackPressedDispatcher.addCallback(this) {
             if (!goBackDir()) {
                 finish()
@@ -56,11 +54,10 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
                 return@launch
             }
             initView()
-            initEvent()
             launch {
                 viewModel.dataFlow.conflate().collect { sortedRemoteBooks ->
-                    binding.refreshProgressBar.isAutoLoading = false
-                    binding.tvEmptyMsg.isGone = sortedRemoteBooks.isNotEmpty()
+                    showLoading(false)
+                    showEmpty(sortedRemoteBooks.isEmpty())
                     adapter.setItems(sortedRemoteBooks)
                     delay(500)
                 }
@@ -80,7 +77,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     }
 
     private fun initView() {
-        binding.layTop.setBackgroundColor(backgroundColor)
         adapter = RemoteBookAdapter.attach(this, binding)
         if (!LocalConfig.webDavBookHelpVersionIsLast) {
             showHelp("webDavBookHelp")
@@ -94,18 +90,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
             viewModel.sortAscending = true
             viewModel.sortKey = sortKey
         }
-    }
-
-    private fun initEvent() {
-        binding.tvGoBack.setOnClickListener {
-            goBackDir()
-        }
-    }
-
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_remote, menu)
-        return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -128,16 +112,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         return super.onCompatOptionsItemSelected(item)
     }
 
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        groupMenu = menu.findItem(R.id.menu_sort)?.subMenu
-        groupMenu?.setGroupCheckable(R.id.menu_group_sort, true, true)
-        groupMenu?.findItem(R.id.menu_sort_name)?.isChecked =
-            viewModel.sortKey == RemoteBookSort.Name
-        groupMenu?.findItem(R.id.menu_sort_time)?.isChecked =
-            viewModel.sortKey == RemoteBookSort.Default
-        return super.onPrepareOptionsMenu(menu)
-    }
-
     override fun revertSelection() {
         adapter.revertSelection()
     }
@@ -148,16 +122,16 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
 
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
-        binding.refreshProgressBar.isAutoLoading = true
+        showLoading(true)
         val batch = adapter.selected.toHashSet()
         viewModel.addToBookshelf(batch) {
             adapter.selected.finishImport(batch)
             adapter.notifyDataSetChanged()
-            binding.refreshProgressBar.isAutoLoading = false
+            showLoading(false)
         }
     }
 
-    private fun goBackDir(): Boolean {
+    override fun goBackDir(): Boolean {
         if (viewModel.dirList.isEmpty()) {
             return false
         }
@@ -167,7 +141,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     }
 
     private fun upPath() {
-        binding.tvGoBack.isEnabled = viewModel.dirList.isNotEmpty()
         var path = if (viewModel.isDefaultWebdav) {
             "books" + File.separator
         } else {
@@ -176,13 +149,13 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         viewModel.dirList.forEach {
             path = path + it.filename + File.separator
         }
-        binding.tvPath.text = path
+        showPath(path, viewModel.dirList.isNotEmpty())
         viewModel.dataCallback?.clear()
         adapter.selected.clear()
         viewModel.loadRemoteBookList(
             viewModel.dirList.lastOrNull()?.path
         ) {
-            binding.refreshProgressBar.isAutoLoading = it
+            showLoading(it)
         }
     }
 
@@ -192,7 +165,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     }
 
     override fun upCountView() {
-        binding.selectActionBar.upCountView(adapter.selected.size, adapter.checkableCount)
+        showCount(adapter.selected.size, adapter.checkableCount)
     }
 
     override fun onDialogDismiss(tag: String) {
@@ -209,16 +182,10 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         remoteBook: RemoteBook,
         onDownloadFinish: (() -> Unit)? = null
     ) {
-        alert(
-            R.string.draw,
-            R.string.archive_not_found
-        ) {
-            okButton {
-                viewModel.addToBookshelf(hashSetOf(remoteBook)) {
-                    onDownloadFinish?.invoke()
-                }
+        readerConfirmation(R.string.draw, getString(R.string.archive_not_found)) { yes ->
+            if (yes == true) viewModel.addToBookshelf(hashSetOf(remoteBook)) {
+                onDownloadFinish?.invoke()
             }
-            noButton()
         }
     }
 
@@ -243,14 +210,13 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     }
 
     override fun addToBookShelfAgain(remoteBook: RemoteBook) {
-        alert(getString(R.string.sure), "是否重新加入书架？") {
-            yesButton {
-                binding.refreshProgressBar.isAutoLoading = true
+        readerConfirmation(R.string.sure, "是否重新加入书架？", positive = R.string.yes) { yes ->
+            if (yes == true) {
+                showLoading(true)
                 viewModel.addToBookshelf(hashSetOf(remoteBook)) {
-                    binding.refreshProgressBar.isAutoLoading = false
+                    showLoading(false)
                 }
             }
-            noButton()
         }
     }
 

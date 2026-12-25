@@ -1,7 +1,5 @@
 package com.farfarfun.funread.ui.book.import
 
-import android.os.Bundle
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
@@ -18,36 +16,32 @@ import kotlinx.coroutines.withContext
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-abstract class BaseImportBookActivity<VM : ViewModel> :
+abstract class ImportHost<VM : ViewModel> :
     VMBaseActivity<ActivityImportBookBinding, VM>() {
 
     final override val binding by viewBinding(ActivityImportBookBinding::inflate)
 
     private var localBookTreeSelectListener: ((Boolean) -> Unit)? = null
-    protected val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
+    internal abstract val localFiles: Boolean
+    internal abstract val sortItem: Int
+    internal abstract fun goBackDir(): Boolean
+    internal val menuResource get() = if (localFiles) R.menu.import_book else R.menu.book_remote
+    internal val searchHint get() = getString(R.string.screen) + " • " +
+        getString(if (localFiles) R.string.local_book else R.string.remote_book)
 
     val localBookTreeSelect = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { treeUri ->
             AppConfig.defaultBookTreeUri = treeUri.toString()
             localBookTreeSelectListener?.invoke(true)
         } ?: localBookTreeSelectListener?.invoke(false)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        initSearchView()
     }
 
     /**
@@ -111,20 +105,4 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
             }
         }
     }
-
-    private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
-        searchView.isSubmitButtonEnabled = true
-        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                return false
-            }
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                onSearchTextChange(newText)
-                return false
-            }
-        })
-    }
-
 }

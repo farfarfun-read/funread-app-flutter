@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.book.import.local
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.activity.viewModels
@@ -18,19 +17,16 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
-import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.putPrefInt
-import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
@@ -58,8 +54,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
     }
 
+    override val localFiles = true
+    override val sortItem get() = when (viewModel.sort) {
+        1 -> R.id.menu_sort_size
+        2 -> R.id.menu_sort_time
+        else -> R.id.menu_sort_name
+    }
+
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        searchView.queryHint = getString(R.string.screen) + " • " + getString(R.string.local_book)
         onBackPressedDispatcher.addCallback(this) {
             if (!goBackDir()) {
                 finish()
@@ -67,24 +69,11 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
         lifecycleScope.launch {
             initView()
-            initEvent()
             if (setBookStorage() && AppConfig.importBookPath.isNullOrBlank()) {
                 AppConfig.importBookPath = AppConfig.defaultBookTreeUri
             }
             initData()
         }
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.import_book, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_sort_name)?.isChecked = viewModel.sort == 0
-        menu.findItem(R.id.menu_sort_size)?.isChecked = viewModel.sort == 1
-        menu.findItem(R.id.menu_sort_time)?.isChecked = viewModel.sort == 2
-        return super.onMenuOpened(featureId, menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -131,15 +120,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initView() {
-        binding.layTop.setBackgroundColor(backgroundColor)
-        binding.tvEmptyMsg.setText(R.string.empty_msg_import_book)
         adapter = ImportBookAdapter.attach(this, binding)
-    }
-
-    private fun initEvent() {
-        binding.tvGoBack.setOnClickListener {
-            goBackDir()
-        }
     }
 
     private fun initData() {
@@ -159,7 +140,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         } else {
             val lastPath = AppConfig.importBookPath
             if (lastPath.isNullOrBlank()) {
-                binding.tvEmptyMsg.visible()
+                showEmpty(true)
                 selectFolder.launch()
             } else {
                 val rootUri = if (lastPath.isUri()) {
@@ -179,7 +160,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         kotlin.runCatching {
             val doc = DocumentFile.fromTreeUri(this, rootUri)
             if (doc == null || doc.name.isNullOrEmpty() || !doc.isDirectory) {
-                binding.tvEmptyMsg.visible()
+                showEmpty(true)
                 selectFolder.launch()
             } else {
                 viewModel.subDocs.clear()
@@ -187,13 +168,13 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 upPath()
             }
         }.onFailure {
-            binding.tvEmptyMsg.visible()
+            showEmpty(true)
             selectFolder.launch()
         }
     }
 
     private fun initRootPath(path: String) {
-        binding.tvEmptyMsg.visible()
+        showEmpty(true)
         PermissionsCompat.Builder()
             .addPermissions(*Permissions.Group.STORAGE)
             .rationale(R.string.tip_perm_request_storage)
@@ -201,7 +182,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 kotlin.runCatching {
                     val file = File(path)
                     if (!file.isDirectory) {
-                        binding.tvEmptyMsg.visible()
+                        showEmpty(true)
                         selectFolder.launch()
                     } else {
                         viewModel.subDocs.clear()
@@ -209,7 +190,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                         upPath()
                     }
                 }.onFailure {
-                    binding.tvEmptyMsg.visible()
+                    showEmpty(true)
                     selectFolder.launch()
                 }
             }
@@ -226,22 +207,22 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     @Synchronized
     private fun upPath() {
-        binding.tvGoBack.isEnabled = viewModel.subDocs.isNotEmpty()
         viewModel.rootDoc?.let {
             scanDocJob?.cancel()
+            showLoading(false)
             upDocs(it)
         }
     }
 
     private fun upDocs(rootDoc: FileDoc) {
-        binding.tvEmptyMsg.gone()
+        showEmpty(false)
         var path = rootDoc.name + File.separator
         var lastDoc = rootDoc
         for (doc in viewModel.subDocs) {
             lastDoc = doc
             path = path + doc.name + File.separator
         }
-        binding.tvPath.text = path
+        showPath(path, viewModel.subDocs.isNotEmpty())
         adapter.selected.clear()
         adapter.clearItems()
         viewModel.loadDoc(lastDoc)
@@ -254,12 +235,12 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         viewModel.rootDoc?.let { doc ->
             adapter.clearItems()
             val lastDoc = viewModel.subDocs.lastOrNull() ?: doc
-            binding.refreshProgressBar.isAutoLoading = true
+            showLoading(true)
             scanDocJob?.cancel()
             scanDocJob = lifecycleScope.launch(IO) {
                 viewModel.scanDoc(lastDoc)
                 withContext(Main) {
-                    binding.refreshProgressBar.isAutoLoading = false
+                    showLoading(false)
                 }
             }
         }
@@ -279,7 +260,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     @Synchronized
-    private fun goBackDir(): Boolean {
+    override fun goBackDir(): Boolean {
         return if (viewModel.subDocs.isNotEmpty()) {
             viewModel.subDocs.removeAt(viewModel.subDocs.lastIndex)
             upPath()
@@ -294,7 +275,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     override fun upCountView() {
-        binding.selectActionBar.upCountView(adapter.selected.size, adapter.checkableCount)
+        showCount(adapter.selected.size, adapter.checkableCount)
     }
 
     override fun startRead(fileDoc: FileDoc) {

@@ -243,6 +243,8 @@ internal fun bookFilesFixture(remote: Boolean, capture: (String) -> Unit) {
                 expectVisible("inside.txt", absent = second)
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 expectVisible(first, second, absent = "inside.txt")
+                scenario.filterManager("CI 10")
+                expectVisible(second, absent = first)
             }
         } else {
             check(LocalConfig.edit().putInt(version, 1).commit())
@@ -268,6 +270,8 @@ internal fun bookFilesFixture(remote: Boolean, capture: (String) -> Unit) {
                 check(injected)
                 expectVisible("On shelf.epub")
                 select()
+                scenario.filterManager("CI 10")
+                expectVisible(second, absent = first)
             }
         }
     } finally {
