@@ -9,23 +9,20 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.restoreAllGroup
+import com.farfarfun.funread.api.shelfBooks
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.ui.book.group.GroupEditDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
-import com.farfarfun.funread.ui.widget.TitleBar
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toTimeAgo
 import com.farfarfun.funread.utils.toastOnUi
-import com.google.android.material.tabs.TabLayout
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,19 +30,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
-    if (folders) R.layout.fragment_shelf_folders else R.layout.fragment_shelf_tabs
-), TabLayout.OnTabSelectedListener {
+abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R.layout.fragment_shelf) {
     private var groups = emptyList<BookGroup>()
     private var dataJob: Job? = null
     private var selected = 0
     private val pane get() = childFragmentManager.findFragmentById(R.id.shelf_pane) as? ShelfPane
-    private val bar get() = requireView().findViewById<TitleBar>(R.id.title_bar)
-    private val tabs get() = bar.findViewById<TabLayout>(R.id.tab_layout)
     private val group get() = groups.firstOrNull { it.groupId == groupId }
 
     final override var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
@@ -54,12 +46,6 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
         private set
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        setSupportToolbar(bar.toolbar)
-        if (!folders) {
-            tabs.isTabIndicatorFullWidth = false
-            tabs.tabMode = TabLayout.MODE_SCROLLABLE
-            tabs.setSelectedTabIndicatorColor(requireContext().accentColor)
-        }
         if (pane == null) {
             childFragmentManager.beginTransaction().replace(R.id.shelf_pane, ShelfPane()).commitNow()
         }
@@ -87,63 +73,44 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
 
     override fun upGroup(data: List<BookGroup>) {
         groups = data
-        if (!folders) {
-            if (data.isEmpty()) {
-                appDb.bookGroupDao.enableGroup(BookGroup.IdAll)
-                return
-            }
-            tabs.removeOnTabSelectedListener(this)
-            tabs.removeAllTabs()
-            data.forEach { item ->
-                val tab = tabs.newTab().setText(item.groupName)
-                tabs.addTab(tab, false)
-                tab.view.setOnLongClickListener {
-                    showDialogFragment(GroupEditDialog(item))
-                    true
-                }
-            }
-            selected = AppConfig.saveTabPosition.takeIf { it in data.indices } ?: 0
-            tabs.getTabAt(selected)?.select()
-            tabs.addOnTabSelectedListener(this)
-            selectGroup(data[selected].groupId)
+        if (folders) {
+            selectGroup(group?.groupId ?: BookGroup.IdRoot)
+        } else if (data.isEmpty()) {
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { restoreAllGroup() }
         } else {
-            upSort()
+            selected = AppConfig.saveTabPosition.takeIf { it in data.indices } ?: 0
+            selectGroup(data[selected].groupId)
         }
     }
 
-    override fun onTabSelected(tab: TabLayout.Tab) {
-        selected = tab.position
+    private fun selectTab(id: Long) {
+        if (folders) return
+        val index = groups.indexOfFirst { it.groupId == id }
+        if (index < 0) return
+        if (id == groupId) {
+            toastOnUi("${groups[index].groupName}(${books.size})")
+            return
+        }
+        selected = index
         AppConfig.saveTabPosition = selected
-        groups.getOrNull(selected)?.let { selectGroup(it.groupId) }
-    }
-
-    override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-    override fun onTabReselected(tab: TabLayout.Tab) {
-        group?.let { toastOnUi("${it.groupName}(${books.size})") }
+        selectGroup(id)
     }
 
     private fun selectGroup(id: Long) {
         if (id != groupId) books = emptyList()
         groupId = id
+        publish()
         upSort()
     }
 
     override fun upSort() {
         if (view == null) return
-        if (folders) {
-            val title = getString(R.string.bookshelf)
-            bar.title = group?.let { "$title(${it.groupName})" } ?: title
-        }
         val id = groupId
         val sort = group?.getRealBookSort() ?: AppConfig.bookshelfSort
         dataJob?.cancel()
         dataJob = viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                appDb.bookDao.flowByGroup(id).map { list ->
-                    val mode = if (folders) AppConfig.getBookSortByGroupId(id) else sort
-                    list.shelfOrder(mode, allowAuthor = !folders)
-                }.catch {
+                shelfBooks(id, sort, allowAuthor = !folders).catch {
                     AppLog.put("书架更新出错", it)
                 }.flowOn(Dispatchers.Default).conflate().collect {
                     books = it
@@ -157,7 +124,7 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
     private fun showUpdateTime() = !folders && AppConfig.showLastUpdateTime && AppConfig.bookshelfLayout == 0
 
     private fun publish() {
-        pane?.update(snapshot())
+        pane?.takeIf { it.view != null }?.update(snapshot())
     }
 
     internal fun snapshot(): Map<String, Any> {
@@ -182,6 +149,8 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
         }
         return mapOf(
             "items" to items, "group" to groupId,
+            "tabs" to if (folders) emptyList() else groups.map { mapOf("id" to it.groupId, "name" to it.groupName) },
+            "folderTitle" to if (folders) group?.groupName.orEmpty() else "",
             "refresh" to (group?.enableRefresh ?: true),
             "fast" to (!folders && AppConfig.showBookshelfFastScroller),
             "layout" to (AppConfig.bookshelfLayout.takeIf { it in 0..4 } ?: 0), "eInk" to AppConfig.isEInkMode,
@@ -209,11 +178,12 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
     internal fun action(call: MethodCall) {
         when (call.method) {
             "refresh" -> if (group?.enableRefresh != false) activityViewModel.upToc(books)
-            "tab" -> if (!folders) tabs.getTabAt(call.arguments as Int)?.select()
+            "tab" -> selectTab((call.arguments as Number).toLong())
             "folder", "editFolder" -> {
                 val id = (call.arguments as Number).toLong()
                 val target = groups.firstOrNull { it.groupId == id } ?: return
-                if (call.method == "folder") selectGroup(id) else showDialogFragment(GroupEditDialog(target))
+                if (call.method == "editFolder") showDialogFragment(GroupEditDialog(target))
+                else if (folders && groupId == BookGroup.IdRoot) selectGroup(id)
             }
             "read", "info" -> {
                 val book = books.firstOrNull { it.bookUrl == call.arguments } ?: return

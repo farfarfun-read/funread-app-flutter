@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.main.bookshelf
 
 import android.view.MotionEvent
+import androidx.appcompat.widget.PopupMenu
+import com.farfarfun.funread.base.drawableBytes
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.BookCover
@@ -12,8 +14,24 @@ import io.flutter.plugin.common.MethodCall
 
 class ShelfPane : ReaderTab("shelf") {
     private val host get() = requireParentFragment() as ShelfHost
-    override val labels = mapOf("empty" to R.string.bookshelf_empty, "cover" to R.string.img_cover)
-    override fun settings() = mapOf("shelf" to host.snapshot())
+    override val labels = mapOf(
+        "empty" to R.string.bookshelf_empty, "cover" to R.string.img_cover, "title" to R.string.bookshelf,
+        "search" to R.string.search, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+    )
+    private fun actions() =
+        PopupMenu(requireContext(), requireActivity().window.decorView).menu.also(host::onCompatCreateOptionsMenu)
+
+    override fun settings(): Map<String, Any> {
+        val actions = actions()
+        return mapOf(
+            "shelf" to host.snapshot(), "search" to R.id.menu_search,
+            "icon" to requireContext().drawableBytes(R.drawable.ic_search),
+            "actions" to (0 until actions.size()).map { actions.getItem(it) }
+                .filter { it.isVisible && it.itemId != R.id.menu_search }
+                .associate { it.itemId to it.title.toString() }
+        )
+    }
+
     override fun shouldAttachEngineToActivity() = true
 
     private fun coverState() = Triple(BookCover.defaultDrawable, AppConfig.useDefaultCover,
@@ -34,6 +52,8 @@ class ShelfPane : ReaderTab("shelf") {
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
         "artwork" -> requireContext().coverSettings(128)
         "preview" -> host.preview(call)
+        "item" -> actions().findItem(call.arguments as Int)?.takeIf { it.isVisible && it.isEnabled }
+            ?.let(host::onCompatOptionsItemSelected)
         else -> host.action(call)
     }
 

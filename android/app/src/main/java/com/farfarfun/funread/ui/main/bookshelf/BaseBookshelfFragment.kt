@@ -9,7 +9,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseFragment
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.visibleShelfGroups
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -100,7 +100,7 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
 
     protected fun initBookGroupData() {
         groupsLiveData?.removeObservers(viewLifecycleOwner)
-        groupsLiveData = appDb.bookGroupDao.show.apply {
+        groupsLiveData = visibleShelfGroups().apply {
             observe(viewLifecycleOwner) {
                 upGroup(it)
             }

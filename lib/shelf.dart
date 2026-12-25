@@ -86,7 +86,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final data = _state!;
     final items = data['items'] as List;
     final layout = data['layout'] as int;
-    final count = data['count'] as int;
+    final tabs = data['tabs'] as List;
     final background = color('background');
     Widget body = items.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(16),
@@ -98,7 +98,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
     if (items.isNotEmpty && data['refresh'] == true) {
       body = RefreshIndicator(color: color('accent'), onRefresh: () => _invoke('refresh'), child: body);
     }
-    if (count > 1) {
+    if (tabs.length > 1) {
       body = GestureDetector(
         behavior: HitTestBehavior.translucent,
         onHorizontalDragStart: (_) => _drag = 0,
@@ -108,14 +108,68 @@ class _ShelfScreenState extends State<ShelfScreen> {
           if (_drag.abs() < 48 && speed.abs() < 400) return;
           final direction = speed.abs() >= 400 ? speed : _drag;
           final index = (data['position'] as int) + (direction < 0 ? 1 : -1);
-          if (index >= 0 && index < count) _invoke('tab', index);
+          if (index >= 0 && index < tabs.length) _invoke('tab', tabs[index]['id']);
         },
         child: body,
       );
     }
-    return Theme(
-      data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
-      child: Scaffold(backgroundColor: background, body: body),
+    final actions = Map<int, String>.from(_config!['actions']);
+    return ReaderTheme(
+      config: _config!,
+      child: Scaffold(
+        backgroundColor: background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          titleSpacing: tabs.isEmpty ? 16 : 0,
+          title: _title(data, tabs),
+          actions: [
+            IconButton(tooltip: label('search'), icon: ImageIcon(MemoryImage(_config!['icon'])),
+              onPressed: () => _invoke('item', _config!['search'])),
+            PopupMenuButton<int>(
+              tooltip: label('more'),
+              onSelected: (id) => _invoke('item', id),
+              itemBuilder: (_) => [
+                for (final action in actions.entries)
+                  PopupMenuItem(value: action.key, child: Text(action.value)),
+              ],
+            ),
+          ],
+        ),
+        body: body,
+      ),
+    );
+  }
+
+  Widget _title(Map data, List tabs) {
+    if (tabs.isEmpty) {
+      final folder = data['folderTitle'] as String;
+      return Text(folder.isEmpty ? label('title') : "${label('title')}($folder)",
+        maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
+    final dark = readerBrightness(color('primary')) == Brightness.dark;
+    final selected = dark ? Colors.white : Colors.black87;
+    return DefaultTabController(
+      key: ValueKey(data['position']),
+      length: tabs.length,
+      initialIndex: data['position'],
+      child: TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        indicatorSize: TabBarIndicatorSize.label,
+        indicatorColor: color('accent'),
+        labelColor: selected,
+        unselectedLabelColor: dark ? Colors.white70 : Colors.black54,
+        onTap: (index) => _invoke('tab', tabs[index]['id']),
+        tabs: [
+          for (final tab in tabs)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () => _invoke('editFolder', tab['id']),
+              child: Tab(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 100),
+                child: Text(tab['name'], maxLines: 1, overflow: TextOverflow.ellipsis))),
+            ),
+        ],
+      ),
     );
   }
 

@@ -1,13 +1,9 @@
 package com.farfarfun.funread.ui.main.bookshelf
 
-import androidx.core.content.edit
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.shelfSettings
 import com.farfarfun.funread.base.ReaderFormDialog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import io.flutter.plugin.common.MethodCall
@@ -25,29 +21,8 @@ class ShelfSettingsDialog : ReaderFormDialog() {
             "ok" to android.R.string.ok, "cancel" to android.R.string.cancel
         )
 
-        private fun current() = with(AppConfig) {
-            intArrayOf(bookGroupStyle, bookshelfLayout, bookshelfSort,
-                showUnread.compareTo(false), showLastUpdateTime.compareTo(false),
-                showWaitUpCount.compareTo(false), showBookshelfFastScroller.compareTo(false))
-        }
-
-        private fun store(before: IntArray, after: IntArray) {
-            val keys = listOf(PreferKey.bookGroupStyle, PreferKey.bookshelfLayout, PreferKey.bookshelfSort,
-                PreferKey.showUnread, PreferKey.showLastUpdateTime, PreferKey.showWaitUpCount,
-                PreferKey.showBookshelfFastScroller)
-            requireContext().defaultSharedPreferences.edit {
-                keys.forEachIndexed { i, key ->
-                    if (before[i] != after[i]) {
-                        if (i < 3) putInt(key, after[i]) else putBoolean(key, after[i] == 1)
-                    }
-                }
-            }
-        }
-
         override fun settings(): Map<String, Any> {
-            val before = current()
-            val values = checkNotNull(NativeCore.shelfSettings(before, before))
-            if (values[7] != 0) store(before, values)
+            val values = shelfSettings()
             fun names(vararg ids: Int) = ids.map { getString(it) }
             return mapOf(
                 "card" to requireContext().getColor(R.color.background_card),
@@ -67,12 +42,7 @@ class ShelfSettingsDialog : ReaderFormDialog() {
             val dialog = requireParentFragment() as ShelfSettingsDialog
             val shelf = dialog.requireParentFragment() as BaseBookshelfFragment
             val effects = when (call.method) {
-                "save" -> {
-                    val before = current()
-                    val values = checkNotNull(NativeCore.shelfSettings(before, call.arguments as IntArray))
-                    store(before, values)
-                    values[7]
-                }
+                "save" -> shelfSettings(call.arguments as IntArray)[7]
                 "cancel" -> 0
                 else -> error("Unknown shelf action")
             }

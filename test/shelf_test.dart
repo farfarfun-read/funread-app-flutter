@@ -19,9 +19,10 @@ void main() {
       if (call.method == 'artwork') return coverFixture();
       if (call.method == 'config') {
         return {
-          'labels': {'empty': '空书架', 'cover': '封面'},
+          'labels': {'empty': '空书架', 'cover': '封面', 'title': '书架', 'search': '搜索', 'more': '更多'},
+          'primary': 0xff006622, 'icon': coverFixture()['image'], 'search': 10, 'actions': {20: '布局'},
           'background': 0xffffffff, 'text': 0xff333333, 'secondary': 0xff666666, 'accent': 0xff006622,
-          'shelf': {'items': [book], 'group': -1, 'layout': 0, 'count': 2, 'position': 0, 'refresh': true},
+          'shelf': {'tabs': [{'id': -1, 'name': '全部'}, {'id': 1 << 35, 'name': '分组'}], 'items': [book], 'group': -1, 'layout': 0, 'count': 2, 'position': 0, 'refresh': true},
         };
       }
       calls.add(call);
@@ -42,15 +43,31 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(-160, 0));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'tab');
-    expect(calls.last.arguments, 1);
+    expect(calls.last.arguments, 1 << 35);
+    await tester.longPress(find.text('分组'));
+    expect(calls.last.method, 'editFolder');
+    expect(calls.last.arguments, 1 << 35);
+    await tester.tap(find.text('全部'));
+    expect(calls.last.method, 'tab');
+    expect(calls.last.arguments, -1);
+    await tester.tap(find.byTooltip('搜索'));
+    expect(calls.last.method, 'item');
+    expect(calls.last.arguments, 10);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('布局'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'item');
+    expect(calls.last.arguments, 20);
     await messenger.handlePlatformMessage(
       channel.name,
       channel.codec.encodeMethodCall(const MethodCall('update', {
-        'items': [{'folder': 4, 'name': '收藏'}, book], 'group': -100, 'layout': 1, 'count': 1,
+        'tabs': [], 'folderTitle': '', 'items': [{'folder': 4, 'name': '收藏'}, book], 'group': -100, 'layout': 1, 'count': 1,
       })),
       null,
     );
     await tester.pumpAndSettle();
+    expect(find.text('书架'), findsOneWidget);
     expect(find.byType(GridView), findsOneWidget);
     expect(find.text('Chapter 1'), findsNothing);
     expect(tester.widget<ReaderCover>(find.byType(ReaderCover).first).name, '');
@@ -63,6 +80,13 @@ void main() {
     expect(calls.last.arguments, 4);
     await tester.longPress(find.text('收藏'));
     expect(calls.last.method, 'editFolder');
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('update', {
+        'tabs': [], 'folderTitle': '收藏', 'items': [], 'group': 4, 'layout': 1,
+      })), null);
+    await tester.pumpAndSettle();
+    expect(find.text('书架(收藏)'), findsOneWidget);
+    expect(find.text('空书架'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }
