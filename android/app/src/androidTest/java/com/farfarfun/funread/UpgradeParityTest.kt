@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -555,6 +557,21 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkReaderCanvas(reader: ReadView) {
+        val view = reader.curPage.contentView
+        val before = ChapterProvider.contentPaint.color
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try {
+            view.draw(Canvas(bitmap))
+            val pixels = IntArray(view.width * view.height)
+            bitmap.getPixels(pixels, 0, view.width, 0, 0, view.width, view.height)
+            check(pixels.any { it != pixels[0] }) { "Blank system screenshot layer" }
+            assertEquals(before, ChapterProvider.contentPaint.color)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun checkInkTimer(activity: ReadBookActivity) {
         if (android.os.Build.VERSION.SDK_INT < 29) return
         val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
@@ -852,6 +869,7 @@ class UpgradeParityTest {
                     it.onActivity { activity ->
                         val reader = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
                         painted = reader.curPage.flutterPaints
+                        if (painted) checkReaderCanvas(reader)
                     }
                     if (!painted) SystemClock.sleep(50)
                 }

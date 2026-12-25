@@ -18,9 +18,7 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.entities.column.BaseColumn
-import com.farfarfun.funread.ui.book.read.page.entities.column.ButtonColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
-import com.farfarfun.funread.ui.book.read.page.entities.column.ReviewColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
@@ -29,7 +27,6 @@ import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.toastOnUi
 import kotlin.math.max
 import kotlin.math.min
 
@@ -183,25 +180,13 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 单击
      * @return true:已处理, false:未处理
      */
-    @Suppress("UNUSED_ANONYMOUS_PARAMETER")
     fun click(x: Float, y: Float): Boolean {
+        if (!AppConfig.previewImageByClick) return false
         var handled = false
-        touch(x, y) { _, textPos, textPage, textLine, column ->
-            when (column) {
-                is ButtonColumn -> {
-                    context.toastOnUi("Button Pressed!")
-                    handled = true
-                }
-
-                is ReviewColumn -> {
-                    context.toastOnUi("Button Pressed!")
-                    handled = true
-                }
-
-                is ImageColumn -> if (AppConfig.previewImageByClick) {
-                    activity?.showDialogFragment(PhotoDialog(column.src))
-                    handled = true
-                }
+        touch(x, y) { _, _, _, _, column ->
+            if (column is ImageColumn) {
+                activity?.showDialogFragment(PhotoDialog(column.src))
+                handled = true
             }
         }
         return handled

@@ -1,10 +1,8 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
-import android.graphics.Canvas
 import android.text.Layout
 import android.text.StaticLayout
 import androidx.annotation.Keep
-import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.LineAlignment
 import com.farfarfun.funread.api.lineGeometry
@@ -15,7 +13,6 @@ import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.ui.book.read.page.ContentTextView
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -222,14 +219,6 @@ data class TextPage(
      */
     fun getTextChapter(): TextChapter {
         return textChapter
-    }
-
-    fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
-        canvas.withTranslation(0f, relativeOffset) {
-            for (line in lines) {
-                withTranslation(0f, line.lineTop) { line.draw(view, this) }
-            }
-        }
     }
 
     fun hasImageOrEmpty(): Boolean {

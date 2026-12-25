@@ -15,7 +15,9 @@ import android.view.View
 import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.help.book.isImage
+import com.farfarfun.funread.ui.book.read.page.checkFastDraw
+import com.farfarfun.funread.ui.book.read.page.inkUnderline
+import com.farfarfun.funread.ui.book.read.page.readerUnderline
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
@@ -253,7 +255,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
         val clip = ChapterProvider.visibleRect
         val lines = ArrayList<Map<String, Any>>()
         val images = ArrayList<Map<String, Any>>()
-        val underline = ReadBookConfig.underline && ReadBook.book?.isImage != true
+        val underline = readerUnderline
         text.visitPages { page, offset ->
             for (line in page.lines) {
                 val top = offset + line.lineTop
@@ -285,7 +287,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                     "top" to top, "base" to offset + line.lineBase, "bottom" to offset + line.lineBottom,
                     "left" to line.lineStart + line.indentWidth, "right" to line.lineEnd,
                     "underline" to (underline && !line.isImage),
-                    "ink" to (AppConfig.isEInkMode && (line.isReadAloud || line.searchResultColumnCount > 0))
+                    "ink" to line.inkUnderline
                 )
                 if (whole) {
                     row["text"] = line.text.drop(line.indentSize)

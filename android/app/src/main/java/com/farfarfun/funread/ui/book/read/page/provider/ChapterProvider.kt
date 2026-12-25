@@ -128,9 +128,6 @@ object ChapterProvider {
     var contentPaint: TextPaint = TextPaint()
 
     @JvmStatic
-    var reviewPaint: TextPaint = TextPaint()
-
-    @JvmStatic
     var doublePage = false
         private set
 
@@ -179,9 +176,6 @@ object ChapterProvider {
         getPaints(typeface).let {
             titlePaint = it.first
             contentPaint = it.second
-//            reviewPaint.color = contentPaint.color
-//            reviewPaint.textSize = contentPaint.textSize * 0.45f
-//            reviewPaint.textAlign = Paint.Align.CENTER
         }
         //间距
         lineSpacingExtra = ReadBookConfig.lineSpacingExtra / 10f
