@@ -5,11 +5,9 @@ import android.os.Bundle
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.api.importTtsDraft
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.utils.getClipText
-import com.farfarfun.funread.utils.isJsonArray
-import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.toastOnUi
 
 class HttpTtsEditViewModel(app: Application) : BaseViewModel(app) {
@@ -53,24 +51,13 @@ class HttpTtsEditViewModel(app: Application) : BaseViewModel(app) {
     }
 
     fun importSource(text: String, onSuccess: (httpTTS: HttpTTS) -> Unit) {
-        val text1 = text.trim()
-        execute {
-            when {
-                text1.isJsonObject() -> {
-                    HttpTTS.fromJson(text1).getOrThrow()
-                }
-                text1.isJsonArray() -> {
-                    HttpTTS.fromJsonArray(text1).getOrThrow().first()
-                }
-                else -> {
-                    throw NoStackTraceException("格式不对")
-                }
-            }
+        executeLazy {
+            importTtsDraft(text)
         }.onSuccess {
             onSuccess.invoke(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
-        }
+        }.start()
     }
 
 }

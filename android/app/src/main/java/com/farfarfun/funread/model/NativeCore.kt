@@ -42,6 +42,7 @@ internal object NativeCore {
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
     external fun backupPlan(groups: Array<String>): ByteArray?
     external fun importRoute(path: String, host: String): String?
+    external fun editorInput(kind: Int, text: CharArray): Int
     external fun importKind(keys: Array<String>): String?
     external fun pickerActions(mode: Int): IntArray?
     external fun pickerTypes(extensions: Array<String>): ByteArray?

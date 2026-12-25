@@ -28,7 +28,7 @@ internal fun RssSource.matchesEditor(other: RssSource) =
         shouldOverrideUrlLoading.orEmpty() == other.shouldOverrideUrlLoading.orEmpty()
 
 private fun BaseSource.requireIdentity() {
-    require(getKey().isNotBlank() && getTag().isNotBlank()) { appCtx.getString(R.string.non_null_name_url) }
+    require(hasSaveFields(batch = true)) { appCtx.getString(R.string.non_null_name_url) }
 }
 
 private suspend fun invalidateSourceCache(block: suspend () -> Unit) {

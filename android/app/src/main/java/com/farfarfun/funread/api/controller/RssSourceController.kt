@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api.controller
 
+import com.farfarfun.funread.api.hasSaveFields
 
 import com.farfarfun.funread.api.ReturnData
 import com.farfarfun.funread.data.appDb

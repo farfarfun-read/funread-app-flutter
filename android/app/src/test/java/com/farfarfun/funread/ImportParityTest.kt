@@ -1,6 +1,10 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.importBookDraft
+import com.farfarfun.funread.api.EditorInput
+import com.farfarfun.funread.api.EditorKind
+import com.farfarfun.funread.api.editorInput
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.association.importGroup
@@ -14,6 +18,36 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ImportParityTest {
+    @Test
+    fun editorInputsKeepSourceSpecificRoutesAndStopRepeatedLinks() = kotlinx.coroutines.runBlocking {
+        assumeTrue(NativeCore.available)
+        for (input in listOf("", "  ", "https://a", "HTTPſ://a", " [] ", "{}", "　{ruleFindUrl}",
+            "[{ruleSearchUrl}]", "[", "file:///a", " {雪😀} ", " https://a")) {
+            val book = input.startsWith("https://", true)
+            val array = input.trim().startsWith("[") && input.trim().endsWith("]")
+            val obj = input.trim().startsWith("{") && input.trim().endsWith("}")
+            val old = input.contains("ruleFindUrl") || input.contains("ruleSearchUrl")
+            assertEquals(when {
+                book -> EditorInput.Url
+                array -> if (old) EditorInput.OldArray else EditorInput.Array
+                obj -> if (old) EditorInput.OldObject else EditorInput.Object
+                else -> EditorInput.Invalid
+            }, editorInput(EditorKind.Book, input))
+            assertEquals(if (obj) EditorInput.Object else EditorInput.Invalid, editorInput(EditorKind.Rss, input))
+            assertEquals(when {
+                obj -> EditorInput.Object
+                array -> EditorInput.Array
+                else -> EditorInput.Invalid
+            }, editorInput(EditorKind.Tts, input))
+        }
+        val visited = mutableListOf<String>()
+        val cycle = runCatching {
+            importBookDraft("https://a") { visited.add(it); if (it.endsWith("a")) "https://b" else "https://a" }
+        }
+        assertEquals(listOf("https://a", "https://b"), visited)
+        assertEquals("书源导入地址循环", cycle.exceptionOrNull()?.message)
+    }
+
     @Test
     fun delayedImportOnlyClearsTheSubmittedRowsEvenWhenTheirHashChanges() {
         val first = RemoteBook("a.txt", "/a", 1, 2, "txt")

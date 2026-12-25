@@ -96,7 +96,7 @@ class BookSourceEditActivity :
         softKeyboardTool.attachToWindow(window)
         initView()
         viewModel.initData(intent) {
-            upSourceView(viewModel.bookSource)
+            upSourceView(viewModel.source)
         }
     }
 
@@ -178,7 +178,7 @@ class BookSourceEditActivity :
 
     override fun finish() {
         val source = getSource()
-        if (!source.matchesEditor(viewModel.bookSource ?: BookSource())) {
+        if (!source.matchesEditor(viewModel.source ?: BookSource())) {
             readerConfirmation(R.string.exit, getString(R.string.exit_no_save), positive = R.string.yes) { stay ->
                 if (stay == false) super.finish()
             }
@@ -189,6 +189,7 @@ class BookSourceEditActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        viewModel.cancelImport()
         softKeyboardTool.dismiss()
     }
 
@@ -318,7 +319,7 @@ class BookSourceEditActivity :
     }
 
     private fun getSource(): BookSource {
-        val source = viewModel.bookSource?.copy() ?: BookSource()
+        val source = viewModel.source?.copy() ?: BookSource()
         val options = fields.options
         source.enabled = options.enabled
         source.enabledCookieJar = options.cookies
@@ -588,7 +589,7 @@ class BookSourceEditActivity :
     }
 
     override fun setVariable(key: String, variable: String?) {
-        viewModel.bookSource.saveSourceVariable(key, variable)
+        viewModel.source.saveSourceVariable(key, variable)
     }
 
 }

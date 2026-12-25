@@ -1,6 +1,6 @@
 package com.farfarfun.funread
 
-import com.farfarfun.funread.api.controller.hasSaveFields
+import com.farfarfun.funread.api.hasSaveFields
 import com.farfarfun.funread.api.renderJson
 import com.farfarfun.funread.api.RssFavoritesApi.Fields
 import com.farfarfun.funread.api.favoriteFields

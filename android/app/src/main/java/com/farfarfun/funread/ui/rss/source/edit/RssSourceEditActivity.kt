@@ -81,7 +81,7 @@ class RssSourceEditActivity :
         softKeyboardTool.attachToWindow(window)
         initView()
         viewModel.initData(intent) {
-            upSourceView(viewModel.rssSource)
+            upSourceView(viewModel.source)
         }
     }
 
@@ -94,7 +94,7 @@ class RssSourceEditActivity :
 
     override fun finish() {
         val source = getRssSource()
-        if (!source.matchesEditor(viewModel.rssSource ?: RssSource())) {
+        if (!source.matchesEditor(viewModel.source ?: RssSource())) {
             readerConfirmation(R.string.exit, getString(R.string.exit_no_save), positive = R.string.yes) { stay ->
                 if (stay == false) super.finish()
             }
@@ -105,6 +105,7 @@ class RssSourceEditActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        viewModel.cancelImport()
         softKeyboardTool.dismiss()
     }
 
@@ -119,7 +120,7 @@ class RssSourceEditActivity :
     }
 
     override fun prepareEditorMenu(menu: Menu) {
-        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank()
+        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.source?.loginUrl.isNullOrBlank()
         menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
     }
 
@@ -244,7 +245,7 @@ class RssSourceEditActivity :
     }
 
     private fun getRssSource(): RssSource {
-        val source = viewModel.rssSource?.copy() ?: RssSource()
+        val source = viewModel.source?.copy() ?: RssSource()
         val options = fields.options
         source.enabled = options.enabled
         source.enabledCookieJar = options.cookies
@@ -328,7 +329,7 @@ class RssSourceEditActivity :
     }
 
     override fun setVariable(key: String, variable: String?) {
-        viewModel.rssSource.saveSourceVariable(key, variable)
+        viewModel.source.saveSourceVariable(key, variable)
     }
 
     override fun helpActions(): List<SelectItem<String>> {

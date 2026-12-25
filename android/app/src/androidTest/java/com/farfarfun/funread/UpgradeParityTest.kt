@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.api.saveBookSourceEdit
+import com.farfarfun.funread.api.importBookDraft
+import com.farfarfun.funread.api.importRssDraft
+import com.farfarfun.funread.api.importTtsDraft
 import com.farfarfun.funread.api.saveRssSourceEdit
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.Cache
@@ -338,6 +341,14 @@ class UpgradeParityTest {
     }
 
     private fun checkSourceEdits() = kotlinx.coroutines.runBlocking {
+        val draft = importBookDraft("https://draft.invalid") {
+            """[{"bookSourceName":"第一本😀"},{"bookSourceName":"第二本"}]"""
+        }
+        assertEquals("第一本😀", draft.bookSourceName)
+        assertEquals("CI RSS", importRssDraft("""{"sourceName":"CI RSS"}""").sourceName)
+        assertEquals("CI TTS", importTtsDraft("""[{"name":"CI TTS","url":"ci://tts"}]""").name)
+        check(runCatching { importBookDraft("[]") }.isFailure)
+        check(runCatching { importRssDraft("[{}]") }.isFailure)
         val books = appDb.bookSourceDao
         val feeds = appDb.rssSourceDao
         val stars = appDb.rssStarDao

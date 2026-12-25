@@ -7,6 +7,16 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_editorInput(
+    env: JNIEnv,
+    _object: JObject,
+    kind: jint,
+    text: JCharArray,
+) -> jint {
+    read(&env, &text).map_or(0, |raw| editor_input(kind, &raw))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importRoute(
     mut env: JNIEnv,
     _object: JObject,

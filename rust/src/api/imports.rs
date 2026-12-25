@@ -107,6 +107,28 @@ pub(crate) fn file_kind(name: &str) -> i32 {
     }
 }
 
+// EditorKind and EditorInput ordinals. Only book sources accept links and old rule names.
+pub(crate) fn editor_input(kind: i32, raw: &[u16]) -> i32 {
+    if kind == 0 && http_url(raw) {
+        return 1;
+    }
+    let text = trim_utf16(raw);
+    let format = match (kind, text) {
+        (0..=2, [123, .., 125]) => 2,
+        (0 | 2, [91, .., 93]) => 3,
+        _ => return 0,
+    };
+    let contains = |key: &[u8]| {
+        text.windows(key.len())
+            .any(|part| part.iter().copied().eq(key.iter().map(|&c| u16::from(c))))
+    };
+    if kind == 0 && (contains(b"ruleSearchUrl") || contains(b"ruleFindUrl")) {
+        format + 2
+    } else {
+        format
+    }
+}
+
 pub(crate) fn http_url(url: &[u16]) -> bool {
     let matches = |scheme: &[u8]| {
         url.len() >= scheme.len()
@@ -131,6 +153,19 @@ pub(crate) fn history_action(value: &[u16], known: bool, remove: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_routes_match_the_supported_input_formats() {
+        let route = |kind, s: &str| editor_input(kind, &s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(route(0, "HTTPſ://example"), 1);
+        assert_eq!(route(0, "　{ruleFindUrl} "), 4);
+        assert_eq!(route(0, "[{ruleSearchUrl}]"), 5);
+        assert_eq!(route(1, "{ruleFindUrl}"), 2);
+        assert_eq!(route(1, "[{}]"), 0);
+        assert_eq!(route(2, "[{}]"), 3);
+        assert_eq!(route(2, "https://example"), 0);
+        assert_eq!(route(5, "{}"), 0);
+    }
 
     #[test]
     fn plain_text_links_follow_the_receivers_case_sensitive_pattern() {

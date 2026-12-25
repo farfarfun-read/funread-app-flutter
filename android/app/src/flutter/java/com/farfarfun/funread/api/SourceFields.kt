@@ -1,4 +1,4 @@
-package com.farfarfun.funread.api.controller
+package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.model.NativeCore
@@ -10,3 +10,6 @@ internal fun BaseSource.hasSaveFields(batch: Boolean): Boolean {
     if (name == null || url == null) return batch && name!!.isNotBlank() && url!!.isNotBlank()
     return NativeCore.sourceFields(name.toCharArray(), url.toCharArray(), batch)
 }
+
+internal fun editorInput(kind: EditorKind, text: String) =
+    EditorInput.entries[NativeCore.editorInput(kind.ordinal, text.toCharArray())]
