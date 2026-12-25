@@ -170,28 +170,14 @@ class HttpReadAloudService : BaseReadAloudService(),
                     if (paragraphStartPos > 0 && index == nowSpeak) {
                         text = text.substring(paragraphStartPos)
                     }
-                    val fileName = md5SpeakFileName(text)
-                    val speakText = speechText(text)
-                    if (speakText.isEmpty()) {
-                        AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$text")
-                        createSilentSound(fileName)
-                    } else if (!hasSpeakFile(fileName)) {
-                        runCatching {
-                            val inputStream = getSpeakStream(httpTts, speakText)
-                            if (inputStream != null) {
-                                createSpeakFile(fileName, inputStream)
-                            } else {
-                                createSilentSound(fileName)
-                            }
-                        }.onFailure {
-                            when (it) {
-                                is CancellationException -> Unit
-                                else -> pauseReadAloud()
-                            }
-                            return@execute
-                        }
+                    val file = try {
+                        speechFile(httpTts, text, textChapter)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        pauseReadAloud()
+                        throw e
                     }
-                    val file = getSpeakFileAsMd5(fileName)
                     val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
                     launch(Main) {
                         exoPlayer.addMediaItem(mediaItem)
@@ -209,19 +195,12 @@ class HttpReadAloudService : BaseReadAloudService(),
         val contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0, 1).speechQueue(10)
         contentList.forEach { content ->
             currentCoroutineContext().ensureActive()
-            val fileName = md5SpeakFileName(content, textChapter)
-            val speakText = speechText(content)
-            if (speakText.isEmpty()) {
-                createSilentSound(fileName)
-            } else if (!hasSpeakFile(fileName)) {
-                runCatching {
-                    val inputStream = getSpeakStream(httpTts, speakText)
-                    if (inputStream != null) {
-                        createSpeakFile(fileName, inputStream)
-                    } else {
-                        createSilentSound(fileName)
-                    }
-                }
+            try {
+                speechFile(httpTts, content, textChapter)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("朗读预下载出错\n${e.localizedMessage}", e)
             }
         }
     }
@@ -335,6 +314,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         speakText: String
     ): InputStream? {
         while (true) {
+            var pending: Response? = null
             try {
                 val analyzeUrl = AnalyzeUrl(
                     httpTts.url,
@@ -344,11 +324,11 @@ class HttpReadAloudService : BaseReadAloudService(),
                     readTimeout = 300 * 1000L,
                     coroutineContext = currentCoroutineContext()
                 )
-                var response = analyzeUrl.getResponseAwait()
+                var response = analyzeUrl.getResponseAwait().also { pending = it }
                 currentCoroutineContext().ensureActive()
                 val checkJs = httpTts.loginCheckJs
                 if (checkJs?.isNotBlank() == true) {
-                    response = analyzeUrl.evalJS(checkJs, response) as Response
+                    response = (analyzeUrl.evalJS(checkJs, response) as Response).also { pending = it }
                 }
                 response.headers["Content-Type"]?.let { contentType ->
                     val contentType = contentType.substringBefore(";")
@@ -365,6 +345,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
                 currentCoroutineContext().ensureActive()
                 response.body.byteStream().let { stream ->
+                    pending = null
                     downloadErrorNo.set(0)
                     return stream
                 }
@@ -376,7 +357,6 @@ class HttpReadAloudService : BaseReadAloudService(),
                         e.printOnDebug()
                         throw e
                     }
-
                 }
                 val network = e is SocketTimeoutException || e is ConnectException
                 if (!network) {
@@ -396,6 +376,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                         throw e
                     }
                 }
+            } finally {
+                pending?.close()
             }
         }
     }
@@ -408,29 +390,13 @@ class HttpReadAloudService : BaseReadAloudService(),
                 MD5Utils.md5Encode16("${ReadAloud.httpTTS?.url}-|-$speechRate-|-$content")
     }
 
-    private fun createSilentSound(fileName: String) {
-        val file = createSpeakFile(fileName)
-        file.writeBytes(resources.openRawResource(R.raw.silent_sound).readBytes())
-    }
-
-    private fun hasSpeakFile(name: String): Boolean {
-        return FileUtils.exist("${ttsFolderPath}$name.mp3")
-    }
-
-    private fun getSpeakFileAsMd5(name: String): File {
-        return File("${ttsFolderPath}$name.mp3")
-    }
-
-    private fun createSpeakFile(name: String): File {
-        return FileUtils.createFileIfNotExist("${ttsFolderPath}$name.mp3")
-    }
-
-    private fun createSpeakFile(name: String, inputStream: InputStream) {
-        FileUtils.createFileIfNotExist("${ttsFolderPath}$name.mp3").outputStream().use { out ->
-            inputStream.use {
-                it.copyTo(out)
-            }
-        }
+    private suspend fun speechFile(httpTts: HttpTTS, text: String, chapter: TextChapter?): File {
+        val file = File(ttsFolderPath, md5SpeakFileName(text, chapter) + ".mp3")
+        val speak = speechText(text)
+        if (speak.isNotEmpty() && file.isFile && file.length() > 0) return file
+        val stream = if (speak.isEmpty()) null else getSpeakStream(httpTts, speak)
+        file.saveSpeech(stream ?: resources.openRawResource(R.raw.silent_sound))
+        return file
     }
 
     /**

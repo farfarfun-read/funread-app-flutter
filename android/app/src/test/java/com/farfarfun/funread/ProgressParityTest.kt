@@ -22,6 +22,7 @@ import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.service.saveSpeech
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.api.enqueueChapters
 import com.farfarfun.funread.api.cacheEnd
@@ -49,6 +50,33 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun interruptedSpeechCacheWriteKeepsThePreviousRecording() {
+        val dir = java.nio.file.Files.createTempDirectory("speech").toFile()
+        try {
+            val file = dir.resolve("cache/voice.mp3")
+            file.saveSpeech(byteArrayOf(1, 2).inputStream())
+            var closed = false
+            val broken = object : java.io.InputStream() {
+                var count = 0
+                override fun read(): Int {
+                    if (count++ == 0) return 3
+                    throw java.io.IOException("Disconnected")
+                }
+                override fun close() { closed = true }
+            }
+            assertTrue(runCatching { file.saveSpeech(broken) }.exceptionOrNull() is java.io.IOException)
+            assertTrue(closed)
+            assertTrue(runCatching { file.saveSpeech(byteArrayOf().inputStream()) }.isFailure)
+            assertArrayEquals(byteArrayOf(1, 2), file.readBytes())
+            assertEquals(listOf(file), file.parentFile!!.listFiles()!!.toList())
+            file.saveSpeech(byteArrayOf(4).inputStream())
+            assertArrayEquals(byteArrayOf(4), file.readBytes())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun httpSpeechDownloadAndPlaybackHaveDifferentErrorLimits() {
         for (count in 1..7) for (flag in listOf(true, false)) {
