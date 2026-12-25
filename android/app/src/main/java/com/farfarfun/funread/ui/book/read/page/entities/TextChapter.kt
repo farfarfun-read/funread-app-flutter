@@ -6,7 +6,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.book.BookContent
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.paragraphNumber
+import com.farfarfun.funread.api.speechPages
+import com.farfarfun.funread.api.speechStart
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextChapterLayout
 import com.farfarfun.funread.api.lookupPagePosition
@@ -173,38 +175,24 @@ data class TextChapter(
         pageEndIndex: Int = pages.lastIndex
     ): String {
         val end = min(pageEndIndex, pages.lastIndex)
-        if (NativeCore.available && pageIndex in 0..end) {
-            val input = Array(end - pageIndex + 1) { pages[pageIndex + it].text.toCharArray() }
-            NativeCore.aloudText(input, pageSplit, startPos)?.let { return it.concatToString() }
-        }
-        val stringBuilder = StringBuilder()
-        if (pages.isNotEmpty()) {
-            for (index in pageIndex..end) {
-                stringBuilder.append(pages[index].text)
-                if (pageSplit && !stringBuilder.endsWith("\n")) {
-                    stringBuilder.append("\n")
-                }
-            }
-        }
-        return stringBuilder.substring(startPos).toString()
+        if (pageIndex < 0 && pages.isNotEmpty()) throw IndexOutOfBoundsException("page $pageIndex")
+        val input = if (pageIndex > end || pages.isEmpty()) emptyArray()
+            else Array(end - pageIndex + 1) { pages[pageIndex + it].text.toCharArray() }
+        return speechPages(input, pageSplit, startPos)
     }
 
-    fun getParagraphNum(
-        position: Int,
-        pageSplit: Boolean,
-    ): Int {
-        val paragraphs = getParagraphs(pageSplit)
-        if (isCompleted && NativeCore.available) {
-            val ranges = if (pageSplit) splitRanges else wholeRanges
-            val result = NativeCore.paragraphNumber(ranges, position)
-            if (result != Int.MIN_VALUE) return result
-        }
-        paragraphs.forEach { paragraph ->
-            if (position in paragraph.chapterIndices) {
-                return paragraph.num
-            }
-        }
-        return -1
+    fun getParagraphNum(position: Int, pageSplit: Boolean): Int {
+        val ranges = if (!isCompleted) paragraphRanges(getParagraphs(pageSplit))
+            else if (pageSplit) splitRanges else wholeRanges
+        return paragraphNumber(ranges, position)
+    }
+
+    internal fun speechCursor(pageIndex: Int, start: Int, split: Boolean, toLast: Boolean, count: Int): IntArray? {
+        val page = pages.getOrNull(pageIndex) ?: return null
+        val lengths = IntArray(page.paragraphs.size) { page.paragraphs[it].length }
+        val last = if (toLast) pageParagraphs.lastOrNull()?.chapterPosition ?: return null else null
+        return speechStart(page.chapterPosition, start, split, last, count, lengths,
+            if (split) splitRanges else wholeRanges, wholeRanges)
     }
 
     private val splitRanges by lazy { paragraphRanges(pageParagraphs) }
@@ -227,10 +215,6 @@ data class TextChapter(
         } else {
             if (isCompleted) paragraphs else paragraphsInternal
         }
-    }
-
-    fun getLastParagraphPosition(): Int {
-        return pageParagraphs.last().chapterPosition
     }
 
     /**

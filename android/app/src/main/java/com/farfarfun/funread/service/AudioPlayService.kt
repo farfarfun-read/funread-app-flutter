@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.timerMinutes
+
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context

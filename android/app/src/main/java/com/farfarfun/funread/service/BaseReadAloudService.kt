@@ -43,7 +43,10 @@ import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.model.ReadAloud
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.changeSpeechOnCall
+import com.farfarfun.funread.api.speechQueue
+import com.farfarfun.funread.api.speechStep
+import com.farfarfun.funread.api.timerMinutes
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -68,28 +71,6 @@ import splitties.systemservices.notificationManager
 import splitties.systemservices.powerManager
 import splitties.systemservices.telephonyManager
 import splitties.systemservices.wifiManager
-
-internal fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean {
-    if (NativeCore.available) return NativeCore.changeSpeechOnCall(state, paused, pending)
-    return when (state) {
-        TelephonyManager.CALL_STATE_IDLE -> pending
-        TelephonyManager.CALL_STATE_RINGING -> !paused
-        else -> false
-    }
-}
-
-internal fun timerMinutes(minutes: Int, add: Boolean): Int {
-    if (NativeCore.available) return NativeCore.timerMinutes(minutes, add)
-    return if (add) {
-        if (minutes == 180) 0 else (minutes + 10).coerceAtMost(180)
-    } else if (minutes >= 0) minutes - 1 else minutes
-}
-
-internal fun String.speechQueue(limit: Int = Int.MAX_VALUE): List<String> {
-    val ranges = if (NativeCore.available) NativeCore.speechRanges(toCharArray(), limit) else null
-    if (ranges == null) return splitToSequence("\n").filter { it.isNotEmpty() }.take(limit).toList()
-    return List(ranges.size / 2) { i -> substring(ranges[2 * i], ranges[2 * i + 1]) }
-}
 
 /**
  * 朗读服务
@@ -257,43 +238,21 @@ abstract class BaseReadAloudService : BaseService(),
 
     private fun newReadAloud(play: Boolean, pageIndex: Int, startPos: Int) {
         execute(executeContext = IO) {
+            val chapter = ReadBook.curTextChapter ?: return@execute
+            if (!chapter.isCompleted) return@execute
+            val split = getPrefBoolean(PreferKey.readAloudByPage)
+            val queue = chapter.getNeedReadAloud(0, split, 0).speechQueue()
+            val (position, index, offset) = checkNotNull(chapter.speechCursor(pageIndex, startPos, split, toLast, queue.size)) {
+                "无法定位朗读段落"
+            }
             this@BaseReadAloudService.pageIndex = pageIndex
-            textChapter = ReadBook.curTextChapter
-            val textChapter = textChapter ?: return@execute
-            if (!textChapter.isCompleted) {
-                return@execute
-            }
-            readAloudNumber = textChapter.getReadLength(pageIndex) + startPos
-            readAloudByPage = getPrefBoolean(PreferKey.readAloudByPage)
-            contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0).speechQueue()
-            var pos = startPos
-            val page = textChapter.getPage(pageIndex)!!
-            if (pos > 0) {
-                val paragraphs = page.paragraphs
-                val offset = if (NativeCore.available) {
-                    NativeCore.speechOffset(IntArray(paragraphs.size) { paragraphs[it].length }, pos)
-                } else Int.MIN_VALUE
-                if (offset != Int.MIN_VALUE) pos = offset
-                else for (paragraph in paragraphs) {
-                    if (pos <= paragraph.length) break
-                    pos -= paragraph.length + 1
-                }
-            }
-            nowSpeak = textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1
-            if (!readAloudByPage && startPos == 0 && !toLast) {
-                pos = page.chapterPosition -
-                        textChapter.paragraphs[nowSpeak].chapterPosition
-            }
-            if (toLast) {
-                toLast = false
-                readAloudNumber = textChapter.getLastParagraphPosition()
-                nowSpeak = contentList.lastIndex
-                if (page.paragraphs.size == 1) {
-                    pos = page.chapterPosition -
-                            textChapter.paragraphs[nowSpeak].chapterPosition
-                }
-            }
-            paragraphStartPos = pos
+            textChapter = chapter
+            readAloudByPage = split
+            contentList = queue
+            readAloudNumber = position
+            nowSpeak = index
+            paragraphStartPos = offset
+            toLast = false
             waitNewReadAloud = false
             launch(Main) {
                 if (play) play() else pageChanged = true
@@ -360,11 +319,7 @@ abstract class BaseReadAloudService : BaseService(),
 
     protected fun stepParagraph(forward: Boolean) {
         val length = contentList[nowSpeak].length
-        readAloudNumber = when {
-            NativeCore.available -> NativeCore.speechStep(readAloudNumber, length, paragraphStartPos, forward)
-            forward -> readAloudNumber + (length + 1 - paragraphStartPos)
-            else -> readAloudNumber - (length + 1 + paragraphStartPos)
-        }
+        readAloudNumber = speechStep(readAloudNumber, length, paragraphStartPos, forward)
         paragraphStartPos = 0
     }
 

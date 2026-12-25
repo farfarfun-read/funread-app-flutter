@@ -19,7 +19,7 @@ import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
-import com.farfarfun.funread.service.speechQueue
+import com.farfarfun.funread.api.speechQueue
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos

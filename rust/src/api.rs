@@ -1,3 +1,4 @@
+pub(crate) mod aloud;
 pub(crate) mod auto_page;
 mod bookmarks;
 pub(crate) mod books;
