@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import cn.hutool.core.util.HexUtil
 import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.RFC3986
+import com.farfarfun.funread.api.chapterResource
+import com.farfarfun.funread.api.publicResource
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.help.JsExtensions
@@ -99,7 +101,7 @@ class EncodingParityTest {
     @Test
     fun epubChapterAndFrontMatterMatchOriginalBytes() {
         org.junit.Assume.assumeTrue(NativeCore.available)
-        val headings = listOf("", "Chapter", "Part  3 / 雪😀", "卷　壹", "a\tb c", "</span>", "{content}")
+        val headings = listOf("", "🔒Chapter", "\uD800", "Part  3 / 雪😀", "卷　壹", "a\tb c", "</span>", "{content}")
         val pieces = listOf("", "　", "甲😀", " \t", " \r\n雪", "<IMG src='a'>", "<img x/>", "a<img x>",
             "<img>", "<img  >", "\n\n", "<img\tx>\r\n", "{name}", "{intro}")
         val chapter = "{title}\n{ori_title}<body>{content}</body>{title}"
@@ -110,12 +112,12 @@ class EncodingParityTest {
         )
         for (heading in headings) for (a in pieces) for (b in pieces) {
             val text = a + b
-            val expected = ResourceUtil.createChapterResource(heading, text, chapter, path)
-            assertArrayEquals(expected.data, render(chapter, heading, text))
+            val expected = ResourceUtil.createChapterResource(heading.replace("🔒", ""), text, chapter, path)
+            assertArrayEquals(expected.data, chapterResource(heading, text, chapter, path).data)
             val cover = ResourceUtil.createPublicResource(heading, "作者", text, null, "23", front, path)
-            assertArrayEquals(cover.data, render(front, heading, "作者", text, "", "23"))
+            assertArrayEquals(cover.data, publicResource(heading, "作者", text, null, "23", front, path).data)
         }
-        assertEquals(null, render(chapter, "\uD800", ""))
+        assertEquals(null, render(chapter, "missing content"))
     }
 
     @Test

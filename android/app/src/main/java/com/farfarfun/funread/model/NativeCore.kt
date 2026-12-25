@@ -238,7 +238,8 @@ internal object NativeCore {
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
     external fun volumePlaceholder(url: CharArray, title: CharArray): Boolean
     external fun exportScope(input: ByteArray): Boolean
-    external fun exportVolumes(input: ByteArray, count: Int, size: Int): Array<IntArray>?
+    // Row zero identifies reversed input ranges for logging. Remaining rows are chapter indices per volume.
+    external fun exportPlan(input: ByteArray, count: Int, size: Int): Array<IntArray>?
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
     external fun mergeSearch(input: ByteArray): IntArray?
     external fun checkGroups(stage: Int, search: Boolean, passed: Boolean): String?

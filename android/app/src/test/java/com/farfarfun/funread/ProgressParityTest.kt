@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.exportVolumes
 import com.farfarfun.funread.api.AutoPageEvent
 import com.farfarfun.funread.api.AutoPageState
 import com.farfarfun.funread.api.autoPageStep
@@ -394,16 +395,19 @@ class ProgressParityTest {
             }
             val ordered = (0 until count).filter { it in expected }
             for (size in listOf(1, 2, 3, 12)) {
-                val actual = NativeCore.exportVolumes(field.toByteArray(), count, size)
+                val actual = if (-1 in expected) NativeCore.exportPlan(field.toByteArray(), count, size)?.toList()
+                    else exportVolumes(field, count, size)
                 val volumes = if (-1 in expected) null else ordered.chunked(size)
                 assertEquals("$field/$count/$size", volumes, actual?.map { it.toList() })
             }
         }
         for (size in listOf(-1, 0)) {
-            assertEquals(null, NativeCore.exportVolumes("1-2".toByteArray(), 5, size))
+            assertEquals(null, NativeCore.exportPlan("1-2".toByteArray(), 5, size))
         }
-        for (input in listOf("2-1", "1,", "3-5-7", "2147483648", "１２")) {
-            assertEquals(null, NativeCore.exportVolumes(input.toByteArray(), 5, 1))
+        val skipped = checkNotNull(NativeCore.exportPlan("4,2-1,1".toByteArray(), 5, 2))
+        assertEquals(listOf(listOf(1), listOf(0, 3)), skipped.map { it.toList() })
+        for (input in listOf("1,", "3-5-7", "2147483648", "１２")) {
+            assertEquals(null, NativeCore.exportPlan(input.toByteArray(), 5, 1))
         }
     }
 

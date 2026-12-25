@@ -85,12 +85,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cacheRetry(
     cache_retry(stopped != 0, cancelled != 0, failures).into()
 }
 
-fn export_range(item: &str) -> Option<(&str, &str)> {
-    let (start, end) = item.split_once('-').unwrap_or((item, item));
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    (digits(start) && digits(end)).then_some((start, end))
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportScope(
     env: JNIEnv,
@@ -102,33 +96,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportScope(
     };
     // The dialog checks syntax only. Parsing and reversed ranges belong to the exporter.
     std::str::from_utf8(&bytes)
-        .is_ok_and(|text| text.split(',').all(|item| export_range(item).is_some()))
+        .is_ok_and(crate::api::epub::valid_scope)
         .into()
 }
 
-fn export_chapters(text: &str, count: i32) -> Option<Vec<i32>> {
-    let mut selected = HashSet::new();
-    let mut indices = Vec::new();
-    for item in text.split(',') {
-        let (first, last) = export_range(item)?;
-        let start = first.parse::<i32>().ok()?;
-        let end = last.parse::<i32>().ok()?;
-        if start < 0 || start > end {
-            // Android reports reversed ranges in the app log.
-            return None;
-        }
-        for chapter in start..=end.min(count) {
-            if selected.insert(chapter) {
-                indices.push(chapter - 1);
-            }
-        }
-    }
-    indices.sort_unstable();
-    Some(indices)
-}
-
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportVolumes(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportPlan(
     mut env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -137,16 +110,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportVolumes
 ) -> jobjectArray {
     let result = (|| {
         let bytes = env.convert_byte_array(&input).ok()?;
-        let indices = export_chapters(std::str::from_utf8(&bytes).ok()?, count)?;
-        // Keep the original failure timing for zero-based input and invalid sizes.
-        if size <= 0 || indices.first() == Some(&-1) {
-            return None;
-        }
-        let volumes = indices.chunks(size as usize);
-        let result = env
-            .new_object_array(volumes.len().try_into().ok()?, "[I", JObject::null())
-            .ok()?;
-        for (i, volume) in volumes.enumerate() {
+        let scope = std::str::from_utf8(&bytes).ok()?;
+        let plan = crate::api::epub::plan(scope, count, size)?;
+        let volumes = plan.chapters.chunks(plan.size);
+        let len = i32::try_from(volumes.len()).ok()?.checked_add(1)?;
+        let result = env.new_object_array(len, "[I", JObject::null()).ok()?;
+        let rows = std::iter::once(plan.reversed.as_slice()).chain(volumes);
+        for (i, volume) in rows.enumerate() {
             let rows = env.new_int_array(volume.len() as i32).ok()?;
             env.set_int_array_region(&rows, 0, volume).ok()?;
             let rows = env.auto_local(rows);
@@ -462,14 +432,6 @@ mod tests {
         assert!(!cache_retry(false, false, 3));
         assert!(cache_retry(false, true, 3));
         assert!(!cache_retry(true, true, 0));
-    }
-
-    #[test]
-    fn custom_export_clips_before_materializing_ranges() {
-        let indices = export_chapters("3,0-2,2-2147483647", 4);
-        assert_eq!(indices, Some(vec![-1, 0, 1, 2, 3]));
-        assert_eq!(export_chapters("5-2", 9), None);
-        assert_eq!(export_chapters("1,", 9), None);
     }
 
     #[test]

@@ -6,6 +6,8 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.chapterResource
+import com.farfarfun.funread.api.publicResource
 import com.farfarfun.funread.base.BaseService
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
@@ -24,7 +26,7 @@ import com.farfarfun.funread.help.book.getExportFileName
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.exportVolumes
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.FileDoc
@@ -65,13 +67,11 @@ import me.ag2s.epublib.domain.Resource
 import me.ag2s.epublib.domain.TOCReference
 import me.ag2s.epublib.epub.EpubWriter
 import me.ag2s.epublib.epub.EpubWriterProcessor
-import me.ag2s.epublib.util.ResourceUtil
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
 import java.nio.charset.Charset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
-import kotlin.math.min
 
 /**
  * 导出书籍服务
@@ -383,25 +383,6 @@ class ExportBookService : BaseService() {
         }
     }
 
-    private fun render(model: String, vararg fields: String): ByteArray? {
-        if (!NativeCore.available) return null
-        return NativeCore.epubHtml(model.toCharArray(), Array(fields.size) { fields[it].toCharArray() },
-            AppPattern.unicodeSpaces)
-    }
-
-    private fun chapterResource(title: String, text: String, model: String, href: String): Resource {
-        return render(model, title, text)?.let { Resource(it, href) }
-            ?: ResourceUtil.createChapterResource(title, text, model, href)
-    }
-
-    private fun publicResource(
-        name: String, author: String, intro: String?, kind: String?, words: String?, model: String, href: String
-    ): Resource {
-        return render(model, name, author, intro.orEmpty(), kind.orEmpty(), words.orEmpty())
-            ?.let { Resource(it, href) }
-            ?: ResourceUtil.createPublicResource(name, author, intro, kind, words, model, href)
-    }
-
     private fun setAssets(doc: FileDoc, book: Book, epubBook: EpubBook): String {
         val customPath = doc.find("Asset")
         val contentModel = if (customPath == null) {//使用内置模板
@@ -588,7 +569,7 @@ class ExportBookService : BaseService() {
                 )
             }
             val chapterResource = chapterResource(
-                title.replace("\uD83D\uDD12", ""),
+                title,
                 content1,
                 contentModel,
                 "Text/chapter_${index}.html"
@@ -679,31 +660,15 @@ class ExportBookService : BaseService() {
             exportMsg.remove(book.bookUrl)
             postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
             val currentTimeMillis = System.currentTimeMillis()
-            val count = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-            val volumes = if (NativeCore.available) {
-                NativeCore.exportVolumes(scopeStr.toByteArray(), count, size)
-            } else null
-            val scope by lazy { parseScope(scopeStr, count) }
-            val selected = volumes?.sumOf { it.size } ?: scope.size
-
+            val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            val volumes = exportVolumes(scopeStr, chapters.size, size)
+            val selected = volumes.sumOf { it.size }
             val fileDoc = FileDoc.fromDir(path)
-
-            val (contentModel, epubList) = createEpubs(book, fileDoc, volumes?.size ?: paresNumOfEpub(selected, size))
+            val (contentModel, epubList) = createEpubs(book, fileDoc, volumes.size)
             var progressBar = 0.0
             epubList.forEachIndexed { index, ep ->
                 val (filename, epubBook) = ep
-                val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
-                val rows = volumes?.get(index)
-                val part = if (rows != null && rows.last() < chapters.size) {
-                    rows.map(chapters::get)
-                } else {
-                    // Preserve the original errors if the directory shrinks during export.
-                    val matches = chapters.filterIndexed { i, _ -> i in scope }
-                    if (matches.isEmpty()) {
-                        throw RuntimeException("书籍<${book.name}>(${index + 1})未找到章节信息")
-                    }
-                    matches.subList(index * size, min(selected, (index + 1) * size))
-                }
+                val part = volumes[index].map(chapters::get)
                 setEpubContent(contentModel, book, epubBook, part) {
                     // 将章节写入内存时更新进度条
                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
@@ -772,7 +737,7 @@ class ExportBookService : BaseService() {
                     epubBook.addSection(
                         title,
                         chapterResource(
-                            title.replace("\uD83D\uDD12", ""),
+                            title,
                             content1,
                             contentModel,
                             "Text/chapter_${index}.html"
@@ -841,53 +806,6 @@ class ExportBookService : BaseService() {
                 // 导出到webdav
                 AppWebDav.exportWebDav(bookDoc.uri, filename)
             }
-        }
-
-        /**
-         * 解析 分割epub后的数量
-         *
-         * @param total 章节总数
-         * @param size 每个epub文件包含多少章节
-         */
-        private fun paresNumOfEpub(total: Int, size: Int): Int {
-            val i = total % size
-            var result = total / size
-            if (i > 0) {
-                result++
-            }
-            return result
-        }
-
-        /**
-         * 解析范围字符串
-         *
-         * @param scope 范围字符串
-         * @return 范围
-         *
-         * @since 2023/5/22
-         * @author Discut
-         */
-        private fun parseScope(scope: String, count: Int): Set<Int> {
-            val split = scope.split(",")
-
-            val result = linkedSetOf<Int>()
-            for (s in split) {
-                val v = s.split("-")
-                if (v.size != 2) {
-                    val index = s.toInt() - 1
-                    if (index < count) result.add(index)
-                    continue
-                }
-                val left = v[0].toInt()
-                val right = v[1].toInt()
-                if (left > right) {
-                    AppLog.put("Error expression : $s; left > right")
-                    continue
-                }
-                for (i in left..min(right, count))
-                    result.add(i - 1)
-            }
-            return result
         }
     }
 }

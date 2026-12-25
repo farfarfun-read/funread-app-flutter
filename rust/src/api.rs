@@ -2,6 +2,7 @@ pub(crate) mod aloud;
 pub(crate) mod auto_page;
 mod bookmarks;
 pub(crate) mod books;
+pub(crate) mod epub;
 mod favorites;
 pub(crate) mod page_keys;
 pub(crate) mod pages;
