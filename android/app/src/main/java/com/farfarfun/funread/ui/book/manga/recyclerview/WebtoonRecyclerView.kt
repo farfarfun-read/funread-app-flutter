@@ -12,6 +12,7 @@ import android.view.animation.DecelerateInterpolator
 import androidx.core.animation.doOnEnd
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.farfarfun.funread.api.mangaPan
 import com.farfarfun.funread.utils.findCenterViewPosition
 import kotlin.math.abs
 
@@ -93,21 +94,11 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         return super.dispatchNestedPreScroll(dx, dy, consumed, offsetInWindow, type)
     }
 
-    private fun getPositionX(positionX: Float): Float {
-        if (currentScale < 1) {
-            return 0f
-        }
-        val maxPositionX = halfWidth * (currentScale - 1)
-        return positionX.coerceIn(-maxPositionX, maxPositionX)
-    }
+    private fun getPositionX(positionX: Float) =
+        mangaPan(currentScale, halfWidth, halfWidth, positionX)
 
-    private fun getPositionY(positionY: Float): Float {
-        if (currentScale < 1) {
-            return (originalHeight / 2 - halfHeight).toFloat()
-        }
-        val maxPositionY = halfHeight * (currentScale - 1)
-        return positionY.coerceIn(-maxPositionY, maxPositionY)
-    }
+    private fun getPositionY(positionY: Float) =
+        mangaPan(currentScale, halfHeight, originalHeight / 2, positionY)
 
     private fun zoom(
         fromRate: Float,

@@ -10,6 +10,9 @@ import com.farfarfun.funread.api.MangaAuto
 import com.farfarfun.funread.api.mangaMotion
 import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaRows
+import com.farfarfun.funread.api.mangaTap
+import com.farfarfun.funread.api.mangaPan
+import com.farfarfun.funread.help.glide.progress.ProgressManager
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode
@@ -45,6 +48,54 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    @Test
+    fun recycledImagesReleaseOnlyTheirOwnProgressSubscription() {
+        val url = "https://offline.invalid/1"
+        val first = mutableListOf<Int>()
+        val second = mutableListOf<Int>()
+        val cancel = ProgressManager.subscribe(url) { _, percent, _, _ -> first.add(percent) }
+        val finish = ProgressManager.subscribe("$url,{}") { _, percent, _, _ -> second.add(percent) }
+        try {
+            ProgressManager.LISTENER.onProgress(url, 1, 3, false)
+            cancel()
+            ProgressManager.LISTENER.onProgress(url, 2, 3, false)
+            ProgressManager.LISTENER.onProgress(url, 3, -1, true)
+            finish()
+            ProgressManager.LISTENER.onProgress(url, 1, 2, false)
+            assertEquals(listOf(0, 33), first)
+            assertEquals(listOf(0, 33, 66, 100), second)
+        } finally {
+            cancel()
+            finish()
+        }
+    }
+
+    @Test
+    fun mangaGesturesKeepOriginalTapEdgesAndPanBounds() {
+        for (size in listOf(0, 320, 1081)) {
+            val a = size * .33f
+            val b = size * .66f
+            val points = listOf(-1f, 0f, Math.nextDown(a), a, Math.nextDown(b), b, size.toFloat(), Float.NaN)
+            for (x in points) for (y in points) for (disabled in listOf(true, false)) {
+                val expected = when {
+                    x >= a && x < b && y >= a && y < b -> 0
+                    !disabled && x >= 0 && x < a && y >= b && y < size -> 1
+                    !disabled && x >= b && x < size && y >= b && y < size -> 2
+                    else -> -1
+                }
+                assertEquals(expected, mangaTap(x, y, size, size, disabled))
+            }
+            for (scale in listOf(.5f, .91f, 1f, 1.5f, 3f)) {
+                val half = (size / scale.coerceAtMost(1f)).toInt() / 2
+                val limit = half * (scale - 1)
+                for (offset in listOf(-2000f, -1f, 0f, 125f, 2000f)) {
+                    val expected = if (scale < 1) (size / 2 - half).toFloat() else offset.coerceIn(-limit, limit)
+                    assertEquals(expected, mangaPan(scale, half, size / 2, offset), 0f)
+                }
+            }
+        }
+    }
+
     @Test
     fun mangaChapterRowsRetainOnlyAdjacentDeduplicationAndVolumeTitles() {
         assumeTrue(NativeCore.available)

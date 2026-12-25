@@ -331,6 +331,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onDestroy() {
+        binding.recyclerView.adapter = null
         ReadManga.unregister(this)
         super.onDestroy()
     }

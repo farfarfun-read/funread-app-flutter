@@ -1,3 +1,52 @@
+pub(crate) fn pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
+    if scale < 1.0 {
+        return initial_half.saturating_sub(half) as f32;
+    }
+    let limit = half.max(0) as f32 * (scale - 1.0);
+    if limit.is_nan() {
+        return offset;
+    }
+    offset.clamp(-limit, limit)
+}
+
+#[test]
+fn zoom_out_centers_the_expanded_view_and_zoom_in_bounds_drag() {
+    assert_eq!(pan(0.5, 640, 320, 10.0), -320.0);
+    assert_eq!(pan(1.0, 320, 320, -10.0), 0.0);
+    assert_eq!(pan(1.5, 320, 320, 170.0), 160.0);
+    assert_eq!(pan(2.0, 320, 320, -360.0), -320.0);
+}
+
+pub(crate) fn download(bytes: i64, total: i64, complete: bool) -> i32 {
+    if complete {
+        100
+    } else if total == -1 {
+        0
+    } else {
+        ((bytes as f32 / total as f32 * 100.0) as i32).clamp(0, 100)
+    }
+}
+
+pub(crate) fn tap(x: f32, y: f32, width: i32, height: i32, disabled: bool) -> i32 {
+    match super::tap::tap_zone(x, y, width as f32, height as f32, false) {
+        4 => 0,
+        6 if !disabled => 1,
+        8 if !disabled => 2,
+        _ => -1,
+    }
+}
+
+#[test]
+fn disabling_page_taps_keeps_the_center_menu_and_downloads_handle_unknown_sizes() {
+    assert_eq!(tap(33.0, 33.0, 100, 100, true), 0);
+    assert_eq!(tap(32.0, 66.0, 100, 100, true), -1);
+    assert_eq!(tap(32.0, 66.0, 100, 100, false), 1);
+    assert_eq!(tap(66.0, 66.0, 100, 100, false), 2);
+    assert_eq!(download(11, -1, false), 0);
+    assert_eq!(download(11, -1, true), 100);
+    assert_eq!(download(2, 3, false), 66);
+}
+
 // Modes are off, timed page turns and continuous scroll. Pausing keeps the requested mode.
 pub(crate) fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
     let [visible, menu, loading, horizontal, no_animation, no_snap] = flags;

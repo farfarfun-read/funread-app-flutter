@@ -38,6 +38,24 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
 
     private val minHeight = context.resources.displayMetrics.heightPixels * 2 / 3
 
+    private var unsubscribe: (() -> Unit)? = null
+
+    fun releaseProgress() {
+        unsubscribe?.invoke()
+        unsubscribe = null
+    }
+
+    private fun failed() {
+        releaseProgress()
+        mFlProgress.isVisible = true
+        mLoading.isGone = true
+        mRetry?.isVisible = true
+        mProgress.isGone = true
+        itemView.updateLayoutParams<ViewGroup.LayoutParams> {
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+        }
+    }
+
     fun initComponent(
         loading: ProgressBar,
         image: AppCompatImageView,
@@ -63,13 +81,12 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
         mLoading.isVisible = true
         mRetry?.isGone = true
         mProgress.isVisible = true
-        ProgressManager.removeListener(imageUrl)
-        ProgressManager.addListener(imageUrl) { _, percentage, _, _ ->
+        releaseProgress()
+        unsubscribe = ProgressManager.subscribe(imageUrl) { _, percentage, _, _ ->
             @SuppressLint("SetTextI18n")
             mProgress.text = "$percentage%"
         }
         try {
-            mImage.tag = imageUrl
             BookCover.loadManga(
                 context,
                 imageUrl,
@@ -82,13 +99,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                     target: Target<Drawable>,
                     isFirstResource: Boolean,
                 ): Boolean {
-                    mFlProgress.isVisible = true
-                    mLoading.isGone = true
-                    mRetry?.isVisible = true
-                    mProgress.isGone = true
-                    itemView.updateLayoutParams<ViewGroup.LayoutParams> {
-                        height = ViewGroup.LayoutParams.MATCH_PARENT
-                    }
+                    failed()
                     return false
                 }
 
@@ -99,6 +110,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                     dataSource: DataSource,
                     isFirstResource: Boolean,
                 ): Boolean {
+                    releaseProgress()
                     mFlProgress.isGone = true
                     if (!isHorizontal) {
                         itemView.updateLayoutParams<ViewGroup.LayoutParams> {
@@ -134,6 +146,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                 }
             }).into(mImage)
         } catch (e: Exception) {
+            failed()
             e.printOnDebug()
         }
 

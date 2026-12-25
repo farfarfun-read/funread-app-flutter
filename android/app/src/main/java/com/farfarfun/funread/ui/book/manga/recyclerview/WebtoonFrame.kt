@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.book.manga.recyclerview
 
 import android.content.Context
 import android.graphics.Rect
-import android.graphics.RectF
+import com.farfarfun.funread.api.mangaTap
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -34,10 +34,6 @@ class WebtoonFrame : FrameLayout {
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 
-    private val mcRect = RectF()
-    private val blRect = RectF()
-    private val brRect = RectF()
-
     private var mTouchMiddle: (() -> Unit)? = null
     fun onTouchMiddle(init: () -> Unit) = apply { this.mTouchMiddle = init }
     private var mNextPage: (() -> Unit)? = null
@@ -50,27 +46,12 @@ class WebtoonFrame : FrameLayout {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         recycler?.tapListener = { ev ->
-            when {
-                mcRect.contains(ev.rawX, ev.rawY) -> {
-                    mTouchMiddle?.invoke()
-                }
-
-                blRect.contains(ev.rawX, ev.rawY) && !disabledClickScroll -> {
-                    mPrevPage?.invoke()
-                }
-
-                brRect.contains(ev.rawX, ev.rawY) && !disabledClickScroll -> {
-                    mNextPage?.invoke()
-                }
+            when (mangaTap(ev.rawX, ev.rawY, width, height, disabledClickScroll)) {
+                0 -> mTouchMiddle?.invoke()
+                1 -> mPrevPage?.invoke()
+                2 -> mNextPage?.invoke()
             }
         }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        mcRect.set(width * 0.33f, height * 0.33f, width * 0.66f, height * 0.66f)
-        blRect.set(0f, height * 0.66f, width * 0.33f, height.toFloat())
-        brRect.set(width * 0.66f, height * 0.66f, width.toFloat(), height.toFloat())
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

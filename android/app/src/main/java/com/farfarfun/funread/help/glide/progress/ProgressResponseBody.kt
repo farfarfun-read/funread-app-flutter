@@ -43,9 +43,10 @@ class ProgressResponseBody internal constructor(
                 totalBytesRead += if (bytesRead == -1L) 0 else bytesRead
                 if (lastTotalBytesRead != totalBytesRead || bytesRead == -1L) {
                     lastTotalBytesRead = totalBytesRead
+                    val received = totalBytesRead
                     mainThreadHandler.post {
                         internalProgressListener.onProgress(
-                            url, totalBytesRead, contentLength(), bytesRead == -1L
+                            url, received, contentLength(), bytesRead == -1L
                         )
                     }
                 }

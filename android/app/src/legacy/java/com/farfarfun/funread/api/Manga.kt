@@ -90,3 +90,23 @@ internal fun mangaMotion(
     }
     return MangaMotion(running, option, option && !noSnap && mode != MangaAuto.Scroll, millis)
 }
+
+internal fun mangaDownload(bytes: Long, total: Long, complete: Boolean) = when {
+    complete -> 100
+    total == -1L -> 0
+    else -> (bytes * 1f / total * 100f).toInt().coerceIn(0, 100)
+}
+
+internal fun mangaTap(x: Float, y: Float, width: Int, height: Int, disabled: Boolean) = when {
+    x >= width * .33f && x < width * .66f && y >= height * .33f && y < height * .66f -> 0
+    disabled || y < height * .66f || y >= height || !y.isFinite() -> -1
+    x >= 0 && x < width * .33f -> 1
+    x >= width * .66f && x < width -> 2
+    else -> -1
+}
+
+internal fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float): Float {
+    if (scale < 1) return (initialHalf - half).toFloat()
+    val limit = half * (scale - 1)
+    return offset.coerceIn(-limit, limit)
+}

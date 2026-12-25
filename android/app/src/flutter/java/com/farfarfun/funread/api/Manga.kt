@@ -42,3 +42,12 @@ internal fun mangaMotion(
     ))
     return MangaMotion(MangaAuto.entries[state[0]], state[1] != 0, state[2] != 0, state[3])
 }
+
+internal fun mangaDownload(bytes: Long, total: Long, complete: Boolean) =
+    NativeCore.mangaDownload(bytes, total, complete)
+
+internal fun mangaTap(x: Float, y: Float, width: Int, height: Int, disabled: Boolean) =
+    NativeCore.mangaTap(x, y, width, height, disabled)
+
+internal fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float) =
+    NativeCore.mangaPan(scale, half, initialHalf, offset)

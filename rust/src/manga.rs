@@ -2,7 +2,7 @@ use crate::api::manga::*;
 use crate::content::read;
 use jni::JNIEnv;
 use jni::objects::{JBooleanArray, JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
-use jni::sys::{jboolean, jcharArray, jfloatArray, jint, jintArray};
+use jni::sys::{jboolean, jcharArray, jfloat, jfloatArray, jint, jintArray, jlong};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -185,4 +185,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaMotion(
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaDownload(
+    _env: JNIEnv,
+    _object: JObject,
+    bytes: jlong,
+    total: jlong,
+    complete: jboolean,
+) -> jint {
+    download(bytes, total, complete != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaTap(
+    _env: JNIEnv,
+    _object: JObject,
+    x: jfloat,
+    y: jfloat,
+    width: jint,
+    height: jint,
+    disabled: jboolean,
+) -> jint {
+    tap(x, y, width, height, disabled != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPan(
+    _env: JNIEnv,
+    _object: JObject,
+    scale: jfloat,
+    half: jint,
+    initial_half: jint,
+    offset: jfloat,
+) -> jfloat {
+    pan(scale, half, initial_half, offset)
 }

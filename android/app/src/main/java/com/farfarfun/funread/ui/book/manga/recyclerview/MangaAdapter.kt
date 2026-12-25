@@ -22,7 +22,6 @@ import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter.Companion.TYPE_FOOTER_VIEW
 import com.farfarfun.funread.databinding.ItemBookMangaEdgeBinding
 import com.farfarfun.funread.databinding.ItemBookMangaPageBinding
-import com.farfarfun.funread.help.glide.progress.ProgressManager
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
@@ -39,6 +38,7 @@ import com.farfarfun.funread.utils.dpToPx
 class MangaAdapter(private val context: Context) :
     RecyclerView.Adapter<RecyclerView.ViewHolder>(), PreloadModelProvider<Any> {
 
+    private val requests = Glide.with(context)
     private val inflater: LayoutInflater = LayoutInflater.from(context)
     private lateinit var mConfig: MangaColorFilterConfig
     private var mTransformation: BitmapTransformation? = null
@@ -97,10 +97,7 @@ class MangaAdapter(private val context: Context) :
             binding.retry.setOnClickListener {
                 val item = getItem(bindingAdapterPosition)
                 if (item is MangaPage) {
-                    val isLastImage = item.imageCount > 0 && item.index == item.imageCount - 1
-                    loadImageWithRetry(
-                        item.mImageUrl, isHorizontal, isLastImage, mTransformation
-                    )
+                    onBind(item)
                 }
             }
         }
@@ -173,10 +170,8 @@ class MangaAdapter(private val context: Context) :
                 vh.itemView.updateLayoutParams<ViewGroup.LayoutParams> {
                     height = MATCH_PARENT
                 }
-                Glide.with(context).clear(vh.binding.image)
-                if (vh.binding.image.tag is String) {
-                    ProgressManager.removeListener(vh.binding.image.tag as String)
-                }
+                vh.releaseProgress()
+                requests.clear(vh.binding.image)
             }
         }
     }
