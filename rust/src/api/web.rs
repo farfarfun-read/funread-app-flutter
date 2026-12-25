@@ -1,5 +1,14 @@
 use crate::codec::kotlin_space;
 
+// Existing installations may store ports above the picker maximum.
+pub(crate) fn service_port(port: i32) -> i32 {
+    if (1024..=65530).contains(&port) {
+        port
+    } else {
+        1122
+    }
+}
+
 pub(crate) fn web_back(custom: bool, can_go_back: bool, history: i32, fullscreen: bool) -> i32 {
     if custom {
         1
@@ -177,6 +186,16 @@ pub(crate) fn mime_type(extension: &[u8]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_port_keeps_legacy_values_and_leaves_a_socket_port() {
+        for port in [1024, 60000, 65530] {
+            assert_eq!(service_port(port), port);
+        }
+        for port in [i32::MIN, 1023, 65531, i32::MAX] {
+            assert_eq!(service_port(port), 1122);
+        }
+    }
 
     #[test]
     fn web_back_prioritizes_custom_views_before_history_and_fullscreen() {

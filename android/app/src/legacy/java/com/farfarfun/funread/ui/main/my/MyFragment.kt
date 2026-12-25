@@ -81,7 +81,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             putPrefBoolean(PreferKey.webService, WebService.isRun)
             addPreferencesFromResource(R.xml.pref_main)
             findPreference<SwitchPreference>("webService")?.onLongClick {
-                if (!WebService.isRun) {
+                if (WebService.hostAddress.isEmpty()) {
                     return@onLongClick false
                 }
                 context?.selector(arrayListOf("复制地址", "浏览器打开")) { _, i ->
@@ -95,7 +95,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             observeEventSticky<String>(EventBus.WEB_SERVICE) {
                 findPreference<SwitchPreference>(PreferKey.webService)?.let {
                     it.isChecked = WebService.isRun
-                    it.summary = if (WebService.isRun) {
+                    it.summary = if (WebService.hostAddress.isNotEmpty()) {
                         WebService.hostAddress
                     } else {
                         getString(R.string.web_service_desc)

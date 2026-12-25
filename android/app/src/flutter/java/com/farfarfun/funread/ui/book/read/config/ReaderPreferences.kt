@@ -11,7 +11,10 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.lib.theme.getSecondaryTextColor
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.numberBounds
+import com.farfarfun.funread.api.numberSetting
+import com.farfarfun.funread.api.saveNumberSetting
+import com.farfarfun.funread.api.readerSettingChange
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -105,7 +108,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         if (key == null || items.none { it["key"] == key }) return
         channel.invokeMethod("rows", rows())
-        when (checkNotNull(NativeCore.readerSettingChange(key))) {
+        when (readerSettingChange(key)) {
             "recreate" -> activity?.recreate()
             "statusBar" -> {
                 ReadBookConfig.hideStatusBar = prefs.getBoolean(key, false)
@@ -160,12 +163,15 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
                 )
                 key == "customPageKey" -> PageKeyDialog(requireContext()).show()
                 key == "clickRegionalConfig" -> (activity as? ReadBookActivity)?.showClickRegionalConfig()
-                key == PreferKey.pageTouchSlop -> NumberPickerDialog(requireContext())
-                    .setTitle(getString(R.string.page_touch_slop_dialog_title))
-                    .setMaxValue(9999)
-                    .setMinValue(0)
-                    .setValue(AppConfig.pageTouchSlop)
-                    .show { AppConfig.pageTouchSlop = it }
+                key == PreferKey.pageTouchSlop -> {
+                    val bounds = checkNotNull(numberBounds(key))
+                    NumberPickerDialog(requireContext())
+                        .setTitle(getString(R.string.page_touch_slop_dialog_title))
+                        .setMaxValue(bounds.last)
+                        .setMinValue(bounds.first)
+                        .setValue(numberSetting(key))
+                        .show { saveNumberSetting(key, it) }
+                }
             }
         }
         return null

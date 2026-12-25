@@ -17,6 +17,7 @@ import splitties.systemservices.connectivityManager
 @SuppressLint("ObsoleteSdkInt")
 class NetworkChangedListener(private val context: Context) {
 
+    var onNetworkLost: (() -> Unit)? = null
     var onNetworkChanged: (() -> Unit)? = null
 
     private val receiver: NetworkChangedReceiver? by lazy {
@@ -29,6 +30,10 @@ class NetworkChangedListener(private val context: Context) {
     private val networkCallback: ConnectivityManager.NetworkCallback? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             return@lazy object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    onNetworkLost?.invoke()
+                }
+
                 override fun onAvailable(network: Network) {
                     onNetworkChanged?.invoke()
                 }

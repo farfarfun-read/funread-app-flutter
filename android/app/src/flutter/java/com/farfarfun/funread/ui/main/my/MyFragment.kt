@@ -21,7 +21,6 @@ import com.farfarfun.funread.ui.file.FileManageActivity
 import com.farfarfun.funread.ui.replace.ReplaceRuleActivity
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.observeEventSticky
 import com.farfarfun.funread.utils.openUrl
@@ -62,12 +61,6 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
         when (key) {
             "recordLog" -> LogUtils.upLevel()
-            PreferKey.webService -> {
-                val enabled = getPrefBoolean(PreferKey.webService)
-                if (enabled != WebService.isRun) {
-                    if (enabled) WebService.start(requireContext()) else WebService.stop(requireContext())
-                }
-            }
         }
     }
 
@@ -103,9 +96,13 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
                 putPrefString(PreferKey.themeMode, mode)
                 view?.post { context?.let { ThemeConfig.applyDayNight(it) } }
             }
-            "webService" -> putPrefBoolean(PreferKey.webService, call.arguments as Boolean)
-            "copy" -> if (WebService.isRun) requireContext().sendToClip(WebService.hostAddress)
-            "open" -> if (WebService.isRun) requireContext().openUrl(WebService.hostAddress)
+            "webService" -> if (call.arguments as Boolean) {
+                WebService.start(requireContext())
+            } else {
+                WebService.stop(requireContext())
+            }
+            "copy" -> if (WebService.hostAddress.isNotEmpty()) requireContext().sendToClip(WebService.hostAddress)
+            "open" -> if (WebService.hostAddress.isNotEmpty()) requireContext().openUrl(WebService.hostAddress)
             else -> error("Unknown preference")
         }
         return null

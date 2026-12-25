@@ -8,7 +8,6 @@ import com.farfarfun.funread.api.controller.BookSourceController
 import com.farfarfun.funread.api.controller.ReplaceRuleController
 import com.farfarfun.funread.api.controller.RssSourceController
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.stackTraceStr
@@ -25,7 +24,6 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
     private val assetsWeb = AssetsWeb("web")
 
     override fun serve(session: IHTTPSession): Response {
-        WebService.serve()
         var returnData: ReturnData? = null
         val ct = ContentType(session.headers["content-type"]).tryUTF8()
         session.headers["content-type"] = ct.contentTypeHeader

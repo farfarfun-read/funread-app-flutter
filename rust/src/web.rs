@@ -156,3 +156,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
         .and_then(|ext| env.new_string(mime_type(&ext)));
     result.map_or(ptr::null_mut(), |s| s.into_raw())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webServicePort(
+    _env: JNIEnv,
+    _object: JObject,
+    port: jint,
+) -> jint {
+    service_port(port)
+}

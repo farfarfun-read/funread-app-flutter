@@ -472,3 +472,7 @@ MainViewModel 将刷新请求交给 ShelfRefresh，队列由主线程串行修�
 ### 主题与阅读器选色
 
 ReaderColor 在 Flutter 持有颜色草稿，支持预设、色阶、饱和度与亮度平面、色相和十六进制输入。确认时宿主检查 RGB 范围，从弹窗参数恢复偏好键或阅读设置目标，取消不写入。主题背景色经 Rust 判断昼夜亮度边界，阅读器继续使用原有颜色变更通知。Android 选色库与旧偏好弹窗限 legacy 使用。
+
+### 数字设置和 Web 服务
+
+Flutter 数字输入 → NumberSettings → Rust reader_settings 校验七个键的取值范围，保留已存端口至 65530 的兼容规则。WebService 持有系统通知和锁，监听端口和唤醒偏好。WebSession 成对绑定 HTTP 和 WebSocket，两个成功后才发布运行态。换端口先关闭旧监听，新端口失败释放两端并停服，保存的端口不自动回滚。网络变化在主线程按已绑定端口重建地址，断网时地址可为空。请求处理不再自行启动服务。服务器和会话资源编排仍在 Kotlin。

@@ -1,3 +1,15 @@
+pub(crate) fn number_bounds(key: &str) -> Option<[i32; 2]> {
+    Some(match key {
+        "preDownloadNum" | "pageTouchSlop" => [0, 9999],
+        "threadCount" => [1, 999],
+        "webPort" => [1024, 60000],
+        "bitmapCacheSize" => [1, 1024],
+        "imageRetainNum" => [0, 999],
+        "sourceEditMaxLine" => [10, i32::MAX],
+        _ => return None,
+    })
+}
+
 pub(crate) fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
     if !visible || automatic || value == -1 {
         -1.0
@@ -92,6 +104,13 @@ mod tests {
         assert_eq!(keep_awake(-1, 30000, false), -1);
         assert_eq!(keep_awake(60, 30000, true), -1);
         assert_eq!(keep_awake(i32::MAX, 0, false), 2147483647000);
+    }
+
+    #[test]
+    fn numeric_preferences_accept_only_known_keys() {
+        assert_eq!(number_bounds("sourceEditMaxLine"), Some([10, i32::MAX]));
+        assert_eq!(number_bounds("webPort"), Some([1024, 60000]));
+        assert_eq!(number_bounds("webService"), None);
     }
 
     #[test]

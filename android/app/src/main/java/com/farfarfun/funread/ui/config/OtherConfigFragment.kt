@@ -17,9 +17,10 @@ import com.farfarfun.funread.help.AppFreezeMonitor
 import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CheckSource
-import com.farfarfun.funread.model.ImageProvider
+import com.farfarfun.funread.api.numberBounds
+import com.farfarfun.funread.api.numberSetting
+import com.farfarfun.funread.api.saveNumberSetting
 import com.farfarfun.funread.receiver.SharedReceiverActivity
-import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.LogUtils
@@ -51,17 +52,12 @@ class OtherConfigFragment : SettingsFragment(),
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         putPrefBoolean(PreferKey.processText, isProcessTextEnabled())
         addPreferencesFromResource(R.xml.pref_config_other)
+        numberTitles.keys.forEach { key -> upPreferenceSummary(key, numberSetting(key).toString()) }
         upPreferenceSummary(PreferKey.userAgent, AppConfig.userAgent)
-        upPreferenceSummary(PreferKey.preDownloadNum, AppConfig.preDownloadNum.toString())
-        upPreferenceSummary(PreferKey.threadCount, AppConfig.threadCount.toString())
-        upPreferenceSummary(PreferKey.webPort, AppConfig.webPort.toString())
         AppConfig.defaultBookTreeUri?.let {
             upPreferenceSummary(PreferKey.defaultBookTreeUri, it)
         }
         upPreferenceSummary(PreferKey.checkSource, CheckSource.summary)
-        upPreferenceSummary(PreferKey.bitmapCacheSize, AppConfig.bitmapCacheSize.toString())
-        upPreferenceSummary(PreferKey.imageRetainNum, AppConfig.imageRetainNum.toString())
-        upPreferenceSummary(PreferKey.sourceEditMaxLine, AppConfig.sourceEditMaxLine.toString())
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -76,75 +72,37 @@ class OtherConfigFragment : SettingsFragment(),
         preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
     }
 
+    private val numberTitles = mapOf(
+        PreferKey.preDownloadNum to R.string.pre_download,
+        PreferKey.threadCount to R.string.threads_num_title,
+        PreferKey.webPort to R.string.web_port_title,
+        PreferKey.bitmapCacheSize to R.string.bitmap_cache_size,
+        PreferKey.imageRetainNum to R.string.image_retain_number,
+        PreferKey.sourceEditMaxLine to R.string.source_edit_text_max_line
+    )
+
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        when (preference.key) {
+        val key = preference.key ?: return false
+        numberTitles[key]?.let { title ->
+            val bounds = checkNotNull(numberBounds(key))
+            NumberPickerDialog(requireContext())
+                .setTitle(getString(title))
+                .setMaxValue(bounds.last)
+                .setMinValue(bounds.first)
+                .setValue(numberSetting(key))
+                .show { saveNumberSetting(key, it) }
+            return true
+        }
+        when (key) {
             PreferKey.userAgent -> showUserAgentDialog()
             PreferKey.defaultBookTreeUri -> localBookTreeSelect.launch {
                 title = getString(R.string.select_book_folder)
                 mode = HandleFileContract.DIR_SYS
             }
 
-            PreferKey.preDownloadNum -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.pre_download))
-                .setMaxValue(9999)
-                .setMinValue(0)
-                .setValue(AppConfig.preDownloadNum)
-                .show {
-                    AppConfig.preDownloadNum = it
-                }
-
-            PreferKey.threadCount -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.threads_num_title))
-                .setMaxValue(999)
-                .setMinValue(1)
-                .setValue(AppConfig.threadCount)
-                .show {
-                    AppConfig.threadCount = it
-                }
-
-            PreferKey.webPort -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.web_port_title))
-                .setMaxValue(60000)
-                .setMinValue(1024)
-                .setValue(AppConfig.webPort)
-                .show {
-                    AppConfig.webPort = it
-                }
-
             PreferKey.cleanCache -> confirmMaintenance(Maintenance.CACHE)
             PreferKey.uploadRule -> showDialogFragment<DirectLinkUploadConfig>()
             PreferKey.checkSource -> showDialogFragment<CheckSourceConfig>()
-            PreferKey.bitmapCacheSize -> {
-                NumberPickerDialog(requireContext())
-                    .setTitle(getString(R.string.bitmap_cache_size))
-                    .setMaxValue(1024)
-                    .setMinValue(1)
-                    .setValue(AppConfig.bitmapCacheSize)
-                    .show {
-                        AppConfig.bitmapCacheSize = it
-                        ImageProvider.bitmapLruCache.resize(ImageProvider.cacheSize)
-                    }
-            }
-            PreferKey.imageRetainNum -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.image_retain_number))
-                .setMaxValue(999)
-                .setMinValue(0)
-                .setValue(AppConfig.imageRetainNum)
-                .show {
-                    AppConfig.imageRetainNum = it
-                }
-
-            PreferKey.sourceEditMaxLine -> {
-                NumberPickerDialog(requireContext())
-                    .setTitle(getString(R.string.source_edit_text_max_line))
-                    .setMaxValue(Int.MAX_VALUE)
-                    .setMinValue(10)
-                    .setValue(AppConfig.sourceEditMaxLine)
-                    .show {
-                        AppConfig.sourceEditMaxLine = it
-                    }
-            }
-
             PreferKey.clearWebViewData -> confirmMaintenance(Maintenance.WEB)
             "localPassword" -> alertLocalPassword()
             PreferKey.shrinkDatabase -> confirmMaintenance(Maintenance.DATABASE)
@@ -153,24 +111,12 @@ class OtherConfigFragment : SettingsFragment(),
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
+        if (key != null && key in numberTitles) {
+            upPreferenceSummary(key, numberSetting(key).toString())
+            if (key == PreferKey.threadCount) postEvent(key, "")
+            return
+        }
         when (key) {
-            PreferKey.preDownloadNum -> {
-                upPreferenceSummary(key, AppConfig.preDownloadNum.toString())
-            }
-
-            PreferKey.threadCount -> {
-                upPreferenceSummary(key, AppConfig.threadCount.toString())
-                postEvent(PreferKey.threadCount, "")
-            }
-
-            PreferKey.webPort -> {
-                upPreferenceSummary(key, AppConfig.webPort.toString())
-                if (WebService.isRun) {
-                    WebService.stop(requireContext())
-                    WebService.start(requireContext())
-                }
-            }
-
             PreferKey.defaultBookTreeUri -> {
                 upPreferenceSummary(key, AppConfig.defaultBookTreeUri)
             }
@@ -201,17 +147,6 @@ class OtherConfigFragment : SettingsFragment(),
                 upPreferenceSummary(PreferKey.checkSource, CheckSource.summary)
             }
 
-            PreferKey.bitmapCacheSize -> {
-                upPreferenceSummary(key, AppConfig.bitmapCacheSize.toString())
-            }
-
-            PreferKey.imageRetainNum -> {
-                upPreferenceSummary(key, AppConfig.imageRetainNum.toString())
-            }
-
-            PreferKey.sourceEditMaxLine -> {
-                upPreferenceSummary(key, AppConfig.sourceEditMaxLine.toString())
-            }
         }
     }
 

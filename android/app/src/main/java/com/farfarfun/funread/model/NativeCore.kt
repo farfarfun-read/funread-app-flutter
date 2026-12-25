@@ -129,6 +129,8 @@ internal object NativeCore {
     external fun readerToolbar(local: Boolean, txt: Boolean, epub: Boolean, shelf: Boolean,
         dav: Boolean, addition: Boolean): Int
     external fun readerSourceActions(login: Boolean, vip: Boolean, paid: Boolean): Int
+    external fun numberBounds(key: String): IntArray?
+    external fun webServicePort(port: Int): Int
     external fun readerSettingChange(key: String): String?
     external fun doublePage(mode: Int, wide: Boolean, tablet: Boolean, animation: Int, current: Boolean): Boolean
     external fun pageBounds(

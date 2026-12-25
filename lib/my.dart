@@ -115,7 +115,9 @@ class _MyScreenState extends State<MyScreen> {
       );
     }
     final service = key == 'webService';
-    final summary = service && running ? _service!['address'] : entry['description'];
+    final address = running ? _service!['address'] as String? : null;
+    final hasAddress = service && address != null && address.isNotEmpty;
+    final summary = hasAddress ? address : entry['description'];
     final selected = (_config!['values'] as List).indexOf(_theme);
     return MergeSemantics(child: InkWell(
       onTap: () {
@@ -125,7 +127,7 @@ class _MyScreenState extends State<MyScreen> {
           _invoke(key, service ? !running : null);
         }
       },
-      onLongPress: service && running ? _address : null,
+      onLongPress: hasAddress ? _address : null,
       child: Container(
         constraints: const BoxConstraints(minHeight: 60),
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),

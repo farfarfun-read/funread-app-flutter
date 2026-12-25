@@ -811,3 +811,19 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cursorMove(
 ) -> jint {
     crate::api::selection::cursor_move(start != 0, from_start, from_end, recheck != 0) as jint
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_numberBounds(
+    mut env: JNIEnv,
+    _object: JObject,
+    key: JString,
+) -> jintArray {
+    let result = (|| {
+        let key: String = env.get_string(&key).ok()?.into();
+        let bounds = reader_settings::number_bounds(&key)?;
+        let output = env.new_int_array(2).ok()?;
+        env.set_int_array_region(&output, 0, &bounds).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

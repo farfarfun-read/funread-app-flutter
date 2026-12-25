@@ -56,5 +56,18 @@ void main() {
     await tester.tap(find.text('复制地址'));
     await tester.pumpAndSettle();
     expect(actions.last.method, 'copy');
+    for (final active in [true, false]) {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('service', {'running': active, 'address': ''})),
+        null,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(address), findsNothing);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, active);
+      await tester.longPress(find.text('Web 服务'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制地址'), findsNothing);
+    }
   });
 }

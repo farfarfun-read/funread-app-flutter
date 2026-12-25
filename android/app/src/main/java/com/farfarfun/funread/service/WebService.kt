@@ -1,6 +1,7 @@
 package com.farfarfun.funread.service
 
 import android.annotation.SuppressLint
+import android.content.SharedPreferences
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
@@ -17,7 +18,11 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.receiver.NetworkChangedListener
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.getPrefBoolean
-import com.farfarfun.funread.utils.getPrefInt
+import com.farfarfun.funread.utils.defaultSharedPreferences
+import com.farfarfun.funread.api.WebSession
+import com.farfarfun.funread.help.config.AppConfig
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.sendToClip
@@ -26,18 +31,18 @@ import com.farfarfun.funread.utils.startForegroundServiceCompat
 import com.farfarfun.funread.utils.startService
 import com.farfarfun.funread.utils.stopService
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.web.HttpServer
-import com.farfarfun.funread.web.WebSocketServer
 import splitties.init.appCtx
 import splitties.systemservices.powerManager
 import splitties.systemservices.wifiManager
 import java.io.IOException
 
-class WebService : BaseService() {
+class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     companion object {
         var isRun = false
+            private set
         var hostAddress = ""
+            private set
 
         fun start(context: Context) {
             context.startService<WebService>()
@@ -51,143 +56,103 @@ class WebService : BaseService() {
         fun stop(context: Context) {
             context.stopService<WebService>()
         }
-
-        fun serve() {
-            appCtx.startService<WebService> {
-                action = "serve"
-            }
-        }
     }
 
-    private val useWakeLock = appCtx.getPrefBoolean(PreferKey.webServiceWakeLock, false)
-    private val wakeLock: PowerManager.WakeLock by lazy {
-        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:WebService")
-            .apply {
-                setReferenceCounted(false)
-            }
-    }
-    private val wifiLock by lazy {
-        @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "funread:WebService")
-            ?.apply {
-                setReferenceCounted(false)
-            }
-    }
-    private var httpServer: HttpServer? = null
-    private var webSocketServer: WebSocketServer? = null
-    private var notificationList = mutableListOf(appCtx.getString(R.string.service_starting))
-    private val networkChangedListener by lazy {
-        NetworkChangedListener(this)
-    }
+    private val session = WebSession()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var notificationList = listOf(appCtx.getString(R.string.service_starting))
+    private val networkChangedListener = NetworkChangedListener(this)
 
-    @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
-        isRun = true
-        upTile(true)
-        networkChangedListener.register()
+        defaultSharedPreferences.registerOnSharedPreferenceChangeListener(this)
         networkChangedListener.onNetworkChanged = {
-            val addressList = NetworkUtils.getLocalIPAddress()
-            notificationList.clear()
-            if (addressList.any()) {
-                notificationList.addAll(addressList.map { address ->
-                    getString(
-                        R.string.http_ip,
-                        address.hostAddress,
-                        getPort()
-                    )
-                })
-                hostAddress = notificationList.first()
-            } else {
-                hostAddress = getString(R.string.network_connection_unavailable)
-                notificationList.add(hostAddress)
-            }
-            startForegroundNotification()
-            postEvent(EventBus.WEB_SERVICE, hostAddress)
+            lifecycleScope.launch { publishAddresses() }
+        }
+        networkChangedListener.onNetworkLost = networkChangedListener.onNetworkChanged
+        networkChangedListener.register()
+    }
+
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+        if (session.port == null) return
+        when (key) {
+            PreferKey.webPort -> upWebServer()
+            PreferKey.webServiceWakeLock -> updateLocks()
         }
     }
 
     @SuppressLint("WakelockTimeout")
+    @Suppress("DEPRECATION")
+    private fun updateLocks() {
+        if (session.port != null && getPrefBoolean(PreferKey.webServiceWakeLock, false)) {
+            if (wakeLock == null) {
+                wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:WebService")
+                wifiLock = wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "funread:WebService")
+            }
+            wakeLock?.let { if (!it.isHeld) it.acquire() }
+            wifiLock?.let { if (!it.isHeld) it.acquire() }
+        } else {
+            wakeLock?.let { if (it.isHeld) it.release() }
+            wifiLock?.let { if (it.isHeld) it.release() }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             IntentAction.stop -> stopSelf()
-            "copyHostAddress" -> sendToClip(hostAddress)
-            "serve" -> if (useWakeLock) {
-                wakeLock.acquire()
-                wifiLock?.acquire()
+            "copyHostAddress" -> {
+                if (hostAddress.isNotEmpty()) sendToClip(hostAddress)
+                if (session.port == null) stopSelf()
             }
-
             else -> upWebServer()
         }
-        return super.onStartCommand(intent, flags, startId)
+        return result
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        defaultSharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+        networkChangedListener.onNetworkChanged = null
+        networkChangedListener.onNetworkLost = null
         networkChangedListener.unRegister()
+        closeSession()
+        super.onDestroy()
+    }
+
+    private fun closeSession() {
+        session.stop()
+        updateLocks()
+        hostAddress = ""
         isRun = false
-        if (httpServer?.isAlive == true) {
-            httpServer?.stop()
-        }
-        if (webSocketServer?.isAlive == true) {
-            webSocketServer?.stop()
-        }
         postEvent(EventBus.WEB_SERVICE, "")
         upTile(false)
     }
 
     private fun upWebServer() {
-        if (httpServer?.isAlive == true) {
-            httpServer?.stop()
-        }
-        if (webSocketServer?.isAlive == true) {
-            webSocketServer?.stop()
-        }
-        val addressList = NetworkUtils.getLocalIPAddress()
-        if (addressList.any()) {
-            val port = getPort()
-            httpServer = HttpServer(port)
-            webSocketServer = WebSocketServer(port + 1)
-            try {
-                httpServer?.start()
-                webSocketServer?.start(1000 * 30) // 通信超时设置
-                notificationList.clear()
-                notificationList.addAll(addressList.map { address ->
-                    getString(
-                        R.string.http_ip,
-                        address.hostAddress,
-                        getPort()
-                    )
-                })
-                hostAddress = notificationList.first()
-                isRun = true
-                postEvent(EventBus.WEB_SERVICE, hostAddress)
-                startForegroundNotification()
-            } catch (e: IOException) {
-                toastOnUi(e.localizedMessage ?: "")
-                e.printOnDebug()
-                stopSelf()
-            }
-        } else {
-            toastOnUi("web service cant start, no ip address")
+        val addresses = NetworkUtils.getLocalIPAddress()
+        try {
+            if (addresses.isEmpty()) throw IOException(getString(R.string.network_connection_unavailable))
+            session.start(AppConfig.webPort)
+            updateLocks()
+            isRun = true
+            upTile(true)
+            publishAddresses(addresses)
+        } catch (e: IOException) {
+            closeSession()
+            toastOnUi(e.localizedMessage.orEmpty())
+            e.printOnDebug()
             stopSelf()
         }
     }
 
-    private fun getPort(): Int {
-        var port = getPrefInt(PreferKey.webPort, 1122)
-        if (port > 65530 || port < 1024) {
-            port = 1122
-        }
-        return port
+    private fun publishAddresses(addresses: List<java.net.InetAddress> = NetworkUtils.getLocalIPAddress()) {
+        val port = session.port ?: return
+        val urls = addresses.map { getString(R.string.http_ip, it.hostAddress, port) }
+        hostAddress = urls.firstOrNull().orEmpty()
+        notificationList = urls.ifEmpty { listOf(getString(R.string.network_connection_unavailable)) }
+        startForegroundNotification()
+        postEvent(EventBus.WEB_SERVICE, hostAddress)
     }
 
     /**
