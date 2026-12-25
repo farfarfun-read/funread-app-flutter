@@ -737,3 +737,44 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerTouch(
 ) -> jint {
     page_motion::touch(previous, event, [dx, dy], slop, selected != 0, dragged != 0) as jint
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_horizontalDrag(
+    _env: JNIEnv,
+    _object: JObject,
+    sx: jfloat,
+    sy: jfloat,
+    x: jfloat,
+    y: jfloat,
+    pointers: jint,
+    threshold: jint,
+    direction: jint,
+    last: jfloat,
+) -> jint {
+    page_motion::horizontal_drag([sx, sy], [x, y], pointers, threshold, direction, last)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlCorner(
+    _env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    x: jfloat,
+    y: jfloat,
+    direction: jint,
+) -> jint {
+    page_motion::corner([width, height], x, y, direction).unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlTouchY(
+    _env: JNIEnv,
+    _object: JObject,
+    height: jint,
+    start: jfloat,
+    y: jfloat,
+    direction: jint,
+) -> jfloat {
+    page_motion::curl_y(height, start, y, direction)
+}

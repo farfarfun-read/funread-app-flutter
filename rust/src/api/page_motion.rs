@@ -54,6 +54,65 @@ pub(crate) fn drag(delta_x: f32, delta_y: f32, slop_squared: i32) -> bool {
     x.wrapping_mul(x).wrapping_add(y.wrapping_mul(y)) > slop_squared
 }
 
+// Zero waits for slop, negative turns back, positive turns forward. Magnitude two cancels.
+pub(crate) fn horizontal_drag(
+    [sx, sy]: [f32; 2],
+    [x, y]: [f32; 2],
+    pointers: i32,
+    threshold: i32,
+    direction: i32,
+    last_x: f32,
+) -> i32 {
+    if pointers < 1 {
+        return 0;
+    }
+    let previous = match direction {
+        0 => {
+            if !drag(
+                x / pointers as f32 - sx,
+                y / pointers as f32 - sy,
+                threshold,
+            ) {
+                return 0;
+            }
+            // The original gesture uses the centroid for slop but the sum for turning.
+            x - sx > 0.0
+        }
+        1 => true,
+        2 => false,
+        _ => return 0,
+    };
+    match (previous, x.partial_cmp(&last_x)) {
+        (true, Some(std::cmp::Ordering::Less)) => -2,
+        (true, _) => -1,
+        (false, Some(std::cmp::Ordering::Greater)) => 2,
+        (false, _) => 1,
+    }
+}
+
+// Bits 0 and 1 choose the right and lower edge. None preserves the current corner.
+pub(crate) fn corner([width, height]: [i32; 2], x: f32, y: f32, direction: i32) -> Option<i32> {
+    let half = (width / 2) as f32;
+    let (x, y) = match direction {
+        0 => (x, y),
+        1 => (if x > half { x } else { width as f32 - x }, height as f32),
+        2 if x < half => (width as f32 - x, y),
+        _ => return None,
+    };
+    Some(i32::from(x > half) | (i32::from(y > (height / 2) as f32) << 1))
+}
+
+pub(crate) fn curl_y(height: i32, start: f32, y: f32, direction: i32) -> f32 {
+    let middle = start > (height / 3) as f32;
+    if direction == 2 && middle && start < (height / 2) as f32 {
+        1.0
+    } else if direction == 1 || (middle && start < (height.wrapping_mul(2) / 3) as f32) {
+        height as f32
+    } else {
+        y
+    }
+}
+
 pub(crate) fn scroll_offset(
     forward: bool,
     full_page: bool,
@@ -231,6 +290,34 @@ pub(crate) fn turn_delta(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horizontal_turns_use_the_original_centroid_and_change_direction_on_reversal() {
+        let step = |x, fingers, direction, last| {
+            horizontal_drag([80., 0.], [x, 0.], fingers, 25, direction, last)
+        };
+        assert_eq!(step(85., 1, 0, 85.), 0);
+        assert_eq!(step(86., 1, 0, 86.), -1);
+        assert_eq!(step(73., 1, 0, 73.), 1);
+        assert_eq!(step(150., 2, 0, 75.), 0);
+        assert_eq!(step(148., 2, 0, 74.), -1);
+        assert_eq!(step(91., 1, 1, 94.), -2);
+        assert_eq!(step(80., 1, 2, 79.), 2);
+        assert_eq!(step(80., 0, 2, 79.), 0);
+    }
+
+    #[test]
+    fn curl_corner_and_middle_band_keep_integer_division() {
+        assert_eq!(corner([320, 641], 160., 320., 0), Some(0));
+        assert_eq!(corner([320, 641], 160., 320., 1), Some(2));
+        assert_eq!(corner([320, 641], 160., 320., 2), None);
+        assert_eq!(corner([320, 641], 10., 10., 2), Some(1));
+        assert_eq!(curl_y(641, 213., 64., 2), 64.);
+        assert_eq!(curl_y(641, 214., 64., 2), 1.);
+        assert_eq!(curl_y(641, 320., 64., 2), 641.);
+        assert_eq!(curl_y(641, 427., 64., 2), 64.);
+        assert_eq!(curl_y(641, 10., 64., 1), 641.);
+    }
 
     #[test]
     fn only_an_uninterrupted_press_taps_and_cancel_can_finish_selection() {

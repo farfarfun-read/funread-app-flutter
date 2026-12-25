@@ -25,3 +25,7 @@ internal fun curlGeometry(width: Int, cx: Int, cy: Int, x: Float, y: Float, outp
 
 internal fun Touch.handle(event: TouchEvent, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean) =
     Touch.entries[NativeCore.readerTouch(ordinal, event.ordinal, dx, dy, slop, selected, dragged)]
+
+internal fun horizontalDrag(
+    sx: Float, sy: Float, x: Float, y: Float, pointers: Int, threshold: Int, direction: Int, last: Float
+) = NativeCore.horizontalDrag(sx, sy, x, y, pointers, threshold, direction, last)

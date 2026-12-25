@@ -41,7 +41,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
     }
 
     var isMoved = false
-    var noNext = true
 
     //移动方向
     var mDirection = PageDirection.NONE
@@ -138,8 +137,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
     fun onDown() {
         //是否移动
         isMoved = false
-        //是否存在下一章
-        noNext = false
         //是否正在执行动画
         isRunning = false
         //取消

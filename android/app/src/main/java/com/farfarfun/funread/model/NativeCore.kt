@@ -125,6 +125,11 @@ internal object NativeCore {
         forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
+    external fun horizontalDrag(
+        sx: Float, sy: Float, x: Float, y: Float, pointers: Int, threshold: Int, direction: Int, last: Float
+    ): Int
+    external fun curlCorner(width: Int, height: Int, x: Float, y: Float, direction: Int): Int
+    external fun curlTouchY(height: Int, start: Float, y: Float, direction: Int): Float
     external fun readerTouch(previous: Int, event: Int, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Int
     external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
     external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean

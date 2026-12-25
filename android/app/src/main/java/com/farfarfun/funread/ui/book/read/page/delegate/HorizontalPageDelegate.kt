@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
 import android.view.MotionEvent
+import com.farfarfun.funread.api.horizontalDrag
 import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
@@ -26,56 +27,36 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             }
 
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
-                onAnimStart(readView.defaultAnimationSpeed)
+                if (mDirection != PageDirection.NONE) onAnimStart(readView.defaultAnimationSpeed)
             }
         }
     }
 
     private fun onScroll(event: MotionEvent) {
-        val action: Int = event.action
-        val pointerUp =
-            action and MotionEvent.ACTION_MASK == MotionEvent.ACTION_POINTER_UP
-        val skipIndex = if (pointerUp) event.actionIndex else -1
-        // Determine focal point
-        var sumX = 0f
-        var sumY = 0f
-        val count: Int = event.pointerCount
-        for (i in 0 until count) {
-            if (skipIndex == i) continue
-            sumX += event.getX(i)
-            sumY += event.getY(i)
+        if (isMoved && mDirection == PageDirection.NONE) return
+        var x = 0f
+        var y = 0f
+        for (i in 0 until event.pointerCount) {
+            x += event.getX(i)
+            y += event.getY(i)
         }
-        val div = if (pointerUp) count - 1 else count
-        val focusX = sumX / div
-        val focusY = sumY / div
-        //判断是否移动了
+        val drag = horizontalDrag(startX, startY, x, y, event.pointerCount, readView.pageSlopSquare2,
+            mDirection.ordinal, if (isMoved) lastX else event.x)
+        if (drag == 0) return
         if (!isMoved) {
-            isMoved = pastPageSlop(focusX, focusY)
-            if (isMoved) {
-                if (sumX - startX > 0) {
-                    //如果上一页不存在
-                    if (!hasPrev()) {
-                        noNext = true
-                        return
-                    }
-                    setDirection(PageDirection.PREV)
-                } else {
-                    //如果不存在表示没有下一页了
-                    if (!hasNext()) {
-                        noNext = true
-                        return
-                    }
-                    setDirection(PageDirection.NEXT)
-                }
-                readView.setStartPoint(event.x, event.y, false)
+            isMoved = true
+            if (drag < 0) {
+                if (!hasPrev()) return
+                setDirection(PageDirection.PREV)
+            } else {
+                if (!hasNext()) return
+                setDirection(PageDirection.NEXT)
             }
+            readView.setStartPoint(event.x, event.y, false)
         }
-        if (isMoved) {
-            isCancel = if (mDirection == PageDirection.NEXT) sumX > lastX else sumX < lastX
-            isRunning = true
-            //设置触摸点
-            readView.setTouchPoint(sumX, sumY)
-        }
+        isCancel = drag == -2 || drag == 2
+        isRunning = true
+        readView.setTouchPoint(x, y)
     }
 
     protected fun releaseDelta(simulation: Boolean, right: Boolean, bottom: Boolean): IntArray {

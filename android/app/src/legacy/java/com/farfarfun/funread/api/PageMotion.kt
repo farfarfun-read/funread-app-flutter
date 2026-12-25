@@ -134,3 +134,14 @@ internal fun Touch.handle(event: TouchEvent, dx: Float, dy: Float, slop: Int, se
         else -> Touch.IGNORE
     }
 }
+
+internal fun horizontalDrag(
+    sx: Float, sy: Float, x: Float, y: Float, pointers: Int, threshold: Int, direction: Int, last: Float
+): Int {
+    if (pointers < 1) return 0
+    if (direction == 0 && !pageDrag(x / pointers - sx, y / pointers - sy, threshold)) return 0
+    val previous = if (direction == 0) x - sx > 0 else direction == 1
+    return if (previous) {
+        if (x < last) -2 else -1
+    } else if (x > last) 2 else 1
+}

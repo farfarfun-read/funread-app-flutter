@@ -33,6 +33,33 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun dragAndCornerBoundariesUsePageDirectionOrdinals() {
+        assumeTrue(NativeCore.available)
+        val directions = com.farfarfun.funread.ui.book.read.page.entities.PageDirection.entries
+        for (dir in directions) {
+            val previous = dir.name == "PREV"
+            val next = dir.name == "NEXT"
+            for (x in listOf(0f, 160f, 161f, 320f)) for (y in listOf(0f, 213f, 214f, 319f, 320f, 427f, 641f)) {
+                val corner = when {
+                    previous -> if (x == 160f) 2 else 3
+                    next && x >= 160 -> -1
+                    else -> (if (next || x > 160) 1 else 0) + (if (y > 320) 2 else 0)
+                }
+                val touch = when {
+                    next && y > 213 && y < 320 -> 1f
+                    previous || (y > 213 && y < 427) -> 641f
+                    else -> 25f
+                }
+                assertEquals(corner, NativeCore.curlCorner(320, 641, x, y, dir.ordinal))
+                assertEquals(touch, NativeCore.curlTouchY(641, y, 25f, dir.ordinal), 0f)
+            }
+        }
+        assertEquals(-1, NativeCore.horizontalDrag(80f, 0f, 148f, 0f, 2, 25, 0, 74f))
+        assertEquals(0, NativeCore.horizontalDrag(80f, 0f, 150f, 0f, 2, 25, 0, 75f))
+        assertEquals(2, NativeCore.horizontalDrag(80f, 0f, 75f, 0f, 1, 25, 2, 73f))
+    }
+
+    @Test
     fun readerTouchPreservesSlopAndSelectionPriority() {
         assumeTrue(NativeCore.available)
         fun Touch.input(event: TouchEvent, y: Float = 0f, selected: Boolean = false, dragged: Boolean = false) =
