@@ -330,6 +330,7 @@ internal object NativeCore {
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
     external fun shelfSettings(current: IntArray, draft: IntArray): IntArray?
+    external fun shelfFilter(query: String, fields: Array<String>): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
     external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean, natural: Boolean): IntArray?
     external fun visibleChapters(

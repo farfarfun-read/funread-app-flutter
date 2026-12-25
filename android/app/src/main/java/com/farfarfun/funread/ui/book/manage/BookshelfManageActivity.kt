@@ -19,7 +19,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
-import com.farfarfun.funread.help.book.contains
+import com.farfarfun.funread.api.shelfBooks
+import com.farfarfun.funread.api.shelfGroups
+import com.farfarfun.funread.api.shelfFilter
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
@@ -32,7 +34,6 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
@@ -42,7 +43,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,7 +159,7 @@ class BookshelfManageActivity :
     @SuppressLint("NotifyDataSetChanged")
     private fun initGroupData() {
         lifecycleScope.launch {
-            appDb.bookGroupDao.flowAll().catch {
+            shelfGroups().catch {
                 AppLog.put("书架管理界面获取分组数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect {
                 groupList.clear()
@@ -174,9 +174,7 @@ class BookshelfManageActivity :
         booksFlowJob?.cancel()
         booksFlowJob = lifecycleScope.launch {
             val bookSort = AppConfig.getBookSortByGroupId(viewModel.groupId)
-            appDb.bookDao.flowByGroup(viewModel.groupId).map { list ->
-                list.shelfOrder(bookSort)
-            }.catch {
+            shelfBooks(viewModel.groupId, bookSort).catch {
                 AppLog.put("书架管理界面获取书籍列表失败\n${it.localizedMessage}", it)
             }.flowOn(IO)
                 .conflate().collect {
@@ -188,18 +186,7 @@ class BookshelfManageActivity :
     }
 
     private fun upBookData() {
-        books?.let { books ->
-            val searchKey = searchView.query
-            if (searchKey.isNullOrEmpty()) {
-                adapter.setItems(books)
-            } else {
-                books.filter {
-                    it.contains(searchKey.toString())
-                }.let {
-                    adapter.setItems(it)
-                }
-            }
-        }
+        books?.let { adapter.setItems(it.shelfFilter(searchView.query.toString())) }
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {

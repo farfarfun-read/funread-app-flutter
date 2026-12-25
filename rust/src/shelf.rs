@@ -1,8 +1,28 @@
 use crate::api::shelf::*;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JIntArray, JLongArray, JObject, JObjectArray};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jintArray, jlong};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shelfFilter(
+    mut env: JNIEnv,
+    _object: JObject,
+    query: JString,
+    fields: JObjectArray,
+) -> jintArray {
+    let result = (|| {
+        let size = env.get_array_length(&fields).ok()?;
+        let query = env.get_string(&query).ok()?.to_bytes().to_vec();
+        let indices = shelf_filter(size, &query, |i| {
+            crate::search::key_at(&mut env, &fields, i)
+        })?;
+        let result = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&result, 0, &indices).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(

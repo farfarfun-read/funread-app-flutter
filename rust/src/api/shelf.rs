@@ -1,5 +1,29 @@
 use std::cmp::{Ordering, Reverse};
 
+pub(crate) fn shelf_filter(
+    size: i32,
+    query: &[u8],
+    mut field: impl FnMut(i32) -> Option<Vec<u8>>,
+) -> Option<Vec<i32>> {
+    if size < 0 || size % 6 != 0 {
+        return None;
+    }
+    let mut matches = Vec::new();
+    for row in 0..size / 6 {
+        for column in 0..6 {
+            if query.is_empty()
+                || field(row * 6 + column)?
+                    .windows(query.len())
+                    .any(|s| s == query)
+            {
+                matches.push(row);
+                break;
+            }
+        }
+    }
+    Some(matches)
+}
+
 fn filename(mut a: &[u16], mut b: &[u16]) -> Ordering {
     let digit = |unit: &u16| (48..=57).contains(unit);
     while !a.is_empty() && !b.is_empty() {
@@ -115,6 +139,23 @@ pub(crate) fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_each_field_separately_in_shelf_order() {
+        let field = |i| {
+            Some(if i == 0 || i == 17 {
+                b"Snow".to_vec()
+            } else {
+                b" ".to_vec()
+            })
+        };
+        assert_eq!(shelf_filter(18, b"now", field), Some(vec![0, 2]));
+        assert_eq!(shelf_filter(18, b"snow", field), Some(vec![]));
+        assert_eq!(shelf_filter(18, b"w ", field), Some(vec![]));
+        assert_eq!(shelf_filter(18, b"", |_| None), Some(vec![0, 1, 2]));
+        assert_eq!(shelf_filter(7, b" ", field), None);
+        assert_eq!(shelf_filter(6, b"x", |_| None), None);
+    }
 
     #[test]
     fn shelf_changes_refresh_once_and_layout_replaces_group_reload() {

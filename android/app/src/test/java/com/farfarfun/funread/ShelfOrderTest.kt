@@ -8,6 +8,18 @@ import org.junit.Test
 
 class ShelfOrderTest {
     @Test
+    fun shelfSearchPreservesUtf16AndFieldBoundaries() {
+        assumeTrue(NativeCore.available)
+        val fields = arrayOf("雪😀", "Snow", "CI", "url", "", "简介", "雪", "", "", "", " A ", "x\u0000y")
+        assertArrayEquals(intArrayOf(0, 1), NativeCore.shelfFilter("雪", fields))
+        assertArrayEquals(intArrayOf(0), NativeCore.shelfFilter("\ud83d", fields))
+        assertArrayEquals(intArrayOf(1), NativeCore.shelfFilter(" A ", fields))
+        assertArrayEquals(intArrayOf(1), NativeCore.shelfFilter("\u0000", fields))
+        assertArrayEquals(intArrayOf(), NativeCore.shelfFilter("SnowCI", fields))
+        assertEquals(null, NativeCore.shelfFilter("", arrayOf("partial")))
+    }
+
+    @Test
     fun shelfSettingsDispatchOnlyChangedEffects() {
         assumeTrue(NativeCore.available)
         val initial = IntArray(7)
