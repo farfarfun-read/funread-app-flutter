@@ -320,6 +320,7 @@ internal object NativeCore {
     external fun candidateCache(used: Int, previous: Int, incoming: Int): Int
     external fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean): Int
     external fun candidateChapter(text: CharArray): Int
+    external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?

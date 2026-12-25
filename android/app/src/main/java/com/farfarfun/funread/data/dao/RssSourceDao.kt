@@ -148,6 +148,9 @@ interface RssSourceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg rssSource: RssSource)
 
+    @Query("UPDATE rssSources SET customOrder = :value WHERE sourceUrl = :url")
+    fun upOrder(url: String, value: Int)
+
     @Update
     fun update(vararg rssSource: RssSource)
 

@@ -65,6 +65,9 @@ interface SearchBookDao {
     @Query("delete from searchBooks where time < :time")
     fun clearExpired(time: Long)
 
+    @Query("UPDATE searchBooks SET originOrder = :value WHERE origin = :key")
+    fun upOrder(key: String, value: Int)
+
     @Update
     fun update(vararg searchBook: SearchBook)
 

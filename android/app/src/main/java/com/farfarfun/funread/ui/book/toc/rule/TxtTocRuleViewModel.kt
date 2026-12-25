@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
 import android.app.Application
+import com.farfarfun.funread.api.moveTocRules
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.TxtTocRule
@@ -32,24 +33,11 @@ class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun toTop(vararg rules: TxtTocRule) {
-        execute {
-            val minOrder = appDb.txtTocRuleDao.minOrder - 1
-            rules.forEachIndexed { index, source ->
-                source.serialNumber = minOrder - index
-            }
-            appDb.txtTocRuleDao.update(*rules)
-        }
-    }
+    fun toTop(vararg rules: TxtTocRule) = move(rules, true)
+    fun toBottom(vararg sources: TxtTocRule) = move(sources, false)
 
-    fun toBottom(vararg sources: TxtTocRule) {
-        execute {
-            val maxOrder = appDb.txtTocRuleDao.maxOrder + 1
-            sources.forEachIndexed { index, source ->
-                source.serialNumber = maxOrder + index
-            }
-            appDb.txtTocRuleDao.update(*sources)
-        }
+    private fun move(rules: Array<out TxtTocRule>, top: Boolean) {
+        execute { moveTocRules(rules, top) }
     }
 
     fun upOrder() {

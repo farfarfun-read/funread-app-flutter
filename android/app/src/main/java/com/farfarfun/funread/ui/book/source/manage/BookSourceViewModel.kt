@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.source.manage
 
 import android.app.Application
+import com.farfarfun.funread.api.moveBookSources
 import android.text.TextUtils
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
@@ -25,25 +26,12 @@ import java.io.File
  */
 class BookSourceViewModel(application: Application) : BaseViewModel(application) {
 
-    fun topSource(vararg sources: BookSourcePart) {
-        execute {
-            sources.sortBy { it.customOrder }
-            val minOrder = appDb.bookSourceDao.minOrder - 1
-            val array = sources.mapIndexed { index, it ->
-                it.copy(customOrder = minOrder - index)
-            }
-            appDb.bookSourceDao.upOrder(array)
-        }
-    }
+    fun topSource(vararg sources: BookSourcePart) = move(sources, true)
+    fun bottomSource(vararg sources: BookSourcePart) = move(sources, false)
 
-    fun bottomSource(vararg sources: BookSourcePart) {
+    private fun move(sources: Array<out BookSourcePart>, top: Boolean) {
         execute {
-            sources.sortBy { it.customOrder }
-            val maxOrder = appDb.bookSourceDao.maxOrder + 1
-            val array = sources.mapIndexed { index, it ->
-                it.copy(customOrder = maxOrder + index)
-            }
-            appDb.bookSourceDao.upOrder(array)
+            moveBookSources(sources.map { it.bookSourceUrl }, IntArray(sources.size) { sources[it].customOrder }, top)
         }
     }
 

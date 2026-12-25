@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
 import android.app.Application
+import com.farfarfun.funread.api.moveRssSources
 import android.text.TextUtils
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
@@ -20,25 +21,12 @@ import java.io.File
  */
 class RssSourceViewModel(application: Application) : BaseViewModel(application) {
 
-    fun topSource(vararg sources: RssSource) {
-        execute {
-            sources.sortBy { it.customOrder }
-            val minOrder = appDb.rssSourceDao.minOrder - 1
-            val array = Array(sources.size) {
-                sources[it].copy(customOrder = minOrder - it)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
-    }
+    fun topSource(vararg sources: RssSource) = move(sources, true)
+    fun bottomSource(vararg sources: RssSource) = move(sources, false)
 
-    fun bottomSource(vararg sources: RssSource) {
+    private fun move(sources: Array<out RssSource>, top: Boolean) {
         execute {
-            sources.sortBy { it.customOrder }
-            val maxOrder = appDb.rssSourceDao.maxOrder + 1
-            val array = Array(sources.size) {
-                sources[it].copy(customOrder = maxOrder + it)
-            }
-            appDb.rssSourceDao.update(*array)
+            moveRssSources(sources, top)
         }
     }
 

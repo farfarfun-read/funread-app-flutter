@@ -179,6 +179,29 @@ pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> O
 
 // Return customOrder in the original id order. Equal neighbours trigger
 // RuleSubAdapter.upOrder(), then the moved items are written on drag end.
+// Return new positions in input order, including v1.3.1's inclusive replacement-rule edge.
+pub(crate) fn edge_orders(values: &[i32], edge: i32, top: bool, mode: i32) -> Option<Vec<i32>> {
+    let count = i32::try_from(values.len()).ok()?;
+    let mut indices = (0..values.len()).collect::<Vec<_>>();
+    match mode {
+        0 => indices.sort_by_key(|&index| values[index]),
+        1 | 2 => (),
+        _ => return None,
+    }
+    let mut orders = vec![0; values.len()];
+    for (rank, index) in indices.into_iter().enumerate() {
+        let rank = rank as i32;
+        let delta = match (mode, top) {
+            (2, true) => rank + 1 - count,
+            (2, false) => rank,
+            (_, true) => -1 - rank,
+            (_, false) => 1 + rank,
+        };
+        orders[index] = edge.wrapping_add(delta);
+    }
+    Some(orders)
+}
+
 pub(crate) fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) -> Option<()> {
     let range = from.min(to)..=from.max(to);
     let segment = orders.get(range.clone())?;
@@ -231,6 +254,17 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_sources_sorts_ties_stably_but_rules_use_selection_order() {
+        let rows = [6, 1, 6];
+        assert_eq!(edge_orders(&rows, 0, true, 0).unwrap(), [-2, -1, -3]);
+        assert_eq!(edge_orders(&rows, 9, false, 0).unwrap(), [11, 10, 12]);
+        assert_eq!(edge_orders(&rows, 0, true, 1).unwrap(), [-1, -2, -3]);
+        assert_eq!(edge_orders(&rows, 0, true, 2).unwrap(), [-2, -1, 0]);
+        assert_eq!(edge_orders(&rows, 9, false, 2).unwrap(), [9, 10, 11]);
+        assert!(edge_orders(&rows, 0, false, 3).is_none());
+    }
 
     #[test]
     fn candidate_cache_charges_replacements_once() {

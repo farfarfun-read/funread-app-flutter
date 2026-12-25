@@ -19,6 +19,25 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun movingToAnEdgeMatchesSourceAndRuleSelectionOrder() {
+        assumeTrue(NativeCore.available)
+        val random = Random(42)
+        for (size in 0..32) for (top in listOf(true, false)) {
+            val values = IntArray(size) { random.nextInt(-3, 4) }
+            val edge = if (top) -4 else 4
+            val expected = IntArray(size)
+            values.indices.sortedBy { values[it] }.forEachIndexed { rank, index ->
+                expected[index] = if (top) edge - 1 - rank else edge + 1 + rank
+            }
+            assertArrayEquals(expected, NativeCore.edgeOrders(values, edge, top, 0))
+            assertArrayEquals(IntArray(size) { if (top) edge - 1 - it else edge + 1 + it },
+                NativeCore.edgeOrders(values, edge, top, 1))
+            assertArrayEquals(IntArray(size) { if (top) edge - size + it + 1 else edge + it },
+                NativeCore.edgeOrders(values, edge, top, 2))
+        }
+    }
+
+    @Test
     fun supersededLookupCannotRestartOrEndTheNextSearch() = kotlinx.coroutines.runBlocking {
         val transitions = mutableListOf<Boolean>()
         val lookup = com.farfarfun.funread.api.SourceLookup(this) { transitions.add(it) }

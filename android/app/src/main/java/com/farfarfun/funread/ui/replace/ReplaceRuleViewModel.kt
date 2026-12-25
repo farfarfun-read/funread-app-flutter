@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.replace
 
 import android.app.Application
+import com.farfarfun.funread.api.OrderMode
+import com.farfarfun.funread.api.moveReplaceRules
 import android.text.TextUtils
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
@@ -25,38 +27,13 @@ class ReplaceRuleViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    fun toTop(rule: ReplaceRule) {
-        execute {
-            rule.order = appDb.replaceRuleDao.minOrder - 1
-            appDb.replaceRuleDao.update(rule)
-        }
-    }
+    fun toTop(rule: ReplaceRule) = move(listOf(rule), true, OrderMode.Selection)
+    fun toBottom(rule: ReplaceRule) = move(listOf(rule), false, OrderMode.Selection)
+    fun topSelect(rules: List<ReplaceRule>) = move(rules, true, OrderMode.ReplaceBatch)
+    fun bottomSelect(rules: List<ReplaceRule>) = move(rules, false, OrderMode.ReplaceBatch)
 
-    fun topSelect(rules: List<ReplaceRule>) {
-        execute {
-            var minOrder = appDb.replaceRuleDao.minOrder - rules.size
-            rules.forEach {
-                it.order = ++minOrder
-            }
-            appDb.replaceRuleDao.update(*rules.toTypedArray())
-        }
-    }
-
-    fun toBottom(rule: ReplaceRule) {
-        execute {
-            rule.order = appDb.replaceRuleDao.maxOrder + 1
-            appDb.replaceRuleDao.update(rule)
-        }
-    }
-
-    fun bottomSelect(rules: List<ReplaceRule>) {
-        execute {
-            var maxOrder = appDb.replaceRuleDao.maxOrder
-            rules.forEach {
-                it.order = maxOrder++
-            }
-            appDb.replaceRuleDao.update(*rules.toTypedArray())
-        }
+    private fun move(rules: List<ReplaceRule>, top: Boolean, mode: OrderMode) {
+        execute { moveReplaceRules(rules, top, mode) }
     }
 
     fun upOrder(moved: Map<ReplaceRule, Int>) {

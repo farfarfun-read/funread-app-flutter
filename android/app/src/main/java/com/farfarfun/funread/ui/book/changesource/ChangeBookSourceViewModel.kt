@@ -19,6 +19,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.api.SourceCatalog
 import com.farfarfun.funread.api.SourceLookup
+import com.farfarfun.funread.api.moveBookSources
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.asFlow
 import com.farfarfun.funread.help.book.releaseHtmlData
@@ -350,34 +351,14 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         }
     }
 
-    fun topSource(searchBook: SearchBook) {
+    fun topSource(searchBook: SearchBook) = move(searchBook, true)
+    fun bottomSource(searchBook: SearchBook) = move(searchBook, false)
+
+    private fun move(book: SearchBook, top: Boolean) {
         execute {
-            appDb.bookSourceDao.getBookSource(searchBook.origin)?.let { source ->
-                val minOrder = appDb.bookSourceDao.minOrder - 1
-                source.customOrder = minOrder
-                searchBook.originOrder = source.customOrder
-                appDb.bookSourceDao.update(source)
-                updateSource(searchBook)
-            }
+            book.originOrder = moveBookSources(listOf(book.origin), intArrayOf(book.originOrder), top).single()
             changed()
         }
-    }
-
-    fun bottomSource(searchBook: SearchBook) {
-        execute {
-            appDb.bookSourceDao.getBookSource(searchBook.origin)?.let { source ->
-                val maxOrder = appDb.bookSourceDao.maxOrder + 1
-                source.customOrder = maxOrder
-                searchBook.originOrder = source.customOrder
-                appDb.bookSourceDao.update(source)
-                updateSource(searchBook)
-            }
-            changed()
-        }
-    }
-
-    fun updateSource(searchBook: SearchBook) {
-        appDb.searchBookDao.update(searchBook)
     }
 
     fun del(searchBook: SearchBook) {

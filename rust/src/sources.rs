@@ -99,6 +99,35 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceComment
     result.unwrap_or(ptr::null_mut())
 }
 
+fn order_array(
+    env: &JNIEnv,
+    input: JIntArray,
+    transform: impl FnOnce(&[i32]) -> Option<Vec<i32>>,
+) -> jintArray {
+    let result = (|| {
+        let len = env.get_array_length(&input).ok()?;
+        let mut values = vec![0; len as usize];
+        env.get_int_array_region(&input, 0, &mut values).ok()?;
+        let indices = transform(&values)?;
+        let output = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &indices).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_edgeOrders(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    edge: jint,
+    top: jboolean,
+    mode: jint,
+) -> jintArray {
+    order_array(&env, input, |rows| edge_orders(rows, edge, top != 0, mode))
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateOrder(
     env: JNIEnv,
@@ -106,16 +135,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateOrde
     input: JIntArray,
     details: jboolean,
 ) -> jintArray {
-    let result = (|| {
-        let len = env.get_array_length(&input).ok()?;
-        let mut values = vec![0; len as usize];
-        env.get_int_array_region(&input, 0, &mut values).ok()?;
-        let indices = candidate_order(&values, details != 0)?;
-        let output = env.new_int_array(indices.len() as i32).ok()?;
-        env.set_int_array_region(&output, 0, &indices).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+    order_array(&env, input, |rows| candidate_order(rows, details != 0))
 }
 
 #[unsafe(no_mangle)]

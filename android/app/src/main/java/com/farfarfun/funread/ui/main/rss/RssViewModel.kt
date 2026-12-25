@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.main.rss
 
 import com.farfarfun.funread.help.source.sourceScriptEnd
 import android.app.Application
+import com.farfarfun.funread.api.moveRssSources
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
@@ -11,25 +12,12 @@ import com.farfarfun.funread.utils.toastOnUi
 
 class RssViewModel(application: Application) : BaseViewModel(application) {
 
-    fun topSource(vararg sources: RssSource) {
-        execute {
-            sources.sortBy { it.customOrder }
-            val minOrder = appDb.rssSourceDao.minOrder - 1
-            val array = Array(sources.size) {
-                sources[it].copy(customOrder = minOrder - it)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
-    }
+    fun topSource(vararg sources: RssSource) = move(sources, true)
+    fun bottomSource(vararg sources: RssSource) = move(sources, false)
 
-    fun bottomSource(vararg sources: RssSource) {
+    private fun move(sources: Array<out RssSource>, top: Boolean) {
         execute {
-            sources.sortBy { it.customOrder }
-            val maxOrder = appDb.rssSourceDao.maxOrder + 1
-            val array = Array(sources.size) {
-                sources[it].copy(customOrder = maxOrder + it)
-            }
-            appDb.rssSourceDao.update(*array)
+            moveRssSources(sources, top)
         }
     }
 

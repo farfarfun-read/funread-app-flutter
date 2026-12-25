@@ -34,6 +34,9 @@ interface TxtTocRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg rule: TxtTocRule)
 
+    @Query("UPDATE txtTocRules SET serialNumber = :value WHERE id = :key")
+    fun upOrder(key: Long, value: Int)
+
     @Update(onConflict = OnConflictStrategy.REPLACE)
     fun update(vararg rule: TxtTocRule)
 
