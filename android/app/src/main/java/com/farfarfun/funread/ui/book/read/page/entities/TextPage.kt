@@ -1,12 +1,15 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
 import android.graphics.Canvas
-import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.LineAlignment
+import com.farfarfun.funread.api.lineGeometry
+import com.farfarfun.funread.api.measuredClusters
+import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.columnPosition
@@ -126,12 +129,12 @@ data class TextPage(
         if (isMsgPage && ChapterProvider.viewWidth > 0) {
             textLines.clear()
             val visibleWidth = ChapterProvider.visibleRight - ChapterProvider.paddingLeft
+            if (visibleWidth <= 0) return this
             val paint = ChapterProvider.contentPaint
             val layout = StaticLayout(
                 text, paint, visibleWidth,
                 Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false
             )
-            val letterSpacing = paint.letterSpacing * paint.textSize
             var y = (ChapterProvider.visibleHeight - layout.height) / 2f
             if (y < 0) y = 0f
             for (lineIndex in 0 until layout.lineCount) {
@@ -141,21 +144,18 @@ data class TextPage(
                     ChapterProvider.paddingTop + y + layout.getLineBaseline(lineIndex)
                 textLine.lineBottom =
                     ChapterProvider.paddingTop + y + layout.getLineBottom(lineIndex)
-                var x = ChapterProvider.paddingLeft +
-                        (visibleWidth - layout.getLineMax(lineIndex)) / 2
-                textLine.text =
-                    text.substring(layout.getLineStart(lineIndex), layout.getLineEnd(lineIndex))
-                for (i in textLine.text.indices) {
-                    val char = textLine.text[i].toString()
-                    var cw = StaticLayout.getDesiredWidth(char, paint)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                        cw += letterSpacing
+                val value = text.substring(layout.getLineStart(lineIndex), layout.getLineEnd(lineIndex))
+                textLine.text = value
+                if (value.isNotEmpty()) {
+                    val advances = FloatArray(value.length)
+                    paint.getTextWidthsCompat(value, advances)
+                    val (words, widths) = measuredClusters(value, advances, 0, splitJoiners = false)
+                    val edges = lineGeometry(words, widths, LineAlignment.CENTER,
+                        ChapterProvider.paddingLeft, visibleWidth, 0, 0f, paint.textSize)
+                    textLine.startX = edges[0]
+                    for (i in words.indices) {
+                        textLine.addColumn(TextColumn(edges[7 + 2 * i], edges[8 + 2 * i], words[i]))
                     }
-                    val x1 = x + cw
-                    textLine.addColumn(
-                        TextColumn(start = x, end = x1, char)
-                    )
-                    x = x1
                 }
                 addLine(textLine)
             }

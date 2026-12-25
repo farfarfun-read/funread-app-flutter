@@ -404,6 +404,16 @@ class ZhLinesTest {
     }
 
     @Test
+    fun centeredReaderMessagesKeepSupplementaryCharactersAndMarksTogether() {
+        assumeTrue(NativeCore.available)
+        val (words, widths) = measuredClusters("甲😀𠮷a\u0301", floatArrayOf(10f, 12f, 0f, 10f, 0f, 8f, 0f), 0, false)
+        assertEquals(listOf("甲", "😀", "𠮷", "a\u0301"), words)
+        val edges = lineGeometry(words, widths, LineAlignment.CENTER, 8, 100, 0, 0f, 14f)
+        assertArrayEquals(floatArrayOf(38f, 48f, 48f, 60f, 60f, 70f, 70f, 78f),
+            edges.copyOfRange(7, edges.size), 0f)
+    }
+
+    @Test
     fun measuredClustersRespectZeroWidthCharactersAndOffsets() {
         assumeTrue(NativeCore.available)
         val tokens = listOf("甲", "😀", "\u200b", "\u200c", "\u200d", "\u2060", "a\u0301", "\u0000", "")
