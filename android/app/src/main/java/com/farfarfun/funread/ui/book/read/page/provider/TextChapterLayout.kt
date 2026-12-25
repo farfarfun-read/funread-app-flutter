@@ -30,6 +30,7 @@ import com.farfarfun.funread.utils.fastSum
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.utils.splitNotBlank
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
@@ -93,6 +94,9 @@ class TextChapterLayout(
 
     private var isCompleted = false
     private val job: Coroutine<*>
+    private val pagesReady = CompletableDeferred<Boolean>()
+
+    suspend fun awaitPages(): Boolean = pagesReady.await()
 
     var exception: Throwable? = null
 
@@ -114,6 +118,7 @@ class TextChapterLayout(
             exception = it
             onException(it)
         }.onCancel {
+            pagesReady.complete(false)
             channel.cancel()
         }.onFinally {
             isCompleted = true
@@ -171,11 +176,13 @@ class TextChapterLayout(
             e.printStackTrace()
             AppLog.put("调用布局进度监听回调出错\n${e.localizedMessage}", e)
         } finally {
+            pagesReady.complete(textChapter.isCompleted)
             listener = null
         }
     }
 
     private fun onException(e: Throwable) {
+        pagesReady.complete(false)
         channel.close(e)
         if (e is CancellationException) {
             listener = null

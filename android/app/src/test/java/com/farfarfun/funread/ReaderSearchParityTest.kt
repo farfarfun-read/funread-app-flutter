@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.searchPositions
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
@@ -39,11 +40,13 @@ class ReaderSearchParityTest {
                         else -> 1
                     }
                     val tail = if (more == 0) 0 else column + query.length - lines[line].length - 1
-                    val actual = NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), hit, layout)
+                    val actual = searchPositions(text, query, hit, layout)
                     assertArrayEquals("$pages $query #$hit", intArrayOf(page, line, column, more, tail), actual)
                 }
             }
         }
+        assertNull(searchPositions("", "x", 0, intArrayOf()))
+        assertNull(searchPositions("x", "x", 0, intArrayOf(1, 0)))
         assertNull(NativeCore.searchPositions(charArrayOf('a'), charArrayOf('a'), 0, intArrayOf(1, 2, 1)))
     }
 }

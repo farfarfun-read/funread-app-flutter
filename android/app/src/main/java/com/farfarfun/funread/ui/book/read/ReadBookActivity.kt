@@ -1456,28 +1456,30 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun jumpToPosition(searchResult: SearchResult) {
-        val curTextChapter = ReadBook.curTextChapter ?: return
-        binding.searchMenu.updateSearchInfo()
-        val (pageIndex, lineIndex, charIndex, addLine, charIndex2) =
-            viewModel.searchResultPositions(curTextChapter, searchResult)
-        ReadBook.skipToPage(pageIndex) {
-            isSelectingSearchResult = true
-            binding.readView.curPage.selectStartMoveIndex(0, lineIndex, charIndex)
-            when (addLine) {
-                0 -> binding.readView.curPage.selectEndMoveIndex(
-                    0,
-                    lineIndex,
-                    charIndex + viewModel.searchContentQuery.length - 1
-                )
-
-                1 -> binding.readView.curPage.selectEndMoveIndex(
-                    0, lineIndex + 1, charIndex2
-                )
-                //consider change page, jump to scroll position
-                -1 -> binding.readView.curPage.selectEndMoveIndex(1, 0, charIndex2)
+        lifecycleScope.launch {
+            val chapter = ReadBook.curTextChapter ?: return@launch
+            fun current() = isShowingSearchResult && ReadBook.curTextChapter === chapter &&
+                chapter.position == searchResult.chapterIndex && binding.searchMenu.selectedSearchResult === searchResult
+            if (!current() || !chapter.awaitPages() || !current()) return@launch
+            binding.searchMenu.updateSearchInfo()
+            val (page, line, column, more, tail) = viewModel.searchResultPositions(chapter, searchResult)
+            if (page < 0 || column < 0) return@launch
+            ReadBook.skipToPage(page) {
+                if (!current()) return@skipToPage
+                isSelectingSearchResult = true
+                try {
+                    val view = binding.readView.curPage
+                    view.selectStartMoveIndex(0, line, column)
+                    when (more) {
+                        0 -> view.selectEndMoveIndex(0, line, column + viewModel.searchContentQuery.length - 1)
+                        1 -> view.selectEndMoveIndex(0, line + 1, tail)
+                        -1 -> view.selectEndMoveIndex(1, 0, tail)
+                    }
+                    binding.readView.isTextSelected = true
+                } finally {
+                    isSelectingSearchResult = false
+                }
             }
-            binding.readView.isTextSelected = true
-            isSelectingSearchResult = false
         }
     }
 

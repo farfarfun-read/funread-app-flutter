@@ -282,6 +282,8 @@ data class TextChapter(
         listener = null
     }
 
+    suspend fun awaitPages(): Boolean = isCompleted || layout?.awaitPages() == true
+
     fun cancelLayout() {
         layout?.cancel()
         listener = null

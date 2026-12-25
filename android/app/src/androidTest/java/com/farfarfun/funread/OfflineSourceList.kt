@@ -450,6 +450,11 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
             return results.poll(2, TimeUnit.SECONDS)
         }
         fun ActivityScenario<ReadRssActivity>.awaitDocument() {
+            // Chromium initializes a new WebView's virtual accessibility tree on first request.
+            onActivity { host ->
+                host.findViewById<WebView>(R.id.web_view).accessibilityNodeProvider
+                    ?.createAccessibilityNodeInfo(android.view.View.NO_ID)
+            }
             val deadline = SystemClock.elapsedRealtime() + 20000
             var state: String?
             do {
@@ -466,6 +471,7 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                 web.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
                     override fun onComplete(requestId: Long) {
                         web.postOnAnimation {
+                            web.accessibilityNodeProvider?.createAccessibilityNodeInfo(android.view.View.NO_ID)
                             web.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                             rendered.countDown()
                         }

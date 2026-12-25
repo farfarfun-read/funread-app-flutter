@@ -15,3 +15,5 @@ internal fun columnPosition(parts: IntArray) =
 
 internal fun bottomOffsets(count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int) =
     checkNotNull(NativeCore.bottomOffsets(count, top, bottom, step, height, edge))
+
+internal fun searchPositions(text: String, query: String, occurrence: Int, layout: IntArray): IntArray? = NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, layout)

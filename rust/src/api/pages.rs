@@ -197,9 +197,71 @@ pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
     data[7] = i32::from(data[7] != 1);
 }
 
+// Each page stores its UTF-16 length, line count, then line lengths including paragraph breaks.
+pub(crate) fn search_positions(
+    text: &[u16],
+    query: &[u16],
+    occurrence: i32,
+    mut pages: &[i32],
+) -> Option<[i32; 5]> {
+    let width = i32::try_from(query.len()).ok()?;
+    let pos = crate::content::reader_match(text, query, occurrence.try_into().ok()?);
+    let mut page = 0;
+    let mut start = 0i32;
+    loop {
+        let [size, count, rest @ ..] = pages else {
+            return None;
+        };
+        if *size < 0 {
+            return None;
+        }
+        let (lines, rest) = rest.split_at_checked(usize::try_from(*count).ok()?)?;
+        let end = start.checked_add(*size)?;
+        // v1.3.1 uses < for a page boundary but <= for a line boundary.
+        if end < pos && !rest.is_empty() {
+            start = end;
+            pages = rest;
+            page += 1;
+            continue;
+        }
+        for (row, &length) in lines.iter().enumerate() {
+            if length < 0 {
+                return None;
+            }
+            let end = start.checked_add(length)?;
+            let last = row + 1 == lines.len();
+            if end > pos || last {
+                let column = pos.checked_sub(start)?;
+                let excess = column.checked_add(width)?.checked_sub(length)?;
+                let (more, tail) = if excess > 0 {
+                    (if last { -1 } else { 1 }, excess - 1)
+                } else {
+                    (0, 0)
+                };
+                return Some([page, row as i32, column, more, tail]);
+            }
+            start = end;
+        }
+        return None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_keeps_page_and_line_boundary_rules_and_rejects_empty_layouts() {
+        let text = [1, 2, 3, 4, 5];
+        let pages = [3, 2, 1, 2, 2, 1, 2];
+        let hit = |query: &[u16]| search_positions(&text, query, 0, &pages);
+        assert_eq!(hit(&[2]), Some([0, 1, 0, 0, 0]));
+        assert_eq!(hit(&[4]), Some([0, 1, 2, -1, 0]));
+        assert_eq!(hit(&[5]), Some([1, 0, 1, 0, 0]));
+        for bad in [&[][..], &[2, 0], &[1, 2, 1], &[1, 1, -1]] {
+            assert_eq!(search_positions(&text, &[1], 0, bad), None);
+        }
+    }
 
     #[test]
     fn automatic_spreads_exclude_scrolling_but_forced_spreads_do_not() {

@@ -26,7 +26,7 @@ import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.loadReaderProgress
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.searchPositions
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -410,72 +410,18 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         textChapter: TextChapter,
         searchResult: SearchResult
     ): Array<Int> {
-        // calculate search result's pageIndex
         val pages = textChapter.pages
-        val content = textChapter.getContent()
-        if (NativeCore.available && textChapter.isCompleted) {
-            val layout = IntArray(pages.sumOf { it.lines.size + 2 })
-            var offset = 0
-            for (page in pages) {
-                layout[offset++] = page.text.length
-                layout[offset++] = page.lines.size
-                for (line in page.lines) {
-                    layout[offset++] = line.text.length + if (line.isParagraphEnd) 1 else 0
-                }
+        val layout = IntArray(pages.sumOf { it.lines.size + 2 })
+        var offset = 0
+        for (page in pages) {
+            layout[offset++] = page.text.length
+            layout[offset++] = page.lines.size
+            for (line in page.lines) {
+                layout[offset++] = line.text.length + if (line.isParagraphEnd) 1 else 0
             }
-            NativeCore.searchPositions(content.toCharArray(), searchContentQuery.toCharArray(),
-                searchResult.resultCountWithinChapter, layout)?.let { return it.toTypedArray() }
         }
-        val queryLength = searchContentQuery.length
-
-        var count = 0
-        var index = content.indexOf(searchContentQuery)
-        while (count != searchResult.resultCountWithinChapter) {
-            index = content.indexOf(searchContentQuery, index + queryLength)
-            count += 1
-        }
-        val contentPosition = index
-        var pageIndex = 0
-        var length = pages[pageIndex].text.length
-        while (length < contentPosition && pageIndex + 1 < pages.size) {
-            pageIndex += 1
-            length += pages[pageIndex].text.length
-        }
-
-        // calculate search result's lineIndex
-        val currentPage = pages[pageIndex]
-        val curTextLines = currentPage.lines
-        var lineIndex = 0
-        var curLine = curTextLines[lineIndex]
-        length = length - currentPage.text.length + curLine.text.length
-        if (curLine.isParagraphEnd) length++
-        while (length <= contentPosition && lineIndex + 1 < curTextLines.size) {
-            lineIndex += 1
-            curLine = curTextLines[lineIndex]
-            length += curLine.text.length
-            if (curLine.isParagraphEnd) length++
-        }
-
-        // charIndex
-        val currentLine = currentPage.lines[lineIndex]
-        var curLineLength = currentLine.text.length
-        if (currentLine.isParagraphEnd) curLineLength++
-        length -= curLineLength
-
-        val charIndex = contentPosition - length
-        var addLine = 0
-        var charIndex2 = 0
-        // change line
-        if ((charIndex + queryLength) > curLineLength) {
-            addLine = 1
-            charIndex2 = charIndex + queryLength - curLineLength - 1
-        }
-        // changePage
-        if ((lineIndex + addLine + 1) > currentPage.lines.size) {
-            addLine = -1
-            charIndex2 = charIndex + queryLength - curLineLength - 1
-        }
-        return arrayOf(pageIndex, lineIndex, charIndex, addLine, charIndex2)
+        return searchPositions(textChapter.getContent(), searchContentQuery,
+            searchResult.resultCountWithinChapter, layout)?.toTypedArray() ?: arrayOf(-1, -1, -1, 0, 0)
     }
 
     /**
