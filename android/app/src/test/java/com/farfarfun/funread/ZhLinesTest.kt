@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
 import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
@@ -204,7 +205,7 @@ class ZhLinesTest {
                 val gap = extra / (count - 1)
                 IntArray(count) { i -> (if (i == 0) extra else gap * i).toRawBits() }
             }
-            val actual = checkNotNull(NativeCore.bottomOffsets(count, top, bottom, step, height, edge))
+            val actual = bottomOffsets(count, top, bottom, step, height, edge)
             assertArrayEquals(expected, IntArray(actual.size) { i -> actual[i].toRawBits() })
         }
     }

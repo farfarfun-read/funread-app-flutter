@@ -13,9 +13,4 @@ interface BaseColumn {
     var textLine: TextLine
 
     fun draw(view: ContentTextView, canvas: Canvas)
-
-    fun isTouch(x: Float): Boolean {
-        return x > start && x < end
-    }
-
 }

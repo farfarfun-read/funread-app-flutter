@@ -6,8 +6,10 @@ import com.farfarfun.funread.api.autoPageStep
 import com.farfarfun.funread.api.next
 import com.farfarfun.funread.api.mangaPageKey
 import com.farfarfun.funread.api.ProgressAction
+import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode
 import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.model.enqueueChapters
@@ -140,7 +142,7 @@ class ProgressParityTest {
             }
         }.toFloatArray()
         for (offset in listOf(-100f, -1.25f, 0f, .5f, 6f)) {
-            val flags = checkNotNull(NativeCore.visibleLines(lines, offset, 5, 105))
+            val flags = PageSelection.visibleLines(lines, offset, 5, 105)
             assertEquals(lines.size / 3, flags.size)
             flags.indices.forEach { i ->
                 val top = lines[3 * i] + offset
@@ -183,7 +185,7 @@ class ProgressParityTest {
                         else -> true
                     }
                 }
-                assertEquals(row, NativeCore.hitLine(bounds, x.toFloat(), y.toFloat(), offset, drag, half))
+                assertEquals(row, PageSelection.hitLine(bounds, x.toFloat(), y.toFloat(), offset, drag, half))
             }
         }
     }
@@ -195,9 +197,9 @@ class ProgressParityTest {
             for (quarter in -4..200) {
                 val x = quarter / 4f
                 val hit = (0 until 16).indexOfFirst { x > bounds[2 * it] && x < bounds[2 * it + 1] }
-                assertEquals(hit, NativeCore.hitColumn(bounds, x, false))
+                assertEquals(hit, PageSelection.hitColumn(bounds, x, false))
                 val drag = if (hit < 0 && x > bounds.first()) 16 else hit
-                assertEquals(drag, NativeCore.hitColumn(bounds, x, true))
+                assertEquals(drag, PageSelection.hitColumn(bounds, x, true))
             }
         }
     }
@@ -211,7 +213,7 @@ class ProgressParityTest {
         for (start in cursors) for (end in cursors) {
             val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
                 end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
-            val flags = checkNotNull(NativeCore.selectionActions(input))
+            val flags = PageSelection.selectionActions(input)
             var i = 0
             sizes.forEachIndexed { row, size ->
                 repeat(size) { c ->
@@ -243,7 +245,7 @@ class ProgressParityTest {
             for (count in 0..columns.size) {
                 val parts = intArrayOf(first, second) + columns.take(count).map { it?.length ?: 0 }
                 val expected = a.length + b.length + Integer.bitCount(ends) + columns.take(count).sumOf { it?.length ?: 0 }
-                assertEquals(expected, NativeCore.columnPosition(parts))
+                assertEquals(expected, columnPosition(parts))
             }
         }
     }

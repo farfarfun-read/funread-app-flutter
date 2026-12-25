@@ -100,3 +100,4 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - 九宫格选区及朗读动作由 rust/src/api/tap.rs 决定，菜单缺失恢复仍在 AppConfig。正文和漫画的按键规则由 rust/src/api/page_keys.rs 决定，JNI 传递键码和设置，Android 负责接收按键与执行滚动、翻页和防抖。章节预取范围和重试策略已归入 rust/src/api/progress.rs，正文与漫画各自执行缓存与下载。手动同步、开书与批量拉取决策已归入 rust/src/api/progress.rs，旧版单独保留 Kotlin。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。后续逐用例拆开，保留原版对照。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。
+- 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标、应用偏移并绘制，旧版兼容计算仅在 legacy。

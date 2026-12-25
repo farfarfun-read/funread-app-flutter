@@ -7,6 +7,7 @@ pub(crate) mod page_keys;
 pub(crate) mod pages;
 pub(crate) mod progress;
 mod records;
+pub(crate) mod selection;
 pub(crate) mod tap;
 
 use crate::{codec, color};

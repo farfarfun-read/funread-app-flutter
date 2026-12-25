@@ -6,3 +6,12 @@ internal fun lookupPagePosition(starts: IntArray, pos: Int, direction: Int, last
     val result = NativeCore.pageLookup(starts, pos, direction, lastEnd)
     return if (result == Int.MIN_VALUE) -1 else result
 }
+
+internal fun aloudSpan(lengths: IntArray, position: Int) =
+    checkNotNull(NativeCore.aloudSpan(lengths, position))
+
+internal fun columnPosition(parts: IntArray) =
+    NativeCore.columnPosition(parts).also { check(it != Int.MIN_VALUE) }
+
+internal fun bottomOffsets(count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int) =
+    checkNotNull(NativeCore.bottomOffsets(count, top, bottom, step, height, edge))

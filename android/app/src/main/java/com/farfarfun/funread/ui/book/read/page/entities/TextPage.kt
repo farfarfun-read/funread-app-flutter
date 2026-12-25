@@ -8,7 +8,9 @@ import android.text.StaticLayout
 import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.R
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.aloudSpan
+import com.farfarfun.funread.api.bottomOffsets
+import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.help.PaintPool
 import com.farfarfun.funread.help.config.AppConfig
@@ -113,20 +115,12 @@ data class TextPage(
         val visibleHeight = ChapterProvider.visibleHeight
         val bottom = ChapterProvider.visibleBottom
         val count = end - start
-        val shifts = if (NativeCore.available) {
-            NativeCore.bottomOffsets(count, last.lineTop, last.lineBottom, step, visibleHeight, bottom)
-        } else null
-        if (shifts != null && shifts.isEmpty()) return
-        val extra = if (shifts == null) {
-            if (visibleHeight - (last.lineBottom + step) >= last.lineBottom - last.lineTop) return
-            bottom - last.lineBottom
-        } else shifts[0]
-        if (extra == 0f) return
-        if (start == 0) height += extra
-        val gap = if (shifts == null) extra / (count - 1) else 0f
+        val shifts = bottomOffsets(count, last.lineTop, last.lineBottom, step, visibleHeight, bottom)
+        if (shifts.isEmpty()) return
+        if (start == 0) height += shifts[0]
         for (i in 1 until count) {
             val line = textLines[start + i]
-            val offset = shifts?.get(i) ?: (gap * i)
+            val offset = shifts[i]
             line.lineTop += offset
             line.lineBase += offset
             line.lineBottom += offset
@@ -203,37 +197,8 @@ data class TextPage(
      */
     fun upPageAloudSpan(aloudSpanStart: Int) {
         removePageAloudSpan()
-        if (NativeCore.available) {
-            val lengths = IntArray(lineSize, ::encodedLineLength)
-            NativeCore.aloudSpan(lengths, aloudSpanStart)?.let { span ->
-                for (i in span[0] until span[1]) textLines[i].isReadAloud = true
-                return
-            }
-        }
-        var lineStart = 0
-        for (index in textLines.indices) {
-            val textLine = textLines[index]
-            val lineLength = textLine.text.length + if (textLine.isParagraphEnd) 1 else 0
-            if (aloudSpanStart >= lineStart && aloudSpanStart < lineStart + lineLength) {
-                for (i in index - 1 downTo 0) {
-                    if (textLines[i].isParagraphEnd) {
-                        break
-                    } else {
-                        textLines[i].isReadAloud = true
-                    }
-                }
-                for (i in index until textLines.size) {
-                    if (textLines[i].isParagraphEnd) {
-                        textLines[i].isReadAloud = true
-                        break
-                    } else {
-                        textLines[i].isReadAloud = true
-                    }
-                }
-                break
-            }
-            lineStart += lineLength
-        }
+        val (start, end) = aloudSpan(IntArray(lineSize, ::encodedLineLength), aloudSpanStart)
+        for (i in start until end) textLines[i].isReadAloud = true
     }
 
     /**
@@ -256,28 +221,12 @@ data class TextPage(
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
         val maxIndex = min(lineIndex, lineSize - 1)
         val columns = textLines[maxIndex].columns
-        if (NativeCore.available && columnIndex <= columns.size) {
-            val parts = IntArray(maxIndex + columnIndex.coerceAtLeast(0)) { i ->
-                if (i < maxIndex) encodedLineLength(i)
-                else (columns[i - maxIndex] as? TextColumn)?.charData?.length ?: 0
-            }
-            val offset = NativeCore.columnPosition(parts)
-            if (offset != Int.MIN_VALUE) return offset
+        if (columnIndex > columns.size) throw IndexOutOfBoundsException("column $columnIndex")
+        val parts = IntArray(maxIndex + columnIndex.coerceAtLeast(0)) { i ->
+            if (i < maxIndex) encodedLineLength(i)
+            else (columns[i - maxIndex] as? TextColumn)?.charData?.length ?: 0
         }
-        var length = 0
-        for (index in 0 until maxIndex) {
-            length += textLines[index].charSize
-            if (textLines[index].isParagraphEnd) {
-                length++
-            }
-        }
-        for (index in 0 until columnIndex) {
-            val column = columns[index]
-            if (column is TextColumn) {
-                length += column.charData.length
-            }
-        }
-        return length
+        return columnPosition(parts)
     }
 
     /**

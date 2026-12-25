@@ -9,7 +9,7 @@ import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -319,37 +319,25 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     private fun TextLine.hitColumn(x: Float, drag: Boolean): Int {
-        if (NativeCore.available) {
-            val bounds = FloatArray(columns.size * 2)
-            columns.forEachIndexed { i, column ->
-                bounds[i * 2] = column.start
-                bounds[i * 2 + 1] = column.end
-            }
-            val result = NativeCore.hitColumn(bounds, x, drag)
-            if (result != Int.MIN_VALUE) return result
+        val bounds = FloatArray(columns.size * 2)
+        columns.forEachIndexed { i, column ->
+            bounds[i * 2] = column.start
+            bounds[i * 2 + 1] = column.end
         }
-        val index = columns.indexOfFirst { it.isTouch(x) }
-        return if (index < 0 && drag && columns.first().start < x) columns.size else index
+        return PageSelection.hitColumn(bounds, x, drag)
     }
 
     private fun TextPage.hitLine(x: Float, y: Float, offset: Float, drag: Boolean): Int {
         val half = if (doublePage) width / 2 else -1
-        if (NativeCore.available && lines.isNotEmpty()) {
-            val bounds = FloatArray(lines.size * 5)
-            lines.forEachIndexed { i, line ->
-                bounds[i * 5] = line.lineTop
-                bounds[i * 5 + 1] = line.lineBottom
-                bounds[i * 5 + 2] = line.lineStart
-                bounds[i * 5 + 3] = line.lineEnd
-                bounds[i * 5 + 4] = if (line.isLeftLine) 1f else 0f
-            }
-            val result = NativeCore.hitLine(bounds, x, y, offset, drag, half)
-            if (result != Int.MIN_VALUE) return result
+        val bounds = FloatArray(lines.size * 5)
+        lines.forEachIndexed { i, line ->
+            bounds[i * 5] = line.lineTop
+            bounds[i * 5 + 1] = line.lineBottom
+            bounds[i * 5 + 2] = line.lineStart
+            bounds[i * 5 + 3] = line.lineEnd
+            bounds[i * 5 + 4] = if (line.isLeftLine) 1f else 0f
         }
-        return lines.indexOfFirst { line ->
-            if (!drag) line.isTouch(x, y, offset)
-            else line.isTouchY(y, offset) && (!doublePage || if (line.isLeftLine) x <= half else x >= half)
-        }
+        return PageSelection.hitLine(bounds, x, y, offset, drag, half)
     }
 
     private fun touch(
@@ -383,18 +371,15 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             val page = relativePage(relativePos)
             val lines = page.lines
             if (lines.isEmpty()) continue
-            val flags = if (NativeCore.available) {
-                val bounds = FloatArray(lines.size * 3)
-                lines.forEachIndexed { i, line ->
-                    bounds[i * 3] = line.lineTop
-                    bounds[i * 3 + 1] = line.lineBottom
-                    bounds[i * 3 + 2] = if (line.isImage) 1f else 0f
-                }
-                NativeCore.visibleLines(bounds, offset, ChapterProvider.paddingTop, ChapterProvider.visibleBottom)
-            } else null
+            val bounds = FloatArray(lines.size * 3)
             lines.forEachIndexed { i, line ->
-                val visible = if (flags == null) line.isVisible(offset) else flags[i].toInt() != 0
-                if (visible) {
+                bounds[i * 3] = line.lineTop
+                bounds[i * 3 + 1] = line.lineBottom
+                bounds[i * 3 + 2] = if (line.isImage) 1f else 0f
+            }
+            val flags = PageSelection.visibleLines(bounds, offset, ChapterProvider.paddingTop, ChapterProvider.visibleBottom)
+            lines.forEachIndexed { i, line ->
+                if (flags[i].toInt() != 0) {
                     visit(page.chapterIndex, line.copy().apply {
                         lineTop += offset
                         lineBottom += offset
@@ -466,38 +451,22 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     private inline fun visitSelection(pageIndex: Int, visit: (TextPage, TextColumn, Int) -> Unit) {
         val page = relativePage(pageIndex)
-        val actions = if (NativeCore.available) {
-            val input = IntArray(7 + page.lines.size)
-            input[0] = pageIndex
-            input[1] = selectStart.relativePagePos
-            input[2] = selectStart.lineIndex
-            input[3] = selectStart.columnIndex
-            input[4] = selectEnd.relativePagePos
-            input[5] = selectEnd.lineIndex
-            input[6] = selectEnd.columnIndex
-            page.lines.forEachIndexed { i, line ->
-                input[i + 7] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
-            }
-            NativeCore.selectionActions(input)
-        } else null
-        val pos = TextPos(pageIndex, 0, 0)
+        val input = IntArray(7 + page.lines.size)
+        input[0] = pageIndex
+        input[1] = selectStart.relativePagePos
+        input[2] = selectStart.lineIndex
+        input[3] = selectStart.columnIndex
+        input[4] = selectEnd.relativePagePos
+        input[5] = selectEnd.lineIndex
+        input[6] = selectEnd.columnIndex
+        page.lines.forEachIndexed { i, line ->
+            input[i + 7] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
+        }
+        val actions = PageSelection.selectionActions(input)
         var offset = 0
-        for ((row, line) in page.lines.withIndex()) {
+        for (line in page.lines) {
             for ((index, column) in line.columns.withIndex()) {
-                if (column !is TextColumn) continue
-                val action = actions?.get(offset + index)?.toInt() ?: run {
-                    pos.upData(pageIndex, row, index)
-                    val start = pos.compare(selectStart)
-                    val end = pos.compare(selectEnd)
-                    val last = index == line.columns.lastIndex
-                    when {
-                        start == -1 -> if (last && selectStart.columnIndex == line.columns.size) 2 else 0
-                        end == 1 -> if (index == 0 && selectEnd.columnIndex == -1) 2 else 0
-                        start >= 0 && end <= 0 -> if (line.isParagraphEnd && last && end != 0) 3 else 1
-                        else -> 0
-                    }
-                }
-                visit(page, column, action)
+                if (column is TextColumn) visit(page, column, actions[offset + index].toInt())
             }
             offset += line.columns.size
         }

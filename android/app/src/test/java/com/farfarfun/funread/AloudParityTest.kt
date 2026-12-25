@@ -4,6 +4,7 @@ import android.media.AudioManager
 import android.view.KeyEvent
 import android.telephony.TelephonyManager
 import com.farfarfun.funread.help.MediaHelp
+import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.receiver.MediaButtonReceiver
 import com.farfarfun.funread.receiver.MediaButtonReceiver.Action
@@ -191,7 +192,7 @@ class AloudParityTest {
                     }
                     start += size
                 }
-                assertArrayEquals(expected, NativeCore.aloudSpan(lines, pos))
+                assertArrayEquals(expected, aloudSpan(lines, pos))
             }
         }
     }

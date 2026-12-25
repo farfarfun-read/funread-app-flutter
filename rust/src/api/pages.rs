@@ -28,6 +28,26 @@ pub(crate) fn lookup(starts: &[i32], pos: i32, direction: i32, last_end: i32) ->
     }
 }
 
+pub(crate) fn bottom_offsets(
+    count: usize,
+    top: f32,
+    bottom: f32,
+    step: f32,
+    height: i32,
+    edge: i32,
+) -> Vec<f32> {
+    let extra = edge as f32 - bottom;
+    if count == 0 || height as f32 - (bottom + step) >= bottom - top || extra == 0.0 {
+        return Vec::new();
+    }
+    // The first line stays fixed. Slot zero carries the change in page height.
+    let mut result = Vec::with_capacity(count);
+    result.push(extra);
+    let gap = extra / (count - 1) as f32;
+    result.extend((1..count).map(|i| gap * i as f32));
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
