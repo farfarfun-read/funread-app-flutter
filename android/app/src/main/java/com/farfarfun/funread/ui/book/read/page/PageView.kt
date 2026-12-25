@@ -235,20 +235,9 @@ class PageView(context: Context) : FrameLayout(context) {
             field = value
             invalidate()
         }
-    private var capturingPage = false
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (!flutterPaints || capturingPage) super.dispatchDraw(canvas)
-    }
-
-    // The transition recorders need the full page even while Flutter paints the viewport.
-    internal fun <T> capturePage(draw: PageView.() -> T): T {
-        capturingPage = true
-        return try {
-            draw(this)
-        } finally {
-            capturingPage = false
-        }
+        if (!flutterPaints) super.dispatchDraw(canvas)
     }
 
     fun invalidateContentView() {

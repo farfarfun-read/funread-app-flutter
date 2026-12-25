@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_curl.dart';
 import 'reader_decor.dart';
 
 class ReaderSurface extends StatefulWidget {
@@ -89,7 +90,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
         unawaited(_loadNumbers());
       }
       final neighbor = data['neighbor'] as Map?;
-      _syncImages([...?data['images'] as List?, ...?neighbor?['images'] as List?], decor?['backgroundId'] ?? 0);
+      _syncImages([
+        ...?(data['images'] as List?),
+        if (neighbor != null) ...?(neighbor['images'] as List?),
+      ], decor?['backgroundId'] ?? 0);
       if (!_painted) {
         _painted = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -149,6 +153,11 @@ class ReaderTextPainter extends CustomPainter {
     final turn = data['turn'] as Map?;
     if (neighbor == null || turn == null || turn.isEmpty) {
       _paintPage(canvas, size, data, 0);
+      return;
+    }
+    if (turn['curl'] != null) {
+      paintReaderCurl(canvas, size, scale, turn, Color(data['decor']['paper']),
+        () => _paintPage(canvas, size, data, 0), () => _paintPage(canvas, size, neighbor, 0));
       return;
     }
     final reveal = turn['reveal'] as int?;

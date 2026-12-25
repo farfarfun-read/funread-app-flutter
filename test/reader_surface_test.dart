@@ -1,9 +1,31 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_surface.dart';
+import 'package:funread_app_flutter/reader_curl.dart';
 
 void main() {
+  test('curl paints the reflected face last and ignores singular corners', () {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final order = <int>[];
+    final points = <double>[240, 60, 100, 226.25, 0, 320, 125, 257.5, 0, 320, 83,
+      250, 30, 280, 72, 248, 7.5, 310, 91, 15, .28, .96, -.28];
+    void draw(bool forward) {
+      paintReaderCurl(canvas, const Size(320, 640), 1,
+        {'curl': points, 'forward': forward, 'corner': [320, 0]}, Colors.white,
+        () => order.add(0), () => order.add(1));
+    }
+    draw(true);
+    draw(false);
+    points[7] = double.nan;
+    draw(true);
+    expect(order, [0, 1, 0, 1, 0, 1, 0]);
+    recorder.endRecording().dispose();
+  });
+
   test('inline graphics preserve aspect ratio even when taller than the line', () {
     const source = Size(10, 20);
     const image = {'left': 5.0, 'top': 30.0, 'width': 30.0, 'height': 20.0};

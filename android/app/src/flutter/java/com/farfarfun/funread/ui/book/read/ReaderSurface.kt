@@ -24,6 +24,7 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.LinearPageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
@@ -200,6 +201,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
         if (reveal != null) {
             neighbor = reader.nextPage
             turn = mapOf("reveal" to reveal)
+        } else if (delegate is SimulationPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
+            neighbor = if (delegate.mDirection == PageDirection.NEXT) reader.nextPage else reader.prevPage
+            turn = delegate.frame()
         } else if (delegate is LinearPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
             val forward = delegate.mDirection == PageDirection.NEXT
             val cover = delegate is CoverPageDelegate

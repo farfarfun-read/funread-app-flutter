@@ -142,12 +142,12 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         when (mDirection) {
             PageDirection.PREV -> {
                 prevBitmap = prevPage.screenshot(prevBitmap, canvas)
-                curBitmap = curPage.capturePage { screenshot(curBitmap, canvas) }
+                curBitmap = curPage.screenshot(curBitmap, canvas)
             }
 
             PageDirection.NEXT -> {
                 nextBitmap = nextPage.screenshot(nextBitmap, canvas)
-                curBitmap = curPage.capturePage { screenshot(curBitmap, canvas) }
+                curBitmap = curPage.screenshot(curBitmap, canvas)
             }
 
             else -> Unit

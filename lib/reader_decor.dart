@@ -38,7 +38,10 @@ void paintReaderDecor(Canvas canvas, Size size, Map decor, String family, ui.Ima
         final frame = Rect.fromLTRB(x + boxes.first.left - inset, slot['top'] + inset,
           x + boxes.last.right + inset, slot['bottom'] - inset);
         final third = (frame.height / 3).floorToDouble();
-        final paint = Paint()..color = color..strokeWidth = decor['border']..style = PaintingStyle.stroke;
+        final paint = Paint()
+          ..color = color
+          ..strokeWidth = decor['border']
+          ..style = PaintingStyle.stroke;
         canvas.drawRect(frame, paint);
         paint.style = PaintingStyle.fill;
         canvas.drawRect(Rect.fromLTRB(frame.right, frame.top + third, frame.right + inset, frame.bottom - third), paint);
