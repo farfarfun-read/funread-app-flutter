@@ -4,6 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_surface.dart';
 
 void main() {
+  test('inline graphics preserve aspect ratio even when taller than the line', () {
+    const source = Size(10, 20);
+    const image = {'left': 5.0, 'top': 30.0, 'width': 30.0, 'height': 20.0};
+    expect(ReaderTextPainter.imageRect(image, source), const Rect.fromLTWH(5, 10, 30, 60));
+    expect(ReaderTextPainter.imageRect({...image, 'block': true}, source), const Rect.fromLTWH(5, 30, 30, 20));
+  });
+
+
   testWidgets('reader paints positioned glyphs, selections and ink lines at physical offsets', (tester) async {
     const channel = MethodChannel('funread/readerSurface');
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -41,6 +49,11 @@ void main() {
       ..line(p1: const Offset(10, 42), p2: const Offset(100, 42), strokeWidth: 2));
     await send();
     expect(calls.map((call) => call.method), ['ready', 'font']);
+    frame['images'] = [{'id': 3}];
+    await send();
+    await send();
+    expect(calls.where((call) => call.method == 'image'), hasLength(1));
+    frame['images'] = [];
     frame['lines'] = [];
     await send();
     expect(painted, isNot(paints..line()));

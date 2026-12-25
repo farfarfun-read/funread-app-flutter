@@ -100,6 +100,11 @@ internal object NativeCore {
     ): FloatArray?
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
+    external fun paperColor(samples: IntArray): Int
+    external fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int
+    external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
+    external fun imageCacheMb(value: Int): Int
+    external fun imageCapacity(limit: Int, used: Int, items: Int, incoming: Int): Int
     external fun imageFrame(
         width: Int, height: Int, column: Int, page: Int, y: Float,
         full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean

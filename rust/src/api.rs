@@ -10,6 +10,7 @@ pub(crate) mod epub;
 mod favorites;
 pub(crate) mod font;
 pub(crate) mod html;
+pub(crate) mod images;
 pub(crate) mod imports;
 pub(crate) mod manga;
 pub(crate) mod mobi;

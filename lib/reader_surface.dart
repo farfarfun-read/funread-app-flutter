@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,45 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   Map? _frame;
   int _font = 0;
   String? _family;
+  final _images = <int, ui.Image?>{};
+  int _imageRevision = 0;
+
+  Future<void> _decode(int id) async {
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>('image', id);
+      if (bytes == null || !mounted || !_images.containsKey(id)) return;
+      final codec = await ui.instantiateImageCodec(bytes);
+      try {
+        final frame = await codec.getNextFrame();
+        if (!mounted || !_images.containsKey(id)) {
+          frame.image.dispose();
+          return;
+        }
+        setState(() {
+          _images[id] = frame.image;
+          _imageRevision++;
+        });
+      } finally {
+        codec.dispose();
+      }
+    } on Exception catch (error) {
+      debugPrint('Reader image unavailable ${error.runtimeType}');
+    }
+  }
+
+  void _syncImages(List images) {
+    final visible = {for (final image in images) image['id'] as int};
+    _images.removeWhere((id, image) {
+      if (visible.contains(id)) return false;
+      image?.dispose();
+      return true;
+    });
+    for (final id in visible) {
+      if (_images.containsKey(id)) continue;
+      _images[id] = null;
+      unawaited(_decode(id));
+    }
+  }
 
   @override
   void initState() {
@@ -22,6 +62,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
     _channel.setMethodCallHandler((call) async {
       if (call.method != 'frame') return;
       final data = call.arguments as Map;
+      _syncImages(data['images'] ?? const []);
       final font = data['font'] as int;
       setState(() => _frame = data);
       if (font == _font) return;
@@ -45,6 +86,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _syncImages(const []);
     super.dispose();
   }
 
@@ -55,16 +97,18 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
     final family = _family ?? switch (data['system']) {
       1 => 'serif', 2 => 'monospace', _ => 'sans-serif',
     };
-    return CustomPaint(painter: ReaderTextPainter(data, family, MediaQuery.devicePixelRatioOf(context)),
+    return CustomPaint(painter: ReaderTextPainter(data, family, MediaQuery.devicePixelRatioOf(context), _images, _imageRevision),
       child: const SizedBox.expand());
   }
 }
 
 class ReaderTextPainter extends CustomPainter {
-  const ReaderTextPainter(this.data, this.family, this.scale);
+  const ReaderTextPainter(this.data, this.family, this.scale, this.images, this.imageRevision);
   final Map data;
   final String family;
   final double scale;
+  final Map<int, ui.Image?> images;
+  final int imageRevision;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -78,6 +122,13 @@ class ReaderTextPainter extends CustomPainter {
     canvas.scale(1 / scale);
     canvas.translate((data['x'] as int).toDouble(), (data['y'] as int).toDouble());
     canvas.clipRect(Rect.fromLTRB(clip[0], clip[1], clip[2], clip[3]));
+    for (final item in data['images'] ?? const []) {
+      final image = images[item['id']];
+      if (image == null) continue;
+      final source = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+      final target = imageRect(item, source.size);
+      canvas.drawImageRect(image, source, target, Paint()..filterQuality = FilterQuality.low);
+    }
     for (final line in data['lines'] as List) {
       final title = line['title'] == true;
       final style = data[title ? 'title' : 'body'];
@@ -118,7 +169,14 @@ class ReaderTextPainter extends CustomPainter {
     }
   }
 
+  static Rect imageRect(Map item, Size source) {
+    final width = item['width'] as double;
+    final height = item['height'] as double;
+    final drawn = item['block'] == true ? height : width / source.width * source.height;
+    return Rect.fromLTWH(item['left'], item['top'] + (height - drawn) / 2, width, drawn);
+  }
+
   @override
   bool shouldRepaint(ReaderTextPainter oldDelegate) =>
-      data != oldDelegate.data || family != oldDelegate.family || scale != oldDelegate.scale;
+      data != oldDelegate.data || imageRevision != oldDelegate.imageRevision || family != oldDelegate.family || scale != oldDelegate.scale;
 }

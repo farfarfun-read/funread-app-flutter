@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.min
+import com.farfarfun.funread.api.imageCacheMb
+import com.farfarfun.funread.api.imageCapacity
 
 object ImageProvider {
 
@@ -41,10 +42,10 @@ object ImageProvider {
     private const val M = 1024 * 1024
     val cacheSize: Int
         get() {
-            if (AppConfig.bitmapCacheSize !in 1..1024) {
-                AppConfig.bitmapCacheSize = 50
-            }
-            return AppConfig.bitmapCacheSize * M
+            val setting = AppConfig.bitmapCacheSize
+            val size = imageCacheMb(setting)
+            if (size != setting) AppConfig.bitmapCacheSize = size
+            return size * M
         }
 
     val bitmapLruCache = BitmapLruCache()
@@ -109,15 +110,7 @@ object ImageProvider {
 
     private fun ensureLruCacheSize(bitmap: Bitmap) {
         val lruMaxSize = bitmapLruCache.maxSize()
-        val lruSize = bitmapLruCache.size()
-        val byteCount = bitmap.byteCount
-        val size = if (byteCount > lruMaxSize) {
-            min(256 * M, (byteCount * 1.3).toInt())
-        } else if (lruSize + byteCount > lruMaxSize && bitmapLruCache.count < 5) {
-            min(256 * M, (lruSize + byteCount * 1.3).toInt())
-        } else {
-            lruMaxSize
-        }
+        val size = imageCapacity(lruMaxSize, bitmapLruCache.size(), bitmapLruCache.count, bitmap.byteCount)
         if (size > lruMaxSize) {
             bitmapLruCache.resize(size)
         }

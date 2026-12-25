@@ -27,6 +27,25 @@ import org.junit.Test
 
 class ZhLinesTest {
     @Test
+    fun imageDecodeAndCacheLimitsMatchAndroid() {
+        assumeTrue(NativeCore.available)
+        for (w in listOf(1, 128, 1024, 4096)) for (h in listOf(40, 300, 2550)) {
+            for (target in listOf(1, 127, 512)) {
+                assertEquals(maxOf(1, w / target, h / target), NativeCore.imageSample(w, h, target, target))
+                assertEquals(maxOf(1, w / target), NativeCore.imageSample(w, h, target, 0))
+            }
+            val raw = kotlin.math.ceil(kotlin.math.sqrt(w.toDouble() * h / 16384)).toInt()
+            var rounded = 1
+            while (rounded < raw) rounded = if (rounded < 8) rounded * 2 else rounded + 8
+            assertEquals(rounded, NativeCore.thumbnailSample(w, h, -1, 16384))
+        }
+        for (value in -1..1025) assertEquals(if (value in 1..1024) value else 50, NativeCore.imageCacheMb(value))
+        assertEquals(0xff253647.toInt(), NativeCore.paperColor(IntArray(3000) { if (it % 2 == 0) 0x112233 else 0x334455 }))
+        assertEquals(155, NativeCore.imageCapacity(100, 90, 4, 50))
+        assertEquals(100, NativeCore.imageCapacity(100, 90, 5, 50))
+    }
+
+    @Test
     fun scrollingHandlesShortLastPagesAndFailedTurns() {
         assumeTrue(NativeCore.available)
         val result = IntArray(3)

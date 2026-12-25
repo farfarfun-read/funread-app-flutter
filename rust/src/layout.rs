@@ -532,3 +532,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_wordSelection
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageSample(
+    _env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    target_width: jint,
+    target_height: jint,
+) -> jint {
+    crate::api::images::sample(width, height, target_width, target_height)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_thumbnailSample(
+    _env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    side: jint,
+    pixels: jint,
+) -> jint {
+    crate::api::images::thumbnail_sample(width, height, side, pixels)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageCacheMb(
+    _env: JNIEnv,
+    _object: JObject,
+    value: jint,
+) -> jint {
+    crate::api::images::cache_mb(value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageCapacity(
+    _env: JNIEnv,
+    _object: JObject,
+    limit: jint,
+    used: jint,
+    items: jint,
+    incoming: jint,
+) -> jint {
+    crate::api::images::capacity(limit, used, items, incoming)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paperColor(
+    env: JNIEnv,
+    _object: JObject,
+    samples: JIntArray,
+) -> jint {
+    let mut colors = [0; 3000];
+    if env.get_int_array_region(&samples, 0, &mut colors).is_err() {
+        return 0;
+    }
+    crate::api::images::paper_color(&colors)
+}

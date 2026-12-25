@@ -6,10 +6,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Bitmap.Config
 import android.graphics.BitmapFactory
-import android.graphics.Color
+import com.farfarfun.funread.api.paperColor
+import kotlin.math.roundToInt
 import com.google.android.renderscript.Toolkit
 import java.io.*
-import kotlin.math.*
+import com.farfarfun.funread.api.imageSample
+import com.farfarfun.funread.api.thumbnailSample
 
 
 @Suppress("WeakerAccess", "MemberVisibilityCanBePrivate")
@@ -45,22 +47,8 @@ object BitmapUtils {
      * @param height 想要显示的图片的高度
      * @return
      */
-    private fun calculateInSampleSize(
-        options: BitmapFactory.Options,
-        width: Int? = null,
-        height: Int? = null
-    ): Int {
-        //获取比例大小
-        val wRatio = width?.let { options.outWidth / it } ?: -1
-        val hRatio = height?.let { options.outHeight / it } ?: -1
-        //如果超出指定大小，则缩小相应的比例
-        return when {
-            wRatio > 1 && hRatio > 1 -> max(wRatio, hRatio)
-            wRatio > 1 -> wRatio
-            hRatio > 1 -> hRatio
-            else -> 1
-        }
-    }
+    private fun calculateInSampleSize(options: BitmapFactory.Options, width: Int?, height: Int?) =
+        imageSample(options.outWidth, options.outHeight, width ?: 0, height ?: 0)
 
     /** 从path中获取Bitmap图片
      * @param path 图片路径
@@ -124,17 +112,12 @@ object BitmapUtils {
         width: Int,
         height: Int
     ): Bitmap? {
-        var inputStream = context.assets.open(fileNameInAssets)
-        return inputStream.use {
-            val op = BitmapFactory.Options()
-            // inJustDecodeBounds如果设置为true,仅仅返回图片实际的宽和高,宽和高是赋值给opts.outWidth,opts.outHeight;
-            op.inJustDecodeBounds = true
-            BitmapFactory.decodeStream(inputStream, null, op) //获取尺寸信息
-            op.inSampleSize = calculateInSampleSize(op, width, height)
-            inputStream = context.assets.open(fileNameInAssets)
-            op.inJustDecodeBounds = false
-            BitmapFactory.decodeStream(inputStream, null, op)
-        }
+        val op = BitmapFactory.Options()
+        op.inJustDecodeBounds = true
+        context.assets.open(fileNameInAssets).use { BitmapFactory.decodeStream(it, null, op) }
+        op.inSampleSize = calculateInSampleSize(op, width, height)
+        op.inJustDecodeBounds = false
+        return context.assets.open(fileNameInAssets).use { BitmapFactory.decodeStream(it, null, op) }
     }
 
     /**
@@ -147,64 +130,8 @@ object BitmapUtils {
      * 有了这两个参数，再通过一定的算法，即可得到一个恰当的inSampleSize。
      * 查看Android源码，Android提供了下面这种动态计算的方法。
      */
-    fun computeSampleSize(
-        options: BitmapFactory.Options,
-        minSideLength: Int,
-        maxNumOfPixels: Int
-    ): Int {
-        val initialSize = computeInitialSampleSize(options, minSideLength, maxNumOfPixels)
-        var roundedSize: Int
-        if (initialSize <= 8) {
-            roundedSize = 1
-            while (roundedSize < initialSize) {
-                roundedSize = roundedSize shl 1
-            }
-        } else {
-            roundedSize = (initialSize + 7) / 8 * 8
-        }
-        return roundedSize
-    }
-
-
-    private fun computeInitialSampleSize(
-        options: BitmapFactory.Options,
-        minSideLength: Int,
-        maxNumOfPixels: Int
-    ): Int {
-
-        val w = options.outWidth.toDouble()
-        val h = options.outHeight.toDouble()
-
-        val lowerBound = when (maxNumOfPixels) {
-            -1 -> 1
-            else -> ceil(sqrt(w * h / maxNumOfPixels)).toInt()
-        }
-
-        val upperBound = when (minSideLength) {
-            -1 -> 128
-            else -> min(
-                floor(w / minSideLength),
-                floor(h / minSideLength)
-            ).toInt()
-        }
-
-        if (upperBound < lowerBound) {
-            // return the larger one when there is no overlapping zone.
-            return lowerBound
-        }
-
-        return when {
-            maxNumOfPixels == -1 && minSideLength == -1 -> {
-                1
-            }
-            minSideLength == -1 -> {
-                lowerBound
-            }
-            else -> {
-                upperBound
-            }
-        }
-    }
+    fun computeSampleSize(options: BitmapFactory.Options, minSideLength: Int, maxNumOfPixels: Int) =
+        thumbnailSample(options.outWidth, options.outHeight, minSideLength, maxNumOfPixels)
 
     /**
      * 将Bitmap转换成InputStream
@@ -241,30 +168,14 @@ fun Bitmap.stackBlur(radius: Int = 8): Bitmap {
  * 取平均色
  */
 fun Bitmap.getMeanColor(): Int {
-    val width: Int = this.width
-    val height: Int = this.height
-    var pixel: Int
-    var pixelSumRed = 0
-    var pixelSumBlue = 0
-    var pixelSumGreen = 0
+    val samples = IntArray(3000)
+    var index = 0
     for (i in 0..99) {
+        val x = (i * width / 100f).roundToInt().coerceAtMost(width - 1)
         for (j in 70..99) {
-            pixel = this.getPixel(
-                (i * width / 100.toFloat()).roundToInt(),
-                (j * height / 100.toFloat()).roundToInt()
-            )
-            pixelSumRed += Color.red(pixel)
-            pixelSumGreen += Color.green(pixel)
-            pixelSumBlue += Color.blue(pixel)
+            val y = (j * height / 100f).roundToInt().coerceAtMost(height - 1)
+            samples[index++] = getPixel(x, y)
         }
     }
-    val averagePixelRed = pixelSumRed / 3000
-    val averagePixelBlue = pixelSumBlue / 3000
-    val averagePixelGreen = pixelSumGreen / 3000
-    return Color.rgb(
-        averagePixelRed + 3,
-        averagePixelGreen + 3,
-        averagePixelBlue + 3
-    )
-
+    return paperColor(samples)
 }

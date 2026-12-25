@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.book.read
 
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import java.util.IdentityHashMap
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -15,6 +18,8 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.ImageProvider
+import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
 import com.farfarfun.funread.ui.book.read.page.ContentTextView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
@@ -43,6 +48,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
     private var ready = false
     private var font = ""
     private var fontId = 0
+    private var nextImage = 0
+    private var imageIds = IdentityHashMap<ImageColumn, Int>()
+    private var imageBook = ReadBook.book
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -61,6 +69,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onDestroyView() {
         content?.foregroundRenderer = null
         content?.invalidate()
+        imageIds.clear()
+        imageBook = null
         content = null
         lastFrame = null
         ready = false
@@ -73,6 +83,21 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 lastFrame = null
                 ready = true
                 content?.invalidate()
+            }
+            "image" -> {
+                val book = imageBook ?: return null
+                if (ReadBook.book !== book) return null
+                val column = imageIds.entries.firstOrNull { it.value == call.arguments }?.key ?: return null
+                val src = column.src
+                val width = (column.end - column.start).toInt().coerceAtLeast(1)
+                val height = column.textLine.height.toInt().coerceAtLeast(1)
+                return withContext(Dispatchers.IO) {
+                    val bitmap = ImageProvider.getImage(book, src, width, height)
+                    ByteArrayOutputStream().use {
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                        it.toByteArray()
+                    }
+                }
             }
             "font" -> {
                 val path = font
@@ -98,6 +123,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
         reader.offsetDescendantRectToMyCoords(text, origin)
         val clip = ChapterProvider.visibleRect
         val lines = ArrayList<Map<String, Any>>()
+        val images = ArrayList<Map<String, Any>>()
+        val visible = IdentityHashMap<ImageColumn, Int>()
+        if (imageBook !== ReadBook.book) {
+            imageBook = ReadBook.book
+            imageIds.clear()
+        }
         val underline = ReadBookConfig.underline && ReadBook.book?.isImage != true
         text.visitPages { page, offset ->
             for (line in page.lines) {
@@ -106,6 +137,15 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 val runs = ArrayList<String>()
                 val positions = FloatArray(line.columns.size * 3)
                 for (column in line.columns) {
+                    if (column is ImageColumn) {
+                        val token = imageIds[column] ?: ++nextImage
+                        visible[column] = token
+                        images.add(mapOf(
+                            "id" to token, "left" to column.start, "top" to top,
+                            "width" to column.end - column.start, "height" to line.height, "block" to line.isImage
+                        ))
+                        continue
+                    }
                     if (column !is TextColumn) {
                         canvas.withTranslation(0f, top) { column.draw(text, this) }
                         continue
@@ -127,13 +167,14 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 ))
             }
         }
+        imageIds = visible
         val path = ReadBookConfig.textFont
         if (font != path) {
             font = path
             fontId++
         }
         val frame = mapOf(
-            "lines" to lines, "x" to origin.left, "y" to origin.top,
+            "images" to images, "lines" to lines, "x" to origin.left, "y" to origin.top,
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
             "color" to ReadBookConfig.textColor, "accent" to ThemeStore.accentColor,
