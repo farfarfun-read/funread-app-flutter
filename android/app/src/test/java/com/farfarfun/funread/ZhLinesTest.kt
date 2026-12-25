@@ -1,5 +1,9 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.turnDelta
+import com.farfarfun.funread.api.pageDrag
+import com.farfarfun.funread.api.scrollOffset
+import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.OriginalZhLines
@@ -100,14 +104,14 @@ class ZhLinesTest {
             val threshold = if (index < edges.size) 64 else random.nextInt(0, 500000)
             val x = dx.toInt()
             val y = dy.toInt()
-            assertEquals(x * x + y * y > threshold, NativeCore.pageDrag(dx, dy, threshold))
+            assertEquals(x * x + y * y > threshold, pageDrag(dx, dy, threshold))
             val height = random.nextInt(1, 4096)
             val top = random.nextInt(-100, 200)
             val offset = x - top
-            assertEquals(-height, NativeCore.scrollOffset(true, true, height, top, dx))
-            assertEquals(height, NativeCore.scrollOffset(false, true, height, top, dx))
-            assertEquals(-offset, NativeCore.scrollOffset(true, false, height, top, dx))
-            assertEquals(height - offset, NativeCore.scrollOffset(false, false, height, top, dx))
+            assertEquals(-height, scrollOffset(true, true, height, top, dx))
+            assertEquals(height, scrollOffset(false, true, height, top, dx))
+            assertEquals(-offset, scrollOffset(true, false, height, top, dx))
+            assertEquals(height - offset, scrollOffset(false, false, height, top, dx))
         }
     }
 
@@ -122,7 +126,7 @@ class ZhLinesTest {
             val cy = if (index and 2 == 0) random.nextInt(1, 4097) else 0
             val x = if (index % 17 == 0) cx.toFloat() else (random.nextFloat() * 2 - 1) * width
             val y = if (index % 13 == 0) cy.toFloat() else random.nextFloat() * 4096
-            check(NativeCore.curlGeometry(width, cx, cy, x, y, frame))
+            curlGeometry(width, cx, cy, x, y, frame)
             val a = frame[7]
             val b = frame[10]
             val fx = abs(((frame[3] + a) / 2).toInt() - a)
@@ -165,7 +169,7 @@ class ZhLinesTest {
                 dx = if (right && next) -(width + x) else width - x
                 dy = if (bottom) height - y else 1 - y
             }
-            val actual = NativeCore.turnDelta(width, height, start, x, y, next, cancel, simulation, right, bottom)
+            val actual = turnDelta(width, height, start, x, y, next, cancel, simulation, right, bottom)
             assertArrayEquals(intArrayOf(dx.toInt(), dy.toInt()), actual)
         }
     }

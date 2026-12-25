@@ -105,3 +105,4 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - 双页模式、边距、插图定位、相邻章节切换与页眉页脚显示归入 api/pages.rs。平台给出屏幕尺寸、平板标识和字体单位，应用结果并执行翻章。页眉页脚配置弹窗的自定义颜色仍为 Android。
 - 更多阅读设置复用 Flutter SettingsPanel，ReaderPreferences 只从 Android XML 读取标题、选项和默认值，绑定存储、窗口与事件。api/reader_settings.rs 按原版键分派实时刷新，决定常亮、定时和跟随系统。其他设置页仍有隐藏的 AndroidX 偏好树，原生应用配置与事件仍待迁移。
 - EPUB 模板、章节标题锁标记、范围语法、逆序诊断、去重及分卷由 api/epub.rs 负责。JNI 处理 UTF-16 和结果数组。ExportBookService 提供同一份目录，尚承担内容替换、图片处理、文件写入、EPUB 封装和 WebDAV 发送。
+- 翻页阈值、滚动重叠、水平与仿真翻页的终点、折页曲线与反射矩阵在 api/page_motion.rs。Android 仍负责手势方向、滚动器、裁切、阴影和逐帧绘制。

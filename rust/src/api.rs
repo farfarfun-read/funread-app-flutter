@@ -5,6 +5,7 @@ pub(crate) mod books;
 pub(crate) mod epub;
 mod favorites;
 pub(crate) mod page_keys;
+pub(crate) mod page_motion;
 pub(crate) mod pages;
 pub(crate) mod progress;
 pub(crate) mod reader_settings;

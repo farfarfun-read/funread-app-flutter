@@ -1,7 +1,7 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
 import android.view.MotionEvent
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
@@ -106,40 +106,16 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         }
     }
 
-    protected fun nativeTurn(simulation: Boolean, right: Boolean, bottom: Boolean): IntArray? {
-        if (!NativeCore.available) return null
-        return NativeCore.turnDelta(
+    protected fun releaseDelta(simulation: Boolean, right: Boolean, bottom: Boolean): IntArray {
+        return turnDelta(
             viewWidth, viewHeight, startX, touchX, touchY, mDirection == PageDirection.NEXT,
             isCancel, simulation, right, bottom
         )
     }
 
     override fun onAnimStart(animationSpeed: Int) {
-        nativeTurn(false, false, false)?.let {
-            startScroll(touchX.toInt(), 0, it[0], 0, animationSpeed)
-            return
-        }
-        val distanceX: Float
-        when (mDirection) {
-            PageDirection.NEXT -> distanceX =
-                if (isCancel) {
-                    var dis = viewWidth - startX + touchX
-                    if (dis > viewWidth) {
-                        dis = viewWidth.toFloat()
-                    }
-                    viewWidth - dis
-                } else {
-                    -(touchX + (viewWidth - startX))
-                }
-
-            else -> distanceX =
-                if (isCancel) {
-                    -(touchX - startX)
-                } else {
-                    viewWidth - (touchX - startX)
-                }
-        }
-        startScroll(touchX.toInt(), 0, distanceX.toInt(), 0, animationSpeed)
+        val delta = releaseDelta(false, false, false)
+        startScroll(touchX.toInt(), 0, delta[0], 0, animationSpeed)
     }
 
     override fun abortAnim() {

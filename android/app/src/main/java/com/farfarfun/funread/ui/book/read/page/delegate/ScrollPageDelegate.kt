@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.book.isImage
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.scrollOffset
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -161,9 +161,6 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
             forward -> page!!.lines.last().lineTop
             else -> page!!.lines.first().lineBottom
         }
-        if (NativeCore.available) return NativeCore.scrollOffset(forward, fullPage, height, top, edge)
-        if (fullPage) return if (forward) -height else height
-        val offset = edge.toInt() - top
-        return if (forward) -offset else height - offset
+        return scrollOffset(forward, fullPage, height, top, edge)
     }
 }

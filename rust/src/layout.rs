@@ -1,3 +1,4 @@
+use crate::api::page_motion;
 use crate::api::pages;
 use crate::api::reader_settings;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
@@ -139,9 +140,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageDrag(
     delta_y: jfloat,
     slop_squared: jint,
 ) -> jboolean {
-    let x = delta_x as i32;
-    let y = delta_y as i32;
-    (x.wrapping_mul(x).wrapping_add(y.wrapping_mul(y)) > slop_squared) as jboolean
+    page_motion::drag(delta_x, delta_y, slop_squared).into()
 }
 
 #[unsafe(no_mangle)]
@@ -154,65 +153,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scrollOffset(
     top: jint,
     line_edge: jfloat,
 ) -> jint {
-    let overlap = (line_edge as i32).wrapping_sub(top);
-    match (forward != 0, full_page != 0) {
-        (true, true) => height.wrapping_neg(),
-        (false, true) => height,
-        (true, false) => overlap.wrapping_neg(),
-        (false, false) => height.wrapping_sub(overlap),
-    }
-}
-
-fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
-    let controls = |x: f32, y: f32| {
-        let mx = (x + cx) / 2.0;
-        let my = (y + cy) / 2.0;
-        let dx = cx - mx;
-        let dy = cy - my;
-        let a = mx - dy * dy / dx;
-        let b = my - dx * dx / if dy == 0.0 { 0.1 } else { dy };
-        (a, b, a - (cx - a) / 2.0)
-    };
-    let (mut a, mut b, mut sx) = controls(x, y);
-    if x > 0.0 && x < width && (sx < 0.0 || sx > width) {
-        if sx < 0.0 {
-            sx = width - sx;
-        }
-        let span = (cx - x).abs();
-        x = (cx - width * span / sx).abs();
-        y = (cy - (cx - x).abs() * (cy - y).abs() / span).abs();
-        (a, b, sx) = controls(x, y);
-    }
-    let sy = b - (cy - b) / 2.0;
-    // Preserve the original f32 operation order, including singular intersections at corners.
-    let cross = |px: f32, py: f32| {
-        let k = (py - y) / (px - x);
-        let d = (x * py - px * y) / (x - px);
-        let other_k = (sy - cy) / (cx - sx);
-        let other_d = (sx * sy - cx * cy) / (sx - cx);
-        let u = (other_d - d) / (k - other_k);
-        (u, k * u + d)
-    };
-    let (u, v) = cross(a, cy);
-    let (s, t) = cross(cx, b);
-    let distance = f64::from(x - cx).hypot(f64::from(y - cy)) as f32;
-    let vx = (sx + 2.0 * a + u) / 4.0;
-    let vy = (2.0 * cy + cy + v) / 4.0;
-    let wx = (cx + 2.0 * cx + s) / 4.0;
-    let wy = (2.0 * b + sy + t) / 4.0;
-    // The fold shadow uses integer midpoints, but the reflection uses the unrounded controls.
-    let fx = (((sx + a) / 2.0) as i32 as f32 - a).abs();
-    let fy = (((sy + b) / 2.0) as i32 as f32 - b).abs();
-    let fold = if fx.is_nan() || fx < fy { fx } else { fy };
-    let norm = (f64::from(cx) - f64::from(a)).hypot(f64::from(b) - f64::from(cy)) as f32;
-    let dx = (cx - a) / norm;
-    let dy = (b - cy) / norm;
-    let xx = 1.0 - 2.0 * dy * dy;
-    let xy = 2.0 * dx * dy;
-    let yy = 1.0 - 2.0 * dx * dx;
-    [
-        x, y, distance, sx, cy, cx, sy, a, cy, cx, b, u, v, s, t, vx, vy, wx, wy, fold, xx, xy, yy,
-    ]
+    page_motion::scroll_offset(forward != 0, full_page != 0, height, top, line_edge)
 }
 
 #[unsafe(no_mangle)]
@@ -226,7 +167,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlGeometry(
     y: jfloat,
     output: JFloatArray,
 ) -> jboolean {
-    let frame = curl_geometry(width as f32, cx as f32, cy as f32, x, y);
+    let frame = page_motion::curl_geometry(width as f32, cx as f32, cy as f32, x, y);
     env.set_float_array_region(&output, 0, &frame).is_ok() as jboolean
 }
 
@@ -245,36 +186,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
     right: jboolean,
     bottom: jboolean,
 ) -> jintArray {
-    let w = width as f32;
-    let next = next != 0;
-    let cancel = cancel != 0;
-    let (dx, dy) = if simulation != 0 {
-        let dx = match (next, cancel, right != 0) {
-            (false, true, _) | (true, false, true) => -(w + x),
-            (true, true, false) => -x,
-            _ => w - x,
-        };
-        let dy = if bottom != 0 {
-            height as f32 - y
-        } else if cancel {
-            -y
-        } else {
-            1.0 - y
-        };
-        (dx, dy)
-    } else {
-        let dx = match (next, cancel) {
-            (true, true) => w - (w - start + x).min(w),
-            (true, false) => -(x + (w - start)),
-            (false, true) => -(x - start),
-            (false, false) => w - (x - start),
-        };
-        (dx, 0.0)
-    };
+    let delta = page_motion::turn_delta(
+        [width, height],
+        start,
+        [x, y],
+        next != 0,
+        cancel != 0,
+        simulation != 0,
+        [right != 0, bottom != 0],
+    );
     let result = (|| {
         let output = env.new_int_array(2).ok()?;
-        env.set_int_array_region(&output, 0, &[dx as i32, dy as i32])
-            .ok()?;
+        env.set_int_array_region(&output, 0, &delta).ok()?;
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
@@ -497,18 +420,4 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActi
         Some(env.byte_array_from_slice(&actions).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn curl_follows_both_axes_and_corrects_an_out_of_bounds_start() {
-        let frame = curl_geometry(320.0, 320.0, 0.0, 240.0, 60.0);
-        assert_eq!(&frame[..5], &[240.0, 60.0, 100.0, 226.25, 0.0]);
-        let frame = curl_geometry(320.0, 320.0, 640.0, 300.0, 10.0);
-        assert!(frame[0] > 300.0 && frame[1] > 10.0);
-        assert!(frame.iter().all(|v| v.is_finite()));
-    }
 }

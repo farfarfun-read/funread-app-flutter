@@ -13,15 +13,13 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.MotionEvent
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.screenshot
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.sin
 
 @Suppress("DEPRECATION")
@@ -46,7 +44,7 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     private val mBezierVertex1 = PointF()
 
     // 贝塞尔曲线结束点
-    private var mBezierEnd1 = PointF()
+    private val mBezierEnd1 = PointF()
 
     // 另一条贝塞尔曲线
     // 贝塞尔曲线起始点
@@ -59,10 +57,8 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     private val mBezierVertex2 = PointF()
 
     // 贝塞尔曲线结束点
-    private var mBezierEnd2 = PointF()
+    private val mBezierEnd2 = PointF()
 
-    private var mMiddleX = 0f
-    private var mMiddleY = 0f
     private var mDegrees = 0f
     private var mTouchToCornerDis = 0f
     private var mColorMatrixFilter = ColorMatrixColorFilter(
@@ -207,40 +203,8 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     override fun onAnimStart(animationSpeed: Int) {
-        nativeTurn(true, mCornerX > 0, mCornerY > 0)?.let {
-            startScroll(touchX.toInt(), touchY.toInt(), it[0], it[1], animationSpeed)
-            return
-        }
-        var dx: Float
-        val dy: Float
-        // dy 垂直方向滑动的距离，负值会使滚动向上滚动
-        if (isCancel) {
-            dx = if (mCornerX > 0 && mDirection == PageDirection.NEXT) {
-                (viewWidth - touchX)
-            } else {
-                -touchX
-            }
-            if (mDirection != PageDirection.NEXT) {
-                dx = -(viewWidth + touchX)
-            }
-            dy = if (mCornerY > 0) {
-                (viewHeight - touchY)
-            } else {
-                -touchY // 防止mTouchY最终变为0
-            }
-        } else {
-            dx = if (mCornerX > 0 && mDirection == PageDirection.NEXT) {
-                -(viewWidth + touchX)
-            } else {
-                viewWidth - touchX
-            }
-            dy = if (mCornerY > 0) {
-                (viewHeight - touchY)
-            } else {
-                (1 - touchY) // 防止mTouchY最终变为0
-            }
-        }
-        startScroll(touchX.toInt(), touchY.toInt(), dx.toInt(), dy.toInt(), animationSpeed)
+        val delta = releaseDelta(true, mCornerX > 0, mCornerY > 0)
+        startScroll(touchX.toInt(), touchY.toInt(), delta[0], delta[1], animationSpeed)
     }
 
     override fun onAnimStop() {
@@ -280,13 +244,7 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         bitmap: Bitmap?
     ) {
         bitmap ?: return
-        val f3 = if (nativeCurl) curl[19] else {
-            val i = ((mBezierStart1.x + mBezierControl1.x) / 2).toInt()
-            val f1 = abs(i - mBezierControl1.x)
-            val i1 = ((mBezierStart2.y + mBezierControl2.y) / 2).toInt()
-            val f2 = abs(i1 - mBezierControl2.y)
-            min(f1, f2)
-        }
+        val f3 = curl[19]
         mPath1.reset()
         mPath1.moveTo(mBezierVertex2.x, mBezierVertex2.y)
         mPath1.lineTo(mBezierVertex1.x, mBezierVertex1.y)
@@ -315,21 +273,9 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         }
 
         mPaint.colorFilter = mColorMatrixFilter
-        if (nativeCurl) {
-            mMatrixArray[0] = curl[20]
-            mMatrixArray[1] = curl[21]
-            mMatrixArray[4] = curl[22]
-        } else {
-            val dis = hypot(
-                mCornerX - mBezierControl1.x.toDouble(),
-                mBezierControl2.y - mCornerY.toDouble()
-            ).toFloat()
-            val f8 = (mCornerX - mBezierControl1.x) / dis
-            val f9 = (mBezierControl2.y - mCornerY) / dis
-            mMatrixArray[0] = 1 - 2 * f9 * f9
-            mMatrixArray[1] = 2 * f8 * f9
-            mMatrixArray[4] = 1 - 2 * f8 * f8
-        }
+        mMatrixArray[0] = curl[20]
+        mMatrixArray[1] = curl[21]
+        mMatrixArray[4] = curl[22]
         mMatrixArray[3] = mMatrixArray[1]
         mMatrix.reset()
         mMatrix.setValues(mMatrixArray)
@@ -531,116 +477,20 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     private val curl = FloatArray(23)
-    private var nativeCurl = false
 
     private fun calcPoints() {
-        nativeCurl = NativeCore.available &&
-            NativeCore.curlGeometry(viewWidth, mCornerX, mCornerY, touchX, touchY, curl)
-        if (nativeCurl) {
-            mTouchX = curl[0]
-            mTouchY = curl[1]
-            mTouchToCornerDis = curl[2]
-            mBezierStart1.set(curl[3], curl[4])
-            mBezierStart2.set(curl[5], curl[6])
-            mBezierControl1.set(curl[7], curl[8])
-            mBezierControl2.set(curl[9], curl[10])
-            mBezierEnd1.set(curl[11], curl[12])
-            mBezierEnd2.set(curl[13], curl[14])
-            mBezierVertex1.set(curl[15], curl[16])
-            mBezierVertex2.set(curl[17], curl[18])
-            return
-        }
-        mTouchX = touchX
-        mTouchY = touchY
-
-        mMiddleX = (mTouchX + mCornerX) / 2
-        mMiddleY = (mTouchY + mCornerY) / 2
-        mBezierControl1.x =
-            mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / (mCornerX - mMiddleX)
-        mBezierControl1.y = mCornerY.toFloat()
-        mBezierControl2.x = mCornerX.toFloat()
-
-        val f4 = mCornerY - mMiddleY
-        if (f4 == 0f) {
-            mBezierControl2.y = mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / 0.1f
-
-        } else {
-            mBezierControl2.y =
-                mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / (mCornerY - mMiddleY)
-        }
-        mBezierStart1.x = mBezierControl1.x - (mCornerX - mBezierControl1.x) / 2
-        mBezierStart1.y = mCornerY.toFloat()
-
-        // 固定左边上下两个点
-        if (mTouchX > 0 && mTouchX < viewWidth) {
-            if (mBezierStart1.x < 0 || mBezierStart1.x > viewWidth) {
-                if (mBezierStart1.x < 0)
-                    mBezierStart1.x = viewWidth - mBezierStart1.x
-
-                val f1 = abs(mCornerX - mTouchX)
-                val f2 = viewWidth * f1 / mBezierStart1.x
-                mTouchX = abs(mCornerX - f2)
-
-                val f3 = abs(mCornerX - mTouchX) * abs(mCornerY - mTouchY) / f1
-                mTouchY = abs(mCornerY - f3)
-
-                mMiddleX = (mTouchX + mCornerX) / 2
-                mMiddleY = (mTouchY + mCornerY) / 2
-
-                mBezierControl1.x =
-                    mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / (mCornerX - mMiddleX)
-                mBezierControl1.y = mCornerY.toFloat()
-
-                mBezierControl2.x = mCornerX.toFloat()
-
-                val f5 = mCornerY - mMiddleY
-                if (f5 == 0f) {
-                    mBezierControl2.y =
-                        mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / 0.1f
-                } else {
-                    mBezierControl2.y =
-                        mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / (mCornerY - mMiddleY)
-                }
-
-                mBezierStart1.x = mBezierControl1.x - (mCornerX - mBezierControl1.x) / 2
-            }
-        }
-        mBezierStart2.x = mCornerX.toFloat()
-        mBezierStart2.y = mBezierControl2.y - (mCornerY - mBezierControl2.y) / 2
-
-        mTouchToCornerDis = hypot(
-            (mTouchX - mCornerX).toDouble(),
-            (mTouchY - mCornerY).toDouble()
-        ).toFloat()
-
-        mBezierEnd1 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl1, mBezierStart1,
-            mBezierStart2
-        )
-        mBezierEnd2 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl2, mBezierStart1,
-            mBezierStart2
-        )
-
-        mBezierVertex1.x = (mBezierStart1.x + 2 * mBezierControl1.x + mBezierEnd1.x) / 4
-        mBezierVertex1.y = (2 * mBezierControl1.y + mBezierStart1.y + mBezierEnd1.y) / 4
-        mBezierVertex2.x = (mBezierStart2.x + 2 * mBezierControl2.x + mBezierEnd2.x) / 4
-        mBezierVertex2.y = (2 * mBezierControl2.y + mBezierStart2.y + mBezierEnd2.y) / 4
-    }
-
-    /**
-     * 求解直线P1P2和直线P3P4的交点坐标
-     */
-    private fun getCross(P1: PointF, P2: PointF, P3: PointF, P4: PointF): PointF {
-        val crossP = PointF()
-        // 二元函数通式： y=ax+b
-        val a1 = (P2.y - P1.y) / (P2.x - P1.x)
-        val b1 = (P1.x * P2.y - P2.x * P1.y) / (P1.x - P2.x)
-        val a2 = (P4.y - P3.y) / (P4.x - P3.x)
-        val b2 = (P3.x * P4.y - P4.x * P3.y) / (P3.x - P4.x)
-        crossP.x = (b2 - b1) / (a1 - a2)
-        crossP.y = a1 * crossP.x + b1
-        return crossP
+        curlGeometry(viewWidth, mCornerX, mCornerY, touchX, touchY, curl)
+        mTouchX = curl[0]
+        mTouchY = curl[1]
+        mTouchToCornerDis = curl[2]
+        mBezierStart1.set(curl[3], curl[4])
+        mBezierStart2.set(curl[5], curl[6])
+        mBezierControl1.set(curl[7], curl[8])
+        mBezierControl2.set(curl[9], curl[10])
+        mBezierEnd1.set(curl[11], curl[12])
+        mBezierEnd2.set(curl[13], curl[14])
+        mBezierVertex1.set(curl[15], curl[16])
+        mBezierVertex2.set(curl[17], curl[18])
     }
 
     override fun onDestroy() {
