@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.book.info.edit
 
 import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
+import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityBookInfoEditBinding
 import com.farfarfun.funread.help.book.isAudio
@@ -41,7 +44,19 @@ class BookInfoEditActivity : BookInfoEditHost<ActivityBookInfoEditBinding>() {
         }
     }
 
-    override fun saveData() = binding.run {
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.book_info_edit, menu)
+        return super.onCompatCreateOptionsMenu(menu)
+    }
+
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            R.id.menu_save -> saveData()
+        }
+        return super.onCompatOptionsItemSelected(item)
+    }
+
+    private fun saveData() = binding.run {
         save(tieBookName.text?.toString().orEmpty(), tieBookAuthor.text?.toString().orEmpty(),
             spType.selectedItemPosition, tieCoverUrl.text?.toString().orEmpty(),
             tieBookIntro.text?.toString().orEmpty())

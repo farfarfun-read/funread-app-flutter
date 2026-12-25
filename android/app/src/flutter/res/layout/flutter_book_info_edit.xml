@@ -5,12 +5,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <com.farfarfun.funread.ui.widget.TitleBar
-        android:id="@+id/title_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:title="@string/book_info_edit" />
-
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/book_edit_body"
         android:layout_width="match_parent"

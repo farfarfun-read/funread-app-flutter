@@ -309,6 +309,15 @@ data class Book(
         config.delTag = config.delTag and tag.inv()
     }
 
+    internal fun applySavedMetadata(saved: Book) {
+        name = saved.name
+        author = saved.author
+        type = saved.type
+        customCoverUrl = saved.customCoverUrl
+        customIntro = saved.customIntro
+        folderName = null
+    }
+
     fun getFolderName(): String {
         folderName?.let {
             return it

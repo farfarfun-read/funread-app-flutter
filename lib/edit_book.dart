@@ -38,13 +38,6 @@ class _EditBookScreenState extends State<EditBookScreen> {
             _preview = call.arguments['preview'];
             _revision++;
           });
-        case 'save':
-          if (_book != null) {
-            await _send('save', {
-              'type': _type,
-              for (final entry in _fields.entries) entry.key: entry.value.text,
-            });
-          }
       }
     });
     _load();
@@ -125,50 +118,64 @@ class _EditBookScreenState extends State<EditBookScreen> {
         focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
       ),
     );
-    return Theme(
-      data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
-      child: Material(color: background, child: Column(children: [
-        Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 90, height: 126, child: Semantics(
-            label: labels['image'], image: true, child: ReaderCover(
-              key: ValueKey(_revision), channel: _channel, settings: config['artwork'],
-              path: _preview, name: book['name'], author: book['author'], accent: accent,
-            ),
-          )),
-          Expanded(child: Padding(padding: const EdgeInsets.only(left: 5, right: 9), child: Column(children: [
-            field('name'), field('author'),
-          ]))),
-        ])),
-        Expanded(child: ListView(padding: EdgeInsets.zero, children: [
-          Row(children: [
-            const SizedBox(width: 12),
-            Text(labels['type'], style: TextStyle(color: secondary)),
-            const SizedBox(width: 10),
-            Flexible(child: SizedBox(width: 87, child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-              value: _type, isDense: true, isExpanded: true, style: TextStyle(fontSize: 16, color: fg),
-              items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
-              onChanged: (value) { if (value != null) setState(() => _type = value); },
-            )))),
-          ]),
-          const SizedBox(height: 7),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('cover', multi: true)),
-          Padding(padding: const EdgeInsets.fromLTRB(5, 6, 5, 0), child: Wrap(spacing: 10, runSpacing: 5, children: [
-            for (final key in ['choose', 'change', 'refresh'])
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: secondary, padding: const EdgeInsets.all(5),
-                  minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  side: BorderSide(color: secondary), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
-                  textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
-                ),
-                onPressed: () => _send(key, key == 'refresh' ? _fields['cover']!.text : null),
-                child: Text(labels[key], style: const TextStyle(fontSize: 14)),
+    return ReaderTheme(
+      config: config,
+      child: Scaffold(
+        backgroundColor: background, resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          leading: BackButton(onPressed: () => _send('back')),
+          title: Text(labels['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(tooltip: labels['save'], icon: ImageIcon(MemoryImage(config['save'])),
+              onPressed: () => _send('save', {
+                'type': _type,
+                for (final entry in _fields.entries) entry.key: entry.value.text,
+              })),
+          ],
+        ),
+        body: Column(children: [
+          Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 90, height: 126, child: Semantics(
+              label: labels['image'], image: true, child: ReaderCover(
+                key: ValueKey(_revision), channel: _channel, settings: config['artwork'],
+                path: _preview, name: book['name'], author: book['author'], accent: accent,
               ),
+            )),
+            Expanded(child: Padding(padding: const EdgeInsets.only(left: 5, right: 9), child: Column(children: [
+              field('name'), field('author'),
+            ]))),
           ])),
-          const SizedBox(height: 10),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('intro', multi: true)),
-        ])),
-      ])),
+          Expanded(child: ListView(padding: EdgeInsets.zero, children: [
+            Row(children: [
+              const SizedBox(width: 12),
+              Text(labels['type'], style: TextStyle(color: secondary)),
+              const SizedBox(width: 10),
+              Flexible(child: SizedBox(width: 87, child: DropdownButtonHideUnderline(child: DropdownButton<int>(
+                value: _type, isDense: true, isExpanded: true, style: TextStyle(fontSize: 16, color: fg),
+                items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
+                onChanged: (value) { if (value != null) setState(() => _type = value); },
+              )))),
+            ]),
+            const SizedBox(height: 7),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('cover', multi: true)),
+            Padding(padding: const EdgeInsets.fromLTRB(5, 6, 5, 0), child: Wrap(spacing: 10, runSpacing: 5, children: [
+              for (final key in ['choose', 'change', 'refresh'])
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: secondary, padding: const EdgeInsets.all(5),
+                    minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    side: BorderSide(color: secondary), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
+                  ),
+                  onPressed: () => _send(key, key == 'refresh' ? _fields['cover']!.text : null),
+                  child: Text(labels[key], style: const TextStyle(fontSize: 14)),
+                ),
+            ])),
+            const SizedBox(height: 10),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: field('intro', multi: true)),
+          ])),
+        ]),
+      ),
     );
   }
 }

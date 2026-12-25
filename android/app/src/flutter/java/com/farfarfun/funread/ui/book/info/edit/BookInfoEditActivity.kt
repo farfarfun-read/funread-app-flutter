@@ -8,6 +8,7 @@ import com.farfarfun.funread.databinding.FlutterBookInfoEditBinding
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
@@ -39,10 +40,6 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
         editor?.notify("book", snapshot())
     }
 
-    override fun saveData() {
-        editor?.notify("save", null)
-    }
-
     override fun coverChangeTo(coverUrl: String) {
         val book = viewModel.book ?: return
         book.customCoverUrl = coverUrl
@@ -55,6 +52,7 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
         private val host get() = requireActivity() as BookInfoEditActivity
         private var ready = false
         override val labels = mapOf(
+            "title" to R.string.book_info_edit, "save" to R.string.action_save,
             "name" to R.string.book_name, "author" to R.string.author,
             "cover" to R.string.cover_path, "type" to R.string.book_type,
             "choose" to R.string.select_local_image, "change" to R.string.change_cover_source,
@@ -62,6 +60,7 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
             "image" to R.string.img_cover
         )
         override fun settings() = mapOf(
+            "save" to requireContext().drawableBytes(R.drawable.ic_save),
             "types" to resources.getStringArray(R.array.book_type).toList(),
             "background" to requireContext().getColor(R.color.background)
         )
@@ -84,6 +83,7 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
                     ready = true
                     return host.snapshot()
                 }
+                "back" -> host.finish()
                 "save" -> host.save(call.argument<String>("name")!!, call.argument<String>("author")!!,
                     call.argument<Int>("type")!!, call.argument<String>("cover")!!, call.argument<String>("intro")!!)
                 "choose" -> host.selectImage()

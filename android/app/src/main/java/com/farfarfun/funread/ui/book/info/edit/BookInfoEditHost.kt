@@ -3,15 +3,11 @@ package com.farfarfun.funread.ui.book.info.edit
 import android.net.Uri
 import android.os.Bundle
 import androidx.viewbinding.ViewBinding
-import android.view.Menu
-import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.core.view.WindowInsetsCompat
-import com.farfarfun.funread.R
+import com.farfarfun.funread.api.BookEdit
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.editBookType
 import com.farfarfun.funread.ui.book.changecover.ChangeCoverDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileUtils
@@ -30,7 +26,6 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
     VMBaseActivity<VB, BookInfoEditViewModel>(), ChangeCoverDialog.CallBack {
     override val viewModel by viewModels<BookInfoEditViewModel>()
     protected abstract fun upView(book: Book)
-    protected abstract fun saveData()
 
     private val selectCover = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -46,18 +41,6 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
             }
         }
         initView()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_info_edit, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_save -> saveData()
-        }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     private fun initView() {
@@ -80,15 +63,7 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
     }
 
     protected fun save(name: String, author: String, type: Int, cover: String, intro: String) {
-        val book = viewModel.book ?: return
-        val oldBook = book.copy()
-        book.name = name
-        book.author = author
-        book.editBookType(type)
-        book.customCoverUrl = cover.takeUnless { it == book.coverUrl }
-        book.customIntro = intro.takeUnless { it == book.intro }
-        BookHelp.updateCacheFolder(oldBook, book)
-        viewModel.saveBook(book) {
+        viewModel.saveBook(BookEdit(name, author, type, cover, intro)) {
             setResult(RESULT_OK)
             finish()
         }

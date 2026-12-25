@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.base.readerImage
+import com.farfarfun.funread.api.BookEdit
+import com.farfarfun.funread.api.saveBookEdit
 import com.farfarfun.funread.api.saveBookSourceEdit
 import com.farfarfun.funread.api.importBookDraft
 import com.farfarfun.funread.api.importRssDraft
@@ -417,7 +419,44 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkBookEdits() {
+        val dao = appDb.bookDao
+        val book = Book(bookUrl = "ci://edit-a", name = "CIOriginal", author = "测试", type = BookType.text)
+        val other = book.copy(bookUrl = "ci://edit-b", name = "CIConflict")
+        val from = File(BookHelp.cachePath, book.getFolderName())
+        val conflict = File(BookHelp.cachePath, book.copy(name = other.name).getFolderName())
+        val target = File(BookHelp.cachePath, book.copy(name = "CIRenamed").getFolderName())
+        for (row in listOf(book, other)) {
+            check(dao.getBook(row.bookUrl) == null && dao.getBook(row.name, row.author) == null)
+        }
+        check(!from.exists() && !target.exists() && !conflict.exists())
+        try {
+            check(from.mkdirs())
+            from.resolve("chapter").writeText("原文")
+            dao.insert(book.copy(durChapterPos = 23), other)
+            val edit = BookEdit(other.name, book.author, 0, "cover", "intro")
+            check(runCatching { saveBookEdit(book, edit) }.isFailure)
+            check(from.resolve("chapter").readText() == "原文" && !conflict.exists())
+            check(dao.getBook(book.bookUrl)?.name == book.name)
+            check(target.mkdirs())
+            val rename = edit.copy(name = "CIRenamed")
+            check(runCatching { saveBookEdit(book, rename) }.isFailure)
+            check(dao.getBook(book.bookUrl)?.name == book.name && target.delete())
+            val saved = saveBookEdit(book, rename)
+            check(saved.durChapterPos == 23 && saved.name == rename.name)
+            check(target.resolve("chapter").readText() == "原文" && !from.exists())
+            check(runCatching { saveBookEdit(book, edit.copy(name = "stale")) }.isFailure)
+            check(dao.getBook(book.bookUrl)?.name == saved.name)
+        } finally {
+            dao.delete(book, other)
+            from.deleteRecursively()
+            target.deleteRecursively()
+            conflict.deleteRecursively()
+        }
+    }
+
     private fun checkRuleWrites() {
+        checkBookEdits()
         checkAnimatedCover()
         checkSourceEdits()
         val replacements = appDb.replaceRuleDao
@@ -732,10 +771,10 @@ class UpgradeParityTest {
             lateinit var model: BookInfoEditViewModel
             scenario.onActivity {
                 model = ViewModelProvider(it)[BookInfoEditViewModel::class.java]
-                check(it.findViewById<View>(R.id.menu_save).performClick())
             }
+            clickLabel(context.getString(R.string.action_save))
             val deadline = SystemClock.elapsedRealtime() + 10000
-            while (appDb.bookDao.getBook(url)?.name != updated && SystemClock.elapsedRealtime() < deadline) {
+            while ((appDb.bookDao.getBook(url)?.name != updated || model.book?.name != updated) && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(50)
             }
             assertEquals("Title passed to Android save", updated, model.book?.name)

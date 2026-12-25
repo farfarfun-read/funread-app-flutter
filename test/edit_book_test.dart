@@ -17,7 +17,8 @@ void main() {
       if (call.method == 'preview') return null;
       if (call.method == 'config') {
         return {
-          'labels': {'name': '书名', 'author': '作者', 'intro': '简介', 'image': '封面',
+          'primary': 0xff111111, 'save': pixel,
+          'labels': {'title': '编辑书籍', 'save': '保存', 'name': '书名', 'author': '作者', 'intro': '简介', 'image': '封面',
             'choose': '本地', 'change': '换源', 'refresh': '刷新', 'type': '类型', 'cover': '链接'},
           'types': ['文本', '音频', '图片', '文件'],
           'accent': 0xff006622, 'text': 0xff333333, 'background': 0xffffffff,
@@ -65,7 +66,8 @@ void main() {
     await tester.tap(find.text('音频').last);
     await tester.pumpAndSettle();
     await tester.enterText(fields.last, '多行\n😀');
-    await event('save');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
     expect(calls.map((c) => c.method), ['refresh', 'change', 'choose', 'save']);
     expect(calls.last.arguments, {'name': '雪国', 'author': '林', 'type': 1, 'intro': '多行\n😀', 'cover': 'local'});
   });
