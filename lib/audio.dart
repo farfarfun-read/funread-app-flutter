@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +54,31 @@ class _AudioState extends State<AudioScreen> {
     try {
       final result = await _channel.invokeMethod(action, value);
       if (action == 'timer' && mounted) _timer((result as int).clamp(0, 180));
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? e.code);
+    }
+  }
+
+  Future<void> _menu() async {
+    try {
+      final state = await _channel.invokeMapMethod<String, bool>('menu');
+      if (!mounted || state == null) return;
+      final labels = _config!['labels'];
+      final screen = MediaQuery.sizeOf(context);
+      final top = MediaQuery.paddingOf(context).top;
+      final choice = await showMenu<String>(
+        context: context,
+        position: RelativeRect.fromLTRB(screen.width, top, 0, screen.height - top),
+        color: Color(_config!['card'] ?? _config!['background']),
+        items: [
+          for (final key in [if (state['login'] == true) 'login', 'copyUrl', 'editSource', 'wakeLock', 'log'])
+            PopupMenuItem(value: key, child: Row(children: [
+              Expanded(child: Text(labels[key], style: TextStyle(color: Color(_config!['text'])))),
+              if (key == 'wakeLock') IgnorePointer(child: Checkbox(value: state[key] == true, onChanged: (_) {})),
+            ])),
+        ],
+      );
+      if (mounted && choice != null) await _send(choice);
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
     }
@@ -130,59 +156,81 @@ class _AudioState extends State<AudioScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 6), child: child,
     );
     return Material(type: MaterialType.transparency, textStyle: const TextStyle(color: Colors.white, fontSize: 14),
-      child: Stack(children: [
-        Positioned(top: 16, left: 16, right: 16, child: Row(children: [
-          if (minutes > 0) badge(Row(children: [icon('timer'), Text('${minutes}m')])),
-          const Spacer(),
-          if (_values['speed'] != null) badge(Text(_values['speed'])),
-        ])),
-        Align(alignment: Alignment.bottomCenter, child: SingleChildScrollView(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Center(child: Text(_values['title'] ?? '', textAlign: TextAlign.center))),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
-              Text(_drag == null ? _values['positionText'] ?? '00:00' : _time(_drag!)),
-              Expanded(child: _seekBar(Slider(
-                max: max, activeColor: accent, inactiveColor: Colors.white24,
-                secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
-                value: position(_drag ?? _values['position']),
-                semanticFormatterCallback: (value) => _time(value.round()),
-                onChanged: (v) => setState(() => _drag = v.round()),
-                onChangeEnd: (v) {
-                  final ms = v.round();
-                  setState(() {
-                    _drag = null;
-                    _values['position'] = ms;
-                    _values['positionText'] = _time(ms);
-                  });
-                  _send('seek', ms);
-                },
+      child: Stack(fit: StackFit.expand, children: [
+        ColoredBox(color: Color(c['background'])),
+        if (_values['cover'] != null)
+          ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.clamp),
+            child: Image.memory(_values['cover'], fit: BoxFit.cover, excludeFromSemantics: true)),
+        const ColoredBox(color: Color(0x50000000)),
+        SafeArea(child: Column(children: [
+          SizedBox(height: 56, child: Row(children: [
+            BackButton(color: Colors.white, onPressed: () => _send('back')),
+            const SizedBox(width: 24),
+            Expanded(child: Text(_values['book'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500))),
+            IconButton(tooltip: labels['changeSource'], icon: icon('changeSource'), onPressed: () => _send('changeSource')),
+            IconButton(tooltip: labels['more'], icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: _menu),
+          ])),
+          Expanded(child: Stack(children: [
+            if (_values['cover'] != null)
+              Positioned.fill(bottom: 100, child: Center(child: Container(
+                width: 260, height: 260, foregroundDecoration: BoxDecoration(shape: BoxShape.circle,
+                  border: Border.all(color: accent, width: 2)),
+                child: ClipOval(child: Image.memory(_values['cover'], fit: BoxFit.cover, semanticLabel: labels['cover'])),
               ))),
-              Text(_values['durationText'] ?? '00:00'),
+            Positioned(top: 16, left: 16, right: 16, child: Row(children: [
+              if (minutes > 0) badge(Row(children: [icon('timer'), Text('${minutes}m')])),
+              const Spacer(),
+              if (_values['speed'] != null) badge(Text("${(_values['speed'] as double).toStringAsFixed(1)}X")),
             ])),
-            SizedBox(height: 76, child: LayoutBuilder(builder: (_, box) => ClipRect(child: OverflowBox(
-              alignment: AlignmentDirectional.centerStart, minWidth: 364,
-              maxWidth: math.max(364.0, box.maxWidth),
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(children: [
-                  button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),
-                  SizedBox.square(dimension: 76, child: Stack(alignment: Alignment.center, children: [
-                    Material(color: Colors.white, elevation: 2, shape: const CircleBorder(), child: Tooltip(
-                      message: labels[play], triggerMode: TooltipTriggerMode.manual,
-                      child: InkWell(customBorder: const CircleBorder(), onTap: () => _send(play),
-                        onLongPress: () => _send('stop'), child: SizedBox.square(dimension: 56,
-                          child: Center(child: icon(play, Colors.black)))),
-                    )),
-                    if (_values['loading'] == true) Positioned.fill(child: IgnorePointer(
-                      child: CircularProgressIndicator(color: accent))),
-                  ])),
-                  button('next'), const Spacer(), button('faster'), const Spacer(), button('chapters'),
-                ]),
-              ),
-            )))),
-          ],
-        ))),
+            Align(alignment: Alignment.bottomCenter, child: SingleChildScrollView(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: Center(child: Text(_values['title'] ?? '', textAlign: TextAlign.center))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+                  Text(_time(_drag ?? _values['position'] ?? 0)),
+                  Expanded(child: _seekBar(Slider(
+                    max: max, activeColor: accent, inactiveColor: Colors.white24,
+                    secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
+                    value: position(_drag ?? _values['position']),
+                    semanticFormatterCallback: (value) => _time(value.round()),
+                    onChanged: (v) => setState(() => _drag = v.round()),
+                    onChangeEnd: (v) {
+                      final ms = v.round();
+                      setState(() {
+                        _drag = null;
+                        _values['position'] = ms;
+                      });
+                      _send('seek', ms);
+                    },
+                  ))),
+                  Text(_time(duration)),
+                ])),
+                SizedBox(height: 76, child: LayoutBuilder(builder: (_, box) => ClipRect(child: OverflowBox(
+                  alignment: AlignmentDirectional.centerStart, minWidth: 364,
+                  maxWidth: math.max(364.0, box.maxWidth),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(children: [
+                      button('timer'), const Spacer(), button('slower'), const Spacer(), button('prev'),
+                      SizedBox.square(dimension: 76, child: Stack(alignment: Alignment.center, children: [
+                        Material(color: Colors.white, elevation: 2, shape: const CircleBorder(), child: Tooltip(
+                          message: labels[play], triggerMode: TooltipTriggerMode.manual,
+                          child: InkWell(customBorder: const CircleBorder(), onTap: () => _send(play),
+                            onLongPress: () => _send('stop'), child: SizedBox.square(dimension: 56,
+                              child: Center(child: icon(play, Colors.black)))),
+                        )),
+                        if (_values['loading'] == true) Positioned.fill(child: IgnorePointer(
+                          child: CircularProgressIndicator(color: accent))),
+                      ])),
+                      button('next'), const Spacer(), button('faster'), const Spacer(), button('chapters'),
+                    ]),
+                  ),
+                )))),
+              ],
+            ))),
+          ])),
+        ])),
       ]),
     );
   }

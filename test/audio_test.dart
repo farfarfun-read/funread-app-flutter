@@ -11,18 +11,19 @@ void main() {
     final calls = <MethodCall>[];
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
-    const actions = ['timer', 'mode', 'slower', 'prev', 'play', 'pause', 'next', 'faster', 'chapters', 'LIST_END_STOP'];
+    const actions = ['changeSource', 'more', 'login', 'copyUrl', 'editSource', 'wakeLock', 'log', 'timer', 'mode', 'slower', 'prev', 'play', 'pause', 'next', 'faster', 'chapters', 'LIST_END_STOP'];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
-          'background': 0xffffffff, 'secondary': 0xff222222, 'accent': 0xff006622,
+          'text': 0xff222222, 'background': 0xffffffff, 'secondary': 0xff222222, 'accent': 0xff006622,
           'labels': {'minutes': '%d min', for (final key in actions) key: key},
           'icons': {for (final key in actions) key: pixel},
-          'values': {'title': '音频', 'duration': 4200000, 'durationText': '1:10:00', 'prev': false,
-            'position': 12345, 'positionText': '00:12', 'buffer': 23456},
+          'values': {'book': 'Book', 'cover': pixel, 'speed': 1.1, 'title': '音频', 'duration': 4200000, 'prev': false,
+            'position': 12345, 'buffer': 23456},
         };
       }
       calls.add(call);
+      if (call.method == 'menu') return {'login': calls.where((c) => c.method == 'menu').length > 1, 'wakeLock': true};
       if (call.method == 'timer') return 15;
       return null;
     });
@@ -37,10 +38,12 @@ void main() {
     expect(tester.getSize(find.byType(Slider)).height, 25);
     Slider seek() => tester.widget<Slider>(find.byType(Slider).first);
     expect(seek().secondaryTrackValue, 23456);
+    expect(find.text('1.1X'), findsOneWidget);
+    expect(find.text('1:10:00'), findsOneWidget);
     expect(find.text('00:12'), findsOneWidget);
     seek().onChanged!(3661987);
     await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      const MethodCall('update', {'position': 20000, 'positionText': '00:20', 'playing': true})), null);
+      const MethodCall('update', {'position': 20000, 'playing': true})), null);
     await tester.pumpAndSettle();
     expect(find.text('1:01:01'), findsOneWidget);
     expect(seek().value, 3661987);
@@ -67,5 +70,22 @@ void main() {
     expect(tester.getCenter(find.byTooltip('pause')).dx, 200);
     await tester.tap(find.byTooltip('chapters'));
     expect(calls.last.method, 'chapters');
+    expect(find.text('Book'), findsOneWidget);
+    await tester.tap(find.byTooltip('changeSource'));
+    expect(calls.last.method, 'changeSource');
+    await tester.tap(find.byTooltip('more'));
+    await tester.pumpAndSettle();
+    expect(find.text('login'), findsNothing);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    await tester.tap(find.text('wakeLock'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'wakeLock');
+    await tester.tap(find.byTooltip('more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('login'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'login');
+    await tester.tap(find.byType(BackButton));
+    expect(calls.last.method, 'back');
   });
 }

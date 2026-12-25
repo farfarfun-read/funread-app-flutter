@@ -2,6 +2,10 @@ package com.farfarfun.funread.ui.book.audio
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.view.Menu
+import android.view.MenuItem
+import com.farfarfun.funread.model.BookCover
+import com.farfarfun.funread.help.config.AppConfig
 import android.view.Gravity
 import android.widget.SeekBar
 import com.farfarfun.funread.R
@@ -31,7 +35,45 @@ abstract class AudioPlayerView :
     private var adjustProgress = false
     private var playMode = AudioPlay.PlayMode.LIST_END_STOP
 
+    protected abstract fun audioAction(action: String)
+
+    protected fun upBookTitle(title: String) {
+        binding.titleBar.title = title
+    }
+
+    protected fun upCover(path: String?) {
+        BookCover.load(this, path, sourceOrigin = AudioPlay.bookSource?.bookSourceUrl) {
+            BookCover.loadBlur(this, path, sourceOrigin = AudioPlay.bookSource?.bookSourceUrl)
+                .into(binding.ivBg)
+        }.into(binding.ivCover)
+    }
+
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.audio_play, menu)
+        return super.onCompatCreateOptionsMenu(menu)
+    }
+
+    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        menu.findItem(R.id.menu_login)?.isVisible = !AudioPlay.bookSource?.loginUrl.isNullOrBlank()
+        menu.findItem(R.id.menu_wake_lock)?.isChecked = AppConfig.audioPlayUseWakeLock
+        return super.onMenuOpened(featureId, menu)
+    }
+
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        audioAction(when (item.itemId) {
+            R.id.menu_change_source -> "changeSource"
+            R.id.menu_login -> "login"
+            R.id.menu_wake_lock -> "wakeLock"
+            R.id.menu_copy_audio_url -> "copyUrl"
+            R.id.menu_edit_source -> "editSource"
+            R.id.menu_log -> "log"
+            else -> return super.onCompatOptionsItemSelected(item)
+        })
+        return true
+    }
+
     protected fun initView() {
+        binding.titleBar.setBackgroundResource(R.color.transparent)
         binding.ivPlayMode.setOnClickListener {
             AudioPlay.changePlayMode()
         }

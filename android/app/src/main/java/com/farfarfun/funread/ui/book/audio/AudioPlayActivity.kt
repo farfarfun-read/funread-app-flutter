@@ -1,12 +1,9 @@
 package com.farfarfun.funread.ui.book.audio
 
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.finishReader
-import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
@@ -18,7 +15,6 @@ import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.AudioPlay
-import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.service.AudioPlayService
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
@@ -55,10 +51,9 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
         }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.titleBar.setBackgroundResource(R.color.transparent)
         AudioPlay.register(this)
         viewModel.titleData.observe(this) {
-            binding.titleBar.title = it
+            upBookTitle(it)
         }
         viewModel.coverData.observe(this) {
             upCover(it)
@@ -67,52 +62,33 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
         initView()
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.audio_play, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_login)?.isVisible = !AudioPlay.bookSource?.loginUrl.isNullOrBlank()
-        menu.findItem(R.id.menu_wake_lock)?.isChecked = AppConfig.audioPlayUseWakeLock
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_change_source -> AudioPlay.book?.let {
+    override fun audioAction(action: String) {
+        when (action) {
+            "changeSource" -> AudioPlay.book?.let {
                 showDialogFragment(ChangeBookSourceDialog(it.name, it.author))
             }
 
-            R.id.menu_login -> AudioPlay.bookSource?.let {
+            "login" -> AudioPlay.bookSource?.let {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "bookSource")
                     putExtra("key", it.bookSourceUrl)
                 }
             }
 
-            R.id.menu_wake_lock -> AppConfig.audioPlayUseWakeLock = !AppConfig.audioPlayUseWakeLock
-            R.id.menu_copy_audio_url -> sendToClip(AudioPlayService.url)
-            R.id.menu_edit_source -> AudioPlay.bookSource?.let {
+            "wakeLock" -> AppConfig.audioPlayUseWakeLock = !AppConfig.audioPlayUseWakeLock
+            "copyUrl" -> sendToClip(AudioPlayService.url)
+            "editSource" -> AudioPlay.bookSource?.let {
                 sourceEditResult.launch {
                     putExtra("sourceUrl", it.bookSourceUrl)
                 }
             }
 
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
+            "log" -> showDialogFragment<AppLogDialog>()
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun openChapters() {
         AudioPlay.book?.let { tocActivityResult.launch(it.bookUrl) }
-    }
-
-    private fun upCover(path: String?) {
-        BookCover.load(this, path, sourceOrigin = AudioPlay.bookSource?.bookSourceUrl) {
-            BookCover.loadBlur(this, path, sourceOrigin = AudioPlay.bookSource?.bookSourceUrl)
-                .into(binding.ivBg)
-        }.into(binding.ivCover)
     }
 
     override fun playButton() {
