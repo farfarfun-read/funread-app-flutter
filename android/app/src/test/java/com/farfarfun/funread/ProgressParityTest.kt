@@ -71,6 +71,18 @@ class ProgressParityTest {
     }
 
     @Test
+    fun mangaImagePreloadsFollowDirectionAndClipAtBothEnds() {
+        for (pos in -1..4) for (before in -1..4) for (limit in listOf(0, 1, 3, 10)) {
+            val indices = when {
+                pos !in 0..3 -> emptyList()
+                before > pos -> (pos - 1 downTo 0).take(limit)
+                else -> (pos + 1..3).take(limit)
+            }
+            assertEquals(indices, checkNotNull(NativeCore.mangaPreload(pos, before, 4, limit)).toList())
+        }
+    }
+
+    @Test
     fun mangaGesturesKeepOriginalTapEdgesAndPanBounds() {
         for (size in listOf(0, 320, 1081)) {
             val a = size * .33f

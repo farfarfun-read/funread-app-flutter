@@ -1,3 +1,24 @@
+pub(crate) fn preload(position: i32, previous: i32, count: i32, limit: i32) -> Vec<i32> {
+    if !(0..count).contains(&position) {
+        return Vec::new();
+    }
+    let limit = limit.clamp(0, 9999) as usize;
+    if previous > position {
+        (0..position).rev().take(limit).collect()
+    } else {
+        (position + 1..count).take(limit).collect()
+    }
+}
+
+#[test]
+fn preload_uses_list_positions_when_the_previous_chapter_arrives_late() {
+    assert_eq!(preload(2, -1, 6, 2), [3, 4]);
+    assert_eq!(preload(2, 4, 6, 5), [1, 0]);
+    assert!(preload(2, 1, 3, 10).is_empty());
+    assert!(preload(0, -1, 3, 0).is_empty());
+    assert!(preload(-1, 3, 5, 10).is_empty());
+}
+
 pub(crate) fn pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
     if scale < 1.0 {
         return initial_half.saturating_sub(half) as f32;

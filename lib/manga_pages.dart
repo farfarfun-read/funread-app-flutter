@@ -1,0 +1,325 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+
+const _channel = MethodChannel('funread/mangaStatus');
+
+class MangaPages extends StatefulWidget {
+  const MangaPages({super.key, required this.rows, required this.state});
+
+  final List rows;
+  final Map state;
+
+  @override
+  State<MangaPages> createState() => MangaPagesState();
+}
+
+class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMixin {
+  final _keys = <int, GlobalKey>{};
+  final _downloads = <int, ValueChanged<int>>{};
+  final _touches = <int, Offset>{};
+  late final Ticker _ticker = createTicker(_advance);
+  Timer? _timer;
+  Duration? _lastTick;
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _center = UniqueKey();
+  late int _anchor;
+  int? _reported;
+  int _layout = 0;
+  int _token = 0;
+  double _scale = 1;
+  Offset _pan = Offset.zero;
+  Offset _doubleTap = Offset.zero;
+  bool _scheduled = false;
+
+  bool get _horizontal => widget.state['horizontal'] == true;
+  bool get _zoom => widget.state['disableScale'] != true;
+
+  @override
+  void initState() {
+    super.initState();
+    _anchor = widget.state['current'];
+    _motion();
+  }
+
+  @override
+  void didUpdateWidget(MangaPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state['jump'] != widget.state['jump'] ||
+        (oldWidget.rows != widget.rows && !widget.rows.any((row) => row['id'] == _anchor))) {
+      _anchor = widget.state['current'];
+      _layout++;
+      _keys.clear();
+      _reported = null;
+    }
+    if (!_zoom || oldWidget.state['horizontal'] != widget.state['horizontal']) {
+      _scale = 1;
+      _pan = Offset.zero;
+    }
+    if (oldWidget.state['mode'] != widget.state['mode'] || oldWidget.state['millis'] != widget.state['millis']) {
+      _motion();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _ticker.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void progress(int token, int percent) => _downloads[token]?.call(percent);
+
+  void _motion() {
+    _timer?.cancel();
+    _ticker.stop();
+    _lastTick = null;
+    final millis = widget.state['millis'] as int;
+    if (millis <= 0) return;
+    if (widget.state['mode'] == 1) {
+      _timer = Timer.periodic(Duration(milliseconds: millis), (_) => scroll(1));
+    } else if (widget.state['mode'] == 2) {
+      _ticker.start();
+    }
+  }
+
+  void _advance(Duration elapsed) {
+    final last = _lastTick;
+    _lastTick = elapsed;
+    if (last == null || !_scroll.hasClients || _touches.isNotEmpty) return;
+    final position = _scroll.position;
+    final delta = (elapsed - last).inMicroseconds * 10 / widget.state['millis'] /
+        MediaQuery.devicePixelRatioOf(context);
+    if (position.extentAfter > 0) {
+      _scroll.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent).toDouble());
+    }
+  }
+
+  void scroll(int direction) {
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    final target = (p.pixels + p.viewportDimension * direction).clamp(p.minScrollExtent, p.maxScrollExtent).toDouble();
+    if (widget.state['instant'] == true) {
+      _scroll.jumpTo(target);
+    } else {
+      _scroll.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  // Measure the center after image decoding, not just after scroll events.
+  void _reportCenter() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted || !_scroll.hasClients) return;
+      final viewport = context.findRenderObject() as RenderBox;
+      final point = viewport.localToGlobal(viewport.size.center(Offset.zero));
+      _keys.removeWhere((_, key) => key.currentContext == null);
+      for (final entry in _keys.entries) {
+        final box = entry.value.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !box.attached || !box.hasSize) continue;
+        if (!(Offset.zero & box.size).contains(box.globalToLocal(point))) continue;
+        if (_reported != entry.key) {
+          _reported = entry.key;
+          _channel.invokeMethod<void>('center', {'id': entry.key, 'jump': widget.state['jump']});
+        }
+        break;
+      }
+    });
+  }
+
+  void _move(PointerMoveEvent event, Size size) {
+    final previous = _touches[event.pointer];
+    _touches[event.pointer] = event.localPosition;
+    if (!_zoom || previous == null) return;
+    if (_touches.length == 2) {
+      final other = _touches.entries.firstWhere((e) => e.key != event.pointer).value;
+      final distance = (previous - other).distance;
+      if (distance == 0) return;
+      _scale = (_scale * (event.localPosition - other).distance / distance).clamp(.5, 3).toDouble();
+    } else if (_scale > 1) {
+      final edge = _scroll.hasClients && _scroll.position.atEdge;
+      _pan += Offset(!_horizontal || edge ? event.delta.dx : 0, _horizontal || edge ? event.delta.dy : 0);
+    } else {
+      return;
+    }
+    final density = MediaQuery.devicePixelRatioOf(context);
+    double bound(double length, double offset) {
+      final half = (length * density).round() ~/ 2;
+      return mangaPan(_scale, half, half, offset * density) / density;
+    }
+    setState(() => _pan = Offset(bound(size.width, _pan.dx), bound(size.height, _pan.dy)));
+  }
+
+  void _end(PointerEvent event) {
+    _touches.remove(event.pointer);
+    if (_touches.length == 1) setState(() {});
+  }
+
+  Widget _row(Map row, Size size) {
+    final id = row['id'] as int;
+    final horizontal = _horizontal;
+    return SizeChangedLayoutNotifier(
+      key: _keys.putIfAbsent(id, () => GlobalKey()),
+      child: row.containsKey('message')
+          ? SizedBox(width: size.width, height: row['volume'] ? size.height : 96,
+              child: Center(child: Text(row['message'], style: const TextStyle(
+                fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold))))
+          : _PageImage(
+              key: ValueKey((id, widget.state['filter'])),
+              id: id, size: size, horizontal: horizontal, last: row['last'],
+              downloads: _downloads, nextToken: () => ++_token,
+              matrix: (widget.state['matrix'] as List).cast<double>(),
+            ),
+    );
+  }
+
+  Widget _tail(Size size) {
+    final status = widget.state['tail'];
+    return SizedBox(width: size.width, height: 48, child: Center(child: switch (status) {
+      'end' => const Text('暂无章节了！', style: TextStyle(color: Colors.white)),
+      'retry' => TextButton(onPressed: () => _channel.invokeMethod<void>('more'),
+        child: const Text('加载失败，点击重试', style: TextStyle(color: Colors.white))),
+      'loading' => const CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+      _ => const SizedBox.shrink(),
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+    final size = constraints.biggest;
+    final rows = widget.rows;
+    final start = rows.indexWhere((row) => row['id'] == _anchor);
+    if (start < 0) return const SizedBox.shrink();
+    _reportCenter();
+    final height = _scale < 1 ? size.height / _scale : size.height;
+    final viewport = Size(size.width, height);
+    final list = NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) { _reportCenter(); return false; },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (_) { _reportCenter(); return false; },
+        child: CustomScrollView(
+          key: ValueKey(_layout),
+          controller: _scroll,
+          center: _center,
+          scrollDirection: _horizontal ? Axis.horizontal : Axis.vertical,
+          physics: _touches.length > 1 ? const NeverScrollableScrollPhysics()
+              : widget.state['snap'] == true ? const PageScrollPhysics() : const ClampingScrollPhysics(),
+          slivers: [
+            SliverList.builder(itemCount: start,
+              itemBuilder: (_, i) => _row(rows[start - 1 - i], viewport)),
+            SliverList.builder(key: _center, itemCount: rows.length - start,
+              itemBuilder: (_, i) => _row(rows[start + i], viewport)),
+            SliverToBoxAdapter(child: _tail(viewport)),
+          ],
+        ),
+      ),
+    );
+    return Listener(
+      onPointerDown: (event) {
+        _touches[event.pointer] = event.localPosition;
+        if (_touches.length == 2) setState(() {});
+      },
+      onPointerMove: (event) => _move(event, size),
+      onPointerCancel: _end,
+      onPointerUp: _end,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (tap) => _channel.invokeMethod<void>('tap', [
+          tap.localPosition.dx, tap.localPosition.dy, size.width, size.height,
+        ]),
+        onDoubleTapDown: _zoom ? (event) => _doubleTap = event.localPosition : null,
+        onDoubleTap: _zoom ? () => setState(() {
+          _scale = _scale == 1 ? 2 : 1;
+          _pan = _scale == 1 ? Offset.zero : size.center(Offset.zero) - _doubleTap;
+        }) : null,
+        child: ClipRect(child: OverflowBox(minHeight: height, maxHeight: height,
+          child: Transform.translate(offset: _pan, child: Transform.scale(scale: _scale, child: list)))),
+      ),
+    );
+  });
+}
+
+class _PageImage extends StatefulWidget {
+  const _PageImage({super.key, required this.id, required this.size, required this.horizontal,
+    required this.last, required this.matrix, required this.downloads, required this.nextToken});
+
+  final int id;
+  final Size size;
+  final bool horizontal, last;
+  final List<double> matrix;
+  final Map<int, ValueChanged<int>> downloads;
+  final int Function() nextToken;
+
+  @override
+  State<_PageImage> createState() => _PageImageState();
+}
+
+class _PageImageState extends State<_PageImage> {
+  late int _token;
+  int _percent = 0;
+  Uint8List? _bytes;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    _token = widget.nextToken();
+    widget.downloads[_token] = (value) {
+      if (mounted && _percent != value) setState(() => _percent = value);
+    };
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>('image', {'id': widget.id, 'token': _token});
+      if (mounted) setState(() { _bytes = bytes; _failed = bytes == null; });
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) widget.downloads.remove(_token);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.downloads.remove(_token) != null) _channel.invokeMethod<void>('cancel', _token);
+    super.dispose();
+  }
+
+  Widget _placeholder(bool failed) => SizedBox.fromSize(size: widget.size, child: Center(
+    child: failed ? TextButton(onPressed: () {
+      setState(() { _bytes = null; _failed = false; _percent = 0; });
+      _load();
+    }, child: const Text('重新加载', style: TextStyle(color: Colors.white, fontSize: 18)))
+    : Stack(alignment: Alignment.center, children: [
+      const CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+      Text('$_percent%', style: const TextStyle(color: Colors.white, fontSize: 14)),
+    ]),
+  ));
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    if (bytes == null) return _placeholder(_failed);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: widget.last && !widget.horizontal ? widget.size.height * 2 / 3 : 0),
+      child: Align(alignment: Alignment.topCenter, heightFactor: 1, widthFactor: 1,
+        child: Image.memory(bytes, width: widget.size.width,
+          height: widget.horizontal ? widget.size.height : null,
+          fit: widget.horizontal ? BoxFit.contain : BoxFit.fitWidth,
+          errorBuilder: (_, _, _) => _placeholder(true),
+          frameBuilder: (_, child, frame, _) => frame == null ? _placeholder(false)
+              : ColorFiltered(colorFilter: ColorFilter.matrix(widget.matrix), child: child),
+        ),
+      ),
+    );
+  }
+}

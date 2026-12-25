@@ -5,15 +5,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.util.AttributeSet
-import android.view.MotionEvent
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.use
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import com.farfarfun.funread.api.MangaMotion
+import com.farfarfun.funread.api.mangaFilter
+import com.farfarfun.funread.api.mangaMatrix
+import com.farfarfun.funread.api.mangaTap
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.BookCover
+import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
+import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
+import com.farfarfun.funread.ui.book.manga.entities.MangaPage
+import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.databinding.ActivityMangaBinding
@@ -21,18 +30,11 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.read.MangaMenu
-import com.farfarfun.funread.utils.dpToPx
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import java.text.DateFormat
 import java.util.Date
 import com.google.android.material.R as materialR
-
-// A Flutter texture consumes touches even when the footer has no gesture recognizers.
-class MangaStatusHost(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
-    var blocking = true
-    override fun dispatchTouchEvent(event: MotionEvent) = blocking && super.dispatchTouchEvent(event)
-}
 
 class MangaStatus : ReaderPane("mangaStatus") {
     companion object {
@@ -57,6 +59,24 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var center = false
     private var hidden = true
     private var revision = 0
+    private var nextId = 0
+    private var pages = linkedMapOf<Int, BaseMangaPage>()
+    private var rows = emptyList<Map<String, Any>>()
+    private var currentId = -1
+    private var jump = 0
+    private var filter = -1
+    private var matrix = emptyList<Double>()
+    private var horizontal = AppConfig.enableMangaHorizontalScroll
+    private var disableScale = AppConfig.disableMangaScale
+    private var disableClick = AppConfig.disableClickScroll
+    private var prefetch = AppConfig.mangaPreDownloadNum
+    private var preloaded = emptySet<Int>()
+    private var movement: MangaMotion? = null
+    private var tail = "loading"
+    private var connected = false
+    private val images = mutableMapOf<Int, Job>()
+    private val host get() = requireActivity() as ReadMangaActivity
+    private val menu get() = checkNotNull(host.findViewById<MangaMenu>(R.id.manga_menu))
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!loading && !hidden) publish()
@@ -76,6 +96,10 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     private fun snapshot() = mapOf(
+        "current" to currentId, "jump" to jump, "filter" to filter, "matrix" to matrix,
+        "horizontal" to horizontal, "disableScale" to disableScale, "tail" to tail,
+        "snap" to (movement?.snap == true), "mode" to (movement?.running?.ordinal ?: 0),
+        "millis" to (movement?.millis ?: 0), "instant" to AppConfig.disableMangaPageAnim,
         "revision" to revision, "loading" to loading, "message" to message, "retry" to retry,
         "label" to label, "center" to center, "hidden" to hidden,
         "clock" to DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
@@ -86,7 +110,9 @@ class MangaStatus : ReaderPane("mangaStatus") {
         fun color(attr: Int, fallback: Int) = context.obtainStyledAttributes(intArrayOf(attr)).use {
             ColorUtils.setAlphaComponent(it.getColor(0, fallback), 200)
         }
+        connected = true
         return mapOf(
+            "rows" to rows, "paper" to context.getColor(R.color.book_ant_10),
             "background" to context.getColor(R.color.background), "ink" to AppConfig.isEInkMode,
             "foreground" to color(materialR.attr.colorOnSurface, Color.BLACK),
             "outline" to color(materialR.attr.colorSurface, Color.WHITE),
@@ -108,7 +134,9 @@ class MangaStatus : ReaderPane("mangaStatus") {
         publish()
     }
 
-    fun loaded() {
+    fun loaded(pos: Int) {
+        currentId = pages.keys.elementAtOrNull(pos) ?: -1
+        jump++
         loading = false
         message = null
         retry = false
@@ -123,26 +151,194 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     private fun render() {
-        val container = view?.parent as? MangaStatusHost ?: return
-        if (container.blocking != loading) {
-            container.blocking = loading
-            container.updateLayoutParams { height = if (loading) ViewGroup.LayoutParams.MATCH_PARENT else 30.dpToPx() }
-            if (loading) container.bringToFront()
-            else requireActivity().findViewById<MangaMenu>(R.id.manga_menu)?.bringToFront()
+        if (view != null) {
+            if (loading) (view?.parent as? android.view.View)?.bringToFront()
+            else menu.bringToFront()
         }
-        container.isVisible = loading || !hidden
         publish()
     }
 
     private fun publish() {
         revision++
-        if (view != null) channel.invokeMethod("state", snapshot())
+        if (connected) channel.invokeMethod("state", snapshot())
     }
 
-    override suspend fun handle(call: MethodCall) {
-        if (call.method == "retry" && retry && call.arguments == revision) {
-            showLoading()
-            ReadManga.loadOrUpContent()
+    internal fun bind(config: MangaColorFilterConfig) {
+        setColor(config)
+        applyFilter()
+    }
+
+    internal fun submitList(list: List<BaseMangaPage>, done: Runnable) {
+        val centered = current()
+        val previous = java.util.IdentityHashMap<BaseMangaPage, Int>()
+        pages.forEach { (id, item) -> previous[item] = id }
+        pages = list.associateByTo(linkedMapOf()) { previous[it] ?: ++nextId }
+        if (!loading && currentId !in pages) {
+            currentId = pages.entries.firstOrNull { (_, page) ->
+                centered != null && page.chapterIndex == centered.chapterIndex && page.index == centered.index
+            }?.key ?: pages.keys.firstOrNull() ?: -1
+            jump++
         }
+        rows = pages.map { (id, item) ->
+            when (item) {
+                is ReaderLoading -> mapOf("id" to id, "message" to item.mMessage.orEmpty(), "volume" to item.isVolume)
+                is MangaPage -> mapOf("id" to id, "last" to (item.index == item.imageCount - 1))
+                else -> error("Unknown comic page")
+            }
+        }
+        if (connected) channel.invokeMethod("rows", rows)
+        done.run()
+        if (!loading) preload(-1)
+        publish()
+    }
+
+    internal fun current() = pages[currentId]
+
+    internal fun seek(chapter: Int, page: Int): MangaPage? {
+        val entry = pages.entries.firstOrNull { (_, item) ->
+            item is MangaPage && item.chapterIndex == chapter && item.index == page
+        } ?: return null
+        val previous = currentId
+        currentId = entry.key
+        jump++
+        publish()
+        preload(previous)
+        return entry.value as MangaPage
+    }
+
+    internal fun setColor(config: MangaColorFilterConfig) {
+        matrix = with(config) { mangaMatrix(r, g, b, a).map { it.toDouble() } }
+        publish()
+    }
+
+    internal fun applyFilter(value: Int = AppConfig.mangaEInkThreshold) {
+        filter = mangaFilter(AppConfig.enableMangaEInk, AppConfig.enableMangaGray, value)
+        publish()
+    }
+
+    internal fun motion(state: MangaMotion) {
+        movement = state
+        publish()
+    }
+
+    internal fun scrollPageTo(direction: Int) {
+        if (connected && !loading) channel.invokeMethod("scroll", direction)
+    }
+
+    internal fun setPreloadCount(count: Int) {
+        prefetch = count
+        preload(-1)
+    }
+    internal fun setDisableClickScroll(disable: Boolean) { disableClick = disable }
+
+    internal fun setHorizontalScroll(enable: Boolean) {
+        horizontal = enable
+        jump++
+        publish()
+    }
+
+    internal fun setDisableMangaScale(disable: Boolean) {
+        disableScale = disable
+        publish()
+    }
+
+    internal fun startMore() {
+        tail = "loading"
+        publish()
+    }
+
+    internal fun moreFailed() {
+        tail = "retry"
+        publish()
+    }
+
+    internal fun more(hasNext: Boolean, loaded: Boolean) {
+        tail = when {
+            !hasNext -> "end"
+            loaded -> "idle"
+            else -> "loading"
+        }
+        publish()
+    }
+
+    internal fun release() {
+        connected = false
+        val pending = images.values.toList()
+        images.clear()
+        pending.forEach { it.cancel() }
+    }
+
+    override fun onDestroyView() {
+        release()
+        super.onDestroyView()
+    }
+
+    private fun centered(id: Int) {
+        val item = pages[id] ?: return
+        if (loading || currentId == id) return
+        val previous = currentId
+        currentId = id
+        host.pageChanged(item)
+        preload(previous)
+    }
+
+    private fun preload(previous: Int) {
+        val ids = pages.keys.toList()
+        val indices = checkNotNull(NativeCore.mangaPreload(
+            ids.indexOf(currentId), ids.indexOf(previous), ids.size, prefetch
+        ))
+        preloaded = buildSet {
+            for (index in indices) {
+                val id = ids[index]
+                val page = pages[id] as? MangaPage ?: continue
+                add(id)
+                if (id !in preloaded) {
+                    BookCover.preloadManga(host, page.mImageUrl, sourceOrigin = ReadManga.book?.origin).preload()
+                }
+            }
+        }
+    }
+
+    override suspend fun handle(call: MethodCall): Any? {
+        when (call.method) {
+            "retry" -> if (retry && call.arguments == revision) {
+                showLoading()
+                ReadManga.loadOrUpContent()
+            }
+            "more" -> if (tail != "loading" && ReadManga.hasNextChapter) {
+                startMore()
+                ReadManga.loadOrUpContent()
+            }
+            "center" -> if (call.argument<Int>("jump") == jump) centered(requireNotNull(call.argument<Int>("id")))
+            "tap" -> if (!loading && !menu.isVisible) {
+                val point = call.arguments as List<*>
+                val density = resources.displayMetrics.density
+                fun px(i: Int) = (point[i] as Number).toFloat() * density
+                when (mangaTap(px(0), px(1), px(2).toInt(), px(3).toInt(), disableClick)) {
+                    0 -> menu.runMenuIn()
+                    1 -> scrollPageTo(-1)
+                    2 -> scrollPageTo(1)
+                }
+            }
+            "cancel" -> images.remove(call.arguments as Int)?.cancel()
+            "image" -> {
+                val id = requireNotNull(call.argument<Int>("id"))
+                val token = requireNotNull(call.argument<Int>("token"))
+                val page = pages[id] as? MangaPage ?: return null
+                val job = currentCoroutineContext().job
+                images[token] = job
+                try {
+                    return host.mangaImage(page, filter) { percent ->
+                        if (connected && images[token] === job) channel.invokeMethod("progress", listOf(token, percent))
+                    }
+                } catch (e: CancellationException) {
+                    if (images[token] === job) throw e
+                    return null
+                } finally {
+                    if (images[token] === job) images.remove(token)
+                }
+            }
+        }
+        return null
     }
 }

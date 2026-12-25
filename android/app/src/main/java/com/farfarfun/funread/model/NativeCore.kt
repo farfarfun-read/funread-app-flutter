@@ -218,6 +218,7 @@ internal object NativeCore {
         noAnimation: Boolean, noSnap: Boolean, speed: Int
     ): IntArray?
     external fun mangaRows(sources: Array<CharArray>, volume: Boolean, hidden: Boolean): IntArray?
+    external fun mangaPreload(position: Int, previous: Int, count: Int, limit: Int): IntArray?
     external fun mangaDownload(bytes: Long, total: Long, complete: Boolean): Int
     external fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float): Float
     external fun mangaTap(x: Float, y: Float, width: Int, height: Int, disabled: Boolean): Int

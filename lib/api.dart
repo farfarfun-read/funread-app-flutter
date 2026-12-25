@@ -36,3 +36,6 @@ T _process<T>(int operation, String json) {
     malloc.free(input);
   }
 }
+
+@Native<Float Function(Float, Int32, Int32, Float)>(symbol: 'funread_manga_pan', isLeaf: true)
+external double mangaPan(double scale, int half, int initialHalf, double offset);

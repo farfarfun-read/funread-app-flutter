@@ -222,3 +222,26 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPan(
 ) -> jfloat {
     pan(scale, half, initial_half, offset)
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_manga_pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
+    pan(scale, half, initial_half, offset)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPreload(
+    env: JNIEnv,
+    _object: JObject,
+    position: jint,
+    previous: jint,
+    count: jint,
+    limit: jint,
+) -> jintArray {
+    let result = (|| {
+        let indices = preload(position, previous, count, limit);
+        let output = env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&output, 0, &indices).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

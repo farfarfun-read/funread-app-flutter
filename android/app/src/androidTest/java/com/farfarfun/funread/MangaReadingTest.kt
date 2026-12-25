@@ -5,9 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.util.Base64
-import android.view.View
-import android.widget.ImageView
-import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -75,15 +72,19 @@ class MangaReadingTest {
                 val end = SystemClock.elapsedRealtime() + 20000
                 while (SystemClock.elapsedRealtime() < end) {
                     var ready = false
-                    scenario.onActivity { activity ->
-                        val list = activity.findViewById<RecyclerView>(R.id.recycler_view)
-                        val row = list.findViewHolderForAdapterPosition(index)?.itemView ?: return@onActivity
-                        val view = row.findViewById<ImageView>(R.id.image) ?: return@onActivity
-                        ready = ReadManga.durChapterPos == index && view.drawable != null &&
-                            row.top <= list.height / 2 && row.bottom > list.height / 2 &&
-                            row.findViewById<View>(R.id.fl_progress).visibility == View.GONE
+                    scenario.onActivity { ready = ReadManga.durChapterPos == index }
+                    if (ready) {
+                        val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                        val color = screen.getPixel(screen.width / 2, screen.height / 2)
+                        screen.recycle()
+                        val matches = when (index) {
+                            0 -> Color.red(color) > 240 && Color.green(color) < 10
+                            1 -> Color.green(color) in 108..116 || Color.green(color) in 220..228
+                            2 -> Color.blue(color) > 240 && Color.red(color) < 10
+                            else -> false
+                        }
+                        if (matches) return
                     }
-                    if (ready) return
                     SystemClock.sleep(100)
                 }
                 error("Expected image $index, got ${ReadManga.durChapterPos}, count=${ReadManga.curMangaChapter?.imageCount}")

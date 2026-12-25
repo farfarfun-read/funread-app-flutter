@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_pages.dart';
+
 class MangaStatusPanel extends StatefulWidget {
   const MangaStatusPanel({super.key});
 
@@ -12,11 +14,27 @@ class _MangaStatusState extends State<MangaStatusPanel> {
   static const _channel = MethodChannel('funread/mangaStatus');
   late final Future<Map?> _config;
   Map? _latest;
+  List? _rows;
+  final _pages = GlobalKey<MangaPagesState>();
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'rows') {
+        setState(() => _rows = call.arguments as List);
+        return;
+      }
+      if (call.method == 'progress') {
+        final pair = call.arguments as List;
+        _pages.currentState?.progress(pair[0], pair[1]);
+        return;
+      }
+      if (call.method == 'scroll') {
+        _pages.currentState?.scroll(call.arguments as int);
+        return;
+      }
       if (call.method != 'state') return;
       final next = call.arguments as Map;
       if (_latest == null || next['revision'] > _latest!['revision']) {
@@ -36,13 +54,20 @@ class _MangaStatusState extends State<MangaStatusPanel> {
   Widget build(BuildContext context) => FutureBuilder<Map?>(
     future: _config,
     builder: (context, snapshot) {
+      if (snapshot.hasError) return Material(child: Center(child: Text(snapshot.error.toString())));
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
       final initial = config['state'] as Map;
       final state = _latest != null && _latest!['revision'] > initial['revision'] ? _latest! : initial;
       if (!state['loading']) {
-        if (state['hidden']) return const SizedBox.shrink();
-        return _Footer(config, state);
+        final rows = _rows ?? config['rows'] as List? ?? const [];
+        return Material(color: Color(config['paper'] ?? config['background']), child: Stack(
+          fit: StackFit.expand, children: [
+            if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows, state: state),
+            if (!state['hidden']) Positioned(left: 0, right: 0, bottom: 0, height: 30,
+              child: _Footer(config, state)),
+          ],
+        ));
       }
       final message = state['message'] as String?;
       return Material(
