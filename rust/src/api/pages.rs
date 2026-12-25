@@ -197,6 +197,14 @@ pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
     data[7] = i32::from(data[7] != 1);
 }
 
+pub(crate) fn search_result_index(requested: i32, count: i32) -> i32 {
+    if count <= 0 {
+        -1
+    } else {
+        requested.clamp(0, count - 1)
+    }
+}
+
 // Each page stores its UTF-16 length, line count, then line lengths including paragraph breaks.
 pub(crate) fn search_positions(
     text: &[u16],
@@ -249,6 +257,14 @@ pub(crate) fn search_positions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn result_navigation_stops_at_both_ends() {
+        assert_eq!(search_result_index(-1, 0), -1);
+        assert_eq!(search_result_index(-1, 3), 0);
+        assert_eq!(search_result_index(1, 3), 1);
+        assert_eq!(search_result_index(i32::MAX, 3), 2);
+    }
 
     #[test]
     fn search_keeps_page_and_line_boundary_rules_and_rejects_empty_layouts() {

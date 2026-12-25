@@ -129,3 +129,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeSearch(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_searchResultIndex(
+    _env: JNIEnv,
+    _object: JObject,
+    requested: jint,
+    count: jint,
+) -> jint {
+    crate::api::pages::search_result_index(requested, count)
+}

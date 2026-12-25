@@ -31,6 +31,7 @@ internal object NativeCore {
     external fun readerExit(shelved: Boolean, ask: Boolean, event: Int): Int
     external fun readerMode(kind: Int, manga: Boolean): Int
     external fun sourceType(kind: Int): Int
+    external fun searchResultIndex(requested: Int, count: Int): Int
     external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
