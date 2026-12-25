@@ -4,6 +4,8 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.farfarfun.funread.api.columnEdges
+import com.farfarfun.funread.api.measuredClusters
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.PageAnim

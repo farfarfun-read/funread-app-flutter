@@ -9,6 +9,7 @@ pub(crate) mod progress;
 mod records;
 pub(crate) mod selection;
 pub(crate) mod tap;
+pub(crate) mod typography;
 
 use crate::{codec, color};
 

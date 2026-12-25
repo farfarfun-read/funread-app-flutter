@@ -2,11 +2,11 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.ui.book.read.page.provider.OriginalZhLines
-import com.farfarfun.funread.ui.book.read.page.provider.columnEdges
+import com.farfarfun.funread.api.OriginalZhLines
+import com.farfarfun.funread.api.columnEdges
 import com.farfarfun.funread.ui.book.read.page.provider.imageFrame
-import com.farfarfun.funread.ui.book.read.page.provider.measuredClusters
-import com.farfarfun.funread.ui.book.read.page.provider.nativeZhLines
+import com.farfarfun.funread.api.measuredClusters
+import com.farfarfun.funread.api.breakZhLines
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -296,12 +296,14 @@ class ZhLinesTest {
             expected[line * 2 + 1] = original.lineWidth[line].toRawBits()
         }
         assertArrayEquals("$words $widths width=$width indent=$indent", expected,
-            nativeZhLines(words, widths, width, 10f, indent))
+            breakZhLines(words, widths, width, 10f, indent))
     }
 
     @Test
     fun punctuationAndMixedUtf16Widths() {
         assumeTrue(NativeCore.available)
+        assertArrayEquals(intArrayOf(1, 21f.toRawBits()),
+            breakZhLines(listOf("。"), listOf(21f), 20, 10f, 0))
         val chars = "我“（《【‘(<[{「，。：？！、”’）》}】)>],.?!:」；;".map { it.toString() }
         val tokens = chars + listOf("😀", "𠮷", "A", "e\u0301", "　", "👩‍💻", "\ud800")
         for (a in tokens) for (b in tokens) {

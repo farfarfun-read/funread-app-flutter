@@ -180,6 +180,10 @@ android {
         main.java.srcDir(legacy ? 'src/legacy/java' : 'src/flutter/java')
         if (legacy) main.java.exclude('io/flutter/plugins/GeneratedPluginRegistrant.java')
 
+        // The v1.3.1 line breaker is the JVM test oracle and the API 21 implementation.
+        if (legacy) main.java.srcDir('src/reference/java')
+        else test.java.srcDir('src/reference/java')
+
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
     }

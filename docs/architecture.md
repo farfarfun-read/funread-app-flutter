@@ -101,3 +101,4 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。
 - 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标、应用偏移并绘制，旧版兼容计算仅在 legacy。
+- 中文标点断行、字簇、字间距和溢出调整在 rust/src/api/typography.rs。Android 提供字体测量和 Layout 适配，原版断行仅供 legacy 与 JVM 测试。ReadBook 的两处入口均使用 TextChapterLayout，已删除未被调用的同步排版器。

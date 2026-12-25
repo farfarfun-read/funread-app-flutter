@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.os.Build
 import android.text.Layout
 import android.text.TextPaint
+import com.farfarfun.funread.api.breakZhLines
 import java.util.WeakHashMap
 
 /**
@@ -32,20 +33,13 @@ class ZhLayout(
         }
 
     init {
-        val lines = nativeZhLines(words, widths, width, cnCharWidth, indentSize)
-        if (lines != null) {
-            lineCount = lines.size / 2
-            lineStart = IntArray(lineCount + 1)
-            lineWidth = FloatArray(lineCount + 1)
-            for (i in 0 until lineCount) {
-                lineStart[i + 1] = lines[i * 2]
-                lineWidth[i] = Float.fromBits(lines[i * 2 + 1])
-            }
-        } else {
-            val original = OriginalZhLines(words, widths, width, cnCharWidth, indentSize)
-            lineCount = original.lineCount
-            lineStart = original.lineStart
-            lineWidth = original.lineWidth
+        val lines = breakZhLines(words, widths, width, cnCharWidth, indentSize)
+        lineCount = lines.size / 2
+        lineStart = IntArray(lineCount + 1)
+        lineWidth = FloatArray(lineCount + 1)
+        for (i in 0 until lineCount) {
+            lineStart[i + 1] = lines[i * 2]
+            lineWidth[i] = Float.fromBits(lines[i * 2 + 1])
         }
     }
 

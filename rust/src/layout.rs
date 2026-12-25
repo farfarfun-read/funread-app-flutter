@@ -1,5 +1,6 @@
 use crate::api::pages::bottom_offsets;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
+use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
@@ -356,19 +357,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
     result.unwrap_or(ptr::null_mut())
 }
 
-fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
-    let mut ends = Vec::new();
-    for (i, (&unit, &advance)) in text.iter().zip(widths).enumerate().skip(1) {
-        if advance != 0.0 || (split_joiners && matches!(unit, 8203..=8205 | 8288)) {
-            ends.push(i as i32);
-        }
-    }
-    if !text.is_empty() {
-        ends.push(text.len() as i32);
-    }
-    ends
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
     env: JNIEnv,
@@ -394,49 +382,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-// Extra word and letter spacing, followed by the unshifted right edges.
-fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec<f32> {
-    let count = spaces.iter().filter(|&&space| space != 0).count();
-    let mut edges = Vec::with_capacity(widths.len() + 2);
-    let by_word = count > 1;
-    let gap = if by_word {
-        residual / count as f32
-    } else if widths.len() > 1 {
-        residual / (widths.len() - 1) as f32
-    } else {
-        0.0
-    };
-    edges.extend(if by_word { [gap, 0.0] } else { [0.0, gap] });
-    for (i, width) in widths.iter().enumerate() {
-        x += width;
-        if i + 1 < widths.len() && (!by_word || spaces[i] != 0) {
-            x += gap;
-        }
-        edges.push(x);
-    }
-    edges
-}
-
-// Only overflowing lines append a shift for each affected column.
-fn append_shifts(edges: &mut Vec<f32>, spaces: &[u8], origin: i32, width: i32, asynchronous: bool) {
-    if spaces.is_empty() || (asynchronous && spaces.len() < 2) {
-        return;
-    }
-    let count = spaces.len() - usize::from(asynchronous && spaces.last() == Some(&1));
-    let end = origin as f32 + edges[count + 1];
-    let limit = origin.wrapping_add(width);
-    if asynchronous {
-        let rounded = (f64::from(end) + 0.5).floor() as i32;
-        if rounded > limit {
-            let step = rounded.wrapping_sub(limit) / count as i32;
-            edges.extend((1..=count).map(|i| step.wrapping_mul(i as i32) as f32));
-        }
-    } else if end > limit as f32 {
-        let step = (end - limit as f32) / count as f32;
-        edges.extend((1..=count).map(|i| step * i as f32));
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -486,96 +431,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-// A single UTF-16 unit is passed verbatim. Longer clusters encode their
-// complemented length so an emoji or combining sequence stays one word.
-fn units(word: i32) -> i32 {
-    if word < 0 { !word } else { 1 }
-}
-
-fn opening(word: i32) -> bool {
-    char::from_u32(word as u32).is_some_and(|ch| "“（《【‘(<[{「".contains(ch))
-}
-
-fn closing(word: i32) -> bool {
-    char::from_u32(word as u32).is_some_and(|ch| "，。：？！、”’）》}】)>],.?!:」；;".contains(ch))
-}
-
-fn zh_lines(
-    words: &[i32],
-    widths: &[f32],
-    width: f32,
-    chinese: f32,
-    indent: usize,
-) -> Option<Vec<i32>> {
-    if words.len() != widths.len() {
-        return None;
-    }
-    let mut output = Vec::new();
-    let mut used = 0.0;
-    let mut position = 0;
-    let mut start = indent;
-    for (i, &cw) in widths.iter().enumerate() {
-        used += cw;
-        let last = i + 1 == words.len();
-        let length = units(words[i]);
-        if used > width {
-            let prev_open = i >= 1 && opening(words[i - 1]);
-            let post = closing(words[i]);
-            let pair = if prev_open {
-                (i >= 2 && opening(words[i - 2])).then(|| (i - 1, i - 2))
-            } else if post && i >= 1 && closing(words[i - 1]) {
-                Some((i, i - 1))
-            } else if post && i >= 2 && opening(words[i - 2]) {
-                Some((i, i - 2))
-            } else {
-                None
-            };
-            let (mut end, mut carry, mut count) = (position, cw, 1);
-            if let Some((a, b)) = pair {
-                let recheck =
-                    widths[a] < chinese || widths[b] < chinese || (!last && closing(words[i + 1]));
-                if recheck && i > 2 {
-                    let mut back_width = 0.0;
-                    let mut back_length = 0;
-                    // The original compares word indices to a UTF-16 offset here.
-                    for j in (start + 1..=i).rev() {
-                        if j != i {
-                            back_width += widths[j];
-                            back_length += units(words[j]);
-                        }
-                        if !closing(words[j]) && !opening(words[j - 1]) {
-                            end -= back_length;
-                            carry += back_width;
-                            count += (i - j) as i32;
-                            break;
-                        }
-                    }
-                } else {
-                    end += length;
-                    carry = 0.0;
-                    count = 0;
-                }
-            } else if prev_open || post {
-                let previous = i.checked_sub(1)?;
-                end -= units(words[previous]);
-                carry += widths[previous];
-                count = 2;
-            }
-            output.extend([end, (used - carry).to_bits() as i32]);
-            start = end as usize;
-            used = carry;
-            if last && count > 0 {
-                // v1.3.1 adds the number of carried words, even for surrogate pairs.
-                output.extend([end + count, used.to_bits() as i32]);
-            }
-        } else if last {
-            output.extend([position + length, used.to_bits() as i32]);
-        }
-        position += length;
-    }
-    Some(output)
 }
 
 #[unsafe(no_mangle)]
@@ -693,52 +548,5 @@ mod tests {
         let frame = curl_geometry(320.0, 320.0, 640.0, 300.0, 10.0);
         assert!(frame[0] > 300.0 && frame[1] > 10.0);
         assert!(frame.iter().all(|v| v.is_finite()));
-    }
-
-    #[test]
-    fn overflow_keeps_the_original_integer_and_float_paths() {
-        let spaces = [0, 0, 1];
-        let mut edges = vec![0.0, 0.0, 7.0, 11.5, 13.0];
-        append_shifts(&mut edges, &spaces, 40, 10, true);
-        assert_eq!(&edges[5..], [1.0, 2.0]);
-        edges.truncate(5);
-        append_shifts(&mut edges, &spaces, 40, 11, true);
-        assert_eq!(&edges[5..], [0.0, 0.0]);
-        edges.truncate(5);
-        append_shifts(&mut edges, &spaces, 40, 10, false);
-        assert_eq!(&edges[5..], [1.0, 2.0, 3.0]);
-    }
-
-    #[test]
-    fn trailing_space_counts_but_gets_no_extra_gap() {
-        let widths = [4.0, 2.0, 4.0, 2.0];
-        let result = column_edges(&widths, &[0, 1, 0, 1], 3.0, 8.0);
-        assert_eq!(result, [4.0, 0.0, 7.0, 13.0, 17.0, 19.0]);
-        let result = column_edges(&widths, &[0, 1, 0, 0], 0.0, -3.0);
-        assert_eq!(result, [0.0, -1.0, 3.0, 4.0, 7.0, 9.0]);
-    }
-
-    #[test]
-    fn joiners_split_only_in_async_layout() {
-        let text: Vec<_> = "甲😀\u{200d}字".encode_utf16().collect();
-        let advances = [1.0, 1.0, 0.0, 0.0, 1.0];
-        assert_eq!(cluster_ends(&text, &advances, false), [1, 4, 5]);
-        assert_eq!(cluster_ends(&text, &advances, true), [1, 3, 4, 5]);
-        assert!(cluster_ends(&[], &[], true).is_empty());
-    }
-
-    #[test]
-    fn punctuation_fits_or_moves_with_its_neighbour() {
-        let lines = |text: &str| {
-            let words: Vec<_> = text.chars().map(|c| c as i32).collect();
-            let widths = vec![10.0; words.len()];
-            let lines = zh_lines(&words, &widths, 20.0, 10.0, 0).unwrap();
-            lines.into_iter().step_by(2).collect::<Vec<_>>()
-        };
-        assert_eq!(lines("甲乙。"), [1, 3]);
-        assert_eq!(lines("甲《乙"), [1, 3]);
-        assert_eq!(lines("甲！》"), [3]);
-        assert_eq!(lines("《乙》"), [3]);
-        assert_eq!(lines("甲乙丙"), [2, 3]);
     }
 }
