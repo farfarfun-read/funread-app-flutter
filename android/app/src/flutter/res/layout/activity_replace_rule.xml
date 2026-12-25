@@ -7,14 +7,6 @@
     android:orientation="vertical"
     tools:context=".ui.replace.ReplaceRuleActivity">
 
-    <com.farfarfun.funread.ui.widget.TitleBar
-        android:id="@+id/title_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:contentInsetStartWithNavigation="0dp"
-        app:contentLayout="@layout/view_search"
-        app:title="@string/replace_purify" />
-
     <FrameLayout
         android:id="@+id/replace_rule_body"
         android:layout_width="match_parent"

@@ -6,6 +6,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 void main() {
+  testWidgets('source filter handles typed, dynamic and built-in groups', (tester) async {
+    const channel = MethodChannel('funread/rules');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    Future<void> notify(String method, Object value) async {
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, value)), null);
+    }
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000,
+          'labels': {'clear': 'Clear'}, 'hint': 'Filter', 'overflow': 'More',
+          'groupIcon': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+          'groupLabel': 'Group', 'groupActions': {2: 'Enabled'}, 'ruleActions': {4: 'Import'},
+        };
+      }
+      if (call.method == 'ready') {
+        await notify('groups', ['雪:南']);
+        return [];
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await tester.pumpAndSettle();
+    Future<void> menu(String label, String item) async {
+      await tester.tap(find.byTooltip(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byType(TextField), 'CI');
+    expect(calls.single.arguments, {'query': 'CI'});
+    await menu('Group', '雪:南');
+    expect(calls.last.arguments, {'query': 'group:雪:南'});
+    expect(find.text('group:雪:南'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear'));
+    expect(calls.last.arguments, {'query': ''});
+    await menu('Group', 'Enabled');
+    expect(calls.last.arguments, {'item': 2});
+    await notify('filter', 'Enabled');
+    await tester.pumpAndSettle();
+    expect(find.text('Enabled'), findsOneWidget);
+    expect(calls, hasLength(4));
+    await menu('More', 'Import');
+    expect(calls.last.arguments, {'item': 4});
+  });
+
   testWidgets('batch menu retains the selection revision it opened with', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;

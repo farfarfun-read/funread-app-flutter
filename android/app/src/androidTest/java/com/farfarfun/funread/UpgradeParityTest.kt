@@ -1319,7 +1319,7 @@ internal fun changeField(value: String, updated: String) {
     expectVisible(updated)
 }
 
-private fun field(value: String): AccessibilityNodeInfo? {
+internal fun field(value: String): AccessibilityNodeInfo? {
     fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
         if (node.isEditable && node.text?.toString().orEmpty().contains(value)) return node
         for (i in 0 until node.childCount) {

@@ -1,12 +1,9 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
-import android.view.SubMenu
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
@@ -21,19 +18,16 @@ import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceBinding
 import com.farfarfun.funread.base.confirmRemoval
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.association.ImportRssSourceDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.transaction
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -57,12 +51,11 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     protected abstract fun initSourceList()
     protected abstract fun displaySources(rows: List<RssSource>)
     protected abstract fun checkSelectedInterval()
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
     private var sourceFlowJob: Job? = null
-    private var groups = arrayListOf<String>()
-    private var groupMenu: SubMenu? = null
+    protected val groups = arrayListOf<String>()
+    protected abstract fun setFilter(value: String)
+    protected abstract fun upGroupMenu()
+
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
         showDialogFragment(ImportRssSourceDialog(it))
@@ -80,20 +73,8 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initSourceList()
-        initSearchView()
         initGroupFlow()
         upSourceFlow()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.rss_source, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        groupMenu = menu.findItem(R.id.menu_group)?.subMenu
-        upGroupMenu()
-        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -109,24 +90,24 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
             R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_import_default -> viewModel.importDefault()
             R.id.menu_enabled_group -> {
-                searchView.setQuery(getString(R.string.enabled), true)
+                setFilter(getString(R.string.enabled))
             }
 
             R.id.menu_disabled_group -> {
-                searchView.setQuery(getString(R.string.disabled), true)
+                setFilter(getString(R.string.disabled))
             }
 
             R.id.menu_group_login -> {
-                searchView.setQuery(getString(R.string.need_login), true)
+                setFilter(getString(R.string.need_login))
             }
 
             R.id.menu_group_null -> {
-                searchView.setQuery(getString(R.string.no_group), true)
+                setFilter(getString(R.string.no_group))
             }
 
             R.id.menu_help -> showHelp("SourceMRssHelp")
             else -> if (item.groupId == R.id.source_group) {
-                searchView.setQuery("group:${item.title}", true)
+                setFilter("group:${item.title}")
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -156,25 +137,6 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
             R.id.menu_check_selected_interval -> checkSelectedInterval()
         }
         return true
-    }
-
-    private fun initSearchView() {
-        binding.titleBar.findViewById<SearchView>(R.id.search_view).let {
-            it.applyTint(primaryTextColor)
-            it.onActionViewExpanded()
-            it.queryHint = getString(R.string.search_rss_source)
-            it.clearFocus()
-            it.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-                override fun onQueryTextSubmit(query: String?): Boolean {
-                    return false
-                }
-
-                override fun onQueryTextChange(newText: String?): Boolean {
-                    upSourceFlow(newText)
-                    return false
-                }
-            })
-        }
     }
 
     private fun initGroupFlow() {
@@ -209,14 +171,7 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         confirmRemoval { viewModel.del(*targets.toTypedArray()) }
     }
 
-    private fun upGroupMenu() = groupMenu?.transaction { menu ->
-        menu.removeGroup(R.id.source_group)
-        groups.forEach {
-            menu.add(R.id.source_group, Menu.NONE, Menu.NONE, it)
-        }
-    }
-
-    private fun upSourceFlow(searchKey: String? = null) {
+    protected fun upSourceFlow(searchKey: String? = null) {
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
             rssSourceRows(searchKey.orEmpty(), sourceShortcut(searchKey)).catch {

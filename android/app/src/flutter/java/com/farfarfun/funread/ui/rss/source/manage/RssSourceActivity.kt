@@ -20,6 +20,15 @@ class RssSourceActivity : RssSourceHost() {
         panel?.display(rows)
     }
 
+    override fun setFilter(value: String) {
+        panel?.setFilter(value)
+        upSourceFlow(value)
+    }
+
+    override fun upGroupMenu() {
+        panel?.setGroups(groups)
+    }
+
     override fun selectAll(selectAll: Boolean) {
         panel?.selectAll(selectAll)
     }
@@ -30,8 +39,10 @@ class RssSourceActivity : RssSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<RssSource>(toc = false, batchMenu = R.menu.rss_source_sel) {
+    class Sources : RuleListPane<RssSource>(toc = false, batchMenu = R.menu.rss_source_sel,
+        ruleMenu = R.menu.rss_source, searchHint = R.string.search_rss_source) {
         private val host get() = requireActivity() as RssSourceActivity
+        override fun filter(value: String) = host.upSourceFlow(value)
         override fun id(row: RssSource) = row.sourceUrl
         override fun order(row: RssSource) = row.customOrder
         override fun fields(row: RssSource) = mapOf(

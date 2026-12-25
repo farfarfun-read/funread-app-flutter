@@ -2,13 +2,10 @@ package com.farfarfun.funread.ui.replace
 
 import android.app.Activity
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
-import android.view.SubMenu
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
@@ -24,18 +21,15 @@ import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.base.confirmRemoval
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.association.ImportReplaceRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.transaction
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -49,7 +43,6 @@ import kotlinx.coroutines.launch
  * 替换规则管理
  */
 abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, ReplaceRuleViewModel>(),
-    SearchView.OnQueryTextListener,
     PopupMenu.OnMenuItemClickListener,
     SelectActionBar.CallBack {
     override val binding by viewBinding(ActivityReplaceRuleBinding::inflate)
@@ -58,11 +51,10 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     protected abstract val selection: List<ReplaceRule>
     protected abstract fun initRuleList()
     protected abstract fun displayRules(rows: List<ReplaceRule>)
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
-    private var groups = arrayListOf<String>()
-    private var groupMenu: SubMenu? = null
+    protected val groups = arrayListOf<String>()
+    protected abstract fun setFilter(value: String)
+    protected abstract fun upGroupMenu()
+
     private var replaceRuleFlowJob: Job? = null
     private var dataInit = false
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
@@ -88,26 +80,8 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initRuleList()
-        initSearchView()
         observeReplaceRuleData()
         observeGroupData()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.replace_rule, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        groupMenu = menu.findItem(R.id.menu_group)?.subMenu
-        upGroupMenu()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
-        searchView.queryHint = getString(R.string.replace_purify_search)
-        searchView.setOnQueryTextListener(this)
     }
 
     override fun onClickSelectBarMainAction() {
@@ -116,7 +90,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
         confirmRemoval { viewModel.delSelection(targets) }
     }
 
-    private fun observeReplaceRuleData(searchKey: String? = null) {
+    protected fun observeReplaceRuleData(searchKey: String? = null) {
         dataInit = false
         replaceRuleFlowJob?.cancel()
         replaceRuleFlowJob = lifecycleScope.launch {
@@ -159,11 +133,11 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
             R.id.menu_import_qr -> qrCodeResult.launch()
             R.id.menu_help -> showHelp("replaceRuleHelp")
             R.id.menu_group_null -> {
-                searchView.setQuery(getString(R.string.no_group), true)
+                setFilter(getString(R.string.no_group))
             }
 
             else -> if (item.groupId == R.id.replace_group) {
-                searchView.setQuery("group:${item.title}", true)
+                setFilter("group:${item.title}")
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -187,24 +161,8 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
         return false
     }
 
-    private fun upGroupMenu() = groupMenu?.transaction { menu ->
-        menu.removeGroup(R.id.replace_group)
-        groups.forEach {
-            menu.add(R.id.replace_group, Menu.NONE, Menu.NONE, it)
-        }
-    }
-
     private fun showImportDialog() {
         onlineImport(importRecordKey) { showDialogFragment(ImportReplaceRuleDialog(it)) }.show(this)
-    }
-
-    override fun onQueryTextChange(newText: String?): Boolean {
-        observeReplaceRuleData(newText)
-        return false
-    }
-
-    override fun onQueryTextSubmit(query: String?): Boolean {
-        return false
     }
 
     override fun onDestroy() {

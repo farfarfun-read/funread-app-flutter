@@ -20,14 +20,25 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
         panel?.display(rows)
     }
 
+    override fun setFilter(value: String) {
+        panel?.setFilter(value)
+        observeReplaceRuleData(value)
+    }
+
+    override fun upGroupMenu() {
+        panel?.setGroups(groups)
+    }
+
     override fun selectAll(selectAll: Boolean) {
         panel?.selectAll(selectAll)
     }
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<ReplaceRule>(toc = false, batchMenu = R.menu.replace_rule_sel) {
+    class Rules : RuleListPane<ReplaceRule>(toc = false, batchMenu = R.menu.replace_rule_sel,
+        ruleMenu = R.menu.replace_rule, searchHint = R.string.replace_purify_search) {
         private val host get() = requireActivity() as ReplaceRuleActivity
+        override fun filter(value: String) = host.observeReplaceRuleData(value)
         override fun id(row: ReplaceRule) = row.id.toString()
         override fun order(row: ReplaceRule) = row.order
         override fun fields(row: ReplaceRule) = mapOf(

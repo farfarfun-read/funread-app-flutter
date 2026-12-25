@@ -16,6 +16,8 @@ class RuleListScreen extends StatefulWidget {
 }
 
 class _RuleListState extends State<RuleListScreen> {
+  final _search = TextEditingController();
+  List<String> _groups = [];
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
   Map? _config;
@@ -33,6 +35,8 @@ class _RuleListState extends State<RuleListScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'groups') setState(() => _groups = List<String>.from(call.arguments));
+      if (call.method == 'filter') _setQuery(call.arguments);
       if (call.method == 'bar') setState(() => _selection = call.arguments);
       if (call.method == 'rows') _display(List<Map>.from(call.arguments));
       if (call.method == 'selected') {
@@ -71,7 +75,7 @@ class _RuleListState extends State<RuleListScreen> {
       if (!mounted) return;
       // Do not publish row semantics while the first frame is still waiting on icons.
       await Future.wait([
-        for (final key in ['edit', 'delete'])
+        for (final key in ['edit', 'delete', 'groupIcon'])
           if (config[key] != null) precacheImage(MemoryImage(config[key]), context),
       ]);
       if (!mounted) return;
@@ -89,6 +93,7 @@ class _RuleListState extends State<RuleListScreen> {
   void dispose() {
     _channel.setMethodCallHandler(null);
     _edge?.cancel();
+    _search.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -326,7 +331,65 @@ class _RuleListState extends State<RuleListScreen> {
     );
   }
 
+  void _setQuery(String value) {
+    setState(() => _search.value = TextEditingValue(
+      text: value, selection: TextSelection.collapsed(offset: value.length)));
+    FocusScope.of(context).unfocus();
+  }
+
+  Widget _searchHeader(Map config) {
+    final fg = readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
+    final shade = readerBrightness(Color(config['background'])) == Brightness.dark
+        ? const Color(0x10ffffff) : const Color(0x10000000);
+    void filter(String value) => _send('filter', {'query': value});
+    void apply(String value) {
+      _setQuery(value);
+      filter(value);
+    }
+    void action(int item) => _send('ruleAction', {'item': item});
+    return AppBar(
+      leading: BackButton(onPressed: () => _send('back', {})), titleSpacing: 0,
+      title: Container(height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+        decoration: BoxDecoration(color: shade, borderRadius: BorderRadius.circular(35),
+          border: Border.all(color: shade, width: .5)),
+        child: Row(children: [
+          Expanded(child: TextField(
+            controller: _search, onChanged: filter, textInputAction: TextInputAction.search,
+            onSubmitted: (_) => FocusScope.of(context).unfocus(),
+            style: TextStyle(fontSize: 14, color: fg),
+            decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
+              hint: ReaderSearchHint(label: config['hint'], foreground: fg)),
+          )),
+          ValueListenableBuilder(valueListenable: _search, builder: (_, value, _) =>
+            value.text.isEmpty ? const SizedBox.shrink() : IconButton(
+              onPressed: () => apply(''), tooltip: config['labels']['clear'],
+              constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
+              icon: Icon(Icons.close, color: fg, size: 18))),
+        ])),
+      actions: [
+        PopupMenuButton<Object>(
+          tooltip: config['groupLabel'], icon: ImageIcon(MemoryImage(config['groupIcon'])),
+          onSelected: (value) {
+            if (value is int) action(value);
+            if (value is String) apply('group:$value');
+          },
+          itemBuilder: (_) => [
+            for (final item in Map<int, String>.from(config['groupActions']).entries)
+              PopupMenuItem<Object>(value: item.key, child: Text(item.value)),
+            for (final name in _groups) PopupMenuItem<Object>(value: name, child: Text(name)),
+          ],
+        ),
+        PopupMenuButton<int>(
+          tooltip: config['overflow'], onSelected: action,
+          itemBuilder: (_) => [for (final item in Map<int, String>.from(config['ruleActions']).entries)
+            PopupMenuItem(value: item.key, child: Text(item.value))],
+        ),
+      ],
+    );
+  }
+
   Widget _ruleHeader(Map config) {
+    if (config['hint'] != null) return _searchHeader(config);
     final picker = config['picker'] == true;
     final items = Map<int, String>.from(config['ruleActions']);
     final add = config['addRule'] as int;
@@ -366,6 +429,7 @@ class _RuleListState extends State<RuleListScreen> {
     if (_config == null) return const SizedBox.shrink();
     final bar = _selection;
     final config = _config!;
+    final header = config['ruleTitle'] != null || config['hint'] != null;
     final list = Scrollbar(key: _viewport, controller: _scroll, interactive: true,
       child: ReorderableListView.builder(
         scrollController: _scroll, padding: EdgeInsets.zero, buildDefaultDragHandles: false,
@@ -373,8 +437,8 @@ class _RuleListState extends State<RuleListScreen> {
       ));
     return ReaderTheme(config: config, child: Material(
       color: Color(_config!['background']),
-      child: bar == null && config['ruleTitle'] == null ? list : Column(children: [
-        if (config['ruleTitle'] != null) SizedBox(
+      child: bar == null && !header ? list : Column(children: [
+        if (header) SizedBox(
           height: kToolbarHeight + (config['picker'] == true ? 0 : MediaQuery.paddingOf(context).top),
           child: _ruleHeader(config),
         ),

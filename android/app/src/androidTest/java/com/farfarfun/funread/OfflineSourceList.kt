@@ -581,6 +581,22 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
     }
 }
 
+private fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value: String) {
+    var native = false
+    onActivity { activity ->
+        activity.findViewById<SearchView>(R.id.search_view)?.let {
+            native = true
+            it.setQuery(value, false)
+        }
+    }
+    if (native) return
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val deadline = SystemClock.elapsedRealtime() + 10000
+    while (field("") == null && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
+    changeField("", value)
+    instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_ENTER)
+}
+
 internal fun rssListFixture(capture: (String) -> Unit) {
     val dao = appDb.rssSourceDao
     val first = RssSource(
@@ -604,7 +620,7 @@ internal fun rssListFixture(capture: (String) -> Unit) {
     dao.insert(second, first)
     try {
         ActivityScenario.launch(RssSourceActivity::class.java).use { scenario ->
-            scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery("CI RSS", false) }
+            scenario.filterManager("CI RSS")
             expectVisible("CI RSS A (北)", "CI RSS B (南)", context.getString(R.string.select_all_count, 0, 2))
             clickLabel("CI RSS B (南)")
             expectVisible(context.getString(R.string.select_all_count, 1, 2))
@@ -641,7 +657,7 @@ internal fun replaceListFixture(capture: (String) -> Unit) {
     dao.insert(first, second)
     try {
         ActivityScenario.launch(ReplaceRuleActivity::class.java).use { scenario ->
-            scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery("CI Rule", false) }
+            scenario.filterManager("CI Rule")
             expectVisible("CI Rule (A)", "CI Rule (B)", context.getString(R.string.select_all_count, 0, 2))
             clickLabel("CI Rule (B)")
             expectVisible(context.getString(R.string.select_all_count, 1, 2))

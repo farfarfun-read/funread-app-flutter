@@ -14,7 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 
 abstract class RuleListPane<T>(
     private val toc: Boolean, private val picker: Boolean = false,
-    private val batchMenu: Int = 0, private val ruleMenu: Int = 0
+    private val batchMenu: Int = 0, private val ruleMenu: Int = 0, private val searchHint: Int = 0
 ) : ReaderPane("rules") {
     var rows = emptyList<T>()
         private set
@@ -44,12 +44,35 @@ abstract class RuleListPane<T>(
     private fun android.view.Menu.actions() = (0 until size()).map { getItem(it) }
         .filter { it.isVisible }.associate { it.itemId to it.title.toString() }
 
+    private var groupNames = emptyList<String>()
+    private var query = ""
+
+    fun setGroups(names: List<String>) {
+        groupNames = names.toList()
+        if (ready) channel.invokeMethod("groups", groupNames)
+    }
+
+    fun setFilter(value: String) {
+        query = value
+        if (ready) channel.invokeMethod("filter", value)
+    }
+
+    protected open fun filter(value: String) = Unit
+
     private fun ruleSettings(): Map<String, Any> {
         if (ruleMenu == 0) return emptyMap()
+        val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
+        if (searchHint != 0) {
+            val group = checkNotNull(header.findItem(R.id.menu_group))
+            return mapOf(
+                "hint" to getString(searchHint), "overflow" to overflow,
+                "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
+                "ruleActions" to (header.actions() - group.itemId)
+            )
+        }
         return mapOf(
             "ruleTitle" to getString(if (toc) R.string.txt_toc_rule else R.string.dict_rule),
-            "overflow" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
-            "addRule" to R.id.menu_add, "ruleActions" to header.actions()
+            "overflow" to overflow, "addRule" to R.id.menu_add, "ruleActions" to header.actions()
         )
     }
 
@@ -57,7 +80,7 @@ abstract class RuleListPane<T>(
         "inverse" to R.string.revert_selection, "main" to R.string.delete,
         "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
         "top" to R.string.to_top, "bottom" to R.string.to_bottom
-    )
+    ) + if (searchHint == 0) emptyMap() else mapOf("clear" to R.string.clear, "group" to R.string.group)
 
     protected fun batchSettings(): Map<String, Any> = with(requireContext()) {
         if (batchMenu == 0) return emptyMap()
@@ -154,8 +177,16 @@ abstract class RuleListPane<T>(
             "ready" -> {
                 initialRows.await()
                 ready = true
+                if (searchHint != 0) {
+                    channel.invokeMethod("groups", groupNames)
+                    channel.invokeMethod("filter", query)
+                }
                 if (batchMenu != 0) sendBar(selection.size)
                 return snapshot()
+            }
+            "filter" -> if (searchHint != 0) {
+                query = requireNotNull(call.argument<String>("query"))
+                filter(query)
             }
             "ruleAction" -> {
                 if (ruleMenu == 0) return null
