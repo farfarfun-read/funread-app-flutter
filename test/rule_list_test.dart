@@ -19,6 +19,9 @@ void main() {
         return {
           'background': 0xffffffff, 'primary': 0xff000000,
           'labels': {'clear': 'Clear'}, 'hint': 'Filter', 'overflow': 'More',
+          'sortLabel': 'Sort', 'sortActions': {6: 'Manual', 7: 'Name'},
+          'sortIcon': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
           'groupIcon': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
           'groupLabel': 'Group', 'groupActions': {2: 'Enabled'}, 'ruleActions': {4: 'Import'},
@@ -57,6 +60,14 @@ void main() {
     expect(calls, hasLength(4));
     await menu('More', 'Import');
     expect(calls.last.arguments, {'item': 4});
+    await notify('checked', [6]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.done), findsOneWidget);
+    await tester.tap(find.text('Name'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, {'item': 7});
   });
 
   testWidgets('batch menu retains the selection revision it opened with', (tester) async {

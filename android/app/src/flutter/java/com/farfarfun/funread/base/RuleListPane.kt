@@ -44,6 +44,12 @@ abstract class RuleListPane<T>(
     private fun android.view.Menu.actions() = (0 until size()).map { getItem(it) }
         .filter { it.isVisible }.associate { it.itemId to it.title.toString() }
 
+    private fun checkedActions(): List<Int> {
+        val sort = header.findItem(R.id.action_sort)?.subMenu ?: return emptyList()
+        return (sort.actions().keys + R.id.menu_group_sources_by_domain)
+            .filter { header.findItem(it)?.isChecked == true }
+    }
+
     private var groupNames = emptyList<String>()
     private var query = ""
 
@@ -64,10 +70,16 @@ abstract class RuleListPane<T>(
         val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
         if (searchHint != 0) {
             val group = checkNotNull(header.findItem(R.id.menu_group))
-            return mapOf(
+            val sort = header.findItem(R.id.action_sort)
+            val sorting = if (sort == null) emptyMap() else mapOf(
+                "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
+                "sortActions" to checkNotNull(sort.subMenu).actions(),
+                "domainAction" to R.id.menu_group_sources_by_domain
+            )
+            return sorting + mapOf(
                 "hint" to getString(searchHint), "overflow" to overflow,
                 "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
-                "ruleActions" to (header.actions() - group.itemId)
+                "ruleActions" to (header.actions() - group.itemId - R.id.action_sort)
             )
         }
         return mapOf(
@@ -178,6 +190,7 @@ abstract class RuleListPane<T>(
                 initialRows.await()
                 ready = true
                 if (searchHint != 0) {
+                    if (header.findItem(R.id.action_sort) != null) channel.invokeMethod("checked", checkedActions())
                     channel.invokeMethod("groups", groupNames)
                     channel.invokeMethod("filter", query)
                 }
@@ -191,12 +204,13 @@ abstract class RuleListPane<T>(
             "ruleAction" -> {
                 if (ruleMenu == 0) return null
                 val item = header.findItem(requireNotNull(call.argument<Int>("item"))) ?: return null
-                if (!item.isVisible || !item.isEnabled) return null
+                if (!item.isVisible || !item.isEnabled || item.hasSubMenu()) return null
                 if (picker) {
                     (requireParentFragment() as androidx.appcompat.widget.Toolbar.OnMenuItemClickListener)
                         .onMenuItemClick(item)
                 } else {
                     (requireActivity() as BaseActivity<*>).onCompatOptionsItemSelected(item)
+                    if (item.isCheckable) channel.invokeMethod("checked", checkedActions())
                 }
             }
             "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()

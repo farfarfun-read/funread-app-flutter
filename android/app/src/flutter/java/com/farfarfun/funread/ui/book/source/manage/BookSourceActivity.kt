@@ -19,6 +19,15 @@ class BookSourceActivity : BookSourceHost() {
         }
     }
 
+    override fun setFilter(value: String) {
+        panel?.setFilter(value)
+        upBookSource(value)
+    }
+
+    override fun upGroupMenu() {
+        panel?.setGroups(groups.toList())
+    }
+
     override fun displaySources(rows: List<BookSourcePart>) {
         panel?.showSources(rows)
     }
@@ -37,7 +46,9 @@ class BookSourceActivity : BookSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<BookSourcePart>(toc = false, batchMenu = R.menu.book_source_sel) {
+    class Sources : RuleListPane<BookSourcePart>(toc = false, batchMenu = R.menu.book_source_sel,
+        ruleMenu = R.menu.book_source, searchHint = R.string.search_book_source) {
+        override fun filter(value: String) = host.upBookSource(value)
         private val host get() = requireActivity() as BookSourceActivity
         private val headers = hashMapOf<String, String>()
         private val messages = hashMapOf<String, List<Any>>()

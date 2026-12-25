@@ -321,7 +321,7 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
         Debug.debugMessageMap[first.bookSourceUrl] = "[00:01.000] 校验成功"
         ActivityScenario.launch(BookSourceActivity::class.java).use { scenario ->
             fun filter(text: String, selected: Int, total: Int) {
-                scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery(text, false) }
+                scenario.filterManager(text)
                 val label = if (selected == total) R.string.select_cancel_count else R.string.select_all_count
                 expectVisible(context.getString(label, selected, total))
             }
@@ -368,8 +368,10 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 dialog.dismissAllowingStateLoss()
                 // v1.3.1 consumes the first finish request while a filter is active.
                 it.finish()
-                check(!it.isFinishing && it.findViewById<SearchView>(R.id.search_view).query.isEmpty())
+                check(!it.isFinishing)
+                it.findViewById<SearchView>(R.id.search_view)?.let { search -> check(search.query.isEmpty()) }
             }
+            expectVisible(context.getString(R.string.search_book_source))
             val picker = SourcePickerDialog()
             scenario.onActivity {
                 picker.showNow(it.supportFragmentManager, "pickSource")

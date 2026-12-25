@@ -17,6 +17,7 @@ class RuleListScreen extends StatefulWidget {
 
 class _RuleListState extends State<RuleListScreen> {
   final _search = TextEditingController();
+  Set<int> _checked = {};
   List<String> _groups = [];
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
@@ -35,6 +36,7 @@ class _RuleListState extends State<RuleListScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'checked') setState(() => _checked = Set<int>.from(call.arguments));
       if (call.method == 'groups') setState(() => _groups = List<String>.from(call.arguments));
       if (call.method == 'filter') _setQuery(call.arguments);
       if (call.method == 'bar') setState(() => _selection = call.arguments);
@@ -75,7 +77,7 @@ class _RuleListState extends State<RuleListScreen> {
       if (!mounted) return;
       // Do not publish row semantics while the first frame is still waiting on icons.
       await Future.wait([
-        for (final key in ['edit', 'delete', 'groupIcon'])
+        for (final key in ['edit', 'delete', 'groupIcon', 'sortIcon'])
           if (config[key] != null) precacheImage(MemoryImage(config[key]), context),
       ]);
       if (!mounted) return;
@@ -367,6 +369,12 @@ class _RuleListState extends State<RuleListScreen> {
               icon: Icon(Icons.close, color: fg, size: 18))),
         ])),
       actions: [
+        if (config['sortActions'] != null) PopupMenuButton<int>(
+          tooltip: config['sortLabel'], icon: ImageIcon(MemoryImage(config['sortIcon'])),
+          onSelected: action,
+          itemBuilder: (_) => [for (final item in Map<int, String>.from(config['sortActions']).entries)
+            CheckedPopupMenuItem(value: item.key, checked: _checked.contains(item.key), child: Text(item.value))],
+        ),
         PopupMenuButton<Object>(
           tooltip: config['groupLabel'], icon: ImageIcon(MemoryImage(config['groupIcon'])),
           onSelected: (value) {
@@ -382,7 +390,9 @@ class _RuleListState extends State<RuleListScreen> {
         PopupMenuButton<int>(
           tooltip: config['overflow'], onSelected: action,
           itemBuilder: (_) => [for (final item in Map<int, String>.from(config['ruleActions']).entries)
-            PopupMenuItem(value: item.key, child: Text(item.value))],
+            if (item.key == config['domainAction'])
+              CheckedPopupMenuItem(value: item.key, checked: _checked.contains(item.key), child: Text(item.value))
+            else PopupMenuItem(value: item.key, child: Text(item.value))],
         ),
       ],
     );

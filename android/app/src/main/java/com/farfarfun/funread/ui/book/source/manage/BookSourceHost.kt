@@ -1,16 +1,11 @@
 package com.farfarfun.funread.ui.book.source.manage
 
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
-import android.view.SubMenu
 import android.view.WindowManager
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
@@ -30,7 +25,6 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.ActivityBookSourceBinding
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.confirmRemoval
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.association.ImportBookSourceDialog
@@ -43,7 +37,6 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
 import com.farfarfun.funread.utils.launch
@@ -53,7 +46,6 @@ import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.transaction
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -71,8 +63,7 @@ import kotlinx.coroutines.launch
  */
 abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack,
-    SearchView.OnQueryTextListener {
+    SelectActionBar.CallBack {
     override val binding by viewBinding(ActivityBookSourceBinding::inflate)
     override val viewModel by viewModels<BookSourceViewModel>()
     private val importRecordKey = "bookSourceRecordKey"
@@ -82,13 +73,13 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     protected abstract fun displaySources(rows: List<BookSourcePart>)
     protected abstract fun refreshMessages(first: Int = 0, last: Int = 0)
     protected abstract fun checkSelectedInterval()
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
     private var sourceFlowJob: Job? = null
     private var checkMessageRefreshJob: Job? = null
-    private val groups = linkedSetOf<String>()
-    private var groupMenu: SubMenu? = null
+    protected open val groupLifecycle get() = lifecycle
+    protected abstract fun upGroupMenu()
+    protected abstract fun setFilter(value: String)
+    private var query = ""
+    protected val groups = linkedSetOf<String>()
     var sort = BookSourceSort.Default
         private set
     var sortAscending = true
@@ -112,43 +103,14 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
             exportPath(this, uri.toString()).show(this)
         }
     }
-    private val groupMenuLifecycleOwner = object : LifecycleOwner {
-        private val registry = LifecycleRegistry(this)
-        override val lifecycle: Lifecycle get() = registry
-
-        fun onMenuOpened() {
-            registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        }
-
-        fun onMenuClosed() {
-            registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        }
-
-    }
-
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initSourceList()
-        initSearchView()
         upBookSource()
         initLiveDataGroup()
         resumeCheckSource()
         if (!LocalConfig.bookSourcesHelpVersionIsLast) {
             showHelp("SourceMBookHelp")
         }
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_source, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        groupMenu = menu.findItem(R.id.menu_group).subMenu
-        val sortSubMenu = menu.findItem(R.id.action_sort).subMenu!!
-        sortSubMenu.findItem(R.id.menu_sort_desc).isChecked = !sortAscending
-        sortSubMenu.setGroupCheckable(R.id.menu_group_sort, true, true)
-        upGroupMenu()
-        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -166,100 +128,94 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
             R.id.menu_sort_desc -> {
                 sortAscending = !sortAscending
                 item.isChecked = !sortAscending
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_manual -> {
                 item.isChecked = true
                 sort = BookSourceSort.Default
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_auto -> {
                 item.isChecked = true
                 sort = BookSourceSort.Weight
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_name -> {
                 item.isChecked = true
                 sort = BookSourceSort.Name
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_url -> {
                 item.isChecked = true
                 sort = BookSourceSort.Url
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_time -> {
                 item.isChecked = true
                 sort = BookSourceSort.Update
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_respondTime -> {
                 item.isChecked = true
                 sort = BookSourceSort.Respond
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_sort_enable -> {
                 item.isChecked = true
                 sort = BookSourceSort.Enable
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_enabled_group -> {
-                searchView.setQuery(getString(R.string.enabled), true)
+                setFilter(getString(R.string.enabled))
             }
 
             R.id.menu_disabled_group -> {
-                searchView.setQuery(getString(R.string.disabled), true)
+                setFilter(getString(R.string.disabled))
             }
 
             R.id.menu_group_login -> {
-                searchView.setQuery(getString(R.string.need_login), true)
+                setFilter(getString(R.string.need_login))
             }
 
             R.id.menu_group_null -> {
-                searchView.setQuery(getString(R.string.no_group), true)
+                setFilter(getString(R.string.no_group))
             }
 
             R.id.menu_enabled_explore_group -> {
-                searchView.setQuery(getString(R.string.enabled_explore), true)
+                setFilter(getString(R.string.enabled_explore))
             }
 
             R.id.menu_disabled_explore_group -> {
-                searchView.setQuery(getString(R.string.disabled_explore), true)
+                setFilter(getString(R.string.disabled_explore))
             }
 
             R.id.menu_group_sources_by_domain -> {
                 item.isChecked = !item.isChecked
                 groupSourcesByDomain = item.isChecked
-                upBookSource(searchView.query?.toString())
+                upBookSource(query)
             }
 
             R.id.menu_help -> showHelp("SourceMBookHelp")
         }
         if (item.groupId == R.id.source_group) {
-            searchView.setQuery("group:${item.title}", true)
+            setFilter("group:${item.title}")
         }
         return super.onCompatOptionsItemSelected(item)
     }
 
-    private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
-        searchView.queryHint = getString(R.string.search_book_source)
-        searchView.setOnQueryTextListener(this)
-    }
-
-
-    private fun upBookSource(searchKey: String? = null) {
+    protected fun upBookSource(searchKey: String = "") {
+        query = searchKey
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
-            bookSourceRows(searchKey.orEmpty(), sourceShortcut(searchKey)).map { data ->
+            bookSourceRows(searchKey, sourceShortcut(searchKey)).map { data ->
                 hostMap.clear()
                 data.sourceOrder(sort, sortAscending, if (groupSourcesByDomain) ::getSourceHost else null)
             }.flowWithLifecycleAndDatabaseChange(
@@ -282,7 +238,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
                     table = AppDatabase.BOOK_SOURCE_TABLE_NAME
                 )
                 .flowWithLifecycleAndDatabaseChangeFirst(
-                    groupMenuLifecycleOwner.lifecycle,
+                    groupLifecycle,
                     table = AppDatabase.BOOK_SOURCE_TABLE_NAME
                 )
                 .conflate()
@@ -302,20 +258,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         confirmRemoval { viewModel.del(targets) }
     }
 
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        if (menu === groupMenu) {
-            groupMenuLifecycleOwner.onMenuOpened()
-        }
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onPanelClosed(featureId: Int, menu: Menu) {
-        super.onPanelClosed(featureId, menu)
-        if (menu === groupMenu) {
-            groupMenuLifecycleOwner.onMenuClosed()
-        }
-    }
-
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
             R.id.menu_enable_selection -> viewModel.enableSelection(selection)
@@ -329,7 +271,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
             R.id.menu_remove_group -> selectionRemoveFromGroups()
             R.id.menu_export_selection -> viewModel.saveToFile(
                 selection, sources.size,
-                searchView.query?.toString(),
+                query,
                 sortAscending,
                 sort
             ) { file ->
@@ -345,7 +287,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
             R.id.menu_share_source -> viewModel.saveToFile(
                 selection, sources.size,
-                searchView.query?.toString(),
+                query,
                 sortAscending,
                 sort
             ) {
@@ -395,13 +337,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         }.show(this)
     }
 
-    private fun upGroupMenu() = groupMenu?.transaction { menu ->
-        menu.removeGroup(R.id.source_group)
-        groups.forEach {
-            menu.add(R.id.source_group, Menu.NONE, Menu.NONE, it)
-        }
-    }
-
     private fun showImportDialog() {
         onlineImport(importRecordKey) { showDialogFragment(ImportBookSourceDialog(it)) }.show(this)
     }
@@ -423,8 +358,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
             snackBar = null
             refreshMessages()
             groups.forEach { group ->
-                if (group.contains("失效") && searchView.query.isEmpty()) {
-                    searchView.setQuery("失效", true)
+                if (group.contains("失效") && query.isEmpty()) {
+                    setFilter("失效")
                     toastOnUi("发现有失效书源，已为您自动筛选！")
                 }
             }
@@ -464,17 +399,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         return hostMap.getOrPut(origin) {
             NetworkUtils.getSubDomainOrNull(origin) ?: "#"
         }
-    }
-
-    override fun onQueryTextChange(newText: String?): Boolean {
-        newText?.let {
-            upBookSource(it)
-        }
-        return false
-    }
-
-    override fun onQueryTextSubmit(query: String?): Boolean {
-        return false
     }
 
     fun del(bookSource: BookSourcePart) {
@@ -530,10 +454,10 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     override fun finish() {
-        if (searchView.query.isNullOrEmpty()) {
+        if (query.isEmpty()) {
             super.finish()
         } else {
-            searchView.setQuery("", true)
+            setFilter("")
         }
     }
 
