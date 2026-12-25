@@ -1,16 +1,19 @@
 // AudioPlay.PlayMode order. The device supplies the draw for random play.
 pub(crate) fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 {
-    let next = current.wrapping_add(1);
+    if !(0..count).contains(&current) {
+        return -1;
+    }
+    let next = current + 1;
     match mode {
         0 if next < count => next,
         1 => current,
-        2 => draw,
-        3 if count > 0 => next % count,
+        2 if (0..count).contains(&draw) => draw,
+        3 => next % count,
         _ => -1,
     }
 }
 
-// Android KeyEvent media codes, mapped to MediaButtonReceiver.Command ordinals.
+// Android KeyEvent media codes, mapped to MediaCommand ordinals.
 pub(crate) fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
     match (action, code, chapters) {
         (0, 88, true) => 1,
@@ -22,14 +25,15 @@ pub(crate) fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
     }
 }
 
-// MediaButtonReceiver.Action order. A running speech service also controls audio.
+// MediaAction order. A running speech service also controls audio.
 pub(crate) fn media_button(
     tts: i32,
     audio: i32,
     key: bool,
     enabled: bool,
     reader: bool,
-    open: bool,
+    after_exit: bool,
+    active: bool,
 ) -> i32 {
     match (tts, audio) {
         (1, _) => 1,
@@ -38,13 +42,16 @@ pub(crate) fn media_button(
         (0, 2) => 4,
         _ if key && !enabled => 0,
         _ if reader => 5,
-        _ if open || !key => 6,
+        _ if after_exit || active || !key => 6,
         _ => 0,
     }
 }
 
 // Reuse Android's focus constants as actions. Zero leaves playback untouched.
-pub(crate) fn focus_action(change: i32, paused: bool, resume: bool) -> i32 {
+pub(crate) fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool) -> i32 {
+    if ignore {
+        return 0;
+    }
     match change {
         1 if resume => 1,
         -1 => -1,
@@ -301,6 +308,13 @@ mod tests {
 
     #[test]
     fn audio_list_end_depends_on_mode() {
+        for mode in 0..=3 {
+            assert_eq!(next_audio(mode, 0, 0, 0), -1);
+            assert_eq!(next_audio(mode, -1, 3, 0), -1);
+            assert_eq!(next_audio(mode, i32::MAX, 4, 0), -1);
+        }
+        assert_eq!(next_audio(2, 0, 4, 4), -1);
+        assert_eq!(next_audio(2, 0, 4, -2), -1);
         assert_eq!(next_audio(0, 3, 4, 1), -1);
         assert_eq!(next_audio(1, 3, 4, 1), 3);
         assert_eq!(next_audio(2, 3, 4, 1), 1);
@@ -318,20 +332,21 @@ mod tests {
 
     #[test]
     fn media_button_prefers_speech_and_allows_a_direct_start() {
-        assert_eq!(media_button(1, 2, true, false, false, false), 1);
-        assert_eq!(media_button(0, 2, true, false, false, false), 4);
-        assert_eq!(media_button(0, 0, true, false, true, true), 0);
-        assert_eq!(media_button(0, 0, false, false, false, false), 6);
+        assert_eq!(media_button(1, 2, true, false, false, false, false), 1);
+        assert_eq!(media_button(0, 2, true, false, false, false, false), 4);
+        assert_eq!(media_button(0, 0, true, false, true, true, false), 0);
+        assert_eq!(media_button(0, 0, false, false, false, false, false), 6);
     }
 
     #[test]
     fn transient_focus_only_interrupts_active_playback() {
-        assert_eq!(focus_action(-2, false, false), -2);
-        assert_eq!(focus_action(-2, true, true), 0);
-        assert_eq!(focus_action(1, true, true), 1);
-        assert_eq!(focus_action(1, true, false), 0);
-        assert_eq!(focus_action(-1, true, true), -1);
-        assert_eq!(focus_action(-3, false, true), 0);
+        assert_eq!(focus_action(-1, false, false, true), 0);
+        assert_eq!(focus_action(-2, false, false, false), -2);
+        assert_eq!(focus_action(-2, true, true, false), 0);
+        assert_eq!(focus_action(1, true, true, false), 1);
+        assert_eq!(focus_action(1, true, false, false), 0);
+        assert_eq!(focus_action(-1, true, true, false), -1);
+        assert_eq!(focus_action(-3, false, true, false), 0);
     }
 
     #[test]

@@ -3,12 +3,13 @@ package com.farfarfun.funread
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.telephony.TelephonyManager
-import com.farfarfun.funread.help.MediaHelp
+import com.farfarfun.funread.api.MediaCommand
+import com.farfarfun.funread.api.MediaAction
+import com.farfarfun.funread.api.mediaKey
+import com.farfarfun.funread.api.mediaButton
+import com.farfarfun.funread.api.focusAction
 import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.receiver.MediaButtonReceiver
-import com.farfarfun.funread.receiver.MediaButtonReceiver.Action
-import com.farfarfun.funread.receiver.MediaButtonReceiver.Command
 import com.farfarfun.funread.api.changeSpeechOnCall
 import com.farfarfun.funread.api.paragraphNumber
 import com.farfarfun.funread.api.speechPages
@@ -31,12 +32,12 @@ class AloudParityTest {
             KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_UNKNOWN)
         for (action in 0..2) for (code in codes) for (chapters in listOf(false, true)) {
             val expected = when {
-                action != KeyEvent.ACTION_DOWN -> Command.Ignore
-                code == KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (chapters) Command.PrevChapter else Command.PrevParagraph
-                code == KeyEvent.KEYCODE_MEDIA_NEXT -> if (chapters) Command.NextChapter else Command.NextParagraph
-                else -> Command.Toggle
+                action != KeyEvent.ACTION_DOWN -> MediaCommand.Ignore
+                code == KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (chapters) MediaCommand.PrevChapter else MediaCommand.PrevParagraph
+                code == KeyEvent.KEYCODE_MEDIA_NEXT -> if (chapters) MediaCommand.NextChapter else MediaCommand.NextParagraph
+                else -> MediaCommand.Toggle
             }
-            assertEquals(expected, MediaButtonReceiver.mediaKey(action, code, chapters))
+            assertEquals(expected, mediaKey(action, code, chapters))
         }
     }
 
@@ -47,16 +48,16 @@ class AloudParityTest {
         for (speech in 0..2) for (audio in 0..2) for (key in flags) for (enabled in flags) {
             for (reader in flags) for (afterExit in flags) for (activity in flags) {
                 val expected = when {
-                    speech == 1 -> Action.PauseBoth
-                    speech == 2 -> Action.ResumeBoth
-                    audio == 2 -> Action.ResumeAudio
-                    audio == 1 -> Action.PauseAudio
-                    key && !enabled -> Action.Ignore
-                    reader -> Action.NotifyReader
-                    afterExit || activity || !key -> Action.Start
-                    else -> Action.Ignore
+                    speech == 1 -> MediaAction.PauseBoth
+                    speech == 2 -> MediaAction.ResumeBoth
+                    audio == 2 -> MediaAction.ResumeAudio
+                    audio == 1 -> MediaAction.PauseAudio
+                    key && !enabled -> MediaAction.Ignore
+                    reader -> MediaAction.NotifyReader
+                    afterExit || activity || !key -> MediaAction.Start
+                    else -> MediaAction.Ignore
                 }
-                assertEquals(expected, MediaButtonReceiver.mediaButton(speech, audio, key, enabled, reader, afterExit || activity))
+                assertEquals(expected, mediaButton(speech, audio, key, enabled, reader, afterExit, activity))
             }
         }
     }
@@ -71,7 +72,8 @@ class AloudParityTest {
                 change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && !paused -> change
                 else -> 0
             }
-            assertEquals("$change $paused $pending", expected, MediaHelp.focusAction(change, paused, pending))
+            assertEquals("$change $paused $pending", expected, focusAction(change, paused, pending, false))
+            assertEquals(0, focusAction(change, paused, pending, true))
         }
     }
 

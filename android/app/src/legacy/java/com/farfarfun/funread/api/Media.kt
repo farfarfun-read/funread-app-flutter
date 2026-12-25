@@ -1,0 +1,47 @@
+package com.farfarfun.funread.api
+
+import android.media.AudioManager
+import android.view.KeyEvent
+
+internal fun mediaKey(action: Int, code: Int, chapters: Boolean): MediaCommand {
+    if (action != KeyEvent.ACTION_DOWN) return MediaCommand.Ignore
+    return when (code) {
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (chapters) MediaCommand.PrevChapter else MediaCommand.PrevParagraph
+        KeyEvent.KEYCODE_MEDIA_NEXT -> if (chapters) MediaCommand.NextChapter else MediaCommand.NextParagraph
+        else -> MediaCommand.Toggle
+    }
+}
+
+internal fun mediaButton(
+    speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean,
+    afterExit: Boolean, active: Boolean
+) = when {
+    speech != 0 -> if (speech == 1) MediaAction.PauseBoth else MediaAction.ResumeBoth
+    audio != 0 -> if (audio == 1) MediaAction.PauseAudio else MediaAction.ResumeAudio
+    key && !enabled -> MediaAction.Ignore
+    reader -> MediaAction.NotifyReader
+    afterExit || active || !key -> MediaAction.Start
+    else -> MediaAction.Ignore
+}
+
+internal fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: Boolean) =
+    if (ignore) 0 else when (change) {
+        AudioManager.AUDIOFOCUS_GAIN -> if (resume) change else 0
+        AudioManager.AUDIOFOCUS_LOSS -> change
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (paused) 0 else change
+        else -> 0
+    }
+
+internal fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int {
+    if (current !in 0 until count) return -1
+    return when (mode) {
+        0 -> if (current + 1 < count) current + 1 else -1
+        1 -> current
+        2 -> if (draw in 0 until count) draw else -1
+        3 -> (current + 1) % count
+        else -> -1
+    }
+}
+
+private val notReadAloudRegex = Regex("^(\\s|\\p{C}|\\p{P}|\\p{Z}|\\p{S})+$")
+internal fun silentParagraph(text: String) = text.matches(notReadAloudRegex)

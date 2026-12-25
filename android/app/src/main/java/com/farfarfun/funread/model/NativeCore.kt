@@ -165,9 +165,9 @@ internal object NativeCore {
     external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun mediaKey(action: Int, code: Int, chapters: Boolean): Int
     external fun mediaButton(
-        speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, canStart: Boolean
+        speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, afterExit: Boolean, active: Boolean
     ): Int
-    external fun focusAction(change: Int, paused: Boolean, resume: Boolean): Int
+    external fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: Boolean): Int
     external fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean): Int
     external fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean
     external fun timerMinutes(minutes: Int, add: Boolean): Int

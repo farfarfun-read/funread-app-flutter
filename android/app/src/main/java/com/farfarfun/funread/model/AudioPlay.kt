@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.nextAudio
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -40,14 +41,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         RANDOM(R.drawable.ic_play_mode_random),
         LIST_LOOP(R.drawable.ic_play_mode_list_loop);
 
-        fun next(): PlayMode {
-            return when (this) {
-                LIST_END_STOP -> SINGLE_LOOP
-                SINGLE_LOOP -> RANDOM
-                RANDOM -> LIST_LOOP
-                LIST_LOOP -> LIST_END_STOP
-            }
-        }
+        fun next(): PlayMode = entries[(ordinal + 1) % entries.size]
     }
 
     var playMode = PlayMode.LIST_END_STOP
@@ -298,15 +292,9 @@ object AudioPlay : CoroutineScope by MainScope() {
         val mode = playMode
         val index = durChapterIndex
         val count = simulatedChapterSize
-        val draw = if (mode == PlayMode.RANDOM) (0 until count).random() else 0
-        val target = if (NativeCore.available && index in 0 until count) {
-            NativeCore.nextAudio(mode.ordinal, index, count, draw).also { if (it == -1) return }
-        } else when (mode) {
-            PlayMode.LIST_END_STOP -> if (index + 1 < count) index + 1 else return
-            PlayMode.SINGLE_LOOP -> index
-            PlayMode.RANDOM -> draw
-            PlayMode.LIST_LOOP -> (index + 1) % count
-        }
+        val draw = if (mode == PlayMode.RANDOM && count > 0) (0 until count).random() else 0
+        val target = nextAudio(mode.ordinal, index, count, draw)
+        if (target < 0) return
         durChapterIndex = target
         durChapterPos = 0
         durPlayUrl = ""

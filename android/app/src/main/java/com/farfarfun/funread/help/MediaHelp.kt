@@ -10,7 +10,7 @@ import androidx.media.AudioManagerCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.focusAction
 import splitties.systemservices.audioManager
 
 object MediaHelp {
@@ -37,22 +37,13 @@ object MediaHelp {
             or PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
             or PlaybackStateCompat.ACTION_SET_CAPTIONING_ENABLED)
 
-    internal fun focusAction(change: Int, paused: Boolean, resume: Boolean): Int {
-        if (NativeCore.available) return NativeCore.focusAction(change, paused, resume)
-        return when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> if (resume) change else 0
-            AudioManager.AUDIOFOCUS_LOSS -> change
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (paused) 0 else change
-            else -> 0
-        }
-    }
-
     fun onFocusChange(change: Int, paused: Boolean, resume: Boolean, speech: Boolean): Int {
-        if (AppConfig.ignoreAudioFocus) {
+        val ignore = AppConfig.ignoreAudioFocus
+        val action = focusAction(change, paused, resume, ignore)
+        if (ignore) {
             AppLog.put(if (speech) "忽略音频焦点处理(TTS)" else "忽略音频焦点处理(有声)")
-            return 0
+            return action
         }
-        val action = focusAction(change, paused, resume)
         val verb = if (speech) "朗读" else "播放"
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> AppLog.put(if (action == 0) "音频焦点获得" else "音频焦点获得,继续$verb")

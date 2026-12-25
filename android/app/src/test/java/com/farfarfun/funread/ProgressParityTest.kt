@@ -9,6 +9,9 @@ import com.farfarfun.funread.api.mangaPageKey
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode
+import com.farfarfun.funread.api.nextAudio
+import com.farfarfun.funread.api.silentParagraph
+import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
@@ -70,6 +73,10 @@ class ProgressParityTest {
 
     @Test
     fun nextAudioMatchesTheFourListModesIncludingRandomRepeats() {
+        for (mode in AudioPlay.PlayMode.entries) {
+            assertEquals(-1, nextAudio(mode.ordinal, 0, 0, 0))
+            assertEquals(-1, nextAudio(mode.ordinal, 2, 2, 0))
+        }
         for (size in 1..24) for (index in 0 until size) for (draw in 0 until size) {
             for (mode in AudioPlay.PlayMode.entries) {
                 val expected = when (mode) {
@@ -78,16 +85,17 @@ class ProgressParityTest {
                     AudioPlay.PlayMode.RANDOM -> draw
                     AudioPlay.PlayMode.LIST_LOOP -> (index + 1) % size
                 }
-                assertEquals(expected, NativeCore.nextAudio(mode.ordinal, index, size, draw))
+                assertEquals(expected, nextAudio(mode.ordinal, index, size, draw))
             }
         }
     }
 
     @Test
     fun silentSpeechMatchesRegexForBmpAndSupplementaryCharacters() {
+        val notReadAloudRegex = Regex("^(\\s|\\p{C}|\\p{P}|\\p{Z}|\\p{S})+$")
         fun compare(text: String) {
-            assertEquals(text.matches(AppPattern.notReadAloudRegex), AppPattern.silentParagraph(text))
-            assertEquals(text.replace(AppPattern.notReadAloudRegex, ""), AppPattern.speechText(text))
+            assertEquals(text.matches(notReadAloudRegex), silentParagraph(text))
+            assertEquals(text.replace(notReadAloudRegex, ""), speechText(text))
         }
         for (c in Char.MIN_VALUE..Char.MAX_VALUE) compare(c.toString())
         for (cp in 0x10000..0x10ffff step 67) compare("。 " + String(Character.toChars(cp)) + "…")

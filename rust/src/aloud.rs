@@ -36,7 +36,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaButton(
     key: jboolean,
     enabled: jboolean,
     reader: jboolean,
-    open: jboolean,
+    after_exit: jboolean,
+    active: jboolean,
 ) -> jint {
     media_button(
         speech,
@@ -44,7 +45,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaButton(
         key != 0,
         enabled != 0,
         reader != 0,
-        open != 0,
+        after_exit != 0,
+        active != 0,
     )
 }
 
@@ -55,8 +57,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_focusAction(
     change: jint,
     paused: jboolean,
     resume: jboolean,
+    ignore: jboolean,
 ) -> jint {
-    focus_action(change, paused != 0, resume != 0)
+    focus_action(change, paused != 0, resume != 0, ignore != 0)
 }
 
 #[unsafe(no_mangle)]

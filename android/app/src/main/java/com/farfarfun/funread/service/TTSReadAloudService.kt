@@ -8,7 +8,7 @@ import android.speech.tts.UtteranceProgressListener
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.api.silentParagraph
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -108,7 +108,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 if (paragraphStartPos > 0 && i == nowSpeak) {
                     text = text.substring(paragraphStartPos)
                 }
-                if (AppPattern.silentParagraph(text)) {
+                if (silentParagraph(text)) {
                     continue
                 }
                 if (!isAddedText) {
@@ -199,7 +199,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
             textChapter?.let {
                 val text = contentList.getOrNull(nowSpeak) ?: return
-                if (AppPattern.silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
+                if (silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
                 if (pageIndex + 1 < it.pageSize
                     && readAloudNumber + 1 > it.getReadLength(pageIndex + 1)
                 ) {
