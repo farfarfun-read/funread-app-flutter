@@ -250,3 +250,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechMove(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_linePositions(
+    env: JNIEnv,
+    _object: JObject,
+    previous_start: jint,
+    previous_length: jint,
+    previous_paragraph: jint,
+    input: JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let starts = read_ints(&env, &input)?;
+        let positions =
+            line_positions(previous_start, previous_length, previous_paragraph, &starts);
+        let output = env.new_int_array(positions.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &positions).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

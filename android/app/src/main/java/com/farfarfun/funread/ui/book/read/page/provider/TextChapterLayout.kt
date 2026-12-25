@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.farfarfun.funread.api.linePositions
 import com.farfarfun.funread.api.BodyPart
 import com.farfarfun.funread.api.bodyParts
 import com.farfarfun.funread.api.imageFrame
@@ -152,6 +153,20 @@ class TextChapterLayout(
 
     private fun onPageCompleted() {
         val textPage = pendingTextPage
+        val previous = textPages.lastOrNull()?.lines?.lastOrNull()
+        val starts = IntArray(textPage.lineSize) { i ->
+            val line = textPage.lines[i]
+            if (line.isParagraphEnd) line.pagePosition.inv() else line.pagePosition
+        }
+        val positions = linePositions(
+            previous?.chapterPosition ?: 0,
+            previous?.run { if (isParagraphEnd) charSize.inv() else charSize } ?: 0,
+            previous?.paragraphNum ?: 0, starts
+        )
+        textPage.lines.forEachIndexed { index, line ->
+            line.chapterPosition = positions[2 * index]
+            line.paragraphNum = positions[2 * index + 1]
+        }
         textPage.index = textPages.size
         textPage.chapterIndex = bookChapter.index
         textPage.chapterSize = chaptersSize
@@ -323,7 +338,7 @@ class TextChapterLayout(
             textLine.addColumn(
                 ImageColumn(start = absStartX + start, end = absStartX + end, src = src)
             )
-            calcTextLinePosition(textPages, textLine, stringBuilder.length)
+            textLine.pagePosition = stringBuilder.length
             stringBuilder.append(" ") // 确保翻页时索引计算正确
             pendingTextPage.addLine(textLine)
         }
@@ -395,7 +410,7 @@ class TextChapterLayout(
             if (doublePage) {
                 textLine.isLeftLine = absStartX < viewWidth / 2
             }
-            calcTextLinePosition(textPages, textLine, stringBuilder.length)
+            textLine.pagePosition = stringBuilder.length
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = pendingTextPage
@@ -406,26 +421,6 @@ class TextChapterLayout(
             }
         }
         durY = plan.end
-    }
-
-    private fun calcTextLinePosition(
-        textPages: ArrayList<TextPage>,
-        textLine: TextLine,
-        sbLength: Int
-    ) {
-        val lastLine = pendingTextPage.lines.lastOrNull { it.paragraphNum > 0 }
-            ?: textPages.lastOrNull()?.lines?.lastOrNull { it.paragraphNum > 0 }
-        val paragraphNum = when {
-            lastLine == null -> 1
-            lastLine.isParagraphEnd -> lastLine.paragraphNum + 1
-            else -> lastLine.paragraphNum
-        }
-        textLine.paragraphNum = paragraphNum
-        textLine.chapterPosition =
-            (textPages.lastOrNull()?.lines?.lastOrNull()?.run {
-                chapterPosition + charSize + if (isParagraphEnd) 1 else 0
-            } ?: 0) + sbLength
-        textLine.pagePosition = sbLength
     }
 
     /**

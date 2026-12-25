@@ -10,6 +10,37 @@ import org.junit.Test
 
 class ParagraphPlanParityTest {
     @Test
+    fun completedPagesPublishAbsoluteOffsetsAndParagraphNumbers() {
+        assumeTrue(NativeCore.available)
+        val random = kotlin.random.Random(131)
+        var chapter = 0
+        var length = 0
+        var paragraph = 0
+        var end = false
+        repeat(2048) {
+            val rows = random.nextInt(1, 60)
+            val offsets = IntArray(rows)
+            val expected = IntArray(rows * 2)
+            val previous = chapter
+            val size = if (end) length.inv() else length
+            val number = paragraph
+            val base = chapter + length + if (end) 1 else 0
+            var local = 0
+            repeat(rows) { i ->
+                if (end || paragraph == 0) paragraph++
+                chapter = base + local
+                expected[2 * i] = chapter
+                expected[2 * i + 1] = paragraph
+                length = random.nextInt(1, 42)
+                end = random.nextBoolean()
+                offsets[i] = if (end) local.inv() else local
+                local += length + if (end) random.nextInt(1, 4) else 0
+            }
+            org.junit.Assert.assertArrayEquals(expected, NativeCore.linePositions(previous, size, number, offsets))
+        }
+    }
+
+    @Test
     fun titleOffsetsAndBodyAlignmentPreserveTheOriginalRowOrder() {
         assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)

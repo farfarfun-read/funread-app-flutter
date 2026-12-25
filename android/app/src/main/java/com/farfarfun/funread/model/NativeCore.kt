@@ -188,6 +188,7 @@ internal object NativeCore {
     external fun timerMinutes(minutes: Int, add: Boolean): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
+    external fun linePositions(previousStart: Int, previousLength: Int, previousParagraph: Int, starts: IntArray): IntArray?
     external fun columnPosition(parts: IntArray): Int
     external fun visibleLines(lines: FloatArray, offset: Float, start: Int, end: Int): ByteArray?
     external fun hitLine(bounds: FloatArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): Int

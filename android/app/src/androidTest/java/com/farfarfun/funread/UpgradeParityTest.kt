@@ -845,6 +845,18 @@ class UpgradeParityTest {
             }
             directory.resolve("$phase-positions.txt").writeText(positions + search)
             assertEquals(expectedPosition, ReadBook.durChapterPos)
+            if (phase == "upgrade") {
+                val frameDeadline = SystemClock.elapsedRealtime() + 10000
+                var painted = false
+                while (!painted && SystemClock.elapsedRealtime() < frameDeadline) {
+                    it.onActivity { activity ->
+                        val reader = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
+                        painted = reader.curPage.flutterPaints
+                    }
+                    if (!painted) SystemClock.sleep(50)
+                }
+                check(painted) { "Timed out waiting for the Flutter reader surface" }
+            }
             screenshot("reader")
             if (phase == "original") {
                 val second = layout.getReadLength(1)

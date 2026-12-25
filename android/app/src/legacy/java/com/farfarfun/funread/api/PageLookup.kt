@@ -66,3 +66,15 @@ internal fun searchPositions(text: String, query: String, occurrence: Int, layou
     }
     return null
 }
+
+internal fun linePositions(start: Int, length: Int, paragraph: Int, offsets: IntArray): IntArray {
+    val base = start + abs(length)
+    var number = if (paragraph == 0) 1 else if (length < 0) paragraph + 1 else paragraph
+    val positions = IntArray(offsets.size * 2)
+    offsets.forEachIndexed { index, offset ->
+        positions[index * 2] = base + if (offset < 0) offset.inv() else offset
+        positions[index * 2 + 1] = number
+        if (offset < 0) number++
+    }
+    return positions
+}
