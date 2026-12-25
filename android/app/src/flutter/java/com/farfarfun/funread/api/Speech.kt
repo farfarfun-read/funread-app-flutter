@@ -8,6 +8,12 @@ internal fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean) =
 internal fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean) =
     NativeCore.timerMinutes(minutes, add, paused)
 
+internal fun speechCrossing(position: Int, offset: Int, nextPage: Int) =
+    NativeCore.speechCrossing(position, offset, nextPage)
+
+internal fun speechElapsed(length: Int, elapsed: Long, duration: Long) =
+    NativeCore.speechElapsed(length, elapsed, duration)
+
 internal fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean) =
     NativeCore.speechStep(position, length, offset, forward)
 

@@ -60,6 +60,22 @@ pub(crate) fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool
     }
 }
 
+// The original reader turns only after speaking past the next page start.
+pub(crate) fn speech_crossing(position: i32, offset: i32, next_page: i32) -> i32 {
+    if offset < 0 || next_page < 0 {
+        return -1;
+    }
+    let first = i64::from(next_page) + 1 - i64::from(position);
+    i32::try_from(first.max(i64::from(offset))).unwrap_or(-1)
+}
+
+pub(crate) fn speech_elapsed(length: i32, elapsed: i64, duration: i64) -> i32 {
+    if length <= 0 || duration <= 0 || !(0..=duration).contains(&elapsed) {
+        return -1;
+    }
+    (i128::from(length) * i128::from(elapsed) / i128::from(duration)) as i32
+}
+
 pub(crate) fn speech_step(position: i32, length: i32, offset: i32, forward: bool) -> i32 {
     let start = position.wrapping_sub(offset);
     let step = length.wrapping_add(1);
@@ -353,6 +369,18 @@ mod tests {
         assert_eq!(advance(&leading, 0, 2, 5, 0, 5, None), Some([2, 5, 0, -1]));
         assert_eq!(advance(&queue, 2, 2, 7, 1, 0, None), Some([2, 11, 0, 1]));
         assert_eq!(advance(&queue, 1, 9, 0, 0, 0, None), None);
+    }
+
+    #[test]
+    fn speech_turns_after_the_boundary_and_resumes_from_elapsed_time() {
+        assert_eq!(speech_crossing(10, 2, 12), 3);
+        assert_eq!(speech_crossing(10, 4, 12), 4);
+        assert_eq!(speech_crossing(10, 0, -1), -1);
+        assert_eq!(speech_crossing(0, 0, i32::MAX), -1);
+        assert_eq!(speech_elapsed(9, 50, 100), 4);
+        assert_eq!(speech_elapsed(9, i64::MAX, i64::MAX), 9);
+        assert_eq!(speech_elapsed(9, 0, 0), -1);
+        assert_eq!(speech_elapsed(9, 101, 100), -1);
     }
 
     #[test]

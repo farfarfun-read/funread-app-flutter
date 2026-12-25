@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.speechCrossing
+import com.farfarfun.funread.api.speechElapsed
 import com.farfarfun.funread.api.SpeechMove
 
 import com.farfarfun.funread.api.speechQueue
@@ -130,6 +132,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun play() {
         pageChanged = false
+        playIndexJob?.cancel()
         exoPlayer.stop()
         if (!requestFocus()) return
         if (contentList.isEmpty()) {
@@ -470,27 +473,29 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private fun upPlayPos() {
         playIndexJob?.cancel()
-        val textChapter = textChapter ?: return
+        val chapter = textChapter ?: return
+        val entry = nowSpeak
+        val position = readAloudNumber
+        val length = contentList.getOrNull(entry)?.length ?: return
         playIndexJob = lifecycleScope.launch {
-            upTtsProgress(readAloudNumber + 1)
-            if (exoPlayer.duration <= 0) {
-                return@launch
-            }
-            val speakTextLength = contentList[nowSpeak].length
-            if (speakTextLength <= 0) {
-                return@launch
-            }
-            val sleep = exoPlayer.duration / speakTextLength
-            val start = speakTextLength * exoPlayer.currentPosition / exoPlayer.duration
-            for (i in start..contentList[nowSpeak].length) {
-                if (pageIndex + 1 < textChapter.pageSize
-                    && readAloudNumber + i > textChapter.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                    upTtsProgress(readAloudNumber + i.toInt())
-                }
-                delay(sleep)
+            upTtsProgress(position + 1)
+            val duration = exoPlayer.duration
+            var cursor = speechElapsed(length, exoPlayer.currentPosition, duration)
+            if (cursor < 0) return@launch
+            val interval = duration / length
+            var earliest = cursor
+            while (earliest <= length) {
+                val next = chapter.getPage(pageIndex + 1)?.chapterPosition ?: break
+                val crossing = speechCrossing(position, earliest, next)
+                if (crossing !in earliest..length) break
+                delay((crossing - cursor) * interval)
+                if (chapter !== textChapter || entry != nowSpeak || position != readAloudNumber || pause) break
+                pageIndex++
+                ReadBook.moveToNextPage()
+                upTtsProgress(position + crossing)
+                if (crossing == length) break
+                cursor = crossing
+                earliest = crossing + 1
             }
         }
     }
@@ -499,6 +504,7 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 更新朗读速度
      */
     override fun upSpeechRate(reset: Boolean) {
+        playIndexJob?.cancel()
         downloadTask?.cancel()
         exoPlayer.stop()
         speechRate = AppConfig.speechRatePlay + 5

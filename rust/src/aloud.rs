@@ -5,6 +5,28 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechCrossing(
+    _env: JNIEnv,
+    _object: JObject,
+    position: jint,
+    offset: jint,
+    next_page: jint,
+) -> jint {
+    speech_crossing(position, offset, next_page)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechElapsed(
+    _env: JNIEnv,
+    _object: JObject,
+    length: jint,
+    elapsed: jni::sys::jlong,
+    duration: jni::sys::jlong,
+) -> jint {
+    speech_elapsed(length, elapsed, duration)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphSpans(
     env: JNIEnv,
     _object: JObject,

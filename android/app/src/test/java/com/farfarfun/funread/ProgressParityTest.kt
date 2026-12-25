@@ -50,6 +50,28 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun speechTurnsMatchThePerCharacterLoopIncludingRepeatedPageStarts() {
+        for (length in 1..24) for (elapsed in 0L..100L step 5) {
+            val start = NativeCore.speechElapsed(length, elapsed, 100)
+            assertEquals((length * elapsed / 100).toInt(), start)
+            val pages = listOf(10, 14, 14, 15, 21)
+            val expected = mutableListOf<Int>()
+            for (i in start..length) {
+                val next = pages.getOrNull(expected.size) ?: break
+                if (10 + i > next) expected.add(i)
+            }
+            val actual = mutableListOf<Int>()
+            for (page in pages) {
+                val offset = actual.lastOrNull()?.plus(1) ?: start
+                val crossing = NativeCore.speechCrossing(10, offset, page)
+                if (crossing !in offset..length) break
+                actual.add(crossing)
+            }
+            assertEquals(expected, actual)
+        }
+    }
+
+    @Test
     fun paragraphSpansSplitOnlyAtRequestedPageBoundaries() {
         val input = intArrayOf(1, 0, 0, 3, 1, 1, 3, 2.inv(), 2, 1, 6, 1.inv())
         assertArrayEquals(intArrayOf(0, 0, 5, 5.inv(), 6, 1, 7, 1.inv()),

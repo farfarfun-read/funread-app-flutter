@@ -12,6 +12,15 @@ internal fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean) = if (add
     if (minutes == 180) 0 else (minutes + 10).coerceAtMost(180)
 } else if (!paused && minutes >= 0) minutes - 1 else minutes
 
+internal fun speechCrossing(position: Int, offset: Int, nextPage: Int): Int {
+    if (offset < 0 || nextPage < 0) return -1
+    return maxOf(offset.toLong(), nextPage + 1L - position).takeIf { it <= Int.MAX_VALUE }?.toInt() ?: -1
+}
+
+internal fun speechElapsed(length: Int, elapsed: Long, duration: Long) =
+    if (length <= 0 || duration <= 0 || elapsed !in 0L..duration) -1
+    else (length * elapsed / duration).toInt()
+
 internal fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean) =
     if (forward) position + (length + 1 - offset) else position - (length + 1 + offset)
 

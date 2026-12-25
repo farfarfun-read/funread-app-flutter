@@ -1,5 +1,6 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.api.speechCrossing
 import com.farfarfun.funread.api.SpeechMove
 
 import android.app.PendingIntent
@@ -197,17 +198,20 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
 
         override fun onStart(s: String) {
             LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
-            textChapter?.let {
-                val text = contentList.getOrNull(nowSpeak) ?: return
-                if (silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
-                if (pageIndex + 1 < it.pageSize
-                    && readAloudNumber + 1 > it.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                }
-                upTtsProgress(readAloudNumber + 1)
+            val text = contentList.getOrNull(nowSpeak) ?: return
+            if (silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
+            reportProgress(1, true)
+        }
+
+        private fun reportProgress(offset: Int, initial: Boolean) {
+            val chapter = textChapter ?: return
+            val next = chapter.getPage(pageIndex + 1)?.chapterPosition ?: -1
+            val turn = offset >= 0 && speechCrossing(readAloudNumber, offset, next) == offset
+            if (turn) {
+                pageIndex++
+                ReadBook.moveToNextPage()
             }
+            if (initial || turn) upTtsProgress(readAloudNumber + offset)
         }
 
         override fun onDone(s: String) {
@@ -220,15 +224,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             val msg =
                 "onRangeStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId start:$start end:$end frame:$frame"
             LogUtils.d(TAG, msg)
-            textChapter?.let {
-                if (pageIndex + 1 < it.pageSize
-                    && readAloudNumber + start > it.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                    upTtsProgress(readAloudNumber + start)
-                }
-            }
+            reportProgress(start, false)
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
