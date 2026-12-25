@@ -50,6 +50,16 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun paragraphSpansSplitOnlyAtRequestedPageBoundaries() {
+        val input = intArrayOf(1, 0, 0, 3, 1, 1, 3, 2.inv(), 2, 1, 6, 1.inv())
+        assertArrayEquals(intArrayOf(0, 0, 5, 5.inv(), 6, 1, 7, 1.inv()),
+            NativeCore.paragraphSpans(input, false))
+        assertArrayEquals(intArrayOf(0, 0, 3, 3, 3, 1, 5, 2.inv(), 6, 1, 7, 1.inv()),
+            NativeCore.paragraphSpans(input, true))
+        assertArrayEquals(intArrayOf(), NativeCore.paragraphSpans(intArrayOf(), true))
+    }
+
+    @Test
     fun chapterLayoutPreservesExclusiveEndsAndScrollLookahead() {
         for (index in 0..8) for (position in 9..14) for (available in listOf(false, true)) {
             val flags = NativeCore.layoutUpdate(0, index, 10, 4, position, available, 3)

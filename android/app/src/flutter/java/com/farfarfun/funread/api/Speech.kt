@@ -20,6 +20,9 @@ internal fun speechPages(pages: Array<CharArray>, split: Boolean, start: Int) =
     NativeCore.aloudText(pages, split, start)?.concatToString()
         ?: throw StringIndexOutOfBoundsException(start)
 
+internal fun paragraphSpans(lines: IntArray, split: Boolean) =
+    checkNotNull(NativeCore.paragraphSpans(lines, split))
+
 internal fun paragraphNumber(ranges: IntArray, position: Int): Int =
     NativeCore.paragraphNumber(ranges, position).also { check(it != Int.MIN_VALUE) }
 

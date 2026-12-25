@@ -7,6 +7,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.api.paragraphNumber
+import com.farfarfun.funread.api.paragraphSpans
 import com.farfarfun.funread.api.speechPages
 import com.farfarfun.funread.api.speechStart
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
@@ -60,42 +61,28 @@ data class TextChapter(
 
     @Volatile var isCompleted = false
 
-    val paragraphs by lazy {
-        paragraphsInternal
-    }
+    private val paragraphs by lazy { groupParagraphs(false) }
+    private val pageParagraphs by lazy { groupParagraphs(true) }
 
-    val pageParagraphs by lazy {
-        pageParagraphsInternal
-    }
-
-    val paragraphsInternal: ArrayList<TextParagraph>
-        get() {
-            val paragraphs = arrayListOf<TextParagraph>()
-            for (i in pages.indices) {
-                val lines = pages[i].lines
-                for (a in lines.indices) {
-                    val line = lines[a]
-                    if (line.paragraphNum <= 0) continue
-                    if (paragraphs.lastIndex < line.paragraphNum - 1) {
-                        paragraphs.add(TextParagraph(line.paragraphNum))
-                    }
-                    paragraphs[line.paragraphNum - 1].textLines.add(line)
-                }
+    private fun groupParagraphs(split: Boolean): List<TextParagraph> {
+        // Pagination appends pages while the reader may already request a speech cursor.
+        val count = pages.size
+        val input = IntArray((0 until count).sumOf { pages[it].lineSize } * 4)
+        var offset = 0
+        for (page in 0 until count) {
+            for (line in pages[page].lines) {
+                input[offset++] = line.paragraphNum
+                input[offset++] = page
+                input[offset++] = line.chapterPosition
+                input[offset++] = if (line.isParagraphEnd) line.charSize.inv() else line.charSize
             }
-            return paragraphs
         }
-
-    val pageParagraphsInternal: List<TextParagraph>
-        get() {
-            val paragraphs = arrayListOf<TextParagraph>()
-            for (i in pages.indices) {
-                paragraphs.addAll(pages[i].paragraphs)
-            }
-            for (i in paragraphs.indices) {
-                paragraphs[i].num = i + 1
-            }
-            return paragraphs
+        val spans = paragraphSpans(input, split)
+        return List(spans.size / 4) { i ->
+            val start = i * 4
+            TextParagraph(spans[start], spans[start + 1], spans[start + 2], spans[start + 3])
         }
+    }
 
     /**
      * @param index 页数
@@ -114,16 +101,8 @@ data class TextChapter(
      * @return 已读长度
      */
     fun getReadLength(pageIndex: Int): Int {
-        if (pageIndex < 0) return 0
+        if (pageIndex < 0 || pages.isEmpty()) return 0
         return pages[min(pageIndex, lastIndex)].chapterPosition
-        /*
-        var length = 0
-        val maxIndex = min(pageIndex, pages.size)
-        for (index in 0 until maxIndex) {
-            length += pages[index].charSize
-        }
-        return length
-        */
     }
 
     /**
@@ -189,7 +168,8 @@ data class TextChapter(
 
     internal fun speechCursor(pageIndex: Int, start: Int, split: Boolean, toLast: Boolean, count: Int): IntArray? {
         val page = pages.getOrNull(pageIndex) ?: return null
-        val lengths = IntArray(page.paragraphs.size) { page.paragraphs[it].length }
+        val fragments = pageParagraphs.filter { it.page == pageIndex }
+        val lengths = IntArray(fragments.size) { fragments[it].length }
         val last = if (toLast) pageParagraphs.lastOrNull()?.chapterPosition ?: return null else null
         return speechStart(page.chapterPosition, start, split, last, count, lengths,
             if (split) splitRanges else wholeRanges, wholeRanges)
@@ -204,17 +184,14 @@ data class TextChapter(
             val bounds = item.chapterIndices
             ranges[index * 3] = bounds.first
             ranges[index * 3 + 1] = bounds.last
-            ranges[index * 3 + 2] = item.num
+            ranges[index * 3 + 2] = index + 1
         }
         return ranges
     }
 
     fun getParagraphs(pageSplit: Boolean): List<TextParagraph> {
-        return if (pageSplit) {
-            if (isCompleted) pageParagraphs else pageParagraphsInternal
-        } else {
-            if (isCompleted) paragraphs else paragraphsInternal
-        }
+        if (!isCompleted) return groupParagraphs(pageSplit)
+        return if (pageSplit) pageParagraphs else paragraphs
     }
 
     /**

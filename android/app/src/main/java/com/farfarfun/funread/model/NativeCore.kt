@@ -162,6 +162,7 @@ internal object NativeCore {
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
+    external fun paragraphSpans(lines: IntArray, split: Boolean): IntArray?
     external fun paragraphNumber(ranges: IntArray, position: Int): Int
     external fun replaceLiteral(
         text: CharArray, pattern: CharArray, replacement: CharArray, extractFirst: Boolean = false

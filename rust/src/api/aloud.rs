@@ -126,6 +126,36 @@ pub(crate) fn speech_offset(lengths: &[i32], mut position: i32) -> i32 {
 }
 
 // Paragraph boundaries are inclusive. A page split can leave two matching ranges.
+// Input: paragraph number, page, UTF-16 start, length. Output replaces the number
+// with the first start and stores the exclusive text end in slot 2. Both lengths
+// are complemented when the last line ends its paragraph.
+pub(crate) fn paragraph_spans(lines: &[i32], split: bool) -> Option<Vec<i32>> {
+    let (rows, tail) = lines.as_chunks::<4>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let mut spans = Vec::new();
+    let mut last = None;
+    let mut length = 0i32;
+    for &[number, page, start, encoded] in rows {
+        if number <= 0 {
+            continue;
+        }
+        let key = (number, if split { page } else { 0 });
+        if last != Some(key) {
+            spans.extend([start, page, 0, 0]);
+            last = Some(key);
+            length = 0;
+        }
+        let size = if encoded < 0 { !encoded } else { encoded };
+        length = length.checked_add(size)?;
+        let end = spans.len();
+        spans[end - 2] = start.checked_add(size)?;
+        spans[end - 1] = if encoded < 0 { !length } else { length };
+    }
+    Some(spans)
+}
+
 pub(crate) fn paragraph_number(ranges: &[i32], position: i32) -> i32 {
     ranges
         .as_chunks::<3>()
@@ -406,6 +436,22 @@ mod tests {
         assert_eq!(column_position(&[!3, 2, 0, 2, 1]), 9);
         assert_eq!(column_position(&[!0, 0]), 1);
         assert_eq!(column_position(&[]), 0);
+    }
+
+    #[test]
+    fn speech_fragments_retain_page_breaks_only_in_page_mode() {
+        let rows = [0, 0, 0, 0, 1, 0, 0, 3, 1, 1, 3, !2, 2, 1, 6, !0];
+        assert_eq!(
+            paragraph_spans(&rows, false).unwrap(),
+            [0, 0, 5, !5, 6, 1, 6, !0]
+        );
+        assert_eq!(
+            paragraph_spans(&rows, true).unwrap(),
+            [0, 0, 3, 3, 3, 1, 5, !2, 6, 1, 6, !0]
+        );
+        assert!(paragraph_spans(&rows[..4], true).unwrap().is_empty());
+        assert!(paragraph_spans(&rows[..3], false).is_none());
+        assert!(paragraph_spans(&[1, 0, i32::MAX, 1], true).is_none());
     }
 
     #[test]

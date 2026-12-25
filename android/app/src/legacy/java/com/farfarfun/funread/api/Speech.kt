@@ -25,6 +25,30 @@ internal fun speechPages(pages: Array<CharArray>, split: Boolean, start: Int) = 
     }
 }.substring(start)
 
+internal fun paragraphSpans(lines: IntArray, split: Boolean): IntArray {
+    val out = IntArray(lines.size)
+    var end = 0
+    var previous = 0
+    var length = 0
+    for (i in lines.indices step 4) {
+        val number = lines[i]
+        if (number <= 0) continue
+        if (number != previous || (split && out[end - 3] != lines[i + 1])) {
+            previous = number
+            out[end] = lines[i + 2]
+            out[end + 1] = lines[i + 1]
+            end += 4
+            length = 0
+        }
+        val encoded = lines[i + 3]
+        val size = if (encoded < 0) encoded.inv() else encoded
+        length += size
+        out[end - 2] = lines[i + 2] + size
+        out[end - 1] = if (encoded < 0) length.inv() else length
+    }
+    return out.copyOf(end)
+}
+
 internal fun paragraphNumber(ranges: IntArray, position: Int): Int {
     for (i in ranges.indices step 3) {
         if (position in ranges[i]..ranges[i + 1]) return ranges[i + 2]

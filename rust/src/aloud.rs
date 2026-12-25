@@ -5,6 +5,22 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphSpans(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    split: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let spans = paragraph_spans(&read_ints(&env, &input)?, split != 0)?;
+        let output = env.new_int_array(spans.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&output, 0, &spans).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudio(
     _env: JNIEnv,
     _object: JObject,
