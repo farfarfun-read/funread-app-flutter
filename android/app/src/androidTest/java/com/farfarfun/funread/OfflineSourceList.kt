@@ -646,6 +646,11 @@ internal fun replaceListFixture(capture: (String) -> Unit) {
             clickLabel("CI Rule (B)")
             expectVisible(context.getString(R.string.select_all_count, 1, 2))
             capture("replaceList")
+            scenario.onActivity { it.onClickSelectBarMainAction() }
+            expectVisible(context.getString(R.string.sure_del))
+            clickLabel(context.getString(R.string.no), ignoreCase = true)
+            expectVisible("CI Rule (B)", context.getString(R.string.select_all_count, 1, 2))
+            check(dao.findById(second.id) != null)
             scenario.onActivity { activity ->
                 val menu = PopupMenu(activity, activity.window.decorView).menu
                 activity.onMenuItemClick(menu.add(0, R.id.menu_enable_selection, 0, ""))

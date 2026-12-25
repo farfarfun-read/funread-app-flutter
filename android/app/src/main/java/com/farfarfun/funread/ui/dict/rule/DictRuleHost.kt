@@ -13,7 +13,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.dictionaryRules
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.databinding.ActivityDictRuleBinding
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.ui.association.ImportDictRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
@@ -111,12 +111,8 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
     fun reorder(changes: Map<DictRule, Int>) = viewModel.reorder(changes)
 
     fun delete(rule: DictRule) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + rule.name)
-            noButton()
-            yesButton {
-                viewModel.delete(rule)
-            }
+        confirmRemoval(rule.name) {
+            viewModel.delete(rule)
         }
     }
 

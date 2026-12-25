@@ -3,7 +3,7 @@ package com.farfarfun.funread.ui.book.toc.rule
 import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.TxtTocRule
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.base.RuleListPane
 import io.flutter.plugin.common.MethodCall
@@ -56,10 +56,11 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
                     display(host.items)
                 }
                 "edit" -> host.showDialogFragment(TxtTocRuleEditDialog(row.id))
-                "delete" -> requireContext().alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + row.name)
-                    noButton()
-                    yesButton { host.viewModel.del(row) }
+                "delete" -> {
+                    val picker = host
+                    requireActivity().confirmRemoval(row.name) {
+                        if (picker.isAdded) picker.viewModel.del(row)
+                    }
                 }
                 "enable" -> {
                     val enabled = requireNotNull(call.argument<Boolean>("enabled"))

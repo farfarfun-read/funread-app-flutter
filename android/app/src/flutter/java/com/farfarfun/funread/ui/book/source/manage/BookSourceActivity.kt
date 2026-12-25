@@ -114,10 +114,7 @@ class BookSourceActivity : BookSourceHost() {
                 }
                 "search" -> host.searchBook(row)
                 "debug" -> host.debug(row)
-                "delete" -> {
-                    host.del(row)
-                    selected.remove(id(row))
-                }
+                "delete" -> host.del(row)
                 "enableExplore", "disableExplore" -> host.enableExplore(!row.enabledExplore, row)
                 else -> error("Unknown book source action")
             }

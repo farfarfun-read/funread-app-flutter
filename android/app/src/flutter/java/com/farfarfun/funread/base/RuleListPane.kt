@@ -186,7 +186,6 @@ abstract class RuleListPane<T>(
                     if (to >= 0 && to != index) move(index, to)
                 } else {
                     action(rows[index], call)
-                    if (toc && call.method == "delete") selected.remove(key)
                 }
             }
         }

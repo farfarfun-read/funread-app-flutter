@@ -17,7 +17,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceBinding
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.association.ImportRssSourceDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -201,10 +201,9 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     }
 
     private fun delSourceDialog() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.del(*selection.toTypedArray()) }
-            noButton()
-        }
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
+        confirmRemoval { viewModel.del(*targets.toTypedArray()) }
     }
 
     private fun upGroupMenu() = groupMenu?.transaction { menu ->
@@ -260,12 +259,8 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     }
 
     fun del(source: RssSource) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + source.sourceName)
-            noButton()
-            yesButton {
-                viewModel.del(source)
-            }
+        confirmRemoval(source.sourceName) {
+            viewModel.del(source)
         }
     }
 

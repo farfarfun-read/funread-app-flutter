@@ -56,10 +56,7 @@ class RssSourceActivity : RssSourceHost() {
                 }
                 "top" -> host.toTop(row)
                 "bottom" -> host.toBottom(row)
-                "delete" -> {
-                    host.del(row)
-                    selected.remove(id(row))
-                }
+                "delete" -> host.del(row)
                 else -> error("Unknown RSS source action")
             }
         }

@@ -26,7 +26,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.ActivityBookSourceBinding
 import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
@@ -331,10 +331,9 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     override fun onClickSelectBarMainAction() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.del(selection) }
-            noButton()
-        }
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
+        confirmRemoval { viewModel.del(targets) }
     }
 
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
@@ -513,12 +512,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     fun del(bookSource: BookSourcePart) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + bookSource.bookSourceName)
-            noButton()
-            yesButton {
-                viewModel.del(listOf(bookSource))
-            }
+        confirmRemoval(bookSource.bookSourceName) {
+            viewModel.del(listOf(bookSource))
         }
     }
 

@@ -20,7 +20,7 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.association.ImportReplaceRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -108,10 +108,9 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     }
 
     override fun onClickSelectBarMainAction() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.delSelection(selection) }
-            noButton()
-        }
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
+        confirmRemoval { viewModel.delSelection(targets) }
     }
 
     private fun observeReplaceRuleData(searchKey: String? = null) {
@@ -164,7 +163,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
                 editActivity.launch(ReplaceEditActivity.startIntent(this))
 
             R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
-            R.id.menu_del_selection -> viewModel.delSelection(selection)
+            R.id.menu_del_selection -> onClickSelectBarMainAction()
             R.id.menu_import_onLine -> showImportDialog()
             R.id.menu_import_local -> importDoc.launch {
                 mode = HandleFileContract.FILE
@@ -238,13 +237,9 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     }
 
     fun delete(rule: ReplaceRule) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + rule.name)
-            noButton()
-            yesButton {
-                setResult(RESULT_OK)
-                viewModel.delete(rule)
-            }
+        confirmRemoval(rule.name) {
+            setResult(RESULT_OK)
+            viewModel.delete(rule)
         }
     }
 

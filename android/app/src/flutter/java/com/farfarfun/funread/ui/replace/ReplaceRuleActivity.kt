@@ -52,10 +52,7 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
                 }
                 "top" -> host.toTop(row)
                 "bottom" -> host.toBottom(row)
-                "delete" -> {
-                    host.delete(row)
-                    selected.remove(id(row))
-                }
+                "delete" -> host.delete(row)
                 else -> error("Unknown replacement rule action")
             }
         }

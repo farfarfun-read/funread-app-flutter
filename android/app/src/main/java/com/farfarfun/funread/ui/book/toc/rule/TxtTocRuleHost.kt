@@ -13,7 +13,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.tocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
@@ -90,12 +90,8 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
     }
 
     fun del(source: TxtTocRule) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + source.name)
-            noButton()
-            yesButton {
-                viewModel.del(source)
-            }
+        confirmRemoval(source.name) {
+            viewModel.del(source)
         }
     }
 
@@ -124,10 +120,9 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
     }
 
     private fun delSourceDialog() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            yesButton { viewModel.del(*selection.toTypedArray()) }
-            noButton()
-        }
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
+        confirmRemoval { viewModel.del(*targets.toTypedArray()) }
     }
 
     private fun showImportDialog() {
