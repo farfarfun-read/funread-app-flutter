@@ -194,8 +194,8 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enableSelection(selection)
-            R.id.menu_disable_selection -> viewModel.disableSelection(selection)
+            R.id.menu_enable_selection -> viewModel.enable(selection, true)
+            R.id.menu_disable_selection -> viewModel.enable(selection, false)
             R.id.menu_top_sel -> viewModel.topSelect(selection)
             R.id.menu_bottom_sel -> viewModel.bottomSelect(selection)
             R.id.menu_export_selection -> exportResult.launch {
@@ -235,9 +235,14 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
         Coroutine.async { ContentProcessor.upReplaceRules() }
     }
 
-    fun update(vararg rule: ReplaceRule) {
+    fun enable(row: ReplaceRule, enabled: Boolean) {
         setResult(RESULT_OK)
-        viewModel.update(*rule)
+        viewModel.enable(listOf(row), enabled)
+    }
+
+    fun reorder(changes: Map<ReplaceRule, Int>) {
+        setResult(RESULT_OK)
+        viewModel.reorder(changes)
     }
 
     fun delete(rule: ReplaceRule) {

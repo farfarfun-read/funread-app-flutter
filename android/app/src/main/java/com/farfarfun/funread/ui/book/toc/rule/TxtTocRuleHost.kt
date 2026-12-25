@@ -126,8 +126,12 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
         viewModel.save(txtTocRule)
     }
 
-    fun update(vararg source: TxtTocRule) {
-        viewModel.update(*source)
+    fun enable(row: TxtTocRule, enabled: Boolean) {
+        viewModel.enable(listOf(row), enabled)
+    }
+
+    fun reorder(changes: Map<TxtTocRule, Int>) {
+        viewModel.reorder(changes)
     }
 
     fun toTop(source: TxtTocRule) {
@@ -151,13 +155,9 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_enable_selection -> viewModel.enableSelection(
-                *selection.toTypedArray()
-            )
+            R.id.menu_enable_selection -> viewModel.enable(selection, true)
 
-            R.id.menu_disable_selection -> viewModel.disableSelection(
-                *selection.toTypedArray()
-            )
+            R.id.menu_disable_selection -> viewModel.enable(selection, false)
 
             R.id.menu_export_selection -> exportResult.launch {
                 mode = HandleFileContract.EXPORT

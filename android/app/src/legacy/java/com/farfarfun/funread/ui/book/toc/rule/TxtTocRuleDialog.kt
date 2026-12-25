@@ -124,8 +124,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
                 }
                 swtEnabled.setOnUserCheckedChangeListener { isChecked ->
                     getItem(holder.layoutPosition)?.let {
-                        it.enable = isChecked
-                        viewModel.update(it)
+                        viewModel.enable(listOf(it), isChecked)
                     }
                 }
                 ivEdit.setOnClickListener {
@@ -156,10 +155,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
         override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
             super.onClearView(recyclerView, viewHolder)
             if (isMoved) {
-                for ((index, item) in getItems().withIndex()) {
-                    item.serialNumber = index + 1
-                }
-                viewModel.update(*getItems().toTypedArray())
+                viewModel.reorder(getItems().mapIndexed { index, row -> row to index + 1 }.toMap())
             }
             isMoved = false
         }

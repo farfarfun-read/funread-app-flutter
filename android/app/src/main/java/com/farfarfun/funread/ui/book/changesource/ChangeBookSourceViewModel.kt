@@ -342,10 +342,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun disableSource(searchBook: SearchBook) {
         execute {
-            appDb.bookSourceDao.getBookSource(searchBook.origin)?.let { source ->
-                source.enabled = false
-                appDb.bookSourceDao.update(source)
-            }
+            appDb.bookSourceDao.enable(searchBook.origin, false)
             searchBooks.remove(searchBook)
             changed()
         }

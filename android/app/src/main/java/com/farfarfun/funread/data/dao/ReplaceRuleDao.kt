@@ -86,6 +86,9 @@ interface ReplaceRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg replaceRule: ReplaceRule): List<Long>
 
+    @Query("UPDATE replace_rules SET isEnabled = :value WHERE id = :key")
+    fun enable(key: Long, value: Boolean)
+
     @Query("UPDATE replace_rules SET `order` = :value WHERE id = :key")
     fun upOrder(key: Long, value: Int)
 

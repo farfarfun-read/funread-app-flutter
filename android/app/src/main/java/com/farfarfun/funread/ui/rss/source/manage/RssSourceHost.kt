@@ -132,8 +132,8 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enableSelection(selection)
-            R.id.menu_disable_selection -> viewModel.disableSelection(selection)
+            R.id.menu_enable_selection -> viewModel.enable(selection, true)
+            R.id.menu_disable_selection -> viewModel.enable(selection, false)
             R.id.menu_add_group -> selectionAddToGroups()
             R.id.menu_remove_group -> selectionRemoveFromGroups()
             R.id.menu_top_sel -> viewModel.topSource(*selection.toTypedArray())
@@ -283,8 +283,12 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         }
     }
 
-    fun update(vararg source: RssSource) {
-        viewModel.update(*source)
+    fun enable(row: RssSource, enabled: Boolean) {
+        viewModel.enable(listOf(row), enabled)
+    }
+
+    fun reorder(changes: Map<RssSource, Int>) {
+        viewModel.reorder(changes)
     }
 
     fun toTop(source: RssSource) {

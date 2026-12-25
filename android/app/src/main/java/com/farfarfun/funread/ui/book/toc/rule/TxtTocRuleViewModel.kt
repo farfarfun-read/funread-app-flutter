@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
 import android.app.Application
+import com.farfarfun.funread.api.enableTxtTocRules
+import com.farfarfun.funread.api.reorderTxtTocRules
 import com.farfarfun.funread.api.moveTocRules
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
@@ -21,12 +23,6 @@ class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
         }
     }
 
-    fun update(vararg txtTocRule: TxtTocRule) {
-        execute {
-            appDb.txtTocRuleDao.update(*txtTocRule)
-        }
-    }
-
     fun importDefault() {
         execute {
             DefaultData.importDefaultTocRules()
@@ -41,27 +37,15 @@ class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
     }
 
     fun upOrder() {
-        execute {
-            val sources = appDb.txtTocRuleDao.all
-            for ((index: Int, source: TxtTocRule) in sources.withIndex()) {
-                source.serialNumber = index + 1
-            }
-            appDb.txtTocRuleDao.update(*sources.toTypedArray())
-        }
+        execute { reorderTxtTocRules(emptyMap(), renumber = true) }
     }
 
-    fun enableSelection(vararg txtTocRule: TxtTocRule) {
-        execute {
-            val array = txtTocRule.map { it.copy(enable = true) }.toTypedArray()
-            appDb.txtTocRuleDao.insert(*array)
-        }
+    fun enable(rows: List<TxtTocRule>, enabled: Boolean) {
+        execute { enableTxtTocRules(rows, enabled) }
     }
 
-    fun disableSelection(vararg txtTocRule: TxtTocRule) {
-        execute {
-            val array = txtTocRule.map { it.copy(enable = false) }.toTypedArray()
-            appDb.txtTocRuleDao.insert(*array)
-        }
+    fun reorder(changes: Map<TxtTocRule, Int>) {
+        execute { reorderTxtTocRules(changes) }
     }
 
 }

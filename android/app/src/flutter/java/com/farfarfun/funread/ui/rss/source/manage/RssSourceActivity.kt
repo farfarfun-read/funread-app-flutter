@@ -46,13 +46,16 @@ class RssSourceActivity : RssSourceHost() {
         }
 
         override fun reorder(changes: Map<RssSource, Int>) {
-            host.update(*changes.map { (row, order) -> row.copy(customOrder = order) }.toTypedArray())
+            host.reorder(changes)
         }
 
         override fun action(row: RssSource, call: MethodCall) {
             when (call.method) {
                 "edit" -> host.edit(row)
-                "enable" -> host.update(row.copy(enabled = requireNotNull(call.argument<Boolean>("enabled"))))
+                "enable" -> {
+                    val enabled = requireNotNull(call.argument<Boolean>("enabled"))
+                    host.enable(row, enabled)
+                }
                 "top" -> host.toTop(row)
                 "bottom" -> host.toBottom(row)
                 "delete" -> {

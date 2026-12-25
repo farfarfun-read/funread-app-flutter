@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.replace
 
 import android.app.Application
+import com.farfarfun.funread.api.enableReplaceRules
+import com.farfarfun.funread.api.reorderReplaceRules
 import com.farfarfun.funread.api.OrderMode
 import com.farfarfun.funread.api.moveReplaceRules
 import com.farfarfun.funread.api.GroupList
@@ -14,12 +16,6 @@ import com.farfarfun.funread.data.entities.ReplaceRule
  * 修改数据要copy,直接修改会导致界面不刷新
  */
 class ReplaceRuleViewModel(application: Application) : BaseViewModel(application) {
-
-    fun update(vararg rule: ReplaceRule) {
-        execute {
-            appDb.replaceRuleDao.update(*rule)
-        }
-    }
 
     fun delete(rule: ReplaceRule) {
         execute {
@@ -37,31 +33,15 @@ class ReplaceRuleViewModel(application: Application) : BaseViewModel(application
     }
 
     fun upOrder(moved: Map<ReplaceRule, Int>) {
-        execute {
-            val rules = appDb.replaceRuleDao.all
-            for ((index, rule) in rules.withIndex()) {
-                rule.order = moved[rule] ?: (index + 1)
-            }
-            appDb.replaceRuleDao.update(*rules.toTypedArray())
-        }
+        execute { reorderReplaceRules(moved, renumber = true) }
     }
 
-    fun enableSelection(rules: List<ReplaceRule>) {
-        execute {
-            val array = Array(rules.size) {
-                rules[it].copy(isEnabled = true)
-            }
-            appDb.replaceRuleDao.update(*array)
-        }
+    fun enable(rows: List<ReplaceRule>, enabled: Boolean) {
+        execute { enableReplaceRules(rows, enabled) }
     }
 
-    fun disableSelection(rules: List<ReplaceRule>) {
-        execute {
-            val array = Array(rules.size) {
-                rules[it].copy(isEnabled = false)
-            }
-            appDb.replaceRuleDao.update(*array)
-        }
+    fun reorder(changes: Map<ReplaceRule, Int>) {
+        execute { reorderReplaceRules(changes) }
     }
 
     fun delSelection(rules: List<ReplaceRule>) {

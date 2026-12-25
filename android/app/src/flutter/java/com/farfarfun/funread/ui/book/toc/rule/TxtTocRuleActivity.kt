@@ -40,7 +40,7 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
         )
 
         override fun reorder(changes: Map<TxtTocRule, Int>) {
-            host.update(*changes.map { (row, order) -> row.copy(serialNumber = order) }.toTypedArray())
+            host.reorder(changes)
         }
 
         override fun action(row: TxtTocRule, call: MethodCall) {
@@ -49,7 +49,10 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
                 "delete" -> host.del(row)
                 "top" -> host.toTop(row)
                 "bottom" -> host.toBottom(row)
-                "enable" -> host.update(row.copy(enable = requireNotNull(call.argument<Boolean>("enabled"))))
+                "enable" -> {
+                    val enabled = requireNotNull(call.argument<Boolean>("enabled"))
+                    host.enable(row, enabled)
+                }
                 else -> error("Unknown rule action")
             }
         }

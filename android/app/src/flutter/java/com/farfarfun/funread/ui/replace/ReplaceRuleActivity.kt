@@ -42,13 +42,16 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
         }
 
         override fun reorder(changes: Map<ReplaceRule, Int>) {
-            host.update(*changes.map { (row, order) -> row.copy(order = order) }.toTypedArray())
+            host.reorder(changes)
         }
 
         override fun action(row: ReplaceRule, call: MethodCall) {
             when (call.method) {
                 "edit" -> host.edit(row)
-                "enable" -> host.update(row.copy(isEnabled = requireNotNull(call.argument<Boolean>("enabled"))))
+                "enable" -> {
+                    val enabled = requireNotNull(call.argument<Boolean>("enabled"))
+                    host.enable(row, enabled)
+                }
                 "top" -> host.toTop(row)
                 "bottom" -> host.toBottom(row)
                 "delete" -> {

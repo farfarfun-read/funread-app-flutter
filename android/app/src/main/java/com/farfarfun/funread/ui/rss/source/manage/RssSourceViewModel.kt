@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
 import android.app.Application
+import com.farfarfun.funread.api.enableRssSources
+import com.farfarfun.funread.api.reorderRssSources
 import com.farfarfun.funread.api.moveRssSources
 import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.api.changeGroup
@@ -37,36 +39,16 @@ class RssSourceViewModel(application: Application) : BaseViewModel(application) 
         }
     }
 
-    fun update(vararg rssSource: RssSource) {
-        execute { appDb.rssSourceDao.update(*rssSource) }
-    }
-
     fun upOrder(moved: Map<RssSource, Int> = emptyMap()) {
-        execute {
-            val sources = appDb.rssSourceDao.all
-            for ((index: Int, source: RssSource) in sources.withIndex()) {
-                source.customOrder = moved[source] ?: (index + 1)
-            }
-            appDb.rssSourceDao.update(*sources.toTypedArray())
-        }
+        execute { reorderRssSources(moved, renumber = true) }
     }
 
-    fun enableSelection(sources: List<RssSource>) {
-        execute {
-            val array = Array(sources.size) {
-                sources[it].copy(enabled = true)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
+    fun enable(rows: List<RssSource>, enabled: Boolean) {
+        execute { enableRssSources(rows, enabled) }
     }
 
-    fun disableSelection(sources: List<RssSource>) {
-        execute {
-            val array = Array(sources.size) {
-                sources[it].copy(enabled = false)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
+    fun reorder(changes: Map<RssSource, Int>) {
+        execute { reorderRssSources(changes) }
     }
 
     fun saveToFile(sources: List<RssSource>, success: (file: File) -> Unit) {
@@ -109,8 +91,7 @@ class RssSourceViewModel(application: Application) : BaseViewModel(application) 
 
     fun disable(rssSource: RssSource) {
         execute {
-            rssSource.enabled = false
-            appDb.rssSourceDao.update(rssSource)
+            appDb.rssSourceDao.enable(rssSource.sourceUrl, false)
         }
     }
 

@@ -1,5 +1,8 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.enableTxtTocRules
+import com.farfarfun.funread.api.reorderTxtTocRules
+import com.farfarfun.funread.data.entities.TxtTocRule
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
@@ -140,6 +143,7 @@ class UpgradeParityTest {
         if (phase == "original") check(directory.mkdir())
         val suite = InstrumentationRegistry.getArguments().getString("suite")
         if (phase != "original" && suite in listOf("full", "sources")) verifyRetainedCache()
+        if (phase == "upgrade" && suite in listOf("full", "sources")) checkRuleWrites()
         when (suite) {
             "reader" -> {
                 checkFixtures(listOf(
@@ -311,6 +315,24 @@ class UpgradeParityTest {
             sourceEditors, ttsEditor, serverEditor, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))
+    }
+
+    private fun checkRuleWrites() {
+        val dao = appDb.txtTocRuleDao
+        val stale = TxtTocRule(id = Long.MIN_VALUE, name = "old")
+        check(dao.get(stale.id) == null)
+        try {
+            dao.insert(stale.copy(name = "edited"))
+            enableTxtTocRules(listOf(stale), false)
+            reorderTxtTocRules(mapOf(stale to 42))
+            val saved = checkNotNull(dao.get(stale.id))
+            check(saved.name == "edited" && !saved.enable && saved.serialNumber == 42)
+            dao.delete(saved)
+            enableTxtTocRules(listOf(stale), true)
+            check(dao.get(stale.id) == null)
+        } finally {
+            dao.delete(stale)
+        }
     }
 
     private fun checkSourceTransaction() {

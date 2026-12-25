@@ -493,8 +493,8 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     fun disableSource() {
         execute {
             ReadBook.bookSource?.let {
+                appDb.bookSourceDao.enable(it.bookSourceUrl, false)
                 it.enabled = false
-                appDb.bookSourceDao.update(it)
             }
         }
     }

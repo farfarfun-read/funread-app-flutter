@@ -29,8 +29,7 @@ class RssViewModel(application: Application) : BaseViewModel(application) {
 
     fun disable(rssSource: RssSource) {
         execute {
-            rssSource.enabled = false
-            appDb.rssSourceDao.update(rssSource)
+            appDb.rssSourceDao.enable(rssSource.sourceUrl, false)
         }
     }
 

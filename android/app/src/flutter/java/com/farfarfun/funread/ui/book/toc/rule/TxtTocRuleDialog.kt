@@ -42,7 +42,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
         )
 
         override fun reorder(changes: Map<TxtTocRule, Int>) {
-            host.viewModel.update(*changes.map { (row, order) -> row.copy(serialNumber = order) }.toTypedArray())
+            host.viewModel.reorder(changes)
         }
 
         override fun action(row: TxtTocRule, call: MethodCall) {
@@ -57,7 +57,10 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
                     noButton()
                     yesButton { host.viewModel.del(row) }
                 }
-                "enable" -> host.viewModel.update(row.copy(enable = requireNotNull(call.argument<Boolean>("enabled"))))
+                "enable" -> {
+                    val enabled = requireNotNull(call.argument<Boolean>("enabled"))
+                    host.viewModel.enable(listOf(row), enabled)
+                }
                 else -> error("Unknown picker action")
             }
         }

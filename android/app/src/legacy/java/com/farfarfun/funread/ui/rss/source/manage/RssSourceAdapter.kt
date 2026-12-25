@@ -97,8 +97,7 @@ class RssSourceAdapter(context: Context, val callBack: CallBack) :
         binding.apply {
             swtEnabled.setOnUserCheckedChangeListener { checked ->
                 getItem(holder.layoutPosition)?.let {
-                    it.enabled = checked
-                    callBack.update(it)
+                    callBack.enable(it, checked)
                 }
             }
             cbSource.setOnUserCheckedChangeListener { checked ->
@@ -205,7 +204,7 @@ class RssSourceAdapter(context: Context, val callBack: CallBack) :
 
     override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         if (movedItems.isNotEmpty()) {
-            callBack.update(*movedItems.toTypedArray())
+            callBack.reorder(movedItems.associateWith { it.customOrder })
             movedItems.clear()
         }
     }
@@ -238,7 +237,8 @@ class RssSourceAdapter(context: Context, val callBack: CallBack) :
     interface CallBack {
         fun del(source: RssSource)
         fun edit(source: RssSource)
-        fun update(vararg source: RssSource)
+        fun enable(row: RssSource, enabled: Boolean)
+        fun reorder(changes: Map<RssSource, Int>)
         fun toTop(source: RssSource)
         fun toBottom(source: RssSource)
         fun upOrder()

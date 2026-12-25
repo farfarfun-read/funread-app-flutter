@@ -112,8 +112,7 @@ class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
         }
         binding.swtEnabled.setOnUserCheckedChangeListener { isChecked ->
             getItem(holder.layoutPosition)?.let {
-                it.enable = isChecked
-                callBack.update(it)
+                callBack.enable(it, isChecked)
             }
         }
         binding.ivEdit.setOnClickListener {
@@ -190,7 +189,7 @@ class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
 
     override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         if (movedItems.isNotEmpty()) {
-            callBack.update(*movedItems.toTypedArray())
+            callBack.reorder(movedItems.associateWith { it.serialNumber })
             movedItems.clear()
         }
     }
@@ -223,7 +222,8 @@ class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
     interface CallBack {
         fun del(source: TxtTocRule)
         fun edit(source: TxtTocRule)
-        fun update(vararg source: TxtTocRule)
+        fun enable(row: TxtTocRule, enabled: Boolean)
+        fun reorder(changes: Map<TxtTocRule, Int>)
         fun toTop(source: TxtTocRule)
         fun toBottom(source: TxtTocRule)
         fun upOrder()
