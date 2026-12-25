@@ -22,7 +22,7 @@ internal fun TextLine.checkFastDraw(): Boolean {
     return searchResultColumnCount == 0
 }
 
-@SuppressLint("NewApi")
+@delegate:SuppressLint("NewApi")
 private val wordSpacingWorking by lazy {
     // issue 3785 3846
     val paint = PaintPool.obtain()
