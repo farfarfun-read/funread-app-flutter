@@ -432,3 +432,7 @@ Flutter 使用 ReaderSearchField 和现有选择对话框接管调试输入、�
 ### 列表封面
 
 书架和文件夹、搜索、发现、换封面共用 ReaderCover。Flutter 传行标识和当前封面，宿主在当前列表复核地址及来源后读取缩略图。搜索和发现遵守仅 Wi-Fi 加载的设置。书架恢复时复核默认图与文字开关。Glide 暂时承担缓存、书源解密和本地 URI 读取，取消时中断等待并释放请求。CoverImageView 仅随 API 21 兼容包构建。列表传递 PNG 单帧，动态图片不会播放。
+
+### 动图传输
+
+ReaderImage 沿用 Glide 的书源请求与解码策略。静态图转 PNG，GifDrawable 在释放前复制完整缓冲区交由 Flutter 解码。共享入口也用于 RSS 缩略图和分组封面，其他动图格式尚未验证。

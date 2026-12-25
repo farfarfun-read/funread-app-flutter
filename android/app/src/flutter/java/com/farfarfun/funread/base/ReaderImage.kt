@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.drawable.toBitmap
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.gif.GifDrawable
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.help.config.AppConfig
 import com.bumptech.glide.request.RequestOptions
@@ -21,13 +22,20 @@ internal suspend fun Context.readerImage(
     origin: String, path: String?, width: Int, height: Int, wifiOnly: Boolean = false
 ): ByteArray = withContext(IO) {
     val scale = resources.displayMetrics.density
-    val future = ImageLoader.loadBitmap(applicationContext, path)
-        .apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, origin)
+    val future = ImageLoader.load(applicationContext, path)
+        .apply(RequestOptions().disallowHardwareConfig().set(OkHttpModelLoader.sourceOriginOption, origin)
             .set(OkHttpModelLoader.loadOnlyWifiOption, wifiOnly))
         .centerCrop().submit((width * scale).toInt(), (height * scale).toInt())
     try {
+        val drawable = runInterruptible { future.get() }
+        if (drawable is GifDrawable) {
+            // Copy the source before releasing Glide's drawable. Flutter decodes all frames.
+            val data = drawable.buffer.duplicate()
+            data.rewind()
+            return@withContext ByteArray(data.remaining()).also { data.get(it) }
+        }
         val bytes = ByteArrayOutputStream()
-        check(runInterruptible { future.get() }.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        check(drawable.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, bytes))
         bytes.toByteArray()
     } finally {
         Glide.with(applicationContext).clear(future)

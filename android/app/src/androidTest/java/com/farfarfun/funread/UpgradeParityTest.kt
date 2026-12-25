@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.api.saveBookSourceEdit
 import com.farfarfun.funread.api.importBookDraft
 import com.farfarfun.funread.api.importRssDraft
@@ -401,7 +402,23 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkAnimatedCover() = kotlinx.coroutines.runBlocking {
+        val context = instrumentation.targetContext
+        val file = File.createTempFile("cover", ".gif", context.cacheDir)
+        try {
+            val frames = ("47494638396101000100800000000000ffffff" +
+                "21f904000a0000002c0000000001000100000202440100" +
+                "21f904000a0000002c00000000010001000002024c01003b")
+                .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            file.writeBytes(frames)
+            check(context.readerImage("", file.absolutePath, 80, 112).contentEquals(frames))
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun checkRuleWrites() {
+        checkAnimatedCover()
         checkSourceEdits()
         val replacements = appDb.replaceRuleDao
         val replacement = ReplaceRule(id = -9007199254741001L, name = "CI stale rule")
