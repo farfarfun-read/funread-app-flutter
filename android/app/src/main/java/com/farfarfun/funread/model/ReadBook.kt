@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.chapterStep
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
@@ -297,91 +298,59 @@ object ReadBook : CoroutineScope by MainScope() {
         return hasPrevPage
     }
 
-    fun moveToNextChapter(upContent: Boolean, upContentInPlace: Boolean = true): Boolean {
-        if (durChapterIndex < simulatedChapterSize - 1) {
-            durChapterPos = 0
-            durChapterIndex++
-            clearExpiredChapterLoadingJob()
-            prevTextChapter = curTextChapter
-            curTextChapter = nextTextChapter
-            nextTextChapter = null
-            if (curTextChapter == null) {
-                AppLog.putDebug("moveToNextChapter-章节未加载,开始加载")
-                if (upContentInPlace) callBack?.upContent()
-                loadContent(durChapterIndex, upContent, resetPageOffset = false)
-            } else if (upContent && upContentInPlace) {
-                AppLog.putDebug("moveToNextChapter-章节已加载,刷新视图")
-                callBack?.upContent()
-            }
-            loadContent(durChapterIndex.plus(1), upContent, false)
-            saveRead()
-            callBack?.upMenuView()
-            AppLog.putDebug("moveToNextChapter-curPageChanged()")
-            curPageChanged()
-            return true
-        } else {
-            AppLog.putDebug("跳转下一章失败,没有下一章")
-            return false
-        }
-    }
+    fun moveToNextChapter(upContent: Boolean, upContentInPlace: Boolean = true): Boolean =
+        moveChapter(true, false, upContent, upContentInPlace)
 
     suspend fun moveToNextChapterAwait(
         upContent: Boolean,
         upContentInPlace: Boolean = true
-    ): Boolean {
-        if (durChapterIndex < simulatedChapterSize - 1) {
-            durChapterPos = 0
-            durChapterIndex++
-            clearExpiredChapterLoadingJob()
-            prevTextChapter = curTextChapter
-            curTextChapter = nextTextChapter
-            nextTextChapter = null
-            if (curTextChapter == null) {
-                AppLog.putDebug("moveToNextChapter-章节未加载,开始加载")
-                if (upContentInPlace) callBack?.upContentAwait()
-                loadContentAwait(durChapterIndex, upContent, resetPageOffset = false)
-            } else if (upContent && upContentInPlace) {
-                AppLog.putDebug("moveToNextChapter-章节已加载,刷新视图")
-                callBack?.upContentAwait()
-            }
-            loadContent(durChapterIndex.plus(1), upContent, false)
-            saveRead()
-            callBack?.upMenuView()
-            AppLog.putDebug("moveToNextChapter-curPageChanged()")
-            curPageChanged()
-            return true
-        } else {
-            AppLog.putDebug("跳转下一章失败,没有下一章")
-            return false
-        }
-    }
+    ): Boolean = shiftChapter(true, false, upContent, upContentInPlace,
+        refresh = { callBack?.upContentAwait() },
+        load = { loadContentAwait(it, upContent, resetPageOffset = false) })
 
     fun moveToPrevChapter(
         upContent: Boolean,
         toLast: Boolean = true,
         upContentInPlace: Boolean = true
+    ): Boolean = moveChapter(false, toLast, upContent, upContentInPlace)
+
+    private fun moveChapter(forward: Boolean, toLast: Boolean, update: Boolean, inPlace: Boolean) =
+        shiftChapter(forward, toLast, update, inPlace,
+            refresh = { callBack?.upContent() },
+            load = { loadContent(it, update, resetPageOffset = false) })
+
+    private inline fun shiftChapter(
+        forward: Boolean, toLast: Boolean, update: Boolean, inPlace: Boolean,
+        refresh: () -> Unit, load: (Int) -> Unit
     ): Boolean {
-        if (durChapterIndex > 0) {
-            durChapterPos = if (toLast) prevTextChapter?.lastReadLength ?: Int.MAX_VALUE else 0
-            durChapterIndex--
-            clearExpiredChapterLoadingJob()
-            nextTextChapter = curTextChapter
-            curTextChapter = prevTextChapter
-            prevTextChapter = null
-            if (curTextChapter == null) {
-                if (upContentInPlace) callBack?.upContent()
-                loadContent(durChapterIndex, upContent, resetPageOffset = false)
-            } else if (upContent && upContentInPlace) {
-                callBack?.upContent()
-            }
-            loadContent(durChapterIndex.minus(1), upContent, false)
-            saveRead()
-            callBack?.upMenuView()
-            curPageChanged()
-            return true
-        } else {
+        val activeBook = book
+        val adjacent = if (forward) nextTextChapter else prevTextChapter
+        val anchor = if (toLast) adjacent?.lastReadLength ?: -1 else 0
+        val (target, position, preload, redraw) = chapterStep(durChapterIndex,
+            simulatedChapterSize, forward, anchor, adjacent != null, update, inPlace)
+        if (target < 0) {
+            if (forward) AppLog.putDebug("跳转下一章失败,没有下一章")
             return false
         }
+        durChapterPos = position
+        durChapterIndex = target
+        clearExpiredChapterLoadingJob()
+        if (forward) {
+            prevTextChapter = curTextChapter
+            nextTextChapter = null
+        } else {
+            nextTextChapter = curTextChapter
+            prevTextChapter = null
+        }
+        curTextChapter = adjacent
+        if (redraw != 0) refresh()
+        if (adjacent == null) load(target)
+        if (book !== activeBook || durChapterIndex != target) return true
+        if (preload in 0 until chapterSize) loadContent(preload, update, false)
+        saveRead()
+        callBack?.upMenuView()
+        curPageChanged()
+        return true
     }
 
     fun skipToPage(index: Int, success: (() -> Unit)? = null) {

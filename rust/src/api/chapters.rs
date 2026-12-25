@@ -4,6 +4,31 @@ pub(crate) fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
     url.starts_with(title)
 }
 
+// Return the target, position, adjacent preload and whether to refresh immediately.
+// A previous chapter without a layout needs the last-page sentinel until pagination.
+pub(crate) fn chapter_step(
+    current: i32,
+    total: i32,
+    forward: bool,
+    position: i32,
+    loaded: bool,
+    update: bool,
+    in_place: bool,
+) -> [i32; 4] {
+    let delta = if forward { 1 } else { -1 };
+    let target = current.saturating_add(delta);
+    if !(0..total).contains(&target) {
+        return [-1, 0, -1, 0];
+    }
+    let anchor = if position == -1 { i32::MAX } else { position };
+    [
+        target,
+        anchor,
+        target + delta,
+        i32::from(in_place && (!loaded || update)),
+    ]
+}
+
 // [previous, next, maximum, position, release action]. Missing chapter layout has -1 pages.
 pub(crate) fn reader_seek(
     mode: &str,
@@ -311,6 +336,24 @@ pub(crate) fn match_chapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chapter_steps_keep_the_requested_anchor_and_refresh_only_in_place() {
+        assert_eq!(chapter_step(0, 3, false, 0, true, true, true)[0], -1);
+        assert_eq!(chapter_step(2, 3, true, 0, false, true, true)[0], -1);
+        assert_eq!(
+            chapter_step(2, 3, false, -1, false, false, true),
+            [1, i32::MAX, 0, 1]
+        );
+        assert_eq!(
+            chapter_step(2, 3, false, 82, true, false, true),
+            [1, 82, 0, 0]
+        );
+        assert_eq!(
+            chapter_step(0, 3, true, 0, false, true, false),
+            [1, 0, 2, 0]
+        );
+    }
 
     #[test]
     fn reader_seek_uses_simulated_limits_and_requires_chapter_confirmation_only_once() {

@@ -4,6 +4,15 @@ import com.farfarfun.funread.data.entities.BookChapter
 import java.time.LocalDate
 import java.time.Period
 
+internal fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,
+    loaded: Boolean, update: Boolean, inPlace: Boolean): IntArray {
+    val delta = if (forward) 1 else -1
+    val target = current + delta
+    if (target !in 0 until total) return intArrayOf(-1, 0, -1, 0)
+    return intArrayOf(target, if (position == -1) Int.MAX_VALUE else position,
+        target + delta, if (inPlace && (!loaded || update)) 1 else 0)
+}
+
 internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<Int>) {
     for (i in start..end) if (i !in running) add(i)
 }

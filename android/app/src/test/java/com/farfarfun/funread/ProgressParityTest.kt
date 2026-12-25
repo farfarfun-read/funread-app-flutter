@@ -50,6 +50,25 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun chapterStepMatchesBothDirectionsAndRefreshModes() {
+        val options = listOf(false, true)
+        for (chapter in 0..3) for (forward in options) for (loaded in options) {
+            for (update in options) for (inPlace in options) {
+                val anchor = if (forward) 0 else if (loaded) 91 else -1
+                val result = checkNotNull(NativeCore.chapterStep(chapter, 4, forward, anchor, loaded, update, inPlace))
+                if (if (forward) chapter == 3 else chapter == 0) {
+                    assertEquals(-1, result[0])
+                    continue
+                }
+                assertEquals(if (forward) chapter + 1 else chapter - 1, result[0])
+                assertEquals(if (anchor < 0) Int.MAX_VALUE else anchor, result[1])
+                assertEquals(if (forward) chapter + 2 else chapter - 2, result[2])
+                assertEquals(if (loaded) update && inPlace else inPlace, result[3] != 0)
+            }
+        }
+    }
+
+    @Test
     fun readerMenuBrightnessAndSourceVisibility() {
         for (first in listOf(false, true)) for (second in listOf(false, true)) {
             for (value in -1..255) {

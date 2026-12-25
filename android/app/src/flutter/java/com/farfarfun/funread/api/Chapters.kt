@@ -4,6 +4,11 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.model.NativeCore
 import java.time.LocalDate
 
+internal fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,
+    loaded: Boolean, update: Boolean, inPlace: Boolean) = checkNotNull(
+    NativeCore.chapterStep(current, total, forward, position, loaded, update, inPlace)
+)
+
 internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<Int>) {
     val gaps = checkNotNull(NativeCore.cacheGaps(start, end, running.toIntArray()))
     for (pair in gaps.indices step 2) {

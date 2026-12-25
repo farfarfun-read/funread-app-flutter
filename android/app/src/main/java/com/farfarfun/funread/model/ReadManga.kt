@@ -4,6 +4,7 @@ import com.farfarfun.funread.api.MangaLoad
 import com.farfarfun.funread.api.mangaLoad
 import com.farfarfun.funread.api.mangaPosition
 import com.farfarfun.funread.api.mangaRows
+import com.farfarfun.funread.api.chapterStep
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
@@ -246,53 +247,41 @@ object ReadManga : CoroutineScope by MainScope() {
     /**
      * 加载下一章
      */
-    fun moveToNextChapter(toFirst: Boolean = false): Boolean {
-        if (durChapterIndex < simulatedChapterSize - 1) {
-            if (toFirst) {
-                mCallback?.showLoading()
-                durChapterPos = 0
-            }
-            durChapterIndex++
-            prevMangaChapter = curMangaChapter
-            curMangaChapter = nextMangaChapter
-            nextMangaChapter = null
-            if (curMangaChapter == null) {
-                mCallback?.startLoad()
-                loadContent(durChapterIndex)
-            } else {
-                mCallback?.upContent()
-            }
-            loadContent(durChapterIndex + 1)
-            saveRead()
-            AppLog.putDebug("moveToNextChapter-curPageChanged()")
-            curPageChanged()
-            return true
-        } else {
-            AppLog.putDebug("跳转下一章失败,没有下一章")
+    fun moveToNextChapter(toFirst: Boolean = false) = moveChapter(true, toFirst)
+
+    fun moveToPrevChapter(toFirst: Boolean = false) = moveChapter(false, toFirst)
+
+    private fun moveChapter(forward: Boolean, toFirst: Boolean): Boolean {
+        val adjacent = if (forward) nextMangaChapter else prevMangaChapter
+        val (target, _, preload) = chapterStep(durChapterIndex, simulatedChapterSize, forward,
+            0, adjacent != null, update = true, inPlace = true)
+        if (target < 0) {
+            if (forward) AppLog.putDebug("跳转下一章失败,没有下一章")
             return false
         }
-    }
-
-    fun moveToPrevChapter(toFirst: Boolean = false): Boolean {
-        if (durChapterIndex > 0) {
-            if (toFirst) {
-                mCallback?.showLoading()
-                durChapterPos = 0
-            }
-            durChapterIndex--
-            nextMangaChapter = curMangaChapter
-            curMangaChapter = prevMangaChapter
-            prevMangaChapter = null
-            if (curMangaChapter == null) {
-                loadContent(durChapterIndex)
-            } else {
-                mCallback?.upContent()
-            }
-            loadContent(durChapterIndex - 1)
-            saveRead()
-            return true
+        if (toFirst) {
+            mCallback?.showLoading()
+            durChapterPos = 0
         }
-        return false
+        durChapterIndex = target
+        if (forward) {
+            prevMangaChapter = curMangaChapter
+            nextMangaChapter = null
+        } else {
+            nextMangaChapter = curMangaChapter
+            prevMangaChapter = null
+        }
+        curMangaChapter = adjacent
+        if (adjacent == null) {
+            if (forward) mCallback?.startLoad()
+            loadContent(target)
+        } else {
+            mCallback?.upContent()
+        }
+        if (preload in 0 until chapterSize) loadContent(preload)
+        saveRead()
+        if (forward) curPageChanged()
+        return true
     }
 
     fun curPageChanged() {
