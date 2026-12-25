@@ -56,8 +56,10 @@ jobs:
       - name: Flutter with native Rust library
         run: |
           flutter pub get --enforce-lockfile
-          flutter analyze --no-pub
-          flutter test --no-pub --reporter expanded
+          status=0
+          flutter analyze --no-pub || status=1
+          flutter test --no-pub --reporter expanded || status=1
+          exit "$status"
 
   android:
     needs: core

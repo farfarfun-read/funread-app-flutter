@@ -64,11 +64,14 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
     try {
       final items = await _channel.invokeListMethod<Map>('menu');
       if (!anchor.mounted || items == null) return;
-      final box = anchor.findRenderObject() as RenderBox;
-      final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox;
-      final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
       final selected = await showMenu<int>(
-        context: anchor, position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+        context: anchor,
+        positionBuilder: (_, _) {
+          final box = anchor.findRenderObject() as RenderBox;
+          final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox;
+          final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+          return RelativeRect.fromRect(rect, Offset.zero & overlay.size);
+        },
         items: [
           for (final item in items)
             if (!pinned.contains(item['id']))
