@@ -73,13 +73,15 @@ internal suspend fun SourceCatalog.fallback(rows: List<SearchBook>, type: Int?):
 }
 
 internal suspend fun changeShelfSource(
-    books: List<Book>, source: BookSource, seconds: Int, progress: suspend (String) -> Unit
+    books: List<Book>, sourceUrl: String, seconds: Int, progress: suspend (String) -> Unit
 ) {
     for ((index, book) in books.withIndex()) {
         currentCoroutineContext().ensureActive()
         progress("${index + 1} / ${books.size}")
-        val wait = batchSourceDelay(book.isLocal, book.origin == source.bookSourceUrl, seconds)
+        val wait = batchSourceDelay(book.isLocal, book.origin == sourceUrl, seconds)
         if (wait < 0) continue
+        val source = appDb.bookSourceDao.getBookSource(sourceUrl)?.takeIf { it.enabled }
+            ?: throw NoStackTraceException("书源不存在或已禁用")
         try {
             val next = WebBook.preciseSearchAwait(source, book.name, book.author).getOrThrow()
             if (next.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, next)
@@ -88,7 +90,7 @@ internal suspend fun changeShelfSource(
             val current = appDb.bookDao.getBook(book.bookUrl) ?: continue
             if (!current.sameSourceBook(book)) continue
             currentCoroutineContext().ensureActive()
-            current.switchSourceTo(next, toc, requireStored = true)
+            current.switchSourceTo(next, toc, requireStored = true, batchSource = sourceUrl)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             AppLog.put("《${book.name}》换源失败\n${e.localizedMessage}", e, true)

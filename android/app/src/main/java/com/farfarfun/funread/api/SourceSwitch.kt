@@ -11,12 +11,19 @@ import com.farfarfun.funread.model.ReadBook
 
 internal enum class SourceChoice { Ignore, Confirm, Switch }
 
-internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>, requireStored: Boolean = false) {
+internal fun Book?.switchSourceTo(
+    book: Book, toc: List<BookChapter>, requireStored: Boolean = false, batchSource: String? = null
+) {
     require(toc.isNotEmpty() && toc.all { it.bookUrl == book.bookUrl }) { "换源目录为空或与书籍不匹配" }
     val previous = this
     previous?.migrateTo(book, toc)
     book.removeType(BookType.updateError)
     appDb.runInTransaction {
+        if (batchSource != null) {
+            check(book.origin == batchSource && appDb.bookSourceDao.getBookSourcePart(batchSource)?.enabled == true) {
+                "换源目标已禁用、删除或与所选书源不匹配"
+            }
+        }
         // REPLACE also deletes rows conflicting with the unique name/author index.
         val byUrl = appDb.bookDao.getBook(book.bookUrl)
         check(byUrl == null || byUrl.bookUrl == previous?.bookUrl ||

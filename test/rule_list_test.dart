@@ -72,7 +72,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Sort'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.done), findsOneWidget);
+    final sorting = tester.widgetList<CheckedPopupMenuItem<int>>(find.byType(CheckedPopupMenuItem<int>));
+    expect(sorting.where((item) => item.checked).map((item) => item.value), [6]);
     await tester.tap(find.text('Name'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, {'item': 7});

@@ -10,7 +10,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.enabledSourceRows
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.DialogSourcePickerBinding
 import com.farfarfun.funread.help.config.AppConfig
@@ -69,7 +68,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
     }
 
     internal fun choose(item: BookSourcePart) {
-        item.getBookSource()?.let { callback?.sourceOnClick(it) }
+        callback?.sourceOnClick(item.bookSourceUrl)
         dismissAllowingStateLoss()
     }
 
@@ -79,7 +78,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
         }
 
     interface Callback {
-        fun sourceOnClick(source: BookSource)
+        fun sourceOnClick(sourceUrl: String)
     }
 
 }

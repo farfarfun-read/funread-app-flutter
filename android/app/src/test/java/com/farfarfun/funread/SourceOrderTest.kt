@@ -26,7 +26,7 @@ class SourceOrderTest {
         val books = listOf(current, current.copy(origin = "loc_book", type = 0), current.copy(type = 256))
         val seen = mutableListOf<String>()
         kotlinx.coroutines.withTimeout(3000) {
-            com.farfarfun.funread.api.changeShelfSource(books, source, 9999) { seen.add(it) }
+            com.farfarfun.funread.api.changeShelfSource(books, source.bookSourceUrl, 9999) { seen.add(it) }
         }
         assertEquals(listOf("1 / 3", "2 / 3", "3 / 3"), seen)
         assertEquals(9_999_000L, NativeCore.batchSourceDelay(false, false, 9999))

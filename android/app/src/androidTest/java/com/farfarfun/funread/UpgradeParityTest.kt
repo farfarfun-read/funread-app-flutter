@@ -517,7 +517,22 @@ class UpgradeParityTest {
             check(runCatching { old.switchSourceTo(target, listOf(next), requireStored = true) }.isFailure)
             check(books.getBook(old.bookUrl)?.name == "CI renamed" && !books.has(target.bookUrl))
             books.update(edited)
-            old.switchSourceTo(target, listOf(next), requireStored = true)
+            val source = com.farfarfun.funread.data.entities.BookSource(
+                bookSourceUrl = "ci://batch/target", bookSourceName = "CI batch", enabled = false)
+            val sources = appDb.bookSourceDao
+            check(sources.getBookSource(source.bookSourceUrl) == null)
+            fun switchBatch() = old.switchSourceTo(target.copy(origin = source.bookSourceUrl),
+                listOf(next), requireStored = true, batchSource = source.bookSourceUrl)
+            check(runCatching { switchBatch() }.isFailure)
+            sources.insert(source)
+            try {
+                check(runCatching { switchBatch() }.isFailure)
+                check(books.has(old.bookUrl) && !books.has(target.bookUrl))
+                sources.enable(source.bookSourceUrl, true)
+                switchBatch()
+            } finally {
+                sources.delete(source)
+            }
             check(books.getBook(old.bookUrl) == null)
             val switched = checkNotNull(books.getBook(target.bookUrl))
             check(switched.group == 7L && switched.order == 12 && !switched.canUpdate)

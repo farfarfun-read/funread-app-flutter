@@ -10,12 +10,12 @@ import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.removeShelfBooks
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.api.changeShelfSource
 import com.farfarfun.funread.help.config.AppConfig
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.SourceLookup
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers.IO
@@ -60,11 +60,16 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
         }
     }
 
-    fun changeSource(books: List<Book>, source: BookSource) {
+    fun changeSource(books: List<Book>, sourceUrl: String) {
         val targets = books.map { it.copy() }
         changes.start {
-            changeShelfSource(targets, source, AppConfig.batchChangeSourceDelay) { text ->
-                withContext(Main) { batchChangeSourceProcessLiveData.value = text }
+            try {
+                changeShelfSource(targets, sourceUrl, AppConfig.batchChangeSourceDelay) { text ->
+                    withContext(Main) { batchChangeSourceProcessLiveData.value = text }
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                context.toastOnUi(e.localizedMessage)
             }
         }
     }

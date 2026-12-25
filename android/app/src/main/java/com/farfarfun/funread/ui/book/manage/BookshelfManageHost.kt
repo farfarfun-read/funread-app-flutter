@@ -12,7 +12,6 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
 import com.farfarfun.funread.api.shelfBooks
 import com.farfarfun.funread.api.shelfGroups
@@ -236,8 +235,8 @@ abstract class BookshelfManageHost :
         }
     }
 
-    override fun sourceOnClick(source: BookSource) {
-        viewModel.changeSource(adapter.selection, source)
+    override fun sourceOnClick(sourceUrl: String) {
+        viewModel.changeSource(adapter.selection, sourceUrl)
     }
 
 }
