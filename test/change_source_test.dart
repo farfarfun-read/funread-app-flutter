@@ -19,9 +19,12 @@ void main() {
         if (call.method == 'config') {
           return {
             'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xff888888,
+            'title': 'Title', 'author': 'Writer', 'screen': pixel, 'refresh': pixel, 'stop': pixel,
             'primary': 0xff111111, 'chapter': chapter, 'praise': pixel, 'check': pixel,
             'red': 0xffff0000, 'lightRed': 0xffffcccc, 'blue': 0xff0000ff, 'lightBlue': 0xffccccff,
-            'labels': {for (final key in ['like', 'dislike', 'top', 'bottom', 'edit', 'disable', 'delete']) key: key},
+            'labels': {for (final key in ['like', 'dislike', 'top', 'bottom', 'edit', 'disable', 'delete',
+              'screen', 'refresh', 'stop', 'up', 'down', 'more', 'manage', 'refreshList', 'checkAuthor',
+              'loadWords', 'loadInfo', 'loadToc', 'group', 'all', 'close']) key: key},
           };
         }
         if (call.method == 'ready') {
@@ -38,6 +41,8 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: ChangeSourceResults()));
       await tester.pumpAndSettle();
+      expect(find.text('Writer'), chapter ? findsNothing : findsOneWidget);
+      expect(tester.widget<Text>(find.text('Title')).style!.color, Colors.white);
       expect(find.text('300 字'), findsOneWidget);
       await tester.tap(find.text('Source 0'));
       await tester.pump();
@@ -67,6 +72,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.last.method, 'delete');
       expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
+      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
+        const MethodCall('panel', {'groups': ['fiction'], 'progress': '2 / 4', 'loadWords': true})), null);
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 4'), findsOneWidget);
+      await tester.tap(find.byTooltip('more'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('fiction'));
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments, {'key': 'group', 'value': 'fiction'});
+      await tester.tap(find.byTooltip('screen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'new');
+      expect(calls.last.arguments, {'key': 'screen', 'value': 'new'});
+      await tester.tap(find.byTooltip('close'));
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments, {'key': 'screen', 'value': ''});
     });
   }
 }

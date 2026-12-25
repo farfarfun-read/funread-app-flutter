@@ -17,6 +17,8 @@ class ChangeSourceResults extends StatefulWidget {
 class _ChangeSourceState extends State<ChangeSourceResults> {
   final _controller = ScrollController();
   Map? _config;
+  Map _panel = {};
+  bool _filtering = false;
   List<Map> _rows = [];
   String? _error;
 
@@ -32,8 +34,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         if (firstChanged) _scroll('top');
       } else if (call.method == 'dismissPicker' && mounted && Navigator.canPop(context)) {
         Navigator.pop(context);
-      } else if (call.method == 'scroll') {
-        _scroll(call.arguments);
+      } else if (call.method == 'panel' && mounted) {
+        setState(() => _panel = call.arguments);
       }
     });
     _load();
@@ -120,18 +122,115 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     if (mounted && action != null) await _act(row, action);
   }
 
+  Future<void> _command(String key, [String? value]) async {
+    try {
+      await _channel.invokeMethod<void>('command', {'key': key, 'value': ?value});
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? e.code);
+    }
+  }
+
+  Future<void> _options({bool groups = false}) async {
+    final labels = _config!['labels'];
+    final names = List<String>.from(_panel['groups'] ?? const []);
+    final group = names.contains(_panel['group']) ? _panel['group'] : '';
+    final size = MediaQuery.sizeOf(context);
+    await _channel.invokeMethod<void>('pickerOpened');
+    String? choice;
+    try {
+      if (!mounted) return;
+      choice = await showMenu<String>(
+        context: context, position: RelativeRect.fromLTRB(size.width, 0, 0, size.height),
+        items: groups ? [
+          for (final name in ['', ...names])
+            CheckedPopupMenuItem(value: name, checked: group == name,
+              child: Text(name.isEmpty ? labels['all'] : name)),
+        ] : [
+          for (final key in ['manage', 'refreshList', 'checkAuthor', 'loadWords', 'loadInfo', 'loadToc'])
+            if (_panel[key] is bool)
+              CheckedPopupMenuItem(value: key, checked: _panel[key], child: Text(labels[key]))
+            else
+              PopupMenuItem(value: key, child: Text(labels[key])),
+          PopupMenuItem(value: 'group', child: Text(group == '' || _config!['chapter']
+              ? labels['group'] : "${labels['group']}($group)")),
+          PopupMenuItem(value: 'close', child: Text(labels['close'])),
+        ],
+      );
+    } finally {
+      await _channel.invokeMethod<void>('pickerClosed');
+    }
+    if (choice == null || !mounted) return;
+    if (groups) {
+      await _command('group', choice);
+    } else if (choice == 'group') {
+      await _options(groups: true);
+    } else {
+      await _command(choice);
+    }
+  }
+
+  Widget _toolbar(Map config) {
+    final labels = config['labels'];
+    final color = readerBrightness(Color(config['primary'])) == Brightness.light ? Colors.black87 : Colors.white;
+    final running = _panel['searching'] == true;
+    final action = running ? 'stop' : 'refresh';
+    Widget icon(String key, VoidCallback tap) => IconButton(tooltip: labels[key], onPressed: tap,
+      icon: ImageIcon(MemoryImage(config[key]), color: color));
+    Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
+    return Material(color: Color(config['primary']), elevation: (config['elevation'] ?? 0).toDouble(),
+      child: SizedBox(height: kToolbarHeight, child: Row(children: [
+        if (_filtering) ...[
+          IconButton(tooltip: labels['close'], icon: Icon(Icons.close, color: color), onPressed: () {
+            setState(() => _filtering = false);
+            _command('screen', '');
+          }),
+          Expanded(child: TextField(autofocus: true, style: TextStyle(color: color),
+            decoration: InputDecoration(hintText: labels['screen'], hintStyle: TextStyle(color: color)),
+            onChanged: (text) => _command('screen', text))),
+        ] else ...[
+          if (!config['chapter']) BackButton(color: color, onPressed: () => _command('close'))
+          else const SizedBox(width: 16),
+          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              title(config['title'], 20),
+              if (!config['chapter'] && config['author'] != '') title(config['author'], 14),
+            ])),
+          icon('screen', () => setState(() => _filtering = true)),
+        ],
+        icon(action, () => _command('startStop')),
+        IconButton(tooltip: labels['more'], icon: Icon(Icons.more_vert, color: color), onPressed: () => _options()),
+      ])));
+  }
+
   @override
   Widget build(BuildContext context) {
     final config = _config;
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     if (config == null) return const SizedBox.shrink();
+    final text = Color(config['text']);
+    Widget arrow(String key, IconData icon, String target) => SizedBox.square(dimension: 36,
+      child: IconButton(padding: EdgeInsets.zero, tooltip: config['labels'][key],
+        icon: Icon(icon, color: text), onPressed: () => _scroll(target)));
     return ReaderTheme(config: config, child: Scaffold(
       backgroundColor: Color(config['background']),
-      body: Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
-        padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
-        itemExtentBuilder: (i, _) => _height(_rows[i]),
-        itemBuilder: (_, i) => Builder(builder: (context) => _item(context, _rows[i], config)),
-      )),
+      body: Column(children: [
+        _toolbar(config),
+        SizedBox(height: 2, child: _panel['searching'] == true ? const LinearProgressIndicator() : null),
+        Expanded(child: Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
+          padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
+          itemExtentBuilder: (i, _) => _height(_rows[i]),
+          itemBuilder: (_, i) => Builder(builder: (context) => _item(context, _rows[i], config)),
+        ))),
+        SizedBox(height: 36, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(children: [
+            Expanded(child: InkWell(onTap: () => _scroll('current'), child: Container(
+              alignment: AlignmentDirectional.centerStart, padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(_panel['progress'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: text, fontSize: 12))))),
+            arrow('up', Icons.arrow_drop_up, 'top'), arrow('down', Icons.arrow_drop_down, 'bottom'),
+          ]))),
+      ]),
     ));
   }
 

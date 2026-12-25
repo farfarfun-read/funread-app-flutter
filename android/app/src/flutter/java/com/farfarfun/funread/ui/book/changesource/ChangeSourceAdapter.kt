@@ -1,9 +1,6 @@
 package com.farfarfun.funread.ui.book.changesource
 
 import android.view.View
-import androidx.fragment.app.DialogFragment
-import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -12,19 +9,18 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.alert
 import io.flutter.plugin.common.MethodCall
 
-class ChangeSourceAdapter(private val host: Fragment, private val actions: SourceActions) {
+class ChangeSourceAdapter(private val host: SourceDialog) {
     private var books = emptyList<SearchBook>()
     val itemCount get() = books.size
     private val panel get() = host.childFragmentManager.findFragmentById(R.id.change_source_results) as? Results
 
-    fun attach(view: RecyclerView) {
-        view.visibility = View.GONE
+    fun attach(@Suppress("UNUSED_PARAMETER") view: View) {
         if (panel == null) {
             host.childFragmentManager.beginTransaction().add(R.id.change_source_results, Results()).commitNow()
         }
     }
 
-    fun scroll(where: String) = panel?.scroll(where)
+    fun updatePanel() { panel?.updatePanel() }
 
     fun setItems(items: List<SearchBook>) {
         books = items.toList()
@@ -37,14 +33,14 @@ class ChangeSourceAdapter(private val host: Fragment, private val actions: Sourc
 
     private fun snapshot(): List<Map<String, Any>> {
         val details = AppConfig.changeSourceLoadWordCount
-        val current = actions.oldBookUrl
+        val current = host.oldBookUrl
         return books.map { book ->
             mapOf(
                 "url" to book.bookUrl, "source" to book.origin,
                 "name" to book.originName, "author" to book.author,
                 "last" to book.getDisplayLastChapterTitle(),
                 "current" to (book.bookUrl == current),
-                "score" to actions.getBookScore(book),
+                "score" to host.getBookScore(book),
                 "words" to book.chapterWordCountText.takeIf { details && !it.isNullOrBlank() }.orEmpty(),
                 "time" to if (details && book.respondTime >= 0)
                     host.getString(R.string.respondTime, book.respondTime) else ""
@@ -53,11 +49,17 @@ class ChangeSourceAdapter(private val host: Fragment, private val actions: Sourc
     }
 
     class Results : ReaderPane("changeSource") {
-        private val host get() = requireParentFragment()
-        private val adapter get() = (host as SourceActions).results
+        private val host get() = requireParentFragment() as SourceDialog
+        private val adapter get() = host.results
         private var ready = false
 
         override val labels = mapOf(
+            "screen" to R.string.screen, "refresh" to R.string.refresh, "stop" to R.string.stop,
+            "manage" to R.string.book_source_manage, "refreshList" to R.string.refresh_list,
+            "checkAuthor" to R.string.checkAuthor, "loadWords" to R.string.load_word_count,
+            "loadInfo" to R.string.load_info, "loadToc" to R.string.load_toc,
+            "group" to R.string.group, "all" to R.string.all_source, "close" to R.string.close,
+            "more" to R.string.more_menu, "up" to R.string.go_to_top, "down" to R.string.go_to_bottom,
             "like" to R.string.like_source, "dislike" to R.string.not_like_source,
             "top" to R.string.to_top, "bottom" to R.string.to_bottom, "edit" to R.string.edit_source,
             "disable" to R.string.disable_source, "delete" to R.string.delete_source
@@ -65,7 +67,11 @@ class ChangeSourceAdapter(private val host: Fragment, private val actions: Sourc
 
         override fun settings() = with(requireContext()) {
             mapOf(
-                "chapter" to (host is ChangeChapterSourceDialog),
+                "chapter" to host.chapterMode,
+                "title" to host.heading, "author" to host.viewModel.author,
+                "screen" to drawableBytes(R.drawable.ic_screen),
+                "refresh" to drawableBytes(R.drawable.ic_refresh_black_24dp),
+                "stop" to drawableBytes(R.drawable.ic_stop_black_24dp),
                 "praise" to drawableBytes(R.drawable.ic_praise),
                 "check" to drawableBytes(R.drawable.ic_check),
                 "red" to getColor(R.color.md_red_A200), "lightRed" to getColor(R.color.md_red_100),
@@ -77,27 +83,38 @@ class ChangeSourceAdapter(private val host: Fragment, private val actions: Sourc
             if (ready) channel.invokeMethod("rows", adapter.snapshot())
         }
 
-        fun scroll(where: String) {
-            if (ready) channel.invokeMethod("scroll", where)
+        fun updatePanel() {
+            if (ready) channel.invokeMethod("panel", mapOf(
+                "searching" to host.searching, "progress" to host.progress,
+                "groups" to host.groups, "group" to AppConfig.searchGroup,
+                "checkAuthor" to AppConfig.changeSourceCheckAuthor,
+                "loadInfo" to AppConfig.changeSourceLoadInfo, "loadToc" to AppConfig.changeSourceLoadToc,
+                "loadWords" to AppConfig.changeSourceLoadWordCount
+            ))
         }
 
         override suspend fun handle(call: MethodCall): Any? {
             if (call.method == "ready") {
                 ready = true
+                updatePanel()
                 return adapter.snapshot()
             }
             if (call.method == "pickerOpened") {
-                capturePickerBack((host as DialogFragment).dialog)
+                capturePickerBack(host.dialog)
                 return null
             }
             if (call.method == "pickerClosed") {
                 releasePickerBack()
                 return null
             }
+            if (call.method == "command") {
+                host.command(requireNotNull(call.argument<String>("key")), call.argument<String>("value").orEmpty())
+                return null
+            }
             val url = call.argument<String>("url")
             val source = call.argument<String>("source")
             val book = adapter.books.firstOrNull { it.bookUrl == url && it.origin == source } ?: return null
-            val actions = adapter.actions
+            val actions = adapter.host
             when (call.method) {
                 "select" -> actions.selectSource(book)
                 "score" -> actions.setBookScore(book, requireNotNull(call.argument<Int>("score")).also {

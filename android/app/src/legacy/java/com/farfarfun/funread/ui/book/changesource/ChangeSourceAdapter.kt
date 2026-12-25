@@ -7,7 +7,16 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.isVisible
 import androidx.core.os.bundleOf
-import androidx.fragment.app.Fragment
+import android.view.Menu
+import android.widget.TextView
+import androidx.appcompat.widget.SearchView
+import androidx.appcompat.widget.Toolbar
+import com.farfarfun.funread.ui.widget.anima.RefreshProgressBar
+import com.farfarfun.funread.utils.applyTint
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.lib.theme.elevation
+import com.farfarfun.funread.utils.ColorUtils
+import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -29,11 +38,61 @@ import splitties.views.onLongClick
 
 
 class ChangeSourceAdapter(
-    private val host: Fragment,
-    private val callBack: SourceActions
+    private val host: SourceDialog
 ) : DiffRecyclerAdapter<SearchBook, ItemChangeSourceBinding>(host.requireContext()) {
 
-    fun attach(view: RecyclerView) {
+    fun attach(root: View) {
+        val bar = root.findViewById<Toolbar>(R.id.tool_bar)
+        bar.setBackgroundColor(host.primaryColor)
+        bar.elevation = context.elevation
+        fun title() {
+            bar.title = host.heading
+            if (!host.chapterMode) {
+                bar.subtitle = host.viewModel.author
+                bar.setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
+                bar.navigationIcon?.mutate()?.let {
+                    DrawableCompat.setTint(it, context.getPrimaryTextColor(ColorUtils.isColorLight(host.primaryColor)))
+                }
+                bar.setNavigationContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)
+                bar.setNavigationOnClickListener { host.command("close") }
+            }
+        }
+        title()
+        bar.inflateMenu(R.menu.change_source)
+        val search = bar.menu.findItem(R.id.menu_screen).actionView as SearchView
+        search.setOnCloseListener { title(); false }
+        search.setOnSearchClickListener {
+            bar.title = ""
+            bar.subtitle = ""
+            bar.navigationIcon = null
+        }
+        search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?) = false
+            override fun onQueryTextChange(newText: String?): Boolean {
+                host.viewModel.screen(newText)
+                return false
+            }
+        })
+        bar.setOnMenuItemClickListener { item ->
+            val key = when (item.itemId) {
+                R.id.menu_check_author -> "checkAuthor"
+                R.id.menu_load_info -> "loadInfo"
+                R.id.menu_load_toc -> "loadToc"
+                R.id.menu_load_word_count -> "loadWords"
+                R.id.menu_start_stop -> "startStop"
+                R.id.menu_source_manage -> "manage"
+                R.id.menu_refresh_list -> "refreshList"
+                R.id.menu_close -> "close"
+                else -> return@setOnMenuItemClickListener false
+            }
+            host.command(key)
+            true
+        }
+        root.findViewById<View>(R.id.tv_dur).setOnClickListener { scroll("current") }
+        root.findViewById<View>(R.id.iv_top).setOnClickListener { scroll("top") }
+        root.findViewById<View>(R.id.iv_bottom).setOnClickListener { scroll("bottom") }
+        updatePanel()
+        val view = root.findViewById<RecyclerView>(R.id.recycler_view)
         view.addItemDecoration(VerticalDivider(context))
         view.adapter = this
         registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
@@ -47,13 +106,42 @@ class ChangeSourceAdapter(
         })
     }
 
-    fun scroll(where: String) {
+    fun updatePanel() {
+        val root = host.view ?: return
+        val bar = root.findViewById<Toolbar>(R.id.tool_bar)
+        val menu = bar.menu
+        root.findViewById<TextView>(R.id.tv_dur).text = host.progress
+        root.findViewById<RefreshProgressBar>(R.id.refresh_progress_bar).isAutoLoading = host.searching
+        menu.findItem(R.id.menu_check_author).isChecked = AppConfig.changeSourceCheckAuthor
+        menu.findItem(R.id.menu_load_info).isChecked = AppConfig.changeSourceLoadInfo
+        menu.findItem(R.id.menu_load_toc).isChecked = AppConfig.changeSourceLoadToc
+        menu.findItem(R.id.menu_load_word_count).isChecked = AppConfig.changeSourceLoadWordCount
+        menu.findItem(R.id.menu_start_stop).apply {
+            setTitle(if (host.searching) R.string.stop else R.string.refresh)
+            setIcon(if (host.searching) R.drawable.ic_stop_black_24dp else R.drawable.ic_refresh_black_24dp)
+        }
+        val selected = AppConfig.searchGroup.takeIf { it in host.groups }.orEmpty()
+        val group = menu.findItem(R.id.menu_group)
+        group.title = host.getString(R.string.group) + if (selected.isEmpty() || host.chapterMode) "" else "($selected)"
+        group.subMenu?.apply {
+            removeGroup(R.id.source_group)
+            for (name in listOf("") + host.groups) {
+                val item = add(R.id.source_group, Menu.NONE, Menu.NONE, name.ifEmpty { host.getString(R.string.all_source) })
+                item.isChecked = name == selected
+                item.setOnMenuItemClickListener { host.command("group", name); true }
+            }
+            setGroupCheckable(R.id.source_group, true, true)
+        }
+        menu.applyTint(context)
+    }
+
+    private fun scroll(where: String) {
         val view = host.requireView().findViewById<RecyclerView>(R.id.recycler_view)
         when (where) {
             "top" -> view.scrollToPosition(0)
             "bottom" -> view.scrollToPosition(itemCount - 1)
             "current" -> {
-                val index = getItems().indexOfFirst { it.bookUrl == callBack.oldBookUrl }
+                val index = getItems().indexOfFirst { it.bookUrl == host.oldBookUrl }
                 if (index >= 0) (view.layoutManager as LinearLayoutManager)
                     .scrollToPositionWithOffset(index, 60.dpToPx())
             }
@@ -61,7 +149,7 @@ class ChangeSourceAdapter(
     }
 
     fun refreshCurrent() {
-        notifyItemRangeChanged(0, itemCount, bundleOf("upCurSource" to callBack.oldBookUrl))
+        notifyItemRangeChanged(0, itemCount, bundleOf("upCurSource" to host.oldBookUrl))
     }
 
 
@@ -96,7 +184,7 @@ class ChangeSourceAdapter(
                 tvLast.text = item.getDisplayLastChapterTitle()
                 tvCurrentChapterWordCount.text = item.chapterWordCountText
                 tvRespondTime.text = context.getString(R.string.respondTime, item.respondTime)
-                if (callBack.oldBookUrl == item.bookUrl) {
+                if (host.oldBookUrl == item.bookUrl) {
                     ivChecked.visible()
                 } else {
                     ivChecked.invisible()
@@ -108,7 +196,7 @@ class ChangeSourceAdapter(
                         when (it) {
                             "name" -> tvOrigin.text = item.originName
                             "latest" -> tvLast.text = item.getDisplayLastChapterTitle()
-                            "upCurSource" -> if (callBack.oldBookUrl == item.bookUrl) {
+                            "upCurSource" -> if (host.oldBookUrl == item.bookUrl) {
                                 ivChecked.visible()
                             } else {
                                 ivChecked.invisible()
@@ -117,7 +205,7 @@ class ChangeSourceAdapter(
                     }
                 }
             }
-            val score = callBack.getBookScore(item)
+            val score = host.getBookScore(item)
             if (score > 0) {
                 binding.ivBad.gone()
                 binding.ivGood.visible()
@@ -176,7 +264,7 @@ class ChangeSourceAdapter(
                 )
                 binding.ivBad.gone()
                 getItem(holder.layoutPosition)?.let {
-                    callBack.setBookScore(it, 1)
+                    host.setBookScore(it, 1)
                 }
             } else {
                 DrawableCompat.setTint(
@@ -185,7 +273,7 @@ class ChangeSourceAdapter(
                 )
                 binding.ivBad.visible()
                 getItem(holder.layoutPosition)?.let {
-                    callBack.setBookScore(it, 0)
+                    host.setBookScore(it, 0)
                 }
             }
         }
@@ -197,7 +285,7 @@ class ChangeSourceAdapter(
                 )
                 binding.ivGood.gone()
                 getItem(holder.layoutPosition)?.let {
-                    callBack.setBookScore(it, -1)
+                    host.setBookScore(it, -1)
                 }
             } else {
                 DrawableCompat.setTint(
@@ -206,13 +294,13 @@ class ChangeSourceAdapter(
                 )
                 binding.ivGood.visible()
                 getItem(holder.layoutPosition)?.let {
-                    callBack.setBookScore(it, 0)
+                    host.setBookScore(it, 0)
                 }
             }
         }
         holder.itemView.setOnClickListener {
             getItem(holder.layoutPosition)?.let {
-                callBack.selectSource(it)
+                host.selectSource(it)
             }
         }
         holder.itemView.onLongClick {
@@ -227,29 +315,29 @@ class ChangeSourceAdapter(
         popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.menu_top_source -> {
-                    callBack.topSource(searchBook)
+                    host.topSource(searchBook)
                 }
 
                 R.id.menu_bottom_source -> {
-                    callBack.bottomSource(searchBook)
+                    host.bottomSource(searchBook)
                 }
 
                 R.id.menu_edit_source -> {
-                    callBack.editSource(searchBook)
+                    host.editSource(searchBook)
                 }
 
                 R.id.menu_disable_source -> {
-                    callBack.disableSource(searchBook)
+                    host.disableSource(searchBook)
                 }
 
                 R.id.menu_delete_source -> if (host is ChangeChapterSourceDialog) {
-                    callBack.deleteSource(searchBook)
+                    host.deleteSource(searchBook)
                     updateItems(0, itemCount, listOf<Int>())
                 } else context.alert(R.string.draw) {
                     setMessage(context.getString(R.string.sure_del) + "\n" + searchBook.originName)
                     noButton()
                     yesButton {
-                        callBack.deleteSource(searchBook)
+                        host.deleteSource(searchBook)
                         updateItems(0, itemCount, listOf<Int>())
                     }
                 }

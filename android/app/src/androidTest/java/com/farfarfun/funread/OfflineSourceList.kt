@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import android.os.SystemClock
 import android.widget.PopupMenu
 import android.widget.TextView
@@ -203,20 +206,58 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
         dao.insert(*books.toTypedArray())
         for (chapter in listOf(false, true)) {
             ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
-                val dialog = if (chapter) ChangeChapterSourceDialog(first.name, first.author, 1, "CI Next")
+                val dialog: androidx.fragment.app.DialogFragment = if (chapter) ChangeChapterSourceDialog(first.name, first.author, 1, "CI Next")
                     else ChangeBookSourceDialog(first.name, first.author)
                 scenario.onActivity { dialog.showNow(it.supportFragmentManager, "ciSwitch") }
                 expectVisible("CI Option 0", "CI Option 2", "[32] 1200",
                     context.getString(R.string.respondTime, 14), absent = "CI Option 1")
                 val labels = visibleText(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow))
                 check(labels.indexOf("CI Option 2") < labels.indexOf("CI Option 0"))
+                var flutter = false
+                var lightText = false
                 scenario.onActivity { host ->
+                    lightText = !ColorUtils.isColorLight(host.primaryColor)
                     val toolbar = dialog.requireView().findViewById<Toolbar>(R.id.tool_bar)
+                    if (toolbar == null) {
+                        flutter = true
+                        return@onActivity
+                    }
                     val labels = toolbar.children.filterIsInstance<TextView>().toList()
                     assertEquals(if (chapter) 1 else 2, labels.size)
                     for (label in labels) {
                         assertEquals(!ColorUtils.isColorLight(host.primaryColor),
                             ColorUtils.isColorLight(label.currentTextColor))
+                    }
+                }
+                if (flutter) {
+                    val titles = if (chapter) listOf("CI Next") else listOf(first.name, first.author)
+                    expectVisible(*titles.toTypedArray())
+                    val root = checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)
+                    fun heading(node: AccessibilityNodeInfo, title: String): Rect? {
+                        if (node.text?.toString() == title || node.contentDescription?.toString() == title) {
+                            return Rect().also { node.getBoundsInScreen(it) }
+                        }
+                        for (index in 0 until node.childCount) {
+                            val child = node.getChild(index) ?: continue
+                            heading(child, title)?.let { return it }
+                        }
+                        return null
+                    }
+                    val raw = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    val frame = checkNotNull(raw.copy(Bitmap.Config.ARGB_8888, false))
+                    raw.recycle()
+                    try {
+                        for (title in titles) {
+                            val box = checkNotNull(heading(root, title)) { "Missing heading $title" }
+                            check(box.intersect(0, 0, frame.width, frame.height))
+                            check((box.top until box.bottom).any { y ->
+                                (box.left until box.right).any { x ->
+                                    ColorUtils.isColorLight(frame.getPixel(x, y)) == lightText
+                                }
+                            }) { "Wrong title contrast for $title" }
+                        }
+                    } finally {
+                        frame.recycle()
                     }
                 }
                 capture(if (chapter) "changeChapter" else "changeBook")
