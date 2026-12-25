@@ -14,6 +14,15 @@ pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -
     }
 }
 
+pub(crate) fn detail_type(current: i32, action: i32) -> i32 {
+    const TEMPORARY: i32 = 1 << 10;
+    match action {
+        1 => current | TEMPORARY,
+        2 => current & !TEMPORARY,
+        _ => current,
+    }
+}
+
 pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
     if enabled {
         current
@@ -89,6 +98,16 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shelf_actions_only_touch_the_temporary_bit() {
+        for flags in [0, TEXT | LOCAL, AUDIO | UPDATE_ERROR, IMAGE | WEB_FILE, -1] {
+            assert_eq!(detail_type(flags, 0), flags);
+            let preview = detail_type(flags, 1);
+            assert_eq!(preview, flags | 1024);
+            assert_eq!(detail_type(preview, 2), flags & !1024);
+        }
+    }
 
     #[test]
     fn batch_delay_skips_local_and_current_sources_only() {

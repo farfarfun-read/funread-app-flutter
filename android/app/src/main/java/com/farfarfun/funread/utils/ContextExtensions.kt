@@ -66,13 +66,15 @@ fun Context.startActivityForBook(
     startActivity(readerIntent(book.readerTarget()).apply(configIntent))
 }
 
-internal fun Context.readerIntent(target: ReaderTarget): Intent {
+internal fun Context.readerIntent(target: ReaderTarget, newTask: Boolean = true): Intent {
     val cls = when (target.mode) {
         ReaderTarget.Mode.AUDIO -> AudioPlayActivity::class.java
         ReaderTarget.Mode.MANGA -> ReadMangaActivity::class.java
         ReaderTarget.Mode.TEXT -> ReadBookActivity::class.java
     }
-    return Intent(this, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("bookUrl", target.url)
+    return Intent(this, cls).putExtra("bookUrl", target.url).apply {
+        if (newTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 }
 
 

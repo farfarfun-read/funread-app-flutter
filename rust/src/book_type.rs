@@ -96,3 +96,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerExit(
 ) -> jint {
     books::reader_exit(shelved != 0, ask != 0, event)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detailType(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    action: jint,
+) -> jint {
+    books::detail_type(current, action)
+}

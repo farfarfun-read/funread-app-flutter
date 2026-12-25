@@ -7,3 +7,9 @@ internal fun updateType(current: Int, enabled: Boolean) =
 
 internal fun assignGroups(current: Long, chosen: Long, append: Boolean) =
     if (append) current or chosen else chosen
+
+internal fun detailType(current: Int, action: DetailWrite) = when (action) {
+    DetailWrite.Save -> current
+    DetailWrite.Preview -> current or BookType.notShelf
+    DetailWrite.Add -> current and BookType.notShelf.inv()
+}

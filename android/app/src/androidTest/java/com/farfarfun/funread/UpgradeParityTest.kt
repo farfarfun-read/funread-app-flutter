@@ -2,6 +2,10 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.api.BookEdit
+import com.farfarfun.funread.api.DetailWrite
+import com.farfarfun.funread.api.persistDetails
+import com.farfarfun.funread.api.replaceDetailChapters
+import com.farfarfun.funread.api.findDetails
 import com.farfarfun.funread.api.saveBookEdit
 import com.farfarfun.funread.api.saveBookSourceEdit
 import com.farfarfun.funread.api.importBookDraft
@@ -455,7 +459,35 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkDetailWrites() {
+        val book = Book(bookUrl = "ci://details", name = "CI Temporary", author = "雪", type = BookType.text)
+        val other = book.copy(bookUrl = "ci://occupied", name = "CI Other")
+        val dao = appDb.bookDao
+        for (row in listOf(book, other)) {
+            check(!dao.has(row.bookUrl) && !dao.has(row.name, row.author))
+        }
+        val chapter = BookChapter(bookUrl = book.bookUrl, url = "one", title = "第一章")
+        try {
+            val preview = persistDetails(book, listOf(chapter), DetailWrite.Preview)
+            check(preview.type == (BookType.text or BookType.notShelf))
+            check(!findDetails(book.name, book.author, other.bookUrl).shelved)
+            dao.upProgress(book.bookUrl, 42)
+            val saved = persistDetails(preview, listOf(chapter), DetailWrite.Add)
+            check(saved.durChapterPos == 42 && saved.type == BookType.text)
+            check(findDetails("", "", book.bookUrl).shelved)
+            dao.insert(other)
+            check(runCatching { persistDetails(preview, null, DetailWrite.Preview) }.isFailure)
+            check(runCatching { replaceDetailChapters(saved, other, emptyList()) }.isFailure)
+            check(runCatching { replaceDetailChapters(saved, saved, listOf(chapter.copy(bookUrl = other.bookUrl))) }.isFailure)
+            check(appDb.bookChapterDao.getChapterList(book.bookUrl).single().title == chapter.title)
+            check(dao.getBook(book.bookUrl)?.type == BookType.text)
+        } finally {
+            dao.delete(book, other)
+        }
+    }
+
     private fun checkRuleWrites() {
+        checkDetailWrites()
         checkBookEdits()
         checkAnimatedCover()
         checkSourceEdits()

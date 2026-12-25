@@ -1,7 +1,9 @@
 package com.farfarfun.funread.ui.book.info
 
 import com.farfarfun.funread.base.confirmBookRemoval
-import android.content.Intent
+import com.farfarfun.funread.api.ReaderTarget
+import com.farfarfun.funread.api.readerTarget
+import com.farfarfun.funread.utils.readerIntent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
@@ -11,19 +13,14 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.Theme
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.AppWebDav
-import com.farfarfun.funread.help.book.addType
 import com.farfarfun.funread.help.book.getRemoteUrl
-import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.help.book.isWebFile
@@ -38,13 +35,10 @@ import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.ui.about.AppLogDialog
-import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
 import com.farfarfun.funread.ui.book.changecover.ChangeCoverDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.group.GroupSelectDialog
 import com.farfarfun.funread.ui.book.info.edit.BookInfoEditActivity
-import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
-import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
@@ -125,8 +119,10 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             return@registerForActivityResult
         }
         book?.let { book ->
-            viewModel.bookSource = appDb.bookSourceDao.getBookSource(book.origin)
-            viewModel.refreshBook(book)
+            viewModel.resolveSource(book) {
+                viewModel.bookSource = it
+                viewModel.refreshBook(book)
+            }
         }
     }
     private var chapterChanged = false
@@ -328,12 +324,9 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             "origin" -> {
                 viewModel.getBook()?.let { book ->
                     if (book.isLocal) return@let
-                    if (!appDb.bookSourceDao.has(book.origin)) {
-                        toastOnUi(R.string.error_no_source)
-                        return@let
-                    }
-                    editSourceResult.launch {
-                        putExtra("sourceUrl", book.origin)
+                    viewModel.resolveSource(book) { source ->
+                        if (source == null) toastOnUi(R.string.error_no_source)
+                        else editSourceResult.launch { putExtra("sourceUrl", source.bookSourceUrl) }
                     }
                 }
             }
@@ -349,11 +342,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                 }
                 viewModel.getBook()?.let { book ->
                     if (!viewModel.inBookshelf) {
-                        viewModel.saveBook(book) {
-                            viewModel.saveChapterList {
-                                openChapterList()
-                            }
-                        }
+                        viewModel.prepareReading(book) { openChapterList() }
                     } else {
                         openChapterList()
                     }
@@ -515,39 +504,15 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     }
 
     private fun readBook(book: Book) {
-        if (!viewModel.inBookshelf) {
-            book.addType(BookType.notShelf)
-            viewModel.saveBook(book) {
-                viewModel.saveChapterList {
-                    startReadActivity(book)
-                }
-            }
-        } else {
-            viewModel.saveBook(book) {
-                startReadActivity(book)
-            }
-        }
+        viewModel.prepareReading(book) { startReadActivity(book) }
     }
 
     private fun startReadActivity(book: Book) {
-        when {
-            book.isAudio -> readBookResult.launch(
-                Intent(this, AudioPlayActivity::class.java)
-                    .putExtra("bookUrl", book.bookUrl)
-                    .putExtra("inBookshelf", viewModel.inBookshelf)
-            )
-
-            else -> readBookResult.launch(
-                Intent(
-                    this,
-                    if (!book.isLocal && book.isImage && AppConfig.showMangaUi) ReadMangaActivity::class.java
-                    else ReadBookActivity::class.java
-                )
-                    .putExtra("bookUrl", book.bookUrl)
-                    .putExtra("inBookshelf", viewModel.inBookshelf)
-                    .putExtra("chapterChanged", chapterChanged)
-            )
-        }
+        val target = book.readerTarget()
+        val intent = readerIntent(target, newTask = false)
+            .putExtra("inBookshelf", viewModel.inBookshelf)
+        if (target.mode != ReaderTarget.Mode.AUDIO) intent.putExtra("chapterChanged", chapterChanged)
+        readBookResult.launch(intent)
     }
 
     override val oldBook: Book?

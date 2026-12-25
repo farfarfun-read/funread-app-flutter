@@ -1,5 +1,14 @@
 package com.farfarfun.funread.ui.book.info
 
+import com.farfarfun.funread.api.DetailWrite
+import com.farfarfun.funread.api.acceptDetails
+import com.farfarfun.funread.api.persistDetails
+import com.farfarfun.funread.api.findDetails
+import com.farfarfun.funread.api.shelfDetails
+import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.detailChapters
+import com.farfarfun.funread.api.detailGroups
 import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.api.WebFile
 import com.farfarfun.funread.api.SourceRequests
@@ -18,7 +27,8 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.replaceDetailChapters
+import com.farfarfun.funread.api.saveShelfCover
 import com.farfarfun.funread.api.moveToShelfTop
 import com.farfarfun.funread.api.removeShelfBooks
 import com.farfarfun.funread.data.entities.Book
@@ -31,13 +41,10 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isNotShelf
-import com.farfarfun.funread.help.book.isSameNameAuthor
 import com.farfarfun.funread.help.book.isWebFile
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.updateTo
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.lib.webdav.ObjectNotFoundException
-import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
@@ -62,42 +69,30 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val actionLive = MutableLiveData<String>()
 
     fun initData(intent: Intent) {
-        execute {
-            val name = intent.getStringExtra("name") ?: ""
-            val author = intent.getStringExtra("author") ?: ""
-            val bookUrl = intent.getStringExtra("bookUrl") ?: ""
-            appDb.bookDao.getBook(name, author)?.let {
-                inBookshelf = !it.isNotShelf
-                upBook(it)
-                return@execute
-            }
-            if (bookUrl.isNotBlank()) {
-                appDb.bookDao.getBook(bookUrl)?.let {
-                    inBookshelf = !it.isNotShelf
-                    upBook(it)
-                    return@execute
-                }
-                appDb.searchBookDao.getSearchBook(bookUrl)?.toBook()?.let {
-                    upBook(it)
-                    return@execute
-                }
-            }
-            appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()?.let {
-                upBook(it)
-                return@execute
-            }
-            throw NoStackTraceException("未找到书籍")
+        executeLazy {
+            findDetails(intent.getStringExtra("name").orEmpty(), intent.getStringExtra("author").orEmpty(),
+                intent.getStringExtra("bookUrl").orEmpty())
+        }.onSuccess {
+            inBookshelf = it.shelved
+            upBook(it.book)
         }.onError {
             AppLog.put(it.localizedMessage, it)
             context.toastOnUi(it.localizedMessage)
-        }
+        }.start()
+    }
+
+    fun resolveSource(book: Book, success: (BookSource?) -> Unit) {
+        val origin = book.origin
+        executeLazy { editedBookSource(origin) }.onSuccess {
+            if (bookData.value === book && book.origin == origin) success(it)
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     fun upBook(intent: Intent) {
         execute {
             val name = intent.getStringExtra("name") ?: ""
             val author = intent.getStringExtra("author") ?: ""
-            appDb.bookDao.getBook(name, author)?.let { book ->
+            shelfDetails(name, author)?.let { book ->
                 upBook(book)
             }
         }
@@ -108,11 +103,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             bookData.postValue(book)
             upCoverByRule(book)
             bookSource = if (book.isLocal) null else
-                appDb.bookSourceDao.getBookSource(book.origin)
+                editedBookSource(book.origin)
             if (book.tocUrl.isEmpty() && !book.isLocal) {
                 loadBookInfo(book, runPreUpdateJs = inBookshelf)
             } else {
-                val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)
+                val chapterList = detailChapters(book.bookUrl)
                 if (chapterList.isNotEmpty()) {
                     chapterListData.postValue(chapterList)
                 } else {
@@ -129,11 +124,9 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 if (coverUrl.isNullOrBlank()) {
                     return@execute
                 }
-                book.customCoverUrl = coverUrl
+                if (bookData.value !== book || !book.customCoverUrl.isNullOrBlank()) return@execute
+                if (inBookshelf) book.saveShelfCover(coverUrl) else book.customCoverUrl = coverUrl
                 bookData.postValue(book)
-                if (inBookshelf) {
-                    saveBook(book)
-                }
             }
         }
     }
@@ -193,7 +186,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             }
             WebBook.getBookInfo(scope, bookSource, book, canReName = canReName)
                 .onSuccess(IO) {
-                    val dbBook = appDb.bookDao.getBook(book.name, book.author)
+                    val dbBook = shelfDetails(book.name, book.author)
                     if (!inBookshelf && dbBook != null && !dbBook.isNotShelf && dbBook.origin == book.origin) {
                         /**
                          * book 来自搜索时(inBookshelf == false)，搜索的书名不存在于书架，但是加载详情后，书名更新，存在同名书籍
@@ -227,9 +220,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         if (book.isLocal) {
             execute(scope) {
                 LocalBook.getChapterList(book).let {
-                    appDb.bookDao.update(book)
-                    appDb.bookChapterDao.delByBook(book.bookUrl)
-                    appDb.bookChapterDao.insert(*it.toTypedArray())
+                    replaceDetailChapters(book, book, it)
                     ReadBook.onChapterListUpdated(book)
                     bookData.postValue(book)
                     chapterListData.postValue(it)
@@ -247,15 +238,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             WebBook.getChapterList(scope, bookSource, book, runPreUpdateJs)
                 .onSuccess(IO) {
                     if (inBookshelf) {
-                        appDb.bookDao.replace(oldBook, book)
-                        /**
-                         * runPreUpdateJs 有可能会修改 book 的 bookUrl
-                         */
-                        if (oldBook.bookUrl != book.bookUrl) {
-                            BookHelp.updateCacheFolder(oldBook, book)
-                        }
-                        appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                        appDb.bookChapterDao.insert(*it.toTypedArray())
+                        replaceDetailChapters(oldBook, book, it)
                         ReadBook.onChapterListUpdated(book)
                     }
                     bookData.postValue(book)
@@ -271,7 +254,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
     fun loadGroup(groupId: Long, success: ((groupNames: String?) -> Unit)) {
         execute {
-            appDb.bookGroupDao.getGroupNames(groupId).joinToString(",")
+            detailGroups(groupId)
         }.onSuccess {
             success.invoke(it)
         }
@@ -373,64 +356,27 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         editDetails { current.moveToShelfTop() }
     }
 
-    fun saveBook(book: Book?, success: (() -> Unit)? = null) {
-        book ?: return
-        execute {
-            if (book.order == 0) {
-                book.order = appDb.bookDao.minOrder - 1
-            }
-            appDb.bookDao.getBook(book.name, book.author)?.let {
-                book.durChapterIndex = it.durChapterIndex
-                book.durChapterPos = it.durChapterPos
-                book.durChapterTitle = it.durChapterTitle
-            }
-            book.save()
-            if (ReadBook.book?.isSameNameAuthor(book) == true) {
-                ReadBook.book = book
-            } else if (AudioPlay.book?.isSameNameAuthor(book) == true) {
-                AudioPlay.book = book
-            }
-        }.onSuccess {
-            success?.invoke()
-        }
+    fun saveBook(book: Book) = writeDetails(book, DetailWrite.Save)
+
+    fun prepareReading(book: Book, success: () -> Unit) =
+        writeDetails(book, if (inBookshelf) DetailWrite.Save else DetailWrite.Preview, success)
+
+    fun addToBookshelf(success: () -> Unit) {
+        val book = bookData.value ?: return
+        writeDetails(book, DetailWrite.Add, success)
     }
 
-    fun saveChapterList(success: (() -> Unit)?) {
-        execute {
-            chapterListData.value?.let {
-                appDb.bookChapterDao.insert(*it.toTypedArray())
-            }
+    private fun writeDetails(book: Book, action: DetailWrite, success: (() -> Unit)? = null) {
+        val chapters = if (action == DetailWrite.Save) null else chapterListData.value?.toList()
+        val snapshot = book.copy()
+        executeLazy(context = detailWrites) {
+            persistDetails(snapshot, chapters, action)
         }.onSuccess {
+            if (bookData.value !== book || book.bookUrl != it.bookUrl) return@onSuccess
+            book.acceptDetails(it)
+            if (action == DetailWrite.Add) inBookshelf = true
             success?.invoke()
-        }
-    }
-
-    fun addToBookshelf(success: (() -> Unit)?) {
-        execute {
-            bookData.value?.let { book ->
-                book.removeType(BookType.notShelf)
-                if (book.order == 0) {
-                    book.order = appDb.bookDao.minOrder - 1
-                }
-                appDb.bookDao.getBook(book.name, book.author)?.let {
-                    book.durChapterIndex = it.durChapterIndex
-                    book.durChapterPos = it.durChapterPos
-                    book.durChapterTitle = it.durChapterTitle
-                }
-                if (ReadBook.book?.isSameNameAuthor(book) == true) {
-                    ReadBook.book = book
-                } else if (AudioPlay.book?.isSameNameAuthor(book) == true) {
-                    AudioPlay.book = book
-                }
-                book.save()
-            }
-            chapterListData.value?.let {
-                appDb.bookChapterDao.insert(*it.toTypedArray())
-            }
-            inBookshelf = true
-        }.onSuccess {
-            success?.invoke()
-        }
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     fun getBook(toastNull: Boolean = true): Book? {
@@ -469,11 +415,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun upEditBook() {
-        bookData.value?.let {
-            appDb.bookDao.getBook(it.bookUrl)?.let { book ->
-                bookData.postValue(book)
-            }
-        }
+        val current = bookData.value ?: return
+        executeLazy { editedBook(current.bookUrl) }.onSuccess {
+            if (bookData.value === current && it != null) bookData.value = it
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     private fun changeToLocalBook(localBook: Book): Book {
