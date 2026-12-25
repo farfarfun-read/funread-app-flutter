@@ -23,14 +23,14 @@ import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.setEdgeEffectColor
 
-class BookAdapter(private val callBack: BookshelfManageActivity, private val binding: ActivityArrangeBookBinding) :
+class BookAdapter(private val callBack: BookshelfManageHost, private val binding: ActivityArrangeBookBinding) :
     RecyclerAdapter<Book, ItemArrangeBookBinding>(callBack),
 
     ItemTouchCallback.Callback {
     private val touch = ItemTouchCallback(this)
 
     companion object {
-        fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding) = BookAdapter(activity, binding).apply {
+        fun attach(activity: BookshelfManageHost, binding: ActivityArrangeBookBinding) = BookAdapter(activity, binding).apply {
             binding.selectActionBar.setMainActionText(R.string.move_to_group)
             binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)
             binding.selectActionBar.setOnMenuItemClickListener(activity)

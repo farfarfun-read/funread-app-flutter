@@ -5,6 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
+Future<void> waitForList(WidgetTester tester) async {
+  for (var i = 0; i < 100 && find.byType(ReorderableListView).evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+}
+
 void main() {
   testWidgets('source filter handles typed, dynamic and built-in groups', (tester) async {
     const channel = MethodChannel('funread/rules');
@@ -38,6 +45,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await waitForList(tester);
     await tester.pumpAndSettle();
     Future<void> menu(String label, String item) async {
       await tester.tap(find.byTooltip(label));
@@ -204,6 +212,10 @@ void main() {
           'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
           'text': 0xff111111, 'secondary': 0xff444444, 'books': true,
           'labels': {'assign': 'Group', 'noGroup': 'None', 'delete': 'Delete'},
+          'hint': 'Shelf', 'overflow': 'More', 'groupLabel': 'Groups',
+          'groupIcon': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+          'groupActions': {5: 'Manage'}, 'ruleActions': {9: 'Open title'}, 'checkable': [9],
         };
       }
       if (call.method == 'ready') {
@@ -218,7 +230,18 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await waitForList(tester);
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('shelfGroups', {
+        '1': 'Same', '4611686018427387904': 'Same',
+      })), null);
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Groups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Same').last);
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'shelfGroup');
+    expect(calls.single.arguments, {'id': '4611686018427387904'});
     expect(find.text('CI  A,B'), findsOneWidget);
     expect(find.text('CI  None'), findsOneWidget);
     await tester.tap(find.text('同名').first);
@@ -284,10 +307,7 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
-      for (var i = 0; i < 100 && find.byType(ReorderableListView).evaluate().isEmpty; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump();
-      }
+      await waitForList(tester);
       final icons = find.descendant(of: find.byType(ImageIcon), matching: find.byType(RawImage));
       expect(icons, findsWidgets);
       expect(tester.widgetList<RawImage>(icons).every((icon) => icon.image != null), isTrue);

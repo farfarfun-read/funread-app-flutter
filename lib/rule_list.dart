@@ -18,6 +18,8 @@ class RuleListScreen extends StatefulWidget {
 class _RuleListState extends State<RuleListScreen> {
   final _search = TextEditingController();
   Set<int> _checked = {};
+  String? _hint;
+  Map<String, String> _shelfGroups = {};
   List<String> _groups = [];
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
@@ -36,6 +38,8 @@ class _RuleListState extends State<RuleListScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'hint') setState(() => _hint = call.arguments);
+      if (call.method == 'shelfGroups') setState(() => _shelfGroups = Map<String, String>.from(call.arguments));
       if (call.method == 'checked') setState(() => _checked = Set<int>.from(call.arguments));
       if (call.method == 'groups') setState(() => _groups = List<String>.from(call.arguments));
       if (call.method == 'filter') _setQuery(call.arguments);
@@ -362,7 +366,7 @@ class _RuleListState extends State<RuleListScreen> {
             onSubmitted: (_) => FocusScope.of(context).unfocus(),
             style: TextStyle(fontSize: 14, color: fg),
             decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
-              hint: ReaderSearchHint(label: config['hint'], foreground: fg)),
+              hint: ReaderSearchHint(label: _hint ?? config['hint'], foreground: fg)),
           )),
           ValueListenableBuilder(valueListenable: _search, builder: (_, value, _) =>
             value.text.isEmpty ? const SizedBox.shrink() : IconButton(
@@ -381,18 +385,26 @@ class _RuleListState extends State<RuleListScreen> {
           tooltip: config['groupLabel'], icon: ImageIcon(MemoryImage(config['groupIcon'])),
           onSelected: (value) {
             if (value is int) action(value);
-            if (value is String) apply('group:$value');
+            if (value is String) {
+              if (config['books'] == true) {
+                _send('shelfGroup', {'id': value});
+              } else {
+                apply('group:$value');
+              }
+            }
           },
           itemBuilder: (_) => [
             for (final item in Map<int, String>.from(config['groupActions']).entries)
               PopupMenuItem<Object>(value: item.key, child: Text(item.value)),
+            for (final group in _shelfGroups.entries)
+              PopupMenuItem<Object>(value: group.key, child: Text(group.value)),
             for (final name in _groups) PopupMenuItem<Object>(value: name, child: Text(name)),
           ],
         ),
         PopupMenuButton<int>(
           tooltip: config['overflow'], onSelected: action,
           itemBuilder: (_) => [for (final item in Map<int, String>.from(config['ruleActions']).entries)
-            if (item.key == config['domainAction'])
+            if (config['checkable']?.contains(item.key) == true)
               CheckedPopupMenuItem(value: item.key, checked: _checked.contains(item.key), child: Text(item.value))
             else PopupMenuItem(value: item.key, child: Text(item.value))],
         ),

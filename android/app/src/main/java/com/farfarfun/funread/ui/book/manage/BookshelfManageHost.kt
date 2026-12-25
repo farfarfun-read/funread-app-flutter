@@ -2,19 +2,16 @@ package com.farfarfun.funread.ui.book.manage
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.data.entities.BookSource
@@ -26,14 +23,12 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.book.group.GroupManageDialog
 import com.farfarfun.funread.ui.book.group.GroupSelectDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
@@ -44,12 +39,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 书架管理
  */
-class BookshelfManageActivity :
+abstract class BookshelfManageHost :
     VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
     PopupMenu.OnMenuItemClickListener,
     SelectActionBar.CallBack,
@@ -61,12 +55,12 @@ class BookshelfManageActivity :
     val groupList: ArrayList<BookGroup> = arrayListOf()
     private val groupRequestCode = 22
     private val addToGroupRequestCode = 34
-    private lateinit var adapter: BookAdapter
+    protected lateinit var adapter: BookAdapter
+    protected abstract fun initSearchView()
+    protected abstract fun upTitle()
+    protected abstract fun upMenu()
+    private var query = ""
     private var booksFlowJob: Job? = null
-    private var menu: Menu? = null
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
     private var books: List<Book>? = null
     private val waitDialog by lazy { WaitDialog(this) }
     private val exportDir = registerForActivityResult(HandleFileContract()) {
@@ -77,13 +71,6 @@ class BookshelfManageActivity :
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.groupId = intent.getLongExtra("groupId", -1)
-        lifecycleScope.launch {
-            viewModel.groupName = withContext(IO) {
-                appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
-                    ?: getString(R.string.no_group)
-            }
-            upTitle()
-        }
         adapter = BookAdapter.attach(this, binding)
         initSearchView()
         initOtherView()
@@ -105,19 +92,6 @@ class BookshelfManageActivity :
         }
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.bookshelf_manage, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        this.menu = menu
-        menu.findItem(R.id.menu_open_book_info_by_click_title)?.isChecked =
-            AppConfig.openBookInfoByClickTitle
-        upMenu()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
     override fun selectAll(selectAll: Boolean) {
         adapter.selectBooks(selectAll)
     }
@@ -128,26 +102,6 @@ class BookshelfManageActivity :
 
     override fun onClickSelectBarMainAction() {
         selectGroup(groupRequestCode, 0)
-    }
-
-    private fun upTitle() {
-        searchView.queryHint = getString(R.string.screen) + " • " + viewModel.groupName
-    }
-
-    private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
-        searchView.isSubmitButtonEnabled = true
-        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                return false
-            }
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                upBookData()
-                return false
-            }
-
-        })
     }
 
     private fun initOtherView() {
@@ -164,6 +118,9 @@ class BookshelfManageActivity :
             }.flowOn(IO).conflate().collect {
                 groupList.clear()
                 groupList.addAll(it)
+                viewModel.groupName = it.firstOrNull { group -> group.groupId == viewModel.groupId }?.groupName
+                    ?: getString(R.string.no_group)
+                upTitle()
                 adapter.redraw()
                 upMenu()
             }
@@ -185,15 +142,28 @@ class BookshelfManageActivity :
         }
     }
 
+    internal fun filterBooks(value: String) {
+        query = value
+        upBookData()
+    }
+
+    internal fun switchGroup(group: BookGroup) {
+        viewModel.groupName = group.groupName
+        viewModel.groupId = group.groupId
+        upTitle()
+        upBookDataByGroupId()
+    }
+
     private fun upBookData() {
-        books?.let { adapter.setItems(it.shelfFilter(searchView.query.toString())) }
+        books?.let { adapter.setItems(it.shelfFilter(query)) }
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_open_book_info_by_click_title -> {
-                AppConfig.openBookInfoByClickTitle = !item.isChecked
+                item.isChecked = !item.isChecked
+                AppConfig.openBookInfoByClickTitle = item.isChecked
                 adapter.redraw()
             }
 
@@ -209,11 +179,7 @@ class BookshelfManageActivity :
             }
 
             else -> if (item.groupId == R.id.menu_group) {
-                viewModel.groupName = item.title.toString()
-                upTitle()
-                viewModel.groupId =
-                    appDb.bookGroupDao.getByName(item.title.toString())?.groupId ?: 0
-                upBookDataByGroupId()
+                groupList.firstOrNull { it.groupName == item.title.toString() }?.let(::switchGroup)
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -236,22 +202,13 @@ class BookshelfManageActivity :
         return false
     }
 
-    private fun upMenu() {
-        menu?.findItem(R.id.menu_book_group)?.subMenu?.let { subMenu ->
-            subMenu.removeGroup(R.id.menu_group)
-            groupList.forEach { bookGroup ->
-                subMenu.add(R.id.menu_group, bookGroup.order, Menu.NONE, bookGroup.groupName)
-            }
-        }
-    }
-
     private fun alertDelSelection() {
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            val checkBox = CheckBox(this@BookshelfManageActivity).apply {
+            val checkBox = CheckBox(this@BookshelfManageHost).apply {
                 setText(R.string.delete_book_file)
                 isChecked = LocalConfig.deleteBookOriginal
             }
-            val view = LinearLayout(this@BookshelfManageActivity).apply {
+            val view = LinearLayout(this@BookshelfManageHost).apply {
                 setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
                 addView(checkBox)
             }
@@ -284,11 +241,11 @@ class BookshelfManageActivity :
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
             var checkBox: CheckBox? = null
             if (book.isLocal) {
-                checkBox = CheckBox(this@BookshelfManageActivity).apply {
+                checkBox = CheckBox(this@BookshelfManageHost).apply {
                     setText(R.string.delete_book_file)
                     isChecked = LocalConfig.deleteBookOriginal
                 }
-                val view = LinearLayout(this@BookshelfManageActivity).apply {
+                val view = LinearLayout(this@BookshelfManageHost).apply {
                     setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
                     addView(checkBox)
                 }

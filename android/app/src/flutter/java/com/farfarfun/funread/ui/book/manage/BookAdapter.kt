@@ -8,24 +8,55 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
 
-class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menage_sel) {
+class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menage_sel,
+    ruleMenu = R.menu.bookshelf_manage, searchHint = R.string.screen) {
     companion object {
-        fun attach(activity: BookshelfManageActivity, binding: ActivityArrangeBookBinding): BookAdapter {
+        fun attach(activity: BookshelfManageHost, binding: ActivityArrangeBookBinding): BookAdapter {
             val manager = activity.supportFragmentManager
-            return manager.findFragmentById(binding.arrangeBooks.id) as? BookAdapter ?: BookAdapter().also {
+            return manager.findFragmentById(binding.root.id) as? BookAdapter ?: BookAdapter().also {
                 manager.beginTransaction().add(R.id.arrange_books, it).commitNow()
             }
         }
     }
 
-    private val host get() = requireActivity() as BookshelfManageActivity
+    private val host get() = requireActivity() as BookshelfManageHost
     val groupRequestCode = 12
     var actionItem: Book? = null
     private var manual = false
     override val bookOrder = true
     override val dragDirection get() = if (manual) 0 else null
     override val labels = super.labels + mapOf("main" to R.string.move_to_group, "assign" to R.string.group, "noGroup" to R.string.no_group)
-    override fun settings() = batchSettings() + ("books" to true)
+    private var hint: String? = null
+    fun updateHint(value: String) {
+        hint = value
+        if (ready) channel.invokeMethod("hint", value)
+    }
+
+    fun updateGroups() {
+        if (ready) channel.invokeMethod("shelfGroups", host.groupList.associate { it.groupId.toString() to it.groupName })
+    }
+
+    override fun filter(value: String) = host.filterBooks(value)
+
+    override fun settings(): Map<String, Any> {
+        header.findItem(R.id.menu_open_book_info_by_click_title).isChecked = AppConfig.openBookInfoByClickTitle
+        return batchSettings() + ruleSettings() + ("books" to true)
+    }
+
+    override suspend fun handle(call: MethodCall): Any? {
+        if (call.method == "shelfGroup") {
+            val id = call.argument<String>("id")?.toLongOrNull() ?: return null
+            host.groupList.firstOrNull { it.groupId == id }?.let(host::switchGroup)
+            return null
+        }
+        val result = super.handle(call)
+        if (call.method == "ready") {
+            updateGroups()
+            hint?.let { channel.invokeMethod("hint", it) }
+        }
+        return result
+    }
+
     override fun id(row: Book) = row.bookUrl
     override fun order(row: Book) = row.order
     override fun fields(row: Book) = mapOf(

@@ -74,7 +74,7 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
                 expectVisible(context.getString(label, n, total))
             }
             fun filter(query: String) {
-                scenario.onActivity { it.findViewById<SearchView>(R.id.search_view).setQuery(query, false) }
+                scenario.filterManager(query)
             }
             filter("CI-Shelf")
             count(0)

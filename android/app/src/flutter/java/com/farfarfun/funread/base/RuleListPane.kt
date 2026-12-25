@@ -39,15 +39,16 @@ abstract class RuleListPane<T>(
         PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(id) }.menu
 
     private val menu by lazy { inflateActions(batchMenu) }
-    private val header by lazy { inflateActions(ruleMenu) }
+    protected val header by lazy { inflateActions(ruleMenu) }
 
     private fun android.view.Menu.actions() = (0 until size()).map { getItem(it) }
         .filter { it.isVisible }.associate { it.itemId to it.title.toString() }
 
+    private fun checkableActions() = header.actions().keys.filter { header.findItem(it).isCheckable }
+
     private fun checkedActions(): List<Int> {
-        val sort = header.findItem(R.id.action_sort)?.subMenu ?: return emptyList()
-        return (sort.actions().keys + R.id.menu_group_sources_by_domain)
-            .filter { header.findItem(it)?.isChecked == true }
+        val sort = header.findItem(R.id.action_sort)?.subMenu
+        return (checkableActions() + sort?.actions()?.keys.orEmpty()).filter { header.findItem(it).isChecked }
     }
 
     private var groupNames = emptyList<String>()
@@ -69,17 +70,18 @@ abstract class RuleListPane<T>(
         if (ruleMenu == 0) return emptyMap()
         val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
         if (searchHint != 0) {
-            val group = header.findItem(R.id.menu_group) ?: return mapOf(
+            val group = header.findItem(R.id.menu_group) ?: header.findItem(R.id.menu_book_group)
+                ?: return mapOf(
                 "hint" to getString(searchHint), "overflow" to overflow, "ruleActions" to header.actions()
             )
             val sort = header.findItem(R.id.action_sort)
             val sorting = if (sort == null) emptyMap() else mapOf(
                 "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
-                "sortActions" to checkNotNull(sort.subMenu).actions(),
-                "domainAction" to R.id.menu_group_sources_by_domain
+                "sortActions" to checkNotNull(sort.subMenu).actions()
             )
             return sorting + mapOf(
                 "hint" to getString(searchHint), "overflow" to overflow,
+                "checkable" to checkableActions(),
                 "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
                 "ruleActions" to (header.actions() - group.itemId - R.id.action_sort)
             )
@@ -192,7 +194,7 @@ abstract class RuleListPane<T>(
                 initialRows.await()
                 ready = true
                 if (searchHint != 0) {
-                    if (header.findItem(R.id.action_sort) != null) channel.invokeMethod("checked", checkedActions())
+                    channel.invokeMethod("checked", checkedActions())
                     channel.invokeMethod("groups", groupNames)
                     channel.invokeMethod("filter", query)
                 }
