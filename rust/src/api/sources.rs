@@ -1,5 +1,36 @@
 use std::cmp::Reverse;
 
+// A deeper lookup includes all the preceding steps. A refresh always loads details.
+pub(crate) fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
+    match (info, toc, words) {
+        (_, _, true) => 3,
+        (_, true, _) => 2,
+        (true, _, _) => 1,
+        _ => 0,
+    }
+}
+
+pub(crate) fn candidate_chapter(text: &[u16]) -> i32 {
+    let [91, tail @ ..] = text else { return -1 };
+    let mut value = 0i32;
+    for (index, &unit) in tail.iter().enumerate() {
+        match unit {
+            93 if index > 0 => return value,
+            48..=57 => {
+                let Some(next) = value
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add(i32::from(unit - 48)))
+                else {
+                    return -1;
+                };
+                value = next;
+            }
+            _ => return -1,
+        }
+    }
+    -1
+}
+
 pub(crate) fn score(total: i32, previous: i32, next: i32) -> i32 {
     total.wrapping_add(next.wrapping_sub(previous))
 }
@@ -189,6 +220,27 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_search_depth_and_saved_chapter_prefix() {
+        assert_eq!(candidate_depth(false, false, true), 3);
+        assert_eq!(candidate_depth(false, true, false), 2);
+        assert_eq!(candidate_depth(true, false, false), 1);
+        assert_eq!(candidate_depth(false, false, false), 0);
+        for (text, expected) in [
+            ("[002] 章", 2),
+            ("[0]", 0),
+            ("[]", -1),
+            ("[2147483648]", -1),
+            (" [5]", -1),
+            ("[3", -1),
+        ] {
+            assert_eq!(
+                candidate_chapter(&text.encode_utf16().collect::<Vec<_>>()),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn candidates_prioritize_scores_before_optional_chapter_details() {

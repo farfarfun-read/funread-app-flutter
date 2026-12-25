@@ -81,7 +81,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         ContentProcessor.get(oldBook!!)
     }
     private var searchCallback: SourceCallback? = null
-    private val chapterNumRegex = "^\\[(\\d+)]".toRegex()
     private var task: Job? = null
     val bookMap = ConcurrentHashMap<String, Book>()
     val searchDataFlow = callbackFlow {
@@ -243,41 +242,29 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     private suspend fun search(source: BookSource) {
         val checkAuthor = AppConfig.changeSourceCheckAuthor
-        val loadInfo = AppConfig.changeSourceLoadInfo
-        val loadToc = AppConfig.changeSourceLoadToc
-        val loadWordCount = AppConfig.changeSourceLoadWordCount
+        val depth = lookupDepth()
         val resultBooks = WebBook.searchBookAwait(
             source, name,
             filter = { fName, fAuthor ->
                 fName == name && (!checkAuthor || fAuthor.contains(author))
             })
         resultBooks.forEach { searchBook ->
-            when {
-                loadInfo || loadToc || loadWordCount -> {
-                    loadBookInfo(source, searchBook.toBook())
-                }
-
-                else -> {
-                    searchCallback?.searchSuccess(searchBook)
-                }
-            }
+            if (depth == 0) searchCallback?.searchSuccess(searchBook)
+            else loadBookInfo(source, searchBook.toBook(), depth)
         }
     }
 
-    private suspend fun loadBookInfo(source: BookSource, book: Book) {
-        if (book.tocUrl.isEmpty()) {
-            WebBook.getBookInfoAwait(source, book)
-        }
-        if (AppConfig.changeSourceLoadToc || AppConfig.changeSourceLoadWordCount) {
-            loadBookToc(source, book)
-        } else {
-            //从详情页里获取最新章节
-            val searchBook = book.toSearchBook()
-            searchCallback?.searchSuccess(searchBook)
-        }
-    }
+    private fun lookupDepth(refresh: Boolean = false) = candidateDepth(
+        refresh || AppConfig.changeSourceLoadInfo, AppConfig.changeSourceLoadToc,
+        AppConfig.changeSourceLoadWordCount
+    )
 
-    private suspend fun loadBookToc(source: BookSource, book: Book) {
+    private suspend fun loadBookInfo(source: BookSource, book: Book, depth: Int) {
+        if (book.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, book)
+        if (depth == 1) {
+            searchCallback?.searchSuccess(book.toSearchBook())
+            return
+        }
         val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
         for (chapter in chapters) {
             chapter.internString()
@@ -288,7 +275,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         }
         bookMap[book.primaryStr()] = book
         book.releaseHtmlData()
-        if (AppConfig.changeSourceLoadWordCount) {
+        if (depth == 3 && chapters.isNotEmpty()) {
             loadBookWordCount(source, book, chapters)
         } else {
             val searchBook = book.toSearchBook()
@@ -370,7 +357,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             }.mapParallelSafe(threadCount) {
                 val source = appDb.bookSourceDao.getBookSource(it.origin)!!
                 withTimeout(60000L) {
-                    loadBookInfo(source, it.toBook())
+                    loadBookInfo(source, it.toBook(), lookupDepth(refresh = true))
                 }
             }.onCompletion {
                 searchStateData.postValue(false)
@@ -381,26 +368,12 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
 
     private fun getDbSearchBooks(): List<SearchBook> {
-        return if (screenKey.isEmpty()) {
-            if (AppConfig.changeSourceCheckAuthor) {
-                appDb.searchBookDao.changeSourceByGroup(
-                    name, author, AppConfig.searchGroup
-                )
-            } else {
-                appDb.searchBookDao.changeSourceByGroup(
-                    name, "", AppConfig.searchGroup
-                )
-            }
+        val authorFilter = if (AppConfig.changeSourceCheckAuthor) author else ""
+        val key = screenKey
+        return if (key.isEmpty()) {
+            appDb.searchBookDao.changeSourceByGroup(name, authorFilter, AppConfig.searchGroup)
         } else {
-            if (AppConfig.changeSourceCheckAuthor) {
-                appDb.searchBookDao.changeSourceSearch(
-                    name, author, screenKey, AppConfig.searchGroup
-                )
-            } else {
-                appDb.searchBookDao.changeSourceSearch(
-                    name, "", screenKey, AppConfig.searchGroup
-                )
-            }
+            appDb.searchBookDao.changeSourceSearch(name, authorFilter, key, AppConfig.searchGroup)
         }
     }
 
@@ -546,11 +519,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun getBookScore(searchBook: SearchBook): Int {
         return SourceConfig.getBookScore(searchBook.origin, searchBook.name, searchBook.author)
-    }
-
-    internal fun getChapterNum(wordCountText: String?): Int {
-        wordCountText ?: return -1
-        return chapterNumRegex.find(wordCountText)?.groupValues?.get(1)?.toIntOrNull() ?: -1
     }
 
     interface SourceCallback {

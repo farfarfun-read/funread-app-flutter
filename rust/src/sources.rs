@@ -5,6 +5,26 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateDepth(
+    _env: JNIEnv,
+    _object: JObject,
+    info: jboolean,
+    toc: jboolean,
+    words: jboolean,
+) -> jint {
+    candidate_depth(info != 0, toc != 0, words != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateChapter(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+) -> jint {
+    crate::content::read(&env, &text).map_or(-1, |input| candidate_chapter(&input))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_groupRanges(
     env: JNIEnv,
     _object: JObject,

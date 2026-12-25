@@ -4,6 +4,20 @@ import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.model.NativeCore
 
+internal fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean) =
+    NativeCore.candidateDepth(info, toc, words)
+
+private fun getChapterNum(text: String?): Int {
+    if (text == null) return -1
+    // Android's regex engine accepts decimal digits from the device Unicode tables.
+    val prefix = text.toCharArray()
+    for (i in prefix.indices) {
+        if (prefix[i] == ']') break
+        if (prefix[i] > '9') prefix[i].digitToIntOrNull()?.let { prefix[i] = it.digitToChar() }
+    }
+    return NativeCore.candidateChapter(prefix)
+}
+
 internal fun ChangeBookSourceViewModel.candidateOrder(books: List<SearchBook>, details: Boolean): List<SearchBook> {
     if (books.size < 2) return books
     val rows = IntArray(books.size * 5)

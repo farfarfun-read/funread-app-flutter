@@ -19,6 +19,20 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun lookupStagesIncludePrerequisitesAndStoredChapterNumbersMatchTheOriginal() {
+        assumeTrue(NativeCore.available)
+        for (flags in 0..7) {
+            assertEquals(Integer.SIZE - Integer.numberOfLeadingZeros(flags),
+                NativeCore.candidateDepth(flags and 1 != 0, flags and 2 != 0, flags and 4 != 0))
+        }
+        val regex = Regex("""^\[(\d+)]""")
+        for (text in listOf("[0]", "[004] 标题", "[2147483647]", "[2147483648]", "[1", "[]", "x[2]", "[-1]")) {
+            assertEquals(regex.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: -1,
+                NativeCore.candidateChapter(text.toCharArray()))
+        }
+    }
+
+    @Test
     fun skipOnlyPlaceholderVolumesWhenSamplingContent() {
         assumeTrue(NativeCore.available)
         val values = listOf("", "卷", "卷一", "卷一-1", "😀", "\uD83D", "https://example.invalid", "\u0000")
