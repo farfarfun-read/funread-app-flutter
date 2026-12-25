@@ -1,6 +1,12 @@
 package com.farfarfun.funread.api
 
 import android.net.Uri
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.model.analyzeRule.CustomUrl
+import com.farfarfun.funread.model.remote.RemoteBook
+import com.farfarfun.funread.model.remote.RemoteBookWebDav
+import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.data.appDb
@@ -47,4 +53,42 @@ internal fun importArchiveEntry(uri: Uri, entry: String, book: Book? = null): Bo
     require(fileKind(entry) == FileKind.BOOK)
     val name = book?.getExportFileName(entry.substringAfterLast('.')) ?: entry
     return LocalBook.importArchiveFile(uri, name) { it == entry }.first()
+}
+
+internal suspend fun importLocalFiles(files: List<FileDoc>) = files.completedFiles { file ->
+    LocalBook.importFiles(file.uri)
+    true
+}
+
+internal suspend fun deleteLocalFiles(files: List<FileDoc>) = files.completedFiles { file ->
+    val local = file.asFile()
+    if (local != null) local.isFile && local.delete()
+    else file.asDocumentFile()?.let { it.isFile && it.delete() } == true
+}
+
+private suspend fun List<FileDoc>.completedFiles(action: (FileDoc) -> Boolean): Set<Uri> {
+    val completed = mutableSetOf<Uri>()
+    for (file in this) {
+        coroutineContext.ensureActive()
+        if (file.isDir || file.uri in completed) continue
+        try {
+            if (action(file)) completed.add(file.uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.put("File ${file.name}\n${e.localizedMessage}", e)
+        }
+    }
+    return completed
+}
+
+internal suspend fun RemoteBookWebDav.importRemoteFile(file: RemoteBook) {
+    require(!file.isDir)
+    val uri = downloadRemoteBook(file)
+    coroutineContext.ensureActive()
+    val source = BookType.webDavTag + CustomUrl(file.path).putAttribute("serverID", serverID).toString()
+    LocalBook.importFiles(uri).forEach { book ->
+        book.origin = source
+        book.save()
+    }
 }

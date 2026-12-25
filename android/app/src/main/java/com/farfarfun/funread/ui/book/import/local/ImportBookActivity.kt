@@ -98,7 +98,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     internal fun deleteSelected() {
         val files = adapter.selected.toHashSet()
         if (files.isEmpty()) return
-        viewModel.deleteDoc(files) { adapter.removeSelection(files) }
+        viewModel.deleteDoc(files, adapter::removeSelection)
     }
 
     override fun selectAll(selectAll: Boolean) {
@@ -112,9 +112,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
         val batch = adapter.selected.toHashSet()
-        viewModel.addToBookshelf(batch) {
-            adapter.selected.finishImport(batch)
-            batch.forEach { it.isOnBookShelf = true }
+        viewModel.addToBookshelf(batch) { completed ->
+            adapter.selected.finishImport(completed)
+            completed.forEach { it.isOnBookShelf = true }
             adapter.notifyDataSetChanged()
         }
     }

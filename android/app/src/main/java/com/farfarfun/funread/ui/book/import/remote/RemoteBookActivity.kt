@@ -124,8 +124,9 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     override fun onClickSelectBarMainAction() {
         showLoading(true)
         val batch = adapter.selected.toHashSet()
-        viewModel.addToBookshelf(batch) {
-            adapter.selected.finishImport(batch)
+        viewModel.addToBookshelf(batch) { completed ->
+            adapter.selected.finishImport(completed)
+            completed.forEach { it.isOnBookShelf = true }
             adapter.notifyDataSetChanged()
             showLoading(false)
         }
@@ -183,8 +184,8 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         onDownloadFinish: (() -> Unit)? = null
     ) {
         readerConfirmation(R.string.draw, getString(R.string.archive_not_found)) { yes ->
-            if (yes == true) viewModel.addToBookshelf(hashSetOf(remoteBook)) {
-                onDownloadFinish?.invoke()
+            if (yes == true) viewModel.addToBookshelf(setOf(remoteBook)) { completed ->
+                if (completed.isNotEmpty()) onDownloadFinish?.invoke()
             }
         }
     }
@@ -213,7 +214,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         readerConfirmation(R.string.sure, "是否重新加入书架？", positive = R.string.yes) { yes ->
             if (yes == true) {
                 showLoading(true)
-                viewModel.addToBookshelf(hashSetOf(remoteBook)) {
+                viewModel.addToBookshelf(setOf(remoteBook)) {
                     showLoading(false)
                 }
             }

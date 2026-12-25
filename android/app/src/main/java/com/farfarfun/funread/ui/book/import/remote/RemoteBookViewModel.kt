@@ -4,14 +4,12 @@ import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.api.importRemoteFile
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.webdav.Authorization
-import com.farfarfun.funread.model.analyzeRule.CustomUrl
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
@@ -113,19 +111,14 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
         }.start()
     }
 
-    fun addToBookshelf(remoteBooks: HashSet<RemoteBook>, finally: () -> Unit) {
-        execute {
-            val bookWebDav = remoteBookWebDav
-                ?: throw NoStackTraceException("没有配置webDav")
-            remoteBooks.forEach { remoteBook ->
-                val downloadBookUri = bookWebDav.downloadRemoteBook(remoteBook)
-                LocalBook.importFiles(downloadBookUri).forEach { book ->
-                    book.origin = BookType.webDavTag + CustomUrl(remoteBook.path)
-                        .putAttribute("serverID", bookWebDav.serverID)
-                        .toString()
-                    book.save()
-                }
-                remoteBook.isOnBookShelf = true
+    fun addToBookshelf(remoteBooks: Set<RemoteBook>, done: (Set<RemoteBook>) -> Unit) {
+        val completed = mutableSetOf<RemoteBook>()
+        val server = remoteBookWebDav
+        executeLazy {
+            val bookWebDav = server ?: throw NoStackTraceException("没有配置webDav")
+            for (file in remoteBooks) {
+                bookWebDav.importRemoteFile(file)
+                completed.add(file)
             }
         }.onError {
             AppLog.put("导入出错\n${it.localizedMessage}", it)
@@ -134,8 +127,8 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
                 permissionDenialLiveData.postValue(1)
             }
         }.onFinally {
-            finally.invoke()
-        }
+            done(completed)
+        }.start()
     }
 
     fun updateCallBackFlow(filterKey: String?) {

@@ -441,6 +441,15 @@ class UpgradeParityTest {
             val imported = com.farfarfun.funread.api.importArchiveEntry(uri, entry)
             assertEquals(entry, folder.resolve(entry).readText())
             check(imported.originName == entry)
+            val good = com.farfarfun.funread.utils.FileDoc.fromFile(folder.resolve(entry))
+            val empty = folder.resolve("CIEmpty.txt").apply { check(createNewFile()) }
+            val bad = com.farfarfun.funread.utils.FileDoc.fromFile(empty)
+            val dir = com.farfarfun.funread.utils.FileDoc.fromFile(folder)
+            kotlinx.coroutines.runBlocking {
+                assertEquals(setOf(good.uri), com.farfarfun.funread.api.importLocalFiles(listOf(bad, good, dir)))
+                assertEquals(setOf(bad.uri), com.farfarfun.funread.api.deleteLocalFiles(listOf(dir, bad)))
+                check(!empty.exists() && folder.isDirectory && archive.isFile)
+            }
         } finally {
             AppConfig.defaultBookTreeUri = saved
             dao.getBookByFileName(entry)?.let { dao.delete(it) }

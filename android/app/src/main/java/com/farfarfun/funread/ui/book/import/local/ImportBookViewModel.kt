@@ -2,14 +2,13 @@ package com.farfarfun.funread.ui.book.import.local
 
 import android.app.Application
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.api.deleteLocalFiles
+import com.farfarfun.funread.api.importLocalFiles
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.delete
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.list
 import com.farfarfun.funread.utils.mapParallel
@@ -63,6 +62,11 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                 trySend(emptyList())
             }
 
+            override fun remove(files: Set<ImportBook>) {
+                list.removeAll(files)
+                trySend(list)
+            }
+
             override fun upAdapter() {
                 trySend(list)
             }
@@ -91,30 +95,28 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         )
     }.flowOn(IO)
 
-    fun addToBookshelf(bookList: HashSet<ImportBook>, finally: () -> Unit) {
-        execute {
-            val fileUris = bookList.map {
-                it.file.uri
-            }
-            LocalBook.importFiles(fileUris)
-        }.onError {
-            context.toastOnUi("添加书架失败，请尝试重新选择文件夹")
-            AppLog.put("添加书架失败\n${it.localizedMessage}", it)
-        }.onSuccess {
-            context.toastOnUi("添加书架成功")
-        }.onFinally {
-            finally.invoke()
-        }
+    fun addToBookshelf(batch: Set<ImportBook>, done: (Set<ImportBook>) -> Unit) {
+        executeLazy {
+            importLocalFiles(batch.map { it.file })
+        }.onSuccess { completed ->
+            done(batch.filterTo(hashSetOf()) { it.file.uri in completed })
+            context.toastOnUi(when (completed.size) {
+                0 -> "添加书架失败，请尝试重新选择文件夹"
+                batch.size -> "添加书架成功"
+                else -> "添加成功 ${completed.size} 本，失败 ${batch.size - completed.size} 本"
+            })
+        }.start()
     }
 
-    fun deleteDoc(bookList: HashSet<ImportBook>, finally: () -> Unit) {
-        execute {
-            bookList.forEach {
-                it.file.delete()
-            }
-        }.onFinally {
-            finally.invoke()
-        }
+    fun deleteDoc(batch: Set<ImportBook>, done: (Set<ImportBook>) -> Unit) {
+        executeLazy {
+            deleteLocalFiles(batch.map { it.file })
+        }.onSuccess { completed ->
+            val removed = batch.filterTo(hashSetOf()) { it.file.uri in completed }
+            dataCallback?.remove(removed)
+            done(removed)
+            if (completed.size < batch.size) context.toastOnUi("删除失败 ${batch.size - completed.size} 个文件")
+        }.start()
     }
 
     fun loadDoc(fileDoc: FileDoc) {
@@ -172,6 +174,8 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         fun addItems(fileDocs: List<FileDoc>)
 
         fun clear()
+
+        fun remove(files: Set<ImportBook>)
 
         fun upAdapter()
 
