@@ -335,7 +335,9 @@ internal object NativeCore {
     external fun shelfInput(input: CharArray): Int
     external fun shelfFilter(query: String, fields: Array<String>): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
-    external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean, natural: Boolean): IntArray?
+    external fun fileOrder(
+        metadata: LongArray, names: Array<CharArray>?, descending: Boolean, nameOrder: Int, query: CharArray
+    ): IntArray?
     external fun visibleChapters(
         total: Int, first: Int, daily: Int, startYear: Int, startMonth: Int, startDay: Int,
         year: Int, month: Int, day: Int

@@ -78,10 +78,9 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
 
     }.map { docList ->
         val docList = docList.toList()
-        val filterKey = filterKey
-        val skipFilter = filterKey.isNullOrBlank()
         val mode = sort
-        docList.filter { skipFilter || it.name.contains(filterKey) }.fileOrder(
+        docList.fileOrder(
+            query = filterKey,
             directory = { it.isDir },
             key = { when (mode) {
                 2 -> -it.lastModified

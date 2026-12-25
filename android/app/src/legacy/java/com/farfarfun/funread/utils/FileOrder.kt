@@ -5,14 +5,17 @@ internal fun <T> List<T>.fileOrder(
     key: (T) -> Long = { 0L },
     descending: Boolean = false,
     name: ((T) -> String)? = null,
-    natural: Boolean = true
+    natural: Boolean = true,
+    query: String? = null,
+    sortByName: Boolean = true
 ): List<T> {
-    if (size < 2) return this
+    if (size < 2 && query.isNullOrEmpty()) return this
     val byKey = compareBy<T> { key(it) }
     val within = when {
-        name == null -> byKey
+        name == null || !sortByName -> byKey
         natural -> byKey then compareBy(AlphanumComparator, name)
         else -> byKey then compareBy(name)
     }
-    return sortedWith(compareBy<T> { !directory(it) } then if (descending) within.reversed() else within)
+    val rows = if (query.isNullOrBlank()) this else filter { requireNotNull(name)(it).contains(query) }
+    return rows.sortedWith(compareBy<T> { !directory(it) } then if (descending) within.reversed() else within)
 }

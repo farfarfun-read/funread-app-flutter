@@ -63,9 +63,16 @@ pub(crate) fn file_order(
     rows: &[[i64; 2]],
     keys: &[Vec<u16>],
     descending: bool,
-    natural: bool,
-) -> Vec<i32> {
-    let mut indices: Vec<_> = (0..rows.len() as i32).collect();
+    name_order: i32,
+    query: &[u16],
+) -> Option<Vec<i32>> {
+    let blank = crate::codec::trim_utf16(query).is_empty();
+    if !(0..=2).contains(&name_order) || ((name_order != 0 || !blank) && keys.len() != rows.len()) {
+        return None;
+    }
+    let mut indices: Vec<_> = (0..rows.len() as i32)
+        .filter(|&i| blank || keys[i as usize].windows(query.len()).any(|s| s == query))
+        .collect();
     indices.sort_by(|&a, &b| {
         let (a, b) = (a as usize, b as usize);
         let folders = rows[a][0].cmp(&rows[b][0]);
@@ -74,15 +81,15 @@ pub(crate) fn file_order(
         }
         let (a, b) = if descending { (b, a) } else { (a, b) };
         let order = rows[a][1].cmp(&rows[b][1]);
-        if !order.is_eq() || keys.is_empty() {
+        if !order.is_eq() || name_order == 0 {
             order
-        } else if natural {
+        } else if name_order == 1 {
             filename(&keys[a], &keys[b])
         } else {
             keys[a].cmp(&keys[b])
         }
     });
-    indices
+    Some(indices)
 }
 
 pub(crate) fn collated_order(mut keys: Vec<(Vec<u8>, i32)>) -> Vec<i32> {

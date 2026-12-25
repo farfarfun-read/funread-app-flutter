@@ -49,7 +49,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
     metadata: JLongArray,
     names: JObjectArray,
     descending: jboolean,
-    natural: jboolean,
+    name_order: jint,
+    query: JCharArray,
 ) -> jintArray {
     let result = (|| {
         let mut values = vec![0; env.get_array_length(&metadata).ok()? as usize];
@@ -71,7 +72,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
                 keys.push(units);
             }
         }
-        let indices = file_order(rows, &keys, descending != 0, natural != 0);
+        let query = crate::content::read(&env, &query)?;
+        let indices = file_order(rows, &keys, descending != 0, name_order, &query)?;
         let result = env.new_int_array(indices.len() as i32).ok()?;
         env.set_int_array_region(&result, 0, &indices).ok()?;
         Some(result.into_raw())

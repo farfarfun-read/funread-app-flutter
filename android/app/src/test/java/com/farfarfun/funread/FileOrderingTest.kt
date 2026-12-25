@@ -31,6 +31,12 @@ class FileOrderingTest {
                 rows.fileOrder(Row::dir, name = Row::name, natural = false))
             assertEquals(rows.sortedWith(byFolder then bySize then byName),
                 rows.fileOrder(Row::dir, { -it.value }, name = Row::name))
+            val query = parts.random(random)
+            val matches = rows.filter { it.name.contains(query) }
+            assertEquals(matches.sortedWith(byFolder then byName),
+                rows.fileOrder(Row::dir, name = Row::name, query = query))
+            assertEquals(matches.sortedWith(byFolder then byTime),
+                rows.fileOrder(Row::dir, Row::value, name = Row::name, query = query, sortByName = false))
             for (reverse in listOf(true, false)) {
                 assertEquals(rows.sortedWith(byFolder then if (reverse) byName.reversed() else byName),
                     rows.fileOrder(Row::dir, descending = reverse, name = Row::name))
@@ -38,7 +44,11 @@ class FileOrderingTest {
                     rows.fileOrder(Row::dir, Row::value, reverse))
             }
         }
-        assertNull(NativeCore.fileOrder(longArrayOf(1), null, false, true))
-        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), emptyArray(), true, false))
+        val one = listOf(Row(0, false, "CI 10", 1))
+        assertEquals(one, one.fileOrder(name = Row::name, query = "　 "))
+        assertEquals(emptyList<Row>(), one.fileOrder(name = Row::name, query = " CI"))
+        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), null, false, 0, charArrayOf('x')))
+        assertNull(NativeCore.fileOrder(longArrayOf(1), null, false, 0, charArrayOf()))
+        assertNull(NativeCore.fileOrder(longArrayOf(0, 1), emptyArray(), true, 2, charArrayOf()))
     }
 }

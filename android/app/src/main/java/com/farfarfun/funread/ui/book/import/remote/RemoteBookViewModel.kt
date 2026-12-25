@@ -29,6 +29,7 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
     val dirList = arrayListOf<RemoteBook>()
     val permissionDenialLiveData = MutableLiveData<Int>()
 
+    @Volatile private var query: String? = null
     var dataCallback: DataCallback? = null
 
     val dataFlow = callbackFlow<List<RemoteBook>> {
@@ -53,14 +54,8 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
                 trySend(emptyList())
             }
 
-            override fun screen(key: String?) {
-                if (key.isNullOrBlank()) {
-                    trySend(list)
-                } else {
-                    trySend(
-                        list.filter { it.filename.contains(key) }
-                    )
-                }
+            override fun upAdapter() {
+                trySend(list)
             }
         }
 
@@ -68,12 +63,15 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
             dataCallback = null
         }
     }.map { list ->
-        val snapshot = list.toList()
-        if (sortKey == RemoteBookSort.Name) {
-            snapshot.fileOrder({ it.isDir }, descending = !sortAscending, name = { it.filename })
-        } else {
-            snapshot.fileOrder({ it.isDir }, { it.lastModify }, descending = !sortAscending)
-        }
+        val byName = sortKey == RemoteBookSort.Name
+        list.toList().fileOrder(
+            directory = { it.isDir },
+            key = { if (byName) 0L else it.lastModify },
+            descending = !sortAscending,
+            name = { it.filename },
+            query = query,
+            sortByName = byName
+        )
     }.flowOn(Dispatchers.IO)
 
     private var remoteBookWebDav: RemoteBookWebDav? = null
@@ -141,7 +139,8 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
     }
 
     fun updateCallBackFlow(filterKey: String?) {
-        dataCallback?.screen(filterKey)
+        query = filterKey
+        dataCallback?.upAdapter()
     }
 
     interface DataCallback {
@@ -152,7 +151,7 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
 
         fun clear()
 
-        fun screen(key: String?)
+        fun upAdapter()
 
     }
 }
