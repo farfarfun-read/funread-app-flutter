@@ -44,7 +44,7 @@ fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
     let lines = html.split(|&unit| unit == 10);
     let indent = lines
         .clone()
-        .filter_map(|line| line.iter().position(|&c| !crate::content::kotlin_space(c)))
+        .filter_map(|line| line.iter().position(|&c| !crate::codec::kotlin_space(c)))
         .min()
         .unwrap_or(0);
     let mut output = Vec::with_capacity(html.len());

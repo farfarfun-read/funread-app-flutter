@@ -11,10 +11,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
-import android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -22,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
+import androidx.media.AudioManagerCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -32,6 +31,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.NotificationId
+import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -57,8 +57,6 @@ import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.audioManager
 import splitties.systemservices.notificationManager
-import splitties.systemservices.powerManager
-import splitties.systemservices.wifiManager
 
 /**
  * 音频播放服务
@@ -91,19 +89,7 @@ class AudioPlayService : BaseService(),
         private const val APP_ACTION_TIMER = "Timer"
     }
 
-    private val useWakeLock = AppConfig.audioPlayUseWakeLock
-    private val wakeLock by lazy {
-        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:AudioPlayService")
-            .apply {
-                this.setReferenceCounted(false)
-            }
-    }
-    private val wifiLock by lazy {
-        @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WIFI_MODE_FULL_HIGH_PERF, "funread:AudioPlayService")?.apply {
-            setReferenceCounted(false)
-        }
-    }
+    private lateinit var locks: PlaybackLocks
     private val mFocusRequest: AudioFocusRequestCompat by lazy {
         MediaHelp.buildAudioFocusRequestCompat(this)
     }
@@ -123,6 +109,7 @@ class AudioPlayService : BaseService(),
 
     override fun onCreate() {
         super.onCreate()
+        locks = PlaybackLocks(this, PreferKey.audioPlayWakeLock, "funread:AudioPlayService")
         isRun = true
         exoPlayer.addListener(this)
         AudioPlay.registerService(this)
@@ -166,6 +153,8 @@ class AudioPlayService : BaseService(),
                 }
 
                 IntentAction.stopPlay -> {
+                    needResumeOnAudioFocusGain = false
+                    locks.playing = false
                     exoPlayer.stop()
                     upPlayProgressJob?.cancel()
                     AudioPlay.status = Status.STOP
@@ -191,10 +180,7 @@ class AudioPlayService : BaseService(),
 
     override fun onDestroy() {
         super.onDestroy()
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        locks.playing = false
         isRun = false
         abandonFocus()
         exoPlayer.release()
@@ -212,16 +198,20 @@ class AudioPlayService : BaseService(),
     /**
      * 播放音频
      */
-    @SuppressLint("WakelockTimeout")
     private fun play() {
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
         upAudioPlayNotification()
+        needResumeOnAudioFocusGain = false
         if (!requestFocus()) {
+            locks.playing = false
+            pause = true
+            AudioPlay.status = Status.PAUSE
+            postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
+            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
+            upAudioPlayNotification()
             return
         }
+        pause = false
+        locks.playing = true
         execute(context = Main) {
             AudioPlay.status = Status.STOP
             postEvent(EventBus.AUDIO_STATE, Status.STOP)
@@ -248,18 +238,16 @@ class AudioPlayService : BaseService(),
      * 暂停播放
      */
     private fun pause(abandonFocus: Boolean = true) {
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        locks.playing = false
         try {
             pause = true
             if (abandonFocus) {
+                needResumeOnAudioFocusGain = false
                 abandonFocus()
             }
             upPlayProgressJob?.cancel()
             position = exoPlayer.currentPosition.toInt()
-            if (exoPlayer.isPlaying) exoPlayer.pause()
+            if (exoPlayer.playWhenReady) exoPlayer.pause()
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
@@ -272,18 +260,20 @@ class AudioPlayService : BaseService(),
     /**
      * 恢复播放
      */
-    @SuppressLint("WakelockTimeout")
     private fun resume() {
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
         try {
-            pause = false
+            needResumeOnAudioFocusGain = false
             if (url.isEmpty()) {
                 AudioPlay.loadOrUpPlayUrl()
                 return
             }
+            if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                play()
+                return
+            }
+            if (!requestFocus()) return
+            pause = false
+            locks.playing = true
             if (!exoPlayer.isPlaying) {
                 exoPlayer.play()
             }
@@ -352,6 +342,7 @@ class AudioPlayService : BaseService(),
             }
 
             Player.STATE_ENDED -> {
+                locks.playing = false
                 // 结束
                 upPlayProgressJob?.cancel()
                 AudioPlay.playPositionChanged(exoPlayer.duration.toInt())
@@ -377,6 +368,7 @@ class AudioPlayService : BaseService(),
      */
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        locks.playing = false
         AudioPlay.status = Status.STOP
         postEvent(EventBus.AUDIO_STATE, Status.STOP)
         AudioPlay.upLoading(false)
@@ -649,8 +641,7 @@ class AudioPlayService : BaseService(),
      * 放弃音频焦点
      */
     private fun abandonFocus() {
-        @Suppress("DEPRECATION")
-        audioManager.abandonAudioFocus(this)
+        AudioManagerCompat.abandonAudioFocusRequest(audioManager, mFocusRequest)
     }
 
 }

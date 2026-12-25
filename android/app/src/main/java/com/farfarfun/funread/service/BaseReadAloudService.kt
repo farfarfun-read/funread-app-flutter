@@ -3,6 +3,9 @@
 package com.farfarfun.funread.service
 
 import android.annotation.SuppressLint
+import android.view.KeyEvent
+import com.farfarfun.funread.api.MediaCommand
+import com.farfarfun.funread.api.mediaKey
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,10 +15,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.telephony.PhoneStateListener
@@ -69,9 +70,7 @@ import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.audioManager
 import splitties.systemservices.notificationManager
-import splitties.systemservices.powerManager
 import splitties.systemservices.telephonyManager
-import splitties.systemservices.wifiManager
 
 /**
  * 朗读服务
@@ -100,20 +99,7 @@ abstract class BaseReadAloudService : BaseService(),
 
     }
 
-    private val useWakeLock = appCtx.getPrefBoolean(PreferKey.readAloudWakeLock, false)
-    private val wakeLock by lazy {
-        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:ReadAloudService")
-            .apply {
-                this.setReferenceCounted(false)
-            }
-    }
-    private val wifiLock by lazy {
-        @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "funread:ReadAloudService")
-            ?.apply {
-                setReferenceCounted(false)
-            }
-    }
+    private lateinit var locks: PlaybackLocks
     private val mFocusRequest: AudioFocusRequestCompat by lazy {
         MediaHelp.buildAudioFocusRequestCompat(this)
     }
@@ -152,9 +138,9 @@ abstract class BaseReadAloudService : BaseService(),
         }
     }
 
-    @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
+        locks = PlaybackLocks(this, PreferKey.readAloudWakeLock, "funread:ReadAloudService")
         isRun = true
         pause = false
         observeLiveBus()
@@ -188,6 +174,10 @@ abstract class BaseReadAloudService : BaseService(),
         }
         observeSharedPreferences { _, key ->
             when (key) {
+                PreferKey.systemMediaControlCompatibilityChange -> {
+                    initMediaSession()
+                    upReadAloudNotification()
+                }
                 PreferKey.ignoreAudioFocus,
                 PreferKey.pauseReadAloudWhilePhoneCalls -> {
                     initPhoneStateListener()
@@ -198,10 +188,7 @@ abstract class BaseReadAloudService : BaseService(),
 
     override fun onDestroy() {
         super.onDestroy()
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        locks.playing = false
         isRun = false
         pause = true
         abandonFocus()
@@ -271,12 +258,8 @@ abstract class BaseReadAloudService : BaseService(),
         }
     }
 
-    @SuppressLint("WakelockTimeout")
     open fun play() {
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
+        locks.playing = true
         isRun = true
         pause = false
         needResumeOnAudioFocusGain = false
@@ -290,12 +273,10 @@ abstract class BaseReadAloudService : BaseService(),
 
     @CallSuper
     open fun pauseReadAloud(abandonFocus: Boolean = true) {
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        locks.playing = false
         pause = true
         if (abandonFocus) {
+            needResumeOnAudioFocusGain = false
             abandonFocus()
         }
         upReadAloudNotification()
@@ -305,13 +286,13 @@ abstract class BaseReadAloudService : BaseService(),
         doDs()
     }
 
-    @SuppressLint("WakelockTimeout")
     @CallSuper
     open fun resumeReadAloud() {
         resumeReadAloudInternal()
     }
 
     private fun resumeReadAloudInternal() {
+        locks.playing = true
         pause = false
         needResumeOnAudioFocusGain = false
         needResumeOnCallStateIdle = false
@@ -451,7 +432,7 @@ abstract class BaseReadAloudService : BaseService(),
      */
     @SuppressLint("UnspecifiedImmutableFlag")
     private fun initMediaSession() {
-        if (getPrefBoolean("systemMediaControlCompatibilityChange")) {
+        if (getPrefBoolean(PreferKey.systemMediaControlCompatibilityChange)) {
             mediaSessionCompat.setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     resumeReadAloud()
@@ -461,19 +442,16 @@ abstract class BaseReadAloudService : BaseService(),
                     pauseReadAloud()
                 }
 
-                override fun onSkipToNext() {
-                    if (getPrefBoolean("mediaButtonPerNext", false)) {
-                        nextChapter()
-                    } else {
-                        nextP()
-                    }
-                }
+                override fun onSkipToNext() = skip(KeyEvent.KEYCODE_MEDIA_NEXT)
+                override fun onSkipToPrevious() = skip(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
-                override fun onSkipToPrevious() {
-                    if (getPrefBoolean("mediaButtonPerNext", false)) {
-                        prevChapter()
-                    } else {
-                        prevP()
+                private fun skip(code: Int) {
+                    when (mediaKey(KeyEvent.ACTION_DOWN, code, getPrefBoolean(PreferKey.mediaButtonPerNext))) {
+                        MediaCommand.NextChapter -> nextChapter()
+                        MediaCommand.PrevChapter -> prevChapter()
+                        MediaCommand.NextParagraph -> nextP()
+                        MediaCommand.PrevParagraph -> prevP()
+                        else -> Unit
                     }
                 }
 
@@ -542,7 +520,7 @@ abstract class BaseReadAloudService : BaseService(),
     private fun choiceMediaStyle(): androidx.media.app.NotificationCompat.MediaStyle {
         val mediaStyle = androidx.media.app.NotificationCompat.MediaStyle()
             .setShowActionsInCompactView(1, 2, 4)
-        if (getPrefBoolean("systemMediaControlCompatibilityChange")) {
+        if (getPrefBoolean(PreferKey.systemMediaControlCompatibilityChange)) {
             //fix #4090 android 14 can not show play control in lock screen
             mediaStyle.setMediaSession(mediaSessionCompat.sessionToken)
         }

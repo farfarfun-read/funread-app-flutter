@@ -108,3 +108,11 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - 翻页阈值、滚动重叠、水平与仿真翻页的终点、折页曲线与反射矩阵在 api/page_motion.rs。Android 仍负责手势方向、滚动器、裁切、阴影和逐帧绘制。
 - 正文搜索的匹配位置与跨行跨页计算归入 api/pages.rs，调用 content.rs 的 UTF-16 匹配。ReadBookActivity 等待分页结束并检查当前选中结果，避免使用已取消或过期的章节。
 - 正文、漫画和音频退出共用 api/books.rs 的临时书决策。Flutter ConfirmationPanel 复用现有标题、消息和按钮样式，Android 窗口只转发确认、拒绝及返回事件，处理宿主销毁。进度应用、购买动作、书架写入仍由 Android 执行。
+
+### 正文、目录和播放接线
+
+Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/api/chapters.rs 处理表单空值、缓存区间、模拟更新、章节换源窗口、标题序号和相似度。模拟更新沿用 v1.3.1 的 Period.days 月余天数，历史数据缺少起始日期时按当日计算。正文、漫画和音频在未启用模拟时使用数据库实际目录数。Android 仍负责 Room、取本地日期、标题清洗和设备 Unicode 正则差异。
+
+rust/src/api/content.rs、segment.rs 和 reflow.rs 管理正文边界、字面替换、搜索摘要、对白拆分和重排。JNI 传递 UTF-16、设备字符类别及随机数。正文重排失败时保留原文并记录日志。歧义标点和 Unicode 类别仍可交回设备正则判断重复标题。API 21 和 JVM 对照使用 src/reference 中的重排、换源和中文数词算法。src/legacy/res 与 src/flutter/res 随各自源码选择。通用窗口、正文绘制及部分原生表单仍在 src/main。
+
+PlaybackLocks 管理系统 CPU 与 Wi-Fi 锁，监听当前服务对应的偏好。暂停、停止和销毁释放锁，恢复时按最新设置重新获取。媒体会话及系统焦点由 Android 执行，上一章或上一段的选择与媒体广播共用 Rust 规则。

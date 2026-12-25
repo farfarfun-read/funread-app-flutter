@@ -16,11 +16,11 @@ import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.readingProgress
-import com.farfarfun.funread.model.enqueueChapters
-import com.farfarfun.funread.model.cacheEnd
+import com.farfarfun.funread.api.enqueueChapters
+import com.farfarfun.funread.api.cacheEnd
 import com.farfarfun.funread.utils.verificationField
 import com.farfarfun.funread.api.prefetchEnd
-import com.farfarfun.funread.model.cacheRetry
+import com.farfarfun.funread.api.cacheRetry
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange

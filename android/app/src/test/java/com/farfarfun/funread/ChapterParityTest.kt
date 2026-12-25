@@ -3,15 +3,20 @@ package com.farfarfun.funread
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
-import com.farfarfun.funread.help.book.ContentHelp
+import com.farfarfun.funread.help.book.OriginalChapterMatcher
+import com.farfarfun.funread.help.book.platformChapterNumber
+import com.farfarfun.funread.api.originalChineseNumber
+import com.farfarfun.funread.help.book.OriginalContentHelp
 import com.farfarfun.funread.help.book.contentParagraphs
 import com.farfarfun.funread.help.book.duplicateTitleEnd
 import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.lookupPagePosition
+import com.farfarfun.funread.api.visibleChapters
 import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.fastBinarySearchBy
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -47,7 +52,7 @@ class ChapterParityTest {
         for (a in parts) for (b in parts) for (c in parts) {
             for (suffix in listOf("", "\n", "\n“结束”\n")) {
                 val text = "$a\n$b\n$c$suffix"
-                val expected = ContentHelp.reduceLength(StringBuilder(text)).toString()
+                val expected = OriginalContentHelp.reduceLength(StringBuilder(text)).toString()
                 val actual = checkNotNull(NativeCore.reduceDialogue(text.toCharArray())).concatToString()
                 assertEquals(text, expected, actual)
             }
@@ -66,7 +71,7 @@ class ChapterParityTest {
                 fun run(native: Boolean): Pair<List<Int>, Int> {
                     var count = 0
                     val draws = java.util.Random(offset.toLong())
-                    val positions = ContentHelp.forceSplit(text, offset, if (quoted) 2 else 0,
+                    val positions = OriginalContentHelp.forceSplit(text, offset, if (quoted) 2 else 0,
                         if (quoted) 4 else 3, if (quoted) 4 else 2, native) {
                         count++
                         draws.nextDouble()
@@ -89,7 +94,7 @@ class ChapterParityTest {
             val quotes = text.indices.filter { text[it] in "“”\"" }
             val modes = IntArray(quotes.size) { random.nextInt(9) - 4 }
             val breaks = if (text.isEmpty()) emptyList() else List(random.nextInt(12)) { random.nextInt(text.length) }
-            val expected = ContentHelp.mergeDialogue(StringBuilder(text), quotes, modes, breaks)
+            val expected = OriginalContentHelp.mergeDialogue(StringBuilder(text), quotes, modes, breaks)
             val actual = NativeCore.mergeDialogue(text.toCharArray(), quotes.toIntArray(), modes, breaks.toIntArray())
             assertEquals(text, expected, checkNotNull(actual).concatToString())
         }
@@ -113,7 +118,7 @@ class ChapterParityTest {
     private fun compareReflow(text: String, seed: Int) {
         val original = java.util.Random(seed.toLong())
         val native = java.util.Random(seed.toLong())
-        val expected = ContentHelp.legacySegment(text, "首章", original::nextDouble)
+        val expected = OriginalContentHelp.legacySegment(text, "首章", original::nextDouble)
         val result = NativeCore.reflow(text.toCharArray(), "首章".toCharArray(), false, native)
         assertEquals("seed=$seed $text", expected, checkNotNull(result).concatToString())
         assertEquals("seed=$seed $text", original.nextLong(), native.nextLong())
@@ -246,6 +251,17 @@ class ChapterParityTest {
     }
 
     @Test
+    fun rangeFieldsUseTheOriginalEmptyDefaultsAndDownloadOffsets() {
+        for (simulation in listOf(false, true)) for (start in listOf(-1, 0, 1, 99999)) {
+            for (value in listOf(-1, 0, 33, 99999)) {
+                val offset = if (simulation) 0 else 1
+                val expected = intArrayOf(maxOf(0, start) - offset, (if (value < 0) 80 else value) - offset)
+                assertArrayEquals(expected, NativeCore.chapterOptions(simulation, start, value, 80))
+            }
+        }
+    }
+
+    @Test
     fun simulatedChapterCountsKeepTheDayComponentAndIntOverflow() {
         val values = listOf(Int.MIN_VALUE, -2, 0, 1, 28, 900, Int.MAX_VALUE)
         for (total in values) for (current in values) {
@@ -260,10 +276,7 @@ class ChapterParityTest {
                     val days = Period.between(start, today).days + 1
                     for (first in values) for (daily in values) {
                         val expected = minOf(900, maxOf(0, first + days * daily))
-                        assertEquals(expected, NativeCore.visibleChapters(
-                            900, first, daily, year, month, day,
-                            today.year, today.monthValue, today.dayOfMonth
-                        ))
+                        assertEquals(expected, visibleChapters(900, first, daily, start, today))
                     }
                 }
             }
@@ -323,7 +336,7 @@ class ChapterParityTest {
                     native++
                     val group = regex.find(text)?.groupValues?.get(2)
                     val value = group?.let { StringUtils.fullToHalf(it).replace(Regex("\\s+"), "") }
-                    val n = value?.let { it.toIntOrNull() ?: StringUtils.originalChineseNumber(it) }
+                    val n = value?.let { it.toIntOrNull() ?: originalChineseNumber(it) }
                     assertEquals(text, if (n == null) "" else "第${n}章", result)
                 }
         assertTrue(native > 300)
@@ -339,7 +352,7 @@ class ChapterParityTest {
         )
         for (a in parts) for (b in parts) for (c in listOf("", "二", "亿")) {
             val text = a + b + c
-            assertEquals(text, StringUtils.originalChineseNumber(text), StringUtils.chineseNumToInt(text))
+            assertEquals(text, originalChineseNumber(text), StringUtils.chineseNumToInt(text))
         }
     }
 
@@ -350,7 +363,7 @@ class ChapterParityTest {
         val endings = listOf("", "章", "节", "篇", "回", "集", "话", "卷", "、", ":终", ".1", ".雪", "，第七章", "第十话😀")
         for (prefix in prefixes) for (number in digits) for (end in endings) {
             val title = prefix + number + end
-            assertEquals(title, ChapterMatcher.getChapterNum(title, false), ChapterMatcher.getChapterNum(title, true))
+            assertEquals(title, platformChapterNumber(title), ChapterMatcher.getChapterNum(title))
         }
     }
 
@@ -365,10 +378,10 @@ class ChapterParityTest {
         val toc = titles.map { BookChapter(title = it) }
         val oldTitles = titles + listOf(null, "第十一章", "第1章 风雪", "abcdefghijklmnopqrstuvwx")
         for (list in listOf(toc, toc.reversed(), toc + toc, emptyList())) {
-            for (title in oldTitles) for (index in listOf(0, 1, 9, 20, 100)) {
+            for (title in oldTitles) for (index in listOf(-1, 0, 1, 9, 20, 100, 100000)) {
                 for (size in listOf(0, 1, 17, 100)) {
-                    val original = ChapterMatcher.getDurChapter(index, title, list, size, false)
-                    val native = ChapterMatcher.getDurChapter(index, title, list, size, true)
+                    val original = OriginalChapterMatcher.getDurChapter(index, title, list, size)
+                    val native = ChapterMatcher.getDurChapter(index, title, list, size)
                     assertEquals("$index $title $size, ${list.size}", original, native)
                 }
             }

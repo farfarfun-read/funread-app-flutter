@@ -1,4 +1,5 @@
-use crate::content::{read, regex_space};
+use crate::api::content::regex_space;
+use crate::content::read;
 use crate::search::key_at;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JObjectArray, JString};

@@ -21,6 +21,7 @@ import 'change_source.dart';
 import 'import_rows.dart';
 import 'import_files.dart';
 import 'chapter_editor.dart';
+import 'chapter_options.dart';
 import 'explore_books.dart';
 import 'favorites.dart';
 import 'file_manager.dart';
@@ -123,6 +124,7 @@ class FunRead extends StatelessWidget {
       "/filePicker" => const FileManagerScreen(picker: true),
       "/fileActions" => const FileActionsPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
+      "/chapterOptions" => const ChapterOptionsPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),

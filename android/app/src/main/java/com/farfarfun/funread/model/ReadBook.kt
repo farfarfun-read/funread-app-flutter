@@ -20,7 +20,6 @@ import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isPdf
 import com.farfarfun.funread.help.book.isSameNameAuthor
-import com.farfarfun.funread.help.book.readSimulating
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
@@ -104,11 +103,7 @@ object ReadBook : CoroutineScope by MainScope() {
         readRecord.bookName = book.name
         readRecord.readTime = appDb.readRecordDao.getReadTime(book.name) ?: 0
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-        simulatedChapterSize = if (book.readSimulating()) {
-            book.simulatedTotalChapterNum()
-        } else {
-            chapterSize
-        }
+        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         contentProcessor = ContentProcessor.get(book)
         durChapterIndex = book.durChapterIndex
         durChapterPos = book.durChapterPos
@@ -132,11 +127,7 @@ object ReadBook : CoroutineScope by MainScope() {
         releaseAndCancel()
         ReadBook.book = book
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-        simulatedChapterSize = if (book.readSimulating()) {
-            book.simulatedTotalChapterNum()
-        } else {
-            chapterSize
-        }
+        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         if (durChapterIndex != book.durChapterIndex) {
             durChapterIndex = book.durChapterIndex
             durChapterPos = book.durChapterPos

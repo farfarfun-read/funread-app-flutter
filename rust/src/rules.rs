@@ -21,7 +21,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_variableComme
 ) -> jcharArray {
     let result = (|| {
         let mut text = crate::content::read(&env, &comment)?;
-        if text.iter().copied().all(crate::content::kotlin_space) {
+        if text.iter().copied().all(crate::codec::kotlin_space) {
             return Some(hint.into_raw());
         }
         text.push(u16::from(b'\n'));
@@ -73,7 +73,7 @@ fn body_kind(input: &[u16]) -> i32 {
     let mut visible = input
         .iter()
         .copied()
-        .filter(|&c| !crate::content::kotlin_space(c));
+        .filter(|&c| !crate::codec::kotlin_space(c));
     match (visible.next(), visible.next_back()) {
         (None, _) => 0,
         (Some(123), Some(125)) => 2,
@@ -95,7 +95,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bodyKind(
 }
 
 fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
-    let space = |c| crate::content::regex_space(c, unicode);
+    let space = |c| crate::api::content::regex_space(c, unicode);
     for (i, &c) in input.iter().enumerate() {
         if c != u16::from(b',') {
             continue;
@@ -549,10 +549,10 @@ fn replacement_fields(input: &[u16]) -> Vec<i32> {
             .map_or(input.len(), |n| start + n);
         let mut last = end;
         if result.is_empty() {
-            while start < last && crate::content::kotlin_space(input[start]) {
+            while start < last && crate::codec::kotlin_space(input[start]) {
                 start += 1;
             }
-            while last > start && crate::content::kotlin_space(input[last - 1]) {
+            while last > start && crate::codec::kotlin_space(input[last - 1]) {
                 last -= 1;
             }
         }
@@ -916,7 +916,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorAttri
             let attr = JCharArray::from(env.get_object_array_element(&values, i).ok()?);
             let units = crate::content::read(&env, &attr)?;
             env.delete_local_ref(attr).ok()?;
-            if !units.iter().copied().all(crate::content::kotlin_space) && seen.insert(units) {
+            if !units.iter().copied().all(crate::codec::kotlin_space) && seen.insert(units) {
                 indexes.push(i);
             }
         }

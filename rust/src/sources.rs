@@ -10,10 +10,10 @@ fn group_ranges(input: &[u16]) -> Vec<i32> {
     for part in input.split(|unit| matches!(unit, 0x2c | 0x3b | 0xff0c | 0xff1b)) {
         let end = start + part.len();
         let mut last = end;
-        while start < last && crate::content::kotlin_space(input[start]) {
+        while start < last && crate::codec::kotlin_space(input[start]) {
             start += 1;
         }
-        while last > start && crate::content::kotlin_space(input[last - 1]) {
+        while last > start && crate::codec::kotlin_space(input[last - 1]) {
             last -= 1;
         }
         if start < last {
@@ -103,7 +103,7 @@ fn source_comment(previous: &str, error: Option<&str>) -> String {
     const PREFIX: &str = "// Error: ";
     if let Some(error) = error {
         let mut value = format!("{PREFIX}{error}");
-        if !previous.encode_utf16().all(crate::content::kotlin_space) {
+        if !previous.encode_utf16().all(crate::codec::kotlin_space) {
             value.push_str("\n\n");
             value.push_str(previous);
         }

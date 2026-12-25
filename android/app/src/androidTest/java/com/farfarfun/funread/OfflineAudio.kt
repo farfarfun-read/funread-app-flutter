@@ -2,6 +2,10 @@ package com.farfarfun.funread
 
 import android.content.Intent
 import android.os.SystemClock
+import android.os.ParcelFileDescriptor
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.utils.defaultSharedPreferences
+import com.farfarfun.funread.utils.putPrefBoolean
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.BookSourceType
@@ -66,6 +70,19 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
         error("$label requests=$requests url=${AudioPlay.durPlayUrl} status=${AudioPlay.status} at ${AudioPlay.durChapterPos}/${AudioPlay.durAudioSize}")
     }
     val context = instrumentation.targetContext
+    val checkLocks = InstrumentationRegistry.getArguments().getString("fixture") == "clean"
+    val key = PreferKey.audioPlayWakeLock
+    val prefs = context.defaultSharedPreferences
+    val original = prefs.all[key] as? Boolean
+    fun expectLock(held: Boolean) {
+        if (!checkLocks) return
+        await("audio wake lock held=$held") {
+            val dump = instrumentation.uiAutomation.executeShellCommand("dumpsys power")
+            ParcelFileDescriptor.AutoCloseInputStream(dump).bufferedReader().use { reader ->
+                reader.readLines().any { "PARTIAL_WAKE_LOCK" in it && "funread:AudioPlayService" in it } == held
+            }
+        }
+    }
     val source = BookSource(bookSourceUrl = origin, bookSourceName = "Offline audio",
         bookSourceType = BookSourceType.audio, ruleContent = ContentRule(content = "@CSS:audio@src"))
     val url = "$origin/book"
@@ -100,20 +117,32 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
             assertEquals(listOf("/chapter", "/ci.wav"), requests.distinct())
             assertEquals("$origin/ci.wav", AudioPlay.durPlayUrl)
             assertEquals(AudioPlay.durPlayUrl, BookHelp.getContent(book, chapter))
+            if (checkLocks) {
+                for (enabled in listOf(true, false, true)) {
+                    scenario.onActivity { it.putPrefBoolean(key, enabled) }
+                    expectLock(enabled)
+                }
+            }
             scenario.onActivity { AudioPlay.pause(it) }
             await("pause") { AudioPlay.status == Status.PAUSE && AudioPlayService.pause }
+            expectLock(false)
             scenario.onActivity { AudioPlay.adjustProgress(12345) }
             await("seek") { appDb.bookDao.getBook(url)?.durChapterPos == 12345 }
             expectVisible(context.getString(R.string.audio_play))
             clickLabel(context.getString(R.string.audio_play))
             await("resume") { AudioPlay.status == Status.PLAY && AudioPlay.durChapterPos in 12346..60000 }
+            expectLock(true)
             scenario.onActivity { AudioPlay.stop() }
             await("stop") { !AudioPlayService.isRun && AudioPlay.status == Status.STOP }
+            expectLock(false)
             assertEquals(120000L, appDb.bookChapterDao.getChapter(url, 0)?.end)
             await("save") { appDb.bookDao.getBook(url)?.durChapterPos == AudioPlay.durChapterPos }
         }
     } finally {
         AudioPlay.stop()
+        if (checkLocks) {
+            if (original == null) prefs.edit().remove(key).apply() else context.putPrefBoolean(key, original)
+        }
         appDb.bookChapterDao.delByBook(url)
         appDb.bookDao.delete(book)
         appDb.bookSourceDao.delete(source)

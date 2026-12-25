@@ -1,0 +1,24 @@
+package com.farfarfun.funread.api
+
+import java.time.LocalDate
+import java.time.Period
+
+internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<Int>) {
+    for (i in start..end) if (i !in running) add(i)
+}
+
+internal fun cacheEnd(end: Int, last: Int) = if (end < 0) last else minOf(end, last)
+
+internal fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int) =
+    !stopped && (cancelled || failures < 3)
+
+internal fun volumePlaceholder(url: String, title: String) = url.startsWith(title)
+
+internal fun unreadChapters(total: Int, current: Int) = maxOf(total - current - 1, 0)
+
+internal fun visibleChapters(total: Int, first: Int, daily: Int, start: LocalDate, today: LocalDate): Int {
+    val days = Period.between(start, today).days + 1
+    return minOf(total, maxOf(0, first + days * daily))
+}
+
+internal fun chineseNumber(text: String) = originalChineseNumber(text)

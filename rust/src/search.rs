@@ -36,7 +36,7 @@ fn scope_names(scope: &[u16]) -> Vec<i32> {
     let mut ranges = Vec::new();
     let mut offset = 0;
     for part in scope.split(|&c| c == 44) {
-        let visible = |&c: &u16| !crate::content::kotlin_space(c);
+        let visible = |&c: &u16| !crate::codec::kotlin_space(c);
         if let Some(start) = part.iter().position(visible) {
             let end = part.iter().rposition(visible).unwrap() + 1;
             ranges.extend([(offset + start) as i32, (offset + end) as i32]);

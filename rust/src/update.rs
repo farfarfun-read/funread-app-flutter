@@ -3,7 +3,7 @@ use jni::objects::{JCharArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jcharArray, jint};
 
 fn trim(s: &str) -> &str {
-    s.trim_matches(|c: char| crate::content::kotlin_space(c as u16))
+    s.trim_matches(|c: char| crate::codec::kotlin_space(c as u16))
 }
 
 fn debug_prefix(s: &str) -> Option<&str> {
@@ -105,7 +105,7 @@ fn redirect_tag(location: &[u16]) -> &[u16] {
     let path = location.split(|&c| c == 63 || c == 35).next().unwrap();
     let mut parts = path
         .split(|&c| c == 47)
-        .filter(|part| !part.iter().copied().all(crate::content::kotlin_space));
+        .filter(|part| !part.iter().copied().all(crate::codec::kotlin_space));
     if parts.any(|part| part.iter().copied().eq("tag".encode_utf16())) {
         return parts.next().unwrap_or_default();
     }

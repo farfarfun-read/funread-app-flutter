@@ -1,28 +1,12 @@
 package com.farfarfun.funread.help.book
 
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import java.util.regex.Pattern
 import kotlin.math.max
 import kotlin.math.min
 
 @Suppress("SameParameterValue", "RegExpRedundantEscape")
-object ContentHelp {
-
-    /**
-     * 段落重排算法入口。把整篇内容输入，连接错误的分段，再把每个段落调用其他方法重新切分
-     *
-     * @param content     正文
-     * @param chapterName 标题
-     * @return
-     */
-    fun reSegment(content: String, chapterName: String): String {
-        if (NativeCore.available) {
-            NativeCore.reflow(content.toCharArray(), chapterName.toCharArray(), AppPattern.unicodeSpaces, null)
-                ?.let { return it.concatToString() }
-        }
-        return legacySegment(content, chapterName, Math::random)
-    }
+internal object OriginalContentHelp {
 
     internal fun legacySegment(content: String, chapterName: String, draw: () -> Double): String {
         val p = content
@@ -145,7 +129,7 @@ object ContentHelp {
         min: Int,
         gain: Int,
         tigger: Int,
-        native: Boolean = NativeCore.available,
+        native: Boolean = false,
         draw: () -> Double = Math::random
     ): ArrayList<Int> {
         val result = ArrayList<Int>()

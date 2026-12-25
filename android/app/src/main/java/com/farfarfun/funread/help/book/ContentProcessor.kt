@@ -3,7 +3,6 @@ package com.farfarfun.funread.help.book
 import android.os.Build
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern.spaceRegex
-import com.farfarfun.funread.constant.AppPattern.unicodeSpaces
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -11,7 +10,6 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.exception.RegexTimeoutException
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.utils.replace
@@ -182,45 +180,8 @@ class ContentProcessor private constructor(
     }
 }
 
-internal fun duplicateTitleEnd(text: String, book: String, title: String, flexible: Boolean): Int {
-    if (NativeCore.available) {
-        val end = NativeCore.titleEnd(
-            text.toCharArray(), book.toCharArray(), title.toCharArray(), flexible, unicodeSpaces
-        )
-        if (end != -2) return end
-    }
+internal fun platformTitleEnd(text: String, book: String, title: String, flexible: Boolean): Int {
     val pattern = if (flexible) title.escapeRegex().replace(spaceRegex, "\\\\s*") else Pattern.quote(title)
     val matcher = Pattern.compile("^(\\s|\\p{P}|" + Pattern.quote(book) + ")*" + pattern + "(\\s)*").matcher(text)
     return if (matcher.find()) matcher.end() else -1
-}
-
-internal fun normalizeRuleLines(text: String): String {
-    if (NativeCore.available) {
-        NativeCore.contentRanges(text.toCharArray(), true)?.let { offsets ->
-            return buildString(text.length) {
-                for (i in offsets.indices step 2) {
-                    if (i > 0) append('\n')
-                    append(text, offsets[i], offsets[i + 1])
-                }
-            }
-        }
-    }
-    return text.lines().joinToString("\n") { it.trim() }
-}
-
-internal fun contentParagraphs(text: String, includeTitle: Boolean, indent: String): ArrayList<String> {
-    val contents = arrayListOf<String>()
-    fun add(paragraph: String) {
-        if (paragraph.isNotEmpty()) {
-            contents.add(if (contents.isEmpty() && includeTitle) paragraph else indent + paragraph)
-        }
-    }
-    if (NativeCore.available) {
-        NativeCore.contentRanges(text.toCharArray(), false)?.let { offsets ->
-            for (i in offsets.indices step 2) add(text.substring(offsets[i], offsets[i + 1]))
-            return contents
-        }
-    }
-    text.split("\n").forEach { add(it.trim { c -> c.code <= 0x20 || c == '　' }) }
-    return contents
 }

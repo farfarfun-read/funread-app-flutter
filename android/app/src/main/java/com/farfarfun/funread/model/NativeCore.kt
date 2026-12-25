@@ -234,6 +234,7 @@ internal object NativeCore {
     ): IntArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cacheGaps(start: Int, end: Int, running: IntArray): IntArray?
+    external fun chapterOptions(simulation: Boolean, start: Int, value: Int, total: Int): IntArray?
     external fun cacheEnd(end: Int, last: Int): Int
     external fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
@@ -260,6 +261,7 @@ internal object NativeCore {
     external fun titleNumber(text: CharArray): Int
     external fun chineseNumber(text: CharArray): Int
     external fun scriptChapter(text: CharArray): String?
+    external fun chapterWindow(current: Int, oldSize: Int, newSize: Int): IntArray?
     external fun matchChapter(
         titles: Array<CharArray>, numbers: IntArray, start: Int, fallback: Int
     ): Int

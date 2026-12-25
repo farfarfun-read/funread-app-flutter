@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
 import android.annotation.SuppressLint
-import android.app.DatePickerDialog
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -17,17 +16,14 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.CharsetSetting
 import com.farfarfun.funread.base.chooseCharset
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityBookReadBinding
-import com.farfarfun.funread.databinding.DialogDownloadChoiceBinding
-import com.farfarfun.funread.databinding.DialogSimulatedReadingBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.bottomBackground
-import com.farfarfun.funread.model.CacheBook
 import com.farfarfun.funread.api.matchesPageKey
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
@@ -47,7 +43,6 @@ import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 /**
  * 阅读界面
@@ -276,85 +271,18 @@ abstract class BaseReadBookActivity :
         }
     }
 
-    @SuppressLint("InflateParams", "SetTextI18n")
-    fun showDownloadDialog() {
-        ReadBook.book?.let { book ->
-            alert(titleResource = R.string.offline_cache) {
-                val alertBinding = DialogDownloadChoiceBinding.inflate(layoutInflater).apply {
-                    editStart.setText((book.durChapterIndex + 1).toString())
-                    editEnd.setText(book.totalChapterNum.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    alertBinding.run {
-                        val start = editStart.text!!.toString().let {
-                            if (it.isEmpty()) 0 else it.toInt()
-                        }
-                        val end = editEnd.text!!.toString().let {
-                            if (it.isEmpty()) book.totalChapterNum else it.toInt()
-                        }
-                        CacheBook.start(this@BaseReadBookActivity, book, start - 1, end - 1)
-                    }
-                }
-                cancelButton()
-            }
-        }
-    }
+    fun showDownloadDialog() = editChapters(simulation = false)
 
-    fun showSimulatedReading() {
-        val book = ReadBook.book ?: return
-        val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-        val alertBinding = DialogSimulatedReadingBinding.inflate(layoutInflater).apply {
-            srEnabled.isChecked = book.getReadSimulating()
-            editStart.setText(book.getStartChapter().toString())
-            editNum.setText(book.getDailyChapters().toString())
-            startDate.setText(book.getStartDate()?.format(dateFormatter))
-            startDate.isFocusable = false // 设置为false，不允许获得焦点
-            startDate.isCursorVisible = false // 不显示光标
-            startDate.setOnClickListener {
-                // 获取当前日期
-                val localStartDate = LocalDate.parse(startDate.text)
-                // 创建 DatePickerDialog
-                val datePickerDialog = DatePickerDialog(
-                    root.context,
-                    { _, yy, mm, dayOfMonth ->
-                        // 使用Java 8的日期和时间API来格式化日期
-                        val date = LocalDate.of(yy, mm + 1, dayOfMonth) // Java 8的LocalDate，月份从1开始
-                        val formattedDate = date.format(dateFormatter)
-                        startDate.setText(formattedDate)
-                    }, localStartDate.year,
-                    localStartDate.monthValue - 1,
-                    localStartDate.dayOfMonth
-                )
-                datePickerDialog.show()
-            }
-        }
-        alert(titleResource = R.string.simulated_reading) {
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.run {
-                    val start = editStart.text!!.toString().let {
-                        if (it.isEmpty()) 0 else it.toInt()
-                    }
-                    val num = editNum.text!!.toString().let {
-                        if (it.isEmpty()) book.totalChapterNum else it.toInt()
-                    }
-                    val enabled = srEnabled.isChecked
-                    val date = startDate.text!!.toString().let {
-                        if (it.isEmpty()) LocalDate.now()
-                        else LocalDate.parse(it, dateFormatter)
-                    }
-                    book.setStartDate(date)
-                    book.setDailyChapters(num)
-                    book.setStartChapter(start)
-                    book.setReadSimulating(enabled)
-                    book.save()
-                    ReadBook.clearTextChapter()
-                    viewModel.initData(intent)
-                }
-            }
-            cancelButton()
-        }
+    fun showSimulatedReading() = editChapters(simulation = true)
+
+    internal fun saveSimulation(book: Book, start: Int, daily: Int, date: LocalDate, enabled: Boolean) {
+        book.setStartDate(date)
+        book.setDailyChapters(daily)
+        book.setStartChapter(start)
+        book.setReadSimulating(enabled)
+        book.save()
+        ReadBook.clearTextChapter()
+        viewModel.initData(intent)
     }
 
     fun showCharsetConfig() {

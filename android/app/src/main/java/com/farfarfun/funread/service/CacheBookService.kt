@@ -14,7 +14,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
-import com.farfarfun.funread.model.cacheEnd
+import com.farfarfun.funread.api.cacheEnd
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.activityPendingIntent

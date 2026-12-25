@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import com.farfarfun.funread.constant.EventBus
+import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.LifecycleHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -51,7 +52,7 @@ class MediaButtonReceiver : BroadcastReceiver() {
                 if (action == KeyEvent.ACTION_DOWN) {
                     LogUtils.d(TAG, "Receive mediaButton event, keycode:$keycode")
                 }
-                val chapters = context.getPrefBoolean("mediaButtonPerNext", false)
+                val chapters = context.getPrefBoolean(PreferKey.mediaButtonPerNext, false)
                 when (mediaKey(action, keycode, chapters)) {
                     MediaCommand.Ignore -> Unit
                     MediaCommand.PrevChapter -> ReadBook.moveToPrevChapter(true)

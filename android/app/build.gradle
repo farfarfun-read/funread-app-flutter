@@ -178,6 +178,7 @@ android {
 
     sourceSets {
         main.java.srcDir(legacy ? 'src/legacy/java' : 'src/flutter/java')
+        main.res.srcDir(legacy ? 'src/legacy/res' : 'src/flutter/res')
         if (legacy) main.java.exclude('io/flutter/plugins/GeneratedPluginRegistrant.java')
 
         // The v1.3.1 line breaker is the JVM test oracle and the API 21 implementation.

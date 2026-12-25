@@ -54,6 +54,21 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         expectVisible(prior, absent = question)
         check(AppConfig.readUrlInBrowser)
 
+        val cancel = context.getString(android.R.string.cancel).uppercase(locale)
+        val current = checkNotNull(ReadBook.book)
+        val before = current.getReadSimulating()
+        for (simulation in listOf(false, true)) {
+            scenario.onActivity { if (simulation) it.showSimulatedReading() else it.showDownloadDialog() }
+            val title = context.getString(if (simulation) R.string.simulated_reading else R.string.offline_cache)
+            val label = context.getString(if (simulation) R.string.daily_chapters else R.string.chapter)
+            expectVisible(title, label, cancel, ok)
+            capture(if (simulation) "readerSimulation" else "readerCache")
+            clickLabel(cancel)
+            expectVisible(prior, absent = title)
+            assertEquals(before, current.getReadSimulating())
+            assertEquals(position, ReadBook.durChapterPos)
+        }
+
         val cloud = context.getString(R.string.cloud_progress_exceeds_current)
         val proposed = BookProgress(checkNotNull(ReadBook.book)).copy(durChapterPos = position + 1)
         for (back in listOf(false, true)) {

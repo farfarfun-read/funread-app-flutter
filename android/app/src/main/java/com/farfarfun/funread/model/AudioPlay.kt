@@ -15,7 +15,6 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.getBookSource
-import com.farfarfun.funread.help.book.readSimulating
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.coroutine.Coroutine
@@ -70,11 +69,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     fun upData(book: Book) {
         AudioPlay.book = book
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-        simulatedChapterSize = if (book.readSimulating()) {
-            book.simulatedTotalChapterNum()
-        } else {
-            chapterSize
-        }
+        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         if (durChapterIndex != book.durChapterIndex) {
             stopPlay()
             durChapterIndex = book.durChapterIndex
@@ -89,11 +84,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         stop()
         AudioPlay.book = book
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-        simulatedChapterSize = if (book.readSimulating()) {
-            book.simulatedTotalChapterNum()
-        } else {
-            chapterSize
-        }
+        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         bookSource = book.getBookSource()
         durChapterIndex = book.durChapterIndex
         durChapterPos = book.durChapterPos

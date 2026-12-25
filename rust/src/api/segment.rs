@@ -1,5 +1,5 @@
-use crate::content::{quote, regex_space, replace_literal};
-use crate::reflow::sentence_end;
+use super::content::{quote, regex_space, replace_literal};
+use super::reflow::sentence_end;
 
 const OPEN: u16 = 0x201c;
 const CLOSE: u16 = 0x201d;

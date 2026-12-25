@@ -27,8 +27,7 @@ import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import java.nio.charset.Charset
 import java.time.LocalDate
-import com.farfarfun.funread.model.NativeCore
-import kotlin.math.max
+import com.farfarfun.funread.api.unreadChapters
 
 @Parcelize
 @TypeConverters(Book.Converters::class)
@@ -163,8 +162,7 @@ data class Book(
 
     fun getUnreadChapterNum(): Int {
         val total = simulatedTotalChapterNum()
-        return if (NativeCore.available) NativeCore.unreadChapters(total, durChapterIndex)
-            else max(total - durChapterIndex - 1, 0)
+        return unreadChapters(total, durChapterIndex)
     }
 
     fun getDisplayCover() = if (customCoverUrl.isNullOrEmpty()) coverUrl else customCoverUrl

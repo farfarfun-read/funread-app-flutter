@@ -12,7 +12,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.exception.RegexTimeoutException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.volumePlaceholder
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.utils.ChineseUtils
@@ -143,8 +143,7 @@ data class BookChapter(
 
     fun isVolumePlaceholder(): Boolean {
         if (!isVolume) return false
-        return if (NativeCore.available) NativeCore.volumePlaceholder(url.toCharArray(), title.toCharArray())
-        else url.startsWith(title)
+        return volumePlaceholder(url, title)
     }
 
     fun getAbsoluteURL(): String {

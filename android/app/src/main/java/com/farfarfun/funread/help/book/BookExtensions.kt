@@ -31,10 +31,8 @@ import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.File
 import java.time.LocalDate
-import java.time.Period.between
+import com.farfarfun.funread.api.visibleChapters
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
-import kotlin.math.min
 
 
 val Book.isAudio: Boolean
@@ -354,25 +352,10 @@ fun Book.getExportFileName(
     }.getOrDefault(default).normalizeFileName()
 }
 
-// 根据当前日期计算章节总数
-fun Book.simulatedTotalChapterNum(): Int {
-    if (!readSimulating()) return totalChapterNum
+fun Book.simulatedTotalChapterNum(actual: Int = totalChapterNum): Int {
+    if (!config.readSimulating) return actual
     val today = LocalDate.now()
-    val start = config.startDate
-    val first = config.startChapter ?: 0
-    val daily = config.dailyChapters
-    if (NativeCore.available && start != null) {
-        return NativeCore.visibleChapters(
-            totalChapterNum, first, daily, start.year, start.monthValue, start.dayOfMonth,
-            today.year, today.monthValue, today.dayOfMonth
-        )
-    }
-    val daysPassed = between(start, today).days + 1
-    return min(totalChapterNum, max(0, first + daysPassed * daily))
-}
-
-fun Book.readSimulating(): Boolean {
-    return config.readSimulating
+    return visibleChapters(totalChapterNum, config.startChapter ?: 0, config.dailyChapters, config.startDate ?: today, today)
 }
 
 fun tryParesExportFileName(jsStr: String): Boolean {

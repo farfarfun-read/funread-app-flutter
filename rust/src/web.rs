@@ -1,3 +1,4 @@
+use crate::codec::kotlin_space;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray, jstring};
@@ -46,7 +47,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webTarget(
 fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool) -> bool {
     title != url
         && title != current
-        && title.iter().any(|&c| !crate::content::kotlin_space(c))
+        && title.iter().any(|&c| !kotlin_space(c))
         && (!rss
             || (!url.iter().copied().eq("about:blank".encode_utf16())
                 && !url.windows(title.len()).any(|part| part == title)))
@@ -102,9 +103,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webViewString
 fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
     [name, url].into_iter().all(|field| {
         if batch {
-            field
-                .iter()
-                .any(|&unit| !crate::content::kotlin_space(unit))
+            field.iter().any(|&unit| !kotlin_space(unit))
         } else {
             !field.is_empty()
         }
@@ -136,7 +135,7 @@ fn cookie_ranges(input: &[u16]) -> Vec<i32> {
         };
         // v1.3.1 rejects Unicode blank values but trims only ASCII control/space.
         let value = &pair[eq + 1..];
-        if value.iter().copied().all(crate::content::kotlin_space) {
+        if value.iter().copied().all(kotlin_space) {
             continue;
         }
         for (base, part) in [(start, &pair[..eq]), (start + eq + 1, value)] {

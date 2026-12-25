@@ -205,7 +205,7 @@ pub(crate) fn search_positions(
     mut pages: &[i32],
 ) -> Option<[i32; 5]> {
     let width = i32::try_from(query.len()).ok()?;
-    let pos = crate::content::reader_match(text, query, occurrence.try_into().ok()?);
+    let pos = super::content::reader_match(text, query, occurrence.try_into().ok()?);
     let mut page = 0;
     let mut start = 0i32;
     loop {

@@ -29,7 +29,7 @@ internal fun FragmentActivity.readerConfirmation(
         }
 
         override fun onStart() {
-            super.onStart()
+            super<ReaderWindow>.onStart()
             if (AppConfig.isEInkMode) {
                 window?.setDimAmount(0f)
                 window?.setWindowAnimations(0)
@@ -46,7 +46,7 @@ internal fun FragmentActivity.readerConfirmation(
 
         override fun onStop() {
             host.lifecycle.removeObserver(this)
-            super.onStop()
+            super<ReaderWindow>.onStop()
         }
 
         override fun handle(call: MethodCall) {

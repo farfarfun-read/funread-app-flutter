@@ -1,6 +1,8 @@
 package com.farfarfun.funread.model
 
 import android.content.Context
+import com.farfarfun.funread.api.cacheRetry
+import com.farfarfun.funread.api.enqueueChapters
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
@@ -38,28 +40,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
-
-internal fun MutableSet<Int>.enqueueChapters(start: Int, end: Int, running: Set<Int>) {
-    val gaps = if (NativeCore.available) NativeCore.cacheGaps(start, end, running.toIntArray()) else null
-    if (gaps == null) {
-        for (i in start..end) if (i !in running) add(i)
-    } else {
-        for (pair in gaps.indices step 2) {
-            for (i in gaps[pair]..gaps[pair + 1]) add(i)
-        }
-    }
-}
-
-internal fun cacheEnd(end: Int, last: Int): Int = when {
-    NativeCore.available -> NativeCore.cacheEnd(end, last)
-    end < 0 -> last
-    else -> minOf(end, last)
-}
-
-internal fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean {
-    if (NativeCore.available) return NativeCore.cacheRetry(stopped, cancelled, failures)
-    return !stopped && (cancelled || failures < 3)
-}
 
 object CacheBook {
 
