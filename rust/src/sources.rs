@@ -5,6 +5,26 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_editGroups(
+    env: JNIEnv,
+    _object: JObject,
+    current: JCharArray,
+    remove: JCharArray,
+    add: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let current = crate::content::read(&env, &current)?;
+        let remove = crate::content::read(&env, &remove)?;
+        let add = crate::content::read(&env, &add)?;
+        let value = edit_groups(&current, &remove, &add);
+        let output = env.new_char_array(value.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &value).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateCache(
     _env: JNIEnv,
     _object: JObject,

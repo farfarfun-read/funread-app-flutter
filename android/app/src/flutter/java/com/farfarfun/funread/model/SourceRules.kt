@@ -20,3 +20,18 @@ internal fun splitGroups(value: String): Array<String> {
     val offsets = checkNotNull(NativeCore.groupRanges(value.toCharArray()))
     return Array(offsets.size / 2) { i -> value.substring(offsets[i * 2], offsets[i * 2 + 1]) }
 }
+
+
+internal fun editGroups(current: String?, remove: String = "", add: String = ""): String? {
+    if (current == null) return add.ifEmpty { null }
+    val groups = splitGroups(current).toHashSet()
+    val updated = checkNotNull(NativeCore.editGroups(
+        current.toCharArray(), remove.toCharArray(), add.toCharArray()
+    )).concatToString()
+    if (remove.isNotEmpty() && updated == current) return current
+    // Preserve the device HashSet iteration order used in exported source JSON.
+    val names = splitGroups(updated).toSet()
+    groups.retainAll(names)
+    groups.addAll(names)
+    return groups.joinToString(",").ifEmpty { add }
+}

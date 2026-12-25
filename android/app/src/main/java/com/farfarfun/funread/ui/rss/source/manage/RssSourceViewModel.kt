@@ -2,7 +2,9 @@ package com.farfarfun.funread.ui.rss.source.manage
 
 import android.app.Application
 import com.farfarfun.funread.api.moveRssSources
-import android.text.TextUtils
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.api.changeGroup
+import com.farfarfun.funread.api.editSourceGroups
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
@@ -10,7 +12,6 @@ import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
 import java.io.File
@@ -83,62 +84,22 @@ class RssSourceViewModel(application: Application) : BaseViewModel(application) 
     }
 
     fun selectionAddToGroups(sources: List<RssSource>, groups: String) {
-        execute {
-            val array = Array(sources.size) {
-                sources[it].copy().addGroup(groups)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
+        execute { editSourceGroups(sources.map { it.sourceUrl }, rss = true, add = groups) }
     }
 
     fun selectionRemoveFromGroups(sources: List<RssSource>, groups: String) {
-        execute {
-            val array = Array(sources.size) {
-                sources[it].copy().removeGroup(groups)
-            }
-            appDb.rssSourceDao.update(*array)
-        }
+        execute { editSourceGroups(sources.map { it.sourceUrl }, rss = true, remove = groups) }
     }
 
     fun addGroup(group: String) {
-        execute {
-            val sources = appDb.rssSourceDao.noGroup
-            sources.forEach { source ->
-                source.sourceGroup = group
-            }
-            appDb.rssSourceDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Rss, null, group) }
     }
 
     fun upGroup(oldGroup: String, newGroup: String?) {
-        execute {
-            val sources = appDb.rssSourceDao.getByGroup(oldGroup)
-            sources.forEach { source ->
-                source.sourceGroup?.splitNotBlank(",")?.toHashSet()?.let {
-                    it.remove(oldGroup)
-                    if (!newGroup.isNullOrEmpty())
-                        it.add(newGroup)
-                    source.sourceGroup = TextUtils.join(",", it)
-                }
-            }
-            appDb.rssSourceDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Rss, oldGroup, newGroup) }
     }
 
-    fun delGroup(group: String) {
-        execute {
-            execute {
-                val sources = appDb.rssSourceDao.getByGroup(group)
-                sources.forEach { source ->
-                    source.sourceGroup?.splitNotBlank(",")?.toHashSet()?.let {
-                        it.remove(group)
-                        source.sourceGroup = TextUtils.join(",", it)
-                    }
-                }
-                appDb.rssSourceDao.update(*sources.toTypedArray())
-            }
-        }
-    }
+    fun delGroup(group: String) = upGroup(group, null)
 
     fun importDefault() {
         execute {

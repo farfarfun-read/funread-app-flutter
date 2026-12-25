@@ -1,13 +1,11 @@
 package com.farfarfun.funread.data.entities
 
 import android.os.Parcelable
-import android.text.TextUtils
+import com.farfarfun.funread.model.editGroups
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.utils.splitNotBlank
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
@@ -155,19 +153,12 @@ data class RssSource(
     }
 
     fun addGroup(groups: String): RssSource {
-        sourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.addAll(groups.splitNotBlank(AppPattern.splitGroupRegex))
-            sourceGroup = TextUtils.join(",", it)
-        }
-        if (sourceGroup.isNullOrBlank()) sourceGroup = groups
+        sourceGroup = editGroups(sourceGroup, add = groups)
         return this
     }
 
     fun removeGroup(groups: String): RssSource {
-        sourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.removeAll(groups.splitNotBlank(AppPattern.splitGroupRegex).toSet())
-            sourceGroup = TextUtils.join(",", it)
-        }
+        sourceGroup = editGroups(sourceGroup, remove = groups)
         return this
     }
 

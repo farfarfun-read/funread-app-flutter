@@ -2,7 +2,9 @@ package com.farfarfun.funread.ui.book.source.manage
 
 import android.app.Application
 import com.farfarfun.funread.api.moveBookSources
-import android.text.TextUtils
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.api.changeGroup
+import com.farfarfun.funread.api.editSourceGroups
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
@@ -13,7 +15,6 @@ import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.outputStream
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.writeToOutputStream
@@ -89,25 +90,11 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
     }
 
     fun selectionAddToGroups(sources: List<BookSourcePart>, groups: String) {
-        execute {
-            val array = sources.map {
-                it.copy().apply {
-                    addGroup(groups)
-                }
-            }
-            appDb.bookSourceDao.upGroup(array)
-        }
+        execute { editSourceGroups(sources.map { it.bookSourceUrl }, rss = false, add = groups) }
     }
 
     fun selectionRemoveFromGroups(sources: List<BookSourcePart>, groups: String) {
-        execute {
-            val array = sources.map {
-                it.copy().apply {
-                    removeGroup(groups)
-                }
-            }
-            appDb.bookSourceDao.upGroup(array)
-        }
+        execute { editSourceGroups(sources.map { it.bookSourceUrl }, rss = false, remove = groups) }
     }
 
     private fun saveToFile(sources: List<BookSource>, success: (file: File) -> Unit) {
@@ -197,40 +184,13 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
     }
 
     fun addGroup(group: String) {
-        execute {
-            val sources = appDb.bookSourceDao.noGroup
-            sources.forEach { source ->
-                source.bookSourceGroup = group
-            }
-            appDb.bookSourceDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Books, null, group) }
     }
 
     fun upGroup(oldGroup: String, newGroup: String?) {
-        execute {
-            val sources = appDb.bookSourceDao.getByGroup(oldGroup)
-            sources.forEach { source ->
-                source.bookSourceGroup?.splitNotBlank(",")?.toHashSet()?.let {
-                    it.remove(oldGroup)
-                    if (!newGroup.isNullOrEmpty())
-                        it.add(newGroup)
-                    source.bookSourceGroup = TextUtils.join(",", it)
-                }
-            }
-            appDb.bookSourceDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Books, oldGroup, newGroup) }
     }
 
-    fun delGroup(group: String) {
-        execute {
-            execute {
-                val sources = appDb.bookSourceDao.getByGroup(group)
-                sources.forEach { source ->
-                    source.removeGroup(group)
-                }
-                appDb.bookSourceDao.update(*sources.toTypedArray())
-            }
-        }
-    }
+    fun delGroup(group: String) = upGroup(group, null)
 
 }

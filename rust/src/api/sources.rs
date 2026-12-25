@@ -68,6 +68,27 @@ pub(crate) fn debug_target(input: &[u16]) -> i32 {
     }
 }
 
+// Source groups and rule groups share the same separators. SQL LIKE only narrows candidates.
+pub(crate) fn edit_groups(current: &[u16], remove: &[u16], add: &[u16]) -> Vec<u16> {
+    use std::collections::HashSet;
+    fn names(text: &[u16]) -> impl Iterator<Item = &[u16]> {
+        text.split(|&c| matches!(c, 44 | 59 | 0xff0c | 0xff1b))
+            .map(crate::codec::trim_utf16)
+            .filter(|name| !name.is_empty())
+    }
+    let removed = names(remove).collect::<HashSet<_>>();
+    if !removed.is_empty() && !names(current).any(|name| removed.contains(name)) {
+        return current.to_vec();
+    }
+    let mut seen = HashSet::new();
+    names(current)
+        .filter(|name| !removed.contains(name))
+        .chain(names(add))
+        .filter(|name| seen.insert(*name))
+        .collect::<Vec<_>>()
+        .join(&44)
+}
+
 pub(crate) fn group_ranges(input: &[u16]) -> Vec<i32> {
     let mut offsets = Vec::new();
     let mut start = 0;
@@ -254,6 +275,22 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editing_groups_respects_tokens_and_repeated_names() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        assert_eq!(
+            edit_groups(&units("东北"), &units("北"), &units("西")),
+            units("东北")
+        );
+        let names = units("北； 东北，北; 南 ");
+        assert_eq!(
+            edit_groups(&names, &units("北"), &units("西;西")),
+            units("东北,南,西")
+        );
+        assert_eq!(edit_groups(&names, &units("北,南"), &[]), units("东北"));
+        assert_eq!(edit_groups(&[0xd800, 44, 65], &[65], &[]), [0xd800]);
+    }
 
     #[test]
     fn moving_sources_sorts_ties_stably_but_rules_use_selection_order() {

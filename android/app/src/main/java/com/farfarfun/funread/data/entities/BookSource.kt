@@ -1,7 +1,7 @@
 package com.farfarfun.funread.data.entities
 
 import android.os.Parcelable
-import android.text.TextUtils
+import com.farfarfun.funread.model.editGroups
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
@@ -166,19 +166,12 @@ data class BookSource(
     }
 
     fun addGroup(groups: String): BookSource {
-        bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.addAll(groups.splitNotBlank(AppPattern.splitGroupRegex))
-            bookSourceGroup = TextUtils.join(",", it)
-        }
-        if (bookSourceGroup.isNullOrBlank()) bookSourceGroup = groups
+        bookSourceGroup = editGroups(bookSourceGroup, add = groups)
         return this
     }
 
     fun removeGroup(groups: String): BookSource {
-        bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.removeAll(groups.splitNotBlank(AppPattern.splitGroupRegex).toSet())
-            bookSourceGroup = TextUtils.join(",", it)
-        }
+        bookSourceGroup = editGroups(bookSourceGroup, remove = groups)
         return this
     }
 

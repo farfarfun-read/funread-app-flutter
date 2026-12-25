@@ -19,6 +19,20 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun sourceEditsPreservePlatformGroupOrderAndNullStorage() {
+        assumeTrue(NativeCore.available)
+        assertEquals("东北", com.farfarfun.funread.model.editGroups("东北", "北", "南"))
+        val current = "东,北,西,东北,北"
+        val expected = current.split(",").toTypedArray().toHashSet()
+        expected.remove("北")
+        expected.add("南")
+        assertEquals(expected.joinToString(","), com.farfarfun.funread.model.editGroups(current, "北", "南"))
+        assertEquals(null, com.farfarfun.funread.model.editGroups(null, "北"))
+        assertEquals("东；南", com.farfarfun.funread.model.editGroups(null, add = "东；南"))
+        assertEquals("东北", com.farfarfun.funread.model.editGroups("东北，北;南", "北;南"))
+    }
+
+    @Test
     fun movingToAnEdgeMatchesSourceAndRuleSelectionOrder() {
         assumeTrue(NativeCore.available)
         val random = Random(42)

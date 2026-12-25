@@ -1,10 +1,8 @@
 package com.farfarfun.funread.data.entities
 
-import android.text.TextUtils
+import com.farfarfun.funread.model.editGroups
 import androidx.room.DatabaseView
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.utils.splitNotBlank
 
 
 interface SortableBookSource {
@@ -69,18 +67,11 @@ data class BookSourcePart(
     }
 
     fun addGroup(groups: String) {
-        bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.addAll(groups.splitNotBlank(AppPattern.splitGroupRegex))
-            bookSourceGroup = TextUtils.join(",", it)
-        }
-        if (bookSourceGroup.isNullOrBlank()) bookSourceGroup = groups
+        bookSourceGroup = editGroups(bookSourceGroup, add = groups)
     }
 
     fun removeGroup(groups: String) {
-        bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet()?.let {
-            it.removeAll(groups.splitNotBlank(AppPattern.splitGroupRegex).toSet())
-            bookSourceGroup = TextUtils.join(",", it)
-        }
+        bookSourceGroup = editGroups(bookSourceGroup, remove = groups)
     }
 
 }

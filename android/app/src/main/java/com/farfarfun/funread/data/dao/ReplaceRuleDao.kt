@@ -89,6 +89,9 @@ interface ReplaceRuleDao {
     @Query("UPDATE replace_rules SET `order` = :value WHERE id = :key")
     fun upOrder(key: Long, value: Int)
 
+    @Query("UPDATE replace_rules SET `group` = :value WHERE id = :key")
+    fun upGroup(key: Long, value: String)
+
     @Update
     fun update(vararg replaceRules: ReplaceRule)
 

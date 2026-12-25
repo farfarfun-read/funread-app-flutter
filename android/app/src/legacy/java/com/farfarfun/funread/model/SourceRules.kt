@@ -38,3 +38,14 @@ internal fun invalidGroups(groups: Set<String>) =
 
 internal fun splitGroups(value: String) =
     value.split(AppPattern.splitGroupRegex).map { it.trim() }.filterNot { it.isBlank() }.toTypedArray()
+
+
+internal fun editGroups(current: String?, remove: String = "", add: String = ""): String? {
+    if (current == null) return add.ifEmpty { null }
+    val groups = splitGroups(current).toHashSet()
+    val removed = splitGroups(remove).toSet()
+    if (removed.isNotEmpty() && groups.none { it in removed }) return current
+    groups.removeAll(removed)
+    groups.addAll(splitGroups(add))
+    return groups.joinToString(",").ifEmpty { add }
+}

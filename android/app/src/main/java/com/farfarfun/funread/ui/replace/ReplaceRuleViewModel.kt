@@ -3,11 +3,11 @@ package com.farfarfun.funread.ui.replace
 import android.app.Application
 import com.farfarfun.funread.api.OrderMode
 import com.farfarfun.funread.api.moveReplaceRules
-import android.text.TextUtils
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.api.changeGroup
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.utils.splitNotBlank
 
 /**
  * 替换规则数据修改
@@ -71,42 +71,13 @@ class ReplaceRuleViewModel(application: Application) : BaseViewModel(application
     }
 
     fun addGroup(group: String) {
-        execute {
-            val sources = appDb.replaceRuleDao.noGroup
-            sources.forEach { source ->
-                source.group = group
-            }
-            appDb.replaceRuleDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Replace, null, group) }
     }
 
     fun upGroup(oldGroup: String, newGroup: String?) {
-        execute {
-            val sources = appDb.replaceRuleDao.getByGroup(oldGroup)
-            sources.forEach { source ->
-                source.group?.splitNotBlank(",")?.toHashSet()?.let {
-                    it.remove(oldGroup)
-                    if (!newGroup.isNullOrEmpty())
-                        it.add(newGroup)
-                    source.group = TextUtils.join(",", it)
-                }
-            }
-            appDb.replaceRuleDao.update(*sources.toTypedArray())
-        }
+        execute { changeGroup(GroupList.Replace, oldGroup, newGroup) }
     }
 
-    fun delGroup(group: String) {
-        execute {
-            execute {
-                val sources = appDb.replaceRuleDao.getByGroup(group)
-                sources.forEach { source ->
-                    source.group?.splitNotBlank(",")?.toHashSet()?.let {
-                        it.remove(group)
-                        source.group = TextUtils.join(",", it)
-                    }
-                }
-                appDb.replaceRuleDao.update(*sources.toTypedArray())
-            }
-        }
-    }
+    fun delGroup(group: String) = upGroup(group, null)
+
 }

@@ -151,6 +151,9 @@ interface RssSourceDao {
     @Query("UPDATE rssSources SET customOrder = :value WHERE sourceUrl = :url")
     fun upOrder(url: String, value: Int)
 
+    @Query("UPDATE rssSources SET sourceGroup = :value WHERE sourceUrl = :key")
+    fun upGroup(key: String, value: String)
+
     @Update
     fun update(vararg rssSource: RssSource)
 
