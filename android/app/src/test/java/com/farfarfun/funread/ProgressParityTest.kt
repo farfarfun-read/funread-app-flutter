@@ -41,6 +41,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.normalizeFileName
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -366,6 +367,16 @@ class ProgressParityTest {
                 assertEquals(drag, PageSelection.hitColumn(bounds, x, true))
             }
         }
+    }
+
+    @Test
+    fun wordSelectionUsesUtf16OffsetsAcrossWrappedLines() {
+        val columns = intArrayOf(2, 1, 1, -1, 1, 1, -1)
+        val ends = intArrayOf(2, 5, 6)
+        assertArrayEquals(intArrayOf(0, 0, 0, 0), NativeCore.wordSelection(columns, ends, 0, 0))
+        assertArrayEquals(intArrayOf(0, 1, 1, 0), NativeCore.wordSelection(columns, ends, 0, 1))
+        assertArrayEquals(intArrayOf(0, 1, 1, 0), NativeCore.wordSelection(columns, ends, 1, 0))
+        assertArrayEquals(intArrayOf(1, 1, 1, 1), NativeCore.wordSelection(columns, ends, 1, 1))
     }
 
     @Test

@@ -63,6 +63,45 @@ pub(crate) fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
     }
 }
 
+// Android supplies locale-specific word ends. A -1 separates display lines in the paragraph.
+pub(crate) fn word_selection(columns: &[i32], ends: &[i32], hit: [i32; 2]) -> Option<[i32; 4]> {
+    let mut spans = Vec::with_capacity(columns.len());
+    let (mut row, mut col, mut offset) = (0, 0, 0_i32);
+    let mut cursor = None;
+    for &width in columns {
+        match width {
+            -1 => {
+                row += 1;
+                col = 0;
+            }
+            1.. => {
+                if [row, col] == hit {
+                    cursor = Some(offset);
+                }
+                let end = offset.checked_add(width)?;
+                spans.push((row, col, offset, end));
+                offset = end;
+                col += 1;
+            }
+            _ => return None,
+        }
+    }
+    let cursor = cursor?;
+    let mut start = 0;
+    for &end in ends {
+        if end <= start || end > offset {
+            return None;
+        }
+        if cursor < end {
+            let first = spans.iter().find(|s| s.3 > start)?;
+            let last = spans.iter().rfind(|s| s.2 < end)?;
+            return Some([first.0, first.1, last.0, last.1]);
+        }
+        start = end;
+    }
+    None
+}
+
 pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
     let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
         return None;
@@ -95,6 +134,22 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_follow_utf16_offsets_and_never_split_a_display_column() {
+        let columns = [2, 1, -1, 1, 2, -1];
+        assert_eq!(
+            word_selection(&columns, &[2, 4, 6], [0, 1]),
+            Some([0, 1, 1, 0])
+        );
+        assert_eq!(
+            word_selection(&columns, &[1, 2, 6], [0, 0]),
+            Some([0, 0, 0, 0])
+        );
+        assert_eq!(word_selection(&columns, &[6], [1, 2]), None);
+        assert_eq!(word_selection(&columns, &[0], [0, 0]), None);
+        assert_eq!(word_selection(&[i32::MAX, 1], &[1], [0, 0]), None);
+    }
 
     #[test]
     fn selection_popup_uses_the_correct_handle() {

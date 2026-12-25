@@ -508,3 +508,27 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionAnch
 ) -> jint {
     crate::api::selection::anchor(expanded != 0, top, bottom, end)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_wordSelection(
+    env: JNIEnv,
+    _object: JObject,
+    columns: JIntArray,
+    ends: JIntArray,
+    row: jint,
+    column: jint,
+) -> jintArray {
+    let read = |array: &JIntArray| {
+        let mut data = vec![0; env.get_array_length(array).ok()? as usize];
+        env.get_int_array_region(array, 0, &mut data).ok()?;
+        Some(data)
+    };
+    let result = (|| {
+        let range =
+            crate::api::selection::word_selection(&read(&columns)?, &read(&ends)?, [row, column])?;
+        let out = env.new_int_array(4).ok()?;
+        env.set_int_array_region(&out, 0, &range).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
