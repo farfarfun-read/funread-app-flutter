@@ -1,3 +1,20 @@
+// Player.TIME_UNSET is negative. Do not let its low bits replace a known duration.
+pub(crate) fn audio_millis(value: i64, fallback: i32) -> i32 {
+    if value < 0 {
+        fallback.max(0)
+    } else {
+        value.min(i64::from(i32::MAX)) as i32
+    }
+}
+
+pub(crate) fn audio_navigation(index: i32, total: i32, position: i32, duration: i32) -> i32 {
+    if !(0..total).contains(&index) {
+        return 0;
+    }
+    let last = index == total - 1;
+    i32::from(index > 0) | (i32::from(!last) << 1) | (i32::from(last && position == duration) << 2)
+}
+
 // AudioPlay.PlayMode order. The device supplies the draw for random play.
 pub(crate) fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 {
     if !(0..count).contains(&current) {
@@ -419,6 +436,17 @@ mod tests {
         assert!(!change_speech_on_call(2, true, true));
         assert!(change_speech_on_call(0, true, true));
         assert!(!change_speech_on_call(0, true, false));
+    }
+
+    #[test]
+    fn audio_unknown_times_keep_progress_and_restart_only_at_the_last_chapter_end() {
+        assert_eq!(audio_millis(i64::MIN + 1, 120000), 120000);
+        assert_eq!(audio_millis(83987, 0), 83987);
+        assert_eq!(audio_millis(i64::MAX, 0), i32::MAX);
+        assert_eq!(audio_navigation(0, 0, 0, 0), 0);
+        assert_eq!(audio_navigation(0, 2, 120000, 120000), 2);
+        assert_eq!(audio_navigation(1, 2, 120000, 120000), 5);
+        assert_eq!(audio_navigation(1, 2, 12345, 120000), 1);
     }
 
     #[test]

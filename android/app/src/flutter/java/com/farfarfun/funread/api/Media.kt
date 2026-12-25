@@ -13,6 +13,11 @@ internal fun mediaButton(
 internal fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: Boolean) =
     NativeCore.focusAction(change, paused, resume, ignore)
 
+internal fun audioMillis(value: Long, fallback: Int = 0) = NativeCore.audioMillis(value, fallback)
+
+internal fun audioNavigation(index: Int, total: Int, position: Int, duration: Int) =
+    NativeCore.audioNavigation(index, total, position, duration)
+
 internal fun nextAudio(mode: Int, current: Int, count: Int, draw: Int) =
     NativeCore.nextAudio(mode, current, count, draw)
 

@@ -1,6 +1,9 @@
 package com.farfarfun.funread.model
 
 import com.farfarfun.funread.api.nextAudio
+import com.farfarfun.funread.api.audioNavigation
+import com.farfarfun.funread.api.audioMillis
+import com.farfarfun.funread.help.globalExecutor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -16,7 +19,6 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.getBookSource
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
-import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.AudioPlayService
@@ -59,7 +61,8 @@ object AudioPlay : CoroutineScope by MainScope() {
     var durAudioSize = 0
     var inBookshelf = false
     var bookSource: BookSource? = null
-    val loadingChapters = arrayListOf<Int>()
+    private val loadingChapters = java.util.Collections.synchronizedSet(mutableSetOf<Pair<String, Int>>())
+    internal val navigation get() = audioNavigation(durChapterIndex, simulatedChapterSize, durChapterPos, durAudioSize)
 
     fun changePlayMode() {
         playMode = playMode.next()
@@ -80,32 +83,19 @@ object AudioPlay : CoroutineScope by MainScope() {
         upDurChapter()
     }
 
-    fun resetData(book: Book) {
+    fun resetData(book: Book, source: BookSource? = book.getBookSource()) {
         stop()
         AudioPlay.book = book
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
         simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
-        bookSource = book.getBookSource()
+        bookSource = source
         durChapterIndex = book.durChapterIndex
         durChapterPos = book.durChapterPos
         durPlayUrl = ""
         durAudioSize = 0
         upDurChapter()
+        upLoading(false)
         postEvent(EventBus.AUDIO_BUFFER_PROGRESS, 0)
-    }
-
-    private fun addLoading(index: Int): Boolean {
-        synchronized(this) {
-            if (loadingChapters.contains(index)) return false
-            loadingChapters.add(index)
-            return true
-        }
-    }
-
-    private fun removeLoading(index: Int) {
-        synchronized(this) {
-            loadingChapters.remove(index)
-        }
     }
 
     fun loadOrUpPlayUrl() {
@@ -120,57 +110,54 @@ object AudioPlay : CoroutineScope by MainScope() {
      * 加载播放URL
      */
     private fun loadPlayUrl() {
+        val book = book
+        val source = bookSource
+        if (book == null || source == null) {
+            appCtx.toastOnUi("book or source is null")
+            return
+        }
         val index = durChapterIndex
-        if (addLoading(index)) {
-            val book = book
-            val bookSource = bookSource
-            if (book != null && bookSource != null) {
-                upDurChapter()
-                val chapter = durChapter
-                if (chapter == null) {
-                    removeLoading(index)
-                    return
-                }
-                if (chapter.isVolume) {
-                    skipTo(index + 1)
-                    removeLoading(index)
-                    return
-                }
-                upLoading(true)
-                WebBook.getContent(this, bookSource, book, chapter)
-                    .onSuccess { content ->
-                        if (content.isEmpty()) {
-                            appCtx.toastOnUi("未获取到资源链接")
-                        } else {
-                            contentLoadFinish(chapter, content)
-                        }
-                    }.onError {
+        val key = book.bookUrl to index
+        fun current() = AudioPlay.book?.bookUrl == key.first && durChapterIndex == index
+        if (!loadingChapters.add(key)) return
+        var started = false
+        try {
+            upDurChapter()
+            val chapter = durChapter ?: return
+            if (!current() || chapter.bookUrl != key.first || chapter.index != index) return
+            if (chapter.isVolume) {
+                skipTo(index + 1)
+                return
+            }
+            upLoading(true)
+            WebBook.getContent(this, source, book, chapter)
+                .onSuccess { content ->
+                    if (!current()) return@onSuccess
+                    if (content.isEmpty()) {
+                        upLoading(false)
+                        appCtx.toastOnUi("未获取到资源链接")
+                    } else {
+                        durPlayUrl = content
+                        upPlayUrl()
+                    }
+                }.onError {
+                    if (current()) {
                         AppLog.put("获取资源链接出错\n$it", it, true)
                         upLoading(false)
-                    }.onCancel {
-                        removeLoading(index)
-                    }.onFinally {
-                        removeLoading(index)
                     }
-            } else {
-                removeLoading(index)
-                appCtx.toastOnUi("book or source is null")
-            }
-        }
-    }
-
-    /**
-     * 加载完成
-     */
-    private fun contentLoadFinish(chapter: BookChapter, content: String) {
-        if (chapter.index == book?.durChapterIndex) {
-            durPlayUrl = content
-            upPlayUrl()
+                }.onCancel {
+                    if (current()) upLoading(false)
+                }.invokeOnCompletion {
+                    loadingChapters.remove(key)
+                }
+            started = true
+        } finally {
+            if (!started) loadingChapters.remove(key)
         }
     }
 
     private fun upPlayUrl() {
-        if (isPlayToEnd()) {
+        if (navigation and 4 != 0) {
             playNew()
         } else {
             play()
@@ -200,8 +187,11 @@ object AudioPlay : CoroutineScope by MainScope() {
      */
     fun upDurChapter() {
         val book = book ?: return
-        durChapter = appDb.bookChapterDao.getChapter(book.bookUrl, durChapterIndex)
-        durAudioSize = durChapter?.end?.toInt() ?: 0
+        val index = durChapterIndex
+        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index)
+        if (AudioPlay.book?.bookUrl != book.bookUrl || durChapterIndex != index) return
+        durChapter = chapter
+        durAudioSize = audioMillis(chapter?.end ?: 0L)
         val title = durChapter?.title ?: appCtx.getString(R.string.data_loading)
         postEvent(EventBus.AUDIO_SUB_TITLE, title)
         postEvent(EventBus.AUDIO_SIZE, durAudioSize)
@@ -253,30 +243,15 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     fun skipTo(index: Int) {
+        val url = book?.bookUrl ?: return
         Coroutine.async {
+            if (book?.bookUrl != url) return@async
             stopPlay()
-            if (index in 0..<simulatedChapterSize) {
-                durChapterIndex = index
-                durChapterPos = 0
-                durPlayUrl = ""
-                saveRead()
-                loadPlayUrl()
-            }
+            changeChapter(index)
         }
     }
 
-    fun prev() {
-        Coroutine.async {
-            stopPlay()
-            if (durChapterIndex > 0) {
-                durChapterIndex -= 1
-                durChapterPos = 0
-                durPlayUrl = ""
-                saveRead()
-                loadPlayUrl()
-            }
-        }
-    }
+    fun prev() = skipTo(durChapterIndex - 1)
 
     fun next() {
         stopPlay()
@@ -284,8 +259,11 @@ object AudioPlay : CoroutineScope by MainScope() {
         val index = durChapterIndex
         val count = simulatedChapterSize
         val draw = if (mode == PlayMode.RANDOM && count > 0) (0 until count).random() else 0
-        val target = nextAudio(mode.ordinal, index, count, draw)
-        if (target < 0) return
+        changeChapter(nextAudio(mode.ordinal, index, count, draw))
+    }
+
+    private fun changeChapter(target: Int) {
+        if (target !in 0 until simulatedChapterSize) return
         durChapterIndex = target
         durChapterPos = 0
         durPlayUrl = ""
@@ -321,21 +299,26 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun saveRead() {
         val book = book ?: return
-        Coroutine.async {
-            book.lastCheckCount = 0
-            book.durChapterTime = System.currentTimeMillis()
-            val chapterChanged = book.durChapterIndex != durChapterIndex
-            book.durChapterIndex = durChapterIndex
-            book.durChapterPos = durChapterPos
-            if (chapterChanged) {
-                appDb.bookChapterDao.getChapter(book.bookUrl, book.durChapterIndex)?.let {
-                    book.durChapterTitle = it.getDisplayTitle(
+        val index = durChapterIndex
+        val position = durChapterPos
+        val time = System.currentTimeMillis()
+        val url = book.bookUrl
+        val changed = book.durChapterIndex != index
+        book.lastCheckCount = 0
+        book.durChapterTime = time
+        book.durChapterIndex = index
+        book.durChapterPos = position
+        globalExecutor.execute {
+            runCatching {
+                val title = if (changed) {
+                    appDb.bookChapterDao.getChapter(url, index)?.getDisplayTitle(
                         ContentProcessor.get(book.name, book.origin).getTitleReplaceRules(),
                         book.getUseReplaceRule()
                     )
-                }
-            }
-            book.update()
+                } else null
+                if (title != null && book.durChapterIndex == index) book.durChapterTitle = title
+                appDb.bookDao.saveAudioProgress(url, time, index, position, title)
+            }.onFailure { AppLog.put("保存音频进度失败", it) }
         }
     }
 
@@ -344,8 +327,9 @@ object AudioPlay : CoroutineScope by MainScope() {
      */
     fun saveDurChapter(audioSize: Long) {
         val chapter = durChapter ?: return
+        if (audioSize < 0 || chapter.bookUrl != book?.bookUrl || chapter.index != durChapterIndex) return
+        durAudioSize = audioMillis(audioSize)
         Coroutine.async {
-            durAudioSize = audioSize.toInt()
             chapter.end = audioSize
             appDb.bookChapterDao.update(chapter)
         }
@@ -358,11 +342,6 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun upLoading(loading: Boolean) {
         callback?.upLoading(loading)
-    }
-
-    private fun isPlayToEnd(): Boolean {
-        return durChapterIndex + 1 == simulatedChapterSize
-                && durChapterPos == durAudioSize
     }
 
     fun register(context: Context) {

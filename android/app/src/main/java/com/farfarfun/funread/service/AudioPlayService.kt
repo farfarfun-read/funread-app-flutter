@@ -38,6 +38,7 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.model.AudioPlay
+import com.farfarfun.funread.api.audioMillis
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl.Companion.getMediaItem
 import com.farfarfun.funread.receiver.MediaButtonReceiver
@@ -98,7 +99,12 @@ class AudioPlayService : BaseService(),
     private var mediaSessionCompat: MediaSessionCompat? = null
     private var broadcastReceiver: BroadcastReceiver? = null
     private var needResumeOnAudioFocusGain = false
-    private var position = AudioPlay.book?.durChapterPos ?: 0
+    private var playingBook: String? = null
+    private var playingIndex = -1
+    private fun currentTrack() = playingBook != null && playingBook == AudioPlay.book?.bookUrl &&
+        playingIndex == AudioPlay.durChapterIndex && url == AudioPlay.durPlayUrl
+
+    private var position = AudioPlay.durChapterPos
     private val sleepTimer = PlaybackTimer(this, EventBus.AUDIO_DS,
         paused = { pause }, update = { timeMinute = it },
         notifyPlayer = ::upAudioPlayNotification, stop = { AudioPlay.stop() })
@@ -135,25 +141,19 @@ class AudioPlayService : BaseService(),
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.action?.let { action ->
             when (action) {
-                IntentAction.play -> {
+                IntentAction.play, IntentAction.playNew -> {
                     exoPlayer.stop()
                     upPlayProgressJob?.cancel()
                     pause = false
-                    position = AudioPlay.book?.durChapterPos ?: 0
+                    position = if (action == IntentAction.playNew) 0 else AudioPlay.durChapterPos
+                    playingBook = AudioPlay.book?.bookUrl
+                    playingIndex = AudioPlay.durChapterIndex
                     url = AudioPlay.durPlayUrl
-                    play()
-                }
-
-                IntentAction.playNew -> {
-                    exoPlayer.stop()
-                    upPlayProgressJob?.cancel()
-                    pause = false
-                    position = 0
-                    url = AudioPlay.durPlayUrl
-                    play()
+                    if (url.isNotEmpty()) play()
                 }
 
                 IntentAction.stopPlay -> {
+                    playingBook = null
                     needResumeOnAudioFocusGain = false
                     locks.playing = false
                     exoPlayer.stop()
@@ -214,6 +214,7 @@ class AudioPlayService : BaseService(),
         pause = false
         locks.playing = true
         execute(context = Main) {
+            if (!currentTrack()) return@execute
             AudioPlay.status = Status.STOP
             postEvent(EventBus.AUDIO_STATE, Status.STOP)
             upPlayProgressJob?.cancel()
@@ -247,7 +248,7 @@ class AudioPlayService : BaseService(),
                 abandonFocus()
             }
             upPlayProgressJob?.cancel()
-            position = exoPlayer.currentPosition.toInt()
+            position = audioMillis(exoPlayer.currentPosition, AudioPlay.durChapterPos)
             if (exoPlayer.playWhenReady) exoPlayer.pause()
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
             AudioPlay.status = Status.PAUSE
@@ -264,7 +265,7 @@ class AudioPlayService : BaseService(),
     private fun resume() {
         try {
             needResumeOnAudioFocusGain = false
-            if (url.isEmpty()) {
+            if (!currentTrack()) {
                 AudioPlay.loadOrUpPlayUrl()
                 return
             }
@@ -305,8 +306,10 @@ class AudioPlayService : BaseService(),
         kotlin.runCatching {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                playSpeed += adjust
-                exoPlayer.setPlaybackSpeed(playSpeed)
+                val requested = playSpeed + adjust
+                if (!requested.isFinite() || requested <= 0f) return
+                exoPlayer.setPlaybackSpeed(requested)
+                playSpeed = exoPlayer.playbackParameters.speed
                 postEvent(EventBus.AUDIO_SPEED, playSpeed)
             }
         }
@@ -317,6 +320,7 @@ class AudioPlayService : BaseService(),
      */
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
+        if (!currentTrack()) return
         when (playbackState) {
             Player.STATE_IDLE -> {
                 // 空闲
@@ -336,9 +340,9 @@ class AudioPlayService : BaseService(),
                     AudioPlay.status = Status.PAUSE
                     postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
                 }
-                postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())
+                postEvent(EventBus.AUDIO_SIZE, audioMillis(exoPlayer.duration, AudioPlay.durAudioSize))
                 upMediaMetadata()
-                upPlayProgress()
+                if (exoPlayer.playWhenReady) upPlayProgress()
                 AudioPlay.saveDurChapter(exoPlayer.duration)
             }
 
@@ -346,7 +350,7 @@ class AudioPlayService : BaseService(),
                 locks.playing = false
                 // 结束
                 upPlayProgressJob?.cancel()
-                AudioPlay.playPositionChanged(exoPlayer.duration.toInt())
+                AudioPlay.playPositionChanged(audioMillis(exoPlayer.duration, AudioPlay.durChapterPos))
                 AudioPlay.next()
             }
         }
@@ -384,12 +388,12 @@ class AudioPlayService : BaseService(),
     private fun upPlayProgress() {
         upPlayProgressJob?.cancel()
         upPlayProgressJob = lifecycleScope.launch {
-            while (isActive) {
+            while (isActive && currentTrack()) {
                 //更新buffer位置
-                AudioPlay.playPositionChanged(exoPlayer.currentPosition.toInt())
-                postEvent(EventBus.AUDIO_BUFFER_PROGRESS, exoPlayer.bufferedPosition.toInt())
+                AudioPlay.playPositionChanged(audioMillis(exoPlayer.currentPosition, AudioPlay.durChapterPos))
+                postEvent(EventBus.AUDIO_BUFFER_PROGRESS, audioMillis(exoPlayer.bufferedPosition))
                 postEvent(EventBus.AUDIO_PROGRESS, AudioPlay.durChapterPos)
-                postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())
+                postEvent(EventBus.AUDIO_SIZE, audioMillis(exoPlayer.duration, AudioPlay.durAudioSize))
                 upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
                 delay(1000)
             }
@@ -427,8 +431,9 @@ class AudioPlayService : BaseService(),
         mediaSessionCompat = MediaSessionCompat(this, "readAloud")
         mediaSessionCompat?.setCallback(object : MediaSessionCompat.Callback() {
             override fun onSeekTo(pos: Long) {
-                position = pos.toInt()
-                exoPlayer.seekTo(pos)
+                if (!currentTrack()) return
+                adjustProgress(audioMillis(pos, position))
+                AudioPlay.playPositionChanged(position)
             }
 
             override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {

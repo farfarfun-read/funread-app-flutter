@@ -98,11 +98,11 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
             book.removeType(BookType.updateError)
             AudioPlay.book?.delete()
             appDb.bookDao.insert(book)
-            AudioPlay.book = book
-            AudioPlay.bookSource = source
             appDb.bookChapterDao.insert(*toc.toTypedArray())
-            AudioPlay.upDurChapter()
-        }.onFinally {
+            AudioPlay.resetData(book, source)
+            titleData.postValue(book.name)
+            coverData.postValue(book.getDisplayCover())
+        }.onSuccess {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
     }

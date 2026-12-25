@@ -45,8 +45,8 @@ abstract class AudioPlayerView :
         }
         observeEventSticky<AudioPlay.PlayMode>(EventBus.PLAY_MODE_CHANGED) { update("mode" to it.name) }
         observeEventSticky<String>(EventBus.AUDIO_SUB_TITLE) {
-            update("title" to it, "prev" to (AudioPlay.durChapterIndex > 0),
-                "next" to (AudioPlay.durChapterIndex < AudioPlay.simulatedChapterSize - 1))
+            val navigation = AudioPlay.navigation
+            update("title" to it, "prev" to (navigation and 1 != 0), "next" to (navigation and 2 != 0))
         }
         observeEventSticky<Int>(EventBus.AUDIO_SIZE) {
             update("duration" to it, "durationText" to it.toDurationTime())

@@ -32,6 +32,16 @@ internal fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: 
         else -> 0
     }
 
+internal fun audioMillis(value: Long, fallback: Int = 0) =
+    if (value < 0) fallback.coerceAtLeast(0) else value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+internal fun audioNavigation(index: Int, total: Int, position: Int, duration: Int): Int {
+    if (index !in 0 until total) return 0
+    var flags = if (index > 0) 1 else 0
+    if (index < total - 1) flags += 2 else if (position == duration) flags += 4
+    return flags
+}
+
 internal fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int {
     if (current !in 0 until count) return -1
     return when (mode) {

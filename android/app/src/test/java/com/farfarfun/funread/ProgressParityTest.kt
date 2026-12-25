@@ -51,6 +51,19 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun audioTimelinePreservesMillisecondsAndTheFinalReplayCondition() {
+        assertEquals(120000, NativeCore.audioMillis(Long.MIN_VALUE + 1, 120000))
+        assertEquals(Int.MAX_VALUE, NativeCore.audioMillis(Long.MAX_VALUE, 0))
+        assertEquals(83987, NativeCore.audioMillis(83987, 0))
+        for (index in 0..2) for (pos in listOf(0, 12345, 120000)) {
+            val flags = NativeCore.audioNavigation(index, 3, pos, 120000)
+            assertEquals(index > 0, flags and 1 != 0)
+            assertEquals(index < 2, flags and 2 != 0)
+            assertEquals(index == 2 && pos == 120000, flags and 4 != 0)
+        }
+    }
+
+    @Test
     fun interruptedSpeechCacheWriteKeepsThePreviousRecording() {
         val dir = java.nio.file.Files.createTempDirectory("speech").toFile()
         try {

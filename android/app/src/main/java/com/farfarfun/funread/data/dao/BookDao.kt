@@ -159,6 +159,11 @@ interface BookDao {
         insert(newBook)
     }
 
+    @Query("""UPDATE books SET lastCheckCount = 0, durChapterTime = :time,
+        durChapterIndex = :chapter, durChapterPos = :pos,
+        durChapterTitle = COALESCE(:title, durChapterTitle) WHERE bookUrl = :url""")
+    fun saveAudioProgress(url: String, time: Long, chapter: Int, pos: Int, title: String?)
+
     @Query("update books set durChapterPos = :pos where bookUrl = :bookUrl")
     fun upProgress(bookUrl: String, pos: Int)
 
