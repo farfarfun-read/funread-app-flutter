@@ -48,6 +48,25 @@ pub(crate) fn bottom_offsets(
     result
 }
 
+// Action (stay, reset empty page, right column, publish), next x, left column size.
+pub(crate) fn page_break(
+    requested: f32,
+    visible: i32,
+    double: bool,
+    [origin, width, padding]: [i32; 3],
+    [lines, left]: [i32; 2],
+) -> [i32; 3] {
+    if requested != -1.0 && requested <= visible as f32 {
+        [0, origin, left]
+    } else if lines == 0 {
+        [1, padding, 0]
+    } else if double && origin < width / 2 {
+        [2, (width / 2).wrapping_add(padding), lines]
+    } else {
+        [3, padding, if left == 0 { lines } else { left }]
+    }
+}
+
 pub(crate) fn image_frame(
     [width, height]: [i32; 2],
     [column, page]: [i32; 2],
@@ -306,6 +325,20 @@ pub(crate) fn search_positions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_break_keeps_the_first_column_and_never_publishes_an_empty_page() {
+        let next =
+            |requested, origin, rows| page_break(requested, 800, true, [origin, 601, 20], rows);
+        assert_eq!(next(800., 20, [7, 0]), [0, 20, 0]);
+        assert_eq!(next(801., 20, [0, 0]), [1, 20, 0]);
+        assert_eq!(next(-1., 20, [7, 0]), [2, 320, 7]);
+        assert_eq!(next(800.5, 320, [15, 7]), [3, 20, 7]);
+        assert_eq!(
+            page_break(-1., 800, false, [20, 601, 20], [8, 0]),
+            [3, 20, 8]
+        );
+    }
 
     #[test]
     fn preview_waits_for_layout_and_reaches_into_the_following_chapter() {

@@ -39,3 +39,8 @@ internal fun tipLayout(data: IntArray, hideStatusBar: Boolean): IntArray {
 internal fun pageTips(
     chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String
 ): Array<String> = NativeCore.pageTips(chapter, total, page, count, complete, progress)
+
+internal fun pageBreak(
+    requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
+    padding: Int, lines: Int, left: Int
+) = checkNotNull(NativeCore.pageBreak(requested, visible, double, origin, width, padding, lines, left))

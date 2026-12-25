@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.farfarfun.funread.api.pageBreak
 import com.farfarfun.funread.api.linePositions
 import com.farfarfun.funread.api.BodyPart
 import com.farfarfun.funread.api.bodyParts
@@ -252,8 +253,7 @@ class TextChapterLayout(
                     emptyContent = contents.isEmpty(),
                     isVolumeTitle = bookChapter.isVolume
                 )
-                pendingTextPage.lines.last().isParagraphEnd = true
-                stringBuilder.append("\n")
+                endParagraph()
             }
             durY += titleBottomSpacing
 
@@ -303,8 +303,12 @@ class TextChapterLayout(
                     }
                 }
             }
-            pendingTextPage.lines.last().isParagraphEnd = true
-            stringBuilder.append("\n")
+            endParagraph()
+        }
+        if (pendingTextPage.lines.isEmpty() && textPages.isEmpty()) {
+            // Keep a valid cursor for a chapter with neither a visible title nor a drawable row.
+            setTypeText(book, " ", contentPaint, contentPaintTextHeight, contentPaintFontMetrics, imageStyle)
+            pendingTextPage.lines.lastOrNull()?.isParagraphEnd = true
         }
         val textPage = pendingTextPage
         val endPadding = 20.dpToPx()
@@ -316,7 +320,7 @@ class TextChapterLayout(
         }
         textPage.text = stringBuilder.toString()
         currentCoroutineContext().ensureActive()
-        onPageCompleted()
+        if (textPage.lines.isNotEmpty()) onPageCompleted()
         onCompleted()
     }
 
@@ -442,32 +446,31 @@ class TextChapterLayout(
         durY = plan.end
     }
 
+    private fun endParagraph() {
+        val line = pendingTextPage.lines.lastOrNull() ?: return
+        line.isParagraphEnd = true
+        stringBuilder.append('\n')
+    }
+
     private suspend fun prepareNextPageIfNeed(requestHeight: Float = -1f) {
-        if (requestHeight > visibleHeight || requestHeight == -1f) {
-            val textPage = pendingTextPage
-            // 双页的 durY 不正确，可能会小于实际高度
-            if (textPage.height < durY) {
-                textPage.height = durY
-            }
-            if (doublePage && absStartX < viewWidth / 2) {
-                //当前页面左列结束
-                textPage.leftLineSize = textPage.lineSize
-                absStartX = viewWidth / 2 + paddingLeft
-            } else {
-                //当前页面结束,设置各种值
-                if (textPage.leftLineSize == 0) {
-                    textPage.leftLineSize = textPage.lineSize
-                }
-                textPage.text = stringBuilder.toString()
-                currentCoroutineContext().ensureActive()
-                onPageCompleted()
-                //新建页面
-                pendingTextPage = TextPage()
-                stringBuilder.clear()
-                absStartX = paddingLeft
-            }
-            durY = 0f
+        val page = pendingTextPage
+        val (action, nextX, left) = pageBreak(
+            requestHeight, visibleHeight, doublePage, absStartX, viewWidth, paddingLeft,
+            page.lineSize, page.leftLineSize
+        )
+        // Stay, reset an empty page, switch columns, or publish the page.
+        if (action == 0) return
+        if (page.height < durY) page.height = durY
+        page.leftLineSize = left
+        if (action == 3) {
+            page.text = stringBuilder.toString()
+            currentCoroutineContext().ensureActive()
+            onPageCompleted()
+            pendingTextPage = TextPage()
+            stringBuilder.clear()
         }
+        absStartX = nextX
+        durY = 0f
     }
 
     private fun allocateFloatArray(size: Int): FloatArray {

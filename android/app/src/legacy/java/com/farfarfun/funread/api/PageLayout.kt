@@ -80,3 +80,13 @@ internal fun pageTips(
     val number = "${page + 1}/$size"
     return arrayOf("${chapter + 1}/$total", number, "$number  $progress")
 }
+
+internal fun pageBreak(
+    requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
+    padding: Int, lines: Int, left: Int
+) = when {
+    requested != -1f && requested <= visible -> intArrayOf(0, origin, left)
+    lines == 0 -> intArrayOf(1, padding, 0)
+    double && origin < width / 2 -> intArrayOf(2, width / 2 + padding, lines)
+    else -> intArrayOf(3, padding, if (left == 0) lines else left)
+}

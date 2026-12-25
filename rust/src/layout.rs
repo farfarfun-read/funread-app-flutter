@@ -694,3 +694,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lineGeometry(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBreak(
+    env: JNIEnv,
+    _object: JObject,
+    requested: jfloat,
+    visible: jint,
+    double: jboolean,
+    origin: jint,
+    width: jint,
+    padding: jint,
+    lines: jint,
+    left: jint,
+) -> jintArray {
+    let result = (|| {
+        let state = pages::page_break(
+            requested,
+            visible,
+            double != 0,
+            [origin, width, padding],
+            [lines, left],
+        );
+        let out = env.new_int_array(3).ok()?;
+        env.set_int_array_region(&out, 0, &state).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

@@ -10,6 +10,17 @@ import org.junit.Test
 
 class ParagraphPlanParityTest {
     @Test
+    fun spreadsMoveRightBeforePublishingAndNeverEmitAnEmptyPage() {
+        assumeTrue(NativeCore.available)
+        fun step(request: Float, origin: Int, lines: Int, left: Int) =
+            NativeCore.pageBreak(request, 810, true, origin, 721, 12, lines, left)?.toList()
+        assertEquals(listOf(0, 12, 0), step(810f, 12, 2, 0))
+        assertEquals(listOf(1, 12, 0), step(811f, 12, 0, 0))
+        assertEquals(listOf(2, 372, 5), step(-1f, 12, 5, 0))
+        assertEquals(listOf(3, 12, 5), step(811f, 372, 11, 5))
+    }
+
+    @Test
     fun completedPagesPublishAbsoluteOffsetsAndParagraphNumbers() {
         assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)

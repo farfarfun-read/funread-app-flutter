@@ -227,6 +227,10 @@ internal object NativeCore {
         titleTop: Int, firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean,
         volume: Boolean, empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
     ): FloatArray?
+    external fun pageBreak(
+        requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
+        padding: Int, lines: Int, left: Int
+    ): IntArray?
     external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double
     external fun photoScroll(start: Float, end: Float, extent: Float, delta: Float): Boolean
