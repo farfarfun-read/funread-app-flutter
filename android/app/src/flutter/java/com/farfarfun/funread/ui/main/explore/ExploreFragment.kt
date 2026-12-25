@@ -2,18 +2,20 @@ package com.farfarfun.funread.ui.main.explore
 
 import android.os.Bundle
 import android.view.View
-import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.discoveryRows
+import com.farfarfun.funread.api.discoveryKinds
+import com.farfarfun.funread.api.discoveryTarget
+import com.farfarfun.funread.api.refreshDiscovery
+import com.farfarfun.funread.api.pinDiscovery
+import com.farfarfun.funread.api.deleteDiscovery
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.source.clearExploreKindsCache
-import com.farfarfun.funread.help.source.exploreKinds
 import com.farfarfun.funread.ui.book.explore.ExploreShowActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.search.SearchScope
@@ -26,7 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,7 +37,6 @@ class ExploreFragment() : ReaderTab("explore") {
         requireArguments().putInt("position", position)
     }
 
-    private val model by viewModels<ExploreViewModel>()
     private val query = MutableStateFlow("")
     private var sources = emptyMap<String, BookSourcePart>()
     override val labels = mapOf(
@@ -53,14 +53,8 @@ class ExploreFragment() : ReaderTab("explore") {
         super.onViewCreated(view, savedInstanceState)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                val dao = appDb.bookSourceDao
                 query.collectLatest { key ->
-                    val rows = when {
-                        key.isBlank() -> dao.flowExplore()
-                        key.startsWith("group:") -> dao.flowGroupExplore(key.substringAfter("group:"))
-                        else -> dao.flowExplore(key)
-                    }
-                    rows.combine(dao.flowExploreGroups()) { list, groups -> list to groups }
+                    discoveryRows(key)
                         .conflate().catch { AppLog.put("发现界面更新数据出错", it) }
                         .collect { (list, groups) ->
                             sources = list.associateBy { it.bookSourceUrl }
@@ -92,7 +86,7 @@ class ExploreFragment() : ReaderTab("explore") {
         val source = sources[key] ?: return null
         when (call.method) {
             "edit" -> startActivity<BookSourceEditActivity> { putExtra("sourceUrl", key) }
-            "top" -> model.topSource(source)
+            "top" -> withContext(IO) { pinDiscovery(source) }
             "search" -> startActivity<SearchActivity> {
                 putExtra("searchScope", SearchScope(source).toString())
             }
@@ -100,10 +94,10 @@ class ExploreFragment() : ReaderTab("explore") {
                 putExtra("type", "bookSource")
                 putExtra("key", key)
             }
-            "refresh" -> source.clearExploreKindsCache()
-            "delete" -> model.deleteSource(source)
+            "refresh" -> withContext(IO) { refreshDiscovery(source.bookSourceUrl) }
+            "delete" -> withContext(IO) { deleteDiscovery(source) }
             "kinds" -> return withContext(IO) {
-                source.exploreKinds().map { kind ->
+                discoveryKinds(source.bookSourceUrl).map { kind ->
                     val style = kind.style()
                     mapOf(
                         "title" to kind.title, "url" to kind.url,
@@ -116,10 +110,14 @@ class ExploreFragment() : ReaderTab("explore") {
             }
             "open" -> {
                 val url = call.argument<String>("url")
-                if (!url.isNullOrBlank()) startActivity<ExploreShowActivity> {
+                val title = call.argument<String>("title")
+                val kind = withContext(IO) {
+                    discoveryTarget(source.bookSourceUrl, title, url)
+                } ?: return null
+                if (isResumed && sources[key]?.lastUpdateTime == source.lastUpdateTime) startActivity<ExploreShowActivity> {
                     putExtra("sourceUrl", key)
-                    putExtra("exploreName", call.argument<String>("title"))
-                    putExtra("exploreUrl", url)
+                    putExtra("exploreName", kind.title)
+                    putExtra("exploreUrl", kind.url)
                 }
             }
             else -> error("Unknown discovery action")

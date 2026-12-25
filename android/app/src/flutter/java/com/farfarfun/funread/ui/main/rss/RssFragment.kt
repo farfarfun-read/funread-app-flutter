@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.main.rss
 
 import android.os.Bundle
 import android.view.View
-import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -10,7 +9,12 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.subscriptionRows
+import com.farfarfun.funread.api.moveRssSources
+import com.farfarfun.funread.api.enableRssSources
+import com.farfarfun.funread.api.deleteSubscription
+import com.farfarfun.funread.api.singleFeed
+import com.farfarfun.funread.api.matchesEditor
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.ui.rss.article.RssSortActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
@@ -24,15 +28,16 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class RssFragment() : ReaderTab("rss") {
     constructor(position: Int) : this() {
         requireArguments().putInt("position", position)
     }
 
-    private val model by viewModels<RssViewModel>()
     private val query = MutableStateFlow("")
     private var sources = emptyMap<String, RssSource>()
     override val labels = mapOf(
@@ -47,14 +52,8 @@ class RssFragment() : ReaderTab("rss") {
         super.onViewCreated(view, savedInstanceState)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                val dao = appDb.rssSourceDao
                 query.collectLatest { key ->
-                    val rows = when {
-                        key.isEmpty() -> dao.flowEnabled()
-                        key.startsWith("group:") -> dao.flowEnabledByGroup(key.substringAfter("group:"))
-                        else -> dao.flowEnabled(key)
-                    }
-                    rows.combine(dao.flowEnabledGroups()) { list, groups -> list to groups }
+                    subscriptionRows(key)
                         .catch { AppLog.put("订阅界面更新数据出错", it) }
                         .collect { (list, groups) ->
                             sources = list.associateBy { it.sourceUrl }
@@ -84,10 +83,10 @@ class RssFragment() : ReaderTab("rss") {
                 val source = sources[call.arguments as String] ?: return null
                 when (call.method) {
                     "icon" -> return requireContext().readerImage(source.sourceUrl, source.sourceIcon, 50, 50)
-                    "top" -> model.topSource(source)
+                    "top" -> withContext(IO) { moveRssSources(arrayOf(source), true) }
                     "edit" -> startActivity<RssSourceEditActivity> { putExtra("sourceUrl", source.sourceUrl) }
-                    "disable" -> model.disable(source)
-                    "delete" -> model.del(source)
+                    "disable" -> withContext(IO) { enableRssSources(listOf(source), false) }
+                    "delete" -> withContext(IO) { deleteSubscription(source) }
                     "open" -> openRss(source)
                     else -> error("Unknown action")
                 }
@@ -96,20 +95,21 @@ class RssFragment() : ReaderTab("rss") {
         return null
     }
 
-    private fun openRss(source: RssSource) {
+    private suspend fun openRss(source: RssSource) {
         if (!source.singleUrl) {
             startActivity<RssSortActivity> { putExtra("url", source.sourceUrl) }
             return
         }
-        model.getSingleUrl(source) { url ->
-            if (url.startsWith("http", true)) {
-                startActivity<ReadRssActivity> {
-                    putExtra("title", source.sourceName)
-                    putExtra("origin", url)
-                }
-            } else {
-                context?.openUrl(url)
+        val target = withTimeoutOrNull(10_000) { withContext(IO) { singleFeed(source) } }
+            ?: error(getString(R.string.timeout))
+        if (!isResumed || sources[source.sourceUrl]?.matchesEditor(source) != true) return
+        if (target.internalReader) {
+            startActivity<ReadRssActivity> {
+                putExtra("title", source.sourceName)
+                putExtra("origin", target.url)
             }
+        } else {
+            context?.openUrl(target.url)
         }
     }
 }

@@ -33,6 +33,28 @@ class SourceOrderTest {
     }
 
     @Test
+    fun homeFiltersAndSingleFeedKeepOriginalStringRules() = kotlinx.coroutines.runBlocking {
+        assumeTrue(NativeCore.available)
+        for (key in listOf("", "　", "group:", "group:北:雪", "Group:1", "😀")) {
+            for (discovery in listOf(true, false)) {
+                val expected = when {
+                    key.isEmpty() || discovery && key.isBlank() -> 0
+                    key.startsWith("group:") -> 7
+                    else -> 8
+                }
+                assertEquals(expected, NativeCore.mainSourceFilter(discovery, key.toCharArray()))
+            }
+        }
+        val origin = "https://[::1]/"
+        for (rule in listOf(null, " ", "http", "😀::HTTP://a::b", "file:///x", "::::", "x::", "x::a&&b")) {
+            val expected = if (rule.isNullOrBlank()) origin else rule.split("::").getOrNull(1) ?: rule
+            val target = com.farfarfun.funread.api.singleFeed(RssSource(sourceUrl = origin, sortUrl = rule, singleUrl = true))
+            assertEquals(expected, target.url)
+            assertEquals(expected.startsWith("http", true), target.internalReader)
+        }
+    }
+
+    @Test
     fun localizedFilterCodesRemainSpecificToEachList() {
         assumeTrue(NativeCore.available)
         for (list in 0..2) {

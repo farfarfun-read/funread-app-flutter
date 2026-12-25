@@ -323,6 +323,8 @@ internal object NativeCore {
     external fun checkGroups(stage: Int, search: Boolean, passed: Boolean): String?
     external fun checkTime(elapsed: Long, timeout: Long, passed: Boolean): Long
     external fun invalidGroups(names: CharArray): CharArray?
+    external fun mainSourceFilter(discovery: Boolean, query: CharArray): Int
+    external fun rssTarget(value: CharArray, rule: Boolean): IntArray?
     external fun sourceFilter(list: Int, shortcut: Int, query: CharArray): Int
     external fun ruleWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occupied: Boolean): Int
     external fun editGroups(current: CharArray, remove: CharArray, add: CharArray): CharArray?

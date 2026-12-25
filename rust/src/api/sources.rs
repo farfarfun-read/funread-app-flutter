@@ -15,6 +15,33 @@ pub(crate) fn source_filter(list: i32, shortcut: i32, query: &[u16]) -> i32 {
     }
 }
 
+// The home tabs use different whitespace rules from the management screens.
+pub(crate) fn main_source_filter(discovery: bool, query: &[u16]) -> i32 {
+    source_filter(i32::from(discovery), 0, query)
+}
+
+// v1.3.1 uses split("::")[1] only on a nonblank single-feed rule.
+pub(crate) fn rss_target(value: &[u16], rule: bool) -> Vec<i32> {
+    let separator = |s: &[u16]| s.windows(2).position(|pair| pair == [58, 58]);
+    let (start, end) = match separator(value) {
+        Some(i) if rule => {
+            let start = i + 2;
+            (
+                start,
+                separator(&value[start..]).map_or(value.len(), |j| start + j),
+            )
+        }
+        _ => (0, value.len()),
+    };
+    let url = &value[start..end];
+    let internal = url.len() >= 4
+        && url
+            .iter()
+            .zip(b"http")
+            .all(|(&unit, b)| u8::try_from(unit).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)));
+    vec![start as i32, end as i32, i32::from(internal)]
+}
+
 // Only a live edit may reuse its own key. A new rule or rename needs a free key.
 pub(crate) fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: bool) -> i32 {
     if editing && !exists {
@@ -321,6 +348,16 @@ mod tests {
         assert_eq!(rss_debug_step(false, true, true, true), 1);
         assert_eq!(rss_debug_step(false, true, false, false), 2);
         assert_eq!(rss_debug_step(false, true, false, true), 3);
+    }
+
+    #[test]
+    fn home_tabs_keep_distinct_blank_and_single_feed_rules() {
+        assert_eq!(main_source_filter(true, &[0x3000]), 0);
+        assert_eq!(main_source_filter(false, &[0x3000]), 8);
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        assert_eq!(rss_target(&units("😀::Http::end"), true), [4, 8, 1]);
+        assert_eq!(rss_target(&units("http://[::1]"), false), [0, 12, 1]);
+        assert_eq!(rss_target(&units("a::::b"), true), [3, 3, 0]);
     }
 
     #[test]
