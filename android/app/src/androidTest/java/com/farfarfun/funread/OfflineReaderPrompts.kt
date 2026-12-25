@@ -66,7 +66,8 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
             expectVisible(title, label, cancel, ok)
             capture(if (simulation) "readerSimulation" else "readerCache")
             clickLabel(cancel)
-            expectVisible(prior, absent = title)
+            // The toolbar also announces "Offline cache" after the dialog closes.
+            expectVisible(prior, context.getString(R.string.next_chapter), absent = cancel)
             assertEquals(before, current.getReadSimulating())
             assertEquals(position, ReadBook.durChapterPos)
         }

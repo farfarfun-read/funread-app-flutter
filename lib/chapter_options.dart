@@ -100,12 +100,14 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     final bool simulation = c['simulation'];
     final accent = Color(c['accent']);
     final text = TextStyle(color: Color(c['text']), fontSize: 16, letterSpacing: 0);
-    Widget number(String key, String hint) => SizedBox(width: simulation ? 96 : 64,
+    Widget number(String key, String hint) => SizedBox(width: simulation ? 96 : 60,
       child: TextFormField(
         initialValue: _fields[key], keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
         decoration: InputDecoration(hintText: hint, isDense: true, border: const OutlineInputBorder(),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero,
+            borderSide: BorderSide(color: Color(c['border'] ?? 0x63acacac))),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4)),
         style: text.copyWith(fontSize: 14), cursorColor: accent,
         onChanged: (s) => _fields[key] = s,
       ));
@@ -116,7 +118,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     return ReaderTheme(config: c, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _act('cancel'))),
       Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: FractionallySizedBox(
-        widthFactor: .95, child: Material(color: Color(c['card']), borderRadius: BorderRadius.circular(14),
+        widthFactor: simulation ? .95 : 1, child: Material(color: Color(c['card']), borderRadius: BorderRadius.circular(14),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),

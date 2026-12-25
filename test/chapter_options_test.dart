@@ -25,6 +25,10 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: ChapterOptionsPanel()));
       await tester.pumpAndSettle();
+      if (!simulation) {
+        expect(tester.getSize(find.byType(TextFormField).first).width, 60);
+        expect(tester.widget<FractionallySizedBox>(find.byType(FractionallySizedBox).first).widthFactor, 1);
+      }
       if (simulation) {
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();

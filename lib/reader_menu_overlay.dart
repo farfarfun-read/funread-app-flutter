@@ -89,7 +89,9 @@ class ReaderMenuOverlay extends StatelessWidget {
         SizedBox(height: 56, child: IconTheme(
           data: IconThemeData(color: text),
           child: Row(children: [
-            BackButton(onPressed: () => channel.invokeMethod<void>('back')),
+            SizedBox(width: 56, child: Center(child:
+              BackButton(onPressed: () => channel.invokeMethod<void>('back')))),
+            const SizedBox(width: 16),
             Expanded(child: InkWell(
               onTap: () => channel.invokeMethod<void>('info'),
               child: Align(alignment: Alignment.centerLeft, child: Text(data['title'],
@@ -111,16 +113,16 @@ class ReaderMenuOverlay extends StatelessWidget {
                   onLongPress: () => channel.invokeMethod<void>('browser'),
                   child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(data[key], maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: text, fontSize: 14))),
+                      style: TextStyle(color: text, fontSize: 14, height: 19 / 14))),
                 ),
           ])),
           if ((data['source'] as String).isNotEmpty)
             popup((data['sourceActions'] as List).cast<Map>(), child: Container(
               constraints: const BoxConstraints(maxWidth: 120),
-              margin: const EdgeInsets.all(1), padding: const EdgeInsets.all(6),
+              margin: const EdgeInsets.all(1), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
               decoration: BoxDecoration(color: Color(data['accent']), borderRadius: BorderRadius.circular(2)),
               child: Text(data['source'], maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white)),
+                style: const TextStyle(color: Colors.white, fontSize: 14, height: 18 / 14)),
             )),
         ]),
       ])),
@@ -190,17 +192,24 @@ class _BrightnessState extends State<_Brightness> {
             child: SizedBox(width: 44, child: SingleChildScrollView(child: SizedBox(height: height,
               child: Column(children: [
                 button('automatic', automatic ? accent : Color(data['disabled'])),
-                Expanded(child: RotatedBox(quarterTurns: 3, child: Slider(
-                  activeColor: accent, max: 255, value: (drag ?? data['brightness'] as int).toDouble(),
-                  onChanged: automatic ? null : (v) {
-                    setState(() => drag = v.round());
-                    widget.channel.invokeMethod<void>('brightness', drag);
-                  },
-                  onChangeEnd: (v) {
-                    setState(() => drag = null);
-                    widget.channel.invokeMethod<void>('saveBrightness', v.round());
-                  },
-                ))),
+                Expanded(child: RotatedBox(quarterTurns: 3, child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6,
+                      disabledThumbRadius: 4, elevation: 0),
+                    trackHeight: 2,
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                  ),
+                  child: Slider(
+                    activeColor: accent, max: 255, value: (drag ?? data['brightness'] as int).toDouble(),
+                    onChanged: automatic ? null : (v) {
+                      setState(() => drag = v.round());
+                      widget.channel.invokeMethod<void>('brightness', drag);
+                    },
+                    onChangeEnd: (v) {
+                      setState(() => drag = null);
+                      widget.channel.invokeMethod<void>('saveBrightness', v.round());
+                    },
+                )))),
                 button('side', Color(data['text'])),
               ])))));
         })));

@@ -103,6 +103,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.single.method, 'shown');
     expect(calls.single.arguments, 7);
+    expect(tester.getTopLeft(find.text('Book')).dx - tester.getTopLeft(find.byType(ReaderMenuPanel)).dx, 72);
+    expect(tester.getTopLeft(find.text('https://example.com')).dy -
+      tester.getTopLeft(find.text('First')).dy, closeTo(19, 1));
     calls.clear();
     await tester.tap(find.text('https://example.com'));
     await tester.longPress(find.text('First'));

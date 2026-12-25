@@ -41,6 +41,7 @@ class ChapterOptions : ReaderFormDialog() {
 
         override fun settings() = mapOf(
             "card" to requireContext().getColor(R.color.background_card),
+            "border" to requireContext().getColor(R.color.btn_bg_press),
             "simulation" to simulation, "enabled" to args.getBoolean("enabled"),
             "date" to args.getString("date").orEmpty(),
             "start" to args.getInt("start"), "value" to args.getInt("value")
