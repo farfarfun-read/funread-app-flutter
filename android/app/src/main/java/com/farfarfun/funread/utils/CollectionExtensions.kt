@@ -1,13 +1,5 @@
 package com.farfarfun.funread.utils
 
-fun List<Float>.fastSum(): Float {
-    var sum = 0f
-    for (i in indices) {
-        sum += this[i]
-    }
-    return sum
-}
-
 inline fun <T> List<T>.fastBinarySearch(
     fromIndex: Int = 0,
     toIndex: Int = size,

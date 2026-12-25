@@ -179,6 +179,75 @@ enum Alignment {
     IndentedJustified,
 }
 
+// Header: start x, indent width and count, word and letter spacing, letter offset, overflow.
+// Each following pair is an absolute column interval, including synthetic indent columns.
+pub(crate) fn line_geometry(
+    widths: &[f32],
+    spaces: &[u8],
+    alignment: i32,
+    [origin, width]: [i32; 2],
+    indent: usize,
+    indent_width: f32,
+    font: f32,
+) -> Option<Vec<f32>> {
+    use Alignment::*;
+    let mode = [Natural, Indented, Center, Justified, IndentedJustified]
+        .get(usize::try_from(alignment).ok()?)?;
+    if widths.len() != spaces.len() {
+        return None;
+    }
+    let mut out = vec![0.0; 7];
+    let remaining = width as f32 - widths.iter().sum::<f32>();
+    let mut start = if matches!(mode, Center) {
+        remaining / 2.0
+    } else {
+        0.0
+    };
+    let skip = if matches!(mode, IndentedJustified) {
+        indent
+    } else {
+        0
+    };
+    let pairs = skip.max(widths.len()).checked_mul(2)?;
+    i32::try_from(pairs.checked_add(7)?).ok()?;
+    out.try_reserve_exact(pairs).ok()?;
+    for _ in 0..skip {
+        let end = start + indent_width;
+        out.extend([origin as f32 + start, origin as f32 + end]);
+        start = end;
+    }
+    out[1] = if skip == 0 { 0.0 } else { start };
+    out[2] = skip as f32;
+    if matches!(mode, IndentedJustified) && skip >= widths.len() {
+        return Some(out);
+    }
+    let justify = matches!(mode, Justified | IndentedJustified);
+    let spaces = &spaces[skip..];
+    let residual = if justify { remaining } else { 0.0 };
+    let mut edges = column_edges(&widths[skip..], spaces, start, residual);
+    append_shifts(&mut edges, spaces, origin, width, true);
+    let shifts = &edges[spaces.len() + 2..];
+    out[0] = origin as f32 + start;
+    if matches!(mode, Indented) && indent > 0 && indent <= spaces.len() {
+        out[1] = edges[indent + 1];
+    }
+    if justify {
+        if spaces.iter().filter(|&&s| s != 0).count() > 1 {
+            out[3] = edges[0];
+        } else {
+            out[4] = edges[1] / font;
+            out[5] = -edges[1] / 2.0;
+        }
+    }
+    out[6] = u8::from(!shifts.is_empty()) as f32;
+    for (i, &end) in edges[2..spaces.len() + 2].iter().enumerate() {
+        let shift = shifts.get(i).copied().unwrap_or(0.0);
+        out.extend([origin as f32 + start - shift, origin as f32 + end - shift]);
+        start = end;
+    }
+    Some(out)
+}
+
 impl Paragraph {
     fn alignment(&self, line: usize) -> Alignment {
         use Alignment::*;
@@ -248,6 +317,25 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_preserve_synthetic_indent_and_centered_title_coordinates() {
+        let data = |mode| line_geometry(&[10., 10., 10., 10.], &[0; 4], mode, [5, 50], 2, 10., 20.);
+        assert_eq!(
+            data(2).unwrap(),
+            [
+                10., 0., 0., 0., 0., 0., 0., 10., 20., 20., 30., 30., 40., 40., 50.
+            ]
+        );
+        assert_eq!(
+            data(4).unwrap(),
+            [
+                25., 20., 2., 0., 0.5, -5., 0., 5., 15., 15., 25., 25., 45., 45., 55.
+            ]
+        );
+        assert!(data(5).is_none());
+        assert!(line_geometry(&[], &[0], 1, [0, 0], 0, 0., 1.).is_none());
+    }
 
     #[test]
     fn paragraph_breaks_preserve_exact_fits_indent_and_fragment_rules() {

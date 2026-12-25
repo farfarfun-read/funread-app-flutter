@@ -8,9 +8,10 @@ import com.farfarfun.funread.api.linePositions
 import com.farfarfun.funread.api.BodyPart
 import com.farfarfun.funread.api.bodyParts
 import com.farfarfun.funread.api.imageFrame
-import com.farfarfun.funread.api.LineAlignment
+import android.os.Build
+import com.farfarfun.funread.api.breakZhLines
 import com.farfarfun.funread.api.paragraphPlan
-import com.farfarfun.funread.api.columnEdges
+import com.farfarfun.funread.api.lineGeometry
 import com.farfarfun.funread.api.measuredClusters
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
@@ -31,7 +32,6 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.fastSum
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.utils.splitNotBlank
 import kotlinx.coroutines.CancellationException
@@ -78,6 +78,14 @@ class TextChapterLayout(
     private val viewWidth = ChapterProvider.viewWidth
     private val doublePage = ChapterProvider.doublePage
     private val indentCharWidth = ChapterProvider.indentCharWidth
+    private val titleCharWidth by lazy { titlePaint.chineseWidth() }
+    private val bodyCharWidth by lazy { contentPaint.chineseWidth() }
+
+    private fun TextPaint.chineseWidth(): Float {
+        val width = measureText("我")
+        return if (Build.VERSION.SDK_INT >= 35) width + letterSpacing * textSize else width
+    }
+
     private val stringBuilder = StringBuilder()
 
     private val paragraphIndent = ReadBookConfig.paragraphIndent
@@ -363,15 +371,18 @@ class TextChapterLayout(
     ) {
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
-        val layout = if (useZhLayout) {
+        val ends = if (useZhLayout) {
             val (words, widths) = measureTextSplit(text, widthsArray)
             val indentSize = if (isFirstLine) paragraphIndent.length else 0
-            ZhLayout(text, textPaint, visibleWidth, words, widths, indentSize)
+            val chinese = if (isTitle) titleCharWidth else bodyCharWidth
+            val lines = breakZhLines(words, widths, visibleWidth, chinese, indentSize)
+            IntArray(lines.size / 2) { lines[it * 2] }
         } else {
-            StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            val layout = StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            IntArray(layout.lineCount, layout::getLineEnd)
         }
         val plan = paragraphPlan(
-            layout.lineCount, textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
+            ends.size, textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
             titleTopSpacing, textPages.isEmpty(), pendingTextPage.lines.firstOrNull()?.lineTop ?: Float.NaN,
             isTitle, isMiddleTitle, isVolumeTitle, emptyContent,
             imageStyle?.uppercase() == Book.imgStyleSingle, isFirstLine, textFullJustify
@@ -384,27 +395,36 @@ class TextChapterLayout(
             }
         }
         durY = plan.start
-        for (lineIndex in 0 until layout.lineCount) {
+        for (lineIndex in ends.indices) {
             val textLine = TextLine(isTitle = isTitle)
             if (plan.advance(lineIndex)) prepareNextPageIfNeed()
-            val lineStart = layout.getLineStart(lineIndex)
-            val lineEnd = layout.getLineEnd(lineIndex)
+            val lineStart = if (lineIndex == 0) 0 else ends[lineIndex - 1]
+            val lineEnd = ends[lineIndex]
             val lineText = text.substring(lineStart, lineEnd)
             val (words, widths) = measureTextSplit(lineText, widthsArray, lineStart)
-            val desiredWidth = widths.fastSum()
+            val geometry = lineGeometry(
+                words, widths, plan.alignment(lineIndex), absStartX, visibleWidth,
+                paragraphIndent.length, indentCharWidth, textPaint.textSize
+            )
             textLine.text = lineText
-            when (val alignment = plan.alignment(lineIndex)) {
-                LineAlignment.INDENTED_JUSTIFIED -> addCharsToLineFirst(
-                    book, absStartX, textLine, words, textPaint, desiredWidth, widths, srcList
-                )
-                LineAlignment.JUSTIFIED -> addCharsToLineMiddle(
-                    book, absStartX, textLine, words, textPaint, desiredWidth, 0f, widths, srcList
-                )
-                else -> addCharsToLineNatural(
-                    book, absStartX, textLine, words,
-                    if (alignment == LineAlignment.CENTER) (visibleWidth - desiredWidth) / 2 else 0f,
-                    alignment == LineAlignment.INDENTED, widths, srcList
-                )
+            textLine.startX = geometry[0]
+            textLine.indentWidth = geometry[1]
+            textLine.indentSize = geometry[2].toInt()
+            textLine.wordSpacing = geometry[3]
+            textLine.extraLetterSpacing = geometry[4]
+            textLine.extraLetterSpacingOffsetX = geometry[5]
+            textLine.exceed = geometry[6] != 0f
+            for (i in 0 until (geometry.size - 7) / 2) {
+                val char = if (i < textLine.indentSize) ChapterProvider.indentChar else words[i]
+                val start = geometry[7 + 2 * i]
+                val end = geometry[8 + 2 * i]
+                if (srcList != null && char == ChapterProvider.srcReplaceChar) {
+                    val src = srcList.removeFirst()
+                    ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+                    textLine.addColumn(ImageColumn(start, end, src))
+                } else {
+                    textLine.addColumn(TextColumn(start, end, char))
+                }
             }
             if (doublePage) {
                 textLine.isLeftLine = absStartX < viewWidth / 2
@@ -420,151 +440,6 @@ class TextChapterLayout(
             }
         }
         durY = plan.end
-    }
-
-    /**
-     * 有缩进,两端对齐
-     */
-    private suspend fun addCharsToLineFirst(
-        book: Book,
-        absStartX: Int,
-        textLine: TextLine,
-        words: List<String>,
-        textPaint: TextPaint,
-        /**自然排版长度**/
-        desiredWidth: Float,
-        textWidths: List<Float>,
-        srcList: LinkedList<String>?
-    ) {
-        var x = 0f
-        val bodyIndent = paragraphIndent
-        repeat(bodyIndent.length) {
-            val x1 = x + indentCharWidth
-            textLine.addColumn(
-                TextColumn(
-                    charData = ChapterProvider.indentChar,
-                    start = absStartX + x,
-                    end = absStartX + x1
-                )
-            )
-            x = x1
-            textLine.indentWidth = x
-        }
-        textLine.indentSize = bodyIndent.length
-        if (words.size > bodyIndent.length) {
-            val text1 = words.subList(bodyIndent.length, words.size)
-            val textWidths1 = textWidths.subList(bodyIndent.length, textWidths.size)
-            addCharsToLineMiddle(
-                book, absStartX, textLine, text1, textPaint,
-                desiredWidth, x, textWidths1, srcList
-            )
-        }
-    }
-
-    /**
-     * 无缩进,两端对齐
-     */
-    private suspend fun addCharsToLineMiddle(
-        book: Book,
-        absStartX: Int,
-        textLine: TextLine,
-        words: List<String>,
-        textPaint: TextPaint,
-        /**自然排版长度**/
-        desiredWidth: Float,
-        /**起始x坐标**/
-        startX: Float,
-        textWidths: List<Float>,
-        srcList: LinkedList<String>?
-    ) {
-        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth,
-            asynchronous = true, residual = visibleWidth - desiredWidth)
-        textLine.startX = absStartX + startX
-        if (edges[0] != 0f || (edges[1] == 0f && words.count { it == " " } > 1)) {
-            textLine.wordSpacing = edges[0]
-        } else {
-            textLine.extraLetterSpacingOffsetX = -edges[1] / 2
-            textLine.extraLetterSpacing = edges[1] / textPaint.textSize
-        }
-        var x = startX
-        for (i in words.indices) {
-            val end = edges[i + 2]
-            addCharToLine(book, absStartX, textLine, words[i], x, end, i == words.lastIndex, srcList)
-            x = end
-        }
-        textLine.applyColumnShifts(edges, words.size, asynchronous = true)
-    }
-
-    /**
-     * 自然排列
-     */
-    private suspend fun addCharsToLineNatural(
-        book: Book,
-        absStartX: Int,
-        textLine: TextLine,
-        words: List<String>,
-        startX: Float,
-        hasIndent: Boolean,
-        textWidths: List<Float>,
-        srcList: LinkedList<String>?
-    ) {
-        val indentLength = paragraphIndent.length
-        val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth, asynchronous = true)
-        var x = startX
-        textLine.startX = absStartX + startX
-        for (index in words.indices) {
-            val char = words[index]
-            val x1 = edges[index + 2]
-            addCharToLine(book, absStartX, textLine, char, x, x1, index + 1 == words.size, srcList)
-            x = x1
-            if (hasIndent && index == indentLength - 1) {
-                textLine.indentWidth = x
-            }
-        }
-        textLine.applyColumnShifts(edges, words.size, asynchronous = true)
-    }
-
-    /**
-     * 添加字符
-     */
-    private suspend fun addCharToLine(
-        book: Book,
-        absStartX: Int,
-        textLine: TextLine,
-        char: String,
-        xStart: Float,
-        xEnd: Float,
-        isLineEnd: Boolean,
-        srcList: LinkedList<String>?
-    ) {
-        val column = when {
-            srcList != null && char == ChapterProvider.srcReplaceChar -> {
-                val src = srcList.removeFirst()
-                ImageProvider.cacheImage(book, src, ReadBook.bookSource)
-                ImageColumn(
-                    start = absStartX + xStart,
-                    end = absStartX + xEnd,
-                    src = src
-                )
-            }
-
-//            isLineEnd && char == ChapterProvider.reviewChar -> {
-//                ReviewColumn(
-//                    start = absStartX + xStart,
-//                    end = absStartX + xEnd,
-//                    count = 100
-//                )
-//            }
-
-            else -> {
-                TextColumn(
-                    start = absStartX + xStart,
-                    end = absStartX + xEnd,
-                    charData = char
-                )
-            }
-        }
-        textLine.addColumn(column)
     }
 
     private suspend fun prepareNextPageIfNeed(requestHeight: Float = -1f) {

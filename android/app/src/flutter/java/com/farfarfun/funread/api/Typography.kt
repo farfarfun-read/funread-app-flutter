@@ -2,12 +2,14 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.model.NativeCore
 
-internal fun columnEdges(
-    words: List<String>, widths: List<Float>, start: Float, origin: Int, width: Int,
-    asynchronous: Boolean, residual: Float = 0f
+internal fun lineGeometry(
+    words: List<String>, widths: List<Float>, alignment: LineAlignment, origin: Int, width: Int,
+    indent: Int, indentWidth: Float, font: Float
 ): FloatArray {
     val spaces = ByteArray(words.size) { if (words[it] == " ") 1 else 0 }
-    return checkNotNull(NativeCore.columnEdges(widths.toFloatArray(), spaces, start, residual, origin, width, asynchronous))
+    return checkNotNull(NativeCore.lineGeometry(
+        widths.toFloatArray(), spaces, alignment.ordinal, origin, width, indent, indentWidth, font
+    ))
 }
 
 internal fun measuredClusters(

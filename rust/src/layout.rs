@@ -657,3 +657,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphPlan
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lineGeometry(
+    env: JNIEnv,
+    _object: JObject,
+    widths: JFloatArray,
+    spaces: JByteArray,
+    alignment: jint,
+    origin: jint,
+    width: jint,
+    indent: jint,
+    indent_width: jfloat,
+    font: jfloat,
+) -> jfloatArray {
+    let result = (|| {
+        let spaces = env.convert_byte_array(spaces).ok()?;
+        if spaces.len() != env.get_array_length(&widths).ok()? as usize {
+            return None;
+        }
+        let mut sizes = vec![0.0; spaces.len()];
+        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+        let indent = usize::try_from(indent).ok()?;
+        let values = crate::api::typography::line_geometry(
+            &sizes,
+            &spaces,
+            alignment,
+            [origin, width],
+            indent,
+            indent_width,
+            font,
+        )?;
+        let output = env.new_float_array(values.len().try_into().ok()?).ok()?;
+        env.set_float_array_region(&output, 0, &values).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

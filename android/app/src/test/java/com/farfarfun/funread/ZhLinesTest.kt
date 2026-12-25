@@ -9,6 +9,9 @@ import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.OriginalZhLines
+import com.farfarfun.funread.api.LineAlignment
+import com.farfarfun.funread.api.lineGeometry
+import com.farfarfun.funread.api.originalGeometry
 import com.farfarfun.funread.api.columnEdges
 import com.farfarfun.funread.api.imageFrame
 import com.farfarfun.funread.api.pageBounds
@@ -26,6 +29,25 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun finalColumnCoordinatesMatchLegacyIndentAndOverflow() {
+        assumeTrue(NativeCore.available)
+        val random = Random(131)
+        val alphabet = listOf(" ", "　", "😀", "字", "a")
+        repeat(2048) {
+            val words = List(random.nextInt(0, 40)) { alphabet.random(random) }
+            val widths = words.map { random.nextFloat() * 24f }
+            val origin = random.nextInt(0, 700)
+            val width = random.nextInt(1, 450)
+            val indent = random.nextInt(0, 5)
+            for (mode in LineAlignment.entries) {
+                val expected = originalGeometry(words, widths, mode, origin, width, indent, 11.3f, 17f)
+                val actual = lineGeometry(words, widths, mode, origin, width, indent, 11.3f, 17f)
+                assertEquals("$words $mode", expected.map { it.toRawBits() }, actual.map { it.toRawBits() })
+            }
+        }
+    }
+
     @Test
     fun imageDecodeAndCacheLimitsMatchAndroid() {
         assumeTrue(NativeCore.available)

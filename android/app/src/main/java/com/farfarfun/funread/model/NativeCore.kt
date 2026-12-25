@@ -137,6 +137,10 @@ internal object NativeCore {
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
     ): IntArray?
+    external fun lineGeometry(
+        widths: FloatArray, spaces: ByteArray, alignment: Int, origin: Int, width: Int,
+        indent: Int, indentWidth: Float, font: Float
+    ): FloatArray?
     external fun columnEdges(
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean
