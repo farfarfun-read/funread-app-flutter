@@ -1,7 +1,6 @@
 package com.farfarfun.funread.help.http
 
 import android.annotation.SuppressLint
-import android.net.http.X509TrustManagerExtensions
 import com.farfarfun.funread.utils.printOnDebug
 
 
@@ -48,9 +47,6 @@ object SSLHelper {
             }
         }
 
-    val unsafeTrustManagerExtensions by lazy {
-        X509TrustManagerExtensions(unsafeTrustManager)
-    }
 
     val unsafeSSLSocketFactory: SSLSocketFactory by lazy {
         try {

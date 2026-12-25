@@ -97,13 +97,7 @@ val okHttpClient: OkHttpClient by lazy {
             }
             networkResponse
         }
-    if (AppConfig.isCronet) {
-        if (Cronet.loader?.install() == true) {
-            Cronet.interceptor?.let {
-                builder.addInterceptor(it)
-            }
-        }
-    }
+    builder.addInterceptor(Cronet.route)
     builder.addInterceptor(DecompressInterceptor)
     builder.build().apply {
         val okHttpName =
@@ -196,6 +190,8 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
     }
     if (host.isNotEmpty()) {
         val builder = okHttpClient.newBuilder()
+        // Cronet cannot honor this client-specific proxy.
+        builder.interceptors().remove(Cronet.route)
         if (type == "http") {
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
         } else {
