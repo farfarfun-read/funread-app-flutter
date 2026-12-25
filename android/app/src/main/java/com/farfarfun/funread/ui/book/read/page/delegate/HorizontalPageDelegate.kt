@@ -4,44 +4,16 @@ import android.view.MotionEvent
 import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.utils.canvasrecorder.CanvasRecorderFactory
-import com.farfarfun.funread.utils.screenshot
 
 abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readView) {
-
-    protected var curRecorder = CanvasRecorderFactory.create()
-    protected var prevRecorder = CanvasRecorderFactory.create()
-    protected var nextRecorder = CanvasRecorderFactory.create()
 
     override fun setDirection(direction: PageDirection) {
         super.setDirection(direction)
         setBitmap()
     }
 
-    open fun setBitmap() {
-        when (mDirection) {
-            PageDirection.PREV -> {
-                prevPage.screenshot(prevRecorder)
-                curPage.capturePage { screenshot(curRecorder) }
-            }
-
-            PageDirection.NEXT -> {
-                nextPage.screenshot(nextRecorder)
-                curPage.capturePage { screenshot(curRecorder) }
-            }
-
-            else -> Unit
-        }
-    }
-
-    fun upRecorder() {
-        curRecorder.recycle()
-        prevRecorder.recycle()
-        nextRecorder.recycle()
-        curRecorder = CanvasRecorderFactory.create()
-        prevRecorder = CanvasRecorderFactory.create()
-        nextRecorder = CanvasRecorderFactory.create()
-    }
+    open fun setBitmap() = Unit
+    open fun upRecorder() = Unit
 
     override fun onTouch(event: MotionEvent) {
         when (event.action) {
@@ -153,12 +125,4 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
         readView.setStartPoint(0f, viewHeight.toFloat(), false)
         onAnimStart(animationSpeed)
     }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        prevRecorder.recycle()
-        curRecorder.recycle()
-        nextRecorder.recycle()
-    }
-
 }

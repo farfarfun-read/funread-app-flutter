@@ -86,6 +86,10 @@ class AutoPager(private val readView: ReadView) : Runnable {
         canvasRecorder = CanvasRecorderFactory.create()
     }
 
+    internal val revealHeight: Int?
+        get() = if (!readView.isScroll && (state == AutoPageState.ANIMATING || state == AutoPageState.PAUSED))
+            motion[2].toInt() else null
+
     fun onDraw(canvas: Canvas) {
         if (state != AutoPageState.ANIMATING && state != AutoPageState.PAUSED) {
             return
@@ -97,6 +101,10 @@ class AutoPager(private val readView: ReadView) : Runnable {
                 motion[1] = 0.0
             }
         } else {
+            if (readView.curPage.flutterPaints) {
+                if (state == AutoPageState.ANIMATING) readView.postInvalidate()
+                return
+            }
             val bottom = motion[2].toInt()
             val width = readView.width
 

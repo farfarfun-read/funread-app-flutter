@@ -78,13 +78,18 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'turn' && _frame != null) {
+        setState(() => _frame = {..._frame!, 'turn': call.arguments});
+        return;
+      }
       if (call.method != 'frame') return;
       final data = call.arguments as Map;
       final decor = data['decor'] as Map?;
       if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
         unawaited(_loadNumbers());
       }
-      _syncImages(data['images'] ?? const [], decor?['backgroundId'] ?? 0);
+      final neighbor = data['neighbor'] as Map?;
+      _syncImages([...?data['images'] as List?, ...?neighbor?['images'] as List?], decor?['backgroundId'] ?? 0);
       if (!_painted) {
         _painted = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -140,6 +145,38 @@ class ReaderTextPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final neighbor = data['neighbor'] as Map?;
+    final turn = data['turn'] as Map?;
+    if (neighbor == null || turn == null || turn.isEmpty) {
+      _paintPage(canvas, size, data, 0);
+      return;
+    }
+    final reveal = turn['reveal'] as int?;
+    if (reveal != null) {
+      _paintPage(canvas, size, data, 0);
+      final bottom = reveal / scale;
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width, bottom));
+      _paintPage(canvas, size, neighbor, 0);
+      canvas.restore();
+      canvas.drawRect(Rect.fromLTWH(0, bottom - 1 / scale, size.width, 1 / scale),
+        Paint()..color = Color(data['accent']));
+      return;
+    }
+    final layers = turn['layers'] as List;
+    final under = turn['cover'] == true && turn['forward'] == true;
+    if (under) _paintPage(canvas, size, neighbor, layers[1]);
+    _paintPage(canvas, size, data, layers[0]);
+    if (!under) _paintPage(canvas, size, neighbor, layers[1]);
+    final shadow = layers[2] as double;
+    if (shadow >= 0) {
+      final rect = Rect.fromLTWH(shadow / scale, 0, 30 / scale, size.height);
+      canvas.drawRect(rect, Paint()..shader = ui.Gradient.linear(rect.centerLeft, rect.centerRight,
+        const [Color(0x66111111), Color(0x00000000)]));
+    }
+  }
+
+  void _paintPage(Canvas canvas, Size size, Map data, double translation) {
     final clip = data['clip'] as List;
     final selection = Paint()..color = Color(data['selection']);
     final underline = Paint()..color = Color(data['color']);
@@ -148,6 +185,8 @@ class ReaderTextPainter extends CustomPainter {
     // The layout engine and the selection cursors use physical pixels.
     canvas.save();
     canvas.scale(1 / scale);
+    canvas.translate(translation, 0);
+    canvas.clipRect(Offset.zero & (size * scale));
     final decor = data['decor'] as Map?;
     if (decor != null) paintReaderDecor(canvas, size * scale, decor, family, images[decor['backgroundId']]);
     canvas.translate((data['x'] as int).toDouble(), (data['y'] as int).toDouble());

@@ -590,3 +590,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paperColor(
     }
     crate::api::images::paper_color(&colors)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnLayers(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    offset: jfloat,
+    forward: jboolean,
+    cover: jboolean,
+) -> jfloatArray {
+    let result = (|| {
+        let layers = page_motion::turn_layers(width, offset, forward != 0, cover != 0)?;
+        let out = env.new_float_array(3).ok()?;
+        env.set_float_array_region(&out, 0, &layers).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

@@ -20,6 +20,11 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.book.read.page.PageView
+import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.LinearPageDelegate
+import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
 import com.farfarfun.funread.ui.book.read.page.ContentTextView
@@ -50,6 +55,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
     private var background: Bitmap? = null
     private var backgroundId = 0
     private var painted = false
+    private var lastTurn = emptyMap<String, Any>()
     private var lastFrame: Map<String, Any>? = null
     private var ready = false
     private var font = ""
@@ -148,10 +154,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
         it.toByteArray()
     }
 
-    private fun pageDecor(reader: ReadView): Map<String, Any> {
-        val page = reader.curPage
+    private fun pageDecor(page: PageView): Map<String, Any> {
         fun bounds(view: View): Rect = Rect(0, 0, view.width, view.height).also {
-            reader.offsetDescendantRectToMyCoords(view, it)
+            page.offsetDescendantRectToMyCoords(view, it)
         }
         val slots = page.slots.mapNotNull { slot ->
             if (!slot.isVisible || !(slot.parent as View).isVisible || slot.tag == null) return@mapNotNull null
@@ -182,16 +187,51 @@ class ReaderSurface : ReaderPane("readerSurface") {
     }
 
     private fun drawPage(reader: ReadView, text: ContentTextView) {
-        val origin = Rect(0, 0, text.width, text.height)
-        reader.offsetDescendantRectToMyCoords(text, origin)
-        val clip = ChapterProvider.visibleRect
-        val lines = ArrayList<Map<String, Any>>()
-        val images = ArrayList<Map<String, Any>>()
         val visible = IdentityHashMap<ImageColumn, Int>()
         if (imageBook !== ReadBook.book) {
             imageBook = ReadBook.book
             imageIds.clear()
         }
+        val frame = pageFrame(reader.curPage, text, visible).toMutableMap()
+        var turn = emptyMap<String, Any>()
+        val delegate = reader.pageDelegate
+        val reveal = reader.autoPager.revealHeight
+        var neighbor: PageView? = null
+        if (reveal != null) {
+            neighbor = reader.nextPage
+            turn = mapOf("reveal" to reveal)
+        } else if (delegate is LinearPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
+            val forward = delegate.mDirection == PageDirection.NEXT
+            val cover = delegate is CoverPageDelegate
+            val layers = NativeCore.turnLayers(reader.width, reader.touchX - reader.startX, forward, cover)
+            if (layers != null) {
+                neighbor = if (forward) reader.nextPage else reader.prevPage
+                turn = mapOf("layers" to layers.asList(), "forward" to forward, "cover" to cover)
+            }
+        }
+        if (neighbor != null) {
+            val other = checkNotNull(neighbor.findViewById<ContentTextView>(R.id.content_text_view))
+            frame["neighbor"] = pageFrame(neighbor, other, visible)
+        }
+        imageIds = visible
+        // Keep gesture-only frames small even for pages with thousands of characters.
+        if (frame != lastFrame) {
+            lastFrame = frame
+            channel.invokeMethod("frame", frame + ("turn" to turn))
+        } else if (turn != lastTurn) {
+            channel.invokeMethod("turn", turn)
+        }
+        lastTurn = turn
+    }
+
+    private fun pageFrame(
+        owner: PageView, text: ContentTextView, visible: IdentityHashMap<ImageColumn, Int>
+    ): Map<String, Any> {
+        val origin = Rect(0, 0, text.width, text.height)
+        owner.offsetDescendantRectToMyCoords(text, origin)
+        val clip = ChapterProvider.visibleRect
+        val lines = ArrayList<Map<String, Any>>()
+        val images = ArrayList<Map<String, Any>>()
         val underline = ReadBookConfig.underline && ReadBook.book?.isImage != true
         text.visitPages { page, offset ->
             for (line in page.lines) {
@@ -227,14 +267,13 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 ))
             }
         }
-        imageIds = visible
         val path = ReadBookConfig.textFont
         if (font != path) {
             font = path
             fontId++
         }
-        val frame = mapOf(
-            "decor" to pageDecor(reader),
+        return mapOf(
+            "decor" to pageDecor(owner),
             "images" to images, "lines" to lines, "x" to origin.left, "y" to origin.top,
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
@@ -243,10 +282,5 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "font" to if (font.isEmpty()) 0 else fontId, "system" to AppConfig.systemTypefaces,
             "halfSpacing" to (Build.VERSION.SDK_INT >= 35)
         )
-        // Texture updates can trigger another draw of the same content.
-        if (frame != lastFrame) {
-            lastFrame = frame
-            channel.invokeMethod("frame", frame)
-        }
     }
 }

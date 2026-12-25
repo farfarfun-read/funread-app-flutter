@@ -8,7 +8,7 @@ import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.utils.screenshot
 
-class CoverPageDelegate(readView: ReadView) : HorizontalPageDelegate(readView) {
+class CoverPageDelegate(readView: ReadView) : RecordedPageDelegate(readView) {
     private val shadowDrawableR: GradientDrawable
 
     init {

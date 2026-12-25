@@ -46,6 +46,42 @@ pub(crate) fn scroll_step(
     [0, offset, offset]
 }
 
+// Current translation, adjacent translation, and shadow origin (-1 when hidden).
+pub(crate) fn turn_layers(width: i32, offset: f32, forward: bool, cover: bool) -> Option<[f32; 3]> {
+    if width <= 0 || !offset.is_finite() || (forward && offset > 0.0) || (!forward && offset < 0.0)
+    {
+        return None;
+    }
+    let width = width as f32;
+    let distance = if offset > 0.0 {
+        offset - width
+    } else {
+        offset + width
+    };
+    if !cover {
+        let current = if forward {
+            distance - width
+        } else {
+            distance + width
+        };
+        return Some([current, distance, -1.0]);
+    }
+    let shadow = if distance == 0.0 {
+        -1.0
+    } else if distance < 0.0 {
+        distance + width
+    } else {
+        distance
+    };
+    Some(if forward {
+        [distance - width, 0.0, shadow]
+    } else if offset > width {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, distance, shadow]
+    })
+}
+
 pub(crate) fn turn_duration(speed: i32, size: [i32; 2], delta: [i32; 2]) -> i32 {
     let axis = usize::from(delta[0] == 0);
     if size[axis] <= 0 {
@@ -145,6 +181,28 @@ pub(crate) fn turn_delta(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slide_and_cover_translate_different_layers_and_reject_reverse_drag() {
+        assert_eq!(
+            turn_layers(300, -40.0, true, false),
+            Some([-40.0, 260.0, -1.0])
+        );
+        assert_eq!(
+            turn_layers(300, 40.0, false, false),
+            Some([40.0, -260.0, -1.0])
+        );
+        assert_eq!(
+            turn_layers(300, -40.0, true, true),
+            Some([-40.0, 0.0, 260.0])
+        );
+        assert_eq!(
+            turn_layers(300, 40.0, false, true),
+            Some([0.0, -260.0, 40.0])
+        );
+        assert_eq!(turn_layers(300, 301.0, false, true), Some([0.0, 0.0, -1.0]));
+        assert_eq!(turn_layers(300, 40.0, true, true), None);
+    }
 
     #[test]
     fn scrolling_keeps_fractional_edges_and_unavailable_neighbors() {

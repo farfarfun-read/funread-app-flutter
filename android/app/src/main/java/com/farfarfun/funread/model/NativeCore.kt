@@ -127,6 +127,7 @@ internal object NativeCore {
     ): Int
     external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
     external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean
+    external fun turnLayers(width: Int, offset: Float, forward: Boolean, cover: Boolean): FloatArray?
     external fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int): Int
     external fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, lineEdge: Float): Int
     external fun curlGeometry(

@@ -5,7 +5,7 @@ import androidx.core.graphics.withTranslation
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 
-class SlidePageDelegate(readView: ReadView) : HorizontalPageDelegate(readView) {
+class SlidePageDelegate(readView: ReadView) : RecordedPageDelegate(readView) {
 
     override fun onDraw(canvas: Canvas) {
         val offsetX = touchX - startX

@@ -71,5 +71,20 @@ void main() {
     frame['lines'] = [];
     await send();
     expect(painted, isNot(paints..line()));
+    frame['decor'] = {...frame['decor'] as Map, 'rules': [], 'slots': []};
+    final other = {...frame, 'decor': {...frame['decor'] as Map, 'paper': 0xff998877}};
+    frame['neighbor'] = other;
+    frame['turn'] = {'forward': true, 'cover': true, 'layers': [-40.0, 0.0, 260.0]};
+    await send();
+    expect(painted, paints
+      ..rect(color: const Color(0xff998877))
+      ..rect(color: const Color(0xffeeeeee)));
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', {'reveal': 80})), (_) {});
+    await tester.pumpAndSettle();
+    expect(painted, paints
+      ..rect(color: const Color(0xffeeeeee))
+      ..rect(color: const Color(0xff998877))
+      ..rect(color: const Color(0xff990000)));
   });
 }
