@@ -38,6 +38,7 @@ import 'wait.dart';
 import 'number_picker.dart';
 import 'reader_background.dart';
 import 'reader_color.dart';
+import 'keyboard_assists.dart';
 import 'reader_layout.dart';
 import 'records.dart';
 import 'replace_edit.dart';
@@ -172,6 +173,7 @@ class FunRead extends StatelessWidget {
       "/shelfLink" => const WaitPanel(shelfLink: true),
       "/readerBackground" => const ReaderBackground(),
       "/readerColor" => const ReaderColor(),
+      "/keyboardAssists" => const KeyboardAssists(),
       "/readStyle" => const ReaderLayoutPanel.style(),
       "/padding" => const ReaderLayoutPanel(),
       "/mangaFilter" => const ReaderLayoutPanel.manga(),

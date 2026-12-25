@@ -6,6 +6,7 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.databinding.ActivityReplaceEditBinding
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
+import com.farfarfun.funread.ui.widget.keyboard.installKeyboard
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
@@ -16,6 +17,7 @@ abstract class ReplaceEditForm : VMBaseActivity<ActivityReplaceEditBinding, Repl
     protected abstract fun submit(rule: ReplaceRule, save: Boolean)
 
     protected fun initForm() {
+        installKeyboard(binding.root)
         binding.ivHelp.setOnClickListener { showHelp("regexHelp") }
     }
 

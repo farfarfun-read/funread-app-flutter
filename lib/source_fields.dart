@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'keyboard_assists.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/sourceFields');
@@ -13,6 +14,7 @@ class SourceFieldsPanel extends StatefulWidget {
 }
 
 class _SourceFieldsState extends State<SourceFieldsPanel> {
+  List<List> _keys = [];
   Map? _config;
   String? _error;
   int _revision = -1;
@@ -28,23 +30,25 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       if (call.method == 'fields') _display(call.arguments);
-      if (call.method == 'insert') {
-        for (final (index, input) in _inputs.indexed) {
-          if (input == null || !input.focus.hasFocus) continue;
-          final selection = input.selection;
-          final start = selection.isValid ? selection.start : input.text.length;
-          final end = selection.isValid ? selection.end : start;
-          final insert = call.arguments as String;
-          input.value = TextEditingValue(
-            text: input.text.replaceRange(start, end, insert),
-            selection: TextSelection.collapsed(offset: start + insert.length),
-          );
-          _change(index, input.text);
-          return;
-        }
-      }
+      if (call.method == 'keys') setState(() => _keys = List<List>.from(call.arguments));
+      if (call.method == 'insert') _insert(call.arguments as String);
     });
     _load();
+  }
+
+  void _insert(String insert) {
+    for (final (index, input) in _inputs.indexed) {
+      if (input == null || !input.focus.hasFocus) continue;
+      final selection = input.selection;
+      final start = selection.isValid ? selection.start : input.text.length;
+      final end = selection.isValid ? selection.end : start;
+      input.value = TextEditingValue(
+        text: input.text.replaceRange(start, end, insert),
+        selection: TextSelection.collapsed(offset: start + insert.length),
+      );
+      _change(index, input.text);
+      return;
+    }
   }
 
   Future<void> _load() async {
@@ -175,6 +179,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           )),
         ]))),
       Expanded(child: fields),
+      KeyboardBar(channel: _channel, rows: _keys, insert: _insert),
     ]);
   }
 

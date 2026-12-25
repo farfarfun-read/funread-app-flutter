@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'keyboard_assists.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/replaceEdit');
@@ -19,6 +20,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
   };
   final _focus = <String, FocusNode>{};
   final _flags = {'regex': false, 'title': false, 'content': true};
+  List<List> _keys = [];
   Map? _config;
   String? _error;
 
@@ -31,6 +33,8 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       switch (call.method) {
+        case 'keys':
+          setState(() => _keys = List<List>.from(call.arguments));
         case 'fill':
           _fill(call.arguments);
         case 'insert':
@@ -128,7 +132,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
       ])));
     }
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-      child: SingleChildScrollView(padding: const EdgeInsets.all(10), child: Column(children: [
+      child: Column(children: [Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(10), child: Column(children: [
         field('name'), field('group'), field('pattern'),
         Row(children: [
           Expanded(child: check('regex')),
@@ -142,7 +146,9 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
           spacing: 10, children: [check('title'), check('content')],
         )),
         field('scope'), field('exclude'), field('timeout'),
-      ])),
+      ]))),
+      KeyboardBar(channel: _channel, rows: _keys, insert: _insert),
+      ]),
     ));
   }
 }

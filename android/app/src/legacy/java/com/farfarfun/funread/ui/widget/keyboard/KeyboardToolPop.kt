@@ -1,5 +1,11 @@
 package com.farfarfun.funread.ui.widget.keyboard
 
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.core.view.ViewCompat
+import com.farfarfun.funread.utils.imeHeight
 import android.content.Context
 import android.graphics.Rect
 import android.view.Gravity
@@ -47,7 +53,7 @@ class KeyboardToolPop(
     private val binding = PopupKeyboardToolBinding.inflate(LayoutInflater.from(context))
     private val adapter = Adapter(context)
     private var mIsSoftKeyBoardShowing = false
-    var initialPadding = 0
+    private val initialPadding get() = ViewCompat.getRootWindowInsets(rootView)?.imeHeight ?: 0
 
     init {
         contentView = binding.root
@@ -169,4 +175,16 @@ class KeyboardToolPop(
 
     }
 
+}
+
+
+internal fun FragmentActivity.installKeyboard(root: View) {
+    val tool = KeyboardToolPop(this, lifecycleScope, root, this as KeyboardToolPop.CallBack)
+    tool.attachToWindow(window)
+    lifecycle.addObserver(object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) {
+            window.decorView.viewTreeObserver.removeOnGlobalLayoutListener(tool)
+            tool.dismiss()
+        }
+    })
 }

@@ -84,12 +84,8 @@ class BookSourceEditActivity :
         }
     }
 
-    private val softKeyboardTool by lazy {
-        KeyboardToolPop(this, lifecycleScope, binding.root, this)
-    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        softKeyboardTool.attachToWindow(window)
         initView()
         viewModel.initData(intent) {
             upSourceView(viewModel.source)
@@ -167,7 +163,6 @@ class BookSourceEditActivity :
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
             view.bottomPadding = if (imeHeight == 0) navigationBarHeight else 0
-            softKeyboardTool.initialPadding = imeHeight
             windowInsets
         }
     }
@@ -186,7 +181,6 @@ class BookSourceEditActivity :
     override fun onDestroy() {
         super.onDestroy()
         viewModel.cancelImport()
-        softKeyboardTool.dismiss()
     }
 
     override fun selectEditorTab(index: Int) {

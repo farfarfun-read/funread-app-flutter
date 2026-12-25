@@ -12,6 +12,7 @@ pub(crate) mod font;
 pub(crate) mod html;
 pub(crate) mod images;
 pub(crate) mod imports;
+mod keyboard;
 pub(crate) mod maintenance;
 pub(crate) mod manga;
 pub(crate) mod mobi;
@@ -48,6 +49,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         5 => bookmarks::book_markdown(bytes),
         6 => update::assets(bytes),
         7 => manga::tones(bytes),
+        8 => return keyboard::edit(bytes),
         _ => return None,
     }
     .ok()

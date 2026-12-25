@@ -5,15 +5,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.imeHeight
 import com.farfarfun.funread.utils.sendToClip
-import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showHelp
 
 /**
@@ -40,13 +37,9 @@ class ReplaceEditActivity : ReplaceEditForm() {
 
     }
 
-    private val softKeyboardTool by lazy {
-        KeyboardToolPop(this, lifecycleScope, binding.root, this)
-    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        softKeyboardTool.attachToWindow(window)
-        initView()
+        initForm()
         viewModel.initData(intent) {
             upReplaceView(it)
         }
@@ -66,19 +59,6 @@ class ReplaceEditActivity : ReplaceEditForm() {
             }
         }
         return true
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        softKeyboardTool.dismiss()
-    }
-
-    private fun initView() {
-        initForm()
-        binding.root.setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
-            softKeyboardTool.initialPadding = windowInsets.imeHeight
-            windowInsets
-        }
     }
 
     override fun submit(rule: ReplaceRule, save: Boolean) {

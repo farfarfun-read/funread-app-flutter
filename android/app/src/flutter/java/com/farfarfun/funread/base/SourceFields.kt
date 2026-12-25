@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.R
+import com.farfarfun.funread.ui.widget.keyboard.KeyboardPane
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.widget.code.funReadPattern
 import com.farfarfun.funread.ui.widget.code.jsPattern
@@ -30,7 +31,7 @@ internal fun Context.sourceSyntax() = listOf(
     listOf(pattern.pattern(), syntax, getColor(color))
 }
 
-open class SourceFields : ReaderPane("sourceFields") {
+open class SourceFields : KeyboardPane("sourceFields") {
     companion object {
         fun attach(activity: FragmentActivity): SourceFields {
             val manager = activity.supportFragmentManager
@@ -115,10 +116,12 @@ open class SourceFields : ReaderPane("sourceFields") {
     override suspend fun handle(call: MethodCall): Any? {
         if (call.method == "ready") {
             ready = true
+            if (editor != null) watchKeys()
             return snapshot()
         }
         editor?.let { host ->
             when (call.method) {
+                "keyboardHelp" -> return keyboardHelp()
                 "back" -> return requireActivity().finish()
                 "menu" -> {
                     val menu = editorMenu(host)

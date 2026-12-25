@@ -44,7 +44,17 @@ void main() {
     await tester.showKeyboard(pattern);
     final controller = tester.widget<TextField>(pattern).controller!;
     controller.selection = const TextSelection(baseOffset: 3, extentOffset: 1);
-    await send('insert', '雪😀');
+    await send('keys', [['插入', '雪😀']]);
+    expect(find.text('插入'), findsNothing);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 120);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('插入'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('❓'));
+    expect(calls.last.method, 'keyboardHelp');
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
     expect(controller.text, 'a雪😀d');
     expect(controller.selection.baseOffset, 4);
     await send('draft', false);

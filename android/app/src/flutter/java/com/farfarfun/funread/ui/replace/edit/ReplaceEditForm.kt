@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.replace.edit
 
 import androidx.activity.viewModels
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.ui.widget.keyboard.KeyboardPane
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.ReplaceRule
@@ -65,7 +65,7 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
         submit(row, checked("save"))
     }
 
-    class Editor : ReaderPane("replaceEdit") {
+    class Editor : KeyboardPane("replaceEdit") {
         private val host get() = requireActivity() as ReplaceEditForm
         private var ready = false
         override fun shouldAttachEngineToActivity() = true
@@ -87,9 +87,11 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
             when (call.method) {
                 "ready" -> {
                     ready = true
+                    watchKeys()
                     return host.fields
                 }
                 "submit" -> host.draft(call)
+                "keyboardHelp" -> keyboardHelp()
                 "help" -> host.showHelp("regexHelp")
                 else -> error("Unknown replacement editor action")
             }

@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
+import com.farfarfun.funread.ui.widget.keyboard.installKeyboard
 import com.farfarfun.funread.databinding.ItemSourceEditBinding
 import com.farfarfun.funread.databinding.ItemSourceEditCheckBoxBinding
 import com.farfarfun.funread.help.config.AppConfig
@@ -30,7 +31,9 @@ import com.farfarfun.funread.utils.isTrue
 
 class SourceFields private constructor(private val activity: FragmentActivity) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     companion object {
-        fun attach(activity: FragmentActivity) = SourceFields(activity)
+        fun attach(activity: FragmentActivity) = SourceFields(activity).also {
+            activity.installKeyboard(activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0))
+        }
     }
 
     private val recycler = checkNotNull(activity.findViewById<RecyclerView>(R.id.recycler_view))

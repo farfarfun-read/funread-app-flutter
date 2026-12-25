@@ -54,9 +54,6 @@ class RssSourceEditActivity :
 
     override val binding by viewBinding(ActivityRssSourceEditBinding::inflate)
     override val viewModel by viewModels<RssSourceEditViewModel>()
-    private val softKeyboardTool by lazy {
-        KeyboardToolPop(this, lifecycleScope, binding.root, this)
-    }
     private val fields by lazy { SourceFields.attach(this) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
     private val listEntities: ArrayList<EditEntity> = ArrayList()
@@ -79,7 +76,6 @@ class RssSourceEditActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        softKeyboardTool.attachToWindow(window)
         initView()
         viewModel.initData(intent) {
             upSourceView(viewModel.source)
@@ -107,7 +103,6 @@ class RssSourceEditActivity :
     override fun onDestroy() {
         super.onDestroy()
         viewModel.cancelImport()
-        softKeyboardTool.dismiss()
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
@@ -168,7 +163,6 @@ class RssSourceEditActivity :
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
             view.bottomPadding = if (imeHeight == 0) navigationBarHeight else 0
-            softKeyboardTool.initialPadding = imeHeight
             windowInsets
         }
     }
