@@ -1,4 +1,4 @@
-package com.farfarfun.funread.ui.book.source.manage
+package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.entities.SortableBookSource
 import com.farfarfun.funread.utils.cnCompare

@@ -29,8 +29,8 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
 import com.farfarfun.funread.ui.rss.source.debug.RssSourceDebugActivity
 import com.farfarfun.funread.ui.rss.article.RssSortActivity
-import com.farfarfun.funread.ui.book.source.manage.BookSourceSort
-import com.farfarfun.funread.ui.book.source.manage.sourceOrder
+import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.RssStar

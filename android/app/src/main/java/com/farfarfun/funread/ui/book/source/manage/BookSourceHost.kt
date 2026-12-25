@@ -1,5 +1,8 @@
 package com.farfarfun.funread.ui.book.source.manage
 
+import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.sourceOrder
+
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.WindowManager
@@ -260,10 +263,10 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enableSelection(selection)
-            R.id.menu_disable_selection -> viewModel.disableSelection(selection)
-            R.id.menu_enable_explore -> viewModel.enableSelectExplore(selection)
-            R.id.menu_disable_explore -> viewModel.disableSelectExplore(selection)
+            R.id.menu_enable_selection -> viewModel.enable(true, selection)
+            R.id.menu_disable_selection -> viewModel.enable(false, selection)
+            R.id.menu_enable_explore -> viewModel.enableExplore(true, selection)
+            R.id.menu_disable_explore -> viewModel.enableExplore(false, selection)
             R.id.menu_check_source -> checkSource()
             R.id.menu_top_sel -> viewModel.topSource(*selection.toTypedArray())
             R.id.menu_bottom_sel -> viewModel.bottomSource(*selection.toTypedArray())

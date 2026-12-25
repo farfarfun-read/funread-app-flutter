@@ -1,5 +1,7 @@
 package com.farfarfun.funread.ui.book.source.manage
 
+import com.farfarfun.funread.api.BookSourceSort
+
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.BookSourcePart

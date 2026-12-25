@@ -5,6 +5,7 @@ import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.api.setShelfUpdates
+import com.farfarfun.funread.api.exportBookSources
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.data.appDb
@@ -22,11 +23,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import com.farfarfun.funread.model.localBook.LocalBook
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.writeToOutputStream
 import java.io.File
 
 
@@ -63,14 +61,7 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
 
     fun saveAllUseBookSourceToFile(success: (file: File) -> Unit) {
         execute {
-            val path = "${context.filesDir}/shareBookSource.json"
-            FileUtils.delete(path)
-            val file = FileUtils.createFileWithReplace(path)
-            val sources = appDb.bookDao.getAllUseBookSource()
-            file.outputStream().buffered().use {
-                GSON.writeToOutputStream(it, sources)
-            }
-            file
+            exportBookSources(context.filesDir)
         }.onSuccess {
             success.invoke(it)
         }.onError {

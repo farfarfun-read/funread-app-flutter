@@ -1,4 +1,4 @@
-package com.farfarfun.funread.ui.book.source.manage
+package com.farfarfun.funread.api
 
 import android.icu.text.Collator
 import android.icu.util.ULocale

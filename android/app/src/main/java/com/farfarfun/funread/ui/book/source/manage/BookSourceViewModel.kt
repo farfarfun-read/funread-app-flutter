@@ -5,20 +5,16 @@ import com.farfarfun.funread.api.moveBookSources
 import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.api.changeGroup
 import com.farfarfun.funread.api.editSourceGroups
-import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
-import com.farfarfun.funread.data.entities.toBookSource
 import com.farfarfun.funread.help.source.SourceHelp
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.outputStream
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.writeToOutputStream
-import splitties.init.appCtx
+import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.selectedSources
+import com.farfarfun.funread.api.exportBookSources
+import com.farfarfun.funread.base.sourceShortcut
 import java.io.File
 
 /**
@@ -42,10 +38,6 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         }
     }
 
-    fun update(vararg bookSource: BookSource) {
-        execute { appDb.bookSourceDao.update(*bookSource) }
-    }
-
     fun upOrder(items: List<BookSourcePart>) {
         if (items.isEmpty()) return
         execute {
@@ -59,33 +51,9 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         }
     }
 
-    fun enableSelection(sources: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enable(true, sources)
-        }
-    }
-
-    fun disableSelection(sources: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enable(false, sources)
-        }
-    }
-
     fun enableExplore(enable: Boolean, items: List<BookSourcePart>) {
         execute {
             appDb.bookSourceDao.enableExplore(enable, items)
-        }
-    }
-
-    fun enableSelectExplore(sources: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enableExplore(true, sources)
-        }
-    }
-
-    fun disableSelectExplore(sources: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enableExplore(false, sources)
         }
     }
 
@@ -97,22 +65,6 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         execute { editSourceGroups(sources.map { it.bookSourceUrl }, rss = false, remove = groups) }
     }
 
-    private fun saveToFile(sources: List<BookSource>, success: (file: File) -> Unit) {
-        execute {
-            val path = "${context.filesDir}/shareBookSource.json"
-            FileUtils.delete(path)
-            val file = FileUtils.createFileWithReplace(path)
-            file.outputStream().buffered().use {
-                GSON.writeToOutputStream(it, sources)
-            }
-            file
-        }.onSuccess {
-            success.invoke(it)
-        }.onError {
-            context.toastOnUi(it.stackTraceStr)
-        }
-    }
-
     fun saveToFile(
         selection: List<BookSourcePart>,
         itemCount: Int,
@@ -122,65 +74,14 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         success: (file: File) -> Unit
     ) {
         execute {
-            val selectedRate = selection.size.toFloat() / itemCount.toFloat()
-            val sources = if (selectedRate == 1f) {
-                getBookSources(searchKey, sortAscending, sort)
-            } else if (selectedRate < 0.3) {
-                selection.toBookSource()
-            } else {
-                val keys = selection.map { it.bookSourceUrl }.toHashSet()
-                val bookSources = getBookSources(searchKey, sortAscending, sort)
-                bookSources.filter {
-                    keys.contains(it.bookSourceUrl)
-                }
-            }
-            saveToFile(sources, success)
+            val sources = selectedSources(selection, itemCount, searchKey.orEmpty(),
+                context.sourceShortcut(searchKey), sortAscending, sort)
+            exportBookSources(context.filesDir, sources)
+        }.onSuccess {
+            success(it)
+        }.onError {
+            context.toastOnUi(it.stackTraceStr)
         }
-    }
-
-    private fun getBookSources(
-        searchKey: String?,
-        sortAscending: Boolean,
-        sort: BookSourceSort
-    ): List<BookSource> {
-        return when {
-            searchKey.isNullOrEmpty() -> {
-                appDb.bookSourceDao.all
-            }
-
-            searchKey == appCtx.getString(R.string.enabled) -> {
-                appDb.bookSourceDao.allEnabled
-            }
-
-            searchKey == appCtx.getString(R.string.disabled) -> {
-                appDb.bookSourceDao.allDisabled
-            }
-
-            searchKey == appCtx.getString(R.string.need_login) -> {
-                appDb.bookSourceDao.allLogin
-            }
-
-            searchKey == appCtx.getString(R.string.no_group) -> {
-                appDb.bookSourceDao.allNoGroup
-            }
-
-            searchKey == appCtx.getString(R.string.enabled_explore) -> {
-                appDb.bookSourceDao.allEnabledExplore
-            }
-
-            searchKey == appCtx.getString(R.string.disabled_explore) -> {
-                appDb.bookSourceDao.allDisabledExplore
-            }
-
-            searchKey.startsWith("group:") -> {
-                val key = searchKey.substringAfter("group:")
-                appDb.bookSourceDao.groupSearch(key)
-            }
-
-            else -> {
-                appDb.bookSourceDao.search(searchKey)
-            }
-        }.sourceOrder(sort, sortAscending)
     }
 
     fun addGroup(group: String) {

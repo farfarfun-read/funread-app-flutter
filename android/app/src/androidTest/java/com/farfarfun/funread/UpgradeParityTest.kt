@@ -390,7 +390,31 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkSourceSelection() {
+        val dao = appDb.bookSourceDao
+        val rows = (1..3).map { index ->
+            com.farfarfun.funread.data.entities.BookSource(
+                bookSourceUrl = "ci://export/$index", bookSourceName = "CI export $index",
+                bookSourceGroup = "CI:雪", customOrder = index)
+        }
+        check(rows.all { dao.getBookSource(it.bookSourceUrl) == null })
+        dao.insert(*rows.toTypedArray())
+        try {
+            val selected = rows.take(2).map { checkNotNull(dao.getBookSourcePart(it.bookSourceUrl)) }
+            fun export(total: Int) = com.farfarfun.funread.api.selectedSources(
+                selected, total, "group:CI:雪", 0, false, com.farfarfun.funread.api.BookSourceSort.Default
+            ).map { it.bookSourceUrl }
+            val urls = selected.map { it.bookSourceUrl }
+            assertEquals(urls.reversed(), export(2))
+            assertEquals(urls.reversed(), export(4))
+            assertEquals(urls, export(10))
+        } finally {
+            dao.delete(*rows.toTypedArray())
+        }
+    }
+
     private fun checkSourceTransaction() {
+        checkSourceSelection()
         val old = Book(bookUrl = "ci://source/old", name = "CI switch", durChapterPos = 12345,
             durChapterTitle = "Chapter A", totalChapterNum = 1)
         val target = old.copy(bookUrl = "ci://source/new", durChapterPos = 0)
