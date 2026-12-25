@@ -52,7 +52,7 @@ class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menag
     }
 
     override fun reorder(changes: Map<Book, Int>) {
-        host.updateBook(*changes.map { (book, order) -> book.copy(order = order) }.toTypedArray())
+        host.reorder(changes.mapKeys { it.key.bookUrl })
     }
 
     override fun action(row: Book, call: MethodCall) {

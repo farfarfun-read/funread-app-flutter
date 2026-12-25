@@ -354,3 +354,5 @@ Rust edit_groups 处理逗号、分号及中文分隔符，按完整名称去重
 规则启停和拖动由 Flutter 与兼容列表提交独立意图，SourceOrder 在 Room 事务内按主键写目标列。同序时读取完整列表重编号，普通移动只写受影响行。已删除行不重建。表单保存仍走原有完整记录入口，Room 事务仍需迁出 Android。
 
 书源、RSS、TXT 目录、字典、替换规则与书架管理复用文件导入的 Flutter SelectionBar，旧 RecyclerView 与 SelectActionBar 布局仅进兼容包。RuleListPane 用原菜单资源给出允许的操作与文案，列表或选中状态刷新后拒绝旧版本的批量请求。顶部工具栏、菜单命令分发与部分确认窗口仍在 Android。
+
+书架管理按 URL 提交移动、追加分组、更新开关和排序。ShelfWrites 在事务内读取最新位标志，Rust assign_groups 与 update_type 处理多组掩码及关闭更新时清理失败位。换源保留内存中的阅读进度并复核数据库中分组、排序和更新开关。字典规则沿用 SourceOrder 的列级写入。

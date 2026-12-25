@@ -1,8 +1,21 @@
 const TEXT: i32 = 8;
+const UPDATE_ERROR: i32 = 16;
 const AUDIO: i32 = 32;
 const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
+
+pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
+    if enabled {
+        current
+    } else {
+        current & !UPDATE_ERROR
+    }
+}
+
+pub(crate) fn assign_groups(current: i64, chosen: i64, append: bool) -> i64 {
+    if append { current | chosen } else { chosen }
+}
 
 fn media(selection: i32) -> i32 {
     match selection {
@@ -67,6 +80,17 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shelf_edits_preserve_unrelated_flags_and_overlapping_groups() {
+        let kind = AUDIO | LOCAL | UPDATE_ERROR | 1024;
+        assert_eq!(update_type(kind, true), kind);
+        assert_eq!(update_type(kind, false), AUDIO | LOCAL | 1024);
+        let high = 1_i64 << 62;
+        assert_eq!(assign_groups(high | 3, 5, true), high | 7);
+        assert_eq!(assign_groups(high | 3, 0, false), 0);
+        assert_eq!(assign_groups(1, high, false), high);
+    }
 
     #[test]
     fn source_choice_ignores_transient_book_flags() {

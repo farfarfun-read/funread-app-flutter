@@ -1,6 +1,7 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.TxtTocRule
@@ -76,6 +77,17 @@ internal fun enableRssSources(rows: List<RssSource>, enabled: Boolean) {
 internal fun reorderRssSources(changes: Map<RssSource, Int>, renumber: Boolean = false) {
     val dao = appDb.rssSourceDao
     applyOrder(changes, renumber, { dao.all }) { row, order -> dao.upOrder(row.sourceUrl, order) }
+}
+
+internal fun enableDictRules(rows: List<DictRule>, enabled: Boolean) {
+    appDb.runInTransaction {
+        rows.forEach { appDb.dictRuleDao.enable(it.name, enabled) }
+    }
+}
+
+internal fun reorderDictRules(changes: Map<DictRule, Int>, renumber: Boolean = false) {
+    val dao = appDb.dictRuleDao
+    applyOrder(changes, renumber, { dao.all }) { row, order -> dao.upOrder(row.name, order) }
 }
 
 private fun <T> applyOrder(

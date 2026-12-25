@@ -39,14 +39,14 @@ class DictRuleActivity : DictRuleHost() {
         )
 
         override fun reorder(changes: Map<DictRule, Int>) {
-            host.update(*changes.map { (row, order) -> row.copy(sortNumber = order) }.toTypedArray())
+            host.reorder(changes)
         }
 
         override fun action(row: DictRule, call: MethodCall) {
             when (call.method) {
                 "edit" -> host.edit(row)
                 "delete" -> host.delete(row)
-                "enable" -> host.update(row.copy(enabled = requireNotNull(call.argument<Boolean>("enabled"))))
+                "enable" -> host.enable(row, requireNotNull(call.argument<Boolean>("enabled")))
                 else -> error("Unknown rule action")
             }
         }

@@ -24,7 +24,15 @@ internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
         check(byName == null || byName.bookUrl == previous?.bookUrl || byName.bookUrl == book.bookUrl) {
             "换源目标与其他书籍重名"
         }
-        if (previous != null) appDb.bookDao.delete(previous)
+        if (previous != null) {
+            // The reader may have unsaved progress, but shelf controls belong to the stored row.
+            appDb.bookDao.getBook(previous.bookUrl)?.let { current ->
+                book.group = current.group
+                book.order = current.order
+                book.canUpdate = current.canUpdate
+            }
+            appDb.bookDao.delete(previous)
+        }
         appDb.bookDao.insert(book)
         appDb.bookChapterDao.insert(*toc.toTypedArray())
         check(appDb.bookChapterDao.getChapterCount(book.bookUrl) == toc.size) { "换源目录存在重复章节" }

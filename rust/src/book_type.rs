@@ -1,7 +1,28 @@
 use crate::api::books;
 use jni::JNIEnv;
 use jni::objects::JObject;
-use jni::sys::{jboolean, jint};
+use jni::sys::{jboolean, jint, jlong};
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_updateType(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    enabled: jboolean,
+) -> jint {
+    books::update_type(current, enabled != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assignGroups(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jlong,
+    chosen: jlong,
+    append: jboolean,
+) -> jlong {
+    books::assign_groups(current, chosen, append != 0)
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceChoice(

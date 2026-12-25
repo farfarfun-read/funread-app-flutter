@@ -23,8 +23,11 @@ interface DictRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg dictRule: DictRule)
 
-    @Update
-    fun update(vararg dictRule: DictRule)
+    @Query("UPDATE dictRules SET enabled = :value WHERE name = :name")
+    fun enable(name: String, value: Boolean)
+
+    @Query("UPDATE dictRules SET sortNumber = :value WHERE name = :name")
+    fun upOrder(name: String, value: Int)
 
     @Delete
     fun delete(vararg dictRule: DictRule)

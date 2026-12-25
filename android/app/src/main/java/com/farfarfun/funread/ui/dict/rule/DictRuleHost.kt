@@ -93,13 +93,8 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_enable_selection -> {
-                viewModel.enableSelection(*selection.toTypedArray())
-            }
-
-            R.id.menu_disable_selection -> {
-                viewModel.disableSelection(*selection.toTypedArray())
-            }
+            R.id.menu_enable_selection -> viewModel.enable(selection, true)
+            R.id.menu_disable_selection -> viewModel.enable(selection, false)
 
             R.id.menu_export_selection -> exportResult.launch {
                 mode = HandleFileContract.EXPORT
@@ -117,9 +112,9 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
         viewModel.delete(*selection.toTypedArray())
     }
 
-    fun update(vararg rule: DictRule) {
-        viewModel.update(*rule)
-    }
+    fun enable(row: DictRule, enabled: Boolean) = viewModel.enable(listOf(row), enabled)
+
+    fun reorder(changes: Map<DictRule, Int>) = viewModel.reorder(changes)
 
     fun delete(rule: DictRule) {
         alert(R.string.draw) {

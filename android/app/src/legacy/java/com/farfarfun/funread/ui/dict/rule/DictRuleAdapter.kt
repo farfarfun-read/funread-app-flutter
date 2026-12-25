@@ -119,8 +119,7 @@ class DictRuleAdapter(context: Context, var callBack: CallBack) :
         binding.apply {
             swtEnabled.setOnUserCheckedChangeListener { isChecked ->
                 getItem(holder.layoutPosition)?.let {
-                    it.enabled = isChecked
-                    callBack.update(it)
+                    callBack.enable(it, isChecked)
                 }
             }
             cbName.setOnClickListener {
@@ -168,7 +167,7 @@ class DictRuleAdapter(context: Context, var callBack: CallBack) :
 
     override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         if (movedItems.isNotEmpty()) {
-            callBack.update(*movedItems.toTypedArray())
+            callBack.reorder(movedItems.associateWith { it.sortNumber })
             movedItems.clear()
         }
     }
@@ -199,7 +198,8 @@ class DictRuleAdapter(context: Context, var callBack: CallBack) :
         }
 
     interface CallBack {
-        fun update(vararg rule: DictRule)
+        fun enable(row: DictRule, enabled: Boolean)
+        fun reorder(changes: Map<DictRule, Int>)
         fun delete(rule: DictRule)
         fun edit(rule: DictRule)
         fun upOrder()

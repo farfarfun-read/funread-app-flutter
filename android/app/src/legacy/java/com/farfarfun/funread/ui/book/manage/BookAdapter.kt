@@ -225,7 +225,7 @@ class BookAdapter(private val callBack: BookshelfManageActivity, private val bin
 
     override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         if (isMoved) {
-            callBack.updateBook(*getItems().toTypedArray())
+            callBack.reorder(getItems().associate { it.bookUrl to it.order })
         }
         isMoved = false
     }

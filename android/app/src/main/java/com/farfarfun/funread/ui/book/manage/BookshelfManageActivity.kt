@@ -285,32 +285,13 @@ class BookshelfManageActivity :
 
     override fun upGroup(requestCode: Int, groupId: Long) {
         when (requestCode) {
-            groupRequestCode -> adapter.selection.let { books ->
-                val array = Array(books.size) {
-                    books[it].copy(group = groupId)
-                }
-                viewModel.updateBook(*array)
-            }
-
-            adapter.groupRequestCode -> {
-                adapter.actionItem?.let {
-                    viewModel.updateBook(it.copy(group = groupId))
-                }
-            }
-
-            addToGroupRequestCode -> adapter.selection.let { books ->
-                val array = Array(books.size) { index ->
-                    val book = books[index]
-                    book.copy(group = book.group or groupId)
-                }
-                viewModel.updateBook(*array)
-            }
+            groupRequestCode -> viewModel.setGroups(adapter.selection, groupId)
+            adapter.groupRequestCode -> adapter.actionItem?.let { viewModel.setGroups(listOf(it), groupId) }
+            addToGroupRequestCode -> viewModel.setGroups(adapter.selection, groupId, append = true)
         }
     }
 
-    fun updateBook(vararg book: Book) {
-        viewModel.updateBook(*book)
-    }
+    fun reorder(changes: Map<String, Int>) = viewModel.reorder(changes)
 
     fun deleteBook(book: Book) {
         alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {

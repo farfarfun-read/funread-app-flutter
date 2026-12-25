@@ -5,14 +5,15 @@ import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.api.setShelfUpdates
+import com.farfarfun.funread.api.setShelfGroups
+import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.localBook.LocalBook
@@ -35,22 +36,15 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
     var batchChangeSourceCoroutine: Coroutine<Unit>? = null
 
     fun upCanUpdate(books: List<Book>, canUpdate: Boolean) {
-        execute {
-            val array = Array(books.size) {
-                books[it].copy(canUpdate = canUpdate).apply {
-                    if (!canUpdate) {
-                        removeType(BookType.updateError)
-                    }
-                }
-            }
-            appDb.bookDao.update(*array)
-        }
+        execute { setShelfUpdates(books.map { it.bookUrl }, canUpdate) }
     }
 
-    fun updateBook(vararg book: Book) {
-        execute {
-            appDb.bookDao.update(*book)
-        }
+    fun setGroups(books: List<Book>, groupId: Long, append: Boolean = false) {
+        execute { setShelfGroups(books.map { it.bookUrl }, groupId, append) }
+    }
+
+    fun reorder(changes: Map<String, Int>) {
+        execute { setShelfOrder(changes) }
     }
 
     fun deleteBook(books: List<Book>, deleteOriginal: Boolean = false) {

@@ -18,6 +18,22 @@ import kotlinx.coroutines.flow.map
 @Dao
 interface BookDao {
 
+    @Query("SELECT type FROM books WHERE bookUrl = :url")
+    fun currentType(url: String): Int?
+
+    @Query("SELECT `group` FROM books WHERE bookUrl = :url")
+    fun currentGroups(url: String): Long?
+
+    @Query("UPDATE books SET canUpdate = :enabled, type = :type WHERE bookUrl = :url")
+    fun setUpdates(url: String, enabled: Boolean, type: Int)
+
+    @Query("UPDATE books SET `group` = :groups WHERE bookUrl = :url")
+    fun setGroups(url: String, groups: Long)
+
+    @Query("UPDATE books SET `order` = :value WHERE bookUrl = :url")
+    fun setOrder(url: String, value: Int)
+
+
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
             BookGroup.IdRoot -> flowRoot()

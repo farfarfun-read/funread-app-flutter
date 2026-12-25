@@ -1,5 +1,10 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.setShelfGroups
+import com.farfarfun.funread.api.setShelfOrder
+import com.farfarfun.funread.api.setShelfUpdates
+import com.farfarfun.funread.api.enableDictRules
+import com.farfarfun.funread.api.reorderDictRules
 import com.farfarfun.funread.api.enableTxtTocRules
 import com.farfarfun.funread.api.reorderTxtTocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
@@ -318,6 +323,22 @@ class UpgradeParityTest {
     }
 
     private fun checkRuleWrites() {
+        val dict = appDb.dictRuleDao
+        val row = DictRule(name = "CI stale dictionary")
+        check(dict.getByName(row.name) == null)
+        try {
+            dict.insert(row.copy(urlRule = "edited"))
+            enableDictRules(listOf(row), false)
+            reorderDictRules(mapOf(row to 12))
+            val current = checkNotNull(dict.getByName(row.name))
+            check(!current.enabled && current.sortNumber == 12 && current.urlRule == "edited")
+            dict.delete(current)
+            enableDictRules(listOf(row), true)
+            check(dict.getByName(row.name) == null)
+        } finally {
+            dict.delete(row)
+        }
+
         val dao = appDb.txtTocRuleDao
         val stale = TxtTocRule(id = Long.MIN_VALUE, name = "old")
         check(dao.get(stale.id) == null)
@@ -347,6 +368,14 @@ class UpgradeParityTest {
         try {
             books.insert(old)
             chapters.insert(chapter)
+            val urls = listOf(old.bookUrl)
+            setShelfGroups(urls, 3L, append = false)
+            setShelfGroups(urls, 5L, append = true)
+            setShelfUpdates(urls, false)
+            setShelfOrder(mapOf(old.bookUrl to 12))
+            val edited = checkNotNull(books.getBook(old.bookUrl))
+            check(edited.group == 7L && edited.order == 12 && !edited.canUpdate)
+            check(edited.durChapterPos == 12345)
             // Duplicate index forces Room REPLACE to drop a row. Roll back the entire switch.
             check(runCatching { old.switchSourceTo(target, listOf(next, next.copy(url = "b"))) }.isFailure)
             assertEquals(12345, books.getBook(old.bookUrl)?.durChapterPos)
@@ -365,7 +394,9 @@ class UpgradeParityTest {
             }
             old.switchSourceTo(target, listOf(next))
             check(books.getBook(old.bookUrl) == null)
-            assertEquals(12345, books.getBook(target.bookUrl)?.durChapterPos)
+            val switched = checkNotNull(books.getBook(target.bookUrl))
+            check(switched.group == 7L && switched.order == 12 && !switched.canUpdate)
+            assertEquals(12345, switched.durChapterPos)
             assertEquals("a", chapters.getChapter(target.bookUrl, 0)?.url)
         } finally {
             books.delete(old, target)
