@@ -266,7 +266,7 @@ class AudioPlayService : BaseService(),
         try {
             needResumeOnAudioFocusGain = false
             if (!currentTrack()) {
-                AudioPlay.loadOrUpPlayUrl()
+                AudioPlay.playButton(Status.STOP)
                 return
             }
             if (exoPlayer.playbackState == Player.STATE_IDLE) {

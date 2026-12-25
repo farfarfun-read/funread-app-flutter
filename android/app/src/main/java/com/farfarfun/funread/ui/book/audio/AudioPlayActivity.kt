@@ -91,13 +91,7 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
         AudioPlay.book?.let { tocActivityResult.launch(it.bookUrl) }
     }
 
-    override fun playButton() {
-        when (AudioPlay.status) {
-            Status.PLAY -> AudioPlay.pause(this)
-            Status.PAUSE -> AudioPlay.resume(this)
-            else -> AudioPlay.loadOrUpPlayUrl()
-        }
-    }
+    override fun playButton() = AudioPlay.playButton()
 
     override val oldBook: Book?
         get() = AudioPlay.book

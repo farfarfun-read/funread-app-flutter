@@ -51,6 +51,17 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun audioModesWrapAndPausedPlaybackDoesNotRestart() {
+        assertEquals(listOf(1, 2, 3, 0), AudioPlay.PlayMode.entries.map { NativeCore.nextAudioMode(it.ordinal) })
+        for (ready in listOf(true, false)) for (flags in 0..7) {
+            assertEquals(0, NativeCore.audioAction(1, ready, flags))
+            assertEquals(1, NativeCore.audioAction(3, ready, flags))
+            val expected = if (!ready) 2 else if (flags and 4 != 0) 3 else 4
+            assertEquals(expected, NativeCore.audioAction(0, ready, flags))
+        }
+    }
+
+    @Test
     fun audioTimelinePreservesMillisecondsAndTheFinalReplayCondition() {
         assertEquals(120000, NativeCore.audioMillis(Long.MIN_VALUE + 1, 120000))
         assertEquals(Int.MAX_VALUE, NativeCore.audioMillis(Long.MAX_VALUE, 0))

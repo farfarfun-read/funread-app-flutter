@@ -5,6 +5,26 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_audioAction(
+    _env: JNIEnv,
+    _object: JObject,
+    status: jint,
+    ready: jboolean,
+    navigation: jint,
+) -> jint {
+    audio_action(status, ready != 0, navigation)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_nextAudioMode(
+    _env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+) -> jint {
+    next_audio_mode(mode)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_audioMillis(
     _env: JNIEnv,
     _object: JObject,

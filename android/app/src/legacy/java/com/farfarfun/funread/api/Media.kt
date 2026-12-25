@@ -32,6 +32,16 @@ internal fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: 
         else -> 0
     }
 
+internal fun audioAction(status: Int, ready: Boolean, navigation: Int) = when {
+    status == 1 -> AudioAction.Pause
+    status == 3 -> AudioAction.Resume
+    !ready -> AudioAction.Resolve
+    navigation and 4 != 0 -> AudioAction.Replay
+    else -> AudioAction.Play
+}
+
+internal fun nextAudioMode(mode: Int) = if (mode in 0..2) mode + 1 else 0
+
 internal fun audioMillis(value: Long, fallback: Int = 0) =
     if (value < 0) fallback.coerceAtLeast(0) else value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 

@@ -206,6 +206,8 @@ internal object NativeCore {
     external fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean): Int
     external fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean
     external fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean): Int
+    external fun audioAction(status: Int, ready: Boolean, navigation: Int): Int
+    external fun nextAudioMode(mode: Int): Int
     external fun audioMillis(value: Long, fallback: Int): Int
     external fun audioNavigation(index: Int, total: Int, position: Int, duration: Int): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int

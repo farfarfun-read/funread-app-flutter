@@ -1,3 +1,21 @@
+// Status.PLAY and Status.PAUSE take priority over the cached URL.
+pub(crate) fn audio_action(status: i32, ready: bool, navigation: i32) -> i32 {
+    match status {
+        1 => 0,                        // pause
+        3 => 1,                        // resume
+        _ if !ready => 2,              // resolve URL
+        _ if navigation & 4 != 0 => 3, // replay
+        _ => 4,                        // start at saved position
+    }
+}
+
+pub(crate) fn next_audio_mode(mode: i32) -> i32 {
+    match mode {
+        0..=2 => mode + 1,
+        _ => 0,
+    }
+}
+
 // Player.TIME_UNSET is negative. Do not let its low bits replace a known duration.
 pub(crate) fn audio_millis(value: i64, fallback: i32) -> i32 {
     if value < 0 {
@@ -447,6 +465,16 @@ mod tests {
         assert_eq!(audio_navigation(0, 2, 120000, 120000), 2);
         assert_eq!(audio_navigation(1, 2, 120000, 120000), 5);
         assert_eq!(audio_navigation(1, 2, 12345, 120000), 1);
+    }
+
+    #[test]
+    fn audio_controls_prioritize_the_active_session() {
+        assert_eq!(audio_action(1, false, 4), 0);
+        assert_eq!(audio_action(3, true, 4), 1);
+        assert_eq!(audio_action(0, false, 4), 2);
+        assert_eq!(audio_action(0, true, 5), 3);
+        assert_eq!(audio_action(0, true, 1), 4);
+        assert_eq!([0, 1, 2, 3, -1].map(next_audio_mode), [1, 2, 3, 0, 0]);
     }
 
     #[test]

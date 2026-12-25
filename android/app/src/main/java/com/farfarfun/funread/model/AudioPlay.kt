@@ -1,6 +1,9 @@
 package com.farfarfun.funread.model
 
 import com.farfarfun.funread.api.nextAudio
+import com.farfarfun.funread.api.nextAudioMode
+import com.farfarfun.funread.api.AudioAction
+import com.farfarfun.funread.api.audioAction
 import com.farfarfun.funread.api.audioNavigation
 import com.farfarfun.funread.api.audioMillis
 import com.farfarfun.funread.help.globalExecutor
@@ -40,9 +43,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         LIST_END_STOP(R.drawable.ic_play_mode_list_end_stop),
         SINGLE_LOOP(R.drawable.ic_play_mode_single_loop),
         RANDOM(R.drawable.ic_play_mode_random),
-        LIST_LOOP(R.drawable.ic_play_mode_list_loop);
-
-        fun next(): PlayMode = entries[(ordinal + 1) % entries.size]
+        LIST_LOOP(R.drawable.ic_play_mode_list_loop)
     }
 
     var playMode = PlayMode.LIST_END_STOP
@@ -65,7 +66,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     internal val navigation get() = audioNavigation(durChapterIndex, simulatedChapterSize, durChapterPos, durAudioSize)
 
     fun changePlayMode() {
-        playMode = playMode.next()
+        playMode = PlayMode.entries[nextAudioMode(playMode.ordinal)]
         postEvent(EventBus.PLAY_MODE_CHANGED, playMode)
     }
 
@@ -98,11 +99,14 @@ object AudioPlay : CoroutineScope by MainScope() {
         postEvent(EventBus.AUDIO_BUFFER_PROGRESS, 0)
     }
 
-    fun loadOrUpPlayUrl() {
-        if (durPlayUrl.isEmpty()) {
-            loadPlayUrl()
-        } else {
-            upPlayUrl()
+    fun playButton(state: Int = status) {
+        when (val command = audioAction(state, durPlayUrl.isNotEmpty(), navigation)) {
+            AudioAction.Pause -> pause(context)
+            AudioAction.Resume -> resume(context)
+            AudioAction.Resolve -> loadPlayUrl()
+            AudioAction.Play, AudioAction.Replay -> context.startService<AudioPlayService> {
+                action = if (command == AudioAction.Replay) IntentAction.playNew else IntentAction.play
+            }
         }
     }
 
@@ -138,7 +142,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                         appCtx.toastOnUi("未获取到资源链接")
                     } else {
                         durPlayUrl = content
-                        upPlayUrl()
+                        playButton(Status.STOP)
                     }
                 }.onError {
                     if (current()) {
@@ -153,32 +157,6 @@ object AudioPlay : CoroutineScope by MainScope() {
             started = true
         } finally {
             if (!started) loadingChapters.remove(key)
-        }
-    }
-
-    private fun upPlayUrl() {
-        if (navigation and 4 != 0) {
-            playNew()
-        } else {
-            play()
-        }
-    }
-
-    /**
-     * 播放当前章节
-     */
-    fun play() {
-        context.startService<AudioPlayService> {
-            action = IntentAction.play
-        }
-    }
-
-    /**
-     * 从头播放新章节
-     */
-    private fun playNew() {
-        context.startService<AudioPlayService> {
-            action = IntentAction.playNew
         }
     }
 
