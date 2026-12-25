@@ -80,6 +80,7 @@ internal class ReadControls(private val container: FrameLayout) {
 
         override suspend fun handle(call: MethodCall) {
             when (call.method) {
+                "popup" -> if (manga == null) menu.popupCommand(call.arguments as? List<*> ?: return)
                 "opened" -> capturePickerBack(null)
                 "closed" -> releasePickerBack()
                 else -> {

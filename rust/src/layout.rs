@@ -496,3 +496,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSourceA
 ) -> jint {
     reader_settings::source_actions(login != 0, vip != 0, paid != 0)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionAnchor(
+    _env: JNIEnv,
+    _object: JObject,
+    expanded: jboolean,
+    top: jint,
+    bottom: jint,
+    end: jint,
+) -> jint {
+    crate::api::selection::anchor(expanded != 0, top, bottom, end)
+}

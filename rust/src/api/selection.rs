@@ -1,3 +1,15 @@
+// The v1.3.1 popup switches anchors at 500 physical pixels, independent of density.
+pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
+    let start = if expanded { top } else { bottom };
+    if start > 500 {
+        0
+    } else if end.wrapping_sub(bottom) > 500 {
+        1
+    } else {
+        2
+    }
+}
+
 pub(crate) fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -> bool {
     let top = line[0] + offset;
     let bottom = line[1] + offset;
@@ -83,6 +95,14 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_popup_uses_the_correct_handle() {
+        assert_eq!(anchor(false, 500, 501, 1002), 0);
+        assert_eq!(anchor(true, 500, 501, 1002), 1);
+        assert_eq!(anchor(true, 500, 501, 1001), 2);
+        assert_eq!(anchor(true, 501, 505, 505), 0);
+    }
 
     #[test]
     fn clipped_lines_use_different_thresholds_for_text_and_images() {

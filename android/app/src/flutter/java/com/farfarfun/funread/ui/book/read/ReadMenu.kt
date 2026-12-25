@@ -3,7 +3,11 @@ package com.farfarfun.funread.ui.book.read
 import android.content.Context
 import android.graphics.Color
 import android.util.AttributeSet
+import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.Menu
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isVisible
@@ -56,6 +60,77 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         )
     }
     var canShowMenu = false
+    val barVisible get() = isVisible && popup == null
+    private var popup: Map<String, Any>? = null
+    private val popupBounds = Rect()
+    private var onChoice: ((Int) -> Unit)? = null
+    private var onHold: (() -> Unit)? = null
+    private val imageBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() = dismissPopup(image = true)
+    }
+
+    internal fun showPopup(
+        items: List<String>, x: Int, y: Int, above: Boolean, expanded: Boolean,
+        hold: (() -> Unit)? = null, select: (Int) -> Unit
+    ) {
+        if (barVisible || items.isEmpty()) return
+        imageBack.remove()
+        if (hold == null) callBack.onBackPressedDispatcher.addCallback(callBack, imageBack)
+        popupBounds.setEmpty()
+        revision++
+        popup = mapOf(
+            "revision" to revision, "items" to items, "x" to x, "y" to y, "above" to above,
+            "expanded" to expanded, "image" to (hold == null),
+            "card" to ContextCompat.getColor(context, R.color.background_card),
+            "color" to ContextCompat.getColor(context, R.color.primaryText)
+        )
+        onChoice = select
+        onHold = hold
+        isVisible = true
+        controls.show()
+    }
+
+    internal fun updateExpansion(expanded: Boolean) {
+        val current = popup ?: return
+        if (onHold == null) return
+        popup = current + ("expanded" to expanded)
+        controls.update()
+    }
+
+    internal fun dismissPopup(image: Boolean) {
+        if (popup == null || image != (onHold == null)) return
+        imageBack.remove()
+        popup = null
+        onChoice = null
+        onHold = null
+        isVisible = false
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (popup != null && event.actionMasked == MotionEvent.ACTION_DOWN &&
+            !popupBounds.contains(event.x.toInt(), event.y.toInt())) {
+            if (onHold != null) return false
+            dismissPopup(image = true)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    internal fun popupCommand(args: List<*>) {
+        val current = popup ?: return
+        if (args.firstOrNull() != revision) return
+        when (args.getOrNull(1)) {
+            "bounds" -> if (args.size == 6 && args.drop(2).all { it is Int }) {
+                popupBounds.set(args[2] as Int, args[3] as Int, args[4] as Int, args[5] as Int)
+            }
+            "hold" -> onHold?.invoke()
+            "choose" -> {
+                val index = args.getOrNull(2) as? Int ?: return
+                if (index in (current["items"] as List<*>).indices) onChoice?.invoke(index)
+            }
+        }
+    }
+
     private var revision = 0
     private var animate = false
     private var closing = false
@@ -108,6 +183,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         source.findItem(R.id.menu_chapter_pay).isVisible = flags and 2 != 0
         toolbar.findItem(R.id.menu_same_title_removed).isChecked = chapter?.sameTitleRemoved == true
         return mapOf(
+            "popup" to (popup ?: emptyMap<String, Any>()),
             "revision" to revision, "animate" to animate, "closing" to closing,
             "title" to ReadBook.book?.name.orEmpty(), "actions" to toolbar.actions(longPress),
             "content" to context.getString(R.string.content), "more" to context.getString(R.string.more_menu),
@@ -125,7 +201,9 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
-        if (isVisible && !closing) return
+        if (barVisible && !closing) return
+        dismissPopup(image = true)
+        dismissPopup(image = false)
         revision++
         animate = anim
         closing = false
@@ -138,7 +216,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
-        if (closing || !isVisible) return
+        if (closing || !barVisible) return
         revision++
         animate = anim
         closing = true
@@ -192,7 +270,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     internal fun onReadAction(action: String, value: Int?) {
-        if (!isVisible) return
+        if (!barVisible) return
         if (closing) {
             if (action == "hidden" && value == revision) hide()
             return

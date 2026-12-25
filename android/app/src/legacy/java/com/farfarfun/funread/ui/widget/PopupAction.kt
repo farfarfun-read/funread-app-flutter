@@ -31,6 +31,10 @@ class PopupAction(private val context: Context) :
         binding.recyclerView.adapter = adapter
     }
 
+    fun showImage(view: android.view.View, windowHeight: Int, x: Int, y: Int) {
+        showAtLocation(view, android.view.Gravity.BOTTOM or android.view.Gravity.LEFT, x, windowHeight - y)
+    }
+
     fun setItems(items: List<SelectItem<String>>) {
         adapter.setItems(items)
     }

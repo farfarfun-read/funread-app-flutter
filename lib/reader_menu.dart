@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_actions.dart';
 import 'reader_menu_overlay.dart';
 import 'reader_theme.dart';
 
@@ -53,6 +54,10 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
     if (!snapshot.hasData) return const SizedBox.shrink();
     final data = {...snapshot.data!, ..._state};
+    final popup = data['popup'] as Map?;
+    if (popup != null && popup.isNotEmpty) {
+      return ReaderActions(key: ValueKey(popup['revision']), data: popup, channel: _channel, more: data['more']);
+    }
     final manga = data['manga'] == true;
     final labels = data['labels'] as Map;
     final color = Color(data['text'] as int);

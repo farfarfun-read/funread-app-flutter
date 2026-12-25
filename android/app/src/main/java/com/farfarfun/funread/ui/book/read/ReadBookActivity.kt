@@ -1326,10 +1326,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         val navigationBarHeight =
             if (!ReadBookConfig.hideNavigationBar && navigationBarGravity == Gravity.BOTTOM)
                 binding.navigationBar.height else 0
-        popupAction.showAtLocation(
-            binding.readView, Gravity.BOTTOM or Gravity.LEFT, x.toInt(),
-            binding.root.height + navigationBarHeight - y.toInt()
-        )
+        popupAction.showImage(binding.readView, binding.root.height + navigationBarHeight, x.toInt(), y.toInt())
     }
 
     /**
