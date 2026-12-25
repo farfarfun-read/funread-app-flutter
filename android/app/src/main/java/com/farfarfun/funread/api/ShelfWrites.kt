@@ -1,6 +1,11 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.model.AudioPlay
+import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.localBook.LocalBook
 
 internal fun setShelfUpdates(urls: List<String>, enabled: Boolean) {
     val dao = appDb.bookDao
@@ -25,5 +30,74 @@ internal fun setShelfGroups(urls: List<String>, chosen: Long, append: Boolean) {
 internal fun setShelfOrder(changes: Map<String, Int>) {
     appDb.runInTransaction {
         changes.forEach { (url, order) -> appDb.bookDao.setOrder(url, order) }
+    }
+}
+
+private inline fun Book.updateActive(change: (Book) -> Unit) {
+    change(this)
+    for (active in listOf(ReadBook.book, AudioPlay.book)) {
+        if (active != null && active !== this && active.bookUrl == bookUrl) change(active)
+    }
+}
+
+internal fun Book.setShelfUpdateEnabled(enabled: Boolean) {
+    setShelfUpdates(listOf(bookUrl), enabled)
+    updateActive {
+        it.canUpdate = enabled
+        it.type = updateType(it.type, enabled)
+    }
+}
+
+internal fun Book.saveShelfCover(cover: String) {
+    appDb.bookDao.setCover(bookUrl, cover)
+    updateActive { it.customCoverUrl = cover }
+}
+
+internal fun Book.saveShelfGroup(mask: Long) {
+    setShelfGroups(listOf(bookUrl), mask, append = false)
+    updateActive { it.group = mask }
+}
+
+internal fun Book.saveShelfVariable(value: String?) {
+    val dao = appDb.bookDao
+    appDb.runInTransaction {
+        val current = checkNotNull(dao.getBook(bookUrl)) { "书籍已删除" }
+        current.putCustomVariable(value)
+        dao.setBookVariables(bookUrl, current.variable)
+        updateActive {
+            it.variableMap.clear()
+            it.variableMap.putAll(current.variableMap)
+            it.variable = current.variable
+        }
+    }
+}
+
+internal fun Book.saveTocPosition(chapter: Int, position: Int) {
+    appDb.bookDao.setTocPosition(bookUrl, chapter, position)
+    durChapterIndex = chapter
+    durChapterPos = position
+}
+
+internal fun Book.moveToShelfTop() {
+    val dao = appDb.bookDao
+    appDb.runInTransaction {
+        order = dao.minOrder - 1
+        durChapterTime = System.currentTimeMillis()
+        dao.setTop(bookUrl, order, durChapterTime)
+    }
+}
+
+internal fun removeShelfBooks(targets: List<Book>, deleteOriginal: Boolean) {
+    val dao = appDb.bookDao
+    val removed = appDb.runInTransaction(java.util.concurrent.Callable {
+        val current = targets.mapNotNull { target ->
+            dao.getBook(target.bookUrl)?.takeIf { it.sameSourceBook(target) }
+        }
+        if (current.isNotEmpty()) dao.delete(*current.toTypedArray())
+        current
+    })
+    for (book in removed) {
+        if (ReadBook.book?.bookUrl == book.bookUrl) ReadBook.book = null
+        if (book.isLocal) LocalBook.deleteBook(book, deleteOriginal)
     }
 }

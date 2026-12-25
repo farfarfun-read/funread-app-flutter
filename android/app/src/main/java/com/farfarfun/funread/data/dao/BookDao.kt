@@ -34,6 +34,18 @@ interface BookDao {
     fun setOrder(url: String, value: Int)
 
 
+    @Query("UPDATE books SET customCoverUrl = :cover WHERE bookUrl = :url")
+    fun setCover(url: String, cover: String?)
+
+    @Query("UPDATE books SET variable = :value WHERE bookUrl = :url")
+    fun setBookVariables(url: String, value: String?)
+
+    @Query("UPDATE books SET durChapterIndex = :chapter, durChapterPos = :pos WHERE bookUrl = :url")
+    fun setTocPosition(url: String, chapter: Int, pos: Int)
+
+    @Query("UPDATE books SET `order` = :value, durChapterTime = :time WHERE bookUrl = :url")
+    fun setTop(url: String, value: Int, time: Long)
+
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
             BookGroup.IdRoot -> flowRoot()

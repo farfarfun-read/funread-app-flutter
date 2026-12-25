@@ -80,6 +80,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import com.farfarfun.funread.api.saveTocPosition
+import com.farfarfun.funread.api.saveShelfCover
+import com.farfarfun.funread.api.saveShelfGroup
+import com.farfarfun.funread.api.saveShelfVariable
+import com.farfarfun.funread.api.setShelfUpdateEnabled
+import com.farfarfun.funread.api.removeShelfBooks
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -480,6 +486,22 @@ class UpgradeParityTest {
             check(!books.has(old.bookUrl))
             check(books.getBook(target.bookUrl)?.name == switched.name)
             assertEquals("a", chapters.getChapter(target.bookUrl, 0)?.url)
+            val stale = switched.copy(group = 0L, order = 0, durChapterPos = 0)
+            books.setBookVariables(switched.bookUrl, """{"extra":"keep"}""")
+            stale.saveShelfCover("new")
+            stale.saveShelfVariable("😀")
+            stale.setShelfUpdateEnabled(true)
+            stale.saveShelfGroup(9L)
+            val updated = checkNotNull(books.getBook(target.bookUrl))
+            check(updated.getVariable("extra") == "keep" && updated.getCustomVariable() == "😀")
+            check(updated.order == 12 && updated.durChapterPos == 12345 && updated.group == 9L)
+            check(updated.customCoverUrl == "new" && updated.canUpdate)
+            switched.saveTocPosition(0, 77)
+            removeShelfBooks(listOf(stale.copy(name = "stale")), false)
+            check(books.getBook(target.bookUrl)?.durChapterPos == 77)
+            removeShelfBooks(listOf(updated), false)
+            stale.saveShelfCover("deleted")
+            check(!books.has(target.bookUrl))
         } finally {
             books.delete(old, target)
         }

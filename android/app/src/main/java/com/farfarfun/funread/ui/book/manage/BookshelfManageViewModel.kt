@@ -8,12 +8,11 @@ import com.farfarfun.funread.api.setShelfUpdates
 import com.farfarfun.funread.api.exportBookSources
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.removeShelfBooks
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.api.changeShelfSource
-import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.SourceLookup
@@ -21,7 +20,6 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
 import java.io.File
@@ -49,14 +47,7 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
     }
 
     fun deleteBook(books: List<Book>, deleteOriginal: Boolean = false) {
-        execute {
-            appDb.bookDao.delete(*books.toTypedArray())
-            books.forEach {
-                if (it.isLocal) {
-                    LocalBook.deleteBook(it, deleteOriginal)
-                }
-            }
-        }
+        execute { removeShelfBooks(books, deleteOriginal) }
     }
 
     fun saveAllUseBookSourceToFile(success: (file: File) -> Unit) {

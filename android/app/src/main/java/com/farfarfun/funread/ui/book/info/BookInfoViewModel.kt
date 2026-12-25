@@ -14,6 +14,8 @@ import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.moveToShelfTop
+import com.farfarfun.funread.api.removeShelfBooks
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -379,15 +381,15 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
+    private val detailWrites = IO.limitedParallelism(1)
+
+    internal fun editDetails(write: () -> Unit) {
+        execute(context = detailWrites) { write() }.onError { context.toastOnUi(it.localizedMessage) }
+    }
+
     fun topBook() {
-        execute {
-            bookData.value?.let { book ->
-                val minOrder = appDb.bookDao.minOrder
-                book.order = minOrder - 1
-                book.durChapterTime = System.currentTimeMillis()
-                appDb.bookDao.update(book)
-            }
-        }
+        val current = bookData.value ?: return
+        editDetails { current.moveToShelfTop() }
     }
 
     fun saveBook(book: Book?, success: (() -> Unit)? = null) {
@@ -461,11 +463,8 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     fun delBook(deleteOriginal: Boolean = false, target: Book? = bookData.value, success: (() -> Unit)? = null) {
         execute {
             target?.let {
-                it.delete()
+                removeShelfBooks(listOf(it), deleteOriginal)
                 inBookshelf = false
-                if (it.isLocal) {
-                    LocalBook.deleteBook(it, deleteOriginal)
-                }
             }
         }.onSuccess {
             success?.invoke()

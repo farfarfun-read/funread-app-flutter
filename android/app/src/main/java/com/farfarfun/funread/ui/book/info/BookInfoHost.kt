@@ -26,7 +26,11 @@ import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.help.book.isWebFile
-import com.farfarfun.funread.help.book.removeType
+import com.farfarfun.funread.api.saveTocPosition
+import com.farfarfun.funread.api.saveShelfCover
+import com.farfarfun.funread.api.saveShelfGroup
+import com.farfarfun.funread.api.saveShelfVariable
+import com.farfarfun.funread.api.setShelfUpdateEnabled
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.readerConfirmation
@@ -74,12 +78,8 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         it?.let {
             viewModel.getBook(false)?.let { book ->
                 lifecycleScope.launch {
-                    withContext(IO) {
-                        book.durChapterIndex = it.first
-                        book.durChapterPos = it.second
-                        chapterChanged = it.third
-                        appDb.bookDao.update(book)
-                    }
+                    withContext(IO) { book.saveTocPosition(it.first, it.second) }
+                    chapterChanged = it.third
                     startReadActivity(book)
                 }
             }
@@ -212,13 +212,9 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
 
             R.id.menu_can_update -> {
                 viewModel.getBook()?.let {
-                    it.canUpdate = !it.canUpdate
-                    if (viewModel.inBookshelf) {
-                        if (!it.canUpdate) {
-                            it.removeType(BookType.updateError)
-                        }
-                        viewModel.saveBook(it)
-                    }
+                    val enabled = !it.canUpdate
+                    it.canUpdate = enabled
+                    if (viewModel.inBookshelf) viewModel.editDetails { it.setShelfUpdateEnabled(enabled) }
                 }
             }
 
@@ -436,10 +432,8 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         when (key) {
             viewModel.bookSource?.getKey() -> viewModel.bookSource.saveSourceVariable(key, variable)
             viewModel.bookData.value?.bookUrl -> viewModel.bookData.value?.let {
-                it.putCustomVariable(variable)
-                if (viewModel.inBookshelf) {
-                    viewModel.saveBook(it)
-                }
+                if (viewModel.inBookshelf) it.saveShelfVariable(variable)
+                else it.putCustomVariable(variable)
             }
         }
     }
@@ -569,9 +563,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         viewModel.bookData.value?.let { book ->
             book.customCoverUrl = coverUrl
             showCover(book)
-            if (viewModel.inBookshelf) {
-                viewModel.saveBook(book)
-            }
+            if (viewModel.inBookshelf) viewModel.editDetails { book.saveShelfCover(coverUrl) }
         }
     }
 
@@ -580,7 +572,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         viewModel.getBook()?.let { book ->
             book.group = groupId
             if (viewModel.inBookshelf) {
-                viewModel.saveBook(book)
+                viewModel.editDetails { book.saveShelfGroup(groupId) }
             } else if (groupId > 0) {
                 viewModel.addToBookshelf {
                     upTvBookshelf()
