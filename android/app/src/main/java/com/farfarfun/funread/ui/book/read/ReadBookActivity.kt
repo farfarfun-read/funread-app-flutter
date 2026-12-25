@@ -59,6 +59,7 @@ import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.api.keepAwake
 import com.farfarfun.funread.api.textPageKey
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
@@ -229,7 +230,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             field = value && isShowingSearchResult
         }
     private val timeBatteryReceiver = TimeBatteryReceiver()
-    private var screenTimeOut: Long = 0
+    private var keepLightSeconds = 0
     private var loadStates: Boolean = false
     override val pageFactory get() = binding.readView.pageFactory
     override val pageDelegate get() = binding.readView.pageDelegate
@@ -1070,7 +1071,6 @@ class ReadBookActivity : BaseReadBookActivity(),
         } else {
             binding.readView.autoPager.start()
             binding.readMenu.setAutoPage(true)
-            screenTimeOut = -1L
             screenOffTimerStart()
         }
     }
@@ -1552,6 +1552,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(screenOffRunnable)
         super.onDestroy()
         tts?.clearTts()
         textActionMenu.dismiss()
@@ -1640,28 +1641,17 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun upScreenTimeOut() {
-        val keepLightPrefer = getPrefString(PreferKey.keepLight)?.toInt() ?: 0
-        screenTimeOut = keepLightPrefer * 1000L
+        keepLightSeconds = getPrefString(PreferKey.keepLight)?.toIntOrNull() ?: 0
         screenOffTimerStart()
     }
 
-    /**
-     * 重置黑屏时间
-     */
     override fun screenOffTimerStart() {
         handler.post {
-            if (screenTimeOut < 0) {
-                keepScreenOn(true)
-                return@post
-            }
-            val t = screenTimeOut - sysScreenOffTime
-            if (t > 0) {
-                keepScreenOn(true)
-                handler.removeCallbacks(screenOffRunnable)
-                handler.postDelayed(screenOffRunnable, screenTimeOut)
-            } else {
-                keepScreenOn(false)
-            }
+            if (isDestroyed) return@post
+            handler.removeCallbacks(screenOffRunnable)
+            val delay = keepAwake(keepLightSeconds, sysScreenOffTime, binding.readView.autoPager.isRunning)
+            keepScreenOn(delay != 0L)
+            if (delay > 0L) handler.postDelayed(screenOffRunnable, delay)
         }
     }
 

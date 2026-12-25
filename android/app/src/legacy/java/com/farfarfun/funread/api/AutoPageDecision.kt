@@ -26,3 +26,12 @@ internal fun autoPageStep(motion: DoubleArray, height: Int, seconds: Int, elapse
     motion[2] = (motion[2].toInt() + offset).toDouble()
     return motion[2] >= height
 }
+
+internal fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long {
+    val requested = seconds * 1000L
+    return when {
+        autoPage || seconds < 0 -> -1L
+        requested > systemMs -> requested
+        else -> 0L
+    }
+}

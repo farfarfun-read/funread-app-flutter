@@ -103,3 +103,4 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标、应用偏移并绘制，旧版兼容计算仅在 legacy。
 - 中文标点断行、字簇、字间距和溢出调整在 rust/src/api/typography.rs。Android 提供字体测量和 Layout 适配，原版断行仅供 legacy 与 JVM 测试。ReadBook 的两处入口均使用 TextChapterLayout，已删除未被调用的同步排版器。
 - 双页模式、边距、插图定位、相邻章节切换与页眉页脚显示归入 api/pages.rs。平台给出屏幕尺寸、平板标识和字体单位，应用结果并执行翻章。页眉页脚配置弹窗的自定义颜色仍为 Android。
+- 更多阅读设置复用 Flutter SettingsPanel，ReaderPreferences 只从 Android XML 读取标题、选项和默认值，绑定存储、窗口与事件。api/reader_settings.rs 按原版键分派实时刷新，决定常亮、定时和跟随系统。其他设置页仍有隐藏的 AndroidX 偏好树，原生应用配置与事件仍待迁移。

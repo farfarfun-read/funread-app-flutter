@@ -6,6 +6,7 @@ mod favorites;
 pub(crate) mod page_keys;
 pub(crate) mod pages;
 pub(crate) mod progress;
+pub(crate) mod reader_settings;
 mod records;
 pub(crate) mod selection;
 pub(crate) mod tap;

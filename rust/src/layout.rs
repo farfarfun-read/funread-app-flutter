@@ -1,10 +1,36 @@
 use crate::api::pages;
+use crate::api::reader_settings;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
 use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject};
-use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray};
+use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject, JString};
+use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_keepAwake(
+    _env: JNIEnv,
+    _object: JObject,
+    seconds: jint,
+    system_ms: jint,
+    auto_page: jboolean,
+) -> jlong {
+    reader_settings::keep_awake(seconds, system_ms, auto_page != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSettingChange(
+    mut env: JNIEnv,
+    _object: JObject,
+    key: JString,
+) -> jstring {
+    let result = (|| {
+        let key: String = env.get_string(&key).ok()?.into();
+        let action = reader_settings::change(&key);
+        Some(env.new_string(action).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageFrame(

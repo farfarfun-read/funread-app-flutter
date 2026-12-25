@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.keepAwake
+import com.farfarfun.funread.constant.PreferKey
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +12,21 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ReaderTipsParityTest {
+    @Test
+    fun liveSettingsMatchTheAndroidPreferenceKeys() {
+        assumeTrue(NativeCore.available)
+        assertEquals("timeout", NativeCore.readerSettingChange(PreferKey.keepLight))
+        assertEquals("repaginate", NativeCore.readerSettingChange(PreferKey.useZhLayout))
+        assertEquals("columns", NativeCore.readerSettingChange(PreferKey.doublePageHorizontal))
+        assertEquals("renderer", NativeCore.readerSettingChange(PreferKey.optimizeRender))
+        assertEquals("touchSlop", NativeCore.readerSettingChange(PreferKey.pageTouchSlop))
+        assertEquals("", NativeCore.readerSettingChange("unknown"))
+        assertEquals(60000L, keepAwake(60, 30000, false))
+        assertEquals(-1L, keepAwake(60, 30000, true))
+        assertEquals(-1L, keepAwake(-1, 30000, false))
+        assertEquals(0L, keepAwake(60, 60000, false))
+    }
+
     @Test
     fun displayUsesFirstMatchingSlotEvenInHiddenRows() {
         assumeTrue(NativeCore.available)

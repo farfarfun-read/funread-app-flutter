@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -1039,6 +1040,20 @@ class UpgradeParityTest {
                     clickLabel(labels[1])
                     expectVisible(context.getString(R.string.screen_direction), keepLight, labels[1])
                     assertEquals("60", prefs.getString(lightKey, null))
+                    val scenario = it
+                    fun checkWindow(index: Int, expected: Boolean) {
+                        clickLabel(keepLight)
+                        expectVisible(labels[index])
+                        clickLabel(labels[index])
+                        expectVisible(keepLight, labels[index])
+                        instrumentation.waitForIdleSync()
+                        scenario.onActivity { activity ->
+                            val flags = activity.window.attributes.flags
+                            assertEquals(expected, flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
+                        }
+                    }
+                    checkWindow(labels.lastIndex, true)
+                    checkWindow(0, false)
                 } finally {
                     it.onActivity { if (more.isAdded) more.dismissNow() }
                     check(prefs.edit().putString(lightKey, oldLight).commit())

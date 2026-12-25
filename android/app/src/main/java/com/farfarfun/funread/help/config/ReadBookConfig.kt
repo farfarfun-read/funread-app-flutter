@@ -191,7 +191,7 @@ object ReadBookConfig {
     }
 
     //配置写入读取
-    var readBodyToLh = appCtx.getPrefBoolean(PreferKey.readBodyToLh, true)
+    val readBodyToLh get() = appCtx.getPrefBoolean(PreferKey.readBodyToLh, true)
     var autoReadSpeed = appCtx.getPrefInt(PreferKey.autoReadSpeed, 10)
         set(value) {
             field = value
@@ -239,7 +239,7 @@ object ReadBookConfig {
     val textBottomJustify get() = appCtx.getPrefBoolean(PreferKey.textBottomJustify, true)
     var hideStatusBar = appCtx.getPrefBoolean(PreferKey.hideStatusBar)
     var hideNavigationBar = appCtx.getPrefBoolean(PreferKey.hideNavigationBar)
-    var useZhLayout = appCtx.getPrefBoolean(PreferKey.useZhLayout)
+    val useZhLayout get() = appCtx.getPrefBoolean(PreferKey.useZhLayout)
 
     val config get() = if (shareLayout) shareConfig else durConfig
 
