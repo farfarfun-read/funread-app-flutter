@@ -2,6 +2,11 @@ package com.farfarfun.funread.base
 
 import android.annotation.SuppressLint
 import android.widget.EditText
+import android.widget.CheckBox
+import android.widget.Spinner
+import com.google.android.material.tabs.TabLayout
+import com.farfarfun.funread.lib.theme.accentColor
+import com.farfarfun.funread.lib.theme.backgroundColor
 import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.widget.recycler.NoChildScrollLinearLayoutManager
@@ -22,13 +27,28 @@ import com.farfarfun.funread.ui.widget.code.addFunReadPattern
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.isTrue
 
-class SourceFields(private val recycler: RecyclerView) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+class SourceFields private constructor(private val activity: FragmentActivity) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     companion object {
-        fun attach(activity: FragmentActivity, recycler: RecyclerView) = SourceFields(recycler).also {
-            recycler.setEdgeEffectColor(activity.primaryColor)
-            recycler.layoutManager = NoChildScrollLinearLayoutManager(activity)
-            recycler.adapter = it
-        }
+        fun attach(activity: FragmentActivity) = SourceFields(activity)
+    }
+
+    private val recycler = activity.findViewById<RecyclerView>(R.id.recycler_view)
+    private val tabs = activity.findViewById<TabLayout>(R.id.tab_layout)
+    private val editor = activity as SourceEditor
+    private val enabled = activity.findViewById<CheckBox>(R.id.cb_is_enable)
+    private val extra = activity.findViewById<CheckBox>(if (editor.rssEditor) R.id.cb_single_url else R.id.cb_is_enable_explore)
+    private val cookies = activity.findViewById<CheckBox>(R.id.cb_is_enable_cookie)
+    private val type = activity.findViewById<Spinner>(R.id.sp_type)
+
+    internal val options get() = SourceOptions(enabled.isChecked, extra.isChecked, cookies.isChecked,
+        type?.selectedItemPosition ?: 0)
+
+    internal fun resetOptions(value: SourceOptions) {
+        enabled.isChecked = value.enabled
+        extra.isChecked = value.explore
+        cookies.isChecked = value.cookies
+        type?.setSelection(value.type)
+        tabs.selectTab(tabs.getTabAt(0))
     }
 
     private val input get() = recycler.rootView.findFocus() as? EditText
@@ -53,6 +73,20 @@ class SourceFields(private val recycler: RecyclerView) : RecyclerView.Adapter<Re
             notifyDataSetChanged()
             recycler.scrollToPosition(0)
         }
+
+    init {
+        recycler.setEdgeEffectColor(activity.primaryColor)
+        recycler.layoutManager = NoChildScrollLinearLayoutManager(activity)
+        recycler.adapter = this
+        activity.sourceTabs(editor.rssEditor).forEach { tabs.addTab(tabs.newTab().setText(it)) }
+        tabs.setBackgroundColor(activity.backgroundColor)
+        tabs.setSelectedTabIndicatorColor(activity.accentColor)
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabSelected(tab: TabLayout.Tab) = editor.selectEditorTab(tab.position)
+        })
+    }
 
     override fun getItemViewType(position: Int): Int {
         val item = editEntities[position]

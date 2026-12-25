@@ -111,10 +111,22 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
             val intent = Intent(context, screen).putExtra("sourceUrl", url)
             ActivityScenario.launch<Activity>(intent).use { scenario ->
                 fun tab(index: Int) {
+                    var native = false
                     scenario.onActivity {
-                        val tabs = it.findViewById<TabLayout>(R.id.tab_layout)
-                        assertEquals(if (feed) 3 else 6, tabs.tabCount)
-                        checkNotNull(tabs.getTabAt(index)).select()
+                        it.findViewById<TabLayout>(R.id.tab_layout)?.let { tabs ->
+                            native = true
+                            assertEquals(if (feed) 3 else 6, tabs.tabCount)
+                            checkNotNull(tabs.getTabAt(index)).select()
+                        }
+                    }
+                    if (!native) {
+                        val labels = if (feed) listOf(context.getString(R.string.source_tab_base),
+                            context.getString(R.string.source_tab_list), "WEB_VIEW")
+                        else listOf(R.string.source_tab_base, R.string.source_tab_search, R.string.source_tab_find,
+                            R.string.source_tab_info, R.string.source_tab_toc, R.string.source_tab_content)
+                            .map { context.getString(it) }
+                        expectVisible(*labels.toTypedArray())
+                        clickLabel(labels[index])
                     }
                 }
                 expectVisible(name, url)

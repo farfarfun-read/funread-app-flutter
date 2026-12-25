@@ -171,3 +171,22 @@ Widget middleEllipsis(String title, TextStyle style) => LayoutBuilder(builder: (
   painter.dispose();
   return Text(display, semanticsLabel: title, style: style, maxLines: 1, softWrap: false);
 });
+
+Future<int?> readerActionMenu(BuildContext anchor, Iterable<Map> items) {
+  if (items.isEmpty) return Future.value();
+  return showMenu<int>(
+    context: anchor,
+    positionBuilder: (_, _) {
+      final box = anchor.findRenderObject() as RenderBox;
+      final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox;
+      final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+      return RelativeRect.fromRect(rect, Offset.zero & overlay.size);
+    },
+    items: [
+      for (final item in items)
+        if (item['checkable'] == true)
+          CheckedPopupMenuItem<int>(value: item['id'], checked: item['checked'], child: Text(item['title']))
+        else PopupMenuItem<int>(value: item['id'], child: Text(item['title'])),
+    ],
+  );
+}

@@ -4,9 +4,10 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import com.farfarfun.funread.base.SourceFields
+import com.farfarfun.funread.base.SourceEditor
+import com.farfarfun.funread.base.SourceOptions
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.tabs.TabLayout
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
@@ -16,8 +17,6 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.api.matchesEditor
 import com.farfarfun.funread.base.readerConfirmation
-import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
@@ -49,14 +48,15 @@ import splitties.views.bottomPadding
 class RssSourceEditActivity :
     VMBaseActivity<ActivityRssSourceEditBinding, RssSourceEditViewModel>(),
     KeyboardToolPop.CallBack,
-    VariableDialog.Callback {
+    VariableDialog.Callback, SourceEditor {
+    override val rssEditor = true
 
     override val binding by viewBinding(ActivityRssSourceEditBinding::inflate)
     override val viewModel by viewModels<RssSourceEditViewModel>()
     private val softKeyboardTool by lazy {
         KeyboardToolPop(this, lifecycleScope, binding.root, this)
     }
-    private val fields by lazy { SourceFields.attach(this, binding.recyclerView) }
+    private val fields by lazy { SourceFields.attach(this) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
     private val listEntities: ArrayList<EditEntity> = ArrayList()
     private val webViewEntities: ArrayList<EditEntity> = ArrayList()
@@ -114,9 +114,13 @@ class RssSourceEditActivity :
     }
 
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        prepareEditorMenu(menu)
+        return super.onMenuOpened(featureId, menu)
+    }
+
+    override fun prepareEditorMenu(menu: Menu) {
         menu.findItem(R.id.menu_login)?.isVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank()
         menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
-        return super.onMenuOpened(featureId, menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -158,30 +162,6 @@ class RssSourceEditActivity :
     }
 
     private fun initView() {
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_base)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_list)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            text = "WEB_VIEW"
-        })
-        binding.tabLayout.setBackgroundColor(backgroundColor)
-        binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
-        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabReselected(tab: TabLayout.Tab?) {
-
-            }
-
-            override fun onTabUnselected(tab: TabLayout.Tab?) {
-
-            }
-
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                setEditEntities(tab?.position)
-            }
-        })
         binding.sourceFields.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
@@ -191,8 +171,8 @@ class RssSourceEditActivity :
         }
     }
 
-    private fun setEditEntities(tabPosition: Int?) {
-        when (tabPosition) {
+    override fun selectEditorTab(index: Int) {
+        when (index) {
             1 -> fields.editEntities = listEntities
             2 -> fields.editEntities = webViewEntities
             else -> fields.editEntities = sourceEntities
@@ -201,11 +181,6 @@ class RssSourceEditActivity :
 
     private fun upSourceView(rssSource: RssSource?) {
         val rs = rssSource ?: RssSource()
-        rs.let {
-            binding.cbIsEnable.isChecked = rs.enabled
-            binding.cbSingleUrl.isChecked = rs.singleUrl
-            binding.cbIsEnableCookie.isChecked = rs.enabledCookieJar == true
-        }
         sourceEntities.clear()
         sourceEntities.apply {
             add(EditEntity("sourceName", rs.sourceName, R.string.source_name))
@@ -264,15 +239,16 @@ class RssSourceEditActivity :
                 )
             )
         }
-        binding.tabLayout.selectTab(binding.tabLayout.getTabAt(0))
-        setEditEntities(0)
+        fields.resetOptions(SourceOptions(rs.enabled, rs.singleUrl, rs.enabledCookieJar == true))
+        selectEditorTab(0)
     }
 
     private fun getRssSource(): RssSource {
         val source = viewModel.rssSource?.copy() ?: RssSource()
-        source.enabled = binding.cbIsEnable.isChecked
-        source.singleUrl = binding.cbSingleUrl.isChecked
-        source.enabledCookieJar = binding.cbIsEnableCookie.isChecked
+        val options = fields.options
+        source.enabled = options.enabled
+        source.enabledCookieJar = options.cookies
+        source.singleUrl = options.explore
         sourceEntities.forEach {
             it.value = it.value?.takeIf { s -> s.isNotBlank() }
             when (it.key) {

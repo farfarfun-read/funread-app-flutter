@@ -144,6 +144,64 @@ void main() {
     expect(heights.last, greaterThan(initial));
   });
 
+  for (final rss in [false, true]) {
+    testWidgets('source editor tabs, switches and action menu rss=$rss', (tester) async {
+      const channel = MethodChannel('funread/sourceFields');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'background': 0xffffffff, 'primary': 0xff000000, 'text': 0xff111111, 'accent': 0xff444444,
+            'secondary': 0xff888888, 'maxLines': 10, 'syntax': [], 'title': '编辑',
+            'saveIcon': pixel, 'debugIcon': pixel, 'save': 1, 'debug': 2,
+            'saveLabel': '保存', 'debugLabel': '调试', 'more': '菜单',
+            'tabs': rss ? ['基本', '列表', 'WEB_VIEW'] : ['基本', '搜索', '发现', '详情', '目录', '正文'],
+            'types': rss ? [] : ['文本', '音频', '图片', '文件'], 'typeLabel': '类型',
+            'toggles': ['启用', rss ? '单链接' : '探索', 'Cookie'],
+          };
+        }
+        if (call.method == 'ready') {
+          return {'revision': 4, 'type': 0, 'tab': 0, 'toggles': [true, false, true], 'fields': []};
+        }
+        if (call.method == 'menu') {
+          return [{'id': 3, 'title': '自动补全', 'checkable': true, 'checked': true}];
+        }
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const MaterialApp(home: SourceFieldsPanel()));
+      await tester.pumpAndSettle();
+      expect(find.byType(DropdownButton<int>), rss ? findsNothing : findsOneWidget);
+      if (!rss) {
+        await tester.tap(find.byType(DropdownButton<int>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('图片').last);
+        await tester.pumpAndSettle();
+        expect(calls.last.arguments['type'], 2);
+      }
+      await tester.tap(find.text(rss ? '单链接' : '探索'));
+      await tester.pump();
+      expect(calls.last.arguments, {'revision': 4, 'type': rss ? 0 : 2, 'toggles': [true, true, true]});
+      await tester.tap(find.text(rss ? '列表' : '搜索'));
+      expect(calls.last.method, 'tab');
+      expect(calls.last.arguments, 1);
+      await tester.tap(find.byTooltip('菜单'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckedPopupMenuItem<int>>(find.byType(CheckedPopupMenuItem<int>)).checked, isTrue);
+      await tester.tap(find.text('自动补全'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('调试'));
+      await tester.tap(find.byTooltip('保存'));
+      expect(calls.where((call) => call.method == 'item').map((call) => call.arguments), [3, 2, 1]);
+    });
+  }
+
   testWidgets('source code fields keep selected UTF-16 ranges and isolate tab edits', (tester) async {
     const channel = MethodChannel('funread/sourceFields');
     final messenger = tester.binding.defaultBinaryMessenger;

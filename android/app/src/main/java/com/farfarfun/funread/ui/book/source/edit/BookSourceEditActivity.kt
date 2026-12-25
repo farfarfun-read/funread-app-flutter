@@ -5,13 +5,13 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import com.farfarfun.funread.base.SourceFields
+import com.farfarfun.funread.base.SourceEditor
+import com.farfarfun.funread.base.SourceOptions
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.tabs.TabLayout
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.BookSourceType
 import com.farfarfun.funread.api.editorSourceGroups
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.BookInfoRule
@@ -25,8 +25,6 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.api.matchesEditor
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.book.search.SearchScope
 import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
@@ -59,12 +57,13 @@ import splitties.views.bottomPadding
 class BookSourceEditActivity :
     VMBaseActivity<ActivityBookSourceEditBinding, BookSourceEditViewModel>(),
     KeyboardToolPop.CallBack,
-    VariableDialog.Callback {
+    VariableDialog.Callback, SourceEditor {
+    override val rssEditor = false
 
     override val binding by viewBinding(ActivityBookSourceEditBinding::inflate)
     override val viewModel by viewModels<BookSourceEditViewModel>()
 
-    private val fields by lazy { SourceFields.attach(this, binding.recyclerView) }
+    private val fields by lazy { SourceFields.attach(this) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
     private val searchEntities: ArrayList<EditEntity> = ArrayList()
     private val exploreEntities: ArrayList<EditEntity> = ArrayList()
@@ -114,9 +113,13 @@ class BookSourceEditActivity :
     }
 
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        prepareEditorMenu(menu)
+        return super.onMenuOpened(featureId, menu)
+    }
+
+    override fun prepareEditorMenu(menu: Menu) {
         menu.findItem(R.id.menu_login)?.isVisible = !getSource().loginUrl.isNullOrBlank()
         menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
-        return super.onMenuOpened(featureId, menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -164,39 +167,6 @@ class BookSourceEditActivity :
     }
 
     private fun initView() {
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_base)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_search)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_find)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_info)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_toc)
-        })
-        binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
-            setText(R.string.source_tab_content)
-        })
-        binding.tabLayout.setBackgroundColor(backgroundColor)
-        binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
-        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabReselected(tab: TabLayout.Tab?) {
-
-            }
-
-            override fun onTabUnselected(tab: TabLayout.Tab?) {
-
-            }
-
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                setEditEntities(tab?.position)
-            }
-        })
         binding.sourceFields.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
@@ -222,8 +192,8 @@ class BookSourceEditActivity :
         softKeyboardTool.dismiss()
     }
 
-    private fun setEditEntities(tabPosition: Int?) {
-        fields.editEntities = when (tabPosition) {
+    override fun selectEditorTab(index: Int) {
+        fields.editEntities = when (index) {
             1 -> searchEntities
             2 -> exploreEntities
             3 -> infoEntities
@@ -236,20 +206,6 @@ class BookSourceEditActivity :
 
     private fun upSourceView(bookSource: BookSource?) {
         val bs = bookSource ?: BookSource()
-        bs.let {
-            binding.cbIsEnable.isChecked = it.enabled
-            binding.cbIsEnableExplore.isChecked = it.enabledExplore
-            binding.cbIsEnableCookie.isChecked = it.enabledCookieJar ?: false
-            binding.spType.setSelection(
-                when (it.bookSourceType) {
-                    BookSourceType.file -> 3
-                    BookSourceType.image -> 2
-                    BookSourceType.audio -> 1
-                    else -> 0
-                }
-            )
-        }
-        // 基本信息
         sourceEntities.clear()
         sourceEntities.apply {
             add(EditEntity("bookSourceUrl", bs.bookSourceUrl, R.string.source_url))
@@ -357,21 +313,17 @@ class BookSourceEditActivity :
 //            add(EditEntity("postQuoteUrl", rr.postQuoteUrl, R.string.post_quote_url))
 //            add(EditEntity("deleteUrl", rr.deleteUrl, R.string.delete_review_url))
 //        }
-        binding.tabLayout.selectTab(binding.tabLayout.getTabAt(0))
-        setEditEntities(0)
+        fields.resetOptions(SourceOptions(bs.enabled, bs.enabledExplore, bs.enabledCookieJar == true, bs.bookSourceType.takeIf { it in 0..3 } ?: 0))
+        selectEditorTab(0)
     }
 
     private fun getSource(): BookSource {
         val source = viewModel.bookSource?.copy() ?: BookSource()
-        source.enabled = binding.cbIsEnable.isChecked
-        source.enabledExplore = binding.cbIsEnableExplore.isChecked
-        source.enabledCookieJar = binding.cbIsEnableCookie.isChecked
-        source.bookSourceType = when (binding.spType.selectedItemPosition) {
-            3 -> BookSourceType.file
-            2 -> BookSourceType.image
-            1 -> BookSourceType.audio
-            else -> BookSourceType.default
-        }
+        val options = fields.options
+        source.enabled = options.enabled
+        source.enabledCookieJar = options.cookies
+        source.enabledExplore = options.explore
+        source.bookSourceType = options.type
         val searchRule = SearchRule()
         val exploreRule = ExploreRule()
         val bookInfoRule = BookInfoRule()

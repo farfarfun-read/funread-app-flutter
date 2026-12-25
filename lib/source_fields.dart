@@ -16,6 +16,9 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   Map? _config;
   String? _error;
   int _revision = -1;
+  int _tab = 0;
+  int _type = 0;
+  List<bool> _toggles = [];
   List<Map> _rows = [];
   List<_CodeController?> _inputs = [];
 
@@ -65,6 +68,9 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     final old = _inputs;
     setState(() {
       _revision = revision;
+      _tab = data['tab'] ?? 0;
+      _type = data['type'] ?? 0;
+      _toggles = List<bool>.from(data['toggles'] ?? const []);
       _rows = rows;
       _inputs = List.generate(rows.length, (i) {
         final value = rows[i]['value'];
@@ -91,6 +97,85 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     _channel.invokeMethod<void>('change', {
       'revision': _revision, 'index': index, 'value': value.toString(),
     });
+  }
+
+  void _options() {
+    _channel.invokeMethod<void>('options', {'revision': _revision, 'type': _type, 'toggles': _toggles});
+  }
+
+  Future<void> _menu(BuildContext anchor) async {
+    final items = await _channel.invokeListMethod<Map>('menu');
+    if (items == null || !anchor.mounted) return;
+    final item = await readerActionMenu(anchor, items);
+    if (mounted && item != null) await _channel.invokeMethod('item', item);
+  }
+
+  Widget _editor(Map config, Widget fields) {
+    final accent = Color(config['accent']);
+    final text = Color(config['text']);
+    final tabs = List<String>.from(config['tabs']);
+    final types = List<String>.from(config['types']);
+    final labels = List<String>.from(config['toggles']);
+    void toggle(int index) {
+      setState(() => _toggles[index] = !_toggles[index]);
+      _options();
+    }
+    return Column(children: [
+      SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top, child: AppBar(
+        leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
+        titleSpacing: types.isEmpty ? 4 : 16,
+        title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          for (final key in ['save', 'debug']) IconButton(
+            tooltip: config['${key}Label'], icon: ImageIcon(MemoryImage(config['${key}Icon'])),
+            onPressed: () => _channel.invokeMethod('item', config[key])),
+          Builder(builder: (anchor) => IconButton(tooltip: config['more'],
+            icon: const Icon(Icons.more_vert), onPressed: () => _menu(anchor))),
+        ],
+      )),
+      SizedBox(height: 32, child: Align(alignment: AlignmentDirectional.centerStart,
+        child: SingleChildScrollView(scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(children: [
+            if (types.isNotEmpty) ...[
+              Text(config['typeLabel'], style: TextStyle(color: Color(config['secondary']))),
+              const SizedBox(width: 8),
+              SizedBox(width: 87, child: DropdownButtonHideUnderline(child: DropdownButton<int>(
+                value: _type, isDense: true, isExpanded: true,
+                items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
+                onChanged: (index) {
+                  if (index == null) return;
+                  setState(() => _type = index);
+                  _options();
+                },
+              ))),
+            ],
+            for (final (i, value) in _toggles.indexed) MergeSemantics(child: InkWell(
+              onTap: () => toggle(i), child: Row(children: [
+                SizedBox.square(dimension: 32, child: Checkbox(
+                  value: value, activeColor: accent, onChanged: (_) => toggle(i))),
+                Text(labels[i], style: TextStyle(color: text)),
+              ]),
+            )),
+          ])))),
+      Material(color: Color(config['background']), elevation: 3, child: SizedBox(height: 36,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, label) in tabs.indexed) Expanded(child: Semantics(
+            selected: _tab == i, button: true, label: label, child: InkWell(
+              onTap: () => _channel.invokeMethod('tab', i),
+              child: Container(alignment: Alignment.center,
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(
+                  color: _tab == i ? accent : Colors.transparent, width: 2))),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ExcludeSemantics(child: Text(label.toUpperCase(), maxLines: 2,
+                  overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(
+                    fontSize: tabs.length > 3 ? 12 : 14, height: 1.15,
+                    color: _tab == i ? text : Color(config['secondary'])))),
+              ),
+            ),
+          )),
+        ]))),
+      Expanded(child: fields),
+    ]);
   }
 
   @override
@@ -145,7 +230,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     );
     return ReaderTheme(config: config, child: Material(
       color: Color(config['card'] ?? config['background']),
-      child: !card ? fields : NotificationListener<ScrollMetricsNotification>(
+      child: config['tabs'] != null ? _editor(config, fields) : !card ? fields : NotificationListener<ScrollMetricsNotification>(
         onNotification: (event) {
           if (event.depth == 0) {
             final height = event.metrics.viewportDimension + event.metrics.maxScrollExtent;
