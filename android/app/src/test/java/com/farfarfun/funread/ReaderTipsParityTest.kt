@@ -17,6 +17,21 @@ import org.junit.Test
 
 class ReaderTipsParityTest {
     @Test
+    fun readerSeekUsesPageAndSimulatedChapterBounds() {
+        assumeTrue(NativeCore.available)
+        for (chapter in 0..4) {
+            val previous = if (chapter == 0) 0 else 1
+            val next = if (chapter == 4) 0 else 1
+            assertArrayEquals(intArrayOf(previous, next, 7, 6, 1),
+                NativeCore.readerSeek("page", chapter, 5, 6, 8, false))
+            for (confirmed in listOf(false, true)) {
+                assertArrayEquals(intArrayOf(previous, next, 4, chapter, if (confirmed) 3 else 2),
+                    NativeCore.readerSeek("chapter", chapter, 5, 6, 8, confirmed))
+            }
+        }
+    }
+
+    @Test
     fun selectionMenuKeepsTheOriginalFivePrimaryAndThreeSecondaryCommands() {
         val labels = SelectionAction.entries.map { it.label }
         assertEquals(listOf(R.string.replace, android.R.string.copy, R.string.bookmark,

@@ -363,47 +363,40 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         }
     }
 
-    internal fun finishSeek(position: Int) {
-        seekPosition = position.coerceIn(0, seekMax)
-        when (AppConfig.progressBarBehavior) {
-            "page" -> ReadBook.skipToPage(seekPosition)
-            "chapter" -> {
-                if (confirmSkipToChapter) {
-                    callBack.skipToChapter(seekPosition)
-                } else {
-                    confirmChapter()
-                }
-            }
+    private fun seekState(confirmed: Boolean = confirmSkipToChapter) = checkNotNull(
+        NativeCore.readerSeek(AppConfig.progressBarBehavior.orEmpty(), ReadBook.durChapterIndex,
+            ReadBook.simulatedChapterSize, ReadBook.durPageIndex,
+            ReadBook.curTextChapter?.pageSize ?: -1, confirmed)
+    )
+
+    private fun finishSeek(position: Int) {
+        val state = seekState()
+        if (position !in 0..state[2]) return upSeekBar()
+        seekPosition = position
+        when (state[4]) {
+            1 -> ReadBook.skipToPage(position)
+            2 -> ReadBook.book?.let { confirmChapter(it.bookUrl, position) }
+            3 -> callBack.skipToChapter(position)
+            else -> upSeekBar()
         }
     }
 
-    internal fun acceptChapter() {
+    internal fun acceptChapter(bookUrl: String?, position: Int) {
+        val state = seekState(confirmed = true)
+        if (bookUrl == null || bookUrl != ReadBook.book?.bookUrl ||
+            state[4] != 3 || position !in 0..state[2]) return upSeekBar()
         confirmSkipToChapter = true
-        callBack.skipToChapter(seekPosition)
+        callBack.skipToChapter(position)
     }
 
-    fun upBookView() {
-        previousEnabled = ReadBook.curTextChapter != null && ReadBook.durChapterIndex != 0
-        nextEnabled = ReadBook.curTextChapter != null && ReadBook.durChapterIndex != ReadBook.simulatedChapterSize - 1
-        upSeekBar()
-    }
+    fun upBookView() = upSeekBar()
 
     fun upSeekBar() {
-        when (AppConfig.progressBarBehavior) {
-            "page" -> ReadBook.curTextChapter?.let {
-                seekMax = (it.pageSize - 1).coerceAtLeast(0)
-                seekPosition = ReadBook.durPageIndex.coerceIn(0, seekMax)
-            }
-            "chapter" -> {
-                seekMax = (ReadBook.simulatedChapterSize - 1).coerceAtLeast(0)
-                seekPosition = ReadBook.durChapterIndex.coerceIn(0, seekMax)
-            }
-        }
-        controls.update()
-    }
-
-    fun setSeekPage(seek: Int) {
-        seekPosition = seek.coerceIn(0, seekMax)
+        val state = seekState()
+        previousEnabled = state[0] != 0
+        nextEnabled = state[1] != 0
+        seekMax = state[2]
+        seekPosition = state[3]
         controls.update()
     }
 

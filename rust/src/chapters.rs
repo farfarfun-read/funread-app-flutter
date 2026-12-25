@@ -4,6 +4,31 @@ use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSeek(
+    mut env: JNIEnv,
+    _object: JObject,
+    mode: jni::objects::JString,
+    chapter: jint,
+    chapters: jint,
+    page: jint,
+    pages: jint,
+    confirmed: jboolean,
+) -> jintArray {
+    let Ok(mode) = env.get_string(&mode) else {
+        return std::ptr::null_mut();
+    };
+    let values = reader_seek(
+        &String::from(mode),
+        chapter,
+        chapters,
+        page,
+        pages,
+        confirmed != 0,
+    );
+    chapter_array(&env, &values)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_volumePlaceholder(
     env: JNIEnv,
     _object: JObject,

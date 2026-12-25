@@ -236,7 +236,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     private val executor = ReadBook.executor
     private val upSeekBarThrottle = throttle(200) {
         runOnUiThread {
-            upSeekBarProgress()
             binding.readMenu.upSeekBar()
         }
     }
@@ -840,7 +839,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         lifecycleScope.launch {
             binding.readView.upContent(relativePosition, resetPageOffset)
             if (relativePosition == 0) {
-                upSeekBarProgress()
+                binding.readMenu.upSeekBar()
             }
             loadStates = false
             success?.invoke()
@@ -854,7 +853,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     ) = withContext(Main.immediate) {
         binding.readView.upContent(relativePosition, resetPageOffset)
         if (relativePosition == 0) {
-            upSeekBarProgress()
+            binding.readMenu.upSeekBar()
         }
         loadStates = false
     }
@@ -885,22 +884,11 @@ class ReadBookActivity : BaseReadBookActivity(),
         pageChanged = true
         binding.readView.onPageChange()
         handler.post {
-            upSeekBarProgress()
+            binding.readMenu.upSeekBar()
         }
         executor.execute {
             startBackupJob()
         }
-    }
-
-    /**
-     * 更新进度条位置
-     */
-    private fun upSeekBarProgress() {
-        val progress = when (AppConfig.progressBarBehavior) {
-            "page" -> ReadBook.durPageIndex
-            else /* chapter */ -> ReadBook.durChapterIndex
-        }
-        binding.readMenu.setSeekPage(progress)
     }
 
     /**

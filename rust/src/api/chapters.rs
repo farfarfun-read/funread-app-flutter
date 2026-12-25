@@ -4,6 +4,30 @@ pub(crate) fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
     url.starts_with(title)
 }
 
+// [previous, next, maximum, position, release action]. Missing chapter layout has -1 pages.
+pub(crate) fn reader_seek(
+    mode: &str,
+    chapter: i32,
+    chapters: i32,
+    page: i32,
+    pages: i32,
+    confirmed: bool,
+) -> [i32; 5] {
+    let ready = pages >= 0 && (0..chapters).contains(&chapter);
+    let (count, index, action) = match mode {
+        "page" if pages > 0 => (pages, page, 1),
+        "chapter" if chapters > 0 => (chapters, chapter, if confirmed { 3 } else { 2 }),
+        _ => (1, 0, 0),
+    };
+    [
+        i32::from(ready && chapter > 0),
+        i32::from(ready && chapter < chapters.saturating_sub(1)),
+        count - 1,
+        index.clamp(0, count - 1),
+        action,
+    ]
+}
+
 // Empty fields arrive as -1. Only download ranges use one-based chapter numbers.
 pub(crate) fn chapter_options(simulation: bool, start: i32, value: i32, total: i32) -> [i32; 2] {
     let first = start.max(0);
@@ -287,6 +311,16 @@ pub(crate) fn match_chapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reader_seek_uses_simulated_limits_and_requires_chapter_confirmation_only_once() {
+        assert_eq!(reader_seek("page", 0, 3, 7, 4, false), [0, 1, 3, 3, 1]);
+        assert_eq!(reader_seek("page", 2, 3, -1, -1, true), [0, 0, 0, 0, 0]);
+        assert_eq!(reader_seek("chapter", 1, 3, 7, 4, false), [1, 1, 2, 1, 2]);
+        assert_eq!(reader_seek("chapter", 2, 3, 7, 4, true), [1, 0, 2, 2, 3]);
+        assert_eq!(reader_seek("chapter", 0, 0, 0, 0, true), [0; 5]);
+        assert_eq!(reader_seek("", 0, 1, 7, 4, true), [0; 5]);
+    }
 
     #[test]
     fn download_and_simulation_fields_keep_distinct_indexing() {

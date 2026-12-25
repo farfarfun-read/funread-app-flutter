@@ -519,11 +519,6 @@ class ReadMenu @JvmOverloads constructor(
         controls.update()
     }
 
-    fun setSeekPage(seek: Int) {
-        seekPosition = seek.coerceIn(0, seekMax)
-        controls.update()
-    }
-
     fun setAutoPage(autoPage: Boolean) {
         autoPageActive = autoPage
         controls.update()
