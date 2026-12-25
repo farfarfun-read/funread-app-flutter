@@ -212,6 +212,8 @@ class MangaMenu @JvmOverloads constructor(
         }
     }
 
+    fun refresh() = controls.update()
+
     fun upSeekBar(value: Int, count: Int) {
         seekMax = (count - 1).coerceAtLeast(0)
         seekPosition = value.coerceIn(0, seekMax)

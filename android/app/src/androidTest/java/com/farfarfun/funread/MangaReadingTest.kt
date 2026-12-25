@@ -123,6 +123,20 @@ class MangaReadingTest {
             scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuIn(false) }
             expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter))
             capture("mangaMenu")
+            if (phase == "upgrade") {
+                expectVisible(saved.name)
+                val more = context.getString(R.string.more_menu)
+                val auto = context.getString(R.string.enable_auto_page_scroll)
+                val speed = context.getString(R.string.manga_auto_page_speed, AppConfig.mangaAutoPageSpeed)
+                clickLabel(more)
+                expectVisible(auto, absent = speed)
+                clickLabel(auto)
+                expectVisible(saved.name, absent = auto)
+                clickLabel(more)
+                expectVisible(auto, speed)
+                clickLabel(auto)
+                expectVisible(saved.name, absent = auto)
+            }
             tapReaderSlider(.58f)
             awaitPage(2)
             tapReaderSlider(.42f)

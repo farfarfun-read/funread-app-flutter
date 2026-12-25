@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_menu.dart';
 import 'reader_theme.dart';
 
 class ReaderMenuPanel extends StatefulWidget {
@@ -25,6 +26,10 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     binding.deferFirstFrame();
     _config = _load().whenComplete(binding.allowFirstFrame);
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'dismissPicker' && mounted) {
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) navigator.pop();
+      }
       if (call.method == 'state') setState(() => _state.addAll(call.arguments as Map));
     });
   }
@@ -98,14 +103,16 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         const SizedBox(height: 7),
       ])),
     ));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final height = _content.currentContext?.size?.height.ceil();
-      if (height != null && _height != height) {
-        _height = height;
-        _channel.invokeMethod<void>('height', height);
-      }
-    });
-    return SingleChildScrollView(child: Column(
+    if (!manga) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final height = _content.currentContext?.size?.height.ceil();
+        if (height != null && _height != height) {
+          _height = height;
+          _channel.invokeMethod<void>('height', height);
+        }
+      });
+    }
+    final controls = SingleChildScrollView(child: Column(
       key: _content, mainAxisSize: MainAxisSize.min, children: [
         if (!manga) GestureDetector(
           behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
@@ -156,5 +163,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
         ])),
       ],
     ));
+    if (manga) return MangaMenu(data: data, controls: controls, channel: _channel);
+    return controls;
   });
 }

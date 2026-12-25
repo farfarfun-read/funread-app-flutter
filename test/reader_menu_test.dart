@@ -14,7 +14,13 @@ void main() {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'manga': true, 'background': 0x00000000, 'text': 0xff222222, 'accent': 0xff00aaff,
+        return {'manga': true, 'background': 0xffffffff, 'primary': 0xff222222,
+          'divider': 0xff888888, 'title': 'Offline comic', 'content': 'Content',
+          'revision': 1, 'closing': false, 'animate': false,
+          'actions': [
+            {'id': 100, 'title': 'Gray', 'checked': true},
+            {'id': 200, 'title': 'Speed'},
+          ], 'icons': <String, Object>{}, 'text': 0xff222222, 'accent': 0xff00aaff,
           'max': 3, 'position': 1, 'previous': true, 'next': true, 'labels': {'previous': 'Prior', 'next': 'Next'}};
       }
       calls.add(call);
@@ -22,9 +28,18 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 320, height: 59, child: ReaderMenuPanel()))));
+      width: 320, height: 640, child: ReaderMenuPanel()))));
     await tester.pumpAndSettle();
-    expect(calls.single.arguments, 59);
+    expect(calls, isEmpty);
+    expect(tester.getSize(find.byType(SingleChildScrollView)).height, 59);
+    await tester.tap(find.text('Offline comic'));
+    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    await tester.tap(find.text('Gray'));
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['info', 'opened', 'closed', 'action']);
+    expect(calls.last.arguments, 100);
     expect(find.byType(ImageIcon), findsNothing);
     calls.clear();
     await tester.tap(find.text('Prior'));
@@ -41,6 +56,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.last.method, 'seek');
     expect(tester.widget<Slider>(find.byType(Slider)).value, 2);
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    expect(calls.last.method, 'dismiss');
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('state',
+        {'revision': 2, 'animate': true, 'closing': true})), (_) {});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(calls.last.method, 'dismiss');
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'hidden');
+    expect(calls.last.arguments, 2);
   });
 
   testWidgets('reader menu follows chapter edges, seeks on release and separates long press', (tester) async {

@@ -435,6 +435,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     AppConfig.mangaPreDownloadNum = it
                     item.title = getString(R.string.pre_download_m, it)
                     setRecyclerViewPreloader(it)
+                    binding.mangaMenu.refresh()
                 }
             }
 
@@ -461,6 +462,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     AppConfig.mangaAutoPageSpeed = it
                     item.title = getString(R.string.manga_auto_page_speed, it)
                     updateMotion()
+                    binding.mangaMenu.refresh()
                 }
             }
 
