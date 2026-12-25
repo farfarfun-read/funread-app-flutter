@@ -1,6 +1,8 @@
 package com.farfarfun.funread.base
 
 import android.content.Context
+import com.farfarfun.funread.data.entities.SearchBook
+import io.flutter.plugin.common.MethodCall
 import android.graphics.Bitmap
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.drawable.toBitmap
@@ -12,18 +14,20 @@ import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import java.io.ByteArrayOutputStream
 
 internal suspend fun Context.readerImage(
-    origin: String, path: String?, width: Int, height: Int
+    origin: String, path: String?, width: Int, height: Int, wifiOnly: Boolean = false
 ): ByteArray = withContext(IO) {
     val scale = resources.displayMetrics.density
     val future = ImageLoader.loadBitmap(applicationContext, path)
-        .apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, origin))
+        .apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, origin)
+            .set(OkHttpModelLoader.loadOnlyWifiOption, wifiOnly))
         .centerCrop().submit((width * scale).toInt(), (height * scale).toInt())
     try {
         val bytes = ByteArrayOutputStream()
-        future.get().compress(Bitmap.CompressFormat.PNG, 100, bytes)
+        check(runInterruptible { future.get() }.compress(Bitmap.CompressFormat.PNG, 100, bytes))
         bytes.toByteArray()
     } finally {
         Glide.with(applicationContext).clear(future)
@@ -56,3 +60,15 @@ internal suspend fun Context.coverSettings(width: Int) = mapOf(
     "drawName" to BookCover.drawBookName,
     "drawAuthor" to BookCover.drawBookAuthor
 )
+
+internal suspend fun Context.resultCover(
+    call: MethodCall, books: List<SearchBook>, width: Int, wifiOnly: Boolean
+): ByteArray? {
+    if (AppConfig.useDefaultCover) return null
+    val key = call.argument<String>("key") ?: return null
+    val origin = call.argument<String>("origin") ?: return null
+    val path = call.argument<String>("cover") ?: return null
+    if (path.isEmpty() || path == "use_default_cover") return null
+    val book = books.firstOrNull { it.bookUrl == key && it.origin == origin && it.coverUrl == path } ?: return null
+    return readerImage(book.origin, path, width, width * 7 / 5, wifiOnly && AppConfig.loadCoverOnlyWifi)
+}

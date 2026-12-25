@@ -5,8 +5,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
-import io.flutter.embedding.engine.FlutterEngine
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.resultCover
 import io.flutter.plugin.common.MethodCall
 
 class CoverAdapter(private val host: ChangeCoverDialog) {
@@ -37,10 +37,6 @@ class CoverAdapter(private val host: ChangeCoverDialog) {
 
         override fun shouldAttachEngineToActivity() = true
 
-        override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-            super.configureFlutterEngine(flutterEngine)
-            flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
-        }
 
         fun refresh() {
             if (ready) channel.invokeMethod("rows", dialog.adapter.rows())
@@ -48,6 +44,8 @@ class CoverAdapter(private val host: ChangeCoverDialog) {
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
+                "artwork" -> return requireContext().coverSettings(128)
+                "preview" -> return requireContext().resultCover(call, dialog.adapter.books, 128, wifiOnly = false)
                 "ready" -> {
                     ready = true
                     return dialog.adapter.rows()

@@ -3,12 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/search.dart';
 
+import 'cover_fixture.dart';
+
 void main() {
   testWidgets('history shows local matches before searching and respects manual stop', (tester) async {
     const channel = MethodChannel('funread/search');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return coverFixture();
       switch (call.method) {
         case 'config':
           return {

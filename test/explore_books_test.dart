@@ -3,17 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/explore_books.dart';
 
+import 'cover_fixture.dart';
+
 void main() {
   testWidgets('discovery appends until full, refreshes shelf, supports retry and details', (tester) async {
     const channel = MethodChannel('funread/exploreBooks');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-      if (call.method == 'create') return call.arguments['id'];
-      if (call.method == 'resize') return call.arguments;
-      return null;
-    });
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return coverFixture();
       if (call.method == 'config') {
         return {
           'title': '分类', 'failure': '点击查看详情',
@@ -27,9 +25,7 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
-    });
-    Future<void> event(String method, Object data) async {
+      Future<void> event(String method, Object data) async {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, data)), null);
       await tester.pump();

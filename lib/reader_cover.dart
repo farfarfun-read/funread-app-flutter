@@ -7,13 +7,31 @@ Future<Map> coverSettings(BuildContext context, MethodChannel channel) async {
   return settings;
 }
 
+Future<Map> coverListConfig(MethodChannel channel) async {
+  final config = (await channel.invokeMapMethod('config'))!;
+  config['artwork'] = (await channel.invokeMapMethod('artwork'))!;
+  return config;
+}
+
 class ReaderCover extends StatefulWidget {
   const ReaderCover({super.key, required this.channel, required this.settings,
-    required this.name, this.author, this.path, required this.accent});
+    required this.name, this.author, this.path, this.request, required this.accent});
+
+  factory ReaderCover.row(MethodChannel channel, Map config, Map row) {
+    final key = row['key'] ?? row['url'];
+    final folder = row['folder'];
+    return ReaderCover(
+      key: ValueKey((key, folder, row['origin'], row['cover'], row['wifi'], config['artwork']['defaultOnly'])),
+      channel: channel, settings: config['artwork'], accent: Color(config['accent']),
+      name: folder == null ? row['name'] : '', author: row['author'], path: row['cover'],
+      request: {'key': key, 'folder': folder, 'origin': row['origin'], 'cover': row['cover']},
+    );
+  }
 
   final MethodChannel channel;
   final Map settings;
   final String? path;
+  final Map? request;
   final String name;
   final String? author;
   final Color accent;
@@ -28,12 +46,13 @@ class _ReaderCoverState extends State<ReaderCover> {
   @override
   void initState() {
     super.initState();
-    if (widget.settings['defaultOnly'] != true && widget.path?.isNotEmpty == true) _load();
+    if (widget.settings['defaultOnly'] != true && widget.path?.isNotEmpty == true &&
+        widget.path != 'use_default_cover') _load();
   }
 
   Future<void> _load() async {
     try {
-      final bytes = await widget.channel.invokeMethod<Uint8List>('preview', widget.path);
+      final bytes = await widget.channel.invokeMethod<Uint8List>('preview', widget.request ?? widget.path);
       if (!mounted || bytes == null) return;
       var failed = false;
       await precacheImage(MemoryImage(bytes), context, onError: (_, _) => failed = true);

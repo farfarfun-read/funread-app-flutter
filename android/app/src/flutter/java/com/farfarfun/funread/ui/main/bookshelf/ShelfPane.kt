@@ -1,18 +1,14 @@
 package com.farfarfun.funread.ui.main.bookshelf
 
-import android.content.Context
 import android.view.MotionEvent
-import android.view.View
-import android.widget.ImageView
-import com.bumptech.glide.Glide
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.BookCover
+import kotlinx.coroutines.launch
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
-import com.farfarfun.funread.ui.widget.image.CoverImageView
-import io.flutter.embedding.engine.FlutterEngine
+import com.farfarfun.funread.base.coverSettings
 import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.StandardMessageCodec
-import io.flutter.plugin.platform.PlatformView
-import io.flutter.plugin.platform.PlatformViewFactory
 
 class ShelfPane : ReaderTab("shelf") {
     private val host get() = requireParentFragment() as ShelfHost
@@ -20,12 +16,26 @@ class ShelfPane : ReaderTab("shelf") {
     override fun settings() = mapOf("shelf" to host.snapshot())
     override fun shouldAttachEngineToActivity() = true
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", Covers())
+    private fun coverState() = Triple(BookCover.defaultDrawable, AppConfig.useDefaultCover,
+        BookCover.drawBookName to BookCover.drawBookAuthor)
+    private var artwork = coverState()
+
+    override fun onResume() {
+        super.onResume()
+        val current = coverState()
+        if (artwork == current) return
+        artwork = current
+        viewLifecycleOwner.lifecycleScope.launch {
+            val data = requireContext().coverSettings(128)
+            if (artwork == current) channel.invokeMethod("artwork", data)
+        }
     }
 
-    override suspend fun handle(call: MethodCall) = host.action(call)
+    override suspend fun handle(call: MethodCall): Any? = when (call.method) {
+        "artwork" -> requireContext().coverSettings(128)
+        "preview" -> host.preview(call)
+        else -> host.action(call)
+    }
 
     fun update(state: Map<String, Any>) {
         channel.invokeMethod("update", state)
@@ -51,21 +61,4 @@ class ShelfPane : ReaderTab("shelf") {
     }
 
     fun scrollToTop() = channel.invokeMethod("top", null)
-
-    internal class Covers : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-        override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
-            val item = args as Map<*, *>
-            val cover = CoverImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                load(item["cover"] as String?, item["name"] as String?, item["author"] as String?,
-                    item["wifi"] == true, item["origin"] as String?)
-            }
-            return object : PlatformView {
-                override fun getView(): View = cover
-                override fun dispose() {
-                    Glide.with(context.applicationContext).clear(cover)
-                }
-            }
-        }
-    }
 }

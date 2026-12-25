@@ -1,27 +1,31 @@
+import 'package:funread_app_flutter/reader_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/change_cover.dart';
+
+import 'cover_fixture.dart';
 
 void main() {
   testWidgets('three covers per row keep the native aspect and select the refreshed candidate', (tester) async {
     const channel = MethodChannel('funread/changeCover');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
+    final previews = <Map>[];
     final rows = [
       for (var i = 0; i < 4; i++) {
         'url': 'book$i', 'cover': i == 0 ? 'use_default_cover' : 'cover$i',
         'source': 'Source $i', 'origin': 'origin$i', 'name': '雪', 'author': '林',
       },
     ];
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-      if (call.method == 'create') return call.arguments['id'];
-      if (call.method == 'resize') return call.arguments;
-      return null;
-    });
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return coverFixture();
       if (call.method == 'config') {
-        return {'background': 0xffffffff, 'text': 0xff111111, 'primary': 0xff000000, 'labels': {'cover': '封面'}};
+        return {'accent': 0xff333333, 'background': 0xffffffff, 'text': 0xff111111, 'primary': 0xff000000, 'labels': {'cover': '封面'}};
+      }
+      if (call.method == 'preview') {
+        previews.add(call.arguments);
+        return null;
       }
       if (call.method == 'ready') return rows;
       calls.add(call);
@@ -29,9 +33,7 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
-    });
-    final covers = find.byType(AndroidView);
+      final covers = find.byType(ReaderCover);
     Future<void> showGrid(double width, double density) async {
       await tester.pumpWidget(MaterialApp(home: MediaQuery(
         data: MediaQueryData(devicePixelRatio: density),
@@ -42,6 +44,9 @@ void main() {
     await showGrid(288, 1);
     expect(tester.getSize(covers.first), const Size(72, 100));
     expect(tester.getTopLeft(covers.at(3)).dy - tester.getTopLeft(covers.first).dy, 152);
+    expect(previews.map((row) => row['key']), ['book1', 'book2', 'book3']);
+    expect(previews.first['origin'], 'origin1');
+    expect(previews.first['cover'], 'cover1');
     await showGrid(288, 2);
     expect(tester.getSize(covers.first), const Size(72, 100.5));
     await showGrid(312, 1);

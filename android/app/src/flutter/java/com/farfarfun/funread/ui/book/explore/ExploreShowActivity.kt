@@ -5,9 +5,9 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.search.bookResult
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.resultCover
 import com.farfarfun.funread.utils.startActivity
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 
 class ExploreShowActivity : ReaderFlutterActivity("exploreBooks") {
@@ -21,13 +21,11 @@ class ExploreShowActivity : ReaderFlutterActivity("exploreBooks") {
         "failure" to getString(R.string.error_load_msg, "点击查看详情")
     )
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
-    }
 
     override suspend fun handle(call: MethodCall): Any? {
         when (call.method) {
+            "artwork" -> return coverSettings(80)
+            "preview" -> return resultCover(call, model.booksData.value.orEmpty(), 80, wifiOnly = true)
             "ready" -> {
                 model.booksData.observe(this) { books ->
                     channel.invokeMethod("books", books.map { bookResult(it, model.isInBookShelf(it)) })

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 
 const _channel = MethodChannel('funread/search');
 
@@ -81,7 +82,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _load() async {
     try {
-      final config = (await _channel.invokeMapMethod('config'))!;
+      final config = await coverListConfig(_channel);
       if (!mounted) return;
       _failed = false;
       _config = config;
@@ -301,7 +302,7 @@ class _SearchScreenState extends State<SearchScreen> {
             Expanded(child: _help ? _suggestions() : ListView.builder(
               controller: _scroll, itemCount: _results.length, itemBuilder: (_, i) {
                 final book = _results[i];
-                return SearchResultTile(book: book, config: _config!, onTap: () => _send('open', book['key']));
+                return SearchResultTile(channel: _channel, book: book, config: _config!, onTap: () => _send('open', book['key']));
               },
             )),
           ])),
@@ -352,7 +353,8 @@ class _SearchScreenState extends State<SearchScreen> {
 }
 
 class SearchResultTile extends StatelessWidget {
-  const SearchResultTile({super.key, required this.book, required this.config, required this.onTap});
+  const SearchResultTile({super.key, required this.channel, required this.book, required this.config, required this.onTap});
+  final MethodChannel channel;
   final Map book;
   final Map config;
   final VoidCallback onTap;
@@ -367,11 +369,7 @@ class SearchResultTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 80, height: 112, child: Stack(fit: StackFit.expand, children: [
-            IgnorePointer(child: AndroidView(
-              key: ValueKey((book['key'], book['cover'], book['origin'], book['wifi'])),
-              viewType: 'funread/cover', creationParamsCodec: const StandardMessageCodec(),
-              creationParams: {for (final key in ['cover', 'name', 'author', 'wifi', 'origin']) key: book[key]},
-            )),
+            ReaderCover.row(channel, config, book),
             if (book['inShelf'] == true)
               Align(alignment: AlignmentDirectional.topEnd, child: Icon(Icons.bookmark, color: color('accent'))),
           ])),

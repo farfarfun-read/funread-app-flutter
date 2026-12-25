@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
@@ -186,6 +187,23 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
             "layout" to (AppConfig.bookshelfLayout.takeIf { it in 0..4 } ?: 0), "eInk" to AppConfig.isEInkMode,
             "position" to selected, "count" to if (folders) 1 else groups.size
         )
+    }
+
+    internal suspend fun preview(call: MethodCall): ByteArray? {
+        if (AppConfig.useDefaultCover) return null
+        val path = call.argument<String>("cover") ?: return null
+        if (path.isEmpty() || path == "use_default_cover") return null
+        val folder = call.argument<Number>("folder")?.toLong()
+        val origin = if (folder != null) {
+            if (!folders || groupId != BookGroup.IdRoot || groups.none { it.groupId == folder && it.cover == path }) return null
+            ""
+        } else {
+            val key = call.argument<String>("key")
+            val source = call.argument<String>("origin")
+            books.firstOrNull { it.bookUrl == key && it.origin == source && it.getDisplayCover() == path }?.origin
+                ?: return null
+        }
+        return requireContext().readerImage(origin, path, 128, 179)
     }
 
     internal fun action(call: MethodCall) {

@@ -19,7 +19,8 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.resultCover
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.startActivity
@@ -67,7 +68,6 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
         intent.getStringExtra("searchScope")?.let { scope.update(it, false) }
         scope.stateLiveData.observe(this) { if (ready) channel.invokeMethod("scopeChanged", null) }
         model.isSearchLiveData.observe(this) { sendStatus() }
@@ -165,6 +165,8 @@ class SearchActivity : ReaderFlutterActivity("search"), SearchScopeDialog.Callba
     override suspend fun handle(call: MethodCall): Any? {
         val key = call.arguments as? String ?: ""
         when (call.method) {
+            "artwork" -> return coverSettings(80)
+            "preview" -> return resultCover(call, results, 80, wifiOnly = true)
             "keyboard" -> showKeyboard()
             "ready" -> {
                 ready = true

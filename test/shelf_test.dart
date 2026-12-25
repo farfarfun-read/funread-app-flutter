@@ -1,7 +1,10 @@
+import 'package:funread_app_flutter/reader_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/shelf.dart';
+
+import 'cover_fixture.dart';
 
 void main() {
   testWidgets('shelf reads and edits by identity, swipes tabs and enters folders', (tester) async {
@@ -12,12 +15,8 @@ void main() {
     };
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-      if (call.method == 'create') return call.arguments['id'];
-      if (call.method == 'resize') return call.arguments;
-      return null;
-    });
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return coverFixture();
       if (call.method == 'config') {
         return {
           'labels': {'empty': '空书架', 'cover': '封面'},
@@ -30,12 +29,12 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
-    });
-    await tester.pumpWidget(const MaterialApp(home: ShelfScreen()));
+      await tester.pumpWidget(const MaterialApp(home: ShelfScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Chapter 1'), findsOneWidget);
     expect(find.text('8'), findsOneWidget);
+    expect(tester.widget<ReaderCover>(find.byType(ReaderCover)).name, '雪');
+    expect(find.byType(AndroidView), findsNothing);
     await tester.tap(find.text('雪'));
     expect(calls.single.method, 'read');
     expect(calls.single.arguments, 'local');
@@ -55,6 +54,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GridView), findsOneWidget);
     expect(find.text('Chapter 1'), findsNothing);
+    expect(tester.widget<ReaderCover>(find.byType(ReaderCover).first).name, '');
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(MethodCall('artwork', coverFixture(defaultOnly: true))), null);
+    await tester.pump();
+    expect(tester.widget<ReaderCover>(find.byType(ReaderCover).last).settings['defaultOnly'], isTrue);
     await tester.tap(find.text('收藏'));
     expect(calls.last.method, 'folder');
     expect(calls.last.arguments, 4);

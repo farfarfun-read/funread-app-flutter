@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 import 'search.dart';
 
 const _channel = MethodChannel('funread/exploreBooks');
@@ -60,7 +61,7 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
 
   Future<void> _start() async {
     try {
-      final config = await _channel.invokeMapMethod('config');
+      final config = await coverListConfig(_channel);
       if (!mounted) return;
       setState(() => _config = config);
       await _channel.invokeMethod('ready');
@@ -131,7 +132,7 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
         itemBuilder: (_, index) {
           if (index < _books.length) {
             final book = _books[index];
-            return SearchResultTile(book: book, config: config,
+            return SearchResultTile(channel: _channel, book: book, config: config,
               onTap: () => _channel.invokeMethod('open', book['key']));
           }
           return InkWell(

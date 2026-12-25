@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 
 const _channel = MethodChannel('funread/shelf');
 
@@ -25,7 +26,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'update') {
+      if (call.method == 'artwork') {
+        if (_config != null) setState(() => _config!['artwork'] = call.arguments);
+      } else if (call.method == 'update') {
         final data = call.arguments as Map;
         final changed = _state?['group'] != data['group'];
         setState(() => _state = data);
@@ -43,7 +46,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
 
   Future<void> _configure() async {
     try {
-      final data = (await _channel.invokeMapMethod('config'))!;
+      final data = await coverListConfig(_channel);
       if (!mounted) return;
       setState(() {
         _config = data;
@@ -148,19 +151,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
     });
   }
 
-  Widget _cover(Map item) {
-    final params = {
-      'cover': item['cover'], 'origin': item['origin'], 'author': item['author'],
-      'name': item['folder'] == null ? item['name'] : null,
-    };
-    return Semantics(
-      image: true, label: label('cover'),
-      child: IgnorePointer(child: AndroidView(
-        key: ValueKey((item['key'], item['folder'], item['cover'], item['name'], item['author'], item['origin'])),
-        viewType: 'funread/cover', creationParams: params, creationParamsCodec: const StandardMessageCodec(),
-      )),
-    );
-  }
+  Widget _cover(Map item) => Semantics(
+    image: true, label: label('cover'), child: ReaderCover.row(_channel, _config!, item),
+  );
 
   Widget _badge(Map item) {
     if (item['loading'] == true) {

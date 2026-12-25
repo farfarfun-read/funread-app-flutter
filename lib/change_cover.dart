@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 
 class ChangeCoverGrid extends StatefulWidget {
   const ChangeCoverGrid({super.key});
@@ -27,7 +28,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
 
   Future<void> _load() async {
     try {
-      final config = await _channel.invokeMapMethod('config');
+      final config = await coverListConfig(_channel);
       if (!mounted) return;
       final rows = await _channel.invokeListMethod<Map>('ready');
       if (!mounted) return;
@@ -68,15 +69,11 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
           itemCount: _rows.length,
           itemBuilder: (context, index) {
             final row = _rows[index];
-            final params = {for (final key in ['name', 'author', 'origin', 'cover']) key: row[key]};
             return InkWell(
               onTap: () => _channel.invokeMethod<void>('select', {'url': row['url'], 'cover': row['cover']}),
               child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
                 SizedBox(width: double.infinity, height: height, child: Semantics(image: true, label: config['labels']['cover'],
-                  child: IgnorePointer(child: AndroidView(
-                    key: ValueKey((row['url'], row['cover'], row['name'], row['author'], row['origin'])),
-                    viewType: 'funread/cover', creationParams: params, creationParamsCodec: const StandardMessageCodec(),
-                  )),
+                  child: ReaderCover.row(_channel, config, row),
                 )),
                 const SizedBox(height: 8),
                 Text(row['source'], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
