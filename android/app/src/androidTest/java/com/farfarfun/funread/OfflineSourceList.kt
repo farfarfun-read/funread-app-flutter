@@ -88,6 +88,17 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             count(0, 1)
             filter("CI-Shelf")
             count(2)
+            val originalChoice = LocalConfig.deleteBookOriginal
+            scenario.onActivity { activity ->
+                val menu = PopupMenu(activity, activity.window.decorView).menu
+                activity.onMenuItemClick(menu.add(0, R.id.menu_del_selection, 0, ""))
+            }
+            expectVisible(context.getString(R.string.sure_del), context.getString(R.string.delete_book_file))
+            clickLabel(context.getString(R.string.delete_book_file))
+            clickLabel(context.getString(R.string.no), ignoreCase = true)
+            count(2)
+            assertEquals(originalChoice, LocalConfig.deleteBookOriginal)
+            check(books.all { dao.getBook(it.bookUrl) != null })
             val manage = BookGroups()
             scenario.onActivity { manage.show(it.supportFragmentManager, "bookGroups") }
             expectVisible(context.getString(R.string.group_manage), first.groupName, second.groupName)

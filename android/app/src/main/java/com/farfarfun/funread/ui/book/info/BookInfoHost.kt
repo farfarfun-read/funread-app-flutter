@@ -1,13 +1,11 @@
 package com.farfarfun.funread.ui.book.info
 
-import android.annotation.SuppressLint
+import com.farfarfun.funread.base.confirmBookRemoval
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -54,7 +52,6 @@ import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.StartActivityContract
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.longToastOnUi
 import com.farfarfun.funread.utils.openFileUri
 import com.farfarfun.funread.utils.sendToClip
@@ -459,43 +456,19 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun deleteBook() {
-        viewModel.getBook()?.let {
-            if (LocalConfig.bookInfoDeleteAlert) {
-                alert(
-                    titleResource = R.string.draw,
-                    messageResource = R.string.sure_del
-                ) {
-                    var checkBox: CheckBox? = null
-                    if (it.isLocal) {
-                        checkBox = CheckBox(this@BookInfoHost).apply {
-                            setText(R.string.delete_book_file)
-                            isChecked = LocalConfig.deleteBookOriginal
-                        }
-                        val view = LinearLayout(this@BookInfoHost).apply {
-                            setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                            addView(checkBox)
-                        }
-                        customView { view }
-                    }
-                    yesButton {
-                        if (checkBox != null) {
-                            LocalConfig.deleteBookOriginal = checkBox.isChecked
-                        }
-                        viewModel.delBook(LocalConfig.deleteBookOriginal) {
-                            setResult(RESULT_OK)
-                            finish()
-                        }
-                    }
-                    noButton()
-                }
-            } else {
-                viewModel.delBook(LocalConfig.deleteBookOriginal) {
-                    setResult(RESULT_OK)
-                    finish()
-                }
+        val target = viewModel.getBook()?.copy() ?: return
+        fun remove(deleteFile: Boolean) {
+            if (viewModel.getBook(false)?.bookUrl != target.bookUrl) return
+            viewModel.delBook(deleteFile, target) {
+                setResult(RESULT_OK)
+                finish()
             }
+        }
+        if (LocalConfig.bookInfoDeleteAlert) {
+            confirmBookRemoval(target.isLocal, positive = R.string.yes, remove = ::remove)
+        } else {
+            remove(LocalConfig.deleteBookOriginal)
         }
     }
 

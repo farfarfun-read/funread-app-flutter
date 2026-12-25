@@ -4,6 +4,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/confirmation.dart';
 
 void main() {
+  for (final accept in [false, true]) {
+    testWidgets('delete original file choice only travels with approval ($accept)', (tester) async {
+      const channel = MethodChannel('funread/readerPrompt');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'labels': {'title': 'Delete', 'ok': 'OK', if (!accept) 'cancel': 'NO'},
+            'message': 'Remove book?', 'fileLabel': 'Delete original', 'deleteFile': true,
+            'background': 0xffffffff, 'text': 0xff000000, 'accent': 0xff334455,
+          };
+        }
+        if (call.method != 'height') calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: ConfirmationPanel('readerPrompt')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      await tester.tap(find.text('Delete original'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.text('NO'), findsNWidgets(accept ? 0 : 1));
+      await tester.tap(find.text(accept ? 'OK' : 'NO'));
+      expect(calls.single.method, accept ? 'ok' : 'cancel');
+      expect(calls.single.arguments, accept ? false : null);
+    });
+  }
+
   for (final message in ['Change page?', 'Delete?\nCI source 雪', 'Delete?\nA long name\ncontinued']) {
     testWidgets('reader alert fits the message and keeps both actions for $message', (tester) async {
       const channel = MethodChannel('funread/readerPrompt');

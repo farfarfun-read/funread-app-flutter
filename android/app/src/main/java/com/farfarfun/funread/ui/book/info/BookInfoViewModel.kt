@@ -458,9 +458,9 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         return book
     }
 
-    fun delBook(deleteOriginal: Boolean = false, success: (() -> Unit)? = null) {
+    fun delBook(deleteOriginal: Boolean = false, target: Book? = bookData.value, success: (() -> Unit)? = null) {
         execute {
-            bookData.value?.let {
+            target?.let {
                 it.delete()
                 inBookshelf = false
                 if (it.isLocal) {

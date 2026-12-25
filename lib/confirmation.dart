@@ -17,11 +17,12 @@ class _ConfirmationState extends State<ConfirmationPanel> {
   late final _config = _channel.invokeMapMethod('config');
   int _height = 0;
   bool _answered = false;
+  bool? _deleteFile;
 
   void _answer(String action) {
     if (_answered) return;
     _answered = true;
-    _channel.invokeMethod(action);
+    _channel.invokeMethod(action, action == 'ok' ? _deleteFile : null);
   }
 
   @override
@@ -30,6 +31,7 @@ class _ConfirmationState extends State<ConfirmationPanel> {
     builder: (context, snapshot) {
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
+      _deleteFile ??= config['deleteFile'];
       final link = widget.channel == 'openUrl';
       final alert = widget.channel == 'readerPrompt';
       final cloud = alert && config['cloud'] == true;
@@ -56,13 +58,19 @@ class _ConfirmationState extends State<ConfirmationPanel> {
                   fontWeight: FontWeight.w500, color: Color(config['text'])))),
               Text(config['message'], style: TextStyle(fontSize: 16, color: Color(config['text']),
                 height: cloud ? 19 / 16 : (alert ? 1.25 : (link ? 22 / 16 : null)), letterSpacing: link || alert ? 0 : null)),
+              if (_deleteFile != null) CheckboxListTile(
+                contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+                activeColor: Color(config['accent']), value: _deleteFile,
+                title: Text(config['fileLabel'], style: TextStyle(color: Color(config['text']))),
+                onChanged: (value) => setState(() => _deleteFile = value),
+              ),
             ]),
           ))),
           Padding(
             key: _actions,
             padding: alert ? const EdgeInsets.symmetric(horizontal: 12, vertical: 4) : EdgeInsets.zero,
             child: Wrap(alignment: WrapAlignment.end, children: [
-              for (final action in ['cancel', 'ok'])
+              for (final action in [if (config['labels']['cancel'] != null) 'cancel', 'ok'])
                 Semantics(button: true, child: InkWell(onTap: () => _answer(action), child: Container(
                   constraints: alert ? const BoxConstraints(minWidth: 64, minHeight: 48) : null,
                   padding: alert ? const EdgeInsets.all(8) : const EdgeInsets.all(16),

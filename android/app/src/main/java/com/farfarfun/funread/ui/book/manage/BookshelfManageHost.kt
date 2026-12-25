@@ -3,8 +3,6 @@ package com.farfarfun.funread.ui.book.manage
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MenuItem
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
@@ -21,15 +19,13 @@ import com.farfarfun.funread.api.shelfGroups
 import com.farfarfun.funread.api.shelfFilter
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmBookRemoval
 import com.farfarfun.funread.ui.book.group.GroupManageDialog
 import com.farfarfun.funread.ui.book.group.GroupSelectDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -203,21 +199,10 @@ abstract class BookshelfManageHost :
     }
 
     private fun alertDelSelection() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            val checkBox = CheckBox(this@BookshelfManageHost).apply {
-                setText(R.string.delete_book_file)
-                isChecked = LocalConfig.deleteBookOriginal
-            }
-            val view = LinearLayout(this@BookshelfManageHost).apply {
-                setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                addView(checkBox)
-            }
-            customView { view }
-            okButton {
-                LocalConfig.deleteBookOriginal = checkBox.isChecked
-                viewModel.deleteBook(adapter.selection, checkBox.isChecked)
-            }
-            noButton()
+        val targets = adapter.selection.map { it.copy() }
+        if (targets.isEmpty()) return
+        confirmBookRemoval(showFileChoice = true) { deleteFile ->
+            viewModel.deleteBook(targets, deleteFile)
         }
     }
 
@@ -238,25 +223,9 @@ abstract class BookshelfManageHost :
     fun reorder(changes: Map<String, Int>) = viewModel.reorder(changes)
 
     fun deleteBook(book: Book) {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            var checkBox: CheckBox? = null
-            if (book.isLocal) {
-                checkBox = CheckBox(this@BookshelfManageHost).apply {
-                    setText(R.string.delete_book_file)
-                    isChecked = LocalConfig.deleteBookOriginal
-                }
-                val view = LinearLayout(this@BookshelfManageHost).apply {
-                    setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                    addView(checkBox)
-                }
-                customView { view }
-            }
-            okButton {
-                if (checkBox != null) {
-                    LocalConfig.deleteBookOriginal = checkBox.isChecked
-                }
-                viewModel.deleteBook(listOf(book), LocalConfig.deleteBookOriginal)
-            }
+        val target = book.copy()
+        confirmBookRemoval(target.isLocal, negative = 0) { deleteFile ->
+            viewModel.deleteBook(listOf(target), deleteFile)
         }
     }
 

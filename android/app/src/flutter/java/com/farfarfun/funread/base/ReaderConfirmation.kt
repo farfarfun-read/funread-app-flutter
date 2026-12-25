@@ -14,15 +14,27 @@ import io.flutter.plugin.common.MethodCall
 
 internal fun FragmentActivity.readerConfirmation(
     titleId: Int, message: String, positive: Int = android.R.string.ok,
-    negative: Int = com.farfarfun.funread.R.string.no, answer: (Boolean?) -> Unit
+    negative: Int = com.farfarfun.funread.R.string.no, file: OriginalFileChoice? = null,
+    answer: (Boolean?) -> Unit
 ): Dialog {
     val host = this
     val prompt = object : ReaderWindow(host, "readerPrompt"), DefaultLifecycleObserver {
-        override val labels = mapOf("title" to titleId, "ok" to positive, "cancel" to negative)
+        override val labels = buildMap {
+            put("title", titleId)
+            put("ok", positive)
+            if (negative != 0) put("cancel", negative)
+        }
         private val cloud = titleId == R.string.get_book_progress
         private var answered = false
 
-        override fun settings() = context.confirmationSettings(labels, message) + ("cloud" to cloud)
+        override fun settings() = buildMap<String, Any> {
+            putAll(context.confirmationSettings(labels, message))
+            put("cloud", cloud)
+            if (file != null) {
+                put("fileLabel", context.getString(R.string.delete_book_file))
+                put("deleteFile", file.checked)
+            }
+        }
 
         private fun resize(dp: Int) {
             val decor = window?.decorView ?: return
@@ -58,6 +70,9 @@ internal fun FragmentActivity.readerConfirmation(
                 "height" -> resize(call.arguments as Int)
                 "ok", "cancel" -> {
                     if (answered || !isShowing || host.isFinishing || host.isDestroyed) return
+                    if (call.method == "ok" && file != null) {
+                        file.checked = call.arguments as? Boolean ?: return
+                    }
                     answered = true
                     // Reply to the channel before onStop detaches the engine.
                     panel.post {
