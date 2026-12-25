@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.read
 
-import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewTreeObserver
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
 import java.util.IdentityHashMap
@@ -10,7 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.TextPaint
 import android.view.View
-import androidx.core.graphics.withTranslation
+import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.help.book.isImage
@@ -43,7 +45,11 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override val labels = emptyMap<String, Int>()
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
-    private var content: ContentTextView? = null
+    private var reader: ReadView? = null
+    private var beforeDraw: ViewTreeObserver.OnPreDrawListener? = null
+    private var background: Bitmap? = null
+    private var backgroundId = 0
+    private var painted = false
     private var lastFrame: Map<String, Any>? = null
     private var ready = false
     private var font = ""
@@ -56,22 +62,33 @@ class ReaderSurface : ReaderPane("readerSurface") {
         super.onViewCreated(view, savedInstanceState)
         val reader = checkNotNull(requireActivity().findViewById<ReadView>(R.id.read_view))
         val text = checkNotNull(reader.curPage.findViewById<ContentTextView>(R.id.content_text_view))
-        content = text
-        text.foregroundRenderer = { canvas ->
-            val show = ready && !text.longScreenshot
-            view.alpha = if (show) 1f else 0f
-            if (show) drawText(reader, text, canvas)
-            show
+        this.reader = reader
+        view.alpha = 0f
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            val show = ready && !text.longScreenshot && text.width > 0 && text.height > 0
+            if (show) drawPage(reader, text)
+            val active = show && painted
+            if (reader.curPage.flutterPaints != active) {
+                reader.curPage.flutterPaints = active
+                view.alpha = if (active) 1f else 0f
+            }
+            true
         }
-        text.invalidate()
+        beforeDraw = listener
+        reader.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
     override fun onDestroyView() {
-        content?.foregroundRenderer = null
-        content?.invalidate()
+        reader?.let { owner ->
+            beforeDraw?.let { owner.viewTreeObserver.removeOnPreDrawListener(it) }
+            owner.curPage.flutterPaints = false
+        }
+        reader = null
+        beforeDraw = null
+        background = null
+        painted = false
         imageIds.clear()
         imageBook = null
-        content = null
         lastFrame = null
         ready = false
         super.onDestroyView()
@@ -82,9 +99,21 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "ready" -> {
                 lastFrame = null
                 ready = true
-                content?.invalidate()
+                reader?.invalidate()
+            }
+            "painted" -> {
+                painted = true
+                reader?.invalidate()
+            }
+            "numbers" -> {
+                val assets = requireContext().assets
+                return withContext(Dispatchers.IO) { assets.open("font/number.ttf").use { it.readBytes() } }
             }
             "image" -> {
+                if (background != null && call.arguments == backgroundId) {
+                    val bitmap = background ?: return null
+                    return withContext(Dispatchers.IO) { encode(bitmap) }
+                }
                 val book = imageBook ?: return null
                 if (ReadBook.book !== book) return null
                 val column = imageIds.entries.firstOrNull { it.value == call.arguments }?.key ?: return null
@@ -92,11 +121,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 val width = (column.end - column.start).toInt().coerceAtLeast(1)
                 val height = column.textLine.height.toInt().coerceAtLeast(1)
                 return withContext(Dispatchers.IO) {
-                    val bitmap = ImageProvider.getImage(book, src, width, height)
-                    ByteArrayOutputStream().use {
-                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-                        it.toByteArray()
-                    }
+                    encode(ImageProvider.getImage(book, src, width, height))
                 }
             }
             "font" -> {
@@ -118,7 +143,45 @@ class ReaderSurface : ReaderPane("readerSurface") {
         return mapOf("size" to paint.textSize, "weight" to weight, "spacing" to paint.letterSpacing * paint.textSize)
     }
 
-    private fun drawText(reader: ReadView, text: ContentTextView, canvas: Canvas) {
+    private fun encode(bitmap: Bitmap) = ByteArrayOutputStream().use {
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        it.toByteArray()
+    }
+
+    private fun pageDecor(reader: ReadView): Map<String, Any> {
+        val page = reader.curPage
+        fun bounds(view: View): Rect = Rect(0, 0, view.width, view.height).also {
+            reader.offsetDescendantRectToMyCoords(view, it)
+        }
+        val slots = page.slots.mapNotNull { slot ->
+            if (!slot.isVisible || !(slot.parent as View).isVisible || slot.tag == null) return@mapNotNull null
+            val rect = bounds(slot)
+            mapOf(
+                "value" to slot.text.toString(), "battery" to slot.isBattery, "size" to slot.textSize,
+                "color" to slot.currentTextColor, "x" to rect.left + slot.paddingLeft,
+                "top" to rect.top, "bottom" to rect.bottom, "base" to rect.top + slot.baseline,
+                "width" to (slot.width - slot.paddingLeft - slot.paddingRight).coerceAtLeast(0)
+            )
+        }
+        val rules = listOf(R.id.vw_top_divider, R.id.vw_bottom_divider).mapNotNull { id ->
+            val divider = page.findViewById<View>(id) ?: return@mapNotNull null
+            if (!divider.isVisible) return@mapNotNull null
+            val rect = bounds(divider)
+            listOf(rect.left, rect.top, rect.right, rect.bottom, (divider.background as ColorDrawable).color)
+        }
+        val bitmap = (ReadBookConfig.bg as? BitmapDrawable)?.bitmap
+        if (background !== bitmap) {
+            background = bitmap
+            backgroundId = if (bitmap == null) 0 else ++nextImage
+        }
+        return mapOf(
+            "slots" to slots, "rules" to rules, "paper" to ReadBookConfig.bgMeanColor,
+            "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.bg?.alpha ?: 255),
+            "inset" to 2.dpToPx(), "border" to 1f.dpToPx()
+        )
+    }
+
+    private fun drawPage(reader: ReadView, text: ContentTextView) {
         val origin = Rect(0, 0, text.width, text.height)
         reader.offsetDescendantRectToMyCoords(text, origin)
         val clip = ChapterProvider.visibleRect
@@ -146,10 +209,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                         ))
                         continue
                     }
-                    if (column !is TextColumn) {
-                        canvas.withTranslation(0f, top) { column.draw(text, this) }
-                        continue
-                    }
+                    if (column !is TextColumn) continue
                     val at = runs.size * 3
                     runs.add(column.charData)
                     positions[at] = column.start
@@ -174,6 +234,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             fontId++
         }
         val frame = mapOf(
+            "decor" to pageDecor(reader),
             "images" to images, "lines" to lines, "x" to origin.left, "y" to origin.top,
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_decor.dart';
+
 class ReaderSurface extends StatefulWidget {
   const ReaderSurface({super.key});
 
@@ -18,6 +20,21 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   String? _family;
   final _images = <int, ui.Image?>{};
   int _imageRevision = 0;
+  bool _painted = false;
+  bool _loadingNumbers = false;
+
+  Future<void> _loadNumbers() async {
+    _loadingNumbers = true;
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>('numbers');
+      if (bytes == null || !mounted) return;
+      final loader = FontLoader('ReaderNumbers')..addFont(Future.value(ByteData.sublistView(bytes)));
+      await loader.load();
+      if (mounted) setState(() => _imageRevision++);
+    } on PlatformException catch (error) {
+      debugPrint('Reader number font unavailable ${error.code}');
+    }
+  }
 
   Future<void> _decode(int id) async {
     try {
@@ -42,8 +59,9 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
     }
   }
 
-  void _syncImages(List images) {
+  void _syncImages(List images, [int background = 0]) {
     final visible = {for (final image in images) image['id'] as int};
+    if (background != 0) visible.add(background);
     _images.removeWhere((id, image) {
       if (visible.contains(id)) return false;
       image?.dispose();
@@ -62,7 +80,17 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
     _channel.setMethodCallHandler((call) async {
       if (call.method != 'frame') return;
       final data = call.arguments as Map;
-      _syncImages(data['images'] ?? const []);
+      final decor = data['decor'] as Map?;
+      if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
+        unawaited(_loadNumbers());
+      }
+      _syncImages(data['images'] ?? const [], decor?['backgroundId'] ?? 0);
+      if (!_painted) {
+        _painted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _channel.invokeMethod<void>('painted');
+        });
+      }
       final font = data['font'] as int;
       setState(() => _frame = data);
       if (font == _font) return;
@@ -120,6 +148,8 @@ class ReaderTextPainter extends CustomPainter {
     // The layout engine and the selection cursors use physical pixels.
     canvas.save();
     canvas.scale(1 / scale);
+    final decor = data['decor'] as Map?;
+    if (decor != null) paintReaderDecor(canvas, size * scale, decor, family, images[decor['backgroundId']]);
     canvas.translate((data['x'] as int).toDouble(), (data['y'] as int).toDouble());
     canvas.clipRect(Rect.fromLTRB(clip[0], clip[1], clip[2], clip[3]));
     for (final item in data['images'] ?? const []) {

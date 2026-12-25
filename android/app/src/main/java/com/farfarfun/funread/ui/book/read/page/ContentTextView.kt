@@ -95,9 +95,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         textPage.format()
     }
 
-    internal var foregroundRenderer: ((Canvas) -> Boolean)? = null
-    internal var capturingPage = false
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         autoPager?.onDraw(canvas)
@@ -106,7 +103,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
         check(!visibleRect.isEmpty) { "visibleRect 为空" }
         canvas.clipRect(visibleRect)
-        if (!capturingPage && foregroundRenderer?.invoke(canvas) == true) return
         visitPages { page, offset -> page.draw(this, canvas, offset) }
     }
 

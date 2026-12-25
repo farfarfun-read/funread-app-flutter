@@ -112,9 +112,8 @@ object ReadBookConfig {
         } else if (drawable is ColorDrawable) {
             bgMeanColor = drawable.color
         }
-        val tmp = bg
+        // A background can still be in use by a transition or an asynchronous Flutter transfer.
         bg = drawable
-        (tmp as? BitmapDrawable)?.bitmap?.recycle()
     }
 
     fun save() {

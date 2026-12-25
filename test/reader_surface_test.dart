@@ -48,7 +48,21 @@ void main() {
       ..rect(rect: const Rect.fromLTRB(10, 12, 40, 44), color: const Color(0x3300ff00))
       ..line(p1: const Offset(10, 42), p2: const Offset(100, 42), strokeWidth: 2));
     await send();
-    expect(calls.map((call) => call.method), ['ready', 'font']);
+    expect(calls.map((call) => call.method), ['ready', 'font', 'painted']);
+    frame['decor'] = {
+      'paper': 0xffeeeeee, 'backgroundId': 0, 'rules': [[0, 29, 300, 30, 0xff222222]],
+      'slots': [
+        {'x': 5, 'top': 0, 'bottom': 28, 'base': 21, 'width': 200, 'value': '10:50  80',
+          'size': 12.0, 'color': 0xff111111, 'battery': true},
+      ],
+      'inset': 2, 'border': 1.0,
+    };
+    await send();
+    expect(painted, paints
+      ..rect(color: const Color(0xffeeeeee))
+      ..rect(rect: const Rect.fromLTRB(0, 29, 300, 30))
+      ..rect(style: PaintingStyle.stroke, color: const Color(0xff111111)));
+    expect(calls.last.method, 'numbers');
     frame['images'] = [{'id': 3}];
     await send();
     await send();

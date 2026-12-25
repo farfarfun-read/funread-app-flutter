@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.read.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.drawable.LayerDrawable
 import android.view.LayoutInflater
 import android.widget.FrameLayout
@@ -43,7 +44,7 @@ class PageView(context: Context) : FrameLayout(context) {
     private val binding = ViewBookPageBinding.inflate(LayoutInflater.from(context), this, true)
     private val readBookActivity get() = activity as? ReadBookActivity
     private var battery = 100
-    private val slots = with(binding) {
+    internal val slots = with(binding) {
         arrayOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight, tvFooterLeft, tvFooterMiddle, tvFooterRight)
     }
     private val tips = arrayOfNulls<BatteryView>(ReadTipConfig.tipValues.size)
@@ -228,13 +229,25 @@ class PageView(context: Context) : FrameLayout(context) {
         binding.contentTextView.setContent(textPage)
     }
 
-    // The transition recorders need the full page, including the foreground layer.
+    internal var flutterPaints = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    private var capturingPage = false
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!flutterPaints || capturingPage) super.dispatchDraw(canvas)
+    }
+
+    // The transition recorders need the full page even while Flutter paints the viewport.
     internal fun <T> capturePage(draw: PageView.() -> T): T {
-        binding.contentTextView.capturingPage = true
+        capturingPage = true
         return try {
             draw(this)
         } finally {
-            binding.contentTextView.capturingPage = false
+            capturingPage = false
         }
     }
 
