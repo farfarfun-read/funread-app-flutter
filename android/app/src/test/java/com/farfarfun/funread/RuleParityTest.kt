@@ -274,11 +274,11 @@ class RuleParityTest {
         val padding = listOf("", " ", "\t\n", "　", "\u0000", "\u0085", "\u00a0", "\u200b")
         for (default in listOf(false, true)) {
             assertEquals(default, (null as String?).isTrue(default))
-            for (value in listOf("", "0", "00", "no", "Not", "nO", "faLsE", "yes", "1", "null", "Null", "😀")) {
+            for (value in listOf("", "0", "00", "no", "Not", "nO", "faLsE", "falſe", "yes", "1", "null", "Null", "😀")) {
                 for (left in padding) for (right in padding) {
                     val text = left + value + right
                     val expected = if (text.isBlank() || text == "null") default else !negative.matches(text.trim())
-                    assertEquals(text, expected, NativeCore.ruleFlag(text.toCharArray(), default))
+                    assertEquals(text, expected, NativeCore.ruleFlag(text.toCharArray(), default, negative.matches("falſe")))
                     assertEquals(text, expected, text.isTrue(default))
                 }
             }

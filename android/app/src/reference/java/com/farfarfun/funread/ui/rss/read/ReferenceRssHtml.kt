@@ -1,17 +1,6 @@
 package com.farfarfun.funread.ui.rss.read
 
-import com.farfarfun.funread.model.NativeCore
-
-internal object RssHtml {
-    fun render(content: String, style: String?): String {
-        if (NativeCore.available) {
-            NativeCore.rssHtml(content.toCharArray(), style.orEmpty().toCharArray())?.let {
-                return it.concatToString()
-            }
-        }
-        return legacy(content, style)
-    }
-
+internal object ReferenceRssHtml {
     fun legacy(content: String, style: String?): String {
         return when {
             !style.isNullOrEmpty() -> {

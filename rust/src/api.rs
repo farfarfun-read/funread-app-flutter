@@ -6,6 +6,7 @@ pub(crate) mod chapters;
 pub(crate) mod content;
 pub(crate) mod epub;
 mod favorites;
+pub(crate) mod html;
 pub(crate) mod imports;
 pub(crate) mod manga;
 pub(crate) mod mobi;

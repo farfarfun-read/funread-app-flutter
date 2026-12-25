@@ -7,7 +7,7 @@ fn trim_unit(c: u16, before_rules: bool) -> bool {
     kotlin_space(c)
 }
 
-pub(crate) fn rule_flag(input: &[u16], default: bool) -> bool {
+pub(crate) fn rule_flag(input: &[u16], default: bool, fold_long_s: bool) -> bool {
     if input.iter().copied().eq("null".encode_utf16()) {
         return default;
     }
@@ -18,10 +18,10 @@ pub(crate) fn rule_flag(input: &[u16], default: bool) -> bool {
     let value = &input[start..=end];
     !["false", "no", "not", "0"].iter().any(|word| {
         word.len() == value.len()
-            && word
-                .bytes()
-                .zip(value)
-                .all(|(a, &b)| u8::try_from(b).is_ok_and(|byte| byte.eq_ignore_ascii_case(&a)))
+            && word.bytes().zip(value).all(|(a, &b)| {
+                (fold_long_s && a == b's' && b == 383)
+                    || u8::try_from(b).is_ok_and(|byte| byte.eq_ignore_ascii_case(&a))
+            })
     })
 }
 
@@ -501,7 +501,10 @@ mod tests {
 
     #[test]
     fn flags_distinguish_null_from_padded_null() {
-        let flag = |s: &str, d| rule_flag(&s.encode_utf16().collect::<Vec<_>>(), d);
+        let flag = |s: &str, d| rule_flag(&s.encode_utf16().collect::<Vec<_>>(), d, false);
+        let long_s: Vec<_> = "falſe".encode_utf16().collect();
+        assert!(flag("falſe", false));
+        assert!(!rule_flag(&long_s, false, true));
         assert!(!flag("　FaLsE\t", true));
         assert!(!flag("null", false));
         assert!(flag(" null ", false));

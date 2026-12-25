@@ -1,7 +1,5 @@
 package com.farfarfun.funread.utils
 
-import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import java.net.URL
 import java.util.regex.Pattern
@@ -25,9 +23,8 @@ object HtmlFormatter {
 
     fun format(html: String?, otherRegex: Regex = otherHtmlRegex): String {
         html ?: return ""
-        if (NativeCore.available && (otherRegex === otherHtmlRegex || otherRegex === notImgHtmlRegex)) {
-            NativeCore.formatHtml(html.toCharArray(), otherRegex === notImgHtmlRegex, AppPattern.unicodeSpaces)
-                ?.let { return it.concatToString() }
+        if (otherRegex === otherHtmlRegex || otherRegex === notImgHtmlRegex) {
+            formatSourceHtml(html, otherRegex === notImgHtmlRegex)?.let { return it }
         }
         return formatOriginal(html, otherRegex)
     }

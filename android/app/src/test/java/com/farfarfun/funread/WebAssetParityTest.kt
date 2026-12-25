@@ -2,12 +2,17 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.api.controller.hasSaveFields
 import com.farfarfun.funread.api.renderJson
+import com.farfarfun.funread.api.RssFavoritesApi.Fields
+import com.farfarfun.funread.api.favoriteFields
+import com.farfarfun.funread.api.writeAllBookmarks
+import com.farfarfun.funread.api.writeBookBookmarks
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.rss.read.RssHtml
+import com.farfarfun.funread.ui.rss.read.ReferenceRssHtml
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.webViewContent
 import org.apache.commons.text.StringEscapeUtils
@@ -28,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class WebAssetParityTest {
@@ -61,6 +67,12 @@ class WebAssetParityTest {
             return GSON.fromJson(bytes.decodeToString(), String::class.java)
         }
         val body = "#### 序\n\n###### 原文\n 雪😀\n\n###### 摘要\n 一\n二\n\n"
+        val output = ByteArrayOutputStream()
+        writeAllBookmarks(output, rows)
+        assertArrayEquals(body.toByteArray(), output.toByteArray())
+        output.reset()
+        writeBookBookmarks(output, "雪", "", rows)
+        assertArrayEquals("## 雪 \n\n$body".toByteArray(), output.toByteArray())
         assertEquals(body, render(NativeCore.BOOKMARK_MARKDOWN, rows))
         assertEquals("## 雪 \n\n$body", render(NativeCore.BOOK_MARKDOWN, listOf("雪", "", rows)))
         assertEquals(null, NativeCore.appJson(-1, "[]".toByteArray()))
@@ -70,6 +82,9 @@ class WebAssetParityTest {
     @Test
     fun favoriteSnapshotPreservesSortedGroupsAndNewestFirstRows() {
         assumeTrue(NativeCore.available)
+        val old = Fields("标题", "分组")
+        assertEquals(Fields(" 😀 ", "分组"), favoriteFields(old, Fields(" 😀 ", "　")))
+        assertEquals(Fields("标题", "A"), favoriteFields(old, Fields("", "A")))
         val rows = listOf("B" to "New", "A" to "Other", "B" to "Old").map { (group, title) ->
             mapOf("group" to group, "title" to title, "origin" to "雪", "link" to title)
         }
@@ -122,7 +137,7 @@ class WebAssetParityTest {
             for (style in styles) {
                 for (body in listOf("", "雪😀", "<style>x</style>", "<STYLE>", "<style media='x'>", "\uDFFF")) {
                     for (content in listOf(body + separator, separator + body, body + separator + "乙")) {
-                        val expected = RssHtml.legacy(content, style)
+                        val expected = ReferenceRssHtml.legacy(content, style)
                         val native = NativeCore.rssHtml(content.toCharArray(), style.orEmpty().toCharArray())
                         assertEquals(expected, native?.concatToString())
                         assertEquals(expected, RssHtml.render(content, style))

@@ -10,8 +10,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFlag(
     _object: JObject,
     text: JCharArray,
     default: jboolean,
+    fold_long_s: jboolean,
 ) -> jboolean {
-    read(&env, &text).map_or(default, |s| rule_flag(&s, default != 0) as jboolean)
+    read(&env, &text).map_or(default, |s| {
+        rule_flag(&s, default != 0, fold_long_s != 0) as jboolean
+    })
 }
 
 #[unsafe(no_mangle)]

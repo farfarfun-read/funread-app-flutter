@@ -4,7 +4,6 @@ import androidx.annotation.Keep
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.utils.GSON
 import kotlinx.coroutines.flow.map
 
 internal object RssFavoritesApi {
@@ -29,17 +28,11 @@ internal object RssFavoritesApi {
     fun add(article: RssArticle) = dao.addIfAbsent(article.toStar())
 
     @Keep
-    private data class Fields(val title: String, val group: String)
+    internal data class Fields(val title: String, val group: String)
 
     fun edit(article: RssArticle, title: String?, group: String?): Boolean {
         val draft = Fields(title.orEmpty(), group.orEmpty())
-        val fields = if (NativeCore.available) {
-            val input = listOf(Fields(article.title, article.group), draft)
-            val json = renderJson(NativeCore.FAVORITE_EDIT, input)
-            checkNotNull(GSON.fromJson(json, Fields::class.java))
-        } else {
-            Fields(draft.title.ifBlank { article.title }, draft.group.ifBlank { article.group })
-        }
+        val fields = favoriteFields(Fields(article.title, article.group), draft)
         val updated = dao.edit(article.origin, article.link, fields.title, fields.group, System.currentTimeMillis())
         if (updated == 0) return false
         article.title = fields.title

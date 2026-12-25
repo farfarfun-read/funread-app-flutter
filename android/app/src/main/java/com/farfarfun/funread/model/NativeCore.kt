@@ -137,7 +137,7 @@ internal object NativeCore {
         text: CharArray, pattern: CharArray, replacement: CharArray, extractFirst: Boolean = false
     ): CharArray?
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
-    external fun ruleFlag(text: CharArray, nullIsTrue: Boolean): Boolean
+    external fun ruleFlag(text: CharArray, nullIsTrue: Boolean, foldLongS: Boolean): Boolean
     external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?
     external fun reflow(
         source: CharArray, title: CharArray, unicode: Boolean, random: java.util.Random?

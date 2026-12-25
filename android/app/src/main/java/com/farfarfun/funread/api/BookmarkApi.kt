@@ -22,36 +22,12 @@ internal object BookmarkApi {
     fun bookJson(name: String, author: String): String = GSON.toJson(dao.getByBook(name, author))
 
     fun writeBookMarkdown(output: OutputStream, name: String, author: String) {
-        val marks = dao.getByBook(name, author)
-        if (NativeCore.available) {
-            val json = renderJson(NativeCore.BOOK_MARKDOWN, listOf(name, author, marks))
-            output.write(checkNotNull(GSON.fromJson(json, String::class.java)).toByteArray())
-        } else {
-            output.write("## $name $author\n\n".toByteArray())
-            marks.forEach { writeEntry(output, it) }
-        }
+        writeBookBookmarks(output, name, author, dao.getByBook(name, author))
     }
+
+    fun writeMarkdown(output: OutputStream) = writeAllBookmarks(output, dao.all)
 
     fun writeJson(output: OutputStream) = GSON.writeToOutputStream(output, dao.all)
-
-    fun writeLegacyMarkdown(output: OutputStream) {
-        var name = ""
-        var author = ""
-        dao.all.forEach {
-            if (it.bookName != name && it.bookAuthor != author) {
-                name = it.bookName
-                author = it.bookAuthor
-                output.write("## $name $author\n\n".toByteArray())
-            }
-            writeEntry(output, it)
-        }
-    }
-
-    private fun writeEntry(output: OutputStream, mark: Bookmark) {
-        output.write("#### ${mark.chapterName}\n\n".toByteArray())
-        output.write("###### 原文\n ${mark.bookText}\n\n".toByteArray())
-        output.write("###### 摘要\n ${mark.content}\n\n".toByteArray())
-    }
 
     data class Entry(val time: Long, val chapterIndex: Int, val chapterPos: Int,
         val chapterName: String, val bookText: String, val content: String)

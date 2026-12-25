@@ -1,12 +1,9 @@
 package com.farfarfun.funread.help.source
 
 import com.script.rhino.runScriptWithContext
-import com.farfarfun.funread.constant.BookSourceType
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.rule.ExploreKind
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
@@ -81,25 +78,6 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
     }
 }
 
-internal fun parseExploreKinds(rule: String, rss: Boolean = false): List<ExploreKind> {
-    if (NativeCore.available) {
-        NativeCore.exploreRanges(rule.toCharArray(), rss)?.let { ranges ->
-            return List(ranges.size / 3) { i ->
-                val end = ranges[i * 3 + 1]
-                val urlEnd = ranges[i * 3 + 2]
-                ExploreKind(
-                    rule.substring(ranges[i * 3], end),
-                    if (urlEnd < 0) null else rule.substring(end + 2, urlEnd)
-                )
-            }
-        }
-    }
-    return rule.split("(&&|\n)+".toRegex()).map {
-        val parts = it.split("::", limit = if (rss) 2 else 0)
-        ExploreKind(parts.first(), parts.getOrNull(1))
-    }
-}
-
 suspend fun BookSourcePart.clearExploreKindsCache() {
     withContext(Dispatchers.IO) {
         val exploreKindsKey = getExploreKindsKey()
@@ -121,14 +99,4 @@ fun BookSource.exploreKindsJson(): String {
     return aCache.getAsString(exploreKindsKey)?.takeIf { it.isJsonArray() }
         ?: exploreUrl.takeIf { it.isJsonArray() }
         ?: ""
-}
-
-fun BookSource.getBookType(): Int {
-    if (NativeCore.available) return NativeCore.sourceType(bookSourceType)
-    return when (bookSourceType) {
-        BookSourceType.file -> BookType.text or BookType.webFile
-        BookSourceType.image -> BookType.image
-        BookSourceType.audio -> BookType.audio
-        else -> BookType.text
-    }
 }

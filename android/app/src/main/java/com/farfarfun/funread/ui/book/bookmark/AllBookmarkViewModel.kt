@@ -48,7 +48,7 @@ class AllBookmarkViewModel(application: Application) : BaseViewModel(application
                     outputStream.write(markdown.toByteArray())
                     return@use
                 }
-                BookmarkApi.writeLegacyMarkdown(outputStream)
+                BookmarkApi.writeMarkdown(outputStream)
             }
         }.onError {
             AppLog.put("导出失败\n${it.localizedMessage}", it, true)

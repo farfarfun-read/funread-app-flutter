@@ -9,7 +9,6 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.exception.NoStackTraceException
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
@@ -61,11 +60,7 @@ data class ReplaceRule(
 ) : Parcelable {
     internal fun replaceLiteral(text: String): String {
         if (pattern.isEmpty()) return text
-        if (NativeCore.available) {
-            val result = NativeCore.replaceLiteral(text.toCharArray(), pattern.toCharArray(), replacement.toCharArray())
-            if (result != null) return result.concatToString()
-        }
-        return text.replace(pattern, replacement)
+        return replaceRuleText(text, pattern, replacement)
     }
 
     override fun equals(other: Any?): Boolean {

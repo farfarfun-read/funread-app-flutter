@@ -7,8 +7,6 @@ import androidx.core.net.toUri
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.constant.BookSourceType
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseBook
@@ -17,7 +15,6 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.GSON
@@ -223,17 +220,7 @@ fun Book.isType(@BookType.Type bookType: Int): Boolean = type and bookType > 0
 fun Book.upType() {
     if (type < 8) {
         val local = origin == BookType.localTag || origin.startsWith(BookType.webDavTag)
-        if (NativeCore.available) {
-            type = NativeCore.restoredType(type, local)
-            return
-        }
-        type = when (type) {
-            BookSourceType.image -> BookType.image
-            BookSourceType.audio -> BookType.audio
-            BookSourceType.file -> BookType.webFile
-            else -> BookType.text
-        }
-        if (local) type = type or BookType.local
+        restoreBookType(local)
     }
 }
 
@@ -286,8 +273,7 @@ fun Book.hasVariable(key: String): Boolean {
 }
 
 fun Book.getFolderNameNoCache(): String {
-    val prefix = if (NativeCore.available) NativeCore.cachePrefix(name.toCharArray())?.concatToString() else null
-    return (prefix ?: name.replace(AppPattern.fileNameRegex, "").take(9)) + MD5Utils.md5Encode16(bookUrl)
+    return cachePrefix(name) + MD5Utils.md5Encode16(bookUrl)
 }
 
 fun Book.getBookSource(): BookSource? {
