@@ -13,11 +13,12 @@ import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 
 internal fun FragmentActivity.readerConfirmation(
-    titleId: Int, message: String, positive: Int = android.R.string.ok, answer: (Boolean?) -> Unit
+    titleId: Int, message: String, positive: Int = android.R.string.ok,
+    negative: Int = com.farfarfun.funread.R.string.no, answer: (Boolean?) -> Unit
 ): Dialog {
     val host = this
     val prompt = object : ReaderWindow(host, "readerPrompt"), DefaultLifecycleObserver {
-        override val labels = mapOf("title" to titleId, "ok" to positive, "cancel" to R.string.no)
+        override val labels = mapOf("title" to titleId, "ok" to positive, "cancel" to negative)
         private val cloud = titleId == R.string.get_book_progress
         private var answered = false
 

@@ -12,7 +12,7 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.book.source.manage.BookSourceActivity
@@ -83,26 +83,31 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
         viewModel.searchFinishCallback = { empty ->
             val group = AppConfig.searchGroup
             if (empty && group.isNotEmpty()) owner.lifecycleScope.launch {
-                context?.alert("搜索结果为空") {
-                    setMessage("${group}分组搜索结果为空,是否切换到全部分组")
-                    val all = {
+                if (group != AppConfig.searchGroup) return@launch
+                confirm(R.string.empty_source_group, getString(R.string.search_all_sources, group), chapterMode) {
+                    if (group == AppConfig.searchGroup) {
                         AppConfig.searchGroup = ""
                         results.updatePanel()
                         viewModel.startSearch()
-                    }
-                    if (chapterMode) {
-                        noButton()
-                        yesButton { all() }
-                    } else {
-                        cancelButton()
-                        okButton { all() }
                     }
                 }
             }
         }
     }
 
+    private var prompt: android.app.Dialog? = null
+
+    internal fun confirm(title: Int, message: String, yesNo: Boolean, accept: () -> Unit) {
+        prompt?.dismiss()
+        prompt = requireActivity().readerConfirmation(title, message,
+            if (yesNo) R.string.yes else android.R.string.ok,
+            if (yesNo) R.string.no else android.R.string.cancel
+        ) { if (it == true && view != null) accept() }
+    }
+
     override fun onDestroyView() {
+        prompt?.dismiss()
+        prompt = null
         viewModel.searchFinishCallback = null
         super.onDestroyView()
     }

@@ -9,7 +9,6 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import io.flutter.plugin.common.MethodCall
 
 internal fun sourceLayout(chapter: Boolean) = R.layout.dialog_change_source
@@ -154,10 +153,8 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
                 "disable" -> actions.disableSource(book)
                 "delete" -> if (host is ChangeChapterSourceDialog) {
                     actions.deleteSource(book)
-                } else requireContext().alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + book.originName)
-                    noButton()
-                    yesButton { actions.deleteSource(book) }
+                } else actions.confirm(R.string.draw, getString(R.string.sure_del) + "\n" + book.originName, true) {
+                    adapter.books.firstOrNull { it.bookUrl == url && it.origin == source }?.let(actions::deleteSource)
                 }
                 else -> error("Unknown source action")
             }

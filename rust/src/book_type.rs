@@ -4,6 +4,17 @@ use jni::objects::JObject;
 use jni::sys::{jboolean, jint};
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceChoice(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    next: jint,
+    same_url: jboolean,
+) -> jint {
+    books::source_choice(current, next, same_url != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceType(
     _env: JNIEnv,
     _object: JObject,

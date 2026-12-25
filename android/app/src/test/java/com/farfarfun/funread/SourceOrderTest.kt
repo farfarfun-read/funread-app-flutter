@@ -19,6 +19,17 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun changingMediaOrLocalityRequiresConfirmation() {
+        assumeTrue(NativeCore.available)
+        val mask = com.farfarfun.funread.constant.BookType.allBookTypeLocal
+        for (current in listOf(0, 8, 32, 64, 136, 264)) for (next in 0..2047) {
+            assertEquals(0, NativeCore.sourceChoice(current, next, true))
+            val expected = if ((current and mask) == (next and mask)) 2 else 1
+            assertEquals(expected, NativeCore.sourceChoice(current, next, false))
+        }
+    }
+
+    @Test
     fun lookupStagesIncludePrerequisitesAndStoredChapterNumbersMatchTheOriginal() {
         assumeTrue(NativeCore.available)
         for (flags in 0..7) {

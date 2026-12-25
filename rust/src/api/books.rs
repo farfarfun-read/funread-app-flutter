@@ -12,6 +12,17 @@ fn media(selection: i32) -> i32 {
     }
 }
 
+// Ignore the current source, ask before a media/locality change, otherwise switch directly.
+pub(crate) fn source_choice(current: i32, next: i32, same_url: bool) -> i32 {
+    if same_url {
+        0
+    } else if (current ^ next) & (TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL) != 0 {
+        1
+    } else {
+        2
+    }
+}
+
 pub(crate) fn source_type(kind: i32, restore: bool) -> i32 {
     match kind {
         3 if restore => WEB_FILE,
@@ -56,6 +67,15 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_choice_ignores_transient_book_flags() {
+        assert_eq!(source_choice(TEXT, AUDIO, true), 0);
+        for flag in [AUDIO, IMAGE, WEB_FILE, LOCAL] {
+            assert_eq!(source_choice(TEXT, TEXT | flag, false), 1);
+        }
+        assert_eq!(source_choice(TEXT | 16, TEXT | 512, false), 2);
+    }
 
     #[test]
     fn reader_exit_does_not_apply_old_answers_to_shelved_books() {

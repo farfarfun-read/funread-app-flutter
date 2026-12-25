@@ -8,7 +8,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.api.SourceChoice
+import com.farfarfun.funread.api.sourceChoice
+import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 
 /**
@@ -23,45 +25,46 @@ class ChangeBookSourceDialog() : SourceDialog(false) {
     }
 
     override val viewModel: ChangeBookSourceViewModel by viewModels()
-    private val waitDialog by lazy { WaitDialog(requireContext()) }
+    private var waitDialog: WaitDialog? = null
+    private var request: Coroutine<*>? = null
 
     override fun selectSource(searchBook: SearchBook) {
-        if (searchBook.bookUrl == oldBookUrl) return
-        val oldBookType = callBack?.oldBook?.type ?: 0
-        if (searchBook.sameBookTypeLocal(oldBookType)) {
-            changeSource(searchBook) {
-                dismissAllowingStateLoss()
-            }
-        } else {
-            alert(
-                titleResource = R.string.book_type_different,
-                messageResource = R.string.soure_change_source
-            ) {
-                okButton {
-                    changeSource(searchBook) {
-                        dismissAllowingStateLoss()
-                    }
-                }
-                cancelButton()
+        val previous = oldBookUrl
+        when (sourceChoice(callBack?.oldBook?.type ?: 0, searchBook.type, searchBook.bookUrl == previous)) {
+            SourceChoice.Ignore -> return
+            SourceChoice.Switch -> changeSource(searchBook, previous)
+            SourceChoice.Confirm -> confirm(R.string.book_type_different,
+                getString(R.string.soure_change_source), false) {
+                if (oldBookUrl == previous) changeSource(searchBook, previous)
             }
         }
     }
 
-    private fun changeSource(searchBook: SearchBook, onSuccess: (() -> Unit)? = null) {
-        waitDialog.setText(R.string.load_toc)
-        waitDialog.show()
+    private fun changeSource(searchBook: SearchBook, previous: String?) {
+        request?.cancel()
+        waitDialog?.dismiss()
+        val wait = WaitDialog(requireContext()).setText(R.string.load_toc)
+        waitDialog = wait
+        wait.show()
         val book = viewModel.bookMap[searchBook.primaryStr()] ?: searchBook.toBook()
-        val coroutine = viewModel.getToc(book, { toc, source ->
-            waitDialog.dismiss()
-            callBack?.changeTo(source, book, toc)
-            onSuccess?.invoke()
+        request = viewModel.getToc(book, { toc, source ->
+            wait.dismiss()
+            if (oldBookUrl == previous) {
+                callBack?.changeTo(source, book, toc)
+                dismissAllowingStateLoss()
+            }
         }, {
-            waitDialog.dismiss()
+            wait.dismiss()
             AppLog.put("换源获取目录出错\n$it", it, true)
         })
-        waitDialog.setOnCancelListener {
-            coroutine.cancel()
-        }
+        wait.setOnCancelListener { request?.cancel() }
+    }
+
+    override fun onDestroyView() {
+        request?.cancel()
+        waitDialog?.dismiss()
+        waitDialog = null
+        super.onDestroyView()
     }
 
     interface CallBack {

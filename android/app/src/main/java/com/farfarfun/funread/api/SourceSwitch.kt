@@ -7,6 +7,8 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.model.ReadBook
 
+internal enum class SourceChoice { Ignore, Confirm, Switch }
+
 internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
     require(toc.isNotEmpty() && toc.all { it.bookUrl == book.bookUrl }) { "换源目录为空或与书籍不匹配" }
     val previous = this

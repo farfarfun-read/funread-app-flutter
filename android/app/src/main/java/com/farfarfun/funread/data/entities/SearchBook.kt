@@ -113,10 +113,6 @@ data class SearchBook(
         return origin + bookUrl
     }
 
-    fun sameBookTypeLocal(bookType: Int): Boolean {
-        return type and BookType.allBookTypeLocal == bookType and BookType.allBookTypeLocal
-    }
-
     fun toBook() = Book(
         name = name,
         author = author,
