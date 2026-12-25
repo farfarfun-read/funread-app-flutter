@@ -54,7 +54,7 @@ void main() {
     expect(calls.last.arguments, '++$url');
     await tester.enterText(field, '--$url');
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('--https'));
+    await tester.tap(find.textContaining('--https://www.zhaishuyuan.com'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, '--$url');
     await tester.tap(find.byTooltip('扫码'));

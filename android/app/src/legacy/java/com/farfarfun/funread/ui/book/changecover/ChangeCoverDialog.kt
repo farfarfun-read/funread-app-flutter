@@ -6,8 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
-import androidx.lifecycle.Lifecycle.State.STARTED
-import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.databinding.DialogChangeCoverBinding
@@ -15,10 +13,6 @@ import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /**
  * 换封面
@@ -52,23 +46,13 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
         viewModel.initData(arguments)
         initMenu()
         adapter.attach(binding.recyclerView)
-        initData()
+        viewModel.items.observe(viewLifecycleOwner) { adapter.setItems(it) }
     }
 
     private fun initMenu() {
         binding.toolBar.inflateMenu(R.menu.change_cover)
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener(this)
-    }
-
-    private fun initData() {
-        lifecycleScope.launch {
-            lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
-            viewModel.dataFlow.conflate().collect {
-                adapter.setItems(it)
-                delay(1000)
-            }
-        }
     }
 
     override fun observeLiveBus() {

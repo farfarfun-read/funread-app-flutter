@@ -139,3 +139,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_searchResultI
 ) -> jint {
     crate::api::pages::search_result_index(requested, count)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_coverCandidate(
+    mut env: JNIEnv,
+    _object: JObject,
+    fields: JObjectArray,
+) -> jboolean {
+    if env.get_array_length(&fields).ok() != Some(5) {
+        return 0;
+    }
+    let Some(values) = (0..5)
+        .map(|i| key_at(&mut env, &fields, i))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return 0;
+    };
+    crate::api::search::cover_candidate(&values[0], &values[1], &values[2], &values[3], &values[4])
+        as jboolean
+}

@@ -36,6 +36,7 @@ internal object NativeCore {
     external fun sourceChoice(current: Int, next: Int, sameUrl: Boolean): Int
     external fun sourceType(kind: Int): Int
     external fun searchResultIndex(requested: Int, count: Int): Int
+    external fun coverCandidate(fields: Array<String>): Boolean
     external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int

@@ -27,9 +27,8 @@ void main() {
       calls.add(call);
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      await tester.pumpWidget(const MaterialApp(home: ShelfScreen()));
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ShelfScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Chapter 1'), findsOneWidget);
     expect(find.text('8'), findsOneWidget);

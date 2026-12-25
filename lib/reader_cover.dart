@@ -47,7 +47,9 @@ class _ReaderCoverState extends State<ReaderCover> {
   void initState() {
     super.initState();
     if (widget.settings['defaultOnly'] != true && widget.path?.isNotEmpty == true &&
-        widget.path != 'use_default_cover') _load();
+        widget.path != 'use_default_cover') {
+      _load();
+    }
   }
 
   Future<void> _load() async {

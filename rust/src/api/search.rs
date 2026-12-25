@@ -89,9 +89,27 @@ pub(crate) fn merge(key: &[u8], precision: bool, previous: usize, rows: &[Row]) 
     out
 }
 
+pub(crate) fn cover_candidate(
+    name: &[u8],
+    author: &[u8],
+    title: &[u8],
+    credit: &[u8],
+    cover: &[u8],
+) -> bool {
+    !cover.is_empty() && name == title && author == credit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_requires_the_same_title_and_author_and_a_nonempty_path() {
+        assert!(cover_candidate(b"A", b"B", b"A", b"B", b" "));
+        assert!(!cover_candidate(b"A", b"B", b"A", b"B", b""));
+        assert!(!cover_candidate(b"A", b"B", b"AA", b"B", b"url"));
+        assert!(!cover_candidate(b"A", b"B", b"A", b"BB", b"url"));
+    }
 
     #[test]
     fn scope_keeps_source_names_verbatim_and_trims_only_groups() {

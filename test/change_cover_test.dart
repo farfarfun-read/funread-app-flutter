@@ -21,19 +21,23 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'artwork') return coverFixture();
       if (call.method == 'config') {
-        return {'accent': 0xff333333, 'background': 0xffffffff, 'text': 0xff111111, 'primary': 0xff000000, 'labels': {'cover': '封面'}};
+        final pixel = coverFixture()['image'];
+        return {
+          'accent': 0xff333333, 'background': 0xffffffff, 'text': 0xff111111, 'primary': 0xff000000,
+          'stop': pixel, 'refresh': pixel,
+          'labels': {'cover': '封面', 'stop': '停止', 'refresh': '刷新', 'title': '更换封面'},
+        };
       }
       if (call.method == 'preview') {
         previews.add(call.arguments);
         return null;
       }
-      if (call.method == 'ready') return rows;
+      if (call.method == 'ready') return {'rows': rows, 'loading': false};
       calls.add(call);
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      final covers = find.byType(ReaderCover);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final covers = find.byType(ReaderCover);
     Future<void> showGrid(double width, double density) async {
       await tester.pumpWidget(MaterialApp(home: MediaQuery(
         data: MediaQueryData(devicePixelRatio: density),
@@ -54,13 +58,22 @@ void main() {
     expect(tester.getSize(covers.first), const Size(80, 112));
     expect(tester.getTopLeft(covers.at(3)).dx, tester.getTopLeft(covers.first).dx);
     await tester.tap(covers.first, warnIfMissed: false);
-    expect(calls.single.arguments, {'url': 'book0', 'cover': 'use_default_cover'});
+    expect(calls.single.arguments, {'url': 'book0', 'origin': 'origin0', 'cover': 'use_default_cover'});
+    await tester.tap(find.byTooltip('刷新'));
+    expect(calls.last.arguments, false);
     await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      MethodCall('rows', [rows.first, rows.last, rows[1]])), null);
+      MethodCall('update', {'rows': rows, 'loading': true})), null);
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.tap(find.byTooltip('停止'));
+    expect(calls.last.method, 'toggle');
+    expect(calls.last.arguments, true);
+    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
+      MethodCall('update', {'loading': false, 'rows': [rows.first, rows.last, rows[1]]})), null);
     await tester.pumpAndSettle();
     expect(find.text('Source 2'), findsNothing);
     await tester.tap(find.text('Source 3'));
     expect(calls.last.method, 'select');
-    expect(calls.last.arguments, {'url': 'book3', 'cover': 'cover3'});
+    expect(calls.last.arguments, {'url': 'book3', 'origin': 'origin3', 'cover': 'cover3'});
   });
 }

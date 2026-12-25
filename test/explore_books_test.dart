@@ -23,9 +23,8 @@ void main() {
       calls.add(call);
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      Future<void> event(String method, Object data) async {
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> event(String method, Object data) async {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, data)), null);
       await tester.pump();
