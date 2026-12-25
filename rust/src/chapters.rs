@@ -4,6 +4,29 @@ use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_layoutUpdate(
+    _env: JNIEnv,
+    _object: JObject,
+    offset: jint,
+    index: jint,
+    start: jint,
+    length: jint,
+    position: jint,
+    available: jboolean,
+    scroll_page: jint,
+) -> jint {
+    layout_update(
+        offset,
+        index,
+        start,
+        length,
+        position,
+        available != 0,
+        scroll_page,
+    )
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterStep(
     env: JNIEnv,
     _object: JObject,

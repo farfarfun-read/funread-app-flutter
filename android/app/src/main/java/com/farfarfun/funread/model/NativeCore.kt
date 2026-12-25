@@ -322,6 +322,8 @@ internal object NativeCore {
     external fun titleNumber(text: CharArray): Int
     external fun chineseNumber(text: CharArray): Int
     external fun scriptChapter(text: CharArray): String?
+    external fun layoutUpdate(offset: Int, index: Int, start: Int, length: Int, position: Int,
+        available: Boolean, scrollPage: Int): Int
     external fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,
         loaded: Boolean, update: Boolean, inPlace: Boolean): IntArray?
     external fun chapterWindow(current: Int, oldSize: Int, newSize: Int): IntArray?

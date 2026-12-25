@@ -4,6 +4,10 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.model.NativeCore
 import java.time.LocalDate
 
+internal fun layoutUpdate(offset: Int, index: Int, start: Int, length: Int, position: Int,
+    available: Boolean, scrollPage: Int) =
+    NativeCore.layoutUpdate(offset, index, start, length, position, available, scrollPage)
+
 internal fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,
     loaded: Boolean, update: Boolean, inPlace: Boolean) = checkNotNull(
     NativeCore.chapterStep(current, total, forward, position, loaded, update, inPlace)

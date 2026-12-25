@@ -4,6 +4,14 @@ import com.farfarfun.funread.data.entities.BookChapter
 import java.time.LocalDate
 import java.time.Period
 
+internal fun layoutUpdate(offset: Int, index: Int, start: Int, length: Int, position: Int,
+    available: Boolean, scrollPage: Int): Int {
+    if (offset == 1 && index in 0..1) return 1
+    if (offset != 0) return 0
+    val first = !available && position in start until start + length
+    return (if (first) 1 else 0) + (if (maxOf(index - 3, 0) < scrollPage) 2 else 0)
+}
+
 internal fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,
     loaded: Boolean, update: Boolean, inPlace: Boolean): IntArray {
     val delta = if (forward) 1 else -1

@@ -224,19 +224,6 @@ data class TextPage(
         return textChapter
     }
 
-    /**
-     * 判断章节字符位置是否在这一页中
-     *
-     * @param chapterPos 章节字符位置
-     * @return
-     */
-    fun containPos(chapterPos: Int): Boolean {
-        val line = lines.first()
-        val startPos = line.chapterPosition
-        val endPos = startPos + charSize
-        return chapterPos in startPos..<endPos
-    }
-
     fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
         canvas.withTranslation(0f, relativeOffset) {
             for (line in lines) {

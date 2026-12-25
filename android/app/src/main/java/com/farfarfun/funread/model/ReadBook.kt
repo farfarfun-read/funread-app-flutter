@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model
 
 import com.farfarfun.funread.api.chapterStep
+import com.farfarfun.funread.api.layoutUpdate
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
@@ -48,8 +49,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -57,7 +57,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
 
 
 @Suppress("MemberVisibilityCanBePrivate")
@@ -617,75 +616,9 @@ object ReadBook : CoroutineScope by MainScope() {
         }
         chapterLoadingJobs[chapter.index]?.cancel()
         val job = Coroutine.async(this, start = CoroutineStart.LAZY) {
-            val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            val displayTitle = chapter.getDisplayTitle(
-                contentProcessor.getTitleReplaceRules(),
-                book.getUseReplaceRule()
-            )
-            val contents = contentProcessor
-                .getContent(book, chapter, content, includeTitle = false)
-            ensureActive()
-            val textChapter = ChapterProvider.getTextChapterAsync(
-                this, book, chapter, displayTitle, contents, simulatedChapterSize
-            )
-            when (val offset = chapter.index - durChapterIndex) {
-                0 -> curChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureActive()
-                        curTextChapter = textChapter
-                    }
-                    callBack?.upMenuView()
-                    var available = false
-                    for (page in textChapter.layoutChannel) {
-                        val index = page.index
-                        if (!available && page.containPos(durChapterPos)) {
-                            if (upContent) {
-                                callBack?.upContent(offset, resetPageOffset)
-                            }
-                            available = true
-                        }
-                        if (upContent && isScroll) {
-                            if (max(index - 3, 0) < durPageIndex) {
-                                callBack?.upContent(offset, false)
-                            }
-                        }
-                        callBack?.onLayoutPageCompleted(index, page)
-                    }
-                    if (upContent) callBack?.upContent(offset, !available && resetPageOffset)
-                    curPageChanged()
-                    callBack?.contentLoadFinish()
-                }
-
-                -1 -> prevChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureActive()
-                        prevTextChapter = textChapter
-                    }
-                    textChapter.layoutChannel.receiveAsFlow().collect()
-                    if (upContent) callBack?.upContent(offset, resetPageOffset)
-                }
-
-                1 -> nextChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureActive()
-                        nextTextChapter = textChapter
-                    }
-                    for (page in textChapter.layoutChannel) {
-                        if (page.index > 1) {
-                            continue
-                        }
-                        if (upContent) callBack?.upContent(offset, resetPageOffset)
-                    }
-                }
-            }
-
-            return@async
+            publishChapter(this, book, chapter, content, upContent, resetPageOffset, false)
         }.onError {
-            if (it is CancellationException) {
-                return@onError
-            }
-            AppLog.put("ChapterProvider ERROR", it)
-            appCtx.toastOnUi("ChapterProvider ERROR:\n${it.stackTraceStr}")
+            reportLayoutError(it)
         }.onSuccess {
             success?.invoke()
         }
@@ -704,73 +637,73 @@ object ReadBook : CoroutineScope by MainScope() {
         if (chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
             return
         }
-        kotlin.runCatching {
-            val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            val displayTitle = chapter.getDisplayTitle(
-                contentProcessor.getTitleReplaceRules(),
-                book.getUseReplaceRule()
-            )
-            val contents = contentProcessor
-                .getContent(book, chapter, content, includeTitle = false)
-            val textChapter = ChapterProvider.getTextChapterAsync(
-                this@ReadBook, book, chapter, displayTitle, contents, simulatedChapterSize
-            )
-            when (val offset = chapter.index - durChapterIndex) {
-                0 -> {
-                    curTextChapter?.cancelLayout()
-                    withContext(Main) {
-                        curTextChapter = textChapter
-                    }
-                    callBack?.upMenuView()
-                    var available = false
-                    for (page in textChapter.layoutChannel) {
-                        val index = page.index
-                        if (!available && page.containPos(durChapterPos)) {
-                            if (upContent) {
-                                callBack?.upContent(offset, resetPageOffset)
-                            }
-                            available = true
-                        }
-                        if (upContent && isScroll) {
-                            if (max(index - 3, 0) < durPageIndex) {
-                                callBack?.upContent(offset, false)
-                            }
-                        }
-                        callBack?.onLayoutPageCompleted(index, page)
-                    }
-                    if (upContent) callBack?.upContent(offset, !available && resetPageOffset)
-                    curPageChanged()
-                    callBack?.contentLoadFinish()
-                }
+        runCatching {
+            publishChapter(this, book, chapter, content, upContent, resetPageOffset, true)
+        }.onFailure(::reportLayoutError)
+    }
 
-                -1 -> {
-                    prevTextChapter?.cancelLayout()
-                    withContext(Main) {
-                        prevTextChapter = textChapter
-                    }
-                    textChapter.layoutChannel.receiveAsFlow().collect()
-                    if (upContent) callBack?.upContent(offset, resetPageOffset)
-                }
+    private fun reportLayoutError(error: Throwable) {
+        if (error is CancellationException) return
+        AppLog.put("ChapterProvider ERROR", error)
+        appCtx.toastOnUi("ChapterProvider ERROR:\n${error.stackTraceStr}")
+    }
 
-                1 -> {
-                    nextTextChapter?.cancelLayout()
-                    withContext(Main) {
-                        nextTextChapter = textChapter
-                    }
-                    for (page in textChapter.layoutChannel) {
-                        if (page.index > 1) {
-                            continue
-                        }
-                        if (upContent) callBack?.upContent(offset, resetPageOffset)
-                    }
+    private suspend fun publishChapter(
+        scope: CoroutineScope, book: Book, chapter: BookChapter, content: String,
+        update: Boolean, reset: Boolean, replace: Boolean
+    ) {
+        val processor = ContentProcessor.get(book.name, book.origin)
+        val title = chapter.getDisplayTitle(processor.getTitleReplaceRules(), book.getUseReplaceRule())
+        val contents = processor.getContent(book, chapter, content, includeTitle = false)
+        currentCoroutineContext().ensureActive()
+        suspend fun publish(offset: Int): Boolean {
+            val text = withContext(Main) {
+                ensureActive()
+                if (ReadBook.book?.bookUrl != book.bookUrl) throw CancellationException("Book changed")
+                if (chapter.index - durChapterIndex != offset) return@withContext null
+                if (replace) textChapter(offset)?.cancelLayout()
+                val result = ChapterProvider.getTextChapterAsync(
+                    scope, book, chapter, title, contents, simulatedChapterSize
+                )
+                when (offset) {
+                    -1 -> prevTextChapter = result
+                    0 -> curTextChapter = result
+                    1 -> nextTextChapter = result
                 }
+                result
+            } ?: return false
+            if (offset == 0) callBack?.upMenuView()
+            var available = false
+            for (page in text.layoutChannel) {
+                if (offset == -1 || textChapter(offset) !== text) continue
+                val action = layoutUpdate(offset, page.index, page.chapterPosition, page.charSize,
+                    durChapterPos, available, if (offset == 0 && update && isScroll) durPageIndex else -1)
+                if (action and 1 != 0) {
+                    if (update) callBack?.upContent(offset, reset)
+                    available = true
+                }
+                if (action and 2 != 0) callBack?.upContent(offset, false)
+                if (offset == 0) callBack?.onLayoutPageCompleted(page.index, page)
             }
-        }.onFailure {
-            if (it is CancellationException) {
-                return@onFailure
+            if (textChapter(offset) !== text) return true
+            if (update && offset != 1) callBack?.upContent(offset, !available && reset)
+            if (offset == 0) {
+                curPageChanged()
+                callBack?.contentLoadFinish()
             }
-            AppLog.put("ChapterProvider ERROR", it)
-            appCtx.toastOnUi("ChapterProvider ERROR:\n${it.stackTraceStr}")
+            return true
+        }
+        // Waiting for a slot may turn a prefetched chapter into the current one.
+        while (true) {
+            val offset = chapter.index - durChapterIndex
+            val lock = when (offset) {
+                -1 -> prevChapterLoadingLock
+                0 -> curChapterLoadingLock
+                1 -> nextChapterLoadingLock
+                else -> return
+            }
+            val done = if (replace) publish(offset) else lock.withLock { publish(offset) }
+            if (done) return
         }
     }
 

@@ -50,6 +50,16 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun chapterLayoutPreservesExclusiveEndsAndScrollLookahead() {
+        for (index in 0..8) for (position in 9..14) for (available in listOf(false, true)) {
+            val flags = NativeCore.layoutUpdate(0, index, 10, 4, position, available, 3)
+            assertEquals(!available && position in 10..13, flags and 1 != 0)
+            assertEquals(maxOf(0, index - 3) < 3, flags and 2 != 0)
+            assertEquals(index <= 1, NativeCore.layoutUpdate(1, index, 10, 4, position, available, 3) == 1)
+        }
+    }
+
+    @Test
     fun chapterStepMatchesBothDirectionsAndRefreshModes() {
         val options = listOf(false, true)
         for (chapter in 0..3) for (forward in options) for (loaded in options) {

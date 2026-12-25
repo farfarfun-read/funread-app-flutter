@@ -4,6 +4,27 @@ pub(crate) fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
     url.starts_with(title)
 }
 
+// Bit 0 publishes the first matching page or an adjacent preview. Bit 1 refreshes scroll without resetting its offset.
+pub(crate) fn layout_update(
+    offset: i32,
+    index: i32,
+    start: i32,
+    length: i32,
+    position: i32,
+    available: bool,
+    scroll_page: i32,
+) -> i32 {
+    match offset {
+        1 => i32::from((0..=1).contains(&index)),
+        0 => {
+            let first = !available && position >= start && position.saturating_sub(start) < length;
+            let scroll = index.saturating_sub(3).max(0) < scroll_page;
+            i32::from(first) | (i32::from(scroll) << 1)
+        }
+        _ => 0,
+    }
+}
+
 // Return the target, position, adjacent preload and whether to refresh immediately.
 // A previous chapter without a layout needs the last-page sentinel until pagination.
 pub(crate) fn chapter_step(
@@ -336,6 +357,17 @@ pub(crate) fn match_chapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_updates_hit_once_and_keep_scroll_and_preview_boundaries() {
+        assert_eq!(layout_update(0, 3, 7, 2, 7, false, 1), 3);
+        assert_eq!(layout_update(0, 3, 7, 2, 9, false, 1), 2);
+        assert_eq!(layout_update(0, 4, 7, 2, 8, true, 1), 0);
+        assert_eq!(layout_update(0, 4, 7, 2, 8, false, -1), 1);
+        assert_eq!(layout_update(1, 1, 0, 1, 0, true, 1), 1);
+        assert_eq!(layout_update(1, 2, 0, 1, 0, false, 1), 0);
+        assert_eq!(layout_update(-1, 0, 0, 1, 0, false, 1), 0);
+    }
 
     #[test]
     fn chapter_steps_keep_the_requested_anchor_and_refresh_only_in_place() {
