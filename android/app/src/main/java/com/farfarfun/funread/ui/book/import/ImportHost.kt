@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.api.archiveBooks
-import com.farfarfun.funread.api.archivedShelfBook
+import com.farfarfun.funread.api.shelfFile
+import com.farfarfun.funread.api.downloadedArchive
+import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.api.importArchiveEntry
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.chooseOption
@@ -67,13 +69,24 @@ abstract class ImportHost<VM : ViewModel> :
 
     abstract fun onSearchTextChange(newText: String?)
 
-    protected fun startReadBook(book: Book) {
+    private fun startReadBook(book: Book) {
         startActivityForBook(book)
     }
 
-    protected fun onArchiveFileClick(fileDoc: FileDoc) {
+    protected fun openShelfFile(name: String, local: FileDoc? = null, missing: (() -> Unit)? = null) {
         lifecycleScope.launch {
-            runCatching { withContext(IO) { archiveBooks(fileDoc) } }.onSuccess { names ->
+            runCatching {
+                if (!ArchiveUtils.isArchive(name)) {
+                    val book = withContext(IO) { shelfFile(name, local) }
+                    if (book == null) toastOnUi(R.string.no_book_found_bookshelf) else startReadBook(book)
+                    return@launch
+                }
+                val fileDoc = local ?: withContext(IO) { downloadedArchive(name) }
+                if (fileDoc == null) {
+                    if (missing != null) missing() else toastOnUi(R.string.archive_not_found)
+                    return@launch
+                }
+                val names = withContext(IO) { archiveBooks(fileDoc) }
                 when (names.size) {
                     0 -> toastOnUi(R.string.unsupport_archivefile_entry)
                     1 -> openArchiveEntry(fileDoc, names.single())
@@ -88,7 +101,11 @@ abstract class ImportHost<VM : ViewModel> :
 
     private fun openArchiveEntry(file: FileDoc, name: String) {
         lifecycleScope.launch {
-            val existing = withContext(IO) { archivedShelfBook(name) }
+            val existing = runCatching { withContext(IO) { shelfFile(name) } }.getOrElse {
+                ensureActive()
+                toastOnUi(it.localizedMessage)
+                return@launch
+            }
             if (existing != null) {
                 startReadBook(existing)
                 return@launch

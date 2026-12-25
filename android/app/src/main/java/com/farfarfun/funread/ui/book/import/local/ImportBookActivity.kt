@@ -13,7 +13,6 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
@@ -21,7 +20,6 @@ import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isUri
@@ -278,19 +276,5 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         showCount(adapter.selected.size, adapter.checkableCount)
     }
 
-    override fun startRead(fileDoc: FileDoc) {
-        if (!ArchiveUtils.isArchive(fileDoc.name)) {
-            appDb.bookDao.getBookByFileName(fileDoc.name)?.let {
-                val filePath = fileDoc.toString()
-                if (it.bookUrl != filePath) {
-                    it.bookUrl = filePath
-                    appDb.bookDao.insert(it)
-                }
-                startReadBook(it)
-            }
-        } else {
-            onArchiveFileClick(fileDoc)
-        }
-    }
-
+    override fun startRead(fileDoc: FileDoc) = openShelfFile(fileDoc.name, fileDoc)
 }

@@ -2,24 +2,28 @@ package com.farfarfun.funread.api
 
 import android.net.Uri
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
-import com.farfarfun.funread.model.analyzeRule.CustomUrl
-import com.farfarfun.funread.model.remote.RemoteBook
-import com.farfarfun.funread.model.remote.RemoteBookWebDav
-import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.getExportFileName
+import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.model.remote.RemoteBook
+import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.UrlUtil
-import kotlinx.coroutines.ensureActive
+import com.farfarfun.funread.utils.find
+import java.util.concurrent.Callable
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 
 internal class WebFile(val bookUrl: String, val url: String, val name: String) {
     val kind = fileKind(name)
@@ -47,7 +51,31 @@ internal fun archiveBooks(file: FileDoc) =
 
 internal fun archiveBooks(uri: Uri) = archiveBooks(FileDoc.fromUri(uri, false))
 
-internal fun archivedShelfBook(name: String) = appDb.bookDao.getBookByFileName(name)
+internal fun shelfFile(name: String, local: FileDoc? = null): Book? {
+    val dao = appDb.bookDao
+    return appDb.runInTransaction(Callable {
+        val path = local?.toString()
+        if (local != null) {
+            require(!local.isDir && local.name == name)
+            val current = dao.getBook(local.toString())
+            if (current != null) {
+                check(current.isLocal && current.originName == name) { "文件地址已被其他书籍使用" }
+                return@Callable current
+            }
+        }
+        val book = dao.getBookByFileName(name)?.takeIf { it.isLocal } ?: return@Callable null
+        if (path != null) {
+            book.bookUrl = path
+            dao.insert(book)
+        }
+        book
+    })
+}
+
+internal fun downloadedArchive(name: String): FileDoc? {
+    val root = checkNotNull(AppConfig.defaultBookTreeUri) { "没有设置书籍保存位置" }
+    return FileDoc.fromUri(Uri.parse(root), true).find(name)?.takeUnless { it.isDir }
+}
 
 internal fun importArchiveEntry(uri: Uri, entry: String, book: Book? = null): Book {
     require(fileKind(entry) == FileKind.BOOK)

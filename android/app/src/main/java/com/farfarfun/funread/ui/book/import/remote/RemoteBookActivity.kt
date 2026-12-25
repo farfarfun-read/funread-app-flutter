@@ -1,15 +1,12 @@
 package com.farfarfun.funread.ui.book.import.remote
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.model.remote.RemoteBook
@@ -17,9 +14,6 @@ import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.ArchiveUtils
-import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.find
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import kotlinx.coroutines.delay
@@ -179,33 +173,12 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         viewModel.updateCallBackFlow(newText)
     }
 
-    private fun showRemoteBookDownloadAlert(
-        remoteBook: RemoteBook,
-        onDownloadFinish: (() -> Unit)? = null
-    ) {
-        readerConfirmation(R.string.draw, getString(R.string.archive_not_found)) { yes ->
-            if (yes == true) viewModel.addToBookshelf(setOf(remoteBook)) { completed ->
-                if (completed.isNotEmpty()) onDownloadFinish?.invoke()
-            }
-        }
-    }
-
     override fun startRead(remoteBook: RemoteBook) {
-        val downloadFileName = remoteBook.filename
-        if (!ArchiveUtils.isArchive(downloadFileName)) {
-            appDb.bookDao.getBookByFileName(downloadFileName)?.let {
-                startReadBook(it)
-            }
-        } else {
-            AppConfig.defaultBookTreeUri ?: return
-            val downloadArchiveFileDoc = FileDoc.fromUri(Uri.parse(AppConfig.defaultBookTreeUri), true)
-                .find(downloadFileName)
-            if (downloadArchiveFileDoc == null) {
-                showRemoteBookDownloadAlert(remoteBook) {
-                    startRead(remoteBook)
+        openShelfFile(remoteBook.filename) {
+            readerConfirmation(R.string.draw, getString(R.string.archive_not_found)) { yes ->
+                if (yes == true) viewModel.addToBookshelf(setOf(remoteBook)) { completed ->
+                    if (completed.isNotEmpty()) openShelfFile(remoteBook.filename)
                 }
-            } else {
-                onArchiveFileClick(downloadArchiveFileDoc)
             }
         }
     }

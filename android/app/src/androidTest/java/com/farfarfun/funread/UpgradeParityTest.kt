@@ -442,6 +442,8 @@ class UpgradeParityTest {
             assertEquals(entry, folder.resolve(entry).readText())
             check(imported.originName == entry)
             val good = com.farfarfun.funread.utils.FileDoc.fromFile(folder.resolve(entry))
+            assertEquals(imported.bookUrl, com.farfarfun.funread.api.shelfFile(entry, good)?.bookUrl)
+            check(runCatching { com.farfarfun.funread.api.shelfFile("other.txt", good) }.isFailure)
             val empty = folder.resolve("CIEmpty.txt").apply { check(createNewFile()) }
             val bad = com.farfarfun.funread.utils.FileDoc.fromFile(empty)
             val dir = com.farfarfun.funread.utils.FileDoc.fromFile(folder)
