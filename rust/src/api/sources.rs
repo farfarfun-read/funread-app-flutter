@@ -1,5 +1,20 @@
 use std::cmp::Reverse;
 
+// GroupList and SourceFilter ordinals. Only RSS treats whitespace as an empty query.
+pub(crate) fn source_filter(list: i32, shortcut: i32, query: &[u16]) -> i32 {
+    if !(0..=2).contains(&list) || !(0..=6).contains(&shortcut) {
+        return -1;
+    }
+    if query.is_empty() || (list == 1 && crate::codec::trim_utf16(query).is_empty()) {
+        return 0;
+    }
+    match (list, shortcut) {
+        (_, 4) | (0, 1..=6) | (1, 1..=3) => shortcut,
+        _ if query.starts_with(&[103, 114, 111, 117, 112, 58]) => 7,
+        _ => 8,
+    }
+}
+
 // Only a live edit may reuse its own key. A new rule or rename needs a free key.
 pub(crate) fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: bool) -> i32 {
     if editing && !exists {
@@ -286,6 +301,26 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_filter_distinguishes_localized_commands_from_plain_search() {
+        let query = "雪".encode_utf16().collect::<Vec<_>>();
+        for list in 0..=2 {
+            assert_eq!(source_filter(list, 0, &[]), 0);
+            assert_eq!(source_filter(list, 4, &query), 4);
+            assert_eq!(
+                source_filter(list, 0, &"group:雪".encode_utf16().collect::<Vec<_>>()),
+                7
+            );
+            assert_eq!(source_filter(list, 0, &[0xd800]), 8);
+        }
+        assert_eq!(source_filter(1, 0, &[0x3000]), 0);
+        assert_eq!(source_filter(0, 0, &[0x3000]), 8);
+        assert_eq!(source_filter(1, 5, &query), 8);
+        assert_eq!(source_filter(0, 5, &query), 5);
+        assert_eq!(source_filter(2, 1, &query), 8);
+        assert_eq!(source_filter(3, 0, &query), -1);
+    }
 
     #[test]
     fn rule_edits_cannot_replace_a_different_row_or_revive_a_deleted_rule() {

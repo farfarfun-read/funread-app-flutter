@@ -366,3 +366,5 @@ Flutter RuleListScreen 接管字典与 TXT 目录管理的顶部操作和目录�
 来源和规则删除经 confirmRemoval 复用 Flutter readerPrompt。单项取消时不修改选择集；批量操作在展示确认窗口前固定当前可见目标，确认后不会改用刷新后的选择集。字典批量删除沿用原版直接执行路径。
 
 替换规则排序沿用 Room 的 sortOrder 列映射。Kotlin 中的 order 仅是实体属性，不修改数据库版本或表结构。
+
+三类管理列表由 SourceLists 提供数据和分组订阅。平台把本地化菜单文字映射到标识，Rust source_filter 按列表区分普通查询、分组前缀、启停、登录和发现过滤。Room 保留原版的模糊匹配及排序。宿主仍负责生命周期订阅和展示，业务存储仍依赖 Room。

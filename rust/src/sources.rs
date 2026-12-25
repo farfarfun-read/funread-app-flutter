@@ -5,6 +5,17 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceFilter(
+    env: JNIEnv,
+    _object: JObject,
+    list: jint,
+    shortcut: jint,
+    query: JCharArray,
+) -> jint {
+    crate::content::read(&env, &query).map_or(-1, |text| source_filter(list, shortcut, &text))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleWrite(
     _env: JNIEnv,
     _object: JObject,

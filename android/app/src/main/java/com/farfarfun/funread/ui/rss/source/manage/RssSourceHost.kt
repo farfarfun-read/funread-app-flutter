@@ -14,7 +14,10 @@ import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.rssSourceRows
+import com.farfarfun.funread.api.sourceGroups
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceBinding
 import com.farfarfun.funread.base.confirmRemoval
@@ -176,7 +179,7 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
 
     private fun initGroupFlow() {
         lifecycleScope.launch {
-            appDb.rssSourceDao.flowGroups().conflate().collect {
+            sourceGroups(GroupList.Rss).conflate().collect {
                 groups.clear()
                 groups.addAll(it)
                 upGroupMenu()
@@ -216,36 +219,7 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     private fun upSourceFlow(searchKey: String? = null) {
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
-            when {
-                searchKey.isNullOrBlank() -> {
-                    appDb.rssSourceDao.flowAll()
-                }
-
-                searchKey == getString(R.string.enabled) -> {
-                    appDb.rssSourceDao.flowEnabled()
-                }
-
-                searchKey == getString(R.string.disabled) -> {
-                    appDb.rssSourceDao.flowDisabled()
-                }
-
-                searchKey == getString(R.string.need_login) -> {
-                    appDb.rssSourceDao.flowLogin()
-                }
-
-                searchKey == getString(R.string.no_group) -> {
-                    appDb.rssSourceDao.flowNoGroup()
-                }
-
-                searchKey.startsWith("group:") -> {
-                    val key = searchKey.substringAfter("group:")
-                    appDb.rssSourceDao.flowGroupSearch(key)
-                }
-
-                else -> {
-                    appDb.rssSourceDao.flowSearch(searchKey)
-                }
-            }.catch {
+            rssSourceRows(searchKey.orEmpty(), sourceShortcut(searchKey)).catch {
                 AppLog.put("订阅源管理界面更新数据出错", it)
             }.flowOn(IO).conflate().collect {
                 displaySources(it)

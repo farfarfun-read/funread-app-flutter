@@ -15,7 +15,10 @@ import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.replaceRuleRows
+import com.farfarfun.funread.api.sourceGroups
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
 import com.farfarfun.funread.help.book.ContentProcessor
@@ -117,24 +120,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
         dataInit = false
         replaceRuleFlowJob?.cancel()
         replaceRuleFlowJob = lifecycleScope.launch {
-            when {
-                searchKey.isNullOrEmpty() -> {
-                    appDb.replaceRuleDao.flowAll()
-                }
-
-                searchKey == getString(R.string.no_group) -> {
-                    appDb.replaceRuleDao.flowNoGroup()
-                }
-
-                searchKey.startsWith("group:") -> {
-                    val key = searchKey.substringAfter("group:")
-                    appDb.replaceRuleDao.flowGroupSearch("%$key%")
-                }
-
-                else -> {
-                    appDb.replaceRuleDao.flowSearch("%$searchKey%")
-                }
-            }.catch {
+            replaceRuleRows(searchKey.orEmpty(), sourceShortcut(searchKey)).catch {
                 AppLog.put("替换规则管理界面更新数据出错", it)
             }.flowOn(IO).conflate().collect {
                 if (dataInit) {
@@ -149,7 +135,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
 
     private fun observeGroupData() {
         lifecycleScope.launch {
-            appDb.replaceRuleDao.flowGroups().collect {
+            sourceGroups(GroupList.Replace).collect {
                 groups.clear()
                 groups.addAll(it)
                 upGroupMenu()

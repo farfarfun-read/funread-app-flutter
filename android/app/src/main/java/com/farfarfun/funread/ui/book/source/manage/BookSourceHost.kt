@@ -22,7 +22,10 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.bookSourceRows
+import com.farfarfun.funread.api.sourceGroups
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.ActivityBookSourceBinding
 import com.farfarfun.funread.help.config.LocalConfig
@@ -256,44 +259,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     private fun upBookSource(searchKey: String? = null) {
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
-            when {
-                searchKey.isNullOrEmpty() -> {
-                    appDb.bookSourceDao.flowAll()
-                }
-
-                searchKey == getString(R.string.enabled) -> {
-                    appDb.bookSourceDao.flowEnabled()
-                }
-
-                searchKey == getString(R.string.disabled) -> {
-                    appDb.bookSourceDao.flowDisabled()
-                }
-
-                searchKey == getString(R.string.need_login) -> {
-                    appDb.bookSourceDao.flowLogin()
-                }
-
-                searchKey == getString(R.string.no_group) -> {
-                    appDb.bookSourceDao.flowNoGroup()
-                }
-
-                searchKey == getString(R.string.enabled_explore) -> {
-                    appDb.bookSourceDao.flowEnabledExplore()
-                }
-
-                searchKey == getString(R.string.disabled_explore) -> {
-                    appDb.bookSourceDao.flowDisabledExplore()
-                }
-
-                searchKey.startsWith("group:") -> {
-                    val key = searchKey.substringAfter("group:")
-                    appDb.bookSourceDao.flowGroupSearch(key)
-                }
-
-                else -> {
-                    appDb.bookSourceDao.flowSearch(searchKey)
-                }
-            }.map { data ->
+            bookSourceRows(searchKey.orEmpty(), sourceShortcut(searchKey)).map { data ->
                 hostMap.clear()
                 data.sourceOrder(sort, sortAscending, if (groupSourcesByDomain) ::getSourceHost else null)
             }.flowWithLifecycleAndDatabaseChange(
@@ -310,7 +276,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
     private fun initLiveDataGroup() {
         lifecycleScope.launch {
-            appDb.bookSourceDao.flowGroups()
+            sourceGroups(GroupList.Books)
                 .flowWithLifecycleAndDatabaseChange(
                     lifecycle,
                     table = AppDatabase.BOOK_SOURCE_TABLE_NAME
