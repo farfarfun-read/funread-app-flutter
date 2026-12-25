@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.PagePreview
+import com.farfarfun.funread.api.pageAvailable
+import com.farfarfun.funread.api.pagePreview
 import com.farfarfun.funread.api.pageTurn
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
@@ -12,16 +15,14 @@ class TextPageFactory(dataSource: DataSource) : PageFactory<TextPage>(dataSource
 
     private val keepSwipeTip = appCtx.getString(R.string.keep_swipe_tip)
 
-    override fun hasPrev(): Boolean = with(dataSource) {
-        return hasPrevChapter() || pageIndex > 0
-    }
+    override fun hasPrev() = available(-1)
+    override fun hasNext() = available(1)
+    override fun hasNextPlus() = available(2)
 
-    override fun hasNext(): Boolean = with(dataSource) {
-        return hasNextChapter() || (currentChapter != null && currentChapter?.isLastIndex(pageIndex) != true)
-    }
-
-    override fun hasNextPlus(): Boolean = with(dataSource) {
-        return hasNextChapter() || pageIndex < (currentChapter?.pageSize ?: 1) - 2
+    private fun available(relative: Int) = with(dataSource) {
+        val chapter = currentChapter
+        pageAvailable(relative, pageIndex, chapter?.pageSize ?: -1, chapter?.isCompleted == true,
+            if (relative < 0) hasPrevChapter() else hasNextChapter())
     }
 
     override fun moveToFirst() {
@@ -71,70 +72,30 @@ class TextPageFactory(dataSource: DataSource) : PageFactory<TextPage>(dataSource
             return TextPage().format()
         }
 
-    override val nextPage: TextPage
-        get() = with(dataSource) {
-            ReadBook.msg?.let {
-                return@with TextPage(text = it).format()
-            }
-            currentChapter?.let {
-                val pageIndex = pageIndex
-                if (pageIndex < it.pageSize - 1) {
-                    return@with it.getPage(pageIndex + 1)?.removePageAloudSpan()
-                        ?: TextPage(title = it.title).format()
-                }
-                if (!it.isCompleted) {
-                    return@with TextPage(title = it.title).format()
-                }
-            }
-            nextChapter?.let {
-                return@with it.getPage(0)?.removePageAloudSpan()
-                    ?: TextPage(title = it.title).format()
-            }
-            return TextPage().format()
-        }
+    override val nextPage get() = preview(1)
+    override val prevPage get() = preview(-1)
+    override val nextPlusPage get() = preview(2)
 
-    override val prevPage: TextPage
-        get() = with(dataSource) {
-            ReadBook.msg?.let {
-                return@with TextPage(text = it).format()
-            }
-            currentChapter?.let {
-                val pageIndex = pageIndex
-                if (pageIndex > 0) {
-                    return@with it.getPage(pageIndex - 1)?.removePageAloudSpan()
-                        ?: TextPage(title = it.title).format()
-                }
-                if (!it.isCompleted) {
-                    return@with TextPage(title = it.title).format()
-                }
-            }
-            prevChapter?.let {
-                return@with it.lastPage?.removePageAloudSpan()
-                    ?: TextPage(title = it.title).format()
-            }
-            return TextPage().format()
+    private fun preview(relative: Int): TextPage = with(dataSource) {
+        if (relative != 2) ReadBook.msg?.let { return@with TextPage(text = it).format() }
+        val current = currentChapter
+        val index = pageIndex
+        val target = pagePreview(relative, index, current?.pageSize ?: -1, current?.isCompleted == true)
+        val chapter = when (target) {
+            PagePreview.Loading -> null
+            PagePreview.Current, PagePreview.Title -> current
+            PagePreview.PreviousLast -> prevChapter
+            PagePreview.NextFirst, PagePreview.NextSecond -> nextChapter
+        } ?: return@with TextPage().format()
+        val page = when (target) {
+            PagePreview.Current -> chapter.getPage(index + relative)
+            PagePreview.PreviousLast -> chapter.lastPage
+            PagePreview.NextFirst -> chapter.getPage(0)
+            PagePreview.NextSecond -> chapter.getPage(1)
+            else -> null
         }
-
-    override val nextPlusPage: TextPage
-        get() = with(dataSource) {
-            currentChapter?.let {
-                val pageIndex = pageIndex
-                if (pageIndex < it.pageSize - 2) {
-                    return@with it.getPage(pageIndex + 2)?.removePageAloudSpan()
-                        ?: TextPage(title = it.title).format()
-                }
-                if (!it.isCompleted) {
-                    return@with TextPage(title = it.title).format()
-                }
-                nextChapter?.let { nc ->
-                    if (pageIndex < it.pageSize - 1) {
-                        return@with nc.getPage(0)?.removePageAloudSpan()
-                            ?: TextPage(title = nc.title).format()
-                    }
-                    return@with nc.getPage(1)?.removePageAloudSpan()
-                        ?: TextPage(text = keepSwipeTip).format()
-                }
-            }
-            return TextPage().format()
-        }
+        page?.removePageAloudSpan()
+            ?: if (target == PagePreview.NextSecond) TextPage(text = keepSwipeTip).format()
+            else TextPage(title = chapter.title).format()
+    }
 }

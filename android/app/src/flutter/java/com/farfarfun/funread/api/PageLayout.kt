@@ -3,6 +3,12 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.model.NativeCore
 
+internal fun pagePreview(relative: Int, index: Int, pages: Int, complete: Boolean) =
+    PagePreview.entries[NativeCore.pagePreview(relative, index, pages, complete)]
+
+internal fun pageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean, neighbor: Boolean) =
+    NativeCore.pageAvailable(relative, index, pages, complete, neighbor)
+
 internal fun pageTurn(
     forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
     loaded: Boolean, neighborComplete: Boolean, scroll: Boolean

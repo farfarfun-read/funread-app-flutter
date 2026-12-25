@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.api.pageDrag
+import com.farfarfun.funread.api.scrollStep
+import com.farfarfun.funread.api.turnDuration
 import com.farfarfun.funread.api.scrollOffset
 import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.api.bottomOffsets
@@ -24,6 +26,31 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
+    @Test
+    fun scrollingHandlesShortLastPagesAndFailedTurns() {
+        assumeTrue(NativeCore.available)
+        val result = IntArray(3)
+        for (height in listOf(0f, 100f, 800f, 800.75f)) {
+            for (offset in listOf(-801, -800, -400, -1, 0, 1, 800)) {
+                for (prev in listOf(false, true)) for (next in listOf(false, true)) {
+                    scrollStep(offset, height, 400, prev, next, result)
+                    val expected = when {
+                        !prev && offset > 0 -> intArrayOf(2, 0, 0)
+                        !next && offset < 0 && offset + height < 400 -> {
+                            val bottom = min(0, (400 - height).toInt())
+                            intArrayOf(2, bottom, bottom)
+                        }
+                        offset > 0 -> intArrayOf(-1, offset, 0)
+                        offset < -height -> intArrayOf(1, offset + height.toInt(), -height.toInt())
+                        else -> intArrayOf(0, offset, offset)
+                    }
+                    assertArrayEquals(expected, result)
+                }
+                assertEquals(220 * abs(offset) / 800, turnDuration(220, 400, 800, 0, offset))
+            }
+        }
+    }
+
     @Test
     fun inlinePicturesPreserveIntegerScalingCenteringAndPageBreaks() {
         assumeTrue(NativeCore.available)

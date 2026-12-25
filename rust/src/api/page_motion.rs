@@ -20,6 +20,40 @@ pub(crate) fn scroll_offset(
     }
 }
 
+// Direction, successful offset, and the offset to hold if the neighbor isn't ready.
+// A backward turn subtracts the newly loaded page height after the host switches pages.
+pub(crate) fn scroll_step(
+    offset: i32,
+    height: f32,
+    viewport: i32,
+    prev: bool,
+    next: bool,
+) -> [i32; 3] {
+    if offset > 0 {
+        return if prev { [-1, offset, 0] } else { [2, 0, 0] };
+    }
+    if !next && offset < 0 && offset as f32 + height < viewport as f32 {
+        let bottom = ((viewport as f32 - height) as i32).min(0);
+        return [2, bottom, bottom];
+    }
+    if (offset as f32) < -height {
+        return [
+            1,
+            offset.wrapping_add(height as i32),
+            (height as i32).wrapping_neg(),
+        ];
+    }
+    [0, offset, offset]
+}
+
+pub(crate) fn turn_duration(speed: i32, size: [i32; 2], delta: [i32; 2]) -> i32 {
+    let axis = usize::from(delta[0] == 0);
+    if size[axis] <= 0 {
+        return 0;
+    }
+    speed.wrapping_mul(delta[axis].wrapping_abs()) / size[axis]
+}
+
 pub(crate) fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
     let controls = |x: f32, y: f32| {
         let mx = (x + cx) / 2.0;
@@ -111,6 +145,19 @@ pub(crate) fn turn_delta(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrolling_keeps_fractional_edges_and_unavailable_neighbors() {
+        assert_eq!(scroll_step(1, 500.5, 400, false, true), [2, 0, 0]);
+        assert_eq!(scroll_step(1, 500.5, 400, true, true), [-1, 1, 0]);
+        assert_eq!(scroll_step(-500, 500.5, 400, true, true), [0, -500, -500]);
+        assert_eq!(scroll_step(-501, 500.5, 400, true, true), [1, -1, -500]);
+        assert_eq!(scroll_step(-501, 500.5, 400, true, false), [2, -100, -100]);
+        assert_eq!(scroll_step(-1, 200.0, 400, false, false), [2, 0, 0]);
+        assert_eq!(turn_duration(220, [400, 800], [-200, 800]), 110);
+        assert_eq!(turn_duration(220, [400, 800], [0, -200]), 55);
+        assert_eq!(turn_duration(220, [0, 0], [0, 1]), 0);
+    }
 
     #[test]
     fn curl_follows_both_axes_and_corrects_an_out_of_bounds_start() {

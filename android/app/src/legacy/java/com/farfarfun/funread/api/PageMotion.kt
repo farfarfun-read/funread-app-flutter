@@ -10,6 +10,23 @@ internal fun pageDrag(dx: Float, dy: Float, threshold: Int): Boolean {
     return x * x + y * y > threshold
 }
 
+internal fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray) {
+    val step = when {
+        !prev && offset > 0 -> intArrayOf(2, 0, 0)
+        !next && offset < 0 && offset + height < viewport -> {
+            val bottom = min(0, (viewport - height).toInt())
+            intArrayOf(2, bottom, bottom)
+        }
+        offset > 0 -> intArrayOf(-1, offset, 0)
+        offset < -height -> intArrayOf(1, offset + height.toInt(), -height.toInt())
+        else -> intArrayOf(0, offset, offset)
+    }
+    step.copyInto(output)
+}
+
+internal fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int) =
+    if (dx != 0) speed * abs(dx) / width.coerceAtLeast(1) else speed * abs(dy) / height.coerceAtLeast(1)
+
 internal fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, edge: Float): Int {
     if (fullPage) return if (forward) -height else height
     val offset = edge.toInt() - top

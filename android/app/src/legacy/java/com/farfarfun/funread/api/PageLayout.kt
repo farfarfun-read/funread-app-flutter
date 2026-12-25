@@ -2,6 +2,12 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.entities.Book
 
+internal fun pagePreview(relative: Int, index: Int, pages: Int, complete: Boolean) =
+    legacyPagePreview(relative, index, pages, complete)
+
+internal fun pageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean, neighbor: Boolean) =
+    legacyPageAvailable(relative, index, pages, complete, neighbor)
+
 internal fun pageTurn(
     forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
     loaded: Boolean, neighborComplete: Boolean, scroll: Boolean

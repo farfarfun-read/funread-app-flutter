@@ -9,6 +9,7 @@ import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.api.scrollStep
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
@@ -57,6 +58,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     //滚动参数
     private val pageFactory get() = callBack.pageFactory
     private val pageDelegate get() = callBack.pageDelegate
+    private val scrollResult = IntArray(3)
     private var pageOffset = 0
     private var autoPager: AutoPager? = null
     private var isScroll = false
@@ -141,31 +143,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         if (longScreenshot) {
             scrollY += -mOffset
         }
-        if (!pageFactory.hasPrev() && pageOffset > 0) {
-            pageOffset = 0
+        scrollStep(pageOffset, textPage.height, ChapterProvider.visibleHeight,
+            pageFactory.hasPrev(), pageFactory.hasNext(), scrollResult)
+        val moved = when (scrollResult[0]) {
+            -1 -> pageFactory.moveToPrev(true)
+            1 -> pageFactory.moveToNext(true)
+            0 -> true
+            else -> false
+        }
+        if (moved) {
+            pageOffset = scrollResult[1]
+            if (scrollResult[0] == -1) pageOffset -= textPage.height.toInt()
+        } else {
+            pageOffset = scrollResult[2]
             pageDelegate?.abortAnim()
-        } else if (!pageFactory.hasNext()
-            && pageOffset < 0
-            && pageOffset + textPage.height < ChapterProvider.visibleHeight
-        ) {
-            val offset = (ChapterProvider.visibleHeight - textPage.height).toInt()
-            pageOffset = min(0, offset)
-            pageDelegate?.abortAnim()
-        } else if (pageOffset > 0) {
-            if (pageFactory.moveToPrev(true)) {
-                pageOffset -= textPage.height.toInt()
-            } else {
-                pageOffset = 0
-                pageDelegate?.abortAnim()
-            }
-        } else if (pageOffset < -textPage.height) {
-            val height = textPage.height
-            if (pageFactory.moveToNext(upContent = true)) {
-                pageOffset += height.toInt()
-            } else {
-                pageOffset = -height.toInt()
-                pageDelegate?.abortAnim()
-            }
         }
         postInvalidate()
     }

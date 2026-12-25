@@ -12,7 +12,7 @@ import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import kotlin.math.abs
+import com.farfarfun.funread.api.turnDuration
 
 abstract class PageDelegate(protected val readView: ReadView) {
 
@@ -75,11 +75,7 @@ abstract class PageDelegate(protected val readView: ReadView) {
     }
 
     protected fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, animationSpeed: Int) {
-        val duration = if (dx != 0) {
-            (animationSpeed * abs(dx)) / viewWidth
-        } else {
-            (animationSpeed * abs(dy)) / viewHeight
-        }
+        val duration = turnDuration(animationSpeed, viewWidth, viewHeight, dx, dy)
         scroller.startScroll(startX, startY, dx, dy, duration)
         isRunning = true
         isStarted = true

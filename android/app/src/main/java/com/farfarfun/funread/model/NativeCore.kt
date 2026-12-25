@@ -113,11 +113,15 @@ internal object NativeCore {
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?
     // 0 stays put, 1 turns a page, 2 changes chapter. Missing chapter has -1 pages.
+    external fun pagePreview(relative: Int, index: Int, pages: Int, complete: Boolean): Int
+    external fun pageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean, neighbor: Boolean): Boolean
     external fun pageTurn(
         forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
     external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
+    external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean
+    external fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int): Int
     external fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, lineEdge: Float): Int
     external fun curlGeometry(
         width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray

@@ -95,6 +95,55 @@ pub(crate) fn image_frame(
     ]
 }
 
+// Preview can show a loading title while an actual turn still has to wait.
+#[repr(i32)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Preview {
+    Loading,
+    Current,
+    Title,
+    PreviousLast,
+    NextFirst,
+    NextSecond,
+}
+
+pub(crate) fn preview(relative: i32, index: i32, pages: i32, complete: bool) -> Preview {
+    use Preview::*;
+    if pages < 0 {
+        return match relative {
+            -1 => PreviousLast,
+            1 => NextFirst,
+            _ => Loading,
+        };
+    }
+    match relative {
+        -1 if index > 0 => Current,
+        1 | 2 if index < pages - relative => Current,
+        -1 | 1 | 2 if !complete => Title,
+        -1 => PreviousLast,
+        1 => NextFirst,
+        2 if index < pages - 1 => NextFirst,
+        2 => NextSecond,
+        _ => Loading,
+    }
+}
+
+pub(crate) fn available(
+    relative: i32,
+    index: i32,
+    pages: i32,
+    complete: bool,
+    neighbor: bool,
+) -> bool {
+    neighbor
+        || match relative {
+            -1 => index > 0,
+            1 => pages >= 0 && (!complete || index < pages - 1),
+            2 => index < (if pages < 0 { 1 } else { pages }) - 2,
+            _ => false,
+        }
+}
+
 // A missing chapter has -1 pages. Zero means layout may still be running.
 pub(crate) fn turn(
     forward: bool,
@@ -257,6 +306,20 @@ pub(crate) fn search_positions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_waits_for_layout_and_reaches_into_the_following_chapter() {
+        use Preview::*;
+        assert_eq!(preview(2, 0, -1, false), Loading);
+        assert_eq!(preview(2, 0, 3, false), Current);
+        assert_eq!(preview(2, 1, 3, false), Title);
+        assert_eq!(preview(2, 1, 3, true), NextFirst);
+        assert_eq!(preview(2, 2, 3, true), NextSecond);
+        assert_eq!(preview(-1, 0, 3, true), PreviousLast);
+        assert!(available(1, 2, 3, false, false));
+        assert!(!available(1, 2, 3, true, false));
+        assert!(available(2, 2, 3, true, true));
+    }
 
     #[test]
     fn result_navigation_stops_at_both_ends() {

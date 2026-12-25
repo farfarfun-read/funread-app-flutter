@@ -154,7 +154,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         val top = ChapterProvider.paddingTop
         val book = ReadBook.book
         val page = if (book == null || book.isImage) null else readView.getCurVisiblePage()
-        val fullPage = page == null ||
+        val fullPage = page == null || page.lines.isEmpty() ||
             (book?.getImageStyle()?.equals(Book.imgStyleText, true) != true && page.hasImageOrEmpty())
         val edge = when {
             fullPage -> 0f

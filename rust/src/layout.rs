@@ -110,6 +110,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipLayout(
 
 // -1 pages means there is no chapter. A chapter with zero pages may still be laying out.
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pagePreview(
+    _env: JNIEnv,
+    _object: JObject,
+    relative: jint,
+    index: jint,
+    pages: jint,
+    complete: jboolean,
+) -> jint {
+    pages::preview(relative, index, pages, complete != 0) as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageAvailable(
+    _env: JNIEnv,
+    _object: JObject,
+    relative: jint,
+    index: jint,
+    pages: jint,
+    complete: jboolean,
+    neighbor: jboolean,
+) -> jboolean {
+    pages::available(relative, index, pages, complete != 0, neighbor != 0) as jboolean
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     _env: JNIEnv,
     _object: JObject,
@@ -154,6 +179,34 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scrollOffset(
     line_edge: jfloat,
 ) -> jint {
     page_motion::scroll_offset(forward != 0, full_page != 0, height, top, line_edge)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scrollStep(
+    env: JNIEnv,
+    _object: JObject,
+    offset: jint,
+    height: jfloat,
+    viewport: jint,
+    prev: jboolean,
+    next: jboolean,
+    output: JIntArray,
+) -> jboolean {
+    let step = page_motion::scroll_step(offset, height, viewport, prev != 0, next != 0);
+    env.set_int_array_region(&output, 0, &step).is_ok() as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDuration(
+    _env: JNIEnv,
+    _object: JObject,
+    speed: jint,
+    width: jint,
+    height: jint,
+    dx: jint,
+    dy: jint,
+) -> jint {
+    page_motion::turn_duration(speed, [width, height], [dx, dy])
 }
 
 #[unsafe(no_mangle)]

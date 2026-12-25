@@ -23,3 +23,24 @@ internal fun legacyPageTurn(
     }
     return if (missing) 0 else 1
 }
+
+internal fun legacyPagePreview(relative: Int, index: Int, pages: Int, complete: Boolean): PagePreview {
+    if (pages >= 0) {
+        if (if (relative == -1) index > 0 else index < pages - relative) return PagePreview.Current
+        if (!complete) return PagePreview.Title
+    }
+    return when {
+        relative == -1 -> PagePreview.PreviousLast
+        relative == 1 -> PagePreview.NextFirst
+        pages < 0 -> PagePreview.Loading
+        index < pages - 1 -> PagePreview.NextFirst
+        else -> PagePreview.NextSecond
+    }
+}
+
+internal fun legacyPageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean, neighbor: Boolean) =
+    neighbor || when (relative) {
+        -1 -> index > 0
+        1 -> pages >= 0 && !(complete && index >= pages - 1)
+        else -> index < (if (pages < 0) 1 else pages) - 2
+    }
