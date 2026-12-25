@@ -23,7 +23,6 @@ import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import com.farfarfun.funread.help.glide.progress.ProgressManager
-import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.utils.printOnDebug
 
@@ -87,7 +86,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
             mProgress.text = "$percentage%"
         }
         try {
-            BookCover.loadManga(
+            loadManga(
                 context,
                 imageUrl,
                 sourceOrigin = ReadManga.book?.origin,

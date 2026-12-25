@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/manga_status.dart';
 
 void main() {
@@ -11,6 +12,19 @@ void main() {
     {'id': 2, 'message': '第二卷', 'volume': true},
     {'id': 3, 'message': '第三卷', 'volume': true},
   ];
+
+  test('comic filter layers preserve gray alpha and apply the ink cutoff after desaturation', () {
+    expect(mangaTones(-1), isEmpty);
+    final gray = mangaTones(-2).single;
+    expect(gray[18], 1);
+    expect(gray[0], closeTo(.299, .00001));
+    final ink = mangaTones(128);
+    expect(ink, hasLength(2));
+    expect(ink.first[0], closeTo(.213, .00001));
+    expect(ink.last[0] * 127 + ink.last[4], 0);
+    expect(ink.last[0] * 128 + ink.last[4], 255);
+    expect(ink.last[19], 255);
+  });
 
   for (final horizontal in [true, false]) {
     testWidgets('comic centers chapter, prepends without moving, seeks and retries ($horizontal)', (tester) async {
@@ -54,6 +68,8 @@ void main() {
       await send('rows', [{'id': 3, 'last': true}]);
       expect(find.text('重新加载'), findsOneWidget);
       final first = calls.last.arguments['token'];
+      await send('state', {...state, 'revision': 3, 'jump': 2, 'current': 3, 'filter': 128});
+      expect(calls.where((call) => call.method == 'image'), hasLength(1));
       await tester.tap(find.text('重新加载'));
       await tester.pumpAndSettle();
       expect(calls.last.method, 'image');

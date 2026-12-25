@@ -39,3 +39,8 @@ T _process<T>(int operation, String json) {
 
 @Native<Float Function(Float, Int32, Int32, Float)>(symbol: 'funread_manga_pan', isLeaf: true)
 external double mangaPan(double scale, int half, int initialHalf, double offset);
+
+List<List<double>> mangaTones(int filter) {
+  final layers = _process<List>(7, jsonEncode(filter));
+  return [for (final layer in layers) (layer as List).cast<double>()];
+}

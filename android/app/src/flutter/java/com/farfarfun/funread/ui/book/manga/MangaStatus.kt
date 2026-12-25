@@ -328,7 +328,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 val job = currentCoroutineContext().job
                 images[token] = job
                 try {
-                    return host.mangaImage(page, filter) { percent ->
+                    return host.mangaImage(page) { percent ->
                         if (connected && images[token] === job) channel.invokeMethod("progress", listOf(token, percent))
                     }
                 } catch (e: CancellationException) {

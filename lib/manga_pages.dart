@@ -28,6 +28,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
   final _scroll = ScrollController(keepScrollOffset: false);
   final _center = UniqueKey();
   late int _anchor;
+  late List<List<double>> _tones;
   int? _reported;
   int _layout = 0;
   int _token = 0;
@@ -43,12 +44,16 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
   void initState() {
     super.initState();
     _anchor = widget.state['current'];
+    _tones = mangaTones(widget.state['filter']);
     _motion();
   }
 
   @override
   void didUpdateWidget(MangaPages oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.state['filter'] != widget.state['filter']) {
+      _tones = mangaTones(widget.state['filter']);
+    }
     if (oldWidget.state['jump'] != widget.state['jump'] ||
         (oldWidget.rows != widget.rows && !widget.rows.any((row) => row['id'] == _anchor))) {
       _anchor = widget.state['current'];
@@ -172,7 +177,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
               child: Center(child: Text(row['message'], style: const TextStyle(
                 fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold))))
           : _PageImage(
-              key: ValueKey((id, widget.state['filter'])),
+              key: ValueKey(id), tones: _tones,
               id: id, size: size, horizontal: horizontal, last: row['last'],
               downloads: _downloads, nextToken: () => ++_token,
               matrix: (widget.state['matrix'] as List).cast<double>(),
@@ -248,11 +253,12 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
 
 class _PageImage extends StatefulWidget {
   const _PageImage({super.key, required this.id, required this.size, required this.horizontal,
-    required this.last, required this.matrix, required this.downloads, required this.nextToken});
+    required this.last, required this.tones, required this.matrix, required this.downloads, required this.nextToken});
 
   final int id;
   final Size size;
   final bool horizontal, last;
+  final List<List<double>> tones;
   final List<double> matrix;
   final Map<int, ValueChanged<int>> downloads;
   final int Function() nextToken;
@@ -316,8 +322,13 @@ class _PageImageState extends State<_PageImage> {
           height: widget.horizontal ? widget.size.height : null,
           fit: widget.horizontal ? BoxFit.contain : BoxFit.fitWidth,
           errorBuilder: (_, _, _) => _placeholder(true),
-          frameBuilder: (_, child, frame, _) => frame == null ? _placeholder(false)
-              : ColorFiltered(colorFilter: ColorFilter.matrix(widget.matrix), child: child),
+          frameBuilder: (_, child, frame, _) {
+            if (frame == null) return _placeholder(false);
+            for (final matrix in widget.tones) {
+              child = ColorFiltered(colorFilter: ColorFilter.matrix(matrix), child: child);
+            }
+            return ColorFiltered(colorFilter: ColorFilter.matrix(widget.matrix), child: child);
+          },
         ),
       ),
     );

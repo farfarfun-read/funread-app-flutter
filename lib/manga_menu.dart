@@ -79,7 +79,7 @@ class MangaMenu extends StatelessWidget {
     return ReaderTheme(config: data, child: TweenAnimationBuilder<double>(
       key: ValueKey(revision),
       duration: Duration(milliseconds: duration),
-      curve: closing ? Curves.fastOutLinearIn : Curves.fastOutSlowIn,
+      curve: closing ? const Cubic(.4, 0, 1, 1) : Curves.fastOutSlowIn,
       tween: Tween(begin: closing ? 1.0 : 0.0, end: closing ? 0.0 : 1.0),
       onEnd: () {
         if (closing) channel.invokeMethod<void>('hidden', revision);

@@ -206,6 +206,35 @@ pub(crate) fn binarize(pixels: &mut [i32], threshold: i32) {
     }
 }
 
+// Each filter is a separate pass. Ink tests the red channel of the desaturated frame.
+pub(crate) fn tones(input: &[u8]) -> serde_json::Result<String> {
+    let mode: i32 = serde_json::from_slice(input)?;
+    let mut layers = Vec::new();
+    if mode != -1 {
+        let weights = if mode == -2 {
+            [0.299, 0.587, 0.114]
+        } else {
+            [0.213, 0.715, 0.072]
+        };
+        let mut gray = [0.0_f32; 20];
+        for start in [0, 5, 10] {
+            gray[start..start + 3].copy_from_slice(&weights);
+        }
+        gray[18] = 1.0;
+        layers.push(gray);
+        if mode >= 0 {
+            let mut ink = [0.0; 20];
+            for start in [0, 5, 10] {
+                ink[start] = 255.0;
+                ink[start + 4] = 255.0 * (1 - mode.min(255)) as f32;
+            }
+            ink[19] = 255.0;
+            layers.push(ink);
+        }
+    }
+    serde_json::to_string(&layers)
+}
+
 pub(crate) fn color_matrix(channels: [i32; 4]) -> Option<[f32; 20]> {
     let mut matrix = [0.0; 20];
     for (i, value) in channels.into_iter().enumerate() {
@@ -318,6 +347,24 @@ mod tests {
         assert_eq!(manga_position(6, 19, 4, false), [3, 10]);
         assert_eq!(manga_position(6, -1, 4, true), [0, 6]);
         assert_eq!(manga_position(6, 19, 0, false), [0, 6]);
+    }
+
+    #[test]
+    fn frame_filters_match_the_bitmap_threshold_for_every_gray_level() {
+        assert_eq!(tones(b"-1").unwrap(), "[]");
+        let gray: Vec<[f32; 20]> = serde_json::from_str(&tones(b"-2").unwrap()).unwrap();
+        assert_eq!(gray.len(), 1);
+        assert_eq!(&gray[0][..3], &[0.299, 0.587, 0.114]);
+        for threshold in 0..=255 {
+            let json = tones(threshold.to_string().as_bytes()).unwrap();
+            let layers: Vec<[f32; 20]> = serde_json::from_str(&json).unwrap();
+            let ink = layers[1];
+            assert_eq!(ink[19], 255.0);
+            for level in 0..=255 {
+                let red = (ink[0] * level as f32 + ink[4]).clamp(0.0, 255.0);
+                assert_eq!(red, if level < threshold { 0.0 } else { 255.0 });
+            }
+        }
     }
 
     #[test]

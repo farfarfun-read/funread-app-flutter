@@ -45,6 +45,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         4 => favorites::edit(bytes),
         5 => bookmarks::book_markdown(bytes),
         6 => update::assets(bytes),
+        7 => manga::tones(bytes),
         _ => return None,
     }
     .ok()
