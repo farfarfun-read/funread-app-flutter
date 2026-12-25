@@ -310,20 +310,6 @@ fn rule_prefix(input: &[u8], json: bool) -> i32 {
     }
 }
 
-fn debug_target(input: &[u8]) -> i32 {
-    if has_prefix(input, b"http://") || has_prefix(input, b"https://") {
-        1
-    } else if input.windows(2).any(|pair| pair == b"::") {
-        2
-    } else if input.starts_with(b"++") {
-        3
-    } else if input.starts_with(b"--") {
-        4
-    } else {
-        0
-    }
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rulePrefix(
     env: JNIEnv,
@@ -339,10 +325,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rulePrefix(
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_debugTarget(
     env: JNIEnv,
     _object: JObject,
-    input: JByteArray,
+    input: JCharArray,
 ) -> jint {
-    env.convert_byte_array(input)
-        .map_or(-1, |bytes| debug_target(&bytes))
+    crate::content::read(&env, &input).map_or(-1, |key| crate::api::sources::debug_target(&key))
 }
 
 // Offset units must match Kotlin substring, including unpaired surrogates.
@@ -1042,9 +1027,13 @@ mod tests {
         assert_eq!(rule_prefix(b"@@$.a", true), 2);
         assert_eq!(rule_prefix(b"/a", true), 5);
         assert_eq!(rule_prefix(b"/a", false), 6);
-        assert_eq!(debug_target(b"https://[::1]"), 1);
-        assert_eq!(debug_target(b"++https://[::1]"), 2);
-        assert_eq!(debug_target(b"--url"), 4);
+        fn debug_target(s: &str) -> i32 {
+            crate::api::sources::debug_target(&s.encode_utf16().collect::<Vec<_>>())
+        }
+        assert_eq!(debug_target("https://[::1]"), 1);
+        assert_eq!(debug_target("httpſ://[::1]"), 1);
+        assert_eq!(debug_target("++https://[::1]"), 2);
+        assert_eq!(debug_target("--url"), 4);
     }
 
     #[test]

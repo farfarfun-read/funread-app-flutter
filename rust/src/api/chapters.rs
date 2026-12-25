@@ -15,6 +15,22 @@ pub(crate) fn chapter_options(simulation: bool, start: i32, value: i32, total: i
     }
 }
 
+pub(crate) fn cached(
+    files: &HashSet<Vec<u8>>,
+    volumes: &[u8],
+    mut name: impl FnMut(i32) -> Option<Vec<u8>>,
+) -> Option<Vec<i32>> {
+    let mut indices = Vec::new();
+    if !files.is_empty() {
+        for (i, &volume) in volumes.iter().enumerate() {
+            if volume != 0 || files.contains(&name(i as i32)?) {
+                indices.push(i as i32);
+            }
+        }
+    }
+    Some(indices)
+}
+
 pub(crate) fn cache_end(end: i32, last: i32) -> i32 {
     if end < 0 { last } else { end.min(last) }
 }

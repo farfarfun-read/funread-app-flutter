@@ -8,7 +8,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.cachedChapterUrls
 import com.farfarfun.funread.utils.sendValue
 import kotlinx.coroutines.ensureActive
 import kotlin.collections.set
@@ -30,17 +30,7 @@ class CacheViewModel(application: Application) : BaseViewModel(application) {
                     if (cacheNames.isNotEmpty()) {
                         val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
                         book.totalChapterNum = chapters.size
-                        val cached = if (NativeCore.available) NativeCore.cachedChapters(
-                            cacheNames.toTypedArray(),
-                            Array(chapters.size) { chapters[it].getFileName() },
-                            ByteArray(chapters.size) { if (chapters[it].isVolume) 1 else 0 }
-                        ) else null
-                        if (cached != null) {
-                            cached.mapTo(chapterCaches) { chapters[it].url }
-                        } else {
-                            chapters.filter { it.isVolume || it.getFileName() in cacheNames }
-                                .mapTo(chapterCaches) { it.url }
-                        }
+                        cachedChapterUrls(chapters, cacheNames, chapterCaches)
                     }
                     cacheChapters[book.bookUrl] = chapterCaches
                     upAdapterLiveData.sendValue(book.bookUrl)

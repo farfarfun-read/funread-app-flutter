@@ -11,7 +11,6 @@ import com.farfarfun.funread.help.source.sortUrls
 import com.farfarfun.funread.model.rss.Rss
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.HtmlFormatter
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.stackTraceStr
 import kotlinx.coroutines.CoroutineScope
 import java.text.SimpleDateFormat
@@ -101,9 +100,7 @@ object Debug {
         if (debugTimeMap[sourceUrl] != null && debugMessageMap[sourceUrl] != null) {
             val spendingTime = System.currentTimeMillis() - debugTimeMap[sourceUrl]!!
             val passed = state == "校验成功"
-            debugTimeMap[sourceUrl] = if (NativeCore.available) {
-                NativeCore.checkTime(spendingTime, CheckSource.timeout, passed)
-            } else if (passed) spendingTime else CheckSource.timeout + spendingTime
+            debugTimeMap[sourceUrl] = checkTime(spendingTime, CheckSource.timeout, passed)
             val printTime = debugTimeFormat.format(Date(spendingTime))
             debugMessageMap[sourceUrl] = "$printTime $state"
         }
@@ -308,19 +305,5 @@ object Debug {
 
     interface Callback {
         fun printLog(state: Int, msg: String)
-    }
-}
-
-internal fun debugTarget(key: String): Int {
-    if (NativeCore.available && 'ſ' !in key) {
-        val result = NativeCore.debugTarget(key.toByteArray())
-        if (result >= 0) return result
-    }
-    return when {
-        key.isAbsUrl() -> 1
-        key.contains("::") -> 2
-        key.startsWith("++") -> 3
-        key.startsWith("--") -> 4
-        else -> 0
     }
 }

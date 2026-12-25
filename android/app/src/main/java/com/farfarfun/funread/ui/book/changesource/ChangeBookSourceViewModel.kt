@@ -24,7 +24,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.source.SourceHelp
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.internString
 import com.farfarfun.funread.utils.mapParallel
@@ -83,19 +82,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
     private var searchCallback: SourceCallback? = null
     private val chapterNumRegex = "^\\[(\\d+)]".toRegex()
-    private val comparatorBase by lazy {
-        compareByDescending<SearchBook> { getBookScore(it) }
-            .thenByDescending { SourceConfig.getSourceScore(it.origin) }
-    }
-    private val defaultComparator by lazy {
-        comparatorBase.thenBy { it.originOrder }
-    }
-    private val wordCountComparator by lazy {
-        comparatorBase.thenByDescending { it.chapterWordCount > 1000 }
-            .thenByDescending { getChapterNum(it.chapterWordCountText) }
-            .thenByDescending { it.chapterWordCount }
-            .thenBy { it.originOrder }
-    }
     private var task: Job? = null
     val bookMap = ConcurrentHashMap<String, Book>()
     val searchDataFlow = callbackFlow {
@@ -136,21 +122,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         kotlin.runCatching {
             val details = AppConfig.changeSourceLoadWordCount
             val books = synchronized(searchBooks) { searchBooks.toList() }
-            if (NativeCore.available && books.size > 1) {
-                val rows = IntArray(books.size * 5)
-                books.forEachIndexed { index, book ->
-                    val offset = index * 5
-                    rows[offset] = getBookScore(book)
-                    rows[offset + 1] = SourceConfig.getSourceScore(book.origin)
-                    rows[offset + 2] = book.chapterWordCount
-                    rows[offset + 3] = if (details) getChapterNum(book.chapterWordCountText) else -1
-                    rows[offset + 4] = book.originOrder
-                }
-                NativeCore.candidateOrder(rows, details)?.let { order ->
-                    return@runCatching order.map { books[it] }
-                }
-            }
-            books.sortedWith(if (details) wordCountComparator else defaultComparator)
+            candidateOrder(books, details)
         }.onFailure {
             AppLog.put("换源排序出错\n${it.localizedMessage}", it)
         }.getOrDefault(searchBooks)
@@ -576,7 +548,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         return SourceConfig.getBookScore(searchBook.origin, searchBook.name, searchBook.author)
     }
 
-    private fun getChapterNum(wordCountText: String?): Int {
+    internal fun getChapterNum(wordCountText: String?): Int {
         wordCountText ?: return -1
         return chapterNumRegex.find(wordCountText)?.groupValues?.get(1)?.toIntOrNull() ?: -1
     }

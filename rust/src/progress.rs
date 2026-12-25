@@ -1,3 +1,5 @@
+use crate::api::manga::manga_position;
+use crate::api::progress::*;
 use crate::api::{self, BookProgress};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
@@ -5,7 +7,6 @@ use jni::objects::{JLongArray, JObjectArray, JValue};
 use jni::sys::{
     jboolean, jbyteArray, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject,
 };
-use std::collections::HashMap;
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -115,15 +116,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchActio
     api::progress::prefetch_action(index, count, downloaded != 0, failures)
 }
 
-fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
-    if count <= 0 {
-        return [0, previous];
-    }
-    let page = index.clamp(0, count - 1);
-    let offset = page + i32::from(!hide_title);
-    [page, previous.wrapping_add(offset)]
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPosition(
     env: JNIEnv,
@@ -148,19 +140,6 @@ fn int_pair(env: &JNIEnv, position: [i32; 2]) -> jintArray {
     result.unwrap_or(ptr::null_mut())
 }
 
-fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
-    if total == 0 || (count == 0 && chapter == 0) {
-        return 0.0;
-    }
-    if count == 0 {
-        return f64::from(chapter as f32 + 1.0) / f64::from(total);
-    }
-    // The original rounds both partial terms to Float before the final division.
-    let completed = chapter as f32 / total as f32;
-    let current = 1.0 / total as f32 * page.wrapping_add(1) as f32;
-    f64::from(completed) + f64::from(current) / f64::from(count)
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingRatio(
     _env: JNIEnv,
@@ -173,7 +152,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingRatio(
     reading_ratio(chapter, total, page, count)
 }
 
-// Keep v1.3.1's upper-bound-only check even for imported progress.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressTarget(
     _env: JNIEnv,
@@ -184,13 +162,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressTarge
     pos: jint,
     chapters: jint,
 ) -> jint {
-    if remote_index >= chapters {
-        0
-    } else if remote_index != index {
-        2
-    } else {
-        i32::from(remote_pos != pos)
-    }
+    target((remote_index, remote_pos), (index, pos), chapters)
 }
 
 #[unsafe(no_mangle)]
@@ -321,44 +293,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageLookup(
     }
 }
 
-fn file_name(key: &[u16]) -> Vec<u16> {
-    let mut name = Vec::with_capacity(key.len() + 5);
-    let hex = b"0123456789ABCDEF";
-    for &unit in key {
-        // v1.3.1 replaces invalid filename characters before escaping URL delimiters.
-        match u8::try_from(unit) {
-            Ok(ch) if br#"\/:*?"<>|"#.contains(&ch) => name.push(b'_' as u16),
-            Ok(ch) if b"% #&()+,;=@".contains(&ch) => {
-                name.push(b'%' as u16);
-                name.push(hex[(ch >> 4) as usize] as u16);
-                name.push(hex[(ch & 15) as usize] as u16);
-            }
-            _ => name.push(unit),
-        }
-    }
-    name.extend(".json".encode_utf16());
-    name
-}
-
-fn dav_rows(
-    env: &mut JNIEnv,
-    names: JObjectArray,
-    times: JLongArray,
-    mut visit: impl FnMut(i32, Vec<u16>, i64),
-) -> Option<()> {
+fn dav_rows(env: &mut JNIEnv, names: JObjectArray, times: JLongArray) -> Option<Vec<DavRow>> {
     let count = env.get_array_length(&names).ok()?;
     if env.get_array_length(&times).ok()? != count {
         return None;
     }
     let mut values = vec![0; count as usize];
     env.get_long_array_region(&times, 0, &mut values).ok()?;
+    let mut rows = Vec::with_capacity(values.len());
     for (i, time) in values.into_iter().enumerate() {
         let name = JCharArray::from(env.get_object_array_element(&names, i as i32).ok()?);
         let units = crate::content::read(env, &name)?;
         env.delete_local_ref(name).ok()?;
-        visit(i as i32, units, time);
+        rows.push((units, time));
     }
-    Some(())
+    Some(rows)
 }
 
 #[unsafe(no_mangle)]
@@ -368,17 +317,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_latestBackup(
     names: JObjectArray,
     modified: JLongArray,
 ) -> jint {
-    let mut latest = -1;
-    let mut last = i64::MIN;
-    let prefix: Vec<_> = "backup".encode_utf16().collect();
-    let result = dav_rows(&mut env, names, modified, |i, name, time| {
-        // v1.3.1 scans in reverse, so the last matching row wins ties.
-        if time >= last && name.starts_with(&prefix) {
-            last = time;
-            latest = i;
-        }
-    });
-    result.map_or(-2, |()| latest)
+    dav_rows(&mut env, names, modified).map_or(-2, |files| latest_backup(&files))
 }
 
 #[unsafe(no_mangle)]
@@ -391,50 +330,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownl
     synced: JLongArray,
 ) -> jintArray {
     let result = (|| {
-        let mut files = HashMap::new();
-        dav_rows(&mut env, names, modified, |_, name, time| {
-            files.insert(name, time);
-        })?;
-        let mut pending = Vec::new();
-        dav_rows(&mut env, books, synced, |i, key, time| {
-            if files.get(&file_name(&key)).is_some_and(|&t| t > time) {
-                pending.push(i);
-            }
-        })?;
+        let files = dav_rows(&mut env, names, modified)?;
+        let books = dav_rows(&mut env, books, synced)?;
+        let pending = downloads(files, &books);
         let indices = env.new_int_array(pending.len() as i32).ok()?;
         env.set_int_array_region(&indices, 0, &pending).ok()?;
         Some(indices.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-fn cache_prefix(title: &[u16]) -> Vec<u16> {
-    title
-        .iter()
-        .copied()
-        .filter(|&unit| !matches!(unit, 34 | 42 | 46 | 47 | 58 | 60 | 62 | 63 | 92 | 124))
-        .take(9)
-        .collect()
-}
-
-fn download_type(raw: &[u16]) -> Vec<u16> {
-    raw.iter()
-        .copied()
-        .filter(|&c| matches!(c, 45 | 48..=57 | 65..=90 | 95 | 97..=122))
-        .collect()
-}
-
-fn url_suffix(url: &[u16]) -> Vec<u16> {
-    // Preserve the order of the original substring calls, including slashes in queries.
-    let tail = url.rsplit(|&c| c == u16::from(b'/')).next().unwrap();
-    let path = tail
-        .split(|&c| c == u16::from(b'?') || c == u16::from(b'#'))
-        .next()
-        .unwrap();
-    match path.iter().rposition(|&c| c == u16::from(b'.')) {
-        Some(dot) => path[dot + 1..].to_vec(),
-        None => Vec::new(),
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -471,40 +374,4 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileN
     key: JCharArray,
 ) -> jcharArray {
     crate::content::transform(env, key, file_name)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn title_rows_shift_only_nonempty_chapters_in_the_view() {
-        assert_eq!(manga_position(6, 19, 4, false), [3, 10]);
-        assert_eq!(manga_position(6, -1, 4, true), [0, 6]);
-        assert_eq!(manga_position(6, 19, 0, false), [0, 6]);
-    }
-
-    #[test]
-    fn manga_pages_include_the_current_image() {
-        assert_eq!(reading_ratio(0, 2, 0, 0), 0.0);
-        assert_eq!(reading_ratio(1, 4, 0, 0), 0.5);
-        assert_eq!(reading_ratio(1, 4, 0, 2), 0.375);
-        assert_eq!(reading_ratio(0, 0, 2, 3), 0.0);
-        assert_eq!(reading_ratio(1, 2, 2, 3), 1.0);
-    }
-
-    #[test]
-    fn cache_prefix_cuts_after_nine_utf16_units_even_inside_a_pair() {
-        let title: Vec<_> = "12.34|56/78😀".encode_utf16().collect();
-        let mut expected: Vec<_> = "12345678".encode_utf16().collect();
-        expected.push(0xd83d);
-        assert_eq!(cache_prefix(&title), expected);
-    }
-
-    #[test]
-    fn keep_utf16_and_do_not_reescape_generated_percent_signs() {
-        let input: Vec<_> = "😀/书 %20_#A+B".encode_utf16().collect();
-        let actual = String::from_utf16(&file_name(&input)).unwrap();
-        assert_eq!(actual, "😀_书%20%2520_%23A%2BB.json");
-    }
 }

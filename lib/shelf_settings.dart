@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -29,20 +31,24 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
     try {
       if (action == 'config') {
         final c = (await _channel.invokeMapMethod(action))!;
-        if (mounted) setState(() {
-          _config = c;
-          _values = c['values'];
-          _busy = false;
-          _error = null;
-        });
+        if (mounted) {
+          setState(() {
+            _config = c;
+            _values = c['values'];
+            _busy = false;
+            _error = null;
+          });
+        }
       } else {
         await _channel.invokeMethod<void>(action, action == 'save' ? _values : null);
       }
     } on PlatformException catch (e) {
-      if (mounted) setState(() {
-        _busy = false;
-        _error = e.message ?? e.code;
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.message ?? e.code;
+        });
+      }
     }
   }
 

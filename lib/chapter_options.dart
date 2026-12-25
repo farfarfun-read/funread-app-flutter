@@ -80,10 +80,12 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
           ? {..._fields, 'enabled': _enabled, 'date': _date} : null);
       }
     } on Exception catch (e) {
-      if (mounted) setState(() {
-        _error = e.toString();
-        _busy = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _busy = false;
+        });
+      }
     }
   }
 

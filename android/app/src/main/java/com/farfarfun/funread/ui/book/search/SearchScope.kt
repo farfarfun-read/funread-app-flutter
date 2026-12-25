@@ -6,8 +6,6 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.utils.splitNotBlank
 import splitties.init.appCtx
 
 /**
@@ -69,15 +67,7 @@ data class SearchScope(private var scope: String) {
      * 搜索范围显示
      */
     val displayNames: List<String>
-        get() {
-            val value = scope
-            if (NativeCore.available) {
-                NativeCore.scopeNames(value.toCharArray())?.let { offsets ->
-                    return List(offsets.size / 2) { i -> value.substring(offsets[i * 2], offsets[i * 2 + 1]) }
-                }
-            }
-            return if ("::" in value) listOf(value.substringBefore("::")) else value.splitNotBlank(",").toList()
-        }
+        get() = scopeNames(scope)
 
     fun remove(scope: String) {
         if (isSource()) {

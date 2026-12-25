@@ -10,7 +10,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.ChineseUtils
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.ui.book.search.searchPosition
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
@@ -72,22 +72,4 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
         searchResultCounts += searchResultsWithinChapter.size
         return searchResultsWithinChapter
     }
-
-    private suspend fun searchPosition(content: String, pattern: String): IntArray {
-        if (pattern.isEmpty()) return intArrayOf()
-        if (NativeCore.available) {
-            NativeCore.findInChapter(content.toCharArray(), pattern.toCharArray())?.let { return it }
-        }
-        val position: MutableList<Int> = mutableListOf()
-        var index = content.indexOf(pattern)
-        while (index >= 0) {
-            coroutineContext.ensureActive()
-            position.add(index)
-            position.add((index - 20).coerceAtLeast(0))
-            position.add((index + pattern.length + 20).coerceAtMost(content.length))
-            index = content.indexOf(pattern, index + pattern.length)
-        }
-        return position.toIntArray()
-    }
-
 }

@@ -22,12 +22,9 @@ import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.compress.ZipUtils
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isJson
-import com.farfarfun.funread.utils.normalizeFileName
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,7 +37,7 @@ import java.io.File
  * webDav初始化会访问网络,不要放到主线程
  */
 object AppWebDav {
-    private const val defaultWebDavUrl = "https://dav.jianguoyun.com/dav/"
+    internal const val defaultWebDavUrl = "https://dav.jianguoyun.com/dav/"
     private val bookProgressUrl get() = "${rootWebDavUrl}bookProgress/"
     private val exportsWebDavUrl get() = "${rootWebDavUrl}books/"
     private val bgWebDavUrl get() = "${rootWebDavUrl}background/"
@@ -64,15 +61,7 @@ object AppWebDav {
         get() {
             val configured = appCtx.getPrefString(PreferKey.webDavUrl).orEmpty()
             val directory = AppConfig.webDavDir.orEmpty()
-            if (NativeCore.available) {
-                NativeCore.webDavRoot(configured.toCharArray(), directory.toCharArray())
-                    ?.let { return it.concatToString() }
-            }
-            var url = configured.trim().ifEmpty { defaultWebDavUrl }
-            if (!url.endsWith("/")) url += "/"
-            val dir = directory.trim()
-            if (dir.isNotEmpty()) url += "$dir/"
-            return url
+            return webDavRoot(configured, directory)
         }
 
     suspend fun upConfig() {
@@ -143,15 +132,7 @@ object AppWebDav {
         return kotlin.runCatching {
             authorization?.let {
                 val files = WebDav(rootWebDavUrl, it).listFiles()
-                if (NativeCore.available) {
-                    val index = NativeCore.latestBackup(
-                        Array(files.size) { files[it].displayName.toCharArray() },
-                        LongArray(files.size) { files[it].lastModify }
-                    )
-                    if (index >= -1) return@let files.getOrNull(index)
-                }
-                files.asReversed().filter { it.displayName.startsWith("backup") }
-                    .maxByOrNull { it.lastModify }
+                latestBackup(files)
             }
         }
     }
@@ -278,14 +259,6 @@ object AppWebDav {
         return bookProgressUrl + getProgressFileName(name, author)
     }
 
-    private fun getProgressFileName(name: String, author: String): String {
-        val key = "${name}_$author"
-        if (NativeCore.available) {
-            NativeCore.progressFileName(key.toCharArray())?.let { return it.concatToString() }
-        }
-        return UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
-    }
-
     // Only a missing file permits syncReaderProgress to create remote progress.
     suspend fun getBookProgress(book: Book): BookProgress? {
         val auth = authorization ?: throw WebDavException(appCtx.getString(R.string.webdav_application_authorization_error))
@@ -301,23 +274,6 @@ object AppWebDav {
         val progress = BookProgress.decode(json).getOrThrow()
         require(progress.name == book.name && progress.author == book.author) { "阅读进度与书籍不匹配" }
         return progress
-    }
-
-    private fun pendingProgress(files: List<WebDavFile>, books: List<Book>): List<Book> {
-        if (files.isEmpty() || books.isEmpty()) return emptyList()
-        if (NativeCore.available) {
-            NativeCore.progressDownloads(
-                Array(files.size) { files[it].displayName.toCharArray() },
-                LongArray(files.size) { files[it].lastModify },
-                Array(books.size) { "${books[it].name}_${books[it].author}".toCharArray() },
-                LongArray(books.size) { books[it].syncTime }
-            )?.let { order -> return order.map { books[it] } }
-        }
-        val byName = files.associateBy { it.displayName }
-        return books.filter { book ->
-            val file = byName[getProgressFileName(book.name, book.author)]
-            file != null && file.lastModify > book.syncTime
-        }
     }
 
     suspend fun downloadAllBookProgress() {

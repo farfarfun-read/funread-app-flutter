@@ -14,16 +14,7 @@ import splitties.init.appCtx
 internal enum class SourceCheck {
     Rule, List, Toc, Content;
 
-    fun groups(search: Boolean, passed: Boolean): String {
-        if (NativeCore.available) NativeCore.checkGroups(ordinal, search, passed)?.let { return it }
-        val type = if (search) "搜索" else "发现"
-        return when (this) {
-            Rule -> if (search) "搜索链接规则为空" else "发现规则为空"
-            List -> "${type}失效"
-            Toc -> "${type}目录失效"
-            Content -> if (passed) "${type}目录失效,${type}正文失效" else "${type}正文失效"
-        }
-    }
+    fun groups(search: Boolean, passed: Boolean) = checkGroups(this, search, passed)
 
     fun update(source: BookSource, search: Boolean, passed: Boolean): Boolean {
         val names = groups(search, passed)

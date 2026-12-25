@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.model.NativeCore
 import java.time.LocalDate
 
@@ -27,3 +28,12 @@ internal fun visibleChapters(total: Int, first: Int, daily: Int, start: LocalDat
     )
 
 internal fun chineseNumber(text: String) = NativeCore.chineseNumber(text.toCharArray())
+
+internal fun cachedChapterUrls(chapters: List<BookChapter>, files: Set<String>, output: MutableSet<String>) {
+    val matches = NativeCore.cachedChapters(
+        files.toTypedArray(),
+        Array(chapters.size) { chapters[it].getFileName() },
+        ByteArray(chapters.size) { if (chapters[it].isVolume) 1 else 0 }
+    )
+    checkNotNull(matches).mapTo(output) { chapters[it].url }
+}

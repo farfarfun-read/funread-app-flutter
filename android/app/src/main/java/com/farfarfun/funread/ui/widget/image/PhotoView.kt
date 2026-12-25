@@ -22,7 +22,6 @@ import android.widget.ImageView
 import android.widget.OverScroller
 import android.widget.Scroller
 import androidx.appcompat.widget.AppCompatImageView
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.widget.image.photo.Info
 import com.farfarfun.funread.ui.widget.image.photo.OnRotateListener
 import com.farfarfun.funread.ui.widget.image.photo.RotateGestureDetector
@@ -491,15 +490,7 @@ class PhotoView @JvmOverloads constructor(
 
     private fun settleRotation() {
         if (!canRotate && mDegrees % 90 == 0f) return
-        val target = if (NativeCore.available) NativeCore.photoRotation(mDegrees) else {
-            val angle = (mDegrees / 90).toInt() * 90f
-            val remainder = mDegrees % 90
-            when {
-                remainder > 45 -> angle + 90f
-                remainder < -45 -> angle - 90f
-                else -> angle
-            }
-        }
+        val target = photoRotation(mDegrees)
         mTranslate.withRotate(mDegrees.toInt(), target.toInt())
         mDegrees = target
     }
@@ -540,24 +531,8 @@ class PhotoView @JvmOverloads constructor(
         }
     }
 
-    private fun resetOffset(start: Float, end: Float, extent: Float): Int {
-        if (NativeCore.available) return NativeCore.photoOffset(start, end, extent)
-        val size = end - start
-        if (size <= extent) {
-            val center = (extent - size) / 2
-            return if (abs(start.roundToInt() - center) < 1) 0 else (start - center).toInt()
-        }
-        return when {
-            start > 0 -> start.toInt()
-            end < extent -> (end - extent).toInt()
-            else -> 0
-        }
-    }
-
-    private fun resistanceScroll(overScroll: Float, delta: Float): Float {
-        if (NativeCore.available) return NativeCore.photoResistance(overScroll, delta, MAX_OVER_RESISTANCE)
-        return delta * (abs(abs(overScroll) - MAX_OVER_RESISTANCE) / MAX_OVER_RESISTANCE.toFloat())
-    }
+    private fun resistanceScroll(overScroll: Float, delta: Float) =
+        photoResistance(overScroll, delta, MAX_OVER_RESISTANCE)
 
     /**
      * 匹配两个Rect的共同部分输出到out，若无共同部分则输出0，0，0，0
@@ -586,15 +561,6 @@ class PhotoView @JvmOverloads constructor(
 
     private val mClickRunnable = Runnable {
         mClickListener?.onClick(this)
-    }
-
-    private fun canScroll(start: Float, end: Float, extent: Float, direction: Float): Boolean {
-        if (NativeCore.available && !start.isNaN() && !end.isNaN()) {
-            return NativeCore.photoScroll(start, end, extent, direction)
-        }
-        if (end - start <= extent) return false
-        if (direction < 0 && start.roundToInt() - direction >= 0f) return false
-        return !(direction > 0 && end.roundToInt() - direction <= extent)
     }
 
     fun canScrollHorizontallySelf(direction: Float): Boolean =

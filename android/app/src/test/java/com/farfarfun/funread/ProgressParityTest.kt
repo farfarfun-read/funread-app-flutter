@@ -42,6 +42,26 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun mangaLoadOnlyReportsMissingContentForTheCurrentChapter() {
+        for (index in 0..4) for (volume in listOf(false, true)) {
+            for (length in -1..1) for (images in -1..1) {
+                val problem = when {
+                    length < 0 -> 4
+                    !volume && length == 0 -> 5
+                    !volume && images == 0 -> 6
+                    else -> 0
+                }
+                val expected = when {
+                    index == 2 && problem != 0 -> problem
+                    problem != 0 || index !in 1..3 -> 0
+                    else -> index
+                }
+                assertEquals(expected, NativeCore.mangaLoad(2, index, volume, length, images))
+            }
+        }
+    }
+
+    @Test
     fun themeDecisionMatchesFlutterAcrossAlphaValues() {
         for (alpha in 0..255) {
             val mask = alpha shl 24
@@ -334,7 +354,7 @@ class ProgressParityTest {
             for (hide in listOf(false, true)) {
                 val page = if (count <= 0) 0 else index.coerceIn(0, count - 1)
                 val row = previous + page + if (hide || count <= 0) 0 else 1
-                assertEquals(listOf(page, row), NativeCore.mangaPosition(previous, index, count, hide)?.toList())
+                assertEquals(listOf(page, row), com.farfarfun.funread.api.mangaPosition(previous, index, count, hide).toList())
             }
         }
     }
@@ -653,6 +673,7 @@ class ProgressParityTest {
             var expected = url.trim().ifEmpty { "https://dav.jianguoyun.com/dav/" }
             if (!expected.endsWith("/")) expected += "/"
             if (dir.trim().isNotEmpty()) expected += dir.trim() + "/"
+            assertEquals(expected, com.farfarfun.funread.help.webDavRoot(url, dir))
             assertEquals(expected, NativeCore.webDavRoot(url.toCharArray(), dir.toCharArray())?.concatToString())
         }
     }

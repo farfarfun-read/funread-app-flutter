@@ -60,6 +60,7 @@ jobs:
           flutter test --no-pub --reporter expanded
 
   android:
+    needs: core
     concurrency:
       group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}${{ inputs.upgrade && inputs.browser && '-browser' || inputs.upgrade && inputs.reader && '-reader' || inputs.upgrade && inputs.sources && '-sources' || inputs.upgrade && inputs.dialogs && '-dialogs' || '' }}
       cancel-in-progress: false

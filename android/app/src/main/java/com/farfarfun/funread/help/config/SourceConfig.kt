@@ -2,7 +2,7 @@ package com.farfarfun.funread.help.config
 
 import android.content.Context.MODE_PRIVATE
 import androidx.core.content.edit
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.sourceScore
 import splitties.init.appCtx
 
 object SourceConfig {
@@ -11,8 +11,7 @@ object SourceConfig {
         sp.edit {
             val preScore = getBookScore(origin, name, author)
             val total = getSourceScore(origin)
-            putInt(origin, if (NativeCore.available) NativeCore.sourceScore(total, preScore, score)
-                else total + (score - preScore))
+            putInt(origin, sourceScore(total, preScore, score))
 
             putInt("${origin}_${name}_${author}", score)
         }

@@ -55,7 +55,7 @@ class ImportParityTest {
     @Test
     fun onlineImportHistoryKeepsDistinctLinksAndDeletesEvenWhenCancelled() {
         assumeTrue(NativeCore.available)
-        for (input in listOf("", "{}", "http://a", "HTTPS://雪", " https://a", "content://a")) {
+        for (input in listOf("", "{}", "http://a", "HTTPS://雪", "httpſ://a", " https://a", "content://a")) {
             val link = input.startsWith("http://", true) || input.startsWith("https://", true)
             assertEquals(if (link) 1 else 0, historyAction(input, known = false, remove = false))
             assertEquals(0, historyAction(input, known = true, remove = false))

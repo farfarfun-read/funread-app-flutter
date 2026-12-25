@@ -110,10 +110,11 @@ pub(crate) fn file_kind(name: &str) -> i32 {
 pub(crate) fn http_url(url: &[u16]) -> bool {
     let matches = |scheme: &[u8]| {
         url.len() >= scheme.len()
-            && url
-                .iter()
-                .zip(scheme)
-                .all(|(&c, b)| u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)))
+            && url.iter().zip(scheme).all(|(&c, b)| {
+                // Kotlin's ignoreCase also folds the long s in https.
+                (c == 0x17f && *b == b's')
+                    || u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b))
+            })
     };
     matches(b"http://") || matches(b"https://")
 }

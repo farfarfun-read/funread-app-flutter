@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
@@ -55,10 +56,106 @@ pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures
     }
 }
 
+pub(crate) fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
+    if total == 0 || (count == 0 && chapter == 0) {
+        return 0.0;
+    }
+    if count == 0 {
+        return f64::from(chapter as f32 + 1.0) / f64::from(total);
+    }
+    // The original rounds both partial terms to Float before the final division.
+    let completed = chapter as f32 / total as f32;
+    let current = 1.0 / total as f32 * page.wrapping_add(1) as f32;
+    f64::from(completed) + f64::from(current) / f64::from(count)
+}
+
+// Keep v1.3.1's upper-bound-only check even for imported progress.
+pub(crate) fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i32 {
+    if remote.0 >= chapters {
+        0
+    } else if remote.0 != local.0 {
+        2
+    } else {
+        i32::from(remote.1 != local.1)
+    }
+}
+
+pub(crate) fn file_name(key: &[u16]) -> Vec<u16> {
+    let mut name = Vec::with_capacity(key.len() + 5);
+    let hex = b"0123456789ABCDEF";
+    for &unit in key {
+        // v1.3.1 replaces invalid filename characters before escaping URL delimiters.
+        match u8::try_from(unit) {
+            Ok(ch) if br#"\/:*?"<>|"#.contains(&ch) => name.push(b'_' as u16),
+            Ok(ch) if b"% #&()+,;=@".contains(&ch) => {
+                name.push(b'%' as u16);
+                name.push(hex[(ch >> 4) as usize] as u16);
+                name.push(hex[(ch & 15) as usize] as u16);
+            }
+            _ => name.push(unit),
+        }
+    }
+    name.extend(".json".encode_utf16());
+    name
+}
+
+pub(crate) fn cache_prefix(title: &[u16]) -> Vec<u16> {
+    title
+        .iter()
+        .copied()
+        .filter(|&unit| !matches!(unit, 34 | 42 | 46 | 47 | 58 | 60 | 62 | 63 | 92 | 124))
+        .take(9)
+        .collect()
+}
+
+pub(crate) fn download_type(raw: &[u16]) -> Vec<u16> {
+    raw.iter()
+        .copied()
+        .filter(|&c| matches!(c, 45 | 48..=57 | 65..=90 | 95 | 97..=122))
+        .collect()
+}
+
+pub(crate) fn url_suffix(url: &[u16]) -> Vec<u16> {
+    // Preserve the order of the original substring calls, including slashes in queries.
+    let tail = url.rsplit(|&c| c == u16::from(b'/')).next().unwrap();
+    let path = tail
+        .split(|&c| c == u16::from(b'?') || c == u16::from(b'#'))
+        .next()
+        .unwrap();
+    match path.iter().rposition(|&c| c == u16::from(b'.')) {
+        Some(dot) => path[dot + 1..].to_vec(),
+        None => Vec::new(),
+    }
+}
+
+pub(crate) type DavRow = (Vec<u16>, i64);
+
+pub(crate) fn latest_backup(files: &[DavRow]) -> i32 {
+    let prefix: Vec<_> = "backup".encode_utf16().collect();
+    // v1.3.1 scans in reverse, so the last matching row wins ties.
+    files
+        .iter()
+        .enumerate()
+        .filter(|(_, (name, _))| name.starts_with(&prefix))
+        .max_by_key(|(_, (_, time))| *time)
+        .map_or(-1, |(i, _)| i as i32)
+}
+
+pub(crate) fn downloads(files: Vec<DavRow>, books: &[DavRow]) -> Vec<i32> {
+    let files: HashMap<_, _> = files.into_iter().collect();
+    let mut pending = Vec::new();
+    for (i, (key, time)) in books.iter().enumerate() {
+        if files.get(&file_name(key)).is_some_and(|t| t > time) {
+            pending.push(i as i32);
+        }
+    }
+    pending
+}
+
 #[cfg(test)]
 mod tests {
     use super::Action::*;
-    use super::{decide, prefetch_action, prefetch_bounds};
+    use super::*;
 
     #[test]
     fn prefetch_rechecks_retry_and_cache_state_at_the_toc_boundary() {
@@ -81,5 +178,38 @@ mod tests {
         assert_eq!(decide(1, hidden, local, 3), Ignore);
         assert_eq!(decide(2, hidden, local, 3), Apply);
         assert_eq!(decide(3, hidden, local, 3), Ignore);
+    }
+
+    #[test]
+    fn dav_rows_keep_last_tie_and_newer_progress_only() {
+        let row = |s: &str, time| (s.encode_utf16().collect::<Vec<_>>(), time);
+        let files = vec![row("backup1", 2), row("backup2", 2), row("x.json", 3)];
+        assert_eq!(latest_backup(&files), 1);
+        assert_eq!(downloads(files, &[row("x", 3), row("x", 2)]), [1]);
+        assert_eq!(latest_backup(&[]), -1);
+    }
+
+    #[test]
+    fn manga_pages_include_the_current_image() {
+        assert_eq!(reading_ratio(0, 2, 0, 0), 0.0);
+        assert_eq!(reading_ratio(1, 4, 0, 0), 0.5);
+        assert_eq!(reading_ratio(1, 4, 0, 2), 0.375);
+        assert_eq!(reading_ratio(0, 0, 2, 3), 0.0);
+        assert_eq!(reading_ratio(1, 2, 2, 3), 1.0);
+    }
+
+    #[test]
+    fn cache_prefix_cuts_after_nine_utf16_units_even_inside_a_pair() {
+        let title: Vec<_> = "12.34|56/78😀".encode_utf16().collect();
+        let mut expected: Vec<_> = "12345678".encode_utf16().collect();
+        expected.push(0xd83d);
+        assert_eq!(cache_prefix(&title), expected);
+    }
+
+    #[test]
+    fn keep_utf16_and_do_not_reescape_generated_percent_signs() {
+        let input: Vec<_> = "😀/书 %20_#A+B".encode_utf16().collect();
+        let actual = String::from_utf16(&file_name(&input)).unwrap();
+        assert_eq!(actual, "😀_书%20%2520_%23A%2BB.json");
     }
 }

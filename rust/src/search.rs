@@ -1,10 +1,9 @@
 use crate::api::pages::search_positions;
+use crate::api::search::{Row, merge, scope_names, unique_urls};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jintArray};
-use serde::Deserialize;
-use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -27,23 +26,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_searchPositio
         Some(out.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-fn scope_names(scope: &[u16]) -> Vec<i32> {
-    if let Some(end) = scope.windows(2).position(|pair| pair == [58, 58]) {
-        return vec![0, end as i32];
-    }
-    let mut ranges = Vec::new();
-    let mut offset = 0;
-    for part in scope.split(|&c| c == 44) {
-        let visible = |&c: &u16| !crate::codec::kotlin_space(c);
-        if let Some(start) = part.iter().position(visible) {
-            let end = part.iter().rposition(visible).unwrap() + 1;
-            ranges.extend([(offset + start) as i32, (offset + end) as i32]);
-        }
-        offset += part.len() + 1;
-    }
-    ranges
 }
 
 #[unsafe(no_mangle)]
@@ -81,14 +63,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachedChapter
         if flags.len() != env.get_array_length(&names).ok()? as usize {
             return None;
         }
-        let mut indices = Vec::new();
-        if !available.is_empty() {
-            for (i, &volume) in flags.iter().enumerate() {
-                if volume != 0 || available.contains(&key_at(&mut env, &names, i as i32)?) {
-                    indices.push(i as i32);
-                }
-            }
-        }
+        let name = |i| key_at(&mut env, &names, i);
+        let indices = crate::api::chapters::cached(&available, &flags, name)?;
         let result = env.new_int_array(indices.len() as i32).ok()?;
         env.set_int_array_region(&result, 0, &indices).ok()?;
         Some(result.into_raw())
@@ -106,18 +82,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_uniqueUrls(
 ) -> jintArray {
     let result = (|| {
         let len = env.get_array_length(&urls).ok()?;
-        let mut seen = HashSet::with_capacity(len as usize);
-        let mut indices = Vec::with_capacity(len as usize);
-        for i in 0..len {
-            let index = if from_end != 0 { len - 1 - i } else { i };
-            let key = key_at(&mut env, &urls, index)?;
-            if seen.insert(key) {
-                indices.push(index);
-            }
-        }
-        if reverse != 0 {
-            indices.reverse();
-        }
+        let url = |i| key_at(&mut env, &urls, i);
+        let indices = unique_urls(len, from_end != 0, reverse != 0, url)?;
         let result = env.new_int_array(indices.len() as i32).ok()?;
         env.set_int_array_region(&result, 0, &indices).ok()?;
         Some(result.into_raw())
@@ -125,103 +91,41 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_uniqueUrls(
     result.unwrap_or(ptr::null_mut())
 }
 
-#[derive(Deserialize)]
-struct Batch {
-    query: String,
-    precision: bool,
-    previous: usize,
-    rows: Vec<(String, String, String, Vec<String>)>,
-}
-
-struct Hit<'a> {
-    index: i32,
-    rank: u8,
-    sources: HashSet<&'a str>,
-}
-
-fn merge(batch: &Batch) -> Vec<i32> {
-    let mut positions = HashMap::new();
-    let mut results: Vec<Hit> = Vec::new();
-    let mut links = Vec::new();
-    let key = batch.query.as_str();
-    for (i, (name, author, source, sources)) in batch.rows.iter().enumerate() {
-        let pair = (name, author);
-        let rank = if name == key || author == key {
-            0
-        } else if name.contains(key) || author.contains(key) {
-            1
-        } else if batch.precision {
-            continue;
-        } else {
-            2
-        };
-        let pos = *positions.entry(pair).or_insert(results.len());
-        if pos < results.len() && i >= batch.previous {
-            let hit = &mut results[pos];
-            if hit.sources.insert(source) {
-                links.extend([hit.index, i as i32]);
-            }
-        } else {
-            let hit = Hit {
-                index: i as i32,
-                rank,
-                sources: sources.iter().map(String::as_str).collect(),
-            };
-            if pos == results.len() {
-                results.push(hit);
-            } else {
-                results[pos] = hit;
-            }
-        }
-    }
-    results.sort_by_key(|hit| {
-        let count = if hit.rank < 2 { hit.sources.len() } else { 0 };
-        (hit.rank, Reverse(count))
-    });
-    // Preserve Android object identity. Return winners first, then origin updates in input order.
-    let mut out = vec![results.len() as i32];
-    out.extend(results.iter().map(|hit| hit.index));
-    out.extend(links);
-    out
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeSearch(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
-    input: JByteArray,
+    query: JString,
+    precision: jboolean,
+    previous: jint,
+    input: JObjectArray,
 ) -> jintArray {
     let result = (|| {
-        let bytes = env.convert_byte_array(&input).ok()?;
-        let batch = serde_json::from_slice(&bytes).ok()?;
-        let plan = merge(&batch);
+        let count = env.get_array_length(&input).ok()?;
+        if !(0..=count).contains(&previous) {
+            return None;
+        }
+        let key = env.get_string(&query).ok()?.to_bytes().to_vec();
+        let mut rows = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let fields = JObjectArray::from(env.get_object_array_element(&input, i).ok()?);
+            let len = env.get_array_length(&fields).ok()?;
+            if len < 3 {
+                return None;
+            }
+            let mut field = |i| key_at(&mut env, &fields, i);
+            rows.push(Row {
+                name: field(0)?,
+                author: field(1)?,
+                source: field(2)?,
+                origins: (3..len).map(field).collect::<Option<_>>()?,
+            });
+            env.delete_local_ref(fields).ok()?;
+        }
+        let plan = merge(&key, precision != 0, previous as usize, &rows);
         let result = env.new_int_array(plan.len().try_into().ok()?).ok()?;
         env.set_int_array_region(&result, 0, &plan).ok()?;
         Some(result.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scope_keeps_source_names_verbatim_and_trims_only_groups() {
-        let ranges = |s: &str| scope_names(&s.encode_utf16().collect::<Vec<_>>());
-        assert_eq!(ranges("::url"), [0, 0]);
-        assert_eq!(ranges(" 甲,乙 ::url::x"), [0, 5]);
-        assert_eq!(ranges(" 😀 , ,　雪,"), [1, 3, 8, 9]);
-        assert!(ranges(" ,, ").is_empty());
-    }
-
-    #[test]
-    fn precision_retains_exact_and_partial_matches_and_merges_new_origins_once() {
-        let json = br#"{"query":"a","precision":true,"previous":1,"rows":[
-            ["a","B","x",["x"]], ["ab","C","y",["y"]], ["B","C","z",["z"]],
-            ["A","a","w",["w"]], ["a","B","y",["y"]], ["a","B","y",["y"]]
-        ]}"#;
-        let batch = serde_json::from_slice(json).unwrap();
-        assert_eq!(merge(&batch), [3, 0, 3, 1, 0, 4]);
-    }
 }

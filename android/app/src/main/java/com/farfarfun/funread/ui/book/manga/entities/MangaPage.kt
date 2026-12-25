@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.book.manga.entities
 
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.mangaFooter
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import java.text.DecimalFormat
@@ -20,28 +20,6 @@ data class MangaPage(
         config: MangaFooterConfig, format: DecimalFormat, page: String, chapter: String, progress: String
     ): String = with(config) {
         val ratio = if (hideProgressRatio) "" else progressLabel(format)
-        if (NativeCore.available) {
-            val hidden = booleanArrayOf(hideChapterName, hidePageNumber, hidePageNumberLabel,
-                hideChapter, hideChapterLabel, hideProgressRatio, hideProgressRatioLabel)
-            NativeCore.mangaFooter(
-                hidden, mChapterName.toCharArray(), page.toCharArray(), chapter.toCharArray(),
-                progress.toCharArray(), ratio.toCharArray(), index, imageCount, chapterIndex, chapterSize
-            )?.let { return@with it.concatToString() }
-        }
-        buildString {
-            if (!hideChapterName) append(mChapterName).append(' ')
-            if (!hidePageNumber) {
-                if (!hidePageNumberLabel) append(page)
-                append("${index + 1}/$imageCount ")
-            }
-            if (!hideChapter) {
-                if (!hideChapterLabel) append(chapter)
-                append("${chapterIndex + 1}/$chapterSize ")
-            }
-            if (!hideProgressRatio) {
-                if (!hideProgressRatioLabel) append(progress)
-                append(ratio)
-            }
-        }
+        mangaFooter(config, page, chapter, progress, ratio)
     }
 }

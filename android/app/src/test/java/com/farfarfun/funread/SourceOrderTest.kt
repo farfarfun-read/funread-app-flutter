@@ -171,12 +171,12 @@ class SourceOrderTest {
     @Test
     fun sourceCheckErrorNotesUseOriginalBlankAndParagraphRules() {
         assumeTrue(NativeCore.available)
-        val parts = listOf("", "　", "示例😀", "// Error: x", "// Error: ", "// Error:x", " // Error: ", "a\nb", "\r\n", "\u0085")
+        val parts = listOf("", "　", "示例😀", "\uD800", "// Error: x", "// Error: ", "// Error:x", " // Error: ", "a\nb", "\r\n", "\u0085")
         val source = BookSource()
         for (left in parts) for (right in parts) for (gap in listOf("", "\n", "\n\n", "\n\n\n\n")) {
             val notes = left + gap + right
             val cleaned = notes.split("\n\n").filterNot { it.startsWith("// Error: ") }.joinToString("\n")
-            assertEquals(cleaned, NativeCore.sourceComment(notes.toCharArray(), null))
+            assertEquals(cleaned, NativeCore.sourceComment(notes.toCharArray(), null)?.concatToString())
             for (error in listOf(null, "错误\n原因", "😀")) {
                 val expected = "// Error: $error" + if (notes.isBlank()) "" else "\n\n$notes"
                 source.bookSourceComment = notes

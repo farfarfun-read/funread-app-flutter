@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.entities.BookChapter
 import java.time.LocalDate
 import java.time.Period
 
@@ -22,3 +23,8 @@ internal fun visibleChapters(total: Int, first: Int, daily: Int, start: LocalDat
 }
 
 internal fun chineseNumber(text: String) = originalChineseNumber(text)
+
+internal fun cachedChapterUrls(chapters: List<BookChapter>, files: Set<String>, output: MutableSet<String>) {
+    if (files.isEmpty()) return
+    chapters.filter { it.isVolume || it.getFileName() in files }.mapTo(output) { it.url }
+}

@@ -2,14 +2,13 @@ package com.farfarfun.funread.ui.book.manga.entities
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import androidx.annotation.IntRange
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.mangaInk
 import java.security.MessageDigest
 
 /**
@@ -46,11 +45,7 @@ class EpaperTransformation(
         val pixels = IntArray(outWidth * outHeight)
         resultBitmap.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 
-        if (!NativeCore.available || !NativeCore.mangaInk(pixels, threshold)) {
-            for (i in pixels.indices) {
-                pixels[i] = if (Color.red(pixels[i]) < threshold) Color.BLACK else Color.WHITE
-            }
-        }
+        mangaInk(pixels, threshold)
         resultBitmap.setPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 
         return resultBitmap

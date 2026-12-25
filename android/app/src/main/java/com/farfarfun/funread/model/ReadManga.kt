@@ -1,5 +1,8 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.MangaLoad
+import com.farfarfun.funread.api.mangaLoad
+import com.farfarfun.funread.api.mangaPosition
 import com.farfarfun.funread.api.PrefetchAction
 import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
@@ -134,8 +137,9 @@ object ReadManga : CoroutineScope by MainScope() {
     }
 
     @Synchronized
-    private fun addLoading(index: Int): Boolean {
-        if (loadingChapters.contains(index)) return false
+    private fun addLoading(chapter: BookChapter): Boolean {
+        val index = chapter.index
+        if (chapter.bookUrl != book?.bookUrl || loadingChapters.contains(index)) return false
         loadingChapters.add(index)
         return true
     }
@@ -167,10 +171,10 @@ object ReadManga : CoroutineScope by MainScope() {
     }
 
     private fun loadContent(index: Int) {
+        val book = book ?: return
         Coroutine.async {
-            val book = book!!
             val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@async
-            if (addLoading(index)) {
+            if (addLoading(chapter)) {
                 BookHelp.getContent(book, chapter)?.let {
                     contentLoadFinish(chapter, it)
                 } ?: run {
@@ -185,52 +189,35 @@ object ReadManga : CoroutineScope by MainScope() {
     /**
      * 内容加载完成
      */
-    suspend fun contentLoadFinish(
+    private suspend fun contentLoadFinish(
         chapter: BookChapter,
         content: String?,
         errorMsg: String = "加载内容失败",
         canceled: Boolean = false
     ) {
+        if (chapter.bookUrl != book?.bookUrl) return
         removeLoading(chapter.index)
-        if (canceled || chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
-            return
+        if (canceled) return
+        fun destination(images: Int) = mangaLoad(
+            durChapterIndex, chapter.index, chapter.isVolume, content?.length ?: -1, images
+        )
+        when (destination(-1)) {
+            MangaLoad.Ignore -> return
+            MangaLoad.Failed -> return loadFail(errorMsg)
+            MangaLoad.Empty -> return loadFail("正文内容为空")
+            else -> Unit
         }
-        when (val offset = chapter.index - durChapterIndex) {
-            0 -> {
-                if (content == null) {
-                    mCallback?.loadFail(errorMsg)
-                    return
-                }
-                if (content.isEmpty() && !chapter.isVolume) {
-                    mCallback?.loadFail("正文内容为空")
-                    return
-                }
-                val mangaChapter = getManageChapter(chapter, content)
-                if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-                    mCallback?.loadFail("正文没有图片")
-                    return
-                }
-                curMangaChapter = mangaChapter
-                mCallback?.upContent()
-            }
-
-            -1, 1 -> {
-                if (content == null || (!chapter.isVolume && content.isEmpty())) {
-                    return
-                }
-                val mangaChapter = getManageChapter(chapter, content)
-                if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-                    return
-                }
-
-                when (offset) {
-                    -1 -> prevMangaChapter = mangaChapter
-                    1 -> nextMangaChapter = mangaChapter
-                }
-
-                mCallback?.upContent()
-            }
+        val loaded = getManageChapter(chapter, checkNotNull(content))
+        // Image extraction can suspend while the reader changes books or chapters.
+        if (chapter.bookUrl != book?.bookUrl) return
+        when (destination(loaded.imageCount)) {
+            MangaLoad.Previous -> prevMangaChapter = loaded
+            MangaLoad.Current -> curMangaChapter = loaded
+            MangaLoad.Next -> nextMangaChapter = loaded
+            MangaLoad.NoImages -> return loadFail("正文没有图片")
+            else -> return
         }
+        mCallback?.upContent()
     }
 
     private fun buildMangaContent(): MangaContent {
@@ -246,17 +233,9 @@ object ReadManga : CoroutineScope by MainScope() {
             curFinish = true
             items.addAll(it.pages)
             val hidden = AppConfig.hideMangaTitle
-            val position = if (NativeCore.available) {
-                NativeCore.mangaPosition(pos, durChapterPos, it.imageCount, hidden)
-            } else null
-            if (position != null) {
-                durChapterPos = position[0]
-                pos = position[1]
-            } else {
-                durChapterPos = if (it.imageCount > 0) durChapterPos.coerceIn(0, it.imageCount - 1) else 0
-                pos += durChapterPos
-                if (!hidden && it.imageCount > 0) pos++
-            }
+            val position = mangaPosition(pos, durChapterPos, it.imageCount, hidden)
+            durChapterPos = position[0]
+            pos = position[1]
         }
         nextMangaChapter?.let {
             nextFinish = true
@@ -409,10 +388,10 @@ object ReadManga : CoroutineScope by MainScope() {
         val book = book ?: return
         val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return
         if (BookHelp.hasContent(book, chapter)) {
-            downloadedChapters.add(chapter.index)
+            if (chapter.bookUrl == this.book?.bookUrl) downloadedChapters.add(chapter.index)
         } else {
             delay(1000)
-            if (addLoading(index)) {
+            if (addLoading(chapter)) {
                 download(downloadScope, chapter, preDownloadSemaphore)
             }
         }
@@ -427,13 +406,16 @@ object ReadManga : CoroutineScope by MainScope() {
         semaphore: Semaphore? = null,
     ) {
         val book = book ?: return removeLoading(chapter.index)
+        if (chapter.bookUrl != book.bookUrl) return
         val bookSource = bookSource
         if (bookSource != null) {
             downloadNetworkContent(bookSource, scope, chapter, book, semaphore, success = {
+                if (chapter.bookUrl != this.book?.bookUrl) return@downloadNetworkContent
                 downloadedChapters.add(chapter.index)
                 downloadFailChapters.remove(chapter.index)
                 contentLoadFinish(chapter, it)
             }, error = {
+                if (chapter.bookUrl != this.book?.bookUrl) return@downloadNetworkContent
                 downloadFailChapters[chapter.index] =
                     (downloadFailChapters[chapter.index] ?: 0) + 1
                 contentLoadFinish(chapter, null)

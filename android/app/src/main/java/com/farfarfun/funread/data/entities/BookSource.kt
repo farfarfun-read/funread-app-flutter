@@ -16,7 +16,8 @@ import com.farfarfun.funread.data.entities.rule.ExploreRule
 import com.farfarfun.funread.data.entities.rule.ReviewRule
 import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.data.entities.rule.TocRule
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.invalidGroups
+import com.farfarfun.funread.model.sourceComment
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.splitNotBlank
@@ -194,18 +195,11 @@ data class BookSource(
 
     fun removeErrorComment() {
         val notes = bookSourceComment ?: return
-        val cleaned = if (NativeCore.available) NativeCore.sourceComment(notes.toCharArray(), null) else null
-        bookSourceComment = cleaned ?: notes.split("\n\n")
-            .filterNot { it.startsWith("// Error: ") }.joinToString("\n")
+        bookSourceComment = sourceComment(notes, null)
     }
 
     fun addErrorComment(e: Throwable) {
-        val notes = bookSourceComment.orEmpty()
-        val message = e.localizedMessage ?: "null"
-        val updated = if (NativeCore.available) {
-            NativeCore.sourceComment(notes.toCharArray(), message.toCharArray())
-        } else null
-        bookSourceComment = updated ?: ("// Error: $message" + if (notes.isBlank()) "" else "\n\n$notes")
+        bookSourceComment = sourceComment(bookSourceComment.orEmpty(), e.localizedMessage ?: "null")
     }
 
     fun getCheckKeyword(default: String): String {
@@ -219,10 +213,7 @@ data class BookSource(
 
     fun getInvalidGroupNames(): String {
         val groups = bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)?.toHashSet() ?: return ""
-        if (NativeCore.available) {
-            NativeCore.invalidGroups(groups.joinToString(",").toCharArray())?.let { return String(it) }
-        }
-        return groups.filter { "失效" in it || it == "校验超时" }.joinToString()
+        return invalidGroups(groups)
     }
 
     fun getDisplayVariableComment(otherComment: String): String =

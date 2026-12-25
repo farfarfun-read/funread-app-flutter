@@ -27,7 +27,7 @@ internal object NativeCore {
     external fun sourceScriptEnd(input: CharArray, ignoreCase: Boolean): Int
     external fun inlineVariable(length: Int): Boolean
     external fun variableComment(comment: CharArray, hint: CharArray): CharArray?
-    external fun sourceComment(previous: CharArray, error: CharArray?): String?
+    external fun sourceComment(previous: CharArray, error: CharArray?): CharArray?
     external fun readerExit(shelved: Boolean, ask: Boolean, event: Int): Int
     external fun readerMode(kind: Int, manga: Boolean): Int
     external fun sourceType(kind: Int): Int
@@ -88,7 +88,7 @@ internal object NativeCore {
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?
-    external fun debugTarget(input: ByteArray): Int
+    external fun debugTarget(input: CharArray): Int
     external fun moveOrders(
         orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
     ): IntArray?
@@ -212,6 +212,7 @@ internal object NativeCore {
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
+    external fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, images: Int): Int
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?
     external fun progressTarget(remoteIndex: Int, remotePos: Int, index: Int, pos: Int, chapters: Int): Int
     external fun progressAction(mode: Int, present: Boolean, remoteIndex: Int, remotePos: Int,
@@ -244,7 +245,9 @@ internal object NativeCore {
     // Row zero identifies reversed input ranges for logging. Remaining rows are chapter indices per volume.
     external fun exportPlan(input: ByteArray, count: Int, size: Int): Array<IntArray>?
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
-    external fun mergeSearch(input: ByteArray): IntArray?
+    external fun mergeSearch(
+        query: String, precision: Boolean, previous: Int, rows: Array<Array<String>>
+    ): IntArray?
     external fun checkGroups(stage: Int, search: Boolean, passed: Boolean): String?
     external fun checkTime(elapsed: Long, timeout: Long, passed: Boolean): Long
     external fun invalidGroups(names: CharArray): CharArray?
