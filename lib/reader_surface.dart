@@ -23,6 +23,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   int _imageRevision = 0;
   bool _painted = false;
   bool _loadingNumbers = false;
+  bool _showingNotice = false;
 
   Future<void> _loadNumbers() async {
     _loadingNumbers = true;
@@ -79,6 +80,20 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'notice') {
+        final message = call.arguments as String?;
+        final messenger = ScaffoldMessenger.of(context);
+        if (message == null) {
+          messenger.hideCurrentSnackBar();
+        } else if (!_showingNotice) {
+          _showingNotice = true;
+          final notice = messenger.showSnackBar(SnackBar(
+            content: Text(message), duration: const Duration(milliseconds: 1500),
+          ));
+          unawaited(notice.closed.then((_) { _showingNotice = false; }));
+        }
+        return;
+      }
       if (call.method == 'turn' && _frame != null) {
         setState(() => _frame = {..._frame!, 'turn': call.arguments});
         return;
@@ -130,12 +145,18 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   @override
   Widget build(BuildContext context) {
     final data = _frame;
-    if (data == null) return const SizedBox.expand();
-    final family = _family ?? switch (data['system']) {
+
+    final family = _family ?? switch (data?['system']) {
       1 => 'serif', 2 => 'monospace', _ => 'sans-serif',
     };
-    return CustomPaint(painter: ReaderTextPainter(data, family, MediaQuery.devicePixelRatioOf(context), _images, _imageRevision),
-      child: const SizedBox.expand());
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      body: data == null ? const SizedBox.expand() : CustomPaint(
+        painter: ReaderTextPainter(data, family, MediaQuery.devicePixelRatioOf(context), _images, _imageRevision),
+        child: const SizedBox.expand(),
+      ),
+    );
   }
 }
 

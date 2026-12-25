@@ -100,6 +100,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     var pageSlopSquare2: Int = pageSlopSquare * pageSlopSquare
     private val boundary by lazy { BreakIterator.getWordInstance(Locale.getDefault()) }
     private val upProgressThrottle = throttle(200) { post { upProgress() } }
+    internal val pageNotice = PageNotice(this)
     val autoPager = AutoPager(this)
     val isAutoPage get() = autoPager.isRunning
 
@@ -314,7 +315,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         val action = tapAction(startX, startY, width, height, isAbortAnim, BaseReadAloudService.isPlay())
         when (action) {
             0 -> {
-                pageDelegate?.dismissSnackBar()
+                pageNotice(null)
                 callBack.showActionMenu()
             }
 

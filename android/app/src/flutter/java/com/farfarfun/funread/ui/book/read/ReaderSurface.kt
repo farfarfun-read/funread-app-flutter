@@ -59,6 +59,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
     private var lastTurn = emptyMap<String, Any>()
     private var lastFrame: Map<String, Any>? = null
     private var ready = false
+    private var pendingNotice: String? = null
     private var font = ""
     private var fontId = 0
     private var nextImage = 0
@@ -98,7 +99,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
         imageBook = null
         lastFrame = null
         ready = false
+        pendingNotice = null
         super.onDestroyView()
+    }
+
+    internal fun notice(message: String?) {
+        if (ready) channel.invokeMethod("notice", message) else pendingNotice = message
     }
 
     override suspend fun handle(call: MethodCall): Any? {
@@ -106,6 +112,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "ready" -> {
                 lastFrame = null
                 ready = true
+                pendingNotice?.let { notice(it) }
+                pendingNotice = null
                 reader?.invalidate()
             }
             "painted" -> {

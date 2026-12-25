@@ -34,6 +34,30 @@ void main() {
   });
 
 
+  testWidgets('page boundary notice ignores repeats, hides on menu and expires', (tester) async {
+    const channel = MethodChannel('funread/readerSurface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ReaderSurface()));
+    Future<void> notice(String? message) async {
+      await messenger.handlePlatformMessage(channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('notice', message)), (_) {});
+      await tester.pumpAndSettle();
+    }
+    await notice('First');
+    await notice('Last');
+    expect(find.text('First'), findsOneWidget);
+    expect(find.text('Last'), findsNothing);
+    await notice(null);
+    expect(find.text('First'), findsNothing);
+    await notice('Last');
+    expect(find.text('Last'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Last'), findsNothing);
+  });
+
   testWidgets('reader paints positioned glyphs, selections and ink lines at physical offsets', (tester) async {
     const channel = MethodChannel('funread/readerSurface');
     final messenger = tester.binding.defaultBinaryMessenger;

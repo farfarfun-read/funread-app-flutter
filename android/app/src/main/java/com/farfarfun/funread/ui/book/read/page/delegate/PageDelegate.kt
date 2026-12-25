@@ -6,7 +6,6 @@ import android.view.MotionEvent
 import android.widget.Scroller
 import androidx.annotation.CallSuper
 import androidx.core.view.animation.PathInterpolatorCompat
-import com.google.android.material.snackbar.Snackbar
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.ui.book.read.page.PageView
@@ -41,10 +40,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
         Scroller(readView.context, PathInterpolatorCompat.create(0.22f, 1f, 0.36f, 1f))
     }
 
-    private val snackBar: Snackbar by lazy {
-        Snackbar.make(readView, "", Snackbar.LENGTH_SHORT)
-    }
-
     var isMoved = false
     var noNext = true
 
@@ -53,8 +48,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
     var isCancel = false
     var isRunning = false
     var isStarted = false
-
-    private var selectedOnDown = false
 
     init {
         curPage.resetPageOffset()
@@ -159,47 +152,18 @@ abstract class PageDelegate(protected val readView: ReadView) {
      * 判断是否有上一页
      */
     fun hasPrev(): Boolean {
-        val hasPrev = readView.pageFactory.hasPrev()
-        if (!hasPrev) {
-            if (!snackBar.isShown) {
-                snackBar.setText(R.string.no_prev_page)
-                snackBar.show()
-            }
-        }
-        return hasPrev
+        val available = readView.pageFactory.hasPrev()
+        if (!available) readView.pageNotice(R.string.no_prev_page)
+        return available
     }
 
-    /**
-     * 判断是否有下一页
-     */
     fun hasNext(): Boolean {
-        val hasNext = readView.pageFactory.hasNext()
-        if (!hasNext) {
+        val available = readView.pageFactory.hasNext()
+        if (!available) {
             readView.callBack.autoPageStop()
-            if (!snackBar.isShown) {
-                snackBar.setText(R.string.no_next_page)
-                snackBar.show()
-            }
+            readView.pageNotice(R.string.no_next_page)
         }
-        return hasNext
-    }
-
-    fun dismissSnackBar() {
-        // 判断snackBar是否显示，并关闭
-        if (snackBar.isShown) {
-            snackBar.dismiss()
-        }
-    }
-
-    fun postInvalidate() {
-        if (isStarted && isRunning && this is HorizontalPageDelegate) {
-            readView.post {
-                if (isStarted && isRunning) {
-                    setBitmap()
-                    readView.invalidate()
-                }
-            }
-        }
+        return available
     }
 
     open fun onDestroy() {
