@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -52,6 +53,20 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         clickLabel(ok)
         expectVisible(prior, absent = question)
         check(AppConfig.readUrlInBrowser)
+
+        val cloud = context.getString(R.string.cloud_progress_exceeds_current)
+        val proposed = BookProgress(checkNotNull(ReadBook.book)).copy(durChapterPos = position + 1)
+        for (back in listOf(false, true)) {
+            scenario.onActivity { it.sureNewProgress(proposed) }
+            expectVisible(context.getString(R.string.get_book_progress), cloud, no, ok)
+            if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            else {
+                capture("readerCloud")
+                clickLabel(no)
+            }
+            expectVisible(prior, absent = cloud)
+            assertEquals(position, ReadBook.durChapterPos)
+        }
 
         check(prefs.edit().putString(progress, "chapter").commit())
         scenario.onActivity { activity ->

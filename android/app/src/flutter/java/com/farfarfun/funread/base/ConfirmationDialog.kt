@@ -1,8 +1,16 @@
 package com.farfarfun.funread.base
 
+import android.content.Context
 import com.farfarfun.funread.R
 import com.farfarfun.funread.lib.theme.filletBackground
 import io.flutter.plugin.common.MethodCall
+
+internal fun Context.confirmationSettings(labels: Map<String, Int>, message: String) = mapOf(
+    "labels" to labels.mapValues { (key, id) ->
+        if (key == "title") getString(id) else getString(id).uppercase(resources.configuration.locales[0])
+    },
+    "message" to message
+)
 
 abstract class ConfirmationDialog : ReaderListDialog(height = 164, widthFraction = 0.95f) {
     protected abstract val title: Int
@@ -36,12 +44,7 @@ abstract class ConfirmationDialog : ReaderListDialog(height = 164, widthFraction
             "title" to host.title, "ok" to host.positive, "cancel" to R.string.no
         )
 
-        override fun settings() = mapOf(
-            "labels" to labels.mapValues { (key, id) ->
-                if (key == "title") getString(id) else getString(id).uppercase(resources.configuration.locales[0])
-            },
-            "message" to host.message
-        )
+        override fun settings() = requireContext().confirmationSettings(labels, host.message)
 
         override suspend fun handle(call: MethodCall) {
             when (call.method) {

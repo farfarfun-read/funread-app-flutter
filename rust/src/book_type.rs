@@ -42,3 +42,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerMode(
 ) -> jint {
     books::reader(kind, manga != 0)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerExit(
+    _env: JNIEnv,
+    _object: JObject,
+    shelved: jboolean,
+    ask: jboolean,
+    event: jint,
+) -> jint {
+    books::reader_exit(shelved != 0, ask != 0, event)
+}

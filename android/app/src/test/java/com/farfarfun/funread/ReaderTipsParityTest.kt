@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.ExitAction
+import com.farfarfun.funread.api.ExitEvent
+import com.farfarfun.funread.api.readerExit
 import com.farfarfun.funread.api.keepAwake
 import com.farfarfun.funread.constant.PreferKey
 import org.junit.Assert.assertEquals
@@ -12,6 +15,18 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ReaderTipsParityTest {
+    @Test
+    fun leavingATemporaryBookOnlyRemovesItOnDeclineOrDisabledPrompt() {
+        assumeTrue(NativeCore.available)
+        assertEquals(ExitAction.CLOSE, readerExit(true, true, ExitEvent.REQUEST))
+        assertEquals(ExitAction.REMOVE, readerExit(false, false, ExitEvent.REQUEST))
+        assertEquals(ExitAction.ASK, readerExit(false, true, ExitEvent.REQUEST))
+        assertEquals(ExitAction.SAVE, readerExit(false, true, ExitEvent.ACCEPT))
+        assertEquals(ExitAction.STAY, readerExit(false, true, ExitEvent.CANCEL))
+        assertEquals(ExitAction.REMOVE, readerExit(false, true, ExitEvent.DECLINE))
+        assertEquals(ExitAction.STAY, readerExit(true, true, ExitEvent.DECLINE))
+    }
+
     @Test
     fun liveSettingsMatchTheAndroidPreferenceKeys() {
         assumeTrue(NativeCore.available)

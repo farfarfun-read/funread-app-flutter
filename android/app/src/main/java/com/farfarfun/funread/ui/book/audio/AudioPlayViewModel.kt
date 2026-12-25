@@ -108,10 +108,9 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
     }
 
     fun removeFromBookshelf(success: (() -> Unit)?) {
+        val book = AudioPlay.book
         execute {
-            AudioPlay.book?.let {
-                appDb.bookDao.delete(it)
-            }
+            book?.let { appDb.bookDao.delete(it) }
         }.onSuccess {
             success?.invoke()
         }

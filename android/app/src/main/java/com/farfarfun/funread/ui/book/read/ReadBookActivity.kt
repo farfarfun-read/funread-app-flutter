@@ -14,13 +14,15 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import android.app.Dialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
 import androidx.core.view.get
 import androidx.core.view.size
 import androidx.lifecycle.lifecycleScope
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
@@ -54,7 +56,6 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.source.getSourceType
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.ReadAloud
@@ -255,7 +256,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         NetworkChangedListener(this)
     }
     private var justInitData: Boolean = false
-    private var syncDialog: AlertDialog? = null
+    private var syncDialog: Dialog? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -1183,20 +1184,10 @@ class ReadBookActivity : BaseReadBookActivity(),
         if (confirmRestoreProcess == true) {
             ReadBook.restoreLastBookProgress()
         } else if (confirmRestoreProcess == null) {
-            alert(R.string.draw) {
-                setMessage(R.string.restore_last_book_process)
-                yesButton {
-                    confirmRestoreProcess = true
-                    ReadBook.restoreLastBookProgress() //恢复启动全文搜索前的进度
-                }
-                noButton {
-                    ReadBook.lastBookProgress = null
-                    confirmRestoreProcess = false
-                }
-                onCancelled {
-                    ReadBook.lastBookProgress = null
-                    confirmRestoreProcess = false
-                }
+            readerConfirmation(R.string.draw, getString(R.string.restore_last_book_process), R.string.yes) { answer ->
+                confirmRestoreProcess = answer == true
+                if (answer == true) ReadBook.restoreLastBookProgress()
+                else ReadBook.lastBookProgress = null
             }
         }
     }
@@ -1218,44 +1209,43 @@ class ReadBookActivity : BaseReadBookActivity(),
             toastOnUi("no chapter")
             return
         }
-        alert(R.string.chapter_pay) {
-            setMessage(chapter.title)
-            yesButton {
-                Coroutine.async(lifecycleScope) {
-                    val source =
-                        ReadBook.bookSource ?: throw NoStackTraceException("no book source")
-                    val payAction = source.getContentRule().payAction
-                    if (payAction.isNullOrBlank()) {
-                        throw NoStackTraceException("no pay action")
-                    }
-                    val analyzeRule = AnalyzeRule(book, source)
-                    analyzeRule.setCoroutineContext(coroutineContext)
-                    analyzeRule.setBaseUrl(chapter.url)
-                    analyzeRule.setChapter(chapter)
-                    analyzeRule.evalJS(payAction).toString()
-                }.onSuccess(IO) {
-                    if (it.isAbsUrl()) {
-                        startActivity<WebViewActivity> {
-                            val bookSource = ReadBook.bookSource
-                            putExtra("title", getString(R.string.chapter_pay))
-                            putExtra("url", it)
-                            putExtra("sourceOrigin", bookSource?.bookSourceUrl)
-                            putExtra("sourceName", bookSource?.bookSourceName)
-                            putExtra("sourceType", bookSource?.getSourceType())
-                        }
-                    } else if (it.isTrue()) {
-                        //购买成功后刷新目录
-                        ReadBook.book?.let {
-                            ReadBook.curTextChapter = null
-                            BookHelp.delContent(book, chapter)
-                            loadChapterList(book)
-                        }
-                    }
-                }.onError {
-                    AppLog.put("执行购买操作出错\n${it.localizedMessage}", it, true)
-                }
+        readerConfirmation(R.string.chapter_pay, chapter.title, R.string.yes) { answer ->
+            if (answer != true || ReadBook.book !== book || ReadBook.durChapterIndex != chapter.index) {
+                return@readerConfirmation
             }
-            noButton()
+            Coroutine.async(lifecycleScope) {
+                val source =
+                    ReadBook.bookSource ?: throw NoStackTraceException("no book source")
+                val payAction = source.getContentRule().payAction
+                if (payAction.isNullOrBlank()) {
+                    throw NoStackTraceException("no pay action")
+                }
+                val analyzeRule = AnalyzeRule(book, source)
+                analyzeRule.setCoroutineContext(coroutineContext)
+                analyzeRule.setBaseUrl(chapter.url)
+                analyzeRule.setChapter(chapter)
+                analyzeRule.evalJS(payAction).toString()
+            }.onSuccess(IO) {
+                if (it.isAbsUrl()) {
+                    startActivity<WebViewActivity> {
+                        val bookSource = ReadBook.bookSource
+                        putExtra("title", getString(R.string.chapter_pay))
+                        putExtra("url", it)
+                        putExtra("sourceOrigin", bookSource?.bookSourceUrl)
+                        putExtra("sourceName", bookSource?.bookSourceName)
+                        putExtra("sourceType", bookSource?.getSourceType())
+                    }
+                } else if (it.isTrue()) {
+                    //购买成功后刷新目录
+                    ReadBook.book?.let {
+                        ReadBook.curTextChapter = null
+                        BookHelp.delContent(book, chapter)
+                        loadChapterList(book)
+                    }
+                }
+            }.onError {
+                AppLog.put("执行购买操作出错\n${it.localizedMessage}", it, true)
+            }
         }
     }
 
@@ -1410,12 +1400,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun sureSyncProgress(progress: BookProgress) {
-        alert(R.string.get_book_progress) {
-            setMessage(R.string.current_progress_exceeds_cloud)
-            okButton {
-                ReadBook.setProgress(progress)
-            }
-            noButton()
+        confirmProgress(progress, R.string.current_progress_exceeds_cloud)
+    }
+
+    private fun confirmProgress(progress: BookProgress, message: Int): Dialog {
+        val book = ReadBook.book
+        return readerConfirmation(R.string.get_book_progress, getString(message)) { answer ->
+            if (answer == true && book != null && ReadBook.book === book) ReadBook.setProgress(progress)
         }
     }
 
@@ -1521,36 +1512,11 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun sureNewProgress(progress: BookProgress) {
         syncDialog?.dismiss()
-        syncDialog = alert(R.string.get_book_progress) {
-            setMessage(R.string.cloud_progress_exceeds_current)
-            okButton {
-                ReadBook.setProgress(progress)
-            }
-            noButton()
-        }
+        syncDialog = confirmProgress(progress, R.string.cloud_progress_exceeds_current)
     }
 
     override fun finish() {
-        val book = ReadBook.book ?: return super.finish()
-
-        if (ReadBook.inBookshelf) {
-            return super.finish()
-        }
-
-        if (!AppConfig.showAddToShelfAlert) {
-            viewModel.removeFromBookshelf { super.finish() }
-        } else {
-            alert(title = getString(R.string.add_to_bookshelf)) {
-                setMessage(getString(R.string.check_add_bookshelf, book.name))
-                okButton {
-                    ReadBook.book?.removeType(BookType.notShelf)
-                    ReadBook.book?.save()
-                    ReadBook.inBookshelf = true
-                    setResult(RESULT_OK)
-                }
-                noButton { viewModel.removeFromBookshelf { super.finish() } }
-            }
-        }
+        finishReader(ReadBook::book, ReadBook::inBookshelf, viewModel::removeFromBookshelf) { super.finish() }
     }
 
     override fun onDestroy() {

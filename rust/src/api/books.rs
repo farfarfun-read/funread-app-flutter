@@ -42,9 +42,35 @@ pub(crate) fn reader(kind: i32, manga: bool) -> i32 {
     }
 }
 
+// ExitEvent -> ExitAction. A dismissal must never remove a temporary book.
+pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
+    match (event, shelved, ask) {
+        (0, true, _) => 1,
+        (0, false, true) => 2,
+        (1, false, _) => 3,
+        (0, false, false) | (2, false, _) => 4,
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reader_exit_does_not_apply_old_answers_to_shelved_books() {
+        assert_eq!(reader_exit(true, true, 0), 1);
+        assert_eq!(reader_exit(false, true, 0), 2);
+        assert_eq!(reader_exit(false, false, 0), 4);
+        for ask in [true, false] {
+            assert_eq!(reader_exit(false, ask, 1), 3);
+            assert_eq!(reader_exit(false, ask, 2), 4);
+            for event in [1, 2, 3, -1] {
+                assert_eq!(reader_exit(true, ask, event), 0);
+            }
+            assert_eq!(reader_exit(false, ask, 3), 0);
+        }
+    }
 
     #[test]
     fn audio_takes_priority_and_local_images_use_the_text_reader() {

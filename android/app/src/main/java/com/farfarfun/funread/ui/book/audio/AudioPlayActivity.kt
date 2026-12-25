@@ -5,6 +5,7 @@ import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
@@ -16,7 +17,6 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.service.AudioPlayService
@@ -145,26 +145,7 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
     }
 
     override fun finish() {
-        val book = AudioPlay.book ?: return super.finish()
-
-        if (AudioPlay.inBookshelf) {
-            return super.finish()
-        }
-
-        if (!AppConfig.showAddToShelfAlert) {
-            viewModel.removeFromBookshelf { super.finish() }
-        } else {
-            alert(title = getString(R.string.add_to_bookshelf)) {
-                setMessage(getString(R.string.check_add_bookshelf, book.name))
-                okButton {
-                    AudioPlay.book?.removeType(BookType.notShelf)
-                    AudioPlay.book?.save()
-                    AudioPlay.inBookshelf = true
-                    setResult(RESULT_OK)
-                }
-                noButton { viewModel.removeFromBookshelf { super.finish() } }
-            }
-        }
+        finishReader(AudioPlay::book, AudioPlay::inBookshelf, viewModel::removeFromBookshelf) { super.finish() }
     }
 
     override fun onDestroy() {

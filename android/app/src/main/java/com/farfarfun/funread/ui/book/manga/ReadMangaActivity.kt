@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.manga
 
 import android.annotation.SuppressLint
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.api.mangaPageKey
 import android.content.Intent
 import android.os.Build
@@ -11,7 +13,7 @@ import android.view.MenuItem
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
+import android.app.Dialog
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -24,7 +26,6 @@ import com.bumptech.glide.util.FixedPreloadSizeProvider
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -33,10 +34,8 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.databinding.ActivityMangaBinding
 import com.farfarfun.funread.databinding.ViewLoadMoreBinding
 import com.farfarfun.funread.help.book.isImage
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.storage.Backup
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.receiver.NetworkChangedListener
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
@@ -107,7 +106,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     private var justInitData: Boolean = false
-    private var syncDialog: AlertDialog? = null
+    private var syncDialog: Dialog? = null
     private val mScrollTimer by lazy {
         ScrollTimer(this, binding.recyclerView, lifecycleScope).apply {
             setSpeed(AppConfig.mangaAutoPageSpeed)
@@ -359,12 +358,9 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun sureNewProgress(progress: BookProgress) {
         syncDialog?.dismiss()
-        syncDialog = alert(R.string.get_book_progress) {
-            setMessage(R.string.cloud_progress_exceeds_current)
-            okButton {
-                ReadManga.setProgress(progress)
-            }
-            noButton()
+        val book = ReadManga.book
+        syncDialog = readerConfirmation(R.string.get_book_progress, getString(R.string.cloud_progress_exceeds_current)) { answer ->
+            if (answer == true && book != null && ReadManga.book === book) ReadManga.setProgress(progress)
         }
     }
 
@@ -732,26 +728,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun finish() {
-        val book = ReadManga.book ?: return super.finish()
-
-        if (ReadManga.inBookshelf) {
-            return super.finish()
-        }
-
-        if (!AppConfig.showAddToShelfAlert) {
-            viewModel.removeFromBookshelf { super.finish() }
-        } else {
-            alert(title = getString(R.string.add_to_bookshelf)) {
-                setMessage(getString(R.string.check_add_bookshelf, book.name))
-                okButton {
-                    ReadManga.book?.removeType(BookType.notShelf)
-                    ReadManga.book?.save()
-                    ReadManga.inBookshelf = true
-                    setResult(RESULT_OK)
-                }
-                noButton { viewModel.removeFromBookshelf { super.finish() } }
-            }
-        }
+        finishReader(ReadManga::book, ReadManga::inBookshelf, viewModel::removeFromBookshelf) { super.finish() }
     }
 
     fun updateWindowBrightness(brightness: Int) {
