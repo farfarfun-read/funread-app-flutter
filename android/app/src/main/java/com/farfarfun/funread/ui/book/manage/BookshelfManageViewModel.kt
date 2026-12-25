@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.setShelfUpdates
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
@@ -12,19 +11,22 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.api.switchSourceTo
+import com.farfarfun.funread.api.changeShelfSource
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.coroutine.Coroutine
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Dispatchers.Main
 import com.farfarfun.funread.model.localBook.LocalBook
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.writeToOutputStream
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import java.io.File
 
 
@@ -33,7 +35,8 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
     var groupName: String? = null
     val batchChangeSourceState = MutableLiveData<Boolean>()
     val batchChangeSourceProcessLiveData = MutableLiveData<String>()
-    var batchChangeSourceCoroutine: Coroutine<Unit>? = null
+    var batchChangeSourceCoroutine: Job? = null
+        private set
 
     fun upCanUpdate(books: List<Book>, canUpdate: Boolean) {
         execute { setShelfUpdates(books.map { it.bookUrl }, canUpdate) }
@@ -77,30 +80,20 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
 
     fun changeSource(books: List<Book>, source: BookSource) {
         batchChangeSourceCoroutine?.cancel()
-        batchChangeSourceCoroutine = execute {
-            val changeSourceDelay = AppConfig.batchChangeSourceDelay * 1000L
-            books.forEachIndexed { index, book ->
-                batchChangeSourceProcessLiveData.postValue("${index + 1} / ${books.size}")
-                ensureActive()
-                if (book.isLocal || book.origin == source.bookSourceUrl) return@forEachIndexed
-                try {
-                    val next = WebBook.preciseSearchAwait(source, book.name, book.author).getOrThrow()
-                    if (next.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, next)
-                    val toc = WebBook.getChapterListAwait(source, next).getOrThrow()
-                    ensureActive()
-                    val current = appDb.bookDao.getBook(book.bookUrl) ?: return@forEachIndexed
-                    current.switchSourceTo(next, toc)
-                } catch (e: Exception) {
-                    ensureActive()
-                    AppLog.put("《${book.name}》换源失败\n${e.localizedMessage}", e, true)
+        val targets = books.map { it.copy() }
+        batchChangeSourceCoroutine = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            batchChangeSourceState.value = true
+            try {
+                withContext(IO) {
+                    changeShelfSource(targets, source, AppConfig.batchChangeSourceDelay) { text ->
+                        withContext(Main) { batchChangeSourceProcessLiveData.value = text }
+                    }
                 }
-                delay(changeSourceDelay)
+            } finally {
+                if (batchChangeSourceCoroutine == coroutineContext[Job]) batchChangeSourceState.value = false
             }
-        }.onStart {
-            batchChangeSourceState.postValue(true)
-        }.onFinally {
-            batchChangeSourceState.postValue(false)
         }
+        batchChangeSourceCoroutine?.start()
     }
 
     fun clearCache(books: List<Book>) {

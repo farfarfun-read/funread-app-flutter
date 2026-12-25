@@ -238,7 +238,6 @@ abstract class BookshelfManageHost :
 
     override fun sourceOnClick(source: BookSource) {
         viewModel.changeSource(adapter.selection, source)
-        viewModel.batchChangeSourceState.value = true
     }
 
 }

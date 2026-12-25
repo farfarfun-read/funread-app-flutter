@@ -11,3 +11,6 @@ internal fun sourceChoice(current: Int, next: Int, sameUrl: Boolean) = when {
 internal fun candidateCache(used: Int, previous: Int, incoming: Int) =
     if (previous in 0..used && incoming in 1..(30000 - (used - previous)))
         used - previous + incoming else -1
+
+internal fun batchSourceDelay(local: Boolean, sameSource: Boolean, seconds: Int) =
+    if (local || sameSource) -1L else seconds.coerceAtLeast(0) * 1000L

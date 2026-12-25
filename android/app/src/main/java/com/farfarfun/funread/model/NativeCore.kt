@@ -32,6 +32,7 @@ internal object NativeCore {
     external fun readerMode(kind: Int, manga: Boolean): Int
     external fun updateType(current: Int, enabled: Boolean): Int
     external fun assignGroups(current: Long, chosen: Long, append: Boolean): Long
+    external fun batchSourceDelay(local: Boolean, sameSource: Boolean, seconds: Int): Long
     external fun sourceChoice(current: Int, next: Int, sameUrl: Boolean): Int
     external fun sourceType(kind: Int): Int
     external fun searchResultIndex(requested: Int, count: Int): Int

@@ -19,6 +19,20 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun skippedShelfEntriesReportProgressWithoutRequestingOrWaiting() = kotlinx.coroutines.runBlocking {
+        assumeTrue(NativeCore.available)
+        val source = BookSource(bookSourceUrl = "https://same.invalid")
+        val current = com.farfarfun.funread.data.entities.Book(origin = source.bookSourceUrl, type = 8)
+        val books = listOf(current, current.copy(origin = "loc_book", type = 0), current.copy(type = 256))
+        val seen = mutableListOf<String>()
+        kotlinx.coroutines.withTimeout(3000) {
+            com.farfarfun.funread.api.changeShelfSource(books, source, 9999) { seen.add(it) }
+        }
+        assertEquals(listOf("1 / 3", "2 / 3", "3 / 3"), seen)
+        assertEquals(9_999_000L, NativeCore.batchSourceDelay(false, false, 9999))
+    }
+
+    @Test
     fun localizedFilterCodesRemainSpecificToEachList() {
         assumeTrue(NativeCore.available)
         for (list in 0..2) {

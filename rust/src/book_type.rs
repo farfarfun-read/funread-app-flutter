@@ -4,6 +4,17 @@ use jni::objects::JObject;
 use jni::sys::{jboolean, jint, jlong};
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_batchSourceDelay(
+    _env: JNIEnv,
+    _object: JObject,
+    local: jboolean,
+    same_source: jboolean,
+    seconds: jint,
+) -> jlong {
+    books::batch_source_delay(local != 0, same_source != 0, seconds)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_updateType(
     _env: JNIEnv,
     _object: JObject,

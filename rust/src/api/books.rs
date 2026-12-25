@@ -5,6 +5,15 @@ const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
+// Skipped entries still advance the progress counter but consume no delay.
+pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -> i64 {
+    if local || same_source {
+        -1
+    } else {
+        i64::from(seconds.max(0)) * 1000
+    }
+}
+
 pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
     if enabled {
         current
@@ -80,6 +89,18 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_delay_skips_local_and_current_sources_only() {
+        assert_eq!(batch_source_delay(true, false, 10), -1);
+        assert_eq!(batch_source_delay(false, true, 0), -1);
+        assert_eq!(batch_source_delay(false, false, -1), 0);
+        assert_eq!(batch_source_delay(false, false, 9999), 9_999_000);
+        assert_eq!(
+            batch_source_delay(false, false, i32::MAX),
+            2_147_483_647_000
+        );
+    }
 
     #[test]
     fn shelf_edits_preserve_unrelated_flags_and_overlapping_groups() {

@@ -7,6 +7,9 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.webBook.WebBook
+import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.constant.AppLog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -67,4 +70,29 @@ internal suspend fun SourceCatalog.fallback(rows: List<SearchBook>, type: Int?):
         }
     }
     throw NoStackTraceException("没有有效源")
+}
+
+internal suspend fun changeShelfSource(
+    books: List<Book>, source: BookSource, seconds: Int, progress: suspend (String) -> Unit
+) {
+    for ((index, book) in books.withIndex()) {
+        currentCoroutineContext().ensureActive()
+        progress("${index + 1} / ${books.size}")
+        val wait = batchSourceDelay(book.isLocal, book.origin == source.bookSourceUrl, seconds)
+        if (wait < 0) continue
+        try {
+            val next = WebBook.preciseSearchAwait(source, book.name, book.author).getOrThrow()
+            if (next.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, next)
+            val toc = WebBook.getChapterListAwait(source, next).getOrThrow()
+            currentCoroutineContext().ensureActive()
+            val current = appDb.bookDao.getBook(book.bookUrl) ?: continue
+            if (!current.sameSourceBook(book)) continue
+            currentCoroutineContext().ensureActive()
+            current.switchSourceTo(next, toc, requireStored = true)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            AppLog.put("《${book.name}》换源失败\n${e.localizedMessage}", e, true)
+        }
+        delay(wait)
+    }
 }

@@ -426,7 +426,15 @@ class UpgradeParityTest {
             } finally {
                 books.delete(other)
             }
-            old.switchSourceTo(target, listOf(next))
+            books.delete(old)
+            check(runCatching { old.switchSourceTo(target, listOf(next), requireStored = true) }.isFailure)
+            check(!books.has(target.bookUrl))
+            check(!books.has("CI renamed", edited.author))
+            books.insert(edited.copy(name = "CI renamed"))
+            check(runCatching { old.switchSourceTo(target, listOf(next), requireStored = true) }.isFailure)
+            check(books.getBook(old.bookUrl)?.name == "CI renamed" && !books.has(target.bookUrl))
+            books.update(edited)
+            old.switchSourceTo(target, listOf(next), requireStored = true)
             check(books.getBook(old.bookUrl) == null)
             val switched = checkNotNull(books.getBook(target.bookUrl))
             check(switched.group == 7L && switched.order == 12 && !switched.canUpdate)

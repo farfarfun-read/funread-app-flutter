@@ -6,11 +6,12 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.book.removeType
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.ReadBook
 
 internal enum class SourceChoice { Ignore, Confirm, Switch }
 
-internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
+internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>, requireStored: Boolean = false) {
     require(toc.isNotEmpty() && toc.all { it.bookUrl == book.bookUrl }) { "换源目录为空或与书籍不匹配" }
     val previous = this
     previous?.migrateTo(book, toc)
@@ -26,7 +27,9 @@ internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
         }
         if (previous != null) {
             // The reader may have unsaved progress, but shelf controls belong to the stored row.
-            appDb.bookDao.getBook(previous.bookUrl)?.let { current ->
+            val stored = appDb.bookDao.getBook(previous.bookUrl)
+            if (requireStored) check(stored != null && stored.sameSourceBook(previous)) { "原书已删除或变更" }
+            stored?.let { current ->
                 book.group = current.group
                 book.order = current.order
                 book.canUpdate = current.canUpdate
@@ -39,6 +42,9 @@ internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
     }
     if (previous != null && ReadBook.book?.bookUrl == previous.bookUrl) ReadBook.book = null
 }
+
+internal fun Book.sameSourceBook(other: Book) =
+    bookUrl == other.bookUrl && origin == other.origin && name == other.name && author == other.author && isLocal == other.isLocal
 
 internal class SourceCatalog {
     private val chapters = mutableMapOf<Pair<String, String>, List<BookChapter>>()
