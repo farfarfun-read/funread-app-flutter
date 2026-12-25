@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -8,13 +7,13 @@ import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.exportPath
+import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -22,14 +21,10 @@ import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
 
 
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
-import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.catch
@@ -59,19 +54,7 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
-                }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    sendToClip(uri.toString())
-                }
-            }
+            exportPath(this, uri.toString()).show(this)
         }
     }
 
@@ -162,40 +145,8 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun showImportDialog() {
-        val aCache = ACache.get(cacheDir = false)
-        val defaultUrl = "https://gitee.com/fisher52/YueDuJson/raw/master/myTxtChapterRule.json"
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(importTocRuleKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList()
-            ?: mutableListOf()
-        if (!cacheUrls.contains(defaultUrl)) {
-            cacheUrls.add(0, defaultUrl)
-        }
-        alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importTocRuleKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
-                        aCache.put(importTocRuleKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(ImportTxtTocRuleDialog(it))
-                }
-            }
-            cancelButton()
-        }
+        onlineImport(importTocRuleKey) { showDialogFragment(ImportTxtTocRuleDialog(it)) }.show(this)
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {

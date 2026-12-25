@@ -8,11 +8,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.databinding.DialogCustomGroupBinding
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.ui.widget.dialog.CodeDialog
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.putPrefBoolean
 
@@ -50,31 +47,9 @@ class ImportReplaceRuleDialog() : ImportDialog<ReplaceRule, ReplaceRule>(R.strin
     }
 
     private fun alertCustomGroup(item: MenuItem) {
-        alert(R.string.diy_edit_source_group) {
-            val alertBinding = DialogCustomGroupBinding.inflate(layoutInflater).apply {
-                val groups = appDb.replaceRuleDao.allGroups()
-                textInputLayout.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-            }
-            customView {
-                alertBinding.root
-            }
-            okButton {
-                viewModel.isAddGroup = alertBinding.swAddGroup.isChecked
-                viewModel.groupName = alertBinding.editView.text?.toString()
-                if (viewModel.groupName.isNullOrBlank()) {
-                    item.title = getString(R.string.diy_source_group)
-                } else {
-                    val group = getString(R.string.diy_edit_source_group_title, viewModel.groupName)
-                    if (viewModel.isAddGroup) {
-                        item.title = "+$group"
-                    } else {
-                        item.title = group
-                    }
-                }
-            }
-            noButton()
+        editImportGroup(item, appDb.replaceRuleDao.allGroups().toList(), R.string.no) { name, append ->
+            viewModel.isAddGroup = append
+            viewModel.groupName = name
         }
     }
 

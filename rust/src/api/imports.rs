@@ -1,0 +1,173 @@
+use super::content::regex_space;
+use crate::codec::trim_utf16;
+use std::collections::HashSet;
+
+pub(crate) fn route(path: &[u8], host: &[u8]) -> &'static str {
+    match (path, host) {
+        (b"/bookSource", _) | (b"/importonline", b"booksource") => "bookSource",
+        (b"/rssSource", _) | (b"/importonline", b"rsssource") => "rssSource",
+        (b"/replaceRule", _) | (b"/importonline", b"replace") => "replaceRule",
+        (b"/textTocRule", _) => "txtRule",
+        (b"/httpTTS", _) => "httpTts",
+        (b"/dictRule", _) => "dictRule",
+        (b"/theme", _) => "theme",
+        (b"/readConfig", _) => "readConfig",
+        (b"/addToBookshelf", _) => "addToBookshelf",
+        _ => "detect",
+    }
+}
+
+pub(crate) fn import_kind(keys: impl Iterator<Item = Option<Vec<u8>>>) -> Option<&'static str> {
+    let fields = [
+        "bookSourceUrl",
+        "sourceUrl",
+        "pattern",
+        "themeName",
+        "showRule",
+        "name",
+        "rule",
+        "url",
+    ];
+    let mut found = [false; 8];
+    for key in keys {
+        let key = key?;
+        if let Some(index) = fields.iter().position(|s| s.as_bytes() == key) {
+            found[index] = true;
+        }
+    }
+    Some(match found {
+        [true, ..] => "bookSource",
+        [_, true, ..] => "rssSource",
+        [_, _, true, ..] => "replaceRule",
+        [_, _, _, true, ..] => "theme",
+        [_, _, _, _, true, ..] => "dictRule",
+        [.., true, true, _] => "txtRule",
+        [.., true, _, true] => "httpTts",
+        _ => "",
+    })
+}
+
+pub(crate) fn append_group(old: &[u16], group: &[u16]) -> Vec<u16> {
+    let mut seen = HashSet::new();
+    // A newly entered group is one value, even if it contains separators.
+    old.split(|&c| matches!(c, 44 | 59 | 0xff0c | 0xff1b))
+        .map(trim_utf16)
+        .filter(|name| !name.is_empty())
+        .chain([group])
+        .filter(|name| seen.insert(*name))
+        .collect::<Vec<_>>()
+        .join(&44)
+}
+
+pub(crate) fn picker_type(ext: &[u8]) -> u8 {
+    match ext {
+        b"*" => 1,
+        b"txt" | b"xml" => 2,
+        _ => 0,
+    }
+}
+
+pub(crate) fn share_has_link(text: &[u16], unicode: bool) -> bool {
+    // The original checks each whitespace-delimited token against http.+, not URL syntax.
+    text.split(|&c| regex_space(c, unicode)).any(|word| {
+        word.len() > 4
+            && word.starts_with(&[104, 116, 116, 112])
+            && !word[4..]
+                .iter()
+                .any(|c| matches!(c, 0x85 | 0x2028 | 0x2029))
+    })
+}
+
+// HandleFileContract mode and action IDs also appear in custom Android intents.
+pub(crate) fn picker_actions(mode: i32) -> &'static [i32] {
+    match mode {
+        0 => &[0, 10, 112],
+        1 => &[1, 11],
+        2 => &[0, 112],
+        3 => &[111, 0, 10, 112],
+        4 => &[4, 1, 11],
+        _ => &[],
+    }
+}
+
+pub(crate) fn file_kind(name: &str) -> i32 {
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return 0;
+    };
+    // ICU and JVM regexes differ on line terminators and Unicode case folding.
+    if !extension.is_ascii()
+        || name.contains(['\n', '\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}'])
+    {
+        return -1;
+    }
+    match extension.to_ascii_lowercase().as_str() {
+        "txt" | "epub" | "umd" | "pdf" | "mobi" | "azw3" | "azw" => 1,
+        "zip" | "rar" | "7z" => 2,
+        _ => 0,
+    }
+}
+
+pub(crate) fn http_url(url: &[u16]) -> bool {
+    let matches = |scheme: &[u8]| {
+        url.len() >= scheme.len()
+            && url
+                .iter()
+                .zip(scheme)
+                .all(|(&c, b)| u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)))
+    };
+    matches(b"http://") || matches(b"https://")
+}
+
+// Deleting history must also work for entries from older versions with arbitrary text.
+pub(crate) fn history_action(value: &[u16], known: bool, remove: bool) -> i32 {
+    match (remove, known) {
+        (true, true) => -1,
+        (false, false) if http_url(value) => 1,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_links_follow_the_receivers_case_sensitive_pattern() {
+        let matches = |s: &str| share_has_link(&s.encode_utf16().collect::<Vec<_>>(), true);
+        assert!(matches("书名　httpx"));
+        assert!(matches("line\nhttps://example.invalid"));
+        assert!(!matches("HTTP://example.invalid http"));
+        assert!(!matches("前缀http://example.invalid"));
+    }
+
+    #[test]
+    fn imports_use_only_the_last_extension() {
+        assert_eq!(file_kind("雪😀.zip.ePub"), 1);
+        assert_eq!(file_kind(".7Z"), 2);
+        assert_eq!(file_kind("mobi"), 0);
+        assert_eq!(file_kind("book.txt "), 0);
+        assert_eq!(file_kind("book.zİp"), -1);
+        assert_eq!(file_kind("one\ntwo.rar"), -1);
+    }
+
+    #[test]
+    fn online_history_ignores_pasted_rules_and_keeps_duplicate_order() {
+        let url: Vec<_> = "HtTpS://example.invalid".encode_utf16().collect();
+        assert_eq!(history_action(&url, false, false), 1);
+        assert_eq!(history_action(&url, true, false), 0);
+        assert_eq!(history_action(&[123, 125], false, false), 0);
+        assert_eq!(history_action(&[123, 125], true, true), -1);
+        assert_eq!(history_action(&url, false, true), 0);
+    }
+
+    #[test]
+    fn imported_groups_retain_insertion_order() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let append_group = |old: &str, group: &str| {
+            String::from_utf16(&append_group(&units(old), &units(group))).unwrap()
+        };
+        assert_eq!(append_group("a； b; a，", "a"), "a,b");
+        assert_eq!(append_group(" a ;b ", "a,b"), "a,b,a,b");
+        assert_eq!(append_group("\u{1c}雪\u{85}", "雪"), "雪\u{85},雪");
+    }
+}

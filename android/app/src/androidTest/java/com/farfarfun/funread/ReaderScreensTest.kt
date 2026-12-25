@@ -1559,7 +1559,9 @@ class ReaderScreensTest {
             sourceName = "CI-Feed", customOrder = Int.MIN_VALUE
         )
         val book = Book(bookUrl = "file:///fixture-${System.nanoTime()}.txt",
-            name = "CI-Shelf", author = "Local Author", durChapterTitle = "Offline Chapter")
+            name = "CI-Shelf", author = "Local Author", durChapterTitle = "Offline Chapter",
+            totalChapterNum = 38, durChapterIndex = 0)
+        val unread = AppConfig.showUnread
         val discovery = BookSource(
             bookSourceUrl = "https://example.invalid/${System.nanoTime()}",
             bookSourceName = "CI-Discovery", customOrder = Int.MIN_VALUE,
@@ -1572,11 +1574,25 @@ class ReaderScreensTest {
             LocalConfig.privacyPolicyOk = true
             LocalConfig.versionCode = AppConst.appInfo.versionCode
             if (password == null) LocalConfig.password = ""
+            AppConfig.showUnread = false
             appDb.rssSourceDao.insert(source)
             appDb.bookSourceDao.insert(discovery)
             appDb.bookDao.insert(book)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                expectVisible("CI-Shelf", "Local Author", "Offline Chapter")
+                expectVisible("CI-Shelf", "Local Author", "Offline Chapter", absent = "37")
+                for (save in listOf(false, true)) {
+                    scenario.onActivity { activity ->
+                        activity.supportFragmentManager.fragments
+                            .filterIsInstance<com.farfarfun.funread.ui.main.bookshelf.BaseBookshelfFragment>()
+                            .first { it.isVisible }.configBookshelf()
+                    }
+                    val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+                    expectVisible(ctx.getString(R.string.bookshelf_layout), ctx.getString(R.string.show_unread))
+                    clickLabel(ctx.getString(R.string.show_unread))
+                    clickLabel(ctx.getString(if (save) android.R.string.ok else android.R.string.cancel), ignoreCase = true)
+                    if (save) expectVisible("CI-Shelf", "37") else expectVisible("CI-Shelf", absent = "37")
+                    assertEquals(save, AppConfig.showUnread)
+                }
                 scenario.onActivity { it.findViewById<View>(R.id.menu_discovery).performClick() }
                 expectVisible("CI-Discovery")
                 scenario.onActivity { it.findViewById<View>(R.id.menu_rss).performClick() }
@@ -1591,6 +1607,7 @@ class ReaderScreensTest {
             }
         } finally {
             appDb.bookDao.delete(book)
+            AppConfig.showUnread = unread
             appDb.bookSourceDao.delete(discovery)
             appDb.rssSourceDao.delete(source)
             LocalConfig.privacyPolicyOk = privacy

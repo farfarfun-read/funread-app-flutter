@@ -8,6 +8,23 @@ import org.junit.Test
 
 class ShelfOrderTest {
     @Test
+    fun shelfSettingsDispatchOnlyChangedEffects() {
+        assumeTrue(NativeCore.available)
+        val initial = IntArray(7)
+        assertEquals(null, NativeCore.shelfSettings(initial, IntArray(8)))
+        assertEquals(null, NativeCore.shelfSettings(IntArray(6), initial))
+        for (mask in 0 until 128) {
+            val draft = IntArray(7) { (mask shr it) and 1 }
+            var effects = if (draft[1] == 1) 1 else draft[0] * 2
+            if (draft[2] == 1) effects += 4
+            if (draft[3] + draft[4] + draft[6] > 0) effects += 8
+            if (draft[5] == 1) effects += 16
+            assertArrayEquals(draft + effects, NativeCore.shelfSettings(initial, draft))
+            assertArrayEquals(draft + 0, NativeCore.shelfSettings(draft, draft))
+        }
+    }
+
+    @Test
     fun groupAllocationAndChecksKeepTheOriginalLongArithmetic() {
         assumeTrue(NativeCore.available)
         val masks = (0..63).map { (1L shl it) - 1 } + listOf(-1L, Long.MIN_VALUE, 0x5555555555555555L)

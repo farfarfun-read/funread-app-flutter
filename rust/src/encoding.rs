@@ -1,3 +1,4 @@
+use crate::api::imports::http_url;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use jni::JNIEnv;
@@ -134,17 +135,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_isEncoded(
         .map(|c| u8::try_from(c).unwrap_or(0))
         .collect();
     encoded_field(&bytes, query != 0) as jboolean
-}
-
-fn http_url(url: &[u16]) -> bool {
-    let matches = |scheme: &[u8]| {
-        url.len() >= scheme.len()
-            && url
-                .iter()
-                .zip(scheme)
-                .all(|(&c, b)| u8::try_from(c).is_ok_and(|ascii| ascii.eq_ignore_ascii_case(b)))
-    };
-    matches(b"http://") || matches(b"https://")
 }
 
 fn link_kind(url: &[u16]) -> i32 {

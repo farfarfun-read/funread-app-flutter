@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -10,13 +9,14 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.exportPath
+import com.farfarfun.funread.base.onlineImport
+import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.association.ImportRssSourceDialog
@@ -24,16 +24,11 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
-import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.transaction
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -76,19 +71,7 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
-                }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    sendToClip(uri.toString())
-                }
-            }
+            exportPath(this, uri.toString()).show(this)
         }
     }
 
@@ -209,44 +192,16 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun selectionAddToGroups() {
-        alert(titleResource = R.string.add_group) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let {
-                    if (it.isNotEmpty()) {
-                        viewModel.selectionAddToGroups(selection, it)
-                    }
-                }
-            }
-            cancelButton()
-        }
+        TextPrompt(R.string.add_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
+            if (group.isNotEmpty()) viewModel.selectionAddToGroups(selection, group)
+        }.show(this)
     }
 
-    @SuppressLint("InflateParams")
     private fun selectionRemoveFromGroups() {
-        alert(titleResource = R.string.remove_group) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let {
-                    if (it.isNotEmpty()) {
-                        viewModel.selectionRemoveFromGroups(selection, it)
-                    }
-                }
-            }
-            cancelButton()
-        }
+        TextPrompt(R.string.remove_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
+            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(selection, group)
+        }.show(this)
     }
 
     override fun onClickSelectBarMainAction() {
@@ -308,37 +263,8 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun showImportDialog() {
-        val aCache = ACache.get(cacheDir = false)
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(importRecordKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList() ?: mutableListOf()
-        alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
-                        aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(
-                        ImportRssSourceDialog(it)
-                    )
-                }
-            }
-            cancelButton()
-        }
+        onlineImport(importRecordKey) { showDialogFragment(ImportRssSourceDialog(it)) }.show(this)
     }
 
     fun del(source: RssSource) {

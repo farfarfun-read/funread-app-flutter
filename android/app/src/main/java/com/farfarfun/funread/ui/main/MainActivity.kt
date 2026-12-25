@@ -18,12 +18,12 @@ import androidx.viewpager.widget.ViewPager
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst.appInfo
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.databinding.ActivityMainBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -246,27 +246,14 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     /**
      * 设置本地密码
      */
-    private suspend fun setLocalPassword() = suspendCancellableCoroutine sc@{ block ->
-        if (LocalConfig.password != null) {
-            block.resume(null)
-            return@sc
-        }
-        alert(R.string.set_local_password, R.string.set_local_password_summary) {
-            val editTextBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "password"
-            }
-            customView {
-                editTextBinding.root
-            }
-            onDismiss {
-                block.resume(null)
-            }
-            okButton {
-                LocalConfig.password = editTextBinding.editView.text.toString()
-            }
-            cancelButton {
-                LocalConfig.password = ""
-            }
+    private suspend fun setLocalPassword() {
+        if (LocalConfig.password != null) return
+        suspendCancellableCoroutine<Unit> { block ->
+            TextPrompt(
+                R.string.set_local_password, "password", message = getString(R.string.set_local_password_summary),
+                onCancel = { LocalConfig.password = "" },
+                onDismiss = { if (block.isActive) block.resume(Unit) }
+            ) { password, _ -> LocalConfig.password = password }.show(this)
         }
     }
 

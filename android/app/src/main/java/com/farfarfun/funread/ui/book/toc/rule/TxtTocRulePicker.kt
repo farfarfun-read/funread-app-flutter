@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -8,25 +7,21 @@ import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.TxtTocRule
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.databinding.DialogTocRegexBinding
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.catch
@@ -130,40 +125,8 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
         viewModel.save(txtTocRule)
     }
 
-    @SuppressLint("InflateParams")
     private fun showImportDialog() {
-        val aCache = ACache.get(cacheDir = false)
-        val defaultUrl = "https://gitee.com/fisher52/YueDuJson/raw/master/myTxtChapterRule.json"
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(importTocRuleKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList()
-            ?: mutableListOf()
-        if (!cacheUrls.contains(defaultUrl)) {
-            cacheUrls.add(0, defaultUrl)
-        }
-        requireContext().alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importTocRuleKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
-                        aCache.put(importTocRuleKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(ImportTxtTocRuleDialog(it))
-                }
-            }
-            cancelButton()
-        }
+        onlineImport(importTocRuleKey) { showDialogFragment(ImportTxtTocRuleDialog(it)) }.show(this)
     }
 
 }

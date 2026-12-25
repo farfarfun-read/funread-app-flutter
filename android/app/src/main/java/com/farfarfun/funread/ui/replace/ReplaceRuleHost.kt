@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.replace
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
 import android.view.Menu
@@ -12,13 +11,13 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.exportPath
+import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.lib.dialogs.alert
@@ -28,15 +27,11 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
-import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.transaction
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
@@ -84,19 +79,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
-                }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    sendToClip(uri.toString())
-                }
-            }
+            exportPath(this, uri.toString()).show(this)
         }
     }
 
@@ -234,37 +217,8 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun showImportDialog() {
-        val aCache = ACache.get(cacheDir = false)
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(importRecordKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList() ?: mutableListOf()
-        alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
-                        aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(
-                        ImportReplaceRuleDialog(it)
-                    )
-                }
-            }
-            cancelButton()
-        }
+        onlineImport(importRecordKey) { showDialogFragment(ImportReplaceRuleDialog(it)) }.show(this)
     }
 
     override fun onQueryTextChange(newText: String?): Boolean {

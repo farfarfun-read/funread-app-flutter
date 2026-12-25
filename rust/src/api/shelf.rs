@@ -1,0 +1,158 @@
+use std::cmp::{Ordering, Reverse};
+
+fn filename(mut a: &[u16], mut b: &[u16]) -> Ordering {
+    let digit = |unit: &u16| (48..=57).contains(unit);
+    while !a.is_empty() && !b.is_empty() {
+        let a_digit = digit(&a[0]);
+        let b_digit = digit(&b[0]);
+        let left = a.iter().take_while(|c| digit(c) == a_digit).count();
+        let right = b.iter().take_while(|c| digit(c) == b_digit).count();
+        if a_digit && b_digit && left != right {
+            return left.cmp(&right);
+        }
+        let result = a[..left].cmp(&b[..right]);
+        if !result.is_eq() {
+            return result;
+        }
+        a = &a[left..];
+        b = &b[right..];
+    }
+    a.len().cmp(&b.len())
+}
+
+pub(crate) fn file_order(
+    rows: &[[i64; 2]],
+    keys: &[Vec<u16>],
+    descending: bool,
+    natural: bool,
+) -> Vec<i32> {
+    let mut indices: Vec<_> = (0..rows.len() as i32).collect();
+    indices.sort_by(|&a, &b| {
+        let (a, b) = (a as usize, b as usize);
+        let folders = rows[a][0].cmp(&rows[b][0]);
+        if !folders.is_eq() {
+            return folders;
+        }
+        let (a, b) = if descending { (b, a) } else { (a, b) };
+        let order = rows[a][1].cmp(&rows[b][1]);
+        if !order.is_eq() || keys.is_empty() {
+            order
+        } else if natural {
+            filename(&keys[a], &keys[b])
+        } else {
+            keys[a].cmp(&keys[b])
+        }
+    });
+    indices
+}
+
+pub(crate) fn collated_order(mut keys: Vec<(Vec<u8>, i32)>) -> Vec<i32> {
+    keys.sort_unstable();
+    keys.into_iter().map(|(_, i)| i).collect()
+}
+
+pub(crate) fn unused_group(used: i64) -> i64 {
+    // Keep the sign bit available for v1.3.1's 64th user group.
+    !used & used.wrapping_add(1)
+}
+
+pub(crate) fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
+    if (mask & id > 0) == checked {
+        mask
+    } else if checked {
+        mask.wrapping_add(id)
+    } else {
+        mask.wrapping_sub(id)
+    }
+}
+
+pub(crate) fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {
+    let mut indices: Vec<_> = (0..rows.len() as i32).collect();
+    if mode == 3 {
+        indices.sort_by_key(|&i| rows[i as usize][2]);
+    } else {
+        indices.sort_by_key(|&i| {
+            let [read, latest, _] = rows[i as usize];
+            Reverse(match mode {
+                1 => latest,
+                4 => read.max(latest),
+                _ => read,
+            })
+        });
+    }
+    indices
+}
+
+// Group style, layout, sort, unread, last update, pending updates, fast scroll.
+pub(crate) fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
+    for (value, limit) in next.iter_mut().zip([2, 5, 6, 2, 2, 2, 2]) {
+        if !(0..limit).contains(value) {
+            *value = 0;
+        }
+    }
+    let changed = |i: usize| before[i] != next[i];
+    let mut effects = 0;
+    if changed(1) {
+        effects |= 1;
+    } else if changed(0) {
+        effects |= 2;
+    }
+    if changed(2) {
+        effects |= 4;
+    }
+    if changed(3) || changed(4) || changed(6) {
+        effects |= 8;
+    }
+    if changed(5) {
+        effects |= 16;
+    }
+    let mut result = [0; 8];
+    result[..7].copy_from_slice(&next);
+    result[7] = effects;
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shelf_changes_refresh_once_and_layout_replaces_group_reload() {
+        let before = [0; 7];
+        assert_eq!(settings(before, before), [0; 8]);
+        assert_eq!(settings(before, [2, 5, 6, -1, 2, 3, -2]), [0; 8]);
+        assert_eq!(settings(before, [1, 0, 0, 0, 0, 0, 0])[7], 2);
+        assert_eq!(settings(before, [1, 4, 5, 1, 1, 1, 1])[7], 29);
+    }
+
+    #[test]
+    fn filename_groups_only_ascii_digits_and_keeps_leading_zeroes() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        for (a, b) in [("2", "01"), ("卷9", "卷10"), ("x", "x2")] {
+            assert!(filename(&units(a), &units(b)).is_lt());
+        }
+        assert!(filename(&units("😀"), &units("\u{e000}")).is_lt());
+        assert!(filename(&units("９"), &units("10")).is_gt());
+    }
+
+    #[test]
+    fn group_selection_preserves_other_bits_and_reuses_holes() {
+        assert_eq!(unused_group(i64::MAX), i64::MIN);
+        for bit in 0..63 {
+            let id = 1_i64 << bit;
+            let mask = select_group(-1, id, false);
+            assert_eq!(unused_group(mask), id);
+            assert_eq!(select_group(mask, id, false), mask);
+            assert_eq!(select_group(mask, id, true), -1);
+        }
+    }
+
+    #[test]
+    fn ties_keep_room_order_and_minimum_time_does_not_overflow() {
+        let rows = [[9, 4, 3], [5, 9, 3], [i64::MIN, 9, -1]];
+        assert_eq!(order(&rows, 0), [0, 1, 2]);
+        assert_eq!(order(&rows, 1), [1, 2, 0]);
+        assert_eq!(order(&rows, 3), [2, 0, 1]);
+        assert_eq!(order(&rows, 4), [0, 1, 2]);
+    }
+}

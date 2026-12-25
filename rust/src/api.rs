@@ -6,6 +6,7 @@ pub(crate) mod chapters;
 pub(crate) mod content;
 pub(crate) mod epub;
 mod favorites;
+pub(crate) mod imports;
 pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
@@ -15,6 +16,7 @@ mod records;
 pub(crate) mod reflow;
 mod segment;
 pub(crate) mod selection;
+pub(crate) mod shelf;
 pub(crate) mod tap;
 pub(crate) mod typography;
 

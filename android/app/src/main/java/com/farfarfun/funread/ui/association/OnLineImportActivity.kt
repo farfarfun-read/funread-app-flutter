@@ -6,7 +6,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
@@ -32,10 +31,7 @@ class OnLineImportActivity :
                 finish()
                 return
             }
-            val kind = if (NativeCore.available) {
-                NativeCore.importRoute(it.path.orEmpty(), it.host.orEmpty())
-            } else null
-            when (val target = kind ?: legacyImportRoute(it.path, it.host)) {
+            when (val target = importRoute(it.path, it.host)) {
                 "readConfig" -> confirmOnlineImport(url) {
                     viewModel.getBytes(url) { bytes ->
                         viewModel.importReadConfig(bytes, this::finallyDialog)

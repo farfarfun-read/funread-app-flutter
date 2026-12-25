@@ -1,13 +1,11 @@
 package com.farfarfun.funread.ui.book.source.manage
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.SubMenu
 import android.view.WindowManager
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.Lifecycle
@@ -17,6 +15,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.exportPath
+import com.farfarfun.funread.base.onlineImport
+import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
@@ -24,8 +25,6 @@ import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.ActivityBookSourceBinding
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryTextColor
@@ -40,20 +39,15 @@ import com.farfarfun.funread.ui.config.CheckSourceConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
-import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.transaction
@@ -112,19 +106,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
     private val exportDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
-                }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    sendToClip(uri.toString())
-                }
-            }
+            exportPath(this, uri.toString()).show(this)
         }
     }
     private val groupMenuLifecycleOwner = object : LifecycleOwner {
@@ -418,36 +400,21 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         return true
     }
 
-    @SuppressLint("InflateParams")
     private fun checkSource() {
-        val dialog = alert(titleResource = R.string.search_book_key) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "search word"
-                editView.setText(CheckSource.keyword)
-            }
-            customView { alertBinding.root }
-            okButton {
-                keepScreenOn(true)
-                alertBinding.editView.text?.toString()?.let {
-                    if (it.isNotEmpty()) {
-                        CheckSource.keyword = it
-                    }
-                }
-                val selectItems = selection
-                CheckSource.start(this@BookSourceHost, selectItems)
-                val adapterItems = sources
-                val firstItem = adapterItems.indexOf(selectItems.firstOrNull())
-                val lastItem = adapterItems.indexOf(selectItems.lastOrNull())
-                Debug.isChecking = firstItem >= 0 && lastItem >= 0
-                startCheckMessageRefreshJob(firstItem, lastItem)
-            }
-            neutralButton(R.string.check_source_config)
-            cancelButton()
-        }
-        //手动设置监听 避免点击打开校验设置后对话框关闭
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
-            showDialogFragment<CheckSourceConfig>()
-        }
+        TextPrompt(
+            R.string.search_book_key, "search word", CheckSource.keyword,
+            extra = R.string.check_source_config to { showDialogFragment<CheckSourceConfig>() }
+        ) { keyword, _ ->
+            keepScreenOn(true)
+            if (keyword.isNotEmpty()) CheckSource.keyword = keyword
+            val selectItems = selection
+            CheckSource.start(this, selectItems)
+            val adapterItems = sources
+            val firstItem = adapterItems.indexOf(selectItems.firstOrNull())
+            val lastItem = adapterItems.indexOf(selectItems.lastOrNull())
+            Debug.isChecking = firstItem >= 0 && lastItem >= 0
+            startCheckMessageRefreshJob(firstItem, lastItem)
+        }.show(this)
     }
 
     private fun resumeCheckSource() {
@@ -459,44 +426,16 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         startCheckMessageRefreshJob(0, 0)
     }
 
-    @SuppressLint("InflateParams")
     private fun selectionAddToGroups() {
-        alert(titleResource = R.string.add_group) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let {
-                    if (it.isNotEmpty()) {
-                        viewModel.selectionAddToGroups(selection, it)
-                    }
-                }
-            }
-            cancelButton()
-        }
+        TextPrompt(R.string.add_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
+            if (group.isNotEmpty()) viewModel.selectionAddToGroups(selection, group)
+        }.show(this)
     }
 
-    @SuppressLint("InflateParams")
     private fun selectionRemoveFromGroups() {
-        alert(titleResource = R.string.remove_group) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let {
-                    if (it.isNotEmpty()) {
-                        viewModel.selectionRemoveFromGroups(selection, it)
-                    }
-                }
-            }
-            cancelButton()
-        }
+        TextPrompt(R.string.remove_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
+            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(selection, group)
+        }.show(this)
     }
 
     private fun upGroupMenu() = groupMenu?.transaction { menu ->
@@ -506,35 +445,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         }
     }
 
-    @SuppressLint("InflateParams")
     private fun showImportDialog() {
-        val aCache = ACache.get(cacheDir = false)
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(importRecordKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList() ?: mutableListOf()
-        alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
-                        aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(ImportBookSourceDialog(it))
-                }
-            }
-            cancelButton()
-        }
+        onlineImport(importRecordKey) { showDialogFragment(ImportBookSourceDialog(it)) }.show(this)
     }
 
     override fun observeLiveBus() {

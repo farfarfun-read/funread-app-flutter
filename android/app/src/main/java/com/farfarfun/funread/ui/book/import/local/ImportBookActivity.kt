@@ -12,11 +12,10 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.lib.theme.backgroundColor
@@ -267,18 +266,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun alertImportFileName() {
-        alert(R.string.import_file_name) {
-            setMessage("""使用js处理文件名变量src，将书名作者分别赋值到变量name author""")
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "js"
-                editView.setText(AppConfig.bookImportFileName)
-            }
-            customView { alertBinding.root }
-            okButton {
-                AppConfig.bookImportFileName = alertBinding.editView.text?.toString()
-            }
-            cancelButton()
-        }
+        TextPrompt(
+            R.string.import_file_name, "js", AppConfig.bookImportFileName.orEmpty(),
+            message = "使用js处理文件名变量src，将书名作者分别赋值到变量name author"
+        ) { script, _ -> AppConfig.bookImportFileName = script }.show(this)
     }
 
     @Synchronized

@@ -22,6 +22,8 @@ import 'import_rows.dart';
 import 'import_files.dart';
 import 'chapter_editor.dart';
 import 'chapter_options.dart';
+import 'shelf_settings.dart';
+import 'text_prompt.dart';
 import 'explore_books.dart';
 import 'favorites.dart';
 import 'file_manager.dart';
@@ -125,6 +127,8 @@ class FunRead extends StatelessWidget {
       "/fileActions" => const FileActionsPanel(),
       "/chapterEditor" => const ChapterEditorPanel(),
       "/chapterOptions" => const ChapterOptionsPanel(),
+      "/shelfSettings" => const ShelfSettingsPanel(),
+      "/textPrompt" => const TextPromptPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
       "/explore" => const SourcesScreen(explore: true),

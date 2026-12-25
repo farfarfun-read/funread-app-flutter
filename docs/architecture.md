@@ -116,3 +116,9 @@ Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/ap
 rust/src/api/content.rs、segment.rs 和 reflow.rs 管理正文边界、字面替换、搜索摘要、对白拆分和重排。JNI 传递 UTF-16、设备字符类别及随机数。正文重排失败时保留原文并记录日志。歧义标点和 Unicode 类别仍可交回设备正则判断重复标题。API 21 和 JVM 对照使用 src/reference 中的重排、换源和中文数词算法。src/legacy/res 与 src/flutter/res 随各自源码选择。通用窗口、正文绘制及部分原生表单仍在 src/main。
 
 PlaybackLocks 管理系统 CPU 与 Wi-Fi 锁，监听当前服务对应的偏好。暂停、停止和销毁释放锁，恢复时按最新设置重新获取。媒体会话及系统焦点由 Android 执行，上一章或上一段的选择与媒体广播共用 Rust 规则。
+
+导入与书架设置
+
+rust/src/api/imports.rs 处理路径分派、字段优先级、分组追加、在线导入历史、分享识别和文件选择动作。rust/src/api/shelf.rs 处理书架与文件排序、分组掩码及七项书架设置的校验和刷新范围。JNI 转换数组，Android 提供设备 ICU 排序键、文件类型查询、历史缓存、偏好读写和页面通知。旧比较器和导入识别代码只在 API 21 兼容构建与 JVM 对照中使用。
+
+Flutter 的 textPrompt 共用输入、历史选择、分组与附加按钮，密码与回调不进入保存状态，系统重建后关闭失去回调的弹窗。shelfSettings 只在确认时提交草稿，打开时沿用原版的越界选项修正。Android 仍持有导入任务、Room、实际文件操作和书架数据观察。清理旧版生产实现前仍需替换这些业务依赖。

@@ -7,27 +7,22 @@ import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.exportPath
+import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.databinding.DialogEditTextBinding
-import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.association.ImportHttpTtsDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
-import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
-import com.farfarfun.funread.utils.isAbsUrl
-import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
@@ -51,19 +46,7 @@ class SpeakEngineDialog() : SpeakEngineList(),
     }
     private val exportDirResult = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
-                }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    requireContext().sendToClip(uri.toString())
-                }
-            }
+            exportPath(requireContext(), uri.toString()).show(this)
         }
     }
 
@@ -144,31 +127,7 @@ class SpeakEngineDialog() : SpeakEngineList(),
     }
 
     private fun importAlert() {
-        val aCache = ACache.get(cacheDir = false)
-        val cacheUrls: MutableList<String> = aCache
-            .getAsString(ttsUrlKey)
-            ?.splitNotBlank(",")
-            ?.toMutableList() ?: mutableListOf()
-        alert(R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(ttsUrlKey, cacheUrls.joinToString(","))
-                }
-            }
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let { url ->
-                    if (url.isAbsUrl() && !cacheUrls.contains(url)) {
-                        cacheUrls.add(0, url)
-                        aCache.put(ttsUrlKey, cacheUrls.joinToString(","))
-                    }
-                    showDialogFragment(ImportHttpTtsDialog(url))
-                }
-            }
-        }
+        onlineImport(ttsUrlKey) { showDialogFragment(ImportHttpTtsDialog(it)) }.show(this)
     }
 
     override fun chooseHttp(httpTTS: HttpTTS) {

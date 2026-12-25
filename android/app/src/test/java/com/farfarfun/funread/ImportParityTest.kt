@@ -4,6 +4,9 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.association.importGroup
+import com.farfarfun.funread.ui.association.importKind
+import com.farfarfun.funread.ui.association.importRoute
+import com.farfarfun.funread.ui.association.historyAction
 import com.farfarfun.funread.ui.association.legacyImportKind
 import com.farfarfun.funread.ui.association.legacyImportRoute
 import org.junit.Assert.assertEquals
@@ -40,13 +43,25 @@ class ImportParityTest {
                 current.split(Regex("[,;，；]")).map { it.trim() }.filterTo(names) { it.isNotBlank() }
                 names.add(group)
                 val expected = names.joinToString(",")
-                assertEquals(expected, NativeCore.appendImportGroup(current.toCharArray(), group.toCharArray()))
+                assertEquals(expected, NativeCore.appendImportGroup(current.toCharArray(), group.toCharArray())?.concatToString())
                 assertEquals(expected, importGroup(current, group, true))
                 assertEquals(group, importGroup(current, group, false))
             }
         }
         assertEquals("a", importGroup(null, "a", true))
         assertEquals("\uD800,a", importGroup("\uD800", "a", true))
+    }
+
+    @Test
+    fun onlineImportHistoryKeepsDistinctLinksAndDeletesEvenWhenCancelled() {
+        assumeTrue(NativeCore.available)
+        for (input in listOf("", "{}", "http://a", "HTTPS://雪", " https://a", "content://a")) {
+            val link = input.startsWith("http://", true) || input.startsWith("https://", true)
+            assertEquals(if (link) 1 else 0, historyAction(input, known = false, remove = false))
+            assertEquals(0, historyAction(input, known = true, remove = false))
+            assertEquals(-1, historyAction(input, known = true, remove = true))
+            assertEquals(0, historyAction(input, known = false, remove = true))
+        }
     }
 
     @Test
@@ -57,7 +72,7 @@ class ImportParityTest {
             "/dictRule", "/theme", "/readConfig", "/addToBookshelf", "/importonline", "/booksource",
             "/bookSource/", "/importOnline", "/\u0000")
         for (host in hosts) for (path in paths) {
-            assertEquals("$host$path", legacyImportRoute(path, host), NativeCore.importRoute(path, host))
+            assertEquals("$host$path", legacyImportRoute(path, host), importRoute(path, host))
         }
     }
 
@@ -68,7 +83,7 @@ class ImportParityTest {
         for (mask in 0 until (1 shl fields.size)) {
             val keys = fields.filterIndexed { i, _ -> mask and (1 shl i) != 0 } + "SourceUrl"
             val expected = legacyImportKind(keys.toSet())
-            assertEquals(keys.toString(), expected, NativeCore.importKind(keys.toTypedArray()))
+            assertEquals(keys.toString(), expected, importKind(keys.toSet()))
             assertEquals(keys.toString(), expected, NativeCore.importKind(keys.reversed().toTypedArray()))
         }
     }

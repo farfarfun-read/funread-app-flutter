@@ -183,7 +183,7 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(
             "items" to items, "group" to groupId,
             "refresh" to (group?.enableRefresh ?: true),
             "fast" to (!folders && AppConfig.showBookshelfFastScroller),
-            "layout" to AppConfig.bookshelfLayout, "eInk" to AppConfig.isEInkMode,
+            "layout" to (AppConfig.bookshelfLayout.takeIf { it in 0..4 } ?: 0), "eInk" to AppConfig.isEInkMode,
             "position" to selected, "count" to if (folders) 1 else groups.size
         )
     }

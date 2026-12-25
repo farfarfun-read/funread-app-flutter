@@ -1,0 +1,107 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'reader_theme.dart';
+
+class ShelfSettingsPanel extends StatefulWidget {
+  const ShelfSettingsPanel({super.key});
+
+  @override
+  State<ShelfSettingsPanel> createState() => _ShelfSettingsState();
+}
+
+class _ShelfSettingsState extends State<ShelfSettingsPanel> {
+  static const _channel = MethodChannel('funread/shelfSettings');
+  Map? _config;
+  late Int32List _values;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _act('config');
+  }
+
+  Future<void> _act(String action) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      if (action == 'config') {
+        final c = (await _channel.invokeMapMethod(action))!;
+        if (mounted) setState(() {
+          _config = c;
+          _values = c['values'];
+          _busy = false;
+          _error = null;
+        });
+      } else {
+        await _channel.invokeMethod<void>(action, action == 'save' ? _values : null);
+      }
+    } on PlatformException catch (e) {
+      if (mounted) setState(() {
+        _busy = false;
+        _error = e.message ?? e.code;
+      });
+    }
+  }
+
+  void _set(int index, int? value) {
+    if (!_busy && value != null) setState(() => _values[index] = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _config;
+    if (c == null) {
+      if (_error == null) return const SizedBox.shrink();
+      return Material(child: Center(child: TextButton(onPressed: () => _act('config'), child: Text(_error!))));
+    }
+    final labels = c['labels'];
+    final accent = Color(c['accent']);
+    final text = TextStyle(color: Color(c['text']), fontSize: 16);
+    Widget choices(int index, String title, List names) => Expanded(
+      child: RadioGroup<int>(
+        groupValue: _values[index], onChanged: (v) => _set(index, v),
+        child: Column(children: [
+          Text(labels[title], style: text.copyWith(fontWeight: FontWeight.bold)),
+          for (var i = 0; i < names.length; i++)
+            RadioListTile<int>(value: i, title: Text(names[i], style: text),
+              activeColor: accent, contentPadding: EdgeInsets.zero, dense: true),
+        ]),
+      ),
+    );
+    return ReaderTheme(config: c, child: Stack(children: [
+      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _act('cancel'))),
+      Center(child: FractionallySizedBox(widthFactor: .95, child: Material(
+        color: Color(c['card']), borderRadius: BorderRadius.circular(14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
+              Row(children: [
+                Expanded(child: Text(labels['group'], style: text)),
+                DropdownButton<int>(value: _values[0], onChanged: (v) => _set(0, v),
+                  items: [for (var i = 0; i < c['groups'].length; i++)
+                    DropdownMenuItem(value: i, child: Text(c['groups'][i], style: text))]),
+              ]),
+              for (var i = 0; i < 4; i++)
+                SwitchListTile(contentPadding: EdgeInsets.zero, activeThumbColor: accent,
+                  title: Text(c['switches'][i], style: text), value: _values[i + 3] == 1,
+                  onChanged: (v) => _set(i + 3, v ? 1 : 0)),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                choices(1, 'view', c['layouts']), choices(2, 'sort', c['sorts']),
+              ]),
+              if (_error != null) Text(_error!),
+            ]),
+          )),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => _act('cancel'), child: Text(labels['cancel'], style: TextStyle(color: accent))),
+            TextButton(onPressed: () => _act('save'), child: Text(labels['ok'], style: TextStyle(color: accent))),
+            const SizedBox(width: 12),
+          ]),
+        ]),
+      ))),
+    ]));
+  }
+}

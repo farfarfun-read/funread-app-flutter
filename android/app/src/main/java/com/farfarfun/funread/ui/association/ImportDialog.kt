@@ -3,10 +3,12 @@ package com.farfarfun.funread.ui.association
 import android.app.Application
 import android.content.DialogInterface
 import android.os.Bundle
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
@@ -38,6 +40,20 @@ abstract class ImportDialog<T, Local>(private val title: Int) :
     protected abstract fun name(item: T): String?
     protected abstract fun updated(item: T, local: Local): Boolean
     protected open fun initMenu() = Unit
+
+    protected fun editImportGroup(
+        item: MenuItem, groups: List<String>, cancel: Int = android.R.string.cancel,
+        save: (String, Boolean) -> Unit
+    ) {
+        TextPrompt(
+            R.string.diy_edit_source_group, getString(R.string.group_name),
+            options = groups, customGroup = true, cancel = cancel
+        ) { name, append ->
+            save(name, append)
+            item.title = if (name.isBlank()) getString(R.string.diy_source_group)
+            else (if (append) "+" else "") + getString(R.string.diy_edit_source_group_title, name)
+        }.show(this)
+    }
 
     internal fun label(index: Int): Pair<String, String> {
         val item = viewModel.allSources[index]

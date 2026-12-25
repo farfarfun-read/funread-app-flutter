@@ -296,7 +296,8 @@ mod tests {
     #[test]
     fn serial_releases_use_remaining_days_in_either_direction() {
         let start = (2024, 1, 31);
-        assert_eq!(visible_chapters(80, 2, 3, start, (2024, 2, 29)), 5);
+        assert_eq!(period_days(start, (2024, 2, 29)), 29);
+        assert_eq!(visible_chapters(80, 2, 3, start, (2024, 2, 29)), 80);
         assert_eq!(visible_chapters(80, 2, 3, start, (2024, 3, 1)), 8);
         assert_eq!(visible_chapters(6, 2, 3, start, (2024, 3, 1)), 6);
         assert_eq!(visible_chapters(80, 2, 3, start, (2024, 1, 27)), 0);

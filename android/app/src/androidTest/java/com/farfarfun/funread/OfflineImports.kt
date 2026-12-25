@@ -250,7 +250,15 @@ internal fun importFixture(capture: (String) -> Unit) {
         for (link in listOf("import/bookSource", "booksource/importonline")) {
             launch(link, books) {
                 expectVisible("CI update", "CI same", "CI new 雪", "新增", "更新", "已有", count(2, 3))
-                if (link == "import/bookSource") capture("importSources")
+                if (link == "import/bookSource") {
+                    capture("importSources")
+                    clickLabel(context.getString(R.string.diy_source_group), ignoreCase = true)
+                    expectVisible(context.getString(R.string.diy_edit_source_group),
+                        context.getString(R.string.group_name), context.getString(R.string.custom_group_summary))
+                    capture("importGroup")
+                    clickLabel(context.getString(android.R.string.cancel), ignoreCase = true)
+                    expectVisible("CI update", "CI same", "CI new 雪", count(2, 3))
+                }
                 clickLabel("CI same")
                 expectVisible(count(3, 3))
                 clickLabel(count(3, 3))

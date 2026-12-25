@@ -42,7 +42,8 @@ internal object NativeCore {
     external fun pickerTypes(extensions: Array<String>): ByteArray?
     external fun importFileKind(name: CharArray): Int
     external fun shareHasLink(text: CharArray, unicodeSpaces: Boolean): Boolean
-    external fun appendImportGroup(old: CharArray, group: CharArray): String?
+    external fun appendImportGroup(old: CharArray, group: CharArray): CharArray?
+    external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
     external fun webHostAllowed(origin: ByteArray, request: ByteArray): Boolean
@@ -251,6 +252,7 @@ internal object NativeCore {
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?
+    external fun shelfSettings(current: IntArray, draft: IntArray): IntArray?
     external fun shelfOrder(mode: Int, values: LongArray?, keys: Array<ByteArray>?): IntArray?
     external fun fileOrder(metadata: LongArray, names: Array<CharArray>?, descending: Boolean, natural: Boolean): IntArray?
     external fun visibleChapters(
