@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.core.graphics.toColorInt
-import com.jaredrummler.android.colorpicker.ColorPickerDialog
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
@@ -108,12 +107,7 @@ abstract class ReaderBackgroundDialog(layout: Int) : BaseDialogFragment(layout) 
             curBgType() == 0 -> curBgStr().toColorInt()
             else -> "#015A86".toColorInt()
         }
-        ColorPickerDialog.newBuilder()
-            .setColor(color)
-            .setShowAlphaSlider(false)
-            .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-            .setDialogId(if (text) TEXT_COLOR else BG_COLOR)
-            .show(requireActivity())
+        requireActivity().chooseReaderColor(if (text) TEXT_COLOR else BG_COLOR, color)
     }
 
     protected fun chooseImport() {

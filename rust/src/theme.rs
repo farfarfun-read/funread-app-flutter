@@ -52,6 +52,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_colorLight(
     crate::api::light_theme(argb as u32).into()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_themeBackgroundAllowed(
+    _env: JNIEnv,
+    _object: JObject,
+    argb: jint,
+    night: jboolean,
+) -> jboolean {
+    crate::api::theme::background_allowed(argb as u32, night != 0).into()
+}
+
 #[test]
 fn light_colors_ignore_alpha() {
     for alpha in 0..=255 {

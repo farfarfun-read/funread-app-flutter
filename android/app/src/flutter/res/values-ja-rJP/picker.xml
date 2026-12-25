@@ -1,0 +1,8 @@
+<resources>
+    <string name="pick_color_title">色を選択</string>
+    <string name="pick_color_custom">カスタム</string>
+    <string name="pick_color_presets">プリセット</string>
+    <string name="pick_color_select">選択</string>
+    <string name="pick_color_hue">色相</string>
+    <string name="pick_color_saturation">彩度</string>
+</resources>

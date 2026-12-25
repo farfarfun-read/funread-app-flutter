@@ -1,0 +1,8 @@
+<resources>
+    <string name="pick_color_title">Chọn màu</string>
+    <string name="pick_color_custom">Tùy chỉnh</string>
+    <string name="pick_color_presets">Màu có sẵn</string>
+    <string name="pick_color_select">Chọn</string>
+    <string name="pick_color_hue">Sắc độ</string>
+    <string name="pick_color_saturation">Độ bão hòa</string>
+</resources>

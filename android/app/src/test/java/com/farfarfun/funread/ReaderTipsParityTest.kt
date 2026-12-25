@@ -17,6 +17,16 @@ import org.junit.Test
 
 class ReaderTipsParityTest {
     @Test
+    fun themeBackgroundRejectsTheOppositeModeAcrossTheLuminanceThreshold() {
+        assumeTrue(NativeCore.available)
+        for (gray in 0..255) {
+            val color = 0xff000000.toInt() or (gray * 0x010101)
+            assertEquals(gray >= 188, com.farfarfun.funread.api.themeBackgroundAllowed(color, false))
+            assertEquals(gray < 188, com.farfarfun.funread.api.themeBackgroundAllowed(color, true))
+        }
+    }
+
+    @Test
     fun readerSeekUsesPageAndSimulatedChapterBounds() {
         assumeTrue(NativeCore.available)
         for (chapter in 0..4) {

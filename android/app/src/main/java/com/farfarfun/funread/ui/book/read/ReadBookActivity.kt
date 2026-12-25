@@ -18,7 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Dialog
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
-import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
+import com.farfarfun.funread.ui.book.read.config.ReaderColorListener
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.BuildConfig
@@ -145,7 +145,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     ReadBook.CallBack,
     AutoReadDialog.CallBack,
     TxtTocRuleDialog.CallBack,
-    ColorPickerDialogListener,
+    ReaderColorListener,
     LayoutProgressListener {
 
     private val tocActivity =

@@ -468,3 +468,7 @@ MainViewModel 将刷新请求交给 ShelfRefresh，队列由主线程串行修�
 ### 设置页面宿主
 
 独立设置页面由 Flutter 绘制顶栏，阅读设置复用无顶栏的列表。主题、备份和其他设置直接使用 ReaderPane，不再创建不可见的原生列表或子引擎。保留 AndroidX PreferenceManager 的 XML 默认值、依赖和变更通知，挂接和释放与视图同生命周期。主题和备份按钮仅允许当前页面菜单声明的动作。旧 PreferenceFragment 及三类弹窗仅用于 legacy。
+
+### 主题与阅读器选色
+
+ReaderColor 在 Flutter 持有颜色草稿，支持预设、色阶、饱和度与亮度平面、色相和十六进制输入。确认时宿主检查 RGB 范围，从弹窗参数恢复偏好键或阅读设置目标，取消不写入。主题背景色经 Rust 判断昼夜亮度边界，阅读器继续使用原有颜色变更通知。Android 选色库与旧偏好弹窗限 legacy 使用。

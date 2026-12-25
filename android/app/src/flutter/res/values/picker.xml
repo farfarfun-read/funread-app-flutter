@@ -1,0 +1,8 @@
+<resources>
+    <string name="pick_color_title">Choose a color</string>
+    <string name="pick_color_custom">Custom</string>
+    <string name="pick_color_presets">Presets</string>
+    <string name="pick_color_select">Select</string>
+    <string name="pick_color_hue">Hue</string>
+    <string name="pick_color_saturation">Saturation</string>
+</resources>

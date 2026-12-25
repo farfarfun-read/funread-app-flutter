@@ -1,5 +1,17 @@
 use serde_json::{Map, Value};
 
+pub(crate) fn background_allowed(argb: u32, night: bool) -> bool {
+    super::light_theme(argb) != night
+}
+
+#[test]
+fn background_checks_the_day_night_luminance_boundary() {
+    assert!(background_allowed(0xffbbbbbb, true));
+    assert!(!background_allowed(0xffbbbbbb, false));
+    assert!(!background_allowed(0xffbcbcbc, true));
+    assert!(background_allowed(0xffbcbcbc, false));
+}
+
 // v1.3.1 exports the selected style's indent, divider color, page mode and background.
 pub(crate) fn export_style(selected: &str, shared: &str) -> Option<Vec<u8>> {
     let mut style: Map<String, Value> = serde_json::from_str(selected).ok()?;

@@ -23,6 +23,7 @@ internal object NativeCore {
     external fun releaseVersion(remote: String, local: String, offer: Boolean): Int
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
     external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?
+    external fun themeBackgroundAllowed(argb: Int, night: Boolean): Boolean
     external fun colorLight(argb: Int): Boolean
     external fun sourceScriptEnd(input: CharArray, ignoreCase: Boolean): Int
     external fun inlineVariable(length: Int): Boolean

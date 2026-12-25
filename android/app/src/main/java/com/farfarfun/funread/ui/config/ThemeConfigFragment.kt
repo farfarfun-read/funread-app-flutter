@@ -22,7 +22,7 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
-import com.farfarfun.funread.utils.ColorUtils
+import com.farfarfun.funread.api.themeBackgroundAllowed
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.applyTint
@@ -69,24 +69,12 @@ class ThemeConfigFragment : SettingsFragment(),
         upPreferenceSummary(PreferKey.bgImageN, getPrefString(PreferKey.bgImageN))
         upPreferenceSummary(PreferKey.barElevation, AppConfig.elevation.toString())
         upPreferenceSummary(PreferKey.fontScale)
-        findPreference<ColorPreference>(PreferKey.cBackground)?.let {
-            it.onSaveColor = { color ->
-                if (!ColorUtils.isColorLight(color)) {
-                    toastOnUi(R.string.day_background_too_dark)
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        findPreference<ColorPreference>(PreferKey.cNBackground)?.let {
-            it.onSaveColor = { color ->
-                if (ColorUtils.isColorLight(color)) {
-                    toastOnUi(R.string.night_background_too_light)
-                    true
-                } else {
-                    false
-                }
+        for (key in listOf(PreferKey.cBackground, PreferKey.cNBackground)) {
+            val night = key == PreferKey.cNBackground
+            findPreference<ColorPreference>(key)?.onSaveColor = { color ->
+                val rejected = !themeBackgroundAllowed(color, night)
+                if (rejected) toastOnUi(if (night) R.string.night_background_too_light else R.string.day_background_too_dark)
+                rejected
             }
         }
     }

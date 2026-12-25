@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/reader_color.dart';
+
+void main() {
+  const channel = MethodChannel('funread/readerColor');
+  Future<List<MethodCall>> open(WidgetTester tester, {bool custom = false}) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff333333,
+          'labels': {'title': '选择颜色', 'custom': '自定义', 'presets': '预设', 'ok': '选择',
+            'hue': '色相', 'saturation': '饱和度', 'brightness': '亮度'},
+          'custom': custom, 'color': -1,
+        };
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: ReaderColor()));
+    await tester.pumpAndSettle();
+    return calls;
+  }
+
+  testWidgets('preset, shade and custom selections stay drafts until confirmed', (tester) async {
+    final calls = await open(tester);
+    await tester.tap(find.byTooltip('#F44336'));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    final shade = find.descendant(of: find.byType(GridView).last, matching: find.byType(Tooltip)).first;
+    await tester.tap(shade);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNWidgets(3));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'FEECEB');
+    await tester.enterText(find.byType(TextField), '#123abc');
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    await tester.tap(find.text('选择'));
+    expect(calls.single.method, 'select');
+    expect(calls.single.arguments, 0x123abc);
+  });
+
+  testWidgets('reader color dismissal never commits the draft', (tester) async {
+    final calls = await open(tester, custom: true);
+    await tester.enterText(find.byType(TextField), '00ff00');
+    await tester.tapAt(const Offset(3, 3));
+    expect(calls.single.method, 'cancel');
+    expect(calls.single.arguments, isNull);
+  });
+}

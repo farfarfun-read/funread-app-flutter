@@ -17,7 +17,6 @@ import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.windowSize
-import com.jaredrummler.android.colorpicker.ColorPickerDialog
 import io.flutter.plugin.common.MethodCall
 
 class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
@@ -132,10 +131,9 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                                 val custom = if (text) 1 else 2
                                 require(i in 0..custom)
                                 if (i == custom) {
-                                    ColorPickerDialog.newBuilder().setShowAlphaSlider(false)
-                                        .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                                        .setDialogId(if (text) TIP_COLOR else TIP_DIVIDER_COLOR)
-                                        .show(requireActivity())
+                                    requireActivity().chooseReaderColor(
+                                        if (text) TIP_COLOR else TIP_DIVIDER_COLOR, android.graphics.Color.BLACK
+                                    )
                                     return null
                                 }
                                 if (text) tipColor = 0 else tipDividerColor = i - 1

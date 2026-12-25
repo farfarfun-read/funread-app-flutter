@@ -15,6 +15,7 @@ import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.ui.book.read.config.ReaderColorDialog
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.lib.prefs.IconListPreference
@@ -161,7 +162,7 @@ abstract class SettingsFragment : ReaderPane("settings") {
             is TwoStatePreference -> row["checked"] = item.isChecked
             is NameListPreference -> row["entry"] = item.entry?.toString()
             is IconListPreference -> row["icon"] = icon(item.value)
-            is ColorPreference -> row["color"] = item.sharedPreferences?.getInt(item.key, 0)
+            is ColorPreference -> row["color"] = item.color
             is ActionPreference -> row["hold"] = item.onLongClick != null
         }
         row
@@ -192,7 +193,9 @@ abstract class SettingsFragment : ReaderPane("settings") {
         val item = findPreference<Preference>(key) ?: return null
         if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
         when (call.method) {
-            "tap" -> if (item is ListPreference) {
+            "tap" -> if (item is ColorPreference) {
+                ReaderColorDialog.theme(this, key, item.color)
+            } else if (item is ListPreference) {
                 val values = item.entryValues.map { it.toString() }
                 if (item is IconListPreference) capturePickerBack(null)
                 return mapOf(

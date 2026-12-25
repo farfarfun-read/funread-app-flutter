@@ -1,0 +1,8 @@
+<resources>
+    <string name="pick_color_title">選擇顏色</string>
+    <string name="pick_color_custom">自訂</string>
+    <string name="pick_color_presets">預設</string>
+    <string name="pick_color_select">選擇</string>
+    <string name="pick_color_hue">色相</string>
+    <string name="pick_color_saturation">飽和度</string>
+</resources>

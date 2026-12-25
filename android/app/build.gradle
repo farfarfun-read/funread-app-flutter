@@ -287,7 +287,7 @@ dependencies {
     implementation(libs.zxing.lite)
 
     //颜色选择
-    implementation(libs.colorpicker)
+    if (legacy) implementation(libs.colorpicker)
 
     //压缩解压
     implementation libs.libarchive
