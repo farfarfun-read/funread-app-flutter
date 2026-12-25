@@ -28,6 +28,9 @@ import com.farfarfun.funread.ui.association.OpenUrlConfirmActivity
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.EncoderUtils
+import com.farfarfun.funread.utils.decodeScriptHex
+import com.farfarfun.funread.utils.encodeScriptHex
+import com.farfarfun.funread.utils.encodeScriptForm
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.help.source.decodeRuleMap
@@ -511,10 +514,7 @@ interface JsExtensions : JsEncodeUtils {
     /* HexString 解码为字节数组 */
     fun hexDecodeToByteArray(hex: String): ByteArray? {
         if (hex.isEmpty()) return null
-        if (NativeCore.available) {
-            NativeCore.convert(hex.toByteArray(), NativeCore.UNHEX)?.let { return it }
-        }
-        return HexUtil.decodeHex(hex)
+        return decodeScriptHex(hex)
     }
 
     /* hexString 解码为utf8String*/
@@ -525,10 +525,7 @@ interface JsExtensions : JsEncodeUtils {
 
     /* utf8 编码为hexString */
     fun hexEncodeToString(utf8: String): String? {
-        if (NativeCore.available) {
-            NativeCore.convert(utf8.toByteArray(), NativeCore.HEX)?.let { return it.toString(Charsets.US_ASCII) }
-        }
-        return HexUtil.encodeHexStr(utf8)
+        return encodeScriptHex(utf8)
     }
 
     /**
@@ -552,9 +549,7 @@ interface JsExtensions : JsEncodeUtils {
     fun encodeURI(str: String): String = encodeURI(str, "UTF-8")
 
     fun encodeURI(str: String, enc: String): String {
-        if (NativeCore.available && enc.equals("UTF-8", ignoreCase = true)) {
-            NativeCore.convert(str.toByteArray(), NativeCore.FORM)?.let { return it.toString(Charsets.US_ASCII) }
-        }
+        if (enc.equals("UTF-8", ignoreCase = true)) return encodeScriptForm(str)
         return try {
             URLEncoder.encode(str, enc)
         } catch (e: Exception) {

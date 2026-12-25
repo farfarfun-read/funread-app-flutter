@@ -17,7 +17,11 @@ import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.web.socket.SocketCommand
 import com.farfarfun.funread.web.socket.socketCommand
-import com.farfarfun.funread.web.HttpServer
+import com.farfarfun.funread.web.originalHostAllowed
+import com.farfarfun.funread.web.hostAllowed
+import com.farfarfun.funread.web.utils.OriginalWebAsset
+import com.farfarfun.funread.help.http.legacyCookieToMap
+import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.web.utils.WebAsset
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -241,9 +245,11 @@ class WebAssetParityTest {
             "a=\u0000", "a=\u00a0", " = 😀=  ", " 雪 =\u3000a", "x=\uD800", "bad", "x=\r\n ")
         for (a in parts) for (b in parts) for (c in parts) {
             val raw = "$a;$b;$c;"
-            val expected = CookieStore.legacyCookieToMap(raw)
+            val expected = legacyCookieToMap(raw)
             val actual = CookieStore.cookieToMap(raw)
             assertEquals(raw, expected.toList(), actual.toList())
+            val merged = CookieManager.mergeCookiesToMap(a, null, b, c)
+            assertEquals(raw, expected.toList(), merged.toList())
             assertEquals(raw, CookieStore.mapToCookie(expected), CookieStore.mapToCookie(actual))
         }
     }
@@ -270,12 +276,12 @@ class WebAssetParityTest {
         assumeTrue(NativeCore.available)
         fun compare(host: String) {
             for (request in listOf(null, host, "reader.example")) {
-                assertEquals(host, HttpServer.originalHostAllowed(host, request),
-                    NativeCore.webHostAllowed(host.toByteArray(), request.orEmpty().toByteArray()))
+                assertEquals(host, originalHostAllowed(host, request),
+                    hostAllowed(host, request))
             }
         }
         listOf("localhost", "127.0.0.1", "127.0.0.2", "[::1]", "::1", "reader.example",
-            "10.0", "10.1.2.3.4", "10.00.01.002", "10.-0.2.3", "10.+1.2.3").forEach(::compare)
+            "１０.０.２.１", "１２７.０.０.１", "10.0", "10.1.2.3.4", "10.00.01.002", "10.-0.2.3", "10.+1.2.3").forEach(::compare)
         for (a in listOf(0, 10, 127, 169, 172, 192, 255)) {
             for (b in -1..256) for (d in listOf(-1, 0, 255, 256)) compare("$a.$b.1.$d")
         }
@@ -292,19 +298,19 @@ class WebAssetParityTest {
         root.walkTopDown().filter { it.isFile }.forEach { file ->
             val path = file.relativeTo(root).invariantSeparatorsPath
             assertEquals(path, WebAsset.path("/$path"))
-            assertEquals(WebAsset.originalMime(path), WebAsset.mime(path))
+            assertEquals(OriginalWebAsset.originalMime(path), WebAsset.mime(path))
         }
         val names = listOf("", ".", "..", "...", "abc", "雪😀", "A.MJS", ".json", "x.html", "a.b.c")
         for (first in names) for (last in names) for (sep in listOf("/", "//", "\\", "/./")) {
             val path = "$first$sep$last"
-            val old = runCatching { WebAsset.originalPath(path) }
+            val old = runCatching { OriginalWebAsset.originalPath(path) }
             val new = runCatching { WebAsset.path(path) }
             assertEquals(path, old.getOrNull(), new.getOrNull())
             assertEquals(path, old.exceptionOrNull()?.javaClass, new.exceptionOrNull()?.javaClass)
         }
         for (ext in "html htm js mjs css json md txt xml svg ico png jpg jpeg gif webp woff woff2 ttf otf wasm eot bin".split(" ")) {
             val path = "foo.bar/name.${ext.uppercase()}"
-            assertEquals(path, WebAsset.originalMime(path), WebAsset.mime(path))
+            assertEquals(path, OriginalWebAsset.originalMime(path), WebAsset.mime(path))
         }
     }
 }

@@ -9,6 +9,7 @@ mod favorites;
 pub(crate) mod imports;
 pub(crate) mod manga;
 pub(crate) mod mobi;
+pub(crate) mod network;
 pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
@@ -25,6 +26,7 @@ pub(crate) mod sources;
 pub(crate) mod tap;
 pub(crate) mod text_file;
 pub(crate) mod typography;
+pub(crate) mod web;
 
 use crate::{codec, color};
 

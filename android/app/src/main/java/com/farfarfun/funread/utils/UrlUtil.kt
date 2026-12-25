@@ -6,7 +6,6 @@ import com.farfarfun.funread.constant.AppPattern.semicolonRegex
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
-import com.farfarfun.funread.model.NativeCore
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -151,19 +150,9 @@ object UrlUtil {
 
     private val fileSuffixRegex = Regex("^[a-z\\d]+$", RegexOption.IGNORE_CASE)
 
-    internal fun downloadType(raw: String): String {
-        if (NativeCore.available) {
-            NativeCore.downloadType(raw.toCharArray())?.let { return it.concatToString() }
-        }
-        return raw.replace(Regex("[^a-zA-Z0-9_-]"), "")
-    }
+    internal fun downloadType(raw: String) = cleanDownloadType(raw)
 
-    internal fun suffixOf(url: String): String {
-        if (NativeCore.available) {
-            NativeCore.urlSuffix(url.toCharArray())?.let { return it.concatToString() }
-        }
-        return url.substringAfterLast("/").substringBefore("?").substringBefore("#").substringAfterLast(".", "")
-    }
+    internal fun suffixOf(url: String) = downloadSuffix(url)
 
     /* 获取合法的文件后缀 */
     fun getSuffix(str: String, default: String? = null): String {

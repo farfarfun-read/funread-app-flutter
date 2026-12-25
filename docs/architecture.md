@@ -138,3 +138,7 @@ rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH �
 书源规则解析
 
 rust/src/api/rules.rs 处理规则前缀、脚本区间、变量与替换字段、分页、请求选项和选择器结果。分页按 UTF-16 单元匹配原串，在当前结果中执行字面替换。JNI 只转换数组和管理引用。Android 传入正则对长 s、垂直制表符等字符的匹配行为，仍负责 Jsoup 节点访问、脚本执行、Unicode 数字捕获的正则兼容、特殊字符集编码以及 Gson 结构化或非标准输入处理。旧版匹配器和请求规则保留在 legacy 构建中。
+
+书源网络和 Web 接口
+
+rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段与编码模式。rust/src/encoding.rs 仅保留字节和文本转换。rust/src/api/web.rs 负责页面跳转和返回、标题、静态资源、来源校验、保存书源的字段检查、WebSocket 字段与 Cookie 同名覆盖规则。Cookie 保留首次出现的位置，并取最后一个有效值。Unicode 数字地址只按局域网网段匹配，转换后的地址不能获得回环地址豁免。Android 仍提供 URI 和相对地址解析、异常输入的解码兼容、Cookie 会话与 Room 写入、WebView 及服务器生命周期管理。监听及权限范围未扩展。

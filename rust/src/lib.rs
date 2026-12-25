@@ -15,6 +15,7 @@ mod imports;
 mod layout;
 mod manga;
 mod mobi;
+mod network;
 mod progress;
 mod reflow;
 mod rules;

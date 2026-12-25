@@ -6,14 +6,12 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import cn.hutool.core.lang.Validator
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.model.NativeCore
 import okhttp3.internal.publicsuffix.PublicSuffixDatabase
 import splitties.systemservices.connectivityManager
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
 import java.net.URL
-import java.util.BitSet
 import java.util.Enumeration
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
@@ -56,110 +54,9 @@ object NetworkUtils {
         return false
     }
 
-    private val notNeedEncodingQuery: BitSet by lazy {
-        val bitSet = BitSet(256)
-        for (i in 'a'.code..'z'.code) {
-            bitSet.set(i)
-        }
-        for (i in 'A'.code..'Z'.code) {
-            bitSet.set(i)
-        }
-        for (i in '0'.code..'9'.code) {
-            bitSet.set(i)
-        }
-        for (char in "!$&()*+,-./:;=?@[\\]^_`{|}~") {
-            bitSet.set(char.code)
-        }
-        return@lazy bitSet
-    }
+    fun encodedQuery(str: String) = isEncodedField(str, true)
 
-    private val notNeedEncodingForm: BitSet by lazy {
-        val bitSet = BitSet(256)
-        for (i in 'a'.code..'z'.code) {
-            bitSet.set(i)
-        }
-        for (i in 'A'.code..'Z'.code) {
-            bitSet.set(i)
-        }
-        for (i in '0'.code..'9'.code) {
-            bitSet.set(i)
-        }
-        for (char in "*-._") {
-            bitSet.set(char.code)
-        }
-        return@lazy bitSet
-    }
-
-    /**
-     * 支持JAVA的URLEncoder.encode出来的string做判断。 即: 将' '转成'+'
-     * 0-9a-zA-Z保留 <br></br>
-     * ! * ' ( ) ; : @ & = + $ , / ? # [ ] 保留
-     * 其他字符转成%XX的格式，X是16进制的大写字符，范围是[0-9A-F]
-     */
-    fun encodedQuery(str: String): Boolean =
-        if (NativeCore.available) NativeCore.isEncoded(str.toCharArray(), true) else legacyEncodedQuery(str)
-
-    internal fun legacyEncodedQuery(str: String): Boolean {
-        var needEncode = false
-        var i = 0
-        while (i < str.length) {
-            val c = str[i]
-            if (notNeedEncodingQuery.get(c.code)) {
-                i++
-                continue
-            }
-            if (c == '%' && i + 2 < str.length) {
-                // 判断是否符合urlEncode规范
-                val c1 = str[++i]
-                val c2 = str[++i]
-                if (isDigit16Char(c1) && isDigit16Char(c2)) {
-                    i++
-                    continue
-                }
-            }
-            // 其他字符，肯定需要urlEncode
-            needEncode = true
-            break
-        }
-
-        return !needEncode
-    }
-
-    fun encodedForm(str: String): Boolean =
-        if (NativeCore.available) NativeCore.isEncoded(str.toCharArray(), false) else legacyEncodedForm(str)
-
-    internal fun legacyEncodedForm(str: String): Boolean {
-        var needEncode = false
-        var i = 0
-        while (i < str.length) {
-            val c = str[i]
-            if (notNeedEncodingForm.get(c.code)) {
-                i++
-                continue
-            }
-            if (c == '%' && i + 2 < str.length) {
-                // 判断是否符合urlEncode规范
-                val c1 = str[++i]
-                val c2 = str[++i]
-                if (isDigit16Char(c1) && isDigit16Char(c2)) {
-                    i++
-                    continue
-                }
-            }
-            // 其他字符，肯定需要urlEncode
-            needEncode = true
-            break
-        }
-
-        return !needEncode
-    }
-
-    /**
-     * 判断c是否是16进制的字符
-     */
-    private fun isDigit16Char(c: Char): Boolean {
-        return c in '0'..'9' || c in 'A'..'F' || c in 'a'..'f'
-    }
+    fun encodedForm(str: String) = isEncodedField(str, false)
 
     /**
      * 获取绝对地址
@@ -181,16 +78,9 @@ object NetworkUtils {
     fun getAbsoluteURL(baseURL: URL?, relativePath: String): String {
         val relativePathTrim = relativePath.trim()
         if (baseURL == null) return relativePathTrim
-        val kind = if (NativeCore.available && relativePathTrim.getOrNull(4) != 'ſ') {
-            NativeCore.linkKind(relativePathTrim.toCharArray())
-        } else -1
-        when (kind) {
+        when (ruleLinkKind(relativePathTrim)) {
             1 -> return relativePathTrim
             2 -> return ""
-            -1 -> {
-                if (relativePathTrim.isAbsUrl() || relativePathTrim.isDataUrl()) return relativePathTrim
-                if (relativePathTrim.startsWith("javascript")) return ""
-            }
         }
         var relativeUrl = relativePathTrim
         try {
@@ -203,27 +93,7 @@ object NetworkUtils {
         return relativeUrl
     }
 
-    fun getBaseUrl(url: String?): String? {
-        url ?: return null
-        // Java case folding also accepts the long s in the HTTPS scheme.
-        if (NativeCore.available && url.getOrNull(4) != 'ſ') {
-            val end = NativeCore.baseUrlEnd(url.toCharArray())
-            return if (end < 0) null else url.substring(0, end)
-        }
-        return legacyBaseUrl(url)
-    }
-
-    internal fun legacyBaseUrl(url: String): String? {
-        if (url.startsWith("http://", true)
-            || url.startsWith("https://", true)
-        ) {
-            val index = url.indexOf("/", 9)
-            return if (index == -1) {
-                url
-            } else url.substring(0, index)
-        }
-        return null
-    }
+    fun getBaseUrl(url: String?): String? = url?.let(::sourceBaseUrl)
 
     /**
      * 获取域名，供cookie保存和读取，处理失败返回传入的url

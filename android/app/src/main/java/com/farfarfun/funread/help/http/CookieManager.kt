@@ -99,9 +99,7 @@ object CookieManager {
     }
 
     fun mergeCookiesToMap(vararg cookies: String?): MutableMap<String, String> {
-        return cookies.filterNotNull().fold(linkedMapOf()) { acc, cookie ->
-            acc.apply { putAll(CookieStore.cookieToMap(cookie)) }
-        }
+        return CookieStore.cookieToMap(cookies.filterNotNull().joinToString(";"))
     }
 
     /**

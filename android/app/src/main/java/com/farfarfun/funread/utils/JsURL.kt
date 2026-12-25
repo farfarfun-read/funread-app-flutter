@@ -1,7 +1,6 @@
 package com.farfarfun.funread.utils
 
 import androidx.annotation.Keep
-import com.farfarfun.funread.model.NativeCore
 import java.net.URL
 import java.net.URLDecoder
 
@@ -30,7 +29,7 @@ class JsURL(url: String, baseUrl: String? = null) {
         pathname = mUrl.path
         searchParams = mUrl.query?.let { query ->
             val map = hashMapOf<String, String>()
-            val fields = if (NativeCore.available) NativeCore.queryFields(query.toCharArray()) else null
+            val fields = queryFields(query)
             if (fields != null) {
                 for (i in fields.indices step 2) map[fields[i]] = fields[i + 1]
             } else {

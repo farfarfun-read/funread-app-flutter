@@ -1,0 +1,36 @@
+package com.farfarfun.funread.utils
+
+import cn.hutool.core.util.HexUtil
+import com.farfarfun.funread.model.NativeCore
+
+internal fun isEncodedField(input: String, query: Boolean) = NativeCore.isEncoded(input.toCharArray(), query)
+
+internal fun ruleLinkKind(link: String) = NativeCore.linkKind(link.toCharArray()).also { check(it >= 0) }
+
+internal fun sourceBaseUrl(url: String): String? {
+    val end = NativeCore.baseUrlEnd(url.toCharArray())
+    return if (end < 0) null else url.take(end)
+}
+
+internal fun queryFields(query: String) = NativeCore.queryFields(query.toCharArray())
+
+internal fun cleanDownloadType(raw: String) = checkNotNull(NativeCore.downloadType(raw.toCharArray())).concatToString()
+
+internal fun downloadSuffix(url: String) = checkNotNull(NativeCore.urlSuffix(url.toCharArray())).concatToString()
+
+internal fun escapeUnits(src: String) = checkNotNull(NativeCore.escape(src.toCharArray())).toString(Charsets.US_ASCII)
+
+internal fun encodeBase64Bytes(bytes: ByteArray, flags: Int) =
+    checkNotNull(NativeCore.convert(bytes, NativeCore.BASE64_ENCODE or (flags and 15))).toString(Charsets.US_ASCII)
+
+internal fun decodeBase64Bytes(str: String, flags: Int) =
+    NativeCore.convert(str.toByteArray(), NativeCore.BASE64_DECODE or (flags and 15))
+
+internal fun decodeScriptHex(hex: String): ByteArray? =
+    NativeCore.convert(hex.toByteArray(), NativeCore.UNHEX) ?: HexUtil.decodeHex(hex)
+
+internal fun encodeScriptHex(text: String) =
+    checkNotNull(NativeCore.convert(text.toByteArray(), NativeCore.HEX)).toString(Charsets.US_ASCII)
+
+internal fun encodeScriptForm(text: String) =
+    checkNotNull(NativeCore.convert(text.toByteArray(), NativeCore.FORM)).toString(Charsets.US_ASCII)

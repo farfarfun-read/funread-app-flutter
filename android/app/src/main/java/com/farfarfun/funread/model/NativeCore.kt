@@ -46,7 +46,7 @@ internal object NativeCore {
     external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
-    external fun webHostAllowed(origin: ByteArray, request: ByteArray): Boolean
+    external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
     external fun writeProgress(
         name: CharArray, author: CharArray, index: Int, position: Int, time: Long,
         title: CharArray?, sorted: Boolean

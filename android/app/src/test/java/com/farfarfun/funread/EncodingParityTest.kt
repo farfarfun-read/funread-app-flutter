@@ -10,6 +10,9 @@ import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
+import com.farfarfun.funread.utils.legacyBaseUrl
+import com.farfarfun.funread.utils.legacyEncodedForm
+import com.farfarfun.funread.utils.legacyEncodedQuery
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isDataUrl
 import java.net.URL
@@ -187,7 +190,7 @@ class EncodingParityTest {
                 link.startsWith("javascript") -> 2
                 else -> 0
             }
-            if ('ſ' !in link) assertEquals(link, kind, NativeCore.linkKind(link.toCharArray()))
+            assertEquals(link, kind, NativeCore.linkKind(link.toCharArray()))
             val padded = "\u3000$link\u00a0"
             assertEquals(link.trim(), NetworkUtils.getAbsoluteURL(null as URL?, padded))
             val expected = when (kind) {
@@ -206,12 +209,12 @@ class EncodingParityTest {
         for (scheme in listOf("", "http://", "HTTPS://", "hTtPſ://", "//", "file://", "https:/")) {
             for (host in values) for (suffix in values) {
                 val url = scheme + host + suffix
-                assertEquals(url, NetworkUtils.legacyBaseUrl(url), NetworkUtils.getBaseUrl(url))
+                assertEquals(url, legacyBaseUrl(url), NetworkUtils.getBaseUrl(url))
             }
         }
         fun check(value: String) {
-            assertEquals(value, NetworkUtils.legacyEncodedForm(value), NetworkUtils.encodedForm(value))
-            assertEquals(value, NetworkUtils.legacyEncodedQuery(value), NetworkUtils.encodedQuery(value))
+            assertEquals(value, legacyEncodedForm(value), NetworkUtils.encodedForm(value))
+            assertEquals(value, legacyEncodedQuery(value), NetworkUtils.encodedQuery(value))
         }
         for (unit in 0..65535) check(unit.toChar().toString())
         val pieces = values + listOf("%", "%2", "%ae", "%G0", "%3b%00", "%f", "1+", "?", "#")
@@ -224,7 +227,7 @@ class EncodingParityTest {
         val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
         val parts = listOf("", "雪", "😀", "𠮷", "%", "%2f", "a b+", "x=YQ==", "#'<>", "\u0000", "&", "~")
         fun checkQuery(query: String) {
-            val expected = if (NetworkUtils.legacyEncodedQuery(query)) query else codec.encode(query, Charsets.UTF_8)
+            val expected = if (legacyEncodedQuery(query)) query else codec.encode(query, Charsets.UTF_8)
             val result = NativeCore.convert(query.toByteArray(), NativeCore.SOURCE_QUERY)
             assertEquals(query, expected, result?.toString(Charsets.US_ASCII))
         }
@@ -243,7 +246,7 @@ class EncodingParityTest {
                     for (pair in input.split('&')) {
                         if (isNotEmpty()) append('&')
                         append(pair.split('=', limit = 2).joinToString("=") { field ->
-                            if (mode == NativeCore.FORM_FIELDS && NetworkUtils.legacyEncodedForm(field)) field
+                            if (mode == NativeCore.FORM_FIELDS && legacyEncodedForm(field)) field
                             else URLEncoder.encode(field, "UTF-8")
                         })
                     }

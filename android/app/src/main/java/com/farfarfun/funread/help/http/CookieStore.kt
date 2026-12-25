@@ -5,15 +5,12 @@ package com.farfarfun.funread.help.http
 import android.text.TextUtils
 import androidx.annotation.Keep
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern.equalsRegex
-import com.farfarfun.funread.constant.AppPattern.semicolonRegex
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Cookie
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.http.CookieManager.getCookieNoSession
 import com.farfarfun.funread.help.http.CookieManager.mergeCookiesToMap
 import com.farfarfun.funread.help.http.api.CookieManagerInterface
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.removeCookie
 
@@ -42,9 +39,7 @@ object CookieStore : CookieManagerInterface {
         if (TextUtils.isEmpty(oldCookie)) {
             setCookie(url, cookie)
         } else {
-            val cookieMap = cookieToMap(oldCookie)
-            cookieMap.putAll(cookieToMap(cookie))
-            val newCookie = mapToCookie(cookieMap)
+            val newCookie = CookieManager.mergeCookies(oldCookie, cookie)
             setCookie(url, newCookie)
         }
     }
@@ -85,38 +80,7 @@ object CookieStore : CookieManagerInterface {
         android.webkit.CookieManager.getInstance().removeCookie(url)
     }
 
-    override fun cookieToMap(cookie: String): MutableMap<String, String> {
-        if (NativeCore.available) {
-            NativeCore.cookieRanges(cookie.toCharArray())?.let { ranges ->
-                val result = linkedMapOf<String, String>()
-                for (i in ranges.indices step 4) {
-                    result[cookie.substring(ranges[i], ranges[i + 1])] = cookie.substring(ranges[i + 2], ranges[i + 3])
-                }
-                return result
-            }
-        }
-        return legacyCookieToMap(cookie)
-    }
-
-    internal fun legacyCookieToMap(cookie: String): MutableMap<String, String> {
-        val cookieMap = mutableMapOf<String, String>()
-        if (cookie.isBlank()) {
-            return cookieMap
-        }
-        val pairArray = cookie.split(semicolonRegex).dropLastWhile { it.isEmpty() }.toTypedArray()
-        for (pair in pairArray) {
-            val pairs = pair.split(equalsRegex, 2).dropLastWhile { it.isEmpty() }.toTypedArray()
-            if (pairs.size <= 1) {
-                continue
-            }
-            val key = pairs[0].trim { it <= ' ' }
-            val value = pairs[1]
-            if (value.isNotBlank() || value.trim { it <= ' ' } == "null") {
-                cookieMap[key] = value.trim { it <= ' ' }
-            }
-        }
-        return cookieMap
-    }
+    override fun cookieToMap(cookie: String) = cookieFields(cookie)
 
     override fun mapToCookie(cookieMap: Map<String, String>?): String? {
         if (cookieMap.isNullOrEmpty()) {
