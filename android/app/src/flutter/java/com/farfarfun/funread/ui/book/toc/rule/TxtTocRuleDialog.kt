@@ -5,7 +5,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.utils.showDialogFragment
-import android.view.View
 import com.farfarfun.funread.base.RuleListPane
 import io.flutter.plugin.common.MethodCall
 
@@ -21,7 +20,6 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
         private set
 
     override fun initList() {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             childFragmentManager.beginTransaction().add(R.id.toc_picker_body, Rules()).commitNow()
         }
@@ -32,23 +30,29 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
         panel?.display(rows)
     }
 
-    class Rules : RuleListPane<TxtTocRule>(toc = true, picker = true) {
+    class Rules : RuleListPane<TxtTocRule>(toc = true, picker = true, ruleMenu = R.menu.txt_toc_rule) {
         private val host get() = requireParentFragment() as TxtTocRuleDialog
         override fun id(row: TxtTocRule) = row.id.toString()
         override fun order(row: TxtTocRule) = row.serialNumber
         override fun fields(row: TxtTocRule) = mapOf(
             "name" to row.name, "enabled" to row.enable, "example" to row.example,
-            "selected" to (row.name == host.selectedName)
+            "selected" to (row.id == host.selectedId)
         )
 
         override fun reorder(changes: Map<TxtTocRule, Int>) {
             host.viewModel.reorder(changes)
         }
 
+        override suspend fun handle(call: MethodCall): Any? = when (call.method) {
+            "acceptRule" -> host.acceptRule()
+            "cancelRule" -> host.dismissAllowingStateLoss()
+            else -> super.handle(call)
+        }
+
         override fun action(row: TxtTocRule, call: MethodCall) {
             when (call.method) {
                 "choose" -> {
-                    host.selectedName = row.name
+                    host.selectedId = row.id
                     display(host.items)
                 }
                 "edit" -> host.showDialogFragment(TxtTocRuleEditDialog(row.id))

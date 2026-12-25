@@ -25,7 +25,7 @@ class DictRuleActivity : DictRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<DictRule>(toc = false, batchMenu = R.menu.dict_rule_sel) {
+    class Rules : RuleListPane<DictRule>(toc = false, batchMenu = R.menu.dict_rule_sel, ruleMenu = R.menu.dict_rule) {
         init {
             // Present the toolbar and list together once the Flutter surface has a frame.
             requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)

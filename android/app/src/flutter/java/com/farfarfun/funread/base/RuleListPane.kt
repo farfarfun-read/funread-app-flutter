@@ -12,7 +12,10 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 
-abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boolean = false, private val batchMenu: Int = 0) : ReaderPane("rules") {
+abstract class RuleListPane<T>(
+    private val toc: Boolean, private val picker: Boolean = false,
+    private val batchMenu: Int = 0, private val ruleMenu: Int = 0
+) : ReaderPane("rules") {
     var rows = emptyList<T>()
         private set
     protected open val dragDirection: Int? get() = 0
@@ -32,9 +35,24 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
     override fun getRenderMode() = RenderMode.surface
     override fun shouldAttachEngineToActivity() = !picker
     private var revision = 0L
-    private val menu by lazy {
-        PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(batchMenu) }.menu
+    private fun inflateActions(id: Int) =
+        PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(id) }.menu
+
+    private val menu by lazy { inflateActions(batchMenu) }
+    private val header by lazy { inflateActions(ruleMenu) }
+
+    private fun android.view.Menu.actions() = (0 until size()).map { getItem(it) }
+        .filter { it.isVisible }.associate { it.itemId to it.title.toString() }
+
+    private fun ruleSettings(): Map<String, Any> {
+        if (ruleMenu == 0) return emptyMap()
+        return mapOf(
+            "ruleTitle" to getString(if (toc) R.string.txt_toc_rule else R.string.dict_rule),
+            "overflow" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
+            "addRule" to R.id.menu_add, "ruleActions" to header.actions()
+        )
     }
+
     override val labels = mapOf(
         "inverse" to R.string.revert_selection, "main" to R.string.delete,
         "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
@@ -47,12 +65,11 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
         mapOf(
             "bottom" to bottomBackground, "bottomText" to getPrimaryTextColor(light),
             "disabled" to getPrimaryDisabledTextColor(light),
-            "menu" to (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible }
-                .associate { it.itemId to it.title.toString() }
+            "menu" to menu.actions()
         )
     }
 
-    override fun settings() = batchSettings() + mapOf(
+    override fun settings() = batchSettings() + ruleSettings() + mapOf(
         "toc" to toc,
         "picker" to picker,
         "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
@@ -140,6 +157,18 @@ abstract class RuleListPane<T>(private val toc: Boolean, private val picker: Boo
                 if (batchMenu != 0) sendBar(selection.size)
                 return snapshot()
             }
+            "ruleAction" -> {
+                if (ruleMenu == 0) return null
+                val item = header.findItem(requireNotNull(call.argument<Int>("item"))) ?: return null
+                if (!item.isVisible || !item.isEnabled) return null
+                if (picker) {
+                    (requireParentFragment() as androidx.appcompat.widget.Toolbar.OnMenuItemClickListener)
+                        .onMenuItemClick(item)
+                } else {
+                    (requireActivity() as BaseActivity<*>).onCompatOptionsItemSelected(item)
+                }
+            }
+            "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()
             "batch" -> batch(call)
             "select" -> {
                 val ids = requireNotNull(call.argument<List<String>>("ids"))

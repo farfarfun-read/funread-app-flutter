@@ -1,6 +1,10 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
 import android.os.Bundle
+import com.farfarfun.funread.databinding.DialogTocRegexBinding
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.applyTint
+import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.lib.dialogs.alert
@@ -25,10 +29,18 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
         }
     }
 
+    private val binding by viewBinding(DialogTocRegexBinding::bind)
     private val adapter by lazy { TocRegexAdapter(requireContext()) }
     override val items get() = adapter.getItems()
 
     override fun initList() = binding.run {
+        toolBar.setBackgroundColor(primaryColor)
+        toolBar.setTitle(R.string.txt_toc_rule)
+        toolBar.inflateMenu(R.menu.txt_toc_rule)
+        toolBar.menu.applyTint(requireContext())
+        toolBar.setOnMenuItemClickListener(this@TxtTocRuleDialog)
+        tvCancel.setOnClickListener { dismissAllowingStateLoss() }
+        tvOk.setOnClickListener { acceptRule() }
         recyclerView.addItemDecoration(VerticalDivider(requireContext()))
         recyclerView.adapter = adapter
         val itemTouchCallback = ItemTouchCallback(adapter)
@@ -96,7 +108,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
                     root.setBackgroundColor(context.backgroundColor)
                     rbRegexName.text = item.name
                     titleExample.text = item.example
-                    rbRegexName.isChecked = item.name == selectedName
+                    rbRegexName.isChecked = item.id == selectedId
                     swtEnabled.isChecked = item.enable
                 } else {
                     for (i in payloads.indices) {
@@ -106,7 +118,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
                                 "upName" -> rbRegexName.text = item.name
                                 "upExample" -> titleExample.text = item.example
                                 "enabled" -> swtEnabled.isChecked = item.enable
-                                "upSelect" -> rbRegexName.isChecked = item.name == selectedName
+                                "upSelect" -> rbRegexName.isChecked = item.id == selectedId
                             }
                         }
                     }
@@ -118,7 +130,7 @@ class TxtTocRuleDialog() : TxtTocRulePicker() {
             binding.apply {
                 rbRegexName.setOnUserCheckedChangeListener { isChecked ->
                     if (isChecked) {
-                        selectedName = getItem(holder.layoutPosition)?.name
+                        selectedId = getItem(holder.layoutPosition)?.id
                         updateItems(0, itemCount - 1, bundleOf("upSelect" to null))
                     }
                 }

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.dict.rule
 
+import android.view.Menu
 import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -39,6 +40,11 @@ class DictRuleActivity : DictRuleHost(), DictRuleAdapter.CallBack {
         ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
     }
 
+
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.dict_rule, menu)
+        return super.onCompatCreateOptionsMenu(menu)
+    }
 
     override fun selectAll(selectAll: Boolean) {
         if (selectAll) {

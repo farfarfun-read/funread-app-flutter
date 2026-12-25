@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
@@ -71,11 +70,6 @@ abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtToc
                 displayRules(tocRules)
             }
         }
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.txt_toc_rule, menu)
-        return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {

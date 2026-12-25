@@ -12,17 +12,13 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.tocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
-import com.farfarfun.funread.databinding.DialogTocRegexBinding
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
@@ -37,12 +33,12 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
 
     private val importTocRuleKey = "tocRuleUrl"
     internal val viewModel: TxtTocRuleViewModel by viewModels()
-    protected val binding by viewBinding(DialogTocRegexBinding::bind)
     protected abstract fun initList()
     protected abstract fun display(rows: List<TxtTocRule>)
     protected abstract val items: List<TxtTocRule>
-    var selectedName: String? = null
-    private var durRegex: String? = null
+    var selectedId: Long? = null
+    val selectedName get() = items.firstOrNull { it.id == selectedId }?.name
+    private val durRegex get() = arguments?.getString("tocRegex")
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
         showDialogFragment(ImportTxtTocRuleDialog(it))
@@ -59,31 +55,14 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        durRegex = arguments?.getString("tocRegex")
-        binding.toolBar.setTitle(R.string.txt_toc_rule)
-        binding.toolBar.inflateMenu(R.menu.txt_toc_rule)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener(this)
-        initView()
+        initList()
         initData()
     }
 
-    private fun initView() = binding.run {
-        initList()
-        tvCancel.setOnClickListener {
-            dismissAllowingStateLoss()
-        }
-        tvOk.setOnClickListener {
-            items.forEach { tocRule ->
-                if (selectedName == tocRule.name) {
-                    val callBack = activity as? TxtTocRuleDialog.CallBack
-                    callBack?.onTocRegexDialogResult(tocRule.rule)
-                    dismissAllowingStateLoss()
-                    return@setOnClickListener
-                }
-            }
-        }
+    internal fun acceptRule() {
+        val selected = items.firstOrNull { it.id == selectedId } ?: return
+        (activity as? TxtTocRuleDialog.CallBack)?.onTocRegexDialogResult(selected.rule)
+        dismissAllowingStateLoss()
     }
 
     private fun initData() {
@@ -92,15 +71,9 @@ abstract class TxtTocRulePicker : BaseDialogFragment(R.layout.dialog_toc_regex),
                 AppLog.put("TXT目录规则对话框获取数据失败\n${it.localizedMessage}", it)
                 emit(emptyList())
             }.flowOn(IO).conflate().collect { tocRules ->
-                initSelectedName(tocRules)
+                if (selectedId == null) selectedId = tocRules.lastOrNull { it.rule == durRegex }?.id
                 display(tocRules)
             }
-        }
-    }
-
-    private fun initSelectedName(tocRules: List<TxtTocRule>) {
-        if (selectedName == null && durRegex != null) {
-            selectedName = tocRules.lastOrNull { durRegex == it.rule }?.name.orEmpty()
         }
     }
 

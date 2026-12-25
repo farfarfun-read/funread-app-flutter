@@ -176,7 +176,11 @@ void main() {
             'text': 0xff111111, 'labels': {'enable': 'Enable', 'edit': 'Edit', 'delete': 'Delete',
               'more': 'More', 'top': 'Top', 'bottom': 'Bottom', 'login': 'Login', 'search': 'Search',
               'debug': 'Debug', 'enableExplore': 'Enable explore', 'disableExplore': 'Disable explore',
-              'exploreOn': 'On', 'exploreOff': 'Off'},
+              'exploreOn': 'On', 'exploreOff': 'Off', 'ok': 'OK', 'cancel': 'Cancel'},
+            if (picker) ...{
+              'ruleTitle': 'TXT', 'addRule': 7, 'overflow': 'Options',
+              'ruleActions': {7: 'New', 9: 'Import', 10: 'Help'},
+            },
             'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'toc': toc, 'picker': picker,
           };
         }
@@ -269,6 +273,18 @@ void main() {
         await tester.tap(find.byTooltip('Delete').first);
         expect(calls.last.method, 'delete');
         expect(calls.last.arguments, {'id': '-8'});
+        await tester.tap(find.byTooltip('New'));
+        expect(calls.last.arguments, {'item': 7});
+        await tester.tap(find.byTooltip('Options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'ruleAction');
+        expect(calls.last.arguments, {'item': 9});
+        await tester.tap(find.text('OK'));
+        expect(calls.last.method, 'acceptRule');
+        await tester.tap(find.text('Cancel'));
+        expect(calls.last.method, 'cancelRule');
         return;
       }
       if (toc) {

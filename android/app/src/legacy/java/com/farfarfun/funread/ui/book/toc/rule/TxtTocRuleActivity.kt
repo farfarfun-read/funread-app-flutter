@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
+import android.view.Menu
 import com.farfarfun.funread.R
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -40,6 +41,11 @@ class TxtTocRuleActivity : TxtTocRuleHost(), TxtTocRuleAdapter.CallBack {
 
     override fun revertSelection() {
         adapter.revertSelection()
+    }
+
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.txt_toc_rule, menu)
+        return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun selectAll(selectAll: Boolean) {

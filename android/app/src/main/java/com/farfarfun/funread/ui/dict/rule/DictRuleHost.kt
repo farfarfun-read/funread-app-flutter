@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.dict.rule
 
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
@@ -57,11 +56,6 @@ abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleVi
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initRules()
         observeDictRuleData()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.dict_rule, menu)
-        return super.onCompatCreateOptionsMenu(menu)
     }
 
     private fun observeDictRuleData() {

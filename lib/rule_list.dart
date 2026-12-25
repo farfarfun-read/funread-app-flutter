@@ -326,6 +326,40 @@ class _RuleListState extends State<RuleListScreen> {
     );
   }
 
+  Widget _ruleHeader(Map config) {
+    final picker = config['picker'] == true;
+    final items = Map<int, String>.from(config['ruleActions']);
+    final add = config['addRule'] as int;
+    void action(int item) => _send('ruleAction', {'item': item});
+    return AppBar(
+      primary: !picker, automaticallyImplyLeading: false,
+      leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
+      title: Text(config['ruleTitle'], maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: [
+        IconButton(tooltip: items.remove(add), icon: const Icon(Icons.add), onPressed: () => action(add)),
+        PopupMenuButton<int>(
+          tooltip: config['overflow'], onSelected: action,
+          itemBuilder: (_) => [for (final item in items.entries)
+            PopupMenuItem(value: item.key, child: Text(item.value))],
+        ),
+      ],
+    );
+  }
+
+  Widget _ruleButtons(Map config) {
+    Widget button(String label, String method, String color) => Padding(
+      padding: const EdgeInsetsDirectional.only(end: 16),
+      child: InkWell(onTap: () => _send(method, {}), child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(config['labels'][label], style: TextStyle(
+          color: Color(config[color]), fontSize: 14, height: 19 / 14, letterSpacing: 0)),
+      )),
+    );
+    return Align(alignment: AlignmentDirectional.centerEnd, child: Wrap(children: [
+      button('cancel', 'cancelRule', 'secondary'), button('ok', 'acceptRule', 'accent'),
+    ]));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
@@ -339,9 +373,14 @@ class _RuleListState extends State<RuleListScreen> {
       ));
     return ReaderTheme(config: config, child: Material(
       color: Color(_config!['background']),
-      child: bar == null ? list : Column(children: [
+      child: bar == null && config['ruleTitle'] == null ? list : Column(children: [
+        if (config['ruleTitle'] != null) SizedBox(
+          height: kToolbarHeight + (config['picker'] == true ? 0 : MediaQuery.paddingOf(context).top),
+          child: _ruleHeader(config),
+        ),
         Expanded(child: list),
-        ConstrainedBox(
+        if (config['picker'] == true) _ruleButtons(config),
+        if (bar != null) ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
           child: SingleChildScrollView(primary: false, child: SelectionBar(
             config: config, selection: bar, mainLabel: config['labels']['main'],

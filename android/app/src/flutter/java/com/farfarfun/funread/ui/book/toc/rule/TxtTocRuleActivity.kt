@@ -25,7 +25,7 @@ class TxtTocRuleActivity : TxtTocRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<TxtTocRule>(toc = true, batchMenu = R.menu.txt_toc_rule_sel) {
+    class Rules : RuleListPane<TxtTocRule>(toc = true, batchMenu = R.menu.txt_toc_rule_sel, ruleMenu = R.menu.txt_toc_rule) {
         init {
             requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
         }
