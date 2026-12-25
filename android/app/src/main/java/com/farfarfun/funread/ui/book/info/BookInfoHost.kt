@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -463,22 +464,19 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     private fun showWebFileDownloadAlert(
         onClick: ((Book) -> Unit)? = null,
     ) {
-        val webFiles = viewModel.webFiles.toList()
+        val webFiles = viewModel.webFiles
         if (webFiles.isEmpty()) {
             toastOnUi("Unexpected webFileData")
             return
         }
         chooseOption(R.string.download_and_import_file, webFiles.map { it.name }) { index ->
             val webFile = webFiles[index]
-            if (viewModel.webFiles.none { it === webFile }) return@chooseOption
-            if (webFile.isSupported) {
-                /* import */
-                viewModel.importOrDownloadWebFile<Book>(webFile) {
-                    onClick?.invoke(it)
-                }
-            } else if (webFile.isSupportDecompress) {
+            if (webFile !in viewModel.webFiles) return@chooseOption
+            if (webFile.kind == FileKind.BOOK) {
+                viewModel.downloadFile(webFile, imported = onClick)
+            } else if (webFile.kind == FileKind.ARCHIVE) {
                 /* 解压筛选后再选择导入项 */
-                viewModel.importOrDownloadWebFile<Uri>(webFile) { uri ->
+                viewModel.downloadFile(webFile) { uri ->
                     viewModel.getArchiveFilesName(uri) { fileNames ->
                         if (fileNames.size == 1) {
                             viewModel.importArchiveBook(uri, fileNames[0]) {
@@ -492,8 +490,8 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             } else {
                 readerConfirmation(R.string.draw, getString(R.string.file_not_supported, webFile.name),
                     positive = R.string.open_fun) { confirmed ->
-                    if (confirmed == true && viewModel.webFiles.any { it === webFile }) {
-                        viewModel.importOrDownloadWebFile<Uri>(webFile) { openFileUri(it, "*/*") }
+                    if (confirmed == true && webFile in viewModel.webFiles) {
+                        viewModel.downloadFile(webFile) { openFileUri(it, "*/*") }
                     }
                 }
             }

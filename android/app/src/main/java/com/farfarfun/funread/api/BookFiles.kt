@@ -1,0 +1,50 @@
+package com.farfarfun.funread.api
+
+import android.net.Uri
+import com.farfarfun.funread.constant.AppPattern.FileKind
+import com.farfarfun.funread.constant.AppPattern.fileKind
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.help.book.getExportFileName
+import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
+import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.utils.ArchiveUtils
+import com.farfarfun.funread.utils.FileDoc
+import com.farfarfun.funread.utils.UrlUtil
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+
+internal class WebFile(val bookUrl: String, val url: String, val name: String) {
+    val kind = fileKind(name)
+    val suffix = UrlUtil.getSuffix(name)
+}
+
+internal suspend fun Book.downloadOptions(source: BookSource): List<WebFile> {
+    val title = if (author.isBlank()) name else "$name 作者：$author"
+    return downloadUrls.orEmpty().map { url ->
+        coroutineContext.ensureActive()
+        val request = AnalyzeUrl(url, source = source, coroutineContext = coroutineContext)
+        WebFile(bookUrl, url, UrlUtil.getFileName(request) ?: "$title.${request.type}")
+    }
+}
+
+internal suspend fun Book.saveDownload(file: WebFile, source: BookSource): Pair<Uri, Book?> {
+    require(file.bookUrl == bookUrl && source.bookSourceUrl == origin)
+    val uri = LocalBook.saveBookFile(file.url, getExportFileName(file.suffix), source)
+    coroutineContext.ensureActive()
+    return uri to if (file.kind == FileKind.BOOK) LocalBook.importFile(uri) else null
+}
+
+internal fun archiveBooks(file: FileDoc) =
+    ArchiveUtils.getArchiveFilesName(file) { fileKind(it) == FileKind.BOOK }
+
+internal fun archiveBooks(uri: Uri) = archiveBooks(FileDoc.fromUri(uri, false))
+
+internal fun archivedShelfBook(name: String) = appDb.bookDao.getBookByFileName(name)
+
+internal fun importArchiveEntry(uri: Uri, entry: String, book: Book? = null): Book {
+    require(fileKind(entry) == FileKind.BOOK)
+    val name = book?.getExportFileName(entry.substringAfterLast('.')) ?: entry
+    return LocalBook.importArchiveFile(uri, name) { it == entry }.first()
+}

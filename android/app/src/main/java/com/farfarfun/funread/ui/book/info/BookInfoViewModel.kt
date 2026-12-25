@@ -1,6 +1,13 @@
 package com.farfarfun.funread.ui.book.info
 
 import com.farfarfun.funread.api.switchSourceTo
+import com.farfarfun.funread.api.WebFile
+import com.farfarfun.funread.api.SourceRequests
+import com.farfarfun.funread.api.downloadOptions
+import com.farfarfun.funread.api.saveDownload
+import com.farfarfun.funread.api.archiveBooks
+import com.farfarfun.funread.api.importArchiveEntry
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -9,8 +16,6 @@ import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern.FileKind
-import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
@@ -23,7 +28,6 @@ import com.farfarfun.funread.exception.NoBooksDirException
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.getExportFileName
 import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isNotShelf
@@ -37,11 +41,8 @@ import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.ArchiveUtils
-import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.toastOnUi
@@ -51,7 +52,9 @@ import kotlinx.coroutines.Dispatchers.IO
 class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val bookData = MutableLiveData<Book>()
     val chapterListData = MutableLiveData<List<BookChapter>>()
-    val webFiles = mutableListOf<WebFile>()
+    private val downloads = SourceRequests()
+    internal var webFiles = emptyList<WebFile>()
+        private set
     var inBookshelf = false
     var bookSource: BookSource? = null
     private var changeSourceCoroutine: Coroutine<*>? = null
@@ -275,55 +278,39 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private fun loadWebFile(book: Book) {
-        execute {
-            webFiles.clear()
-            val fileNameNoExtension = if (book.author.isBlank()) book.name
-            else "${book.name} 作者：${book.author}"
-            book.downloadUrls!!.map {
-                val analyzeUrl = AnalyzeUrl(
-                    it, source = bookSource,
-                    coroutineContext = coroutineContext
-                )
-                val mFileName = UrlUtil.getFileName(analyzeUrl)
-                    ?: "${fileNameNoExtension}.${analyzeUrl.type}"
-                WebFile(it, mFileName)
+        val source = bookSource ?: return
+        viewModelScope.launch {
+            if (bookData.value !== book || source !== bookSource) return@launch
+            webFiles = emptyList()
+            downloads.start(viewModelScope, { book.downloadOptions(source) }) { result ->
+                if (bookData.value !== book || source !== bookSource) return@start
+                result.onSuccess { webFiles = it }.onFailure {
+                    context.toastOnUi("LoadWebFileError\n${it.localizedMessage}")
+                }
             }
-        }.onError {
-            context.toastOnUi("LoadWebFileError\n${it.localizedMessage}")
-        }.onSuccess {
-            webFiles.addAll(it)
         }
     }
 
-    /* 导入或者下载在线文件 */
-    fun <T> importOrDownloadWebFile(webFile: WebFile, success: ((T) -> Unit)?) {
-        bookSource ?: return
+    internal fun downloadFile(file: WebFile, imported: ((Book) -> Unit)? = null, saved: ((Uri) -> Unit)? = null) {
+        val source = bookSource ?: return
+        val target = bookData.value ?: return
+        if (file !in webFiles || target.origin != source.bookSourceUrl) return
         execute {
             waitDialogData.postValue(true)
-            if (webFile.isSupported) {
-                val book = LocalBook.importFileOnLine(
-                    webFile.url,
-                    bookData.value!!.getExportFileName(webFile.suffix),
-                    bookSource
-                )
-                changeToLocalBook(book)
-            } else {
-                LocalBook.saveBookFile(
-                    webFile.url,
-                    bookData.value!!.getExportFileName(webFile.suffix),
-                    bookSource
-                )
-            }
-        }.onSuccess {
-            @Suppress("unchecked_cast")
-            success?.invoke(it as T)
+            target.saveDownload(file, source)
+        }.onSuccess { (uri, local) ->
+            if (target !== bookData.value || source !== bookSource) return@onSuccess
+            if (local != null) {
+                val book = changeToLocalBook(local)
+                imported?.invoke(book)
+            } else saved?.invoke(uri)
         }.onError {
             when (it) {
                 is NoBooksDirException -> actionLive.postValue("selectBooksDir")
                 else -> {
                     AppLog.put("ImportWebFileError\n${it.localizedMessage}", it)
                     context.toastOnUi("ImportWebFileError\n${it.localizedMessage}")
-                    webFiles.remove(webFile)
+                    webFiles = webFiles - file
                 }
             }
         }.onFinally {
@@ -333,9 +320,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
     fun getArchiveFilesName(archiveFileUri: Uri, onSuccess: (List<String>) -> Unit) {
         execute {
-            ArchiveUtils.getArchiveFilesName(archiveFileUri) {
-                fileKind(it) == FileKind.BOOK
-            }
+            archiveBooks(archiveFileUri)
         }.onError {
             AppLog.put("getArchiveEntriesName Error:\n${it.localizedMessage}", it)
             context.toastOnUi("getArchiveEntriesName Error:\n${it.localizedMessage}")
@@ -349,15 +334,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         archiveEntryName: String,
         success: ((Book) -> Unit)? = null
     ) {
+        val target = bookData.value ?: return
         execute {
-            val suffix = archiveEntryName.substringAfterLast(".")
-            LocalBook.importArchiveFile(
-                archiveFileUri,
-                bookData.value!!.getExportFileName(suffix)
-            ) {
-                it.contains(archiveEntryName)
-            }.first()
+            importArchiveEntry(archiveFileUri, archiveEntryName, target)
         }.onSuccess {
+            if (bookData.value !== target) return@onSuccess
             val book = changeToLocalBook(it)
             success?.invoke(book)
         }.onError {
@@ -503,26 +484,4 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             it
         }
     }
-
-    data class WebFile(
-        val url: String,
-        val name: String,
-    ) {
-
-        override fun toString(): String {
-            return name
-        }
-
-        // 后缀
-        val suffix: String = UrlUtil.getSuffix(name)
-
-        // txt epub umd pdf等文件
-        private val kind = fileKind(name)
-        val isSupported: Boolean = kind == FileKind.BOOK
-
-        // 压缩包形式的txt epub umd pdf文件
-        val isSupportDecompress: Boolean = kind == FileKind.ARCHIVE
-
-    }
-
 }

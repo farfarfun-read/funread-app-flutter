@@ -419,7 +419,37 @@ class UpgradeParityTest {
         }
     }
 
+    private fun checkArchiveSelection() {
+        val saved = AppConfig.defaultBookTreeUri
+        val folder = directory.resolve("archive-selection")
+        check(folder.mkdir())
+        val archive = folder.resolve("entries.zip")
+        val entry = "CIExactEntry.txt"
+        val dao = appDb.bookDao
+        check(dao.getBookByFileName(entry) == null && !dao.has("CIExactEntry", ""))
+        try {
+            java.util.zip.ZipOutputStream(archive.outputStream()).use { stream ->
+                for (name in listOf(entry, "other/$entry", "skip.bin")) {
+                    stream.putNextEntry(java.util.zip.ZipEntry(name))
+                    stream.write(name.toByteArray())
+                    stream.closeEntry()
+                }
+            }
+            AppConfig.defaultBookTreeUri = android.net.Uri.fromFile(folder).toString()
+            val uri = android.net.Uri.fromFile(archive)
+            assertEquals(listOf(entry, "other/$entry"), com.farfarfun.funread.api.archiveBooks(uri))
+            val imported = com.farfarfun.funread.api.importArchiveEntry(uri, entry)
+            assertEquals(entry, folder.resolve(entry).readText())
+            check(imported.originName == entry)
+        } finally {
+            AppConfig.defaultBookTreeUri = saved
+            dao.getBookByFileName(entry)?.let { dao.delete(it) }
+            folder.deleteRecursively()
+        }
+    }
+
     private fun checkSourceTransaction() {
+        checkArchiveSelection()
         checkSourceSelection()
         val export = Book(bookUrl = "ci://private", name = "雪😀", author = "CI",
             intro = "old", customIntro = "new", origin = "ci://source")

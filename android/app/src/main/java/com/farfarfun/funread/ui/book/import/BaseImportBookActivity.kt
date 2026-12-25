@@ -5,18 +5,21 @@ import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.AppPattern.FileKind
-import com.farfarfun.funread.constant.AppPattern.fileKind
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.archiveBooks
+import com.farfarfun.funread.api.archivedShelfBook
+import com.farfarfun.funread.api.importArchiveEntry
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.chooseOption
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
 import com.farfarfun.funread.lib.theme.primaryTextColor
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.startActivityForBook
@@ -51,33 +54,20 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
      * 设置书籍保存位置
      */
     protected suspend fun setBookStorage() = suspendCancellableCoroutine sc@{ block ->
-        localBookTreeSelectListener = {
-            localBookTreeSelectListener = null
-            block.resume(it)
-        }
-        //测试书籍保存位置是否设置
         if (!AppConfig.defaultBookTreeUri.isNullOrBlank()) {
-            localBookTreeSelectListener = null
             block.resume(true)
             return@sc
         }
-        //测试读写??
-        val storageHelp = String(assets.open("storageHelp.md").readBytes())
-        val hint = getString(R.string.select_book_folder)
-        alert(hint, storageHelp) {
-            okButton {
-                localBookTreeSelect.launch {
-                    title = hint
+        val storageHelp = assets.open("storageHelp.md").bufferedReader().use { it.readText() }
+        readerConfirmation(R.string.select_book_folder, storageHelp, negative = android.R.string.cancel) { yes ->
+            if (!block.isActive) return@readerConfirmation
+            if (yes == true) {
+                localBookTreeSelectListener = {
+                    localBookTreeSelectListener = null
+                    if (block.isActive) block.resume(it)
                 }
-            }
-            cancelButton {
-                localBookTreeSelectListener = null
-                block.resume(false)
-            }
-            onCancelled {
-                localBookTreeSelectListener = null
-                block.resume(false)
-            }
+                localBookTreeSelect.launch { title = getString(R.string.select_book_folder) }
+            } else block.resume(false)
         }
     }
 
@@ -88,59 +78,37 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
     }
 
     protected fun onArchiveFileClick(fileDoc: FileDoc) {
-        val fileNames = ArchiveUtils.getArchiveFilesName(fileDoc) {
-            fileKind(it) == FileKind.BOOK
-        }
-        if (fileNames.size == 1) {
-            val name = fileNames[0]
-            appDb.bookDao.getBookByFileName(name)?.let {
-                startReadBook(it)
-            } ?: showImportAlert(fileDoc, name)
-        } else {
-            showSelectBookReadAlert(fileDoc, fileNames)
-        }
-    }
-
-    private fun showSelectBookReadAlert(fileDoc: FileDoc, fileNames: List<String>) {
-        if (fileNames.isEmpty()) {
-            toastOnUi(R.string.unsupport_archivefile_entry)
-            return
-        }
-        selector(
-            R.string.start_read,
-            fileNames
-        ) { _, name, _ ->
-            appDb.bookDao.getBookByFileName(name)?.let {
-                startReadBook(it)
-            } ?: showImportAlert(fileDoc, name)
+        lifecycleScope.launch {
+            runCatching { withContext(IO) { archiveBooks(fileDoc) } }.onSuccess { names ->
+                when (names.size) {
+                    0 -> toastOnUi(R.string.unsupport_archivefile_entry)
+                    1 -> openArchiveEntry(fileDoc, names.single())
+                    else -> chooseOption(R.string.start_read, names) { openArchiveEntry(fileDoc, names[it]) }
+                }
+            }.onFailure {
+                ensureActive()
+                toastOnUi(it.localizedMessage)
+            }
         }
     }
 
-    /* 添加压缩包内指定文件到书架 */
-    private inline fun addArchiveToBookShelf(
-        fileDoc: FileDoc,
-        fileName: String,
-        onSuccess: (Book) -> Unit
-    ) {
-        LocalBook.importArchiveFile(fileDoc.uri, fileName) {
-            it.contains(fileName)
-        }.firstOrNull()?.run {
-            onSuccess.invoke(this)
-        }
-    }
-
-    /* 提示是否重新导入所点击的压缩文件 */
-    private fun showImportAlert(fileDoc: FileDoc, fileName: String) {
-        alert(
-            R.string.draw,
-            R.string.no_book_found_bookshelf
-        ) {
-            okButton {
-                addArchiveToBookShelf(fileDoc, fileName) {
-                    startReadBook(it)
+    private fun openArchiveEntry(file: FileDoc, name: String) {
+        lifecycleScope.launch {
+            val existing = withContext(IO) { archivedShelfBook(name) }
+            if (existing != null) {
+                startReadBook(existing)
+                return@launch
+            }
+            readerConfirmation(R.string.draw, getString(R.string.no_book_found_bookshelf)) { yes ->
+                if (yes == true) lifecycleScope.launch {
+                    runCatching { withContext(IO) { importArchiveEntry(file.uri, name) } }
+                        .onSuccess(::startReadBook)
+                        .onFailure {
+                            ensureActive()
+                            toastOnUi(it.localizedMessage)
+                        }
                 }
             }
-            noButton()
         }
     }
 

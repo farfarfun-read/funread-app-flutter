@@ -217,17 +217,6 @@ object LocalBook {
     }
 
     /**
-     * 下载在线的文件并自动导入到阅读（txt umd epub)
-     */
-    suspend fun importFileOnLine(
-        str: String,
-        fileName: String,
-        source: BaseSource? = null,
-    ): Book {
-        return importFile(saveBookFile(str, fileName, source))
-    }
-
-    /**
      * 导入本地文件
      */
     fun importFile(uri: Uri): Book {
