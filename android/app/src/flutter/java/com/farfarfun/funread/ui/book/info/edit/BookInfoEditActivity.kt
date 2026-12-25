@@ -7,9 +7,9 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.FlutterBookInfoEditBinding
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isImage
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 
 class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
@@ -66,16 +66,19 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
             "background" to requireContext().getColor(R.color.background)
         )
 
-        override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-            super.configureFlutterEngine(flutterEngine)
-            flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
-        }
 
         fun notify(method: String, data: Any?) {
             if (ready) channel.invokeMethod(method, data)
         }
 
         override suspend fun handle(call: MethodCall): Any? {
+            if (call.method == "artwork") return requireContext().coverSettings(90)
+            if (call.method == "preview") {
+                val current = host.viewModel.book ?: return null
+                val path = current.getDisplayCover()
+                if (path.isNullOrEmpty() || path != call.arguments) return null
+                return requireContext().readerImage(current.origin, path, 90, 126)
+            }
             when (call.method) {
                 "ready" -> {
                     ready = true

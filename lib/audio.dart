@@ -40,8 +40,12 @@ class _AudioState extends State<AudioScreen> {
     try {
       final config = (await _channel.invokeMapMethod('config'))!;
       if (!mounted) return;
-      _values.addAll(config['values']);
+      _values.addAll({...Map<Object?, Object?>.from(config['values']), ..._values});
+      final fallback = await _channel.invokeMethod<Uint8List>('artwork');
+      if (!mounted) return;
+      config['fallback'] = fallback;
       await Future.wait([
+        if (fallback != null) precacheImage(MemoryImage(fallback), context),
         for (final icon in (config['icons'] as Map).values)
           precacheImage(MemoryImage(icon), context),
         if (_values['cover'] != null) precacheImage(MemoryImage(_values['cover']), context),
@@ -139,6 +143,7 @@ class _AudioState extends State<AudioScreen> {
     final c = _config;
     if (c == null) return const SizedBox.shrink();
     final labels = c['labels'], icons = c['icons'];
+    final cover = _values['cover'] ?? c['fallback'];
     final int duration = _values['duration'] ?? 0;
     final max = duration > 0 ? duration.toDouble() : 0.0;
     double position(int? ms) => (ms ?? 0).clamp(0, max).toDouble();
@@ -164,9 +169,9 @@ class _AudioState extends State<AudioScreen> {
     return Material(type: MaterialType.transparency, textStyle: const TextStyle(color: Colors.white, fontSize: 14),
       child: Stack(fit: StackFit.expand, children: [
         ColoredBox(color: Color(c['background'])),
-        if (_values['cover'] != null)
+        if (cover != null)
           ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.clamp),
-            child: Image.memory(_values['cover'], fit: BoxFit.cover, excludeFromSemantics: true)),
+            child: Image.memory(cover, gaplessPlayback: true, fit: BoxFit.cover, excludeFromSemantics: true)),
         const ColoredBox(color: Color(0x50000000)),
         SafeArea(child: Column(children: [
           SizedBox(height: 56, child: Row(children: [
@@ -178,11 +183,11 @@ class _AudioState extends State<AudioScreen> {
             IconButton(tooltip: labels['more'], icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: _menu),
           ])),
           Expanded(child: Stack(children: [
-            if (_values['cover'] != null)
+            if (cover != null)
               Positioned.fill(bottom: 100, child: Center(child: Container(
                 width: 260, height: 260, foregroundDecoration: BoxDecoration(shape: BoxShape.circle,
                   border: Border.all(color: accent, width: 2)),
-                child: ClipOval(child: Image.memory(_values['cover'], fit: BoxFit.cover, semanticLabel: labels['cover'])),
+                child: ClipOval(child: Image.memory(cover, gaplessPlayback: true, fit: BoxFit.cover, semanticLabel: labels['cover'])),
               ))),
             Positioned(top: 16, left: 16, right: 16, child: Row(children: [
               if (minutes > 0) badge(Row(children: [icon('timer'), Text('${minutes}m')])),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 
 const _channel = MethodChannel('funread/editBook');
 
@@ -71,7 +72,9 @@ class _EditBookScreenState extends State<EditBookScreen> {
 
   Future<void> _load() async {
     try {
-      final config = await _channel.invokeMapMethod('config');
+      final config = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      config['artwork'] = await coverSettings(context, _channel);
       if (!mounted) return;
       setState(() {
         _config = config;
@@ -127,11 +130,10 @@ class _EditBookScreenState extends State<EditBookScreen> {
       child: Material(color: background, child: Column(children: [
         Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 90, height: 126, child: Semantics(
-            label: labels['image'], image: true, child: IgnorePointer(child: AndroidView(
-              key: ValueKey(_revision), viewType: 'funread/cover',
-              creationParamsCodec: const StandardMessageCodec(),
-              creationParams: {'cover': _preview == '' ? null : _preview, 'name': book['name'], 'author': book['author'], 'origin': book['origin']},
-            )),
+            label: labels['image'], image: true, child: ReaderCover(
+              key: ValueKey(_revision), channel: _channel, settings: config['artwork'],
+              path: _preview, name: book['name'], author: book['author'], accent: accent,
+            ),
           )),
           Expanded(child: Padding(padding: const EdgeInsets.only(left: 5, right: 9), child: Column(children: [
             field('name'), field('author'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'reader_cover.dart';
 
 const _channel = MethodChannel('funread/info');
 
@@ -39,6 +40,8 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
   Future<void> _load() async {
     try {
       _config = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      _config['artwork'] = await coverSettings(context, _channel);
       if (!mounted) return;
       final data = await _channel.invokeMapMethod('ready');
       if (mounted) setState(() => _data = data);
@@ -173,11 +176,11 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
               child: Semantics(label: label('cover'), image: true, child: SizedBox(
                 // CoverImageView.onMeasure overrides the height in the XML layout.
                 width: landscape ? 130 : 110, height: landscape ? 182 : 154,
-                child: IgnorePointer(child: AndroidView(
+                child: ReaderCover(
                   key: ValueKey((book['name'], book['author'], book['cover'], book['origin'])),
-                  viewType: 'funread/cover', creationParamsCodec: const StandardMessageCodec(),
-                  creationParams: {for (final key in ['cover', 'name', 'author', 'origin']) key: book[key]},
-                )),
+                  channel: _channel, settings: _config['artwork'], accent: color('accent'),
+                  path: book['cover'], name: book['name'], author: book['author'],
+                ),
               )),
             ),
           ),

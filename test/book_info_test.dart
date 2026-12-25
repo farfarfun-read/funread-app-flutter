@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:funread_app_flutter/reader_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +16,11 @@ void main() {
       };
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <String>[];
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-        if (call.method == 'create') return call.arguments['id'];
-        if (call.method == 'resize') return call.arguments;
-        return null;
-      });
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'artwork') return {'image': pixel, 'drawName': true, 'drawAuthor': true};
+        if (call.method == 'preview') return null;
         if (call.method == 'config') {
           return {
             'landscape': landscape, 'icons': {}, 'edit': 1, 'share': 2,
@@ -42,11 +43,14 @@ void main() {
       });
       addTearDown(() {
         messenger.setMockMethodCallHandler(channel, null);
-        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
       });
       await tester.pumpWidget(const MaterialApp(home: BookInfoScreen()));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byType(AndroidView)),
+      for (var i = 0; i < 100 && find.byType(ReaderCover).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(tester.getSize(find.byType(ReaderCover)),
         landscape ? const Size(130, 182) : const Size(110, 154));
       expect(find.byTooltip('编辑'), findsNothing);
       expect(find.byTooltip('分享'), findsOneWidget);

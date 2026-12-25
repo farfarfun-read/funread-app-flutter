@@ -16,12 +16,12 @@ import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.BookCover
-import com.farfarfun.funread.ui.main.bookshelf.ShelfPane
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.utils.ConvertUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.embedding.android.TransparencyMode
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
@@ -135,10 +135,6 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
         override fun getTransparencyMode() = TransparencyMode.transparent
         override fun shouldAttachEngineToActivity() = true
 
-        override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-            super.configureFlutterEngine(flutterEngine)
-            flutterEngine.platformViewsController.registry.registerViewFactory("funread/cover", ShelfPane.Covers())
-        }
 
         override fun settings() = mapOf(
             "edit" to R.id.menu_edit, "share" to R.id.menu_share_it,
@@ -154,6 +150,13 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
         )
 
         override suspend fun handle(call: MethodCall): Any? {
+            if (call.method == "artwork") return requireContext().coverSettings(130)
+            if (call.method == "preview") {
+                val current = host.book ?: return null
+                val path = current.getDisplayCover()
+                if (path.isNullOrEmpty() || path != call.arguments) return null
+                return requireContext().readerImage(current.origin, path, 130, 182)
+            }
             if (call.method == "ready") {
                 ready = true
                 return host.snapshot()

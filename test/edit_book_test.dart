@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:funread_app_flutter/reader_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +10,11 @@ void main() {
     const channel = MethodChannel('funread/editBook');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
-      if (call.method == 'create') return call.arguments['id'];
-      if (call.method == 'resize') return call.arguments;
-      return null;
-    });
+    final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return {'image': pixel, 'drawName': true, 'drawAuthor': true};
+      if (call.method == 'preview') return null;
       if (call.method == 'config') {
         return {
           'labels': {'name': '书名', 'author': '作者', 'intro': '简介', 'image': '封面',
@@ -30,7 +31,6 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     });
     Future<void> event(String method, [Object? args]) async {
       await messenger.handlePlatformMessage(channel.name,
@@ -40,6 +40,11 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: EditBookScreen()));
     await tester.pumpAndSettle();
+    for (var i = 0; i < 100 && find.byType(ReaderCover).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(tester.getSize(find.byType(ReaderCover)), const Size(90, 126));
     final fields = find.byType(TextField);
     expect(tester.testTextInput.isVisible, isFalse);
     await tester.tap(fields.first);

@@ -16,6 +16,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.drawableBytes
+import com.farfarfun.funread.base.defaultCoverBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.constant.Theme
@@ -31,7 +32,7 @@ abstract class AudioPlayerView :
     override val binding by viewBinding(FlutterAudioPlayBinding::inflate)
     protected abstract fun playButton()
     protected abstract fun openChapters()
-    private val values = mutableMapOf<String, Any>()
+    private val values = mutableMapOf<String, Any?>()
     private var panel: Player? = null
 
     protected abstract fun audioAction(action: String)
@@ -42,6 +43,8 @@ abstract class AudioPlayerView :
 
     protected fun upCover(path: String?) {
         coverJob?.cancel()
+        update("cover" to null)
+        if (path.isNullOrEmpty() || AppConfig.useDefaultCover) return
         val origin = AudioPlay.bookSource?.bookSourceUrl
         val context = applicationContext
         val metrics = resources.displayMetrics
@@ -54,7 +57,7 @@ abstract class AudioPlayerView :
                     val image = try {
                         target.get()
                     } catch (_: ExecutionException) {
-                        BookCover.defaultDrawable
+                        return@withContext null
                     }
                     val output = ByteArrayOutputStream()
                     image.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
@@ -73,7 +76,7 @@ abstract class AudioPlayerView :
         }
     }
 
-    private fun update(vararg changes: Pair<String, Any>) {
+    private fun update(vararg changes: Pair<String, Any?>) {
         values.putAll(changes)
         panel?.update(changes.toMap())
     }
@@ -131,12 +134,13 @@ abstract class AudioPlayerView :
                 "values" to host.values.toMap())
         }
 
-        fun update(changes: Map<String, Any>) {
+        fun update(changes: Map<String, Any?>) {
             if (ready) channel.invokeMethod("update", changes)
         }
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
+                "artwork" -> return requireContext().defaultCoverBytes(260)
                 "back" -> host.finish()
                 "menu" -> return mapOf("login" to !AudioPlay.bookSource?.loginUrl.isNullOrBlank(),
                     "wakeLock" to AppConfig.audioPlayUseWakeLock)

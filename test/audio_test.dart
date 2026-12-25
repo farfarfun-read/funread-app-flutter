@@ -13,12 +13,13 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     const actions = ['changeSource', 'more', 'login', 'copyUrl', 'editSource', 'wakeLock', 'log', 'timer', 'mode', 'slower', 'prev', 'play', 'pause', 'next', 'faster', 'chapters', 'LIST_END_STOP'];
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'artwork') return pixel;
       if (call.method == 'config') {
         return {
           'text': 0xff222222, 'background': 0xffffffff, 'secondary': 0xff222222, 'accent': 0xff006622,
           'labels': {'minutes': '%d min', for (final key in actions) key: key},
           'icons': {for (final key in actions) key: pixel},
-          'values': {'book': 'Book', 'cover': pixel, 'speed': 1.1, 'title': '音频', 'duration': 4200000, 'prev': false,
+          'values': {'book': 'Book', 'speed': 1.1, 'title': '音频', 'duration': 4200000, 'prev': false,
             'position': 12345, 'buffer': 23456},
         };
       }
@@ -36,6 +37,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
+    expect(find.descendant(of: find.byType(ClipOval), matching: find.byType(Image)), findsOneWidget);
     expect(tester.getCenter(find.text('音频')).dx, 160);
     expect(tester.getSize(find.byTooltip('play')).width, 56);
     expect(tester.getCenter(find.byTooltip('play')).dx, 182);

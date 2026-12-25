@@ -1,23 +1,18 @@
 package com.farfarfun.funread.ui.book.group
 
 import android.os.Bundle
-import android.graphics.Bitmap
-import androidx.core.graphics.drawable.toBitmap
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.base.readerImage
+import com.farfarfun.funread.base.defaultCoverBytes
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutionException
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.withContext
 
 class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
     constructor(bookGroup: BookGroup?) : this() { editGroup(bookGroup) }
@@ -64,11 +59,7 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
                     // Invalid saved paths show the configured default cover.
                 }
             }
-            return withContext(IO) {
-                val output = ByteArrayOutputStream()
-                BookCover.defaultDrawable.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
-                output.toByteArray()
-            }
+            return requireContext().defaultCoverBytes(90)
         }
 
         fun updateCover() = channel.invokeMethod("cover", null)
