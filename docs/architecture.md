@@ -156,3 +156,9 @@ rust/src/api/manga.rs 按相邻图片地址去重并返回源下标和章节边�
 ### 备份和恢复
 
 rust/src/api/backup.rs 从已启用的分组一次生成偏好排除清单、本地书籍和阅读配置的恢复标记。备份与恢复分别在开始时固定设置，未知偏好继续传递。Android 处理 AtomicFile、SharedPreferences 类型、密码、压缩包和 Room。Flutter 收到写入成功回执后才更新勾选。原分组判断只编入 API 21 兼容构建和 Flutter 设备对照。
+
+### 样式、字体、规则与升级
+
+rust/src/api/theme.rs 决定共享布局字段及导入资源目标。Android 在写入前验证三套背景与文字颜色，负责 ZIP、文件和设备颜色解析。字体筛选和字形替换在 api/font.rs，字体表解析在 cmap.rs，中文排序使用设备比较器。非标准样式导出仍保留 Gson 兼容处理。
+
+api/complete.rs 处理书源规则补全，复杂属性捕获和特殊换行仍交给原正则。api/update.rs 处理发布资产有效性、渠道、ABI 优先级、跳转标签与版本比较。Android 保留时间解析、网络、非 ASCII 版本比较和安装。发布资产返回等长的渠道数组，空项表示忽略该文件。

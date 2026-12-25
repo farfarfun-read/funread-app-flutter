@@ -2,6 +2,8 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.help.update.AppReleaseInfo
 import com.farfarfun.funread.help.update.AppVariant
+import com.farfarfun.funread.help.update.originalVariants
+import com.farfarfun.funread.help.update.releaseVariants
 import com.farfarfun.funread.help.update.Asset
 import com.farfarfun.funread.help.update.GithubRelease
 import com.farfarfun.funread.help.update.buildFallbackUpdateInfo
@@ -169,6 +171,24 @@ class VersionCompareTest {
             tagName = "v1.2.3"
         )
         assertEquals("1.2.3", info.versionName)
+    }
+
+    @Test
+    fun apkSelectionMatchesOriginalForMissingMetadataAndBetaVariants() {
+        val assets = buildList {
+            for (name in listOf("x.apk", "releaseA.APK", "雪_release.apk", "Release", "x.zip")) {
+                for (state in listOf(null, "", "　", "UPLOADED", "draft")) {
+                    for (mime in listOf(null, "APPLICATION/vnd.android.package-archive", "text/plain")) {
+                        for (url in listOf("", "　", "https://example.org/雪")) {
+                            add(Asset(apkUrl = url, state = state, name = name, contentType = mime))
+                        }
+                    }
+                }
+            }
+        }
+        for (beta in listOf(true, false)) {
+            assertEquals(originalVariants(assets, beta), releaseVariants(assets, beta))
+        }
     }
 
     @Test

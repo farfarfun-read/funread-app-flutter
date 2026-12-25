@@ -4,9 +4,11 @@ pub(crate) mod backup;
 mod bookmarks;
 pub(crate) mod books;
 pub(crate) mod chapters;
+pub(crate) mod complete;
 pub(crate) mod content;
 pub(crate) mod epub;
 mod favorites;
+pub(crate) mod font;
 pub(crate) mod html;
 pub(crate) mod imports;
 pub(crate) mod manga;
@@ -27,7 +29,9 @@ pub(crate) mod shelf;
 pub(crate) mod sources;
 pub(crate) mod tap;
 pub(crate) mod text_file;
+pub(crate) mod theme;
 pub(crate) mod typography;
+pub(crate) mod update;
 pub(crate) mod web;
 
 use crate::{codec, color};
@@ -40,6 +44,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         3 => favorites::groups(bytes),
         4 => favorites::edit(bytes),
         5 => bookmarks::book_markdown(bytes),
+        6 => update::assets(bytes),
         _ => return None,
     }
     .ok()

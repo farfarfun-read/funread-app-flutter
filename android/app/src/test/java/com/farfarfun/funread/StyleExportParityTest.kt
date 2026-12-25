@@ -1,7 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.help.config.ReadBookConfig.Config
+import com.farfarfun.funread.help.config.assetPaths
 import com.farfarfun.funread.model.NativeCore
+import java.io.File
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,6 +30,13 @@ class StyleExportParityTest {
                 val font = if (exists) "$root/font/雪/繁体.ttf" else ""
                 assertEquals(listOf(font, picture, picture, picture), paths(style, exists))
             }
+        }
+        val unusual = Config(textFont = "书.ttf", letterSpacing = Float.NaN)
+        assertEquals("$root/font/书.ttf", unusual.assetPaths(File(root), true).first())
+        for (invalid in listOf("dir/..", ".", "bad\u0000name")) {
+            val style = Config(bgTypeEInk = 2, bgStrEInk = invalid)
+            val error = runCatching { style.assetPaths(File(root), false) }.exceptionOrNull()
+            check(error is SecurityException)
         }
         assertNull(paths(Config(textFont = "../file"), true))
         assertNull(paths(Config(bgTypeNight = 2, bgStrNight = "dir/.."), false))

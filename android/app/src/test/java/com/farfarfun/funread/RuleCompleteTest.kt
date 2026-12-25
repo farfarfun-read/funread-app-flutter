@@ -11,7 +11,7 @@ class RuleCompleteTest {
     @Test
     fun completeSourceAndFeedFieldsLikeJavaRegex() {
         assumeTrue(NativeCore.available)
-        val fields = listOf("", "h1", "tag.img", "img", "img.cover-1", "img.书", "img[@id]",
+        val fields = listOf("", "h1", "tag.img", "img", "img.cover-1", "img.书", "img[@id]", "//img[1]", "img[x]||img[y]", "img[]",
             "//a", "@Xpath://img", "a@html", "img@text()", "//img//text()", "x@ownText", "x/textNodes",
             "attr", "href", "content", "alt", "all", "value", "src", "context", "a@js:b", "<js>",
             "@Json:x", "$.list", "{{id}}", "##regex", ":a", "雪😀", "a\n", "\uD800")

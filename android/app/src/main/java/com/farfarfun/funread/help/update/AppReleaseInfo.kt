@@ -170,18 +170,7 @@ internal fun isNewerReleaseVersionJvm(remoteVersion: String, localVersion: Strin
  */
 fun parseReleaseTagFromRedirectLocation(location: String?): String? {
     val raw = location?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    if (NativeCore.available) {
-        NativeCore.redirectTag(raw.toCharArray())?.let { return if (it.isEmpty()) null else String(it) }
-    }
-    return parseRedirectTagJvm(raw)
-}
-
-internal fun parseRedirectTagJvm(raw: String): String? {
-    val path = raw.substringBefore("?").substringBefore("#")
-    val segments = path.split("/").filter { it.isNotBlank() }
-    val tagIdx = segments.indexOf("tag")
-    if (tagIdx < 0 || tagIdx + 1 >= segments.size) return null
-    return segments[tagIdx + 1].takeIf { it.isNotBlank() }
+    return redirectTag(raw)
 }
 
 fun buildFallbackUpdateInfo(
@@ -209,6 +198,7 @@ fun buildFallbackUpdateInfo(
     )
 }
 
+@Keep
 enum class AppVariant {
     OFFICIAL,
     BETA_RELEASEA,
@@ -233,16 +223,11 @@ data class GithubRelease(
 ) {
     fun gitReleaseToAppReleaseInfo(): List<AppReleaseInfo> {
         val list = assets ?: throw NoStackTraceException("获取新版本出错：发布资产为空")
-        return list
-            .filter { it.isValid }
-            .map {
-                it.assetToAppReleaseInfo(
-                    preRelease = isPreRelease,
-                    note = body.orEmpty(),
-                    tagName = tagName.orEmpty(),
-                    htmlUrl = htmlUrl.orEmpty()
-                )
-            }
+        val variants = releaseVariants(list, isPreRelease)
+        return list.mapIndexedNotNull { index, asset ->
+            val variant = variants[index] ?: return@mapIndexedNotNull null
+            asset.assetToAppReleaseInfo(variant, body.orEmpty(), tagName.orEmpty(), htmlUrl.orEmpty())
+        }
     }
 }
 
@@ -261,16 +246,8 @@ data class Asset(
     val state: String? = null,
     val url: String = ""
 ) {
-    val isValid: Boolean
-        get() {
-            val uploaded = state.isNullOrBlank() || state.equals("uploaded", ignoreCase = true)
-            val isApk = contentType.equals("application/vnd.android.package-archive", ignoreCase = true) ||
-                name.endsWith(".apk", ignoreCase = true)
-            return uploaded && isApk && apkUrl.isNotBlank()
-        }
-
     fun assetToAppReleaseInfo(
-        preRelease: Boolean,
+        appVariant: AppVariant,
         note: String,
         tagName: String = "",
         htmlUrl: String = ""
@@ -278,12 +255,6 @@ data class Asset(
         val timestamp: Long = createdAt
             ?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
             ?: 0L
-
-        val appVariant = when {
-            preRelease && name.contains("releaseA") -> AppVariant.BETA_RELEASEA
-            preRelease && name.contains("release") -> AppVariant.BETA_RELEASE
-            else -> AppVariant.OFFICIAL
-        }
 
         return AppReleaseInfo(
             appVariant = appVariant,

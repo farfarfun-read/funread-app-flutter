@@ -233,6 +233,7 @@ internal object NativeCore {
     const val FAVORITE_GROUPS = 3
     const val FAVORITE_EDIT = 4
     const val BOOK_MARKDOWN = 5
+    const val RELEASE_ASSETS = 6
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(key: CharArray): CharArray?

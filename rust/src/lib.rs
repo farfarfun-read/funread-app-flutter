@@ -3,6 +3,7 @@ mod api;
 mod backup;
 mod book_type;
 mod chapters;
+mod cmap;
 mod codec;
 mod color;
 mod complete;

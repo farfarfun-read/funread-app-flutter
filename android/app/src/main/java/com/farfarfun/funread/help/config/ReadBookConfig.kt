@@ -481,37 +481,27 @@ object ReadBookConfig {
         val config: Config = GSON.fromJsonObject<Config>(configFile.readText()).getOrThrow()
         val root = appCtx.externalFiles
         val fontName = config.textFont
-        if (".." in fontName.split('/')) throw SecurityException("字体路径超出配置目录")
+        if ('\u0000' in fontName || ".." in fontName.split('/')) throw SecurityException("字体路径超出配置目录")
         val font = configDir.getFile(fontName)
-        val hasFont = fontName.isNotEmpty() && font.exists()
-        val paths = if (NativeCore.available) {
-            try {
-                NativeCore.styleAssets(GSON.toJson(config).toCharArray(), root.absolutePath.toCharArray(), hasFont)
-                    ?.let { GSON.fromJsonArray<String>(it.decodeToString()).getOrNull() }
-                    ?.takeIf { it.size == 4 }
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-        } else null
-        config.textFont = paths?.get(0) ?: if (hasFont) FileUtils.getPath(root, "font", fontName) else ""
-        if (hasFont && !FileUtils.exist(config.textFont)) font.copyTo(File(config.textFont))
+        val hasFont = fontName.isNotEmpty() && font.isFile
+        val paths = config.assetPaths(root, hasFont)
+        if (config.bgType == 0) config.bgStr.toColorInt()
+        if (config.bgTypeNight == 0) config.bgStrNight.toColorInt()
+        if (config.bgTypeEInk == 0) config.bgStrEInk.toColorInt()
+        config.curTextColor()
 
-        fun background(index: Int, type: Int, value: String): String {
-            if (type == 0) value.toColorInt()
-            if (type != 2) return value
-            val name = FileUtils.getName(value)
-            if (name == "." || name == "..") throw SecurityException("背景路径超出配置目录")
-            val path = paths?.get(index) ?: FileUtils.getPath(root, "bg", name)
-            if (!FileUtils.exist(path)) {
-                val image = configDir.getFile(name)
-                if (image.exists()) image.copyTo(File(path))
-            }
-            return path
+        fun copyAsset(source: File, path: String) {
+            if (source.isFile && !FileUtils.exist(path)) source.copyTo(File(path))
         }
+        fun background(index: Int, type: Int, value: String): String {
+            if (type == 2) copyAsset(configDir.getFile(FileUtils.getName(value)), paths[index])
+            return paths[index]
+        }
+        config.textFont = paths[0]
+        if (hasFont) copyAsset(font, config.textFont)
         config.bgStr = background(1, config.bgType, config.bgStr)
         config.bgStrNight = background(2, config.bgTypeNight, config.bgStrNight)
         config.bgStrEInk = background(3, config.bgTypeEInk, config.bgStrEInk)
-        config.curTextColor()
         return config
     }
 
