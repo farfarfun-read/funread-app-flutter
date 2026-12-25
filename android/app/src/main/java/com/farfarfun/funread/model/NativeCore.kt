@@ -233,6 +233,7 @@ internal object NativeCore {
         ratioLabel: CharArray, ratio: CharArray, page: Int, pages: Int, chapter: Int, chapters: Int
     ): CharArray?
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
+    external fun bodyParts(text: CharArray, single: Boolean, pending: Boolean): IntArray?
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
     external fun mangaMotion(

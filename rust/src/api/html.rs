@@ -160,7 +160,7 @@ pub(crate) fn format_html(input: &[u16], keep_images: bool, unicode: bool) -> Op
     Some(format(&text, keep_images, unicode).encode_utf16().collect())
 }
 
-pub(crate) fn image_ranges(text: &[u16]) -> Option<Vec<i32>> {
+pub(crate) fn image_ranges(text: &[u16]) -> Vec<i32> {
     let img = b"<img".map(u16::from);
     let key = b"src=".map(u16::from);
     let quote = |c: u16| c == u16::from(b'"') || c == u16::from(b'\'');
@@ -175,28 +175,78 @@ pub(crate) fn image_ranges(text: &[u16]) -> Option<Vec<i32>> {
         let end = attrs + len;
         pos = end + 1;
         // The legacy pattern greedily chooses the last src, including data-src.
-        let Some(src) = text[attrs..end]
-            .windows(5)
-            .rposition(|s| s[..4] == key && quote(s[4]))
-        else {
-            continue;
-        };
-        let value = attrs + src + 5;
-        // A missing quote may cause Java to match across tags. Defer the whole input.
-        let first = value + text[value..end].iter().position(|&c| quote(c))?;
-        let close = text[first..end]
-            .windows(2)
-            .rposition(|s| s[0] == u16::from(b'}') && quote(s[1]))
-            .filter(|&i| i >= 2)
-            .map_or(first, |i| first + i + 1);
-        ranges.extend([start as i32, pos as i32, value as i32, close as i32]);
+        for (index, candidate) in text[attrs..end].windows(5).enumerate().rev() {
+            if candidate[..4] != key || !quote(candidate[4]) {
+                continue;
+            }
+            let value = attrs + index + 5;
+            // The value excludes quotes but can include '>' and span a malformed tag.
+            let Some(next) = text[value..].iter().position(|&c| quote(c)) else {
+                continue;
+            };
+            let first = value + next;
+            let Some(tail) = text[first..].iter().position(|&c| c == u16::from(b'>')) else {
+                continue;
+            };
+            let end = first + tail;
+            let close = text[first..end]
+                .windows(2)
+                .rposition(|s| s[0] == u16::from(b'}') && quote(s[1]))
+                .filter(|&i| i >= 2)
+                .map_or(first, |i| first + i + 1);
+            pos = end + 1;
+            ranges.extend([start as i32, pos as i32, value as i32, close as i32]);
+            break;
+        }
     }
-    Some(ranges)
+    ranges
+}
+
+// The first value carries a pending single-image break into the next paragraph.
+// Remaining triples are (text, start, end), (image, src start, src end), or a break.
+pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> {
+    let mut parts = vec![0];
+    if single && pending {
+        parts.extend([2, 0, 0]);
+    }
+    let mut offset = 0;
+    let append_text = |parts: &mut Vec<i32>, start: usize, end: usize| {
+        if !text[start..end]
+            .iter()
+            .copied()
+            .all(crate::codec::kotlin_space)
+        {
+            parts.extend([0, start as i32, end as i32]);
+        }
+    };
+    for tag in image_ranges(text).chunks_exact(4) {
+        append_text(&mut parts, offset, tag[0] as usize);
+        parts.extend([1, tag[2], tag[3]]);
+        offset = tag[1] as usize;
+    }
+    if offset < text.len() {
+        if single && offset > 0 {
+            parts.extend([2, 0, 0]);
+        }
+        append_text(&mut parts, offset, text.len());
+    } else if single && offset > 0 {
+        parts[0] = 1;
+    }
+    parts
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_images_break_before_the_tail_even_if_it_is_blank() {
+        let parts = |s: &str| body_parts(&s.encode_utf16().collect::<Vec<_>>(), true, true);
+        assert_eq!(parts("😀<img src='x'>"), [1, 2, 0, 0, 0, 0, 2, 1, 12, 13]);
+        assert_eq!(parts("<img src='x'>　"), [0, 2, 0, 0, 1, 10, 11, 2, 0, 0]);
+        assert_eq!(parts("<img src='broken>"), [0, 2, 0, 0, 0, 0, 17]);
+        assert_eq!(parts(""), [0, 2, 0, 0]);
+    }
 
     #[test]
     fn rss_keeps_authored_style_and_uses_the_common_indent() {
@@ -213,10 +263,11 @@ mod tests {
     fn image_offsets_preserve_utf16_and_inline_options() {
         let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
         let text = units("😀<img src='a' data-src='雪,{\"x\":1}'>");
-        let r = image_ranges(&text).unwrap();
+        let r = image_ranges(&text);
         assert_eq!(r[0], 2);
         assert_eq!(&text[r[2] as usize..r[3] as usize], units("雪,{\"x\":1}"));
-        assert_eq!(image_ranges(&units("<img src='broken>next'>")), None);
+        let broken = units("<img src='broken>next'>");
+        assert_eq!(image_ranges(&broken), [0, 23, 10, 21]);
     }
 
     #[test]

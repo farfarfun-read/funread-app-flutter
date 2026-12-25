@@ -426,6 +426,20 @@ class ProgressParityTest {
     }
 
     @Test
+    fun bodyPartsMatchPlatformImageBreaksAndUtf16Offsets() {
+        val pieces = listOf("", "　", "甲😀", "\ud800", "<img src='a'>", "<img src='", ">", "x'>",
+            "<img src='a' src='broken>", "<img src='a>b'>", "<img src='a' data-src='b'>")
+        for (a in pieces) for (b in pieces) for (c in pieces) {
+            val text = a + b + c
+            for (single in listOf(false, true)) for (pending in listOf(false, true)) {
+                val expected = com.farfarfun.funread.api.platformBodyParts(text, single, pending)
+                val actual = com.farfarfun.funread.api.bodyParts(text, single, pending)
+                org.junit.Assert.assertArrayEquals(text, expected, actual)
+            }
+        }
+    }
+
+    @Test
     fun chapterImagesMatchOriginalTagsOffsetsAndInlineText() {
         val pieces = listOf("", "甲😀", "\ud800", "▩", "<IMG src='X'>", "<img", " src='", " src=\"",
             " data-src='雪'", " src=\"\"", "src='a' src='b'", ">", "\"", "'>", "}'", "a>b",
@@ -433,7 +447,7 @@ class ProgressParityTest {
         for (a in pieces) for (b in pieces) for (c in pieces) {
             val raw = "$a<img$b$c>尾<img src='next'>"
             val text = raw.replace("▩", "▣")
-            val matcher = AppPattern.imgPattern.matcher(text)
+            val matcher = com.farfarfun.funread.api.imgPattern.matcher(text)
             val tags = mutableListOf<AppPattern.ImageTag>()
             while (matcher.find()) tags.add(AppPattern.ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
             assertEquals(text, tags, AppPattern.images(text).toList())

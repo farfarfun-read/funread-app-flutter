@@ -4,6 +4,8 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.farfarfun.funread.api.BodyPart
+import com.farfarfun.funread.api.bodyParts
 import com.farfarfun.funread.api.imageFrame
 import com.farfarfun.funread.api.LineAlignment
 import com.farfarfun.funread.api.paragraphPlan
@@ -239,7 +241,7 @@ class TextChapterLayout(
             }
         }
 
-        var isSetTypedImage = false
+        var pendingBreak = false
         contents.forEach { content ->
             currentCoroutineContext().ensureActive()
             if (isTextImageStyle) {
@@ -256,52 +258,26 @@ class TextChapterLayout(
                     srcList = srcList
                 )
             } else {
-                if (isSingleImageStyle && isSetTypedImage) {
-                    isSetTypedImage = false
-                    prepareNextPageIfNeed()
-                }
-                var start = 0
-                if (content.contains("<img")) {
-                    for (image in AppPattern.images(content)) {
-                        currentCoroutineContext().ensureActive()
-                        val text = content.substring(start, image.start)
-                        if (text.isNotBlank()) {
+                val parts = bodyParts(content, isSingleImageStyle, pendingBreak)
+                pendingBreak = parts[0] != 0
+                for (i in 1 until parts.size step 3) {
+                    currentCoroutineContext().ensureActive()
+                    val start = parts[i + 1]
+                    val end = parts[i + 2]
+                    when (BodyPart.entries[parts[i]]) {
+                        BodyPart.BREAK -> prepareNextPageIfNeed()
+                        BodyPart.IMAGE -> setTypeImage(
+                            book, content.substring(start, end), contentPaintTextHeight, imageStyle
+                        )
+                        BodyPart.TEXT -> {
+                            val text = content.substring(start, end)
+                            val review = end == content.length && AppConfig.enableReview
                             setTypeText(
-                                book,
-                                text,
-                                contentPaint,
-                                contentPaintTextHeight,
-                                contentPaintFontMetrics,
-                                imageStyle,
-                                isFirstLine = start == 0
+                                book, if (review) text + ChapterProvider.reviewChar else text,
+                                contentPaint, contentPaintTextHeight, contentPaintFontMetrics,
+                                imageStyle, isFirstLine = start == 0
                             )
                         }
-                        setTypeImage(
-                            book,
-                            image.src,
-                            contentPaintTextHeight,
-                            imageStyle
-                        )
-                        isSetTypedImage = true
-                        start = image.end
-                    }
-                }
-                if (start < content.length) {
-                    if (isSingleImageStyle && isSetTypedImage) {
-                        isSetTypedImage = false
-                        prepareNextPageIfNeed()
-                    }
-                    val text = content.substring(start, content.length)
-                    if (text.isNotBlank()) {
-                        setTypeText(
-                            book,
-                            if (AppConfig.enableReview) text + ChapterProvider.reviewChar else text,
-                            contentPaint,
-                            contentPaintTextHeight,
-                            contentPaintFontMetrics,
-                            imageStyle,
-                            isFirstLine = start == 0
-                        )
                     }
                 }
             }

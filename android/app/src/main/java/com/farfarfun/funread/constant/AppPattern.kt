@@ -1,5 +1,6 @@
 package com.farfarfun.funread.constant
 
+import com.farfarfun.funread.api.imageRanges
 import java.util.regex.Pattern
 import com.farfarfun.funread.model.NativeCore
 
@@ -10,21 +11,14 @@ object AppPattern {
     val EXP_PATTERN: Pattern = Pattern.compile("\\{\\{([\\w\\W]*?)\\}\\}")
 
     //匹配格式化后的图片格式
-    val imgPattern: Pattern = Pattern.compile("<img[^>]*src=['\"]([^'\"]*(?:['\"][^>]+\\})?)['\"][^>]*>")
-
     internal data class ImageTag(val start: Int, val end: Int, val src: String)
 
     internal fun images(text: String): Sequence<ImageTag> {
         if ("<img" !in text) return emptySequence()
         return sequence {
-            val ranges = if (NativeCore.available) NativeCore.imageRanges(text.toCharArray()) else null
-            if (ranges == null) {
-                val matcher = imgPattern.matcher(text)
-                while (matcher.find()) yield(ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
-            } else {
-                for (i in ranges.indices step 4) {
-                    yield(ImageTag(ranges[i], ranges[i + 1], text.substring(ranges[i + 2], ranges[i + 3])))
-                }
+            val ranges = imageRanges(text)
+            for (i in ranges.indices step 4) {
+                yield(ImageTag(ranges[i], ranges[i + 1], text.substring(ranges[i + 2], ranges[i + 3])))
             }
         }
     }
