@@ -28,7 +28,7 @@ import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.api.mangaMatrix
 import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation
+import com.farfarfun.funread.ui.book.manga.entities.MangaInkTransformation
 import com.farfarfun.funread.ui.book.manga.entities.GrayscaleTransformation
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
@@ -239,7 +239,7 @@ class MangaAdapter(private val context: Context) :
         val next = when (mode) {
             -2 -> GrayscaleTransformation()
             -1 -> null
-            else -> EpaperTransformation(mode)
+            else -> MangaInkTransformation(mode)
         }
         if (next == mTransformation) return
         mTransformation = next

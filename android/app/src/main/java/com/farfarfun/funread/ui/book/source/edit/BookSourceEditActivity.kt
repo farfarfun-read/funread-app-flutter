@@ -33,6 +33,7 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.dialog.showUrlOptions
+import com.farfarfun.funread.api.saveSourceVariable
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.ui.widget.text.EditEntity
@@ -638,7 +639,7 @@ class BookSourceEditActivity :
     }
 
     override fun setVariable(key: String, variable: String?) {
-        viewModel.bookSource?.setVariable(variable)
+        viewModel.bookSource.saveSourceVariable(key, variable)
     }
 
 }

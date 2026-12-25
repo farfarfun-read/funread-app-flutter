@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.widget.dialog
 
 import android.app.Application
+import android.widget.Toast
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -56,10 +57,12 @@ class VariableDialog() : BaseDialogFragment(R.layout.dialog_variable, true),
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
             R.id.menu_save -> {
-                callback?.setVariable(
-                    viewModel.key ?: "",
-                    binding.tvVariable.text?.toString()
-                )
+                try {
+                    checkNotNull(callback).setVariable(viewModel.key.orEmpty(), binding.tvVariable.text?.toString())
+                } catch (error: Exception) {
+                    Toast.makeText(requireContext(), error.localizedMessage, Toast.LENGTH_LONG).show()
+                    return true
+                }
                 dismissAllowingStateLoss()
             }
         }

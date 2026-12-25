@@ -84,7 +84,12 @@ void main() {
       expect(tester.getTopLeft(find.text('变量说明')).dy -
           tester.getBottomLeft(find.byType(TextFormField)).dy, 11);
       expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, '说明\nsource.getVariable()');
-      await tester.enterText(find.byType(TextFormField), value ?? '丢弃');
+      if (value == '') {
+        tester.widget<EditableText>(find.byType(EditableText).first).controller.clear();
+        await tester.pump();
+      } else {
+        await tester.enterText(find.byType(TextFormField), value ?? '丢弃');
+      }
       if (value == null) {
         await tester.tapAt(const Offset(8, 8));
       } else {

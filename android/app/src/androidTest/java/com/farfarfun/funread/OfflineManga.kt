@@ -4,7 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.BitmapResource
-import com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation
+import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
+import com.farfarfun.funread.ui.book.manga.entities.MangaInkTransformation
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.EventBus
@@ -81,6 +82,12 @@ internal fun mangaPositions() = buildString {
 
 private fun inkPixels() = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
+    // The test APK runs against two apps. Load the original transform only from the old APK.
+    val phase = InstrumentationRegistry.getArguments().getString("phase")
+    val original = if (phase in listOf("original", "repeat", "warm")) {
+        context.classLoader.loadClass("com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation")
+            .asSubclass(BitmapTransformation::class.java).getConstructor(Integer.TYPE)
+    } else null
     val width = 256
     val height = 16
     val input = IntArray(width * height) {
@@ -97,7 +104,8 @@ private fun inkPixels() = buildString {
     val resource = checkNotNull(BitmapResource.obtain(bitmap, Glide.get(context).bitmapPool))
     try {
         for (threshold in listOf(0, 1, 63, 127, 128, 150, 254, 255)) {
-            val result = EpaperTransformation(threshold).transform(context, resource, width, height)
+            val transform = original?.newInstance(threshold) ?: MangaInkTransformation(threshold)
+            val result = transform.transform(context, resource, width, height)
             try {
                 val pixels = IntArray(input.size)
                 result.get().getPixels(pixels, 0, width, 0, 0, width, height)

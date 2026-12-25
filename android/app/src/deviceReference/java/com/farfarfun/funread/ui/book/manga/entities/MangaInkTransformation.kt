@@ -18,7 +18,7 @@ import java.security.MessageDigest
  * @param threshold 二值化的阈值（0-255）。低于此值的像素变为黑色，高于此值的像素变为白色。
  *                  仅当applyBinarization为true时有效。
  */
-class EpaperTransformation(
+class MangaInkTransformation(
     @param:IntRange(0, 255) private val threshold: Int = 128,
 ) : BitmapTransformation() {
 
@@ -59,7 +59,7 @@ class EpaperTransformation(
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
 
-        other as EpaperTransformation
+        other as MangaInkTransformation
 
         if (threshold != other.threshold) return false
         if (ID != other.ID) return false

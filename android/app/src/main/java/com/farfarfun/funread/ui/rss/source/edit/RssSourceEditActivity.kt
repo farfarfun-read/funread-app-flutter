@@ -22,6 +22,7 @@ import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.rss.source.debug.RssSourceDebugActivity
 import com.farfarfun.funread.ui.widget.dialog.showUrlOptions
+import com.farfarfun.funread.api.saveSourceVariable
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.ui.widget.text.EditEntity
@@ -354,7 +355,7 @@ class RssSourceEditActivity :
     }
 
     override fun setVariable(key: String, variable: String?) {
-        viewModel.rssSource?.setVariable(variable)
+        viewModel.rssSource.saveSourceVariable(key, variable)
     }
 
     override fun helpActions(): List<SelectItem<String>> {

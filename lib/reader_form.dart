@@ -15,7 +15,16 @@ class ReaderForm extends StatefulWidget {
 
 class _ReaderFormState extends State<ReaderForm> {
   late final _editor = MethodChannel(widget.variable ? 'funread/variableEditor' : 'funread/favoriteEditor');
-  final _draft = <String, String>{};
+  final _fields = <String, TextEditingController>{};
+
+  @override
+  void dispose() {
+    for (final field in _fields.values) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
   Map? _config;
   bool _busy = false;
   String? _error;
@@ -41,14 +50,15 @@ class _ReaderFormState extends State<ReaderForm> {
           _config = config;
           final keys = widget.variable ? ['variable'] : ['title', 'group'];
           for (final key in keys) {
-            _draft[key] = config[key];
+            _fields[key] = TextEditingController(text: config[key]);
           }
           _busy = false;
           _error = null;
         });
       } else {
         final data = method != 'save' ? null
-          : widget.variable ? _draft['variable'] : _draft;
+          : widget.variable ? _fields['variable']!.text
+          : _fields.map((key, field) => MapEntry(key, field.text));
         await _editor.invokeMethod<void>(method, data);
       }
     } on Exception catch (error) {
@@ -97,18 +107,17 @@ class _ReaderFormState extends State<ReaderForm> {
               if (widget.variable) ...[
                 caption('variable'),
                 Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: TextFormField(
-                  initialValue: _draft['variable'], maxLines: null, cursorColor: accent,
+                  controller: _fields['variable'], maxLines: null, cursorColor: accent,
                   style: TextStyle(fontSize: 18, color: Color(config['text'])),
                   decoration: const InputDecoration(isDense: true,
                     contentPadding: EdgeInsets.only(top: 12, bottom: 4)),
-                  onChanged: (value) => _draft['variable'] = value,
                 )),
                 caption(labels['comment']),
                 Padding(padding: const EdgeInsets.all(3), child: SelectableText(config['comment'],
                   style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0))),
               ] else for (final key in ['title', 'group'])
                 Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 0), child: TextFormField(
-                  initialValue: _draft[key], maxLines: null,
+                  controller: _fields[key], maxLines: null,
                   cursorColor: accent, style: TextStyle(fontSize: 18, color: Color(config['text'])),
                   decoration: ruleInput(labels[key == 'group' ? 'groupName' : key], accent)
                       .copyWith(
@@ -117,7 +126,6 @@ class _ReaderFormState extends State<ReaderForm> {
                         enabledBorder: UnderlineInputBorder(
                           borderSide: BorderSide(color: Color(config['text']).withValues(alpha: .47))),
                       ),
-                  onChanged: (value) => _draft[key] = value,
                 )),
               if (_error != null) Text(_error!),
             ]))),

@@ -49,6 +49,7 @@ import com.farfarfun.funread.ui.book.toc.TocActivityResult
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
+import com.farfarfun.funread.api.saveSourceVariable
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.GSON
@@ -448,7 +449,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
 
     override fun setVariable(key: String, variable: String?) {
         when (key) {
-            viewModel.bookSource?.getKey() -> viewModel.bookSource?.setVariable(variable)
+            viewModel.bookSource?.getKey() -> viewModel.bookSource.saveSourceVariable(key, variable)
             viewModel.bookData.value?.bookUrl -> viewModel.bookData.value?.let {
                 it.putCustomVariable(variable)
                 if (viewModel.inBookshelf) {

@@ -40,9 +40,15 @@ class _AudioState extends State<AudioScreen> {
     try {
       final config = (await _channel.invokeMapMethod('config'))!;
       if (!mounted) return;
+      _values.addAll(config['values']);
+      await Future.wait([
+        for (final icon in (config['icons'] as Map).values)
+          precacheImage(MemoryImage(icon), context),
+        if (_values['cover'] != null) precacheImage(MemoryImage(_values['cover']), context),
+      ]);
+      if (!mounted) return;
       setState(() {
         _config = config;
-        _values.addAll(config['values']);
         _error = null;
       });
     } on PlatformException catch (e) {

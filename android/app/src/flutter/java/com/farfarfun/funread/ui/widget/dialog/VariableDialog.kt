@@ -32,7 +32,7 @@ class VariableDialog() : ReaderFormDialog() {
             when (call.method) {
                 "save" -> {
                     val callback = (dialog.parentFragment as? Callback) ?: (dialog.activity as? Callback)
-                    callback?.setVariable(dialog.requireArguments().getString("key").orEmpty(), call.arguments as String)
+                    checkNotNull(callback).setVariable(dialog.requireArguments().getString("key").orEmpty(), call.arguments as String)
                 }
                 "cancel" -> Unit
                 else -> error("Unknown variable action")

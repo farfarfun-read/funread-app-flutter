@@ -17,6 +17,7 @@ import com.farfarfun.funread.help.source.sortUrls
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
+import com.farfarfun.funread.api.saveSourceVariable
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.utils.*
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -135,7 +136,7 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     }
 
     override fun setVariable(key: String, variable: String?) {
-        viewModel.rssSource?.setVariable(variable)
+        viewModel.rssSource.saveSourceVariable(key, variable)
     }
 
     private inner class TabFragmentPageAdapter :

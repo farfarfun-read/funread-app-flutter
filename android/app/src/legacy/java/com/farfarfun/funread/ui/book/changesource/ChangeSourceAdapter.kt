@@ -61,7 +61,7 @@ class ChangeSourceAdapter(
         }
         title()
         bar.inflateMenu(R.menu.change_source)
-        val search = bar.menu.findItem(R.id.menu_screen).actionView as SearchView
+        val search = checkNotNull(bar.menu.findItem(R.id.menu_screen)).actionView as SearchView
         search.setOnCloseListener { title(); false }
         search.setOnSearchClickListener {
             bar.title = ""
@@ -114,16 +114,16 @@ class ChangeSourceAdapter(
         val menu = bar.menu
         root.findViewById<TextView>(R.id.tv_dur).text = host.progress
         root.findViewById<RefreshProgressBar>(R.id.refresh_progress_bar).isAutoLoading = host.searching
-        menu.findItem(R.id.menu_check_author).isChecked = AppConfig.changeSourceCheckAuthor
-        menu.findItem(R.id.menu_load_info).isChecked = AppConfig.changeSourceLoadInfo
-        menu.findItem(R.id.menu_load_toc).isChecked = AppConfig.changeSourceLoadToc
-        menu.findItem(R.id.menu_load_word_count).isChecked = AppConfig.changeSourceLoadWordCount
-        menu.findItem(R.id.menu_start_stop).apply {
+        checkNotNull(menu.findItem(R.id.menu_check_author)).isChecked = AppConfig.changeSourceCheckAuthor
+        checkNotNull(menu.findItem(R.id.menu_load_info)).isChecked = AppConfig.changeSourceLoadInfo
+        checkNotNull(menu.findItem(R.id.menu_load_toc)).isChecked = AppConfig.changeSourceLoadToc
+        checkNotNull(menu.findItem(R.id.menu_load_word_count)).isChecked = AppConfig.changeSourceLoadWordCount
+        checkNotNull(menu.findItem(R.id.menu_start_stop)).apply {
             setTitle(if (host.searching) R.string.stop else R.string.refresh)
             setIcon(if (host.searching) R.drawable.ic_stop_black_24dp else R.drawable.ic_refresh_black_24dp)
         }
         val selected = AppConfig.searchGroup.takeIf { it in host.groups }.orEmpty()
-        val group = menu.findItem(R.id.menu_group)
+        val group = checkNotNull(menu.findItem(R.id.menu_group))
         group.title = host.getString(R.string.group) + if (selected.isEmpty() || host.chapterMode) "" else "($selected)"
         group.subMenu?.apply {
             removeGroup(R.id.source_group)

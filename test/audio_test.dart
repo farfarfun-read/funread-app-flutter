@@ -32,6 +32,10 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: AudioScreen()));
     await tester.pumpAndSettle();
+    for (var i = 0; i < 100 && find.byTooltip('play').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     expect(tester.getCenter(find.text('音频')).dx, 160);
     expect(tester.getSize(find.byTooltip('play')).width, 56);
     expect(tester.getCenter(find.byTooltip('play')).dx, 182);
