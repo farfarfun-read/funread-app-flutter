@@ -212,21 +212,6 @@ fun Book.upType() {
     }
 }
 
-fun Book.sync(oldBook: Book) {
-    val curBook = appDb.bookDao.getBook(oldBook.bookUrl)!!
-    durChapterTime = curBook.durChapterTime
-    durChapterPos = curBook.durChapterPos
-    if (durChapterIndex != curBook.durChapterIndex) {
-        durChapterIndex = curBook.durChapterIndex
-        val replaceRules = ContentProcessor.get(this).getTitleReplaceRules()
-        appDb.bookChapterDao.getChapter(bookUrl, durChapterIndex)?.let {
-            durChapterTitle = it.getDisplayTitle(replaceRules, getUseReplaceRule())
-        }
-    }
-    canUpdate = curBook.canUpdate
-    readConfig = curBook.readConfig
-}
-
 fun Book.update() {
     appDb.bookDao.update(this)
 }

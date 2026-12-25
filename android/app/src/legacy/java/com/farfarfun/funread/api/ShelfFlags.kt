@@ -13,3 +13,6 @@ internal fun detailType(current: Int, action: DetailWrite) = when (action) {
     DetailWrite.Preview -> current or BookType.notShelf
     DetailWrite.Add -> current and BookType.notShelf.inv()
 }
+
+internal fun refreshType(current: Int, success: Boolean) =
+    if (success) current and BookType.updateError.inv() else current or BookType.updateError

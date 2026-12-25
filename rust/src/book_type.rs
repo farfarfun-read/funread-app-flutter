@@ -106,3 +106,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detailType(
 ) -> jint {
     books::detail_type(current, action)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_refreshType(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    success: jboolean,
+) -> jint {
+    books::refresh_type(current, success != 0)
+}

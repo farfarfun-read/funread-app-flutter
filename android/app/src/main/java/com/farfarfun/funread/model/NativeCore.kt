@@ -30,6 +30,7 @@ internal object NativeCore {
     external fun sourceComment(previous: CharArray, error: CharArray?): CharArray?
     external fun readerExit(shelved: Boolean, ask: Boolean, event: Int): Int
     external fun readerMode(kind: Int, manga: Boolean): Int
+    external fun refreshType(current: Int, success: Boolean): Int
     external fun updateType(current: Int, enabled: Boolean): Int
     external fun detailType(current: Int, action: Int): Int
     external fun assignGroups(current: Long, chosen: Long, append: Boolean): Long

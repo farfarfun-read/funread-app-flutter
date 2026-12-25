@@ -4,6 +4,7 @@ import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.api.BookEdit
 import com.farfarfun.funread.api.DetailWrite
 import com.farfarfun.funread.api.persistDetails
+import com.farfarfun.funread.api.markRefreshFailed
 import com.farfarfun.funread.api.replaceDetailChapters
 import com.farfarfun.funread.api.findDetails
 import com.farfarfun.funread.api.saveBookEdit
@@ -477,10 +478,24 @@ class UpgradeParityTest {
             check(findDetails("", "", book.bookUrl).shelved)
             dao.insert(other)
             check(runCatching { persistDetails(preview, null, DetailWrite.Preview) }.isFailure)
+            check(runCatching { persistDetails(other.copy(name = "CI Stale"), null, DetailWrite.Add) }.isFailure)
+            check(dao.getBook(other.bookUrl)?.name == other.name)
             check(runCatching { replaceDetailChapters(saved, other, emptyList()) }.isFailure)
             check(runCatching { replaceDetailChapters(saved, saved, listOf(chapter.copy(bookUrl = other.bookUrl))) }.isFailure)
             check(appDb.bookChapterDao.getChapterList(book.bookUrl).single().title == chapter.title)
             check(dao.getBook(book.bookUrl)?.type == BookType.text)
+            dao.update(saved.copy(durChapterPos = 73, group = 4L, order = 17, customCoverUrl = "new"))
+            markRefreshFailed(saved)
+            val failed = checkNotNull(dao.getBook(book.bookUrl))
+            check(failed.type == (BookType.text or BookType.updateError) && failed.durChapterPos == 73)
+            val refreshed = saved.copy(lastCheckTime = saved.lastCheckTime + 1)
+            replaceDetailChapters(saved, refreshed, listOf(chapter), background = true)
+            markRefreshFailed(saved)
+            val latest = checkNotNull(dao.getBook(book.bookUrl))
+            check(latest.durChapterPos == 73 && latest.group == 4L && latest.order == 17)
+            check(latest.customCoverUrl == "new" && latest.type == BookType.text)
+            check(runCatching { replaceDetailChapters(saved, saved, emptyList(), background = true) }.isFailure)
+            check(appDb.bookChapterDao.getChapterList(book.bookUrl).single().title == chapter.title)
         } finally {
             dao.delete(book, other)
         }

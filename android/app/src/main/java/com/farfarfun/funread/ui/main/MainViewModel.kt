@@ -4,250 +4,47 @@ import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
+import com.farfarfun.funread.api.ShelfRefresh
+import com.farfarfun.funread.api.installDefaultSpeech
+import com.farfarfun.funread.api.removeTemporaryBooks
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.AppWebDav
-import com.farfarfun.funread.help.DefaultData
-import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.addType
-import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isUpError
-import com.farfarfun.funread.help.book.removeType
-import com.farfarfun.funread.help.book.sync
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.CacheBook
-import com.farfarfun.funread.api.prefetchEnd
-import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.service.CacheBookService
-import com.farfarfun.funread.utils.onEachParallel
 import com.farfarfun.funread.utils.postEvent
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.util.LinkedList
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import kotlin.math.min
 
 class MainViewModel(application: Application) : BaseViewModel(application) {
-    private var threadCount = AppConfig.threadCount
-    private var poolSize = min(threadCount, AppConst.MAX_THREAD)
-    private var upTocPool = Executors.newFixedThreadPool(poolSize).asCoroutineDispatcher()
-    private val waitUpTocBooks = LinkedList<String>()
-    private val onUpTocBooks = ConcurrentHashMap.newKeySet<String>()
     val onUpBooksLiveData = MutableLiveData<Int>()
-    private var upTocJob: Job? = null
-    private var cacheBookJob: Job? = null
-    val booksListRecycledViewPool = RecycledViewPool().apply {
-        setMaxRecycledViews(0, 30)
-    }
-    val booksGridRecycledViewPool = RecycledViewPool().apply {
-        setMaxRecycledViews(0, 100)
-    }
+    private val refresh = ShelfRefresh(viewModelScope,
+        changed = { postEvent(EventBus.UP_BOOKSHELF, it) },
+        count = { if (AppConfig.showWaitUpCount) onUpBooksLiveData.postValue(it) },
+        serviceRunning = { CacheBookService.isRun })
+
+    val booksListRecycledViewPool by lazy { RecycledViewPool().apply { setMaxRecycledViews(0, 30) } }
+    val booksGridRecycledViewPool by lazy { RecycledViewPool().apply { setMaxRecycledViews(0, 100) } }
 
     init {
-        deleteNotShelfBook()
+        execute { removeTemporaryBooks() }
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        upTocPool.close()
-    }
+    fun isUpdate(bookUrl: String) = refresh.isUpdating(bookUrl)
 
-    fun upPool() {
-        threadCount = AppConfig.threadCount
-        if (upTocJob?.isActive == true || cacheBookJob?.isActive == true) {
-            return
-        }
-        val newPoolSize = min(threadCount, AppConst.MAX_THREAD)
-        if (poolSize == newPoolSize) {
-            return
-        }
-        poolSize = newPoolSize
-        upTocPool.close()
-        upTocPool = Executors.newFixedThreadPool(poolSize).asCoroutineDispatcher()
-    }
+    fun upAllBookToc() = refresh.request(null)
 
-    fun isUpdate(bookUrl: String): Boolean {
-        return onUpTocBooks.contains(bookUrl)
-    }
-
-    fun upAllBookToc() {
-        execute {
-            addToWaitUp(appDb.bookDao.hasUpdateBooks)
-        }
-    }
-
-    fun upToc(books: List<Book>) {
-        execute(context = upTocPool) {
-            books.filter {
-                !it.isLocal && it.canUpdate
-            }.let {
-                addToWaitUp(it)
-            }
-        }
-    }
-
-    @Synchronized
-    private fun addToWaitUp(books: List<Book>) {
-        books.forEach { book ->
-            if (!waitUpTocBooks.contains(book.bookUrl) && !onUpTocBooks.contains(book.bookUrl)) {
-                waitUpTocBooks.add(book.bookUrl)
-            }
-        }
-        if (upTocJob == null) {
-            startUpTocJob()
-        }
-    }
-
-    private fun startUpTocJob() {
-        upPool()
-        postUpBooksLiveData()
-        upTocJob = viewModelScope.launch(upTocPool) {
-            flow {
-                while (true) {
-                    emit(waitUpTocBooks.poll() ?: break)
-                }
-            }.onEachParallel(threadCount) {
-                onUpTocBooks.add(it)
-                postEvent(EventBus.UP_BOOKSHELF, it)
-                updateToc(it)
-            }.onEach {
-                onUpTocBooks.remove(it)
-                postEvent(EventBus.UP_BOOKSHELF, it)
-                postUpBooksLiveData()
-            }.onCompletion {
-                upTocJob = null
-                if (waitUpTocBooks.isNotEmpty()) {
-                    startUpTocJob()
-                }
-                if (it == null && cacheBookJob == null && !CacheBookService.isRun) {
-                    //所有目录更新完再开始缓存章节
-                    cacheBook()
-                }
-            }.catch {
-                AppLog.put("更新目录出错\n${it.localizedMessage}", it)
-            }.collect()
-        }
-    }
-
-    private suspend fun updateToc(bookUrl: String) {
-        val book = appDb.bookDao.getBook(bookUrl) ?: return
-        val source = appDb.bookSourceDao.getBookSource(book.origin)
-        if (source == null) {
-            if (!book.isUpError) {
-                book.addType(BookType.updateError)
-                appDb.bookDao.update(book)
-            }
-            return
-        }
-        kotlin.runCatching {
-            val oldBook = book.copy()
-            if (book.tocUrl.isBlank()) {
-                WebBook.getBookInfoAwait(source, book)
-            } else {
-                WebBook.runPreUpdateJs(source, book)
-            }
-            val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
-            book.sync(oldBook)
-            book.removeType(BookType.updateError)
-            if (book.bookUrl == bookUrl) {
-                appDb.runInTransaction {
-                    appDb.bookDao.update(book)
-                    appDb.bookChapterDao.delByBook(bookUrl)
-                    appDb.bookChapterDao.insert(*toc.toTypedArray())
-                }
-            } else {
-                appDb.runInTransaction {
-                    appDb.bookDao.replace(oldBook, book)
-                    appDb.bookChapterDao.delByBook(bookUrl)
-                    appDb.bookChapterDao.insert(*toc.toTypedArray())
-                }
-                BookHelp.updateCacheFolder(oldBook, book)
-            }
-            ReadBook.onChapterListUpdated(book)
-            addDownload(source, book)
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("${book.name} 更新目录失败\n${it.localizedMessage}", it)
-            //这里可能因为时间太长书籍信息已经更改,所以重新获取
-            appDb.bookDao.getBook(book.bookUrl)?.let { book ->
-                book.addType(BookType.updateError)
-                appDb.bookDao.update(book)
-            }
-        }
-    }
+    fun upToc(books: List<Book>) = refresh.request(books)
 
     fun postUpBooksLiveData(reset: Boolean = false) {
-        if (AppConfig.showWaitUpCount) {
-            onUpBooksLiveData.postValue(waitUpTocBooks.size + onUpTocBooks.size)
-        } else if (reset) {
-            onUpBooksLiveData.postValue(0)
-        }
-    }
-
-    @Synchronized
-    private fun addDownload(source: BookSource, book: Book) {
-        if (AppConfig.preDownloadNum == 0) return
-        val endIndex = prefetchEnd(book.durChapterIndex, book.lastChapterIndex, AppConfig.preDownloadNum, true)
-        val cacheBook = CacheBook.getOrCreate(source, book)
-        cacheBook.addDownload(book.durChapterIndex, endIndex)
-    }
-
-    /**
-     * 缓存书籍
-     */
-    private fun cacheBook() {
-        if (AppConfig.preDownloadNum == 0) return
-        cacheBookJob?.cancel()
-        cacheBookJob = viewModelScope.launch(upTocPool) {
-            launch {
-                while (isActive && CacheBook.isRun) {
-                    //有目录更新是不缓存,优先更新目录,现在更多网站限制并发
-                    CacheBook.setWorkingState(waitUpTocBooks.isEmpty() && onUpTocBooks.isEmpty())
-                    delay(1000)
-                }
-            }
-            CacheBook.startProcessJob(upTocPool)
-        }
+        if (AppConfig.showWaitUpCount) onUpBooksLiveData.postValue(refresh.pending)
+        else if (reset) onUpBooksLiveData.postValue(0)
     }
 
     fun postLoad() {
-        execute {
-            if (appDb.httpTTSDao.count == 0) {
-                DefaultData.httpTTS.let {
-                    appDb.httpTTSDao.insert(*it.toTypedArray())
-                }
-            }
-        }
+        execute { installDefaultSpeech() }
     }
 
     fun restoreWebDav(name: String) {
-        execute {
-            AppWebDav.restoreWebDav(name)
-        }
+        execute { AppWebDav.restoreWebDav(name) }
     }
-
-    private fun deleteNotShelfBook() {
-        execute {
-            appDb.bookDao.deleteNotShelfBook()
-        }
-    }
-
 }

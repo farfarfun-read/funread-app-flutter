@@ -1,5 +1,8 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.ShelfQueue
+import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -47,6 +50,27 @@ class ShelfOrderTest {
         assertArrayEquals(intArrayOf(1), NativeCore.shelfFilter("\u0000", fields))
         assertArrayEquals(intArrayOf(), NativeCore.shelfFilter("SnowCI", fields))
         assertEquals(null, NativeCore.shelfFilter("", arrayOf("partial")))
+    }
+
+    @Test
+    fun refreshQueueRejectsDuplicatesUntilCompletionAndSkipsIneligibleBooks() {
+        val queue = ShelfQueue()
+        val a = Book(bookUrl = "a", type = BookType.text)
+        val b = a.copy(bookUrl = "b")
+        queue.add(listOf(a, a, b, a.copy(bookUrl = "local", type = BookType.local),
+            a.copy(bookUrl = "preview", type = BookType.notShelf), a.copy(bookUrl = "off", canUpdate = false)))
+        assertEquals(2, queue.size)
+        assertEquals("a", queue.take(1))
+        queue.add(listOf(a, b))
+        assertEquals(null, queue.take(1))
+        assertEquals(true, queue.running("a"))
+        queue.finish("a")
+        queue.add(listOf(a))
+        assertEquals("b", queue.take(2))
+        assertEquals("a", queue.take(2))
+        queue.finish("b")
+        queue.finish("a")
+        assertEquals(0, queue.size)
     }
 
     @Test

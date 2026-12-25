@@ -23,6 +23,14 @@ pub(crate) fn detail_type(current: i32, action: i32) -> i32 {
     }
 }
 
+pub(crate) fn refresh_type(current: i32, success: bool) -> i32 {
+    if success {
+        current & !UPDATE_ERROR
+    } else {
+        current | UPDATE_ERROR
+    }
+}
+
 pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
     if enabled {
         current
@@ -98,6 +106,15 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_preserves_media_and_membership_flags() {
+        for flags in 0..2048 {
+            let failed = refresh_type(flags, false);
+            assert_eq!(failed, flags | 16);
+            assert_eq!(refresh_type(failed, true), flags & !16);
+        }
+    }
 
     #[test]
     fn shelf_actions_only_touch_the_temporary_bit() {

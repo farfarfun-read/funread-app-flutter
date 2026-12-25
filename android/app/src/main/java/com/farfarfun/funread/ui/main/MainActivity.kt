@@ -20,7 +20,6 @@ import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst.appInfo
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.databinding.ActivityMainBinding
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
@@ -323,9 +322,6 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
             binding.viewPagerMain.setCurrentItem(index, false)
             pagePosition = binding.viewPagerMain.currentItem
             navigation.update()
-        }
-        observeEvent<String>(PreferKey.threadCount) {
-            viewModel.upPool()
         }
     }
 

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -34,6 +35,8 @@ internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: De
     return appDb.runInTransaction(Callable {
         val dao = appDb.bookDao
         val current = shelfDetails(book.name, book.author)
+        val occupied = dao.has(book.bookUrl)
+        check(!occupied || current?.bookUrl == book.bookUrl) { "书籍地址已被占用" }
         check(current == null || current.isNotShelf || current.bookUrl == book.bookUrl) { "书架已有其他来源的同名书籍" }
         check(action != DetailWrite.Preview || current == null || current.isNotShelf) { "书籍已加入书架，请重新打开" }
         val saved = book.copy(type = detailType(book.type, action))
@@ -44,7 +47,7 @@ internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: De
             saved.durChapterTitle = current.durChapterTitle
             saved.durChapterTime = current.durChapterTime
         }
-        if (dao.has(saved.bookUrl)) dao.update(saved) else dao.insert(saved)
+        if (occupied) dao.update(saved) else dao.insert(saved)
         if (!chapters.isNullOrEmpty()) appDb.bookChapterDao.insert(*chapters.toTypedArray())
         saved
     })
@@ -62,12 +65,37 @@ internal fun Book.acceptDetails(saved: Book) {
 }
 
 // A pre-update script can move the book to a different URL.
-internal fun replaceDetailChapters(previous: Book, book: Book, chapters: List<BookChapter>) {
+internal fun replaceDetailChapters(
+    previous: Book, book: Book, chapters: List<BookChapter>, background: Boolean = false
+) {
     require(chapters.all { it.bookUrl == book.bookUrl }) { "目录与书籍不匹配" }
     val moved = previous.bookUrl != book.bookUrl
     appDb.runInTransaction {
         val dao = appDb.bookDao
-        check(dao.has(previous.bookUrl)) { "书籍已删除" }
+        val current = checkNotNull(dao.getBook(previous.bookUrl)) { "书籍已删除" }
+        check(current.origin == previous.origin && current.name == previous.name && current.author == previous.author &&
+            (current.type and BookType.allBookTypeLocal) == (previous.type and BookType.allBookTypeLocal)
+        ) { "书籍信息已变更，请重新加载目录" }
+        if (background) {
+            check(current.canUpdate && !current.isNotShelf && current.lastCheckTime == previous.lastCheckTime) {
+                "书籍已更新或已停止刷新"
+            }
+        }
+        if (book.durChapterIndex != current.durChapterIndex || book.durChapterTitle == null) {
+            book.durChapterTitle = current.durChapterTitle
+        }
+        book.durChapterTime = current.durChapterTime
+        book.durChapterIndex = current.durChapterIndex
+        book.durChapterPos = current.durChapterPos
+        book.readConfig = current.readConfig
+        book.canUpdate = current.canUpdate
+        book.group = current.group
+        book.order = current.order
+        book.customCoverUrl = current.customCoverUrl
+        book.customIntro = current.customIntro
+        book.customTag = current.customTag
+        book.syncTime = current.syncTime
+        book.type = detailType(book.type, if (current.isNotShelf) DetailWrite.Preview else DetailWrite.Add)
         if (moved) {
             check(!dao.has(book.bookUrl)) { "目标书籍已存在" }
             val sameTitle = dao.getBook(book.name, book.author)
