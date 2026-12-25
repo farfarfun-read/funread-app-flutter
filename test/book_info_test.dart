@@ -45,11 +45,14 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
       });
       await tester.pumpWidget(const MaterialApp(home: BookInfoScreen()));
-      await tester.pumpAndSettle();
+      // The loading spinner animates until the engine finishes decoding the default cover.
+      await tester.pump();
       for (var i = 0; i < 100 && find.byType(ReaderCover).evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
       }
+      expect(find.byType(ReaderCover), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(tester.getSize(find.byType(ReaderCover)),
         landscape ? const Size(130, 182) : const Size(110, 154));
       expect(find.byTooltip('编辑'), findsNothing);
@@ -72,7 +75,7 @@ void main() {
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
       expect(find.text('编辑'), findsNothing);
-      await tester.tap(find.text('允许更新'));
+      await tester.tap(find.byType(CheckedPopupMenuItem<int>));
       await tester.pumpAndSettle();
       expect(calls.last, 'item-3');
       await tester.tap(find.text('阅读'));

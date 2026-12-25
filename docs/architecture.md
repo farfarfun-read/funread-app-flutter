@@ -420,3 +420,7 @@ EditorImport 按 Rust editor_input 的结果路由书源、RSS、HTTP 朗读草�
 ### 编辑表单与草稿
 
 书源六页和 RSS 三页只传各自的键值与选项。过渡期 API SourceDraft 将字段投影到 Room 实体副本，按列表、详情、目录和正文传递前置规则，复用 Rust complete 与 ruleFlag。未编辑的排序、RSS 登录检查和隐藏的更新时间规则保留。原版重建规则时会清掉隐藏的更新时间。菜单查询不再改写表单。字段映射及少数复杂规则的正则回退仍在 Kotlin，尚未完成 Rust 迁移。
+
+### 调试界面
+
+Flutter 使用 ReaderSearchField 和现有选择对话框接管调试输入、发现分类、快捷前缀与菜单。Android 传递资源、扫码结果、日志与分类，目标判定沿用 Rust debug_target。旧菜单只留在 legacy。调试会话仍共用 Kotlin Debug，需要继续迁移任务所有权与分支处理。

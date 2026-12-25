@@ -194,7 +194,7 @@ void main() {
       await tester.tap(find.byTooltip('菜单'));
       await tester.pumpAndSettle();
       expect(tester.widget<CheckedPopupMenuItem<int>>(find.byType(CheckedPopupMenuItem<int>)).checked, isTrue);
-      await tester.tap(find.text('自动补全'));
+      await tester.tap(find.byType(CheckedPopupMenuItem<int>));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('调试'));
       await tester.tap(find.byTooltip('保存'));

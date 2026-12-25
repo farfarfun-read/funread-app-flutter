@@ -1783,11 +1783,9 @@ class ReaderScreensTest {
             appDb.bookSourceDao.insert(book)
             appDb.rssSourceDao.insert(feed)
             val search = Intent(context, BookSourceDebugActivity::class.java).putExtra("key", base)
-            ActivityScenario.launch<BookSourceDebugActivity>(search).use { scenario ->
+            ActivityScenario.launch<BookSourceDebugActivity>(search).use {
                 expectVisible("Fixture", "Local::/one")
-                scenario.onActivity {
-                    it.findViewById<androidx.appcompat.widget.SearchView>(R.id.search_view).setQuery("Fixture", true)
-                }
+                clickLabel("Fixture")
                 expectVisible("开始搜索关键字:Fixture", "开始解析搜索页")
             }
             val rss = Intent(context, RssSourceDebugActivity::class.java).putExtra("key", feed.sourceUrl)

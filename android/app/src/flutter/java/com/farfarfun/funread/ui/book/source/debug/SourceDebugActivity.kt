@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.databinding.FlutterSourceDebugBinding
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -28,10 +29,10 @@ abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<FlutterSourc
             field = value
             output?.send("keyword", value)
         }
-    protected var explore = "系统::http://xxx"
+    protected var choices = emptyList<List<String>>()
         set(value) {
             field = value
-            output?.send("explore", value)
+            output?.send("choices", value)
         }
 
     protected fun initOutput() {
@@ -60,23 +61,35 @@ abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<FlutterSourc
             })
             logs.add(entry)
             output?.send("append", entry)
-            if (state == -1 || state == 1000) {
-                loading = false
-                output?.send("loading", false)
-            }
+            if (state == -1 || state == 1000) stopLoading()
         }
     }
 
-    protected open fun shortcut(name: String) = Unit
+    protected fun stopLoading() {
+        loading = false
+        output?.send("loading", false)
+    }
+
+    protected abstract val actions: Map<String, Int>
+    protected abstract fun action(name: String)
+    protected open fun search(key: String) = Unit
 
     class Output : ReaderPane("sourceDebug") {
         private val host get() = requireActivity() as SourceDebugActivity<*>
         private var ready = false
-        override val labels = emptyMap<String, Int>()
-        override fun settings() = mapOf(
-            "button" to requireContext().getColor(R.color.btn_bg_press),
-            "press" to requireContext().getColor(R.color.btn_bg_press_2)
+        override fun shouldAttachEngineToActivity() = true
+        override val labels = mapOf(
+            "title" to R.string.debug_source, "clear" to R.string.clear, "search" to R.string.search,
+            "scan" to R.string.scan_qr_code, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
         )
+        override fun settings() = with(requireContext()) {
+            mapOf(
+                "button" to getColor(R.color.btn_bg_press), "press" to getColor(R.color.btn_bg_press_2),
+                "book" to (host is BookSourceDebugActivity), "hint" to getString(R.string.search_book_key),
+                "scanIcon" to drawableBytes(R.drawable.ic_scan),
+                "actions" to host.actions.mapValues { getString(it.value) }
+            )
+        }
 
         fun send(method: String, value: Any?) {
             if (ready) channel.invokeMethod(method, value)
@@ -87,9 +100,11 @@ abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<FlutterSourc
                 "ready" -> {
                     ready = true
                     return mapOf("logs" to host.logs, "loading" to host.loading, "help" to host.help,
-                        "keyword" to host.keyword, "explore" to host.explore)
+                        "keyword" to host.keyword, "choices" to host.choices)
                 }
-                "shortcut" -> host.shortcut(call.arguments as String)
+                "back" -> host.finish()
+                "action" -> host.action(call.arguments as String)
+                "search" -> (call.arguments as? String)?.takeIf { it.isNotBlank() }?.let(host::search)
                 "link" -> {
                     val url = call.arguments as String
                     if (url.startsWith("http://", true) || url.startsWith("https://", true) ||

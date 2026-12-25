@@ -15,15 +15,22 @@ class SourceDebugScreen extends StatefulWidget {
 
 class _SourceDebugScreenState extends State<SourceDebugScreen> {
   Map? _config;
+  final _query = TextEditingController();
+  final _focus = FocusNode();
+  String _explore = '系统::http://xxx';
   final _logs = <Map>[];
   final _state = <String, dynamic>{};
 
   @override
   void initState() {
     super.initState();
+    _focus.addListener(() => setState(() => _state['help'] = _focus.hasFocus));
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'help' && call.arguments == false) _focus.unfocus();
       setState(() {
         switch (call.method) {
+          case 'choices':
+            _setChoices(call.arguments);
           case 'append':
             _logs.add(call.arguments);
           case 'clear':
@@ -45,13 +52,59 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
       _config = config;
       _logs.addAll((initial.remove('logs') as List).cast<Map>());
       _state.addAll(initial);
+      _setChoices(initial['choices']);
     });
   }
 
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _focus.dispose();
+    _query.dispose();
     super.dispose();
+  }
+
+  void _setChoices(List choices) {
+    _state['choices'] = choices;
+    _explore = choices.isEmpty ? '系统::http://xxx' : choices.first[1];
+  }
+
+  void _submit(String key) {
+    if (key.trim().isEmpty) return;
+    _query.value = TextEditingValue(text: key, selection: TextSelection.collapsed(offset: key.length));
+    _focus.unfocus();
+    setState(() => _state['help'] = false);
+    _channel.invokeMethod('search', key);
+  }
+
+  Future<void> _choose() async {
+    final List choices = _state['choices'];
+    if (choices.isEmpty) return;
+    final index = await _channel.invokeMethod<int>('pickOption', {
+      'title': '选择发现', 'items': [for (final choice in choices) choice[0]],
+    });
+    if (!mounted || index == null || !identical(choices, _state['choices'])) return;
+    _explore = choices[index][1];
+    _submit(_explore);
+  }
+
+  void _shortcut(String name, String label) {
+    final query = _query.text;
+    switch (name) {
+      case 'info':
+        _submit(query);
+      case 'toc':
+      case 'content':
+        final prefix = name == 'toc' ? '++' : '--';
+        if (query.trim().isEmpty || query.length <= 2) {
+          _query.value = TextEditingValue(text: prefix, selection: const TextSelection.collapsed(offset: 2));
+          _focus.requestFocus();
+        } else {
+          _submit(query.startsWith(prefix) ? query : '$prefix$query');
+        }
+      default:
+        _submit(label);
+    }
   }
 
   Widget _button(String name, String label) {
@@ -64,8 +117,8 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           highlightColor: Color(config['press']),
-          onTap: () => _channel.invokeMethod('shortcut', name),
-          onLongPress: name == 'explore' ? () => _channel.invokeMethod('shortcut', 'choose') : null,
+          onTap: () => _shortcut(name, label),
+          onLongPress: name == 'explore' ? _choose : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -92,7 +145,7 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
                 _button('system', '系统'),
               ]),
               const Text('调试发现>>输入发现URL，如：'),
-              _button('explore', _state['explore']),
+              _button('explore', _explore),
               const Text('调试详情页>>输入详情页URL，如：'),
               _button('info', 'https://m.qidian.com/book/1015609210'),
               const Text('调试目录页>>输入目录页URL，如：'),
@@ -110,9 +163,26 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
   Widget build(BuildContext context) {
     final config = _config;
     if (config == null) return const SizedBox.shrink();
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['background']),
-      child: SafeArea(top: false, child: Stack(children: [
+    final Map labels = config['labels'];
+    final bool book = config['book'];
+    final actions = Map<String, String>.from(config['actions']);
+    void action(String name) => _channel.invokeMethod('action', name);
+    return ReaderTheme(config: config, child: Scaffold(
+      backgroundColor: Color(config['background']),
+      appBar: AppBar(
+        leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
+        titleSpacing: book ? 0 : null,
+        title: book ? ReaderSearchField(config: config, controller: _query,
+          focusNode: _focus, onSubmitted: _submit, onChanged: (_) {}) : Text(labels['title']),
+        actions: [
+          if (book) IconButton(tooltip: labels['scan'], onPressed: () => action('scan'),
+            icon: ImageIcon(MemoryImage(config['scanIcon']))),
+          PopupMenuButton<String>(tooltip: labels['more'], onSelected: action, itemBuilder: (_) => [
+            for (final item in actions.entries) PopupMenuItem(value: item.key, child: Text(item.value)),
+          ]),
+        ],
+      ),
+      body: SafeArea(top: false, child: Stack(children: [
         ListView.builder(
           padding: EdgeInsets.zero,
           itemCount: _logs.length,

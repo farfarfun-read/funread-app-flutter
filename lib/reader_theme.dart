@@ -49,12 +49,14 @@ class ReaderTheme extends StatelessWidget {
 
 class ReaderSearchField extends StatelessWidget {
   const ReaderSearchField({super.key, required this.config, required this.controller,
-    required this.onChanged, this.hint});
+    required this.onChanged, this.hint, this.focusNode, this.onSubmitted});
 
   final Map config;
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final String? hint;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -67,20 +69,26 @@ class ReaderSearchField extends StatelessWidget {
         child: Row(children: [
           Expanded(child: TextField(
             controller: controller, onChanged: onChanged, textInputAction: TextInputAction.search,
-            onSubmitted: (_) => FocusScope.of(context).unfocus(),
+            focusNode: focusNode, onSubmitted: onSubmitted ?? (_) => FocusScope.of(context).unfocus(),
             style: TextStyle(fontSize: 14, color: fg),
             decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
               hint: ReaderSearchHint(label: hint ?? config['hint'], foreground: fg)),
           )),
           ValueListenableBuilder(valueListenable: controller, builder: (_, value, _) =>
-            value.text.isEmpty ? const SizedBox.shrink() : IconButton(
+            value.text.isEmpty ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
               onPressed: () {
                 controller.clear();
                 onChanged('');
                 FocusScope.of(context).unfocus();
               }, tooltip: config['labels']['clear'],
               constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
-              icon: Icon(Icons.close, color: fg, size: 18))),
+              icon: Icon(Icons.close, color: fg, size: 18)),
+            if (onSubmitted != null) IconButton(
+              onPressed: () => onSubmitted!(value.text), tooltip: config['labels']['search'],
+              constraints: const BoxConstraints.tightFor(width: 28), padding: EdgeInsets.zero,
+              icon: Icon(Icons.arrow_forward, color: fg, size: 18)),
+          ])),
         ]));
   }
 }
