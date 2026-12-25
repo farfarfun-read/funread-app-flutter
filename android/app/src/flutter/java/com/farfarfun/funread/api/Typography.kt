@@ -32,3 +32,12 @@ internal fun breakZhLines(words: List<String>, widths: List<Float>, width: Int, 
     }
     return checkNotNull(NativeCore.zhLines(tokens, widths.toFloatArray(), width, chinese, indent))
 }
+
+internal fun paragraphPlan(
+    lines: Int, height: Float, spacing: Float, gap: Int, visible: Int, y: Float,
+    titleTop: Int, firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean,
+    volume: Boolean, empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+) = ParagraphPlan(checkNotNull(NativeCore.paragraphPlan(
+    lines, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
+    title, centered, volume, empty, single, first, justify
+)))

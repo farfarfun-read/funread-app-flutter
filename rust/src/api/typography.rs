@@ -151,9 +151,141 @@ pub(crate) fn zh_lines(
     Some(output)
 }
 
+pub(crate) struct Paragraph {
+    pub lines: usize,
+    pub height: f32,
+    pub spacing: f32,
+    pub gap: i32,
+    pub visible: i32,
+    pub y: f32,
+    pub title_top: i32,
+    pub first_page: bool,
+    pub first_top: Option<f32>,
+    pub title: bool,
+    pub centered: bool,
+    pub volume: bool,
+    pub empty: bool,
+    pub single: bool,
+    pub first: bool,
+    pub justify: bool,
+}
+
+#[repr(u8)]
+enum Alignment {
+    Natural,
+    Indented,
+    Center,
+    Justified,
+    IndentedJustified,
+}
+
+impl Paragraph {
+    fn alignment(&self, line: usize) -> Alignment {
+        use Alignment::*;
+        if self.title && (self.centered || self.empty || self.volume || self.single) {
+            return Center;
+        }
+        let last = line + 1 == self.lines;
+        if !self.title && line == 0 && (self.first || last) {
+            return if !last && self.justify {
+                IndentedJustified
+            } else {
+                Indented
+            };
+        }
+        if last || !self.justify {
+            Natural
+        } else {
+            Justified
+        }
+    }
+
+    // Shift of prior title rows, initial y, final y, then (alignment, break before, y after) per row.
+    pub(crate) fn plan(&self) -> Option<Vec<f32>> {
+        let mut result = Vec::new();
+        result
+            .try_reserve_exact(self.lines.checked_mul(3)?.checked_add(3)?)
+            .ok()?;
+        let mut shift = 0.0;
+        let mut y = self.y;
+        if self.first_page && self.title {
+            let top = self.title_top as f32;
+            let block = self.lines as f32 * self.height;
+            if let Some(first) = self.first_top {
+                if self.empty {
+                    shift = if first < block + top {
+                        first - top
+                    } else {
+                        block
+                    };
+                    y -= shift;
+                }
+            } else if self.empty || self.single {
+                y = ((self.visible as f32 - block) / 2.0).max(top);
+            } else {
+                y += top;
+            }
+        }
+        result.extend([shift, y, 0.0]);
+        for line in 0..self.lines {
+            let request = y + self.height;
+            let advance = request > self.visible as f32 || request == -1.0;
+            if advance {
+                y = 0.0;
+            }
+            y += self.height * self.spacing;
+            result.extend([
+                self.alignment(line) as u8 as f32,
+                u8::from(advance) as f32,
+                y,
+            ]);
+        }
+        result[2] = y + self.height * self.gap as f32 / 10.0;
+        Some(result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paragraph_breaks_preserve_exact_fits_indent_and_fragment_rules() {
+        let mut p = Paragraph {
+            lines: 3,
+            height: 20.0,
+            spacing: 1.25,
+            gap: 3,
+            visible: 50,
+            y: 5.0,
+            title_top: 8,
+            first_page: true,
+            first_top: None,
+            title: false,
+            centered: false,
+            volume: false,
+            empty: false,
+            single: false,
+            first: true,
+            justify: true,
+        };
+        assert_eq!(
+            p.plan().unwrap(),
+            [0., 5., 31., 4., 0., 30., 3., 0., 55., 0., 1., 25.]
+        );
+        p.first = false;
+        assert_eq!(p.plan().unwrap()[3], 3.);
+        p.lines = 1;
+        assert_eq!(p.plan().unwrap()[3], 1.);
+        p.title = true;
+        p.empty = true;
+        assert_eq!(p.plan().unwrap(), [0., 15., 46., 2., 0., 40.]);
+        p.first_top = Some(18.);
+        p.y = 40.;
+        assert_eq!(p.plan().unwrap(), [10., 30., 61., 2., 0., 55.]);
+        p.first_page = false;
+        assert_eq!(p.plan().unwrap(), [0., 40., 31., 2., 1., 25.]);
+    }
 
     #[test]
     fn overflow_keeps_the_original_integer_and_float_paths() {

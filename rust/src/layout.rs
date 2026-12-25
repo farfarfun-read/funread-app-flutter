@@ -608,3 +608,52 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnLayers(
     })();
     result.unwrap_or(ptr::null_mut())
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphPlan(
+    env: JNIEnv,
+    _object: JObject,
+    lines: jint,
+    height: jfloat,
+    spacing: jfloat,
+    gap: jint,
+    visible: jint,
+    y: jfloat,
+    title_top: jint,
+    first_page: jboolean,
+    first_top: jfloat,
+    title: jboolean,
+    centered: jboolean,
+    volume: jboolean,
+    empty: jboolean,
+    single: jboolean,
+    first: jboolean,
+    justify: jboolean,
+) -> jfloatArray {
+    let result = (|| {
+        let length = lines.checked_mul(3)?.checked_add(3)?;
+        let paragraph = crate::api::typography::Paragraph {
+            lines: lines.try_into().ok()?,
+            height,
+            spacing,
+            gap,
+            visible,
+            y,
+            title_top,
+            first_page: first_page != 0,
+            first_top: (!first_top.is_nan()).then_some(first_top),
+            title: title != 0,
+            centered: centered != 0,
+            volume: volume != 0,
+            empty: empty != 0,
+            single: single != 0,
+            first: first != 0,
+            justify: justify != 0,
+        };
+        let out = env.new_float_array(length).ok()?;
+        env.set_float_array_region(&out, 0, &paragraph.plan()?)
+            .ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}

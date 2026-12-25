@@ -62,3 +62,42 @@ internal fun breakZhLines(words: List<String>, widths: List<Float>, width: Int, 
     }
     return lines
 }
+
+internal fun paragraphPlan(
+    lines: Int, height: Float, spacing: Float, gap: Int, visible: Int, y: Float,
+    titleTop: Int, firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean,
+    volume: Boolean, empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+): ParagraphPlan {
+    val data = FloatArray(3 + 3 * lines)
+    val block = lines * height
+    var top = y
+    if (title && firstPage) {
+        if (firstTop.isNaN()) {
+            top = if (empty || single) maxOf((visible - block) / 2, titleTop.toFloat()) else y + titleTop
+        } else if (empty) {
+            data[0] = if (firstTop < block + titleTop) firstTop - titleTop else block
+            top -= data[0]
+        }
+    }
+    data[1] = top
+    for (line in 0 until lines) {
+        val index = 3 + line * 3
+        val last = line == lines - 1
+        val alignment = when {
+            title && (centered || empty || volume || single) -> LineAlignment.CENTER
+            !title && line == 0 && first && !last && justify -> LineAlignment.INDENTED_JUSTIFIED
+            !title && line == 0 && (first || last) -> LineAlignment.INDENTED
+            !last && justify -> LineAlignment.JUSTIFIED
+            else -> LineAlignment.NATURAL
+        }
+        data[index] = alignment.ordinal.toFloat()
+        if (top + height > visible || top + height == -1f) {
+            data[index + 1] = 1f
+            top = 0f
+        }
+        top += height * spacing
+        data[index + 2] = top
+    }
+    data[2] = top + height * gap / 10f
+    return ParagraphPlan(data)
+}

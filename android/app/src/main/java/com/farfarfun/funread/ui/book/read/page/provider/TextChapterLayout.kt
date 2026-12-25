@@ -5,6 +5,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.farfarfun.funread.api.imageFrame
+import com.farfarfun.funread.api.LineAlignment
+import com.farfarfun.funread.api.paragraphPlan
 import com.farfarfun.funread.api.columnEdges
 import com.farfarfun.funread.api.measuredClusters
 import com.farfarfun.funread.constant.AppLog
@@ -378,97 +380,41 @@ class TextChapterLayout(
         } else {
             StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
         }
-        durY = when {
-            //标题y轴居中
-            emptyContent && textPages.isEmpty() -> {
-                val textPage = pendingTextPage
-                if (textPage.lineSize == 0) {
-                    val ty = (visibleHeight - layout.lineCount * textHeight) / 2
-                    if (ty > titleTopSpacing) ty else titleTopSpacing.toFloat()
-                } else {
-                    var textLayoutHeight = layout.lineCount * textHeight
-                    val fistLine = textPage.getLine(0)
-                    if (fistLine.lineTop < textLayoutHeight + titleTopSpacing) {
-                        textLayoutHeight = fistLine.lineTop - titleTopSpacing
-                    }
-                    textPage.lines.forEach {
-                        it.lineTop -= textLayoutHeight
-                        it.lineBase -= textLayoutHeight
-                        it.lineBottom -= textLayoutHeight
-                    }
-                    durY - textLayoutHeight
-                }
+        val plan = paragraphPlan(
+            layout.lineCount, textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
+            titleTopSpacing, textPages.isEmpty(), pendingTextPage.lines.firstOrNull()?.lineTop ?: Float.NaN,
+            isTitle, isMiddleTitle, isVolumeTitle, emptyContent,
+            imageStyle?.uppercase() == Book.imgStyleSingle, isFirstLine, textFullJustify
+        )
+        if (plan.shift != 0f) {
+            pendingTextPage.lines.forEach {
+                it.lineTop -= plan.shift
+                it.lineBase -= plan.shift
+                it.lineBottom -= plan.shift
             }
-
-            isTitle && textPages.isEmpty() && pendingTextPage.lines.isEmpty() -> {
-                when (imageStyle?.uppercase()) {
-                    Book.imgStyleSingle -> {
-                        val ty = (visibleHeight - layout.lineCount * textHeight) / 2
-                        if (ty > titleTopSpacing) ty else titleTopSpacing.toFloat()
-                    }
-
-                    else -> durY + titleTopSpacing
-                }
-            }
-
-            else -> durY
         }
+        durY = plan.start
         for (lineIndex in 0 until layout.lineCount) {
             val textLine = TextLine(isTitle = isTitle)
-            prepareNextPageIfNeed(durY + textHeight)
+            if (plan.advance(lineIndex)) prepareNextPageIfNeed()
             val lineStart = layout.getLineStart(lineIndex)
             val lineEnd = layout.getLineEnd(lineIndex)
             val lineText = text.substring(lineStart, lineEnd)
             val (words, widths) = measureTextSplit(lineText, widthsArray, lineStart)
             val desiredWidth = widths.fastSum()
             textLine.text = lineText
-            when {
-                lineIndex == 0 && layout.lineCount > 1 && !isTitle && isFirstLine -> {
-                    //多行的第一行 非标题
-                    addCharsToLineFirst(
-                        book, absStartX, textLine, words, textPaint,
-                        desiredWidth, widths, srcList
-                    )
-                }
-
-                lineIndex == layout.lineCount - 1 -> {
-                    //最后一行、单行
-                    //标题x轴居中
-                    val startX = if (
-                        isTitle &&
-                        (isMiddleTitle || emptyContent || isVolumeTitle
-                                || imageStyle?.uppercase() == Book.imgStyleSingle)
-                    ) {
-                        (visibleWidth - desiredWidth) / 2
-                    } else {
-                        0f
-                    }
-                    addCharsToLineNatural(
-                        book, absStartX, textLine, words,
-                        startX, !isTitle && lineIndex == 0, widths, srcList
-                    )
-                }
-
-                else -> {
-                    if (
-                        isTitle &&
-                        (isMiddleTitle || emptyContent || isVolumeTitle
-                                || imageStyle?.uppercase() == Book.imgStyleSingle)
-                    ) {
-                        //标题居中
-                        val startX = (visibleWidth - desiredWidth) / 2
-                        addCharsToLineNatural(
-                            book, absStartX, textLine, words,
-                            startX, false, widths, srcList
-                        )
-                    } else {
-                        //中间行
-                        addCharsToLineMiddle(
-                            book, absStartX, textLine, words, textPaint,
-                            desiredWidth, 0f, widths, srcList
-                        )
-                    }
-                }
+            when (val alignment = plan.alignment(lineIndex)) {
+                LineAlignment.INDENTED_JUSTIFIED -> addCharsToLineFirst(
+                    book, absStartX, textLine, words, textPaint, desiredWidth, widths, srcList
+                )
+                LineAlignment.JUSTIFIED -> addCharsToLineMiddle(
+                    book, absStartX, textLine, words, textPaint, desiredWidth, 0f, widths, srcList
+                )
+                else -> addCharsToLineNatural(
+                    book, absStartX, textLine, words,
+                    if (alignment == LineAlignment.CENTER) (visibleWidth - desiredWidth) / 2 else 0f,
+                    alignment == LineAlignment.INDENTED, widths, srcList
+                )
             }
             if (doublePage) {
                 textLine.isLeftLine = absStartX < viewWidth / 2
@@ -478,12 +424,12 @@ class TextChapterLayout(
             textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = pendingTextPage
             textPage.addLine(textLine)
-            durY += textHeight * lineSpacingExtra
+            durY = plan.after(lineIndex)
             if (textPage.height < durY) {
                 textPage.height = durY
             }
         }
-        durY += textHeight * paragraphSpacing / 10f
+        durY = plan.end
     }
 
     private fun calcTextLinePosition(
@@ -521,13 +467,6 @@ class TextChapterLayout(
         srcList: LinkedList<String>?
     ) {
         var x = 0f
-        if (!textFullJustify) {
-            addCharsToLineNatural(
-                book, absStartX, textLine, words,
-                x, true, textWidths, srcList
-            )
-            return
-        }
         val bodyIndent = paragraphIndent
         repeat(bodyIndent.length) {
             val x1 = x + indentCharWidth
@@ -568,13 +507,6 @@ class TextChapterLayout(
         textWidths: List<Float>,
         srcList: LinkedList<String>?
     ) {
-        if (!textFullJustify) {
-            addCharsToLineNatural(
-                book, absStartX, textLine, words,
-                startX, false, textWidths, srcList
-            )
-            return
-        }
         val edges = columnEdges(words, textWidths, startX, absStartX, visibleWidth,
             asynchronous = true, residual = visibleWidth - desiredWidth)
         textLine.startX = absStartX + startX
