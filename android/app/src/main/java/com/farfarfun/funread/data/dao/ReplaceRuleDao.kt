@@ -89,7 +89,7 @@ interface ReplaceRuleDao {
     @Query("UPDATE replace_rules SET isEnabled = :value WHERE id = :key")
     fun enable(key: Long, value: Boolean)
 
-    @Query("UPDATE replace_rules SET `order` = :value WHERE id = :key")
+    @Query("UPDATE replace_rules SET sortOrder = :value WHERE id = :key")
     fun upOrder(key: Long, value: Int)
 
     @Query("UPDATE replace_rules SET `group` = :value WHERE id = :key")

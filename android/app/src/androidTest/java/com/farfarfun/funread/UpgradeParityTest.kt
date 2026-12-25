@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.setShelfUpdates
+import com.farfarfun.funread.api.reorderReplaceRules
+import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.api.saveDictionaryRule
 import com.farfarfun.funread.api.saveTocRule
 import com.farfarfun.funread.api.enableDictRules
@@ -325,6 +327,18 @@ class UpgradeParityTest {
     }
 
     private fun checkRuleWrites() {
+        val replacements = appDb.replaceRuleDao
+        val replacement = ReplaceRule(id = -9007199254741001L, name = "CI stale rule")
+        check(replacements.findById(replacement.id) == null)
+        try {
+            replacements.insert(replacement.copy(pattern = "new"))
+            reorderReplaceRules(mapOf(replacement to 32))
+            val stored = checkNotNull(replacements.findById(replacement.id))
+            check(stored.order == 32 && stored.pattern == "new")
+        } finally {
+            replacements.delete(replacement)
+        }
+
         val dict = appDb.dictRuleDao
         val row = DictRule(name = "CI stale dictionary")
         check(dict.getByName(row.name) == null)
