@@ -4,7 +4,7 @@ import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
+import com.farfarfun.funread.api.tipLayout
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -26,8 +26,7 @@ class ReaderTipsParityTest {
             }
             expected[6] = if (header == 1 || (header != 2 && hide)) 1 else 0
             expected[7] = if (footer == 1) 0 else 1
-            assertTrue(NativeCore.tipLayout(layout, hide))
-            assertArrayEquals(expected, layout)
+            assertArrayEquals(expected, tipLayout(layout, hide))
         }
         assertFalse(NativeCore.tipLayout(IntArray(7), true))
         assertFalse(NativeCore.tipLayout(IntArray(9), false))

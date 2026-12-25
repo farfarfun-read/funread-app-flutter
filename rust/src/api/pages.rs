@@ -48,9 +48,167 @@ pub(crate) fn bottom_offsets(
     result
 }
 
+pub(crate) fn image_frame(
+    [width, height]: [i32; 2],
+    [column, page]: [i32; 2],
+    y: f32,
+    full: bool,
+    single: bool,
+    asynchronous: bool,
+    scroll: bool,
+) -> [f32; 5] {
+    let (mut w, mut h) = (width, height);
+    if full || single || w > column {
+        h = h.wrapping_mul(column) / w;
+        w = column;
+    }
+    // Only the asynchronous paginated layout fits a FULL image to the remaining page.
+    let fit = !full || (asynchronous && !scroll && h as f32 > page as f32 - y);
+    if fit && h > page {
+        w = w.wrapping_mul(page) / h;
+        h = page;
+    }
+    let bottom = y + h as f32;
+    let advance = if single {
+        y > 0.0
+    } else {
+        fit && (bottom > page as f32 || (asynchronous && bottom == -1.0))
+    };
+    let top = if single && h < page {
+        page.wrapping_sub(h) as f32 / 2.0
+    } else if advance {
+        0.0
+    } else {
+        y
+    };
+    let left = if column > w {
+        column.wrapping_sub(w) as f32 / 2.0
+    } else {
+        0.0
+    };
+    [
+        left,
+        left + w as f32,
+        top,
+        top + h as f32,
+        if advance { 1.0 } else { 0.0 },
+    ]
+}
+
+// A missing chapter has -1 pages. Zero means layout may still be running.
+pub(crate) fn turn(
+    forward: bool,
+    index: i32,
+    pages: i32,
+    complete: bool,
+    (has_neighbor, loaded, neighbor_complete): (bool, bool, bool),
+    scroll: bool,
+) -> i32 {
+    if pages < -1 {
+        return 0;
+    }
+    if forward {
+        if pages >= 0 && index < pages - 1 {
+            return i32::from(index >= 0);
+        }
+        if !has_neighbor || (pages >= 0 && !complete) {
+            return 0;
+        }
+        if !loaded && (pages < 0 || scroll) {
+            return 0;
+        }
+    } else if index > 0 {
+        return i32::from(pages >= 0);
+    } else if !has_neighbor || (!loaded && pages < 0) || (loaded && !neighbor_complete) {
+        return 0;
+    }
+    2
+}
+
+pub(crate) fn bounds(
+    width: i32,
+    height: i32,
+    double: bool,
+    mut margins: [i32; 4],
+    horizontal: i32,
+    vertical: i32,
+) -> [i32; 9] {
+    let [left, top, right, bottom] = margins;
+    // v1.3.1 checks against the full screen even in two-column mode.
+    let reset = left >= width.wrapping_sub(right) || top >= height.wrapping_sub(bottom);
+    if reset {
+        margins = [horizontal, vertical, horizontal, vertical];
+    }
+    let [left, top, right, bottom] = margins;
+    let column = if double { width / 2 } else { width };
+    [
+        left,
+        top,
+        right,
+        bottom,
+        column.wrapping_sub(left).wrapping_sub(right),
+        height.wrapping_sub(top).wrapping_sub(bottom),
+        width.wrapping_sub(right),
+        height.wrapping_sub(bottom),
+        i32::from(reset),
+    ]
+}
+
+pub(crate) fn double_page(
+    mode: i32,
+    wide: bool,
+    tablet: bool,
+    animation: i32,
+    current: bool,
+) -> bool {
+    match mode {
+        0 => false,
+        1 => true,
+        2 => wide && animation != 3,
+        3 => (wide || tablet) && animation != 3,
+        _ => current,
+    }
+}
+
+pub(crate) fn set_tip(slots: &mut [i32; 6], index: usize, value: i32) {
+    // A non-empty item may appear only once across both the header and the footer.
+    if value != 0 {
+        for slot in slots.iter_mut() {
+            if *slot == value {
+                *slot = 0;
+            }
+        }
+    }
+    slots[index] = value;
+}
+
+pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
+    for i in 0..6 {
+        let tip = data[i];
+        if tip != 0 && (!(1..=11).contains(&tip) || data[..i].contains(&tip)) {
+            data[i] = -1;
+        }
+    }
+    data[6] = match data[6] {
+        1 => 1,
+        2 => 0,
+        _ => i32::from(hide_status_bar),
+    };
+    data[7] = i32::from(data[7] != 1);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_spreads_exclude_scrolling_but_forced_spreads_do_not() {
+        assert!(double_page(1, false, false, 3, false));
+        assert!(!double_page(2, true, false, 3, true));
+        assert!(!double_page(2, false, true, 0, true));
+        assert!(double_page(3, false, true, 0, false));
+        assert!(double_page(-1, false, false, 0, true));
+    }
 
     #[test]
     fn page_offset_lookup_keeps_utf16_positions_and_first_midpoint() {

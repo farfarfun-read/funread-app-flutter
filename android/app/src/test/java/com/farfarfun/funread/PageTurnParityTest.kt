@@ -1,7 +1,8 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.ui.book.read.page.provider.legacyPageTurn
+import com.farfarfun.funread.api.legacyPageTurn
+import com.farfarfun.funread.api.pageTurn
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ class PageTurnParityTest {
                 for (flags in 0 until 64) {
                     fun bit(n: Int) = flags and (1 shl n) != 0
                     val expected = legacyPageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))
-                    val actual = NativeCore.pageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))
+                    val actual = pageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))
                     assertEquals("index=$index pages=$pages flags=$flags", expected, actual)
                 }
             }

@@ -123,15 +123,9 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                                 val index = requireNotNull(call.argument<Int>("slot"))
                                 require(index in slots.indices)
                                 val value = tipValues[i]
-                                val updated = if (NativeCore.available) {
-                                    NativeCore.tipSlots(IntArray(slots.size) { slots[it].get() }, index, value)
-                                } else null
-                                if (updated != null) {
-                                    slots.forEachIndexed { j, slot -> slot.set(updated[j]) }
-                                } else {
-                                    if (value != none) slots.forEach { if (it.get() == value) it.set(none) }
-                                    slots[index].set(value)
-                                }
+                                val current = IntArray(slots.size) { slots[it].get() }
+                                val updated = checkNotNull(NativeCore.tipSlots(current, index, value))
+                                slots.forEachIndexed { j, slot -> slot.set(updated[j]) }
                             }
                             "color", "dividerColor" -> {
                                 val text = field == "color"

@@ -15,7 +15,8 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.useDoublePage
+import com.farfarfun.funread.api.pageBounds
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.utils.RealPathUtil
@@ -311,60 +312,26 @@ object ChapterProvider {
      * 更新绘制尺寸
      */
     fun upLayout() {
-        when (AppConfig.doublePageHorizontal) {
-            "0" -> doublePage = false
-            "1" -> doublePage = true
-            "2" -> {
-                doublePage = (viewWidth > viewHeight)
-                        && ReadBook.pageAnim() != 3
-            }
+        doublePage = useDoublePage(
+            AppConfig.doublePageHorizontal, viewWidth > viewHeight, appCtx.isPad, ReadBook.pageAnim(), doublePage
+        )
+        if (viewWidth <= 0 || viewHeight <= 0) return
 
-            "3" -> {
-                doublePage = (viewWidth > viewHeight || appCtx.isPad)
-                        && ReadBook.pageAnim() != 3
-            }
-        }
-
-        if (viewWidth <= 0 || viewHeight <= 0) {
-            return
-        }
-
-        paddingLeft = ReadBookConfig.paddingLeft.dpToPx()
-        paddingTop = ReadBookConfig.paddingTop.dpToPx()
-        paddingRight = ReadBookConfig.paddingRight.dpToPx()
-        paddingBottom = ReadBookConfig.paddingBottom.dpToPx()
-        val bounds = if (NativeCore.available) {
-            NativeCore.pageBounds(
-                viewWidth, viewHeight, doublePage,
-                intArrayOf(paddingLeft, paddingTop, paddingRight, paddingBottom),
-                20.dpToPx(), 5.dpToPx()
-            )
-        } else null
-        val reset = if (bounds != null) {
-            paddingLeft = bounds[0]
-            paddingTop = bounds[1]
-            paddingRight = bounds[2]
-            paddingBottom = bounds[3]
-            visibleWidth = bounds[4]
-            visibleHeight = bounds[5]
-            visibleRight = bounds[6]
-            visibleBottom = bounds[7]
-            bounds[8] != 0
-        } else {
-            val invalid = paddingLeft >= viewWidth - paddingRight || paddingTop >= viewHeight - paddingBottom
-            if (invalid) {
-                paddingLeft = 20.dpToPx()
-                paddingTop = 5.dpToPx()
-                paddingRight = paddingLeft
-                paddingBottom = paddingTop
-            }
-            visibleWidth = (if (doublePage) viewWidth / 2 else viewWidth) - paddingLeft - paddingRight
-            visibleHeight = viewHeight - paddingTop - paddingBottom
-            visibleRight = viewWidth - paddingRight
-            visibleBottom = paddingTop + visibleHeight
-            invalid
-        }
-        if (reset) AppLog.put("边距设置过大，请重新设置", toast = true)
+        val bounds = pageBounds(
+            viewWidth, viewHeight, doublePage,
+            intArrayOf(ReadBookConfig.paddingLeft.dpToPx(), ReadBookConfig.paddingTop.dpToPx(),
+                ReadBookConfig.paddingRight.dpToPx(), ReadBookConfig.paddingBottom.dpToPx()),
+            20.dpToPx(), 5.dpToPx()
+        )
+        paddingLeft = bounds[0]
+        paddingTop = bounds[1]
+        paddingRight = bounds[2]
+        paddingBottom = bounds[3]
+        visibleWidth = bounds[4]
+        visibleHeight = bounds[5]
+        visibleRight = bounds[6]
+        visibleBottom = bounds[7]
+        if (bounds[8] != 0) AppLog.put("边距设置过大，请重新设置", toast = true)
 
         visibleRect.set(
             paddingLeft.toFloat(),

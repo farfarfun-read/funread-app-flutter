@@ -101,6 +101,7 @@ internal object NativeCore {
         width: Int, height: Int, column: Int, page: Int, y: Float,
         full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
     ): FloatArray?
+    external fun doublePage(mode: Int, wide: Boolean, tablet: Boolean, animation: Int, current: Boolean): Boolean
     external fun pageBounds(
         width: Int, height: Int, double: Boolean, padding: IntArray, horizontal: Int, vertical: Int
     ): IntArray?

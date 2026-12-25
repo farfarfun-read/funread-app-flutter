@@ -1,4 +1,4 @@
-use crate::api::pages::bottom_offsets;
+use crate::api::pages;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
 use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
 use jni::JNIEnv;
@@ -23,42 +23,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageFrame(
     if width <= 0 || height <= 0 || column <= 0 || page <= 0 {
         return ptr::null_mut();
     }
-    let (mut w, mut h) = (width, height);
-    if full != 0 || single != 0 || w > column {
-        h = h.wrapping_mul(column) / w;
-        w = column;
-    }
-    // Only the asynchronous paginated layout fits a FULL image to the remaining page.
-    let fit = full == 0 || (asynchronous != 0 && scroll == 0 && h as f32 > page as f32 - y);
-    if fit && h > page {
-        w = w.wrapping_mul(page) / h;
-        h = page;
-    }
-    let bottom = y + h as f32;
-    let advance = if single != 0 {
-        y > 0.0
-    } else {
-        fit && (bottom > page as f32 || (asynchronous != 0 && bottom == -1.0))
-    };
-    let top = if single != 0 && h < page {
-        page.wrapping_sub(h) as f32 / 2.0
-    } else if advance {
-        0.0
-    } else {
-        y
-    };
-    let left = if column > w {
-        column.wrapping_sub(w) as f32 / 2.0
-    } else {
-        0.0
-    };
-    let frame = [
-        left,
-        left + w as f32,
-        top,
-        top + h as f32,
-        if advance { 1.0 } else { 0.0 },
-    ];
+    let frame = pages::image_frame(
+        [width, height],
+        [column, page],
+        y,
+        full != 0,
+        single != 0,
+        asynchronous != 0,
+        scroll != 0,
+    );
     let Ok(out) = env.new_float_array(5) else {
         return ptr::null_mut();
     };
@@ -82,15 +55,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
             return None;
         }
         env.get_int_array_region(&current, 0, &mut slots).ok()?;
-        // A non-empty item may appear only once across both the header and the footer.
-        if value != 0 {
-            for slot in &mut slots {
-                if *slot == value {
-                    *slot = 0;
-                }
-            }
-        }
-        slots[index as usize] = value;
+        pages::set_tip(&mut slots, index as usize, value);
         let out = env.new_int_array(6).ok()?;
         env.set_int_array_region(&out, 0, &slots).ok()?;
         Some(out.into_raw())
@@ -112,18 +77,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipLayout(
     {
         return 0;
     }
-    for i in 0..6 {
-        let tip = data[i];
-        if tip != 0 && (!(1..=11).contains(&tip) || data[..i].contains(&tip)) {
-            data[i] = -1;
-        }
-    }
-    data[6] = match data[6] {
-        1 => 1,
-        2 => 0,
-        _ => i32::from(hide_status_bar != 0),
-    };
-    data[7] = i32::from(data[7] != 1);
+    pages::tip_layout(&mut data, hide_status_bar != 0);
     env.set_int_array_region(&layout, 0, &data).is_ok() as jboolean
 }
 
@@ -141,28 +95,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     neighbor_complete: jboolean,
     scroll: jboolean,
 ) -> jint {
-    if pages < -1 {
-        return 0;
-    }
-    if forward != 0 {
-        if pages >= 0 && index < pages - 1 {
-            return i32::from(index >= 0);
-        }
-        if has_neighbor == 0 || (pages >= 0 && complete == 0) {
-            return 0;
-        }
-        if loaded == 0 && (pages < 0 || scroll != 0) {
-            return 0;
-        }
-    } else if index > 0 {
-        return i32::from(pages >= 0);
-    } else if has_neighbor == 0
-        || (loaded == 0 && pages < 0)
-        || (loaded != 0 && neighbor_complete == 0)
-    {
-        return 0;
-    }
-    2
+    pages::turn(
+        forward != 0,
+        index,
+        pages,
+        complete != 0,
+        (has_neighbor != 0, loaded != 0, neighbor_complete != 0),
+        scroll != 0,
+    )
 }
 
 #[unsafe(no_mangle)]
@@ -315,6 +255,19 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_doublePage(
+    _env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+    wide: jboolean,
+    tablet: jboolean,
+    animation: jint,
+    current: jboolean,
+) -> jboolean {
+    pages::double_page(mode, wide != 0, tablet != 0, animation, current != 0) as jboolean
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
     env: JNIEnv,
     _object: JObject,
@@ -331,25 +284,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
         }
         let mut margins = [0; 4];
         env.get_int_array_region(&padding, 0, &mut margins).ok()?;
-        let [left, top, right, bottom] = margins;
-        // v1.3.1 checks against the full screen even in two-column mode.
-        let reset = left >= width.wrapping_sub(right) || top >= height.wrapping_sub(bottom);
-        if reset {
-            margins = [horizontal, vertical, horizontal, vertical];
-        }
-        let [left, top, right, bottom] = margins;
-        let column = if double != 0 { width / 2 } else { width };
-        let values = [
-            left,
-            top,
-            right,
-            bottom,
-            column.wrapping_sub(left).wrapping_sub(right),
-            height.wrapping_sub(top).wrapping_sub(bottom),
-            width.wrapping_sub(right),
-            height.wrapping_sub(bottom),
-            i32::from(reset),
-        ];
+        let values = pages::bounds(width, height, double != 0, margins, horizontal, vertical);
         let output = env.new_int_array(values.len() as i32).ok()?;
         env.set_int_array_region(&output, 0, &values).ok()?;
         Some(output.into_raw())
@@ -425,7 +360,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets
     edge: jint,
 ) -> jfloatArray {
     let result = (|| {
-        let offsets = bottom_offsets(count.try_into().ok()?, top, bottom, step, height, edge);
+        let count = count.try_into().ok()?;
+        let offsets = pages::bottom_offsets(count, top, bottom, step, height, edge);
         let output = env.new_float_array(offsets.len() as i32).ok()?;
         env.set_float_array_region(&output, 0, &offsets).ok()?;
         Some(output.into_raw())

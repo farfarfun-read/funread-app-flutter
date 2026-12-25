@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.farfarfun.funread.api.imageFrame
 import com.farfarfun.funread.api.columnEdges
 import com.farfarfun.funread.api.measuredClusters
 import com.farfarfun.funread.constant.AppLog
@@ -322,7 +323,7 @@ class TextChapterLayout(
         imageStyle: String?,
     ) {
         val size = ImageProvider.getImageSize(book, src, ReadBook.bookSource)
-        if (size.width > 0 && size.height > 0) {
+        if (size.width > 0 && size.height > 0 && visibleWidth > 0 && visibleHeight > 0) {
             prepareNextPageIfNeed(durY)
             val (start, end, top, bottom, advance) = imageFrame(
                 size.width, size.height, visibleWidth, visibleHeight, durY, imageStyle,

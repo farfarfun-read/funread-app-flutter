@@ -4,7 +4,9 @@ import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.OriginalZhLines
 import com.farfarfun.funread.api.columnEdges
-import com.farfarfun.funread.ui.book.read.page.provider.imageFrame
+import com.farfarfun.funread.api.imageFrame
+import com.farfarfun.funread.api.pageBounds
+import com.farfarfun.funread.api.useDoublePage
 import com.farfarfun.funread.api.measuredClusters
 import com.farfarfun.funread.api.breakZhLines
 import kotlin.math.abs
@@ -169,6 +171,24 @@ class ZhLinesTest {
     }
 
     @Test
+    fun spreadSettingsKeepForcedAutomaticAndMissingModesDistinct() {
+        assumeTrue(NativeCore.available)
+        for (flags in 0 until 16) {
+            val wide = flags and 1 != 0
+            val tablet = flags and 2 != 0
+            val scroll = flags and 4 != 0
+            val current = flags and 8 != 0
+            fun spread(mode: String?) = useDoublePage(mode, wide, tablet, if (scroll) 3 else 0, current)
+            assertEquals(false, spread("0"))
+            assertEquals(true, spread("1"))
+            assertEquals(wide && !scroll, spread("2"))
+            assertEquals((wide || tablet) && !scroll, spread("3"))
+            assertEquals(current, spread(null))
+            assertEquals(current, spread("01"))
+        }
+    }
+
+    @Test
     fun pageBoundsKeepTheFullScreenPaddingCheckInDoublePageMode() {
         assumeTrue(NativeCore.available)
         val sizes = listOf(1, 319, 320, 1081)
@@ -181,7 +201,7 @@ class ZhLinesTest {
                 val column = if (double) width / 2 else width
                 val expected = intArrayOf(left, top, right, bottom, column - left - right,
                     height - top - bottom, width - right, top + (height - top - bottom), if (reset) 1 else 0)
-                assertArrayEquals(expected, NativeCore.pageBounds(width, height, double, input, 20, 5))
+                assertArrayEquals(expected, pageBounds(width, height, double, input, 20, 5))
             }
         }
         assertEquals(null, NativeCore.pageBounds(360, 640, false, intArrayOf(4, 5), 20, 5))

@@ -102,3 +102,4 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。
 - 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标、应用偏移并绘制，旧版兼容计算仅在 legacy。
 - 中文标点断行、字簇、字间距和溢出调整在 rust/src/api/typography.rs。Android 提供字体测量和 Layout 适配，原版断行仅供 legacy 与 JVM 测试。ReadBook 的两处入口均使用 TextChapterLayout，已删除未被调用的同步排版器。
+- 双页模式、边距、插图定位、相邻章节切换与页眉页脚显示归入 api/pages.rs。平台给出屏幕尺寸、平板标识和字体单位，应用结果并执行翻章。页眉页脚配置弹窗的自定义颜色仍为 Android。
