@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.data.entities.BaseSource
-import com.farfarfun.funread.help.RuleComplete
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.utils.getClipText
 import com.farfarfun.funread.utils.printOnDebug
@@ -69,7 +68,4 @@ abstract class SourceEditViewModel<T : BaseSource>(
     fun clearCookie(url: String) {
         execute { CookieStore.removeCookie(url) }
     }
-
-    fun ruleComplete(rule: String?, preRule: String? = null, type: Int = 1) =
-        if (autoComplete) RuleComplete.autoComplete(rule, preRule, type) else rule
 }

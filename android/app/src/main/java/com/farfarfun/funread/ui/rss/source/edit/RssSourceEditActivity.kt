@@ -5,7 +5,9 @@ import android.view.Menu
 import android.view.MenuItem
 import com.farfarfun.funread.base.SourceFields
 import com.farfarfun.funread.base.SourceEditor
-import com.farfarfun.funread.base.SourceOptions
+import com.farfarfun.funread.api.SourceOptions
+import com.farfarfun.funread.api.rssSourceDraft
+import com.farfarfun.funread.base.draftFields
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
@@ -29,7 +31,6 @@ import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.imeHeight
 import com.farfarfun.funread.utils.isContentScheme
-import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.sendToClip
@@ -244,71 +245,10 @@ class RssSourceEditActivity :
         selectEditorTab(0)
     }
 
-    private fun getRssSource(): RssSource {
-        val source = viewModel.source?.copy() ?: RssSource()
-        val options = fields.options
-        source.enabled = options.enabled
-        source.enabledCookieJar = options.cookies
-        source.singleUrl = options.explore
-        sourceEntities.forEach {
-            it.value = it.value?.takeIf { s -> s.isNotBlank() }
-            when (it.key) {
-                "sourceName" -> source.sourceName = it.value ?: ""
-                "sourceUrl" -> source.sourceUrl = it.value ?: ""
-                "sourceIcon" -> source.sourceIcon = it.value ?: ""
-                "sourceGroup" -> source.sourceGroup = it.value
-                "sourceComment" -> source.sourceComment = it.value
-                "loginUrl" -> source.loginUrl = it.value
-                "loginUi" -> source.loginUi = it.value
-                "loginCheckJs" -> source.loginCheckJs = it.value
-                "coverDecodeJs" -> source.coverDecodeJs = it.value
-                "header" -> source.header = it.value
-                "variableComment" -> source.variableComment = it.value
-                "concurrentRate" -> source.concurrentRate = it.value
-                "sortUrl" -> source.sortUrl = it.value
-                "jsLib" -> source.jsLib = it.value
-            }
-        }
-        listEntities.forEach {
-            it.value = it.value?.takeIf { s -> s.isNotBlank() }
-            when (it.key) {
-                "ruleArticles" -> source.ruleArticles = it.value
-                "ruleNextPage" -> source.ruleNextPage =
-                    viewModel.ruleComplete(it.value, source.ruleArticles, 2)
-
-                "ruleTitle" -> source.ruleTitle =
-                    viewModel.ruleComplete(it.value, source.ruleArticles)
-
-                "rulePubDate" -> source.rulePubDate =
-                    viewModel.ruleComplete(it.value, source.ruleArticles)
-
-                "ruleDescription" -> source.ruleDescription =
-                    viewModel.ruleComplete(it.value, source.ruleArticles)
-
-                "ruleImage" -> source.ruleImage =
-                    viewModel.ruleComplete(it.value, source.ruleArticles, 3)
-
-                "ruleLink" -> source.ruleLink =
-                    viewModel.ruleComplete(it.value, source.ruleArticles)
-            }
-        }
-        webViewEntities.forEach {
-            it.value = it.value?.takeIf { s -> s.isNotBlank() }
-            when (it.key) {
-                "enableJs" -> source.enableJs = it.value.isTrue()
-                "loadWithBaseUrl" -> source.loadWithBaseUrl = it.value.isTrue()
-                "ruleContent" -> source.ruleContent =
-                    viewModel.ruleComplete(it.value, source.ruleArticles)
-
-                "style" -> source.style = it.value
-                "injectJs" -> source.injectJs = it.value
-                "contentWhitelist" -> source.contentWhitelist = it.value
-                "contentBlacklist" -> source.contentBlacklist = it.value
-                "shouldOverrideUrlLoading" -> source.shouldOverrideUrlLoading = it.value
-            }
-        }
-        return source
-    }
+    private fun getRssSource() = rssSourceDraft(
+        viewModel.source, fields.options, viewModel.autoComplete,
+        sourceEntities.draftFields(), listEntities.draftFields(), webViewEntities.draftFields()
+    )
 
     private fun setSourceVariable() {
         viewModel.save(getRssSource()) { source ->

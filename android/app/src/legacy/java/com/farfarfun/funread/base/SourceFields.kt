@@ -1,5 +1,6 @@
 package com.farfarfun.funread.base
 
+import com.farfarfun.funread.api.SourceOptions
 import android.annotation.SuppressLint
 import android.widget.EditText
 import android.widget.CheckBox
@@ -32,12 +33,12 @@ class SourceFields private constructor(private val activity: FragmentActivity) :
         fun attach(activity: FragmentActivity) = SourceFields(activity)
     }
 
-    private val recycler = activity.findViewById<RecyclerView>(R.id.recycler_view)
-    private val tabs = activity.findViewById<TabLayout>(R.id.tab_layout)
+    private val recycler = checkNotNull(activity.findViewById<RecyclerView>(R.id.recycler_view))
+    private val tabs = checkNotNull(activity.findViewById<TabLayout>(R.id.tab_layout))
     private val editor = activity as SourceEditor
-    private val enabled = activity.findViewById<CheckBox>(R.id.cb_is_enable)
-    private val extra = activity.findViewById<CheckBox>(if (editor.rssEditor) R.id.cb_single_url else R.id.cb_is_enable_explore)
-    private val cookies = activity.findViewById<CheckBox>(R.id.cb_is_enable_cookie)
+    private val enabled = checkNotNull(activity.findViewById<CheckBox>(R.id.cb_is_enable))
+    private val extra = checkNotNull(activity.findViewById<CheckBox>(if (editor.rssEditor) R.id.cb_single_url else R.id.cb_is_enable_explore))
+    private val cookies = checkNotNull(activity.findViewById<CheckBox>(R.id.cb_is_enable_cookie))
     private val type = activity.findViewById<Spinner>(R.id.sp_type)
 
     internal val options get() = SourceOptions(enabled.isChecked, extra.isChecked, cookies.isChecked,

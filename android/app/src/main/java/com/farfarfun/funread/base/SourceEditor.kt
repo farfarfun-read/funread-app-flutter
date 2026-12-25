@@ -1,5 +1,7 @@
 package com.farfarfun.funread.base
 
+import com.farfarfun.funread.api.DraftFields
+import com.farfarfun.funread.ui.widget.text.EditEntity
 import android.content.Context
 import android.view.Menu
 import com.farfarfun.funread.R
@@ -17,4 +19,4 @@ internal fun Context.sourceTabs(rss: Boolean) = if (rss) {
         R.string.source_tab_info, R.string.source_tab_toc, R.string.source_tab_content).map { getString(it) }
 }
 
-internal data class SourceOptions(val enabled: Boolean, val explore: Boolean, val cookies: Boolean, val type: Int = 0)
+internal fun List<EditEntity>.draftFields() = DraftFields(associate { it.key to it.value })

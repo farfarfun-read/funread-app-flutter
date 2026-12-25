@@ -416,3 +416,7 @@ ReaderCover 替代详情及书籍编辑的 AndroidView。默认封面由平台�
 书源和 RSS 共用 SourceFieldsPanel 的标题、保存、调试、动态菜单、开关与分页。SourceFields 校验选项版本和页号，切页时保留上一页末次输入的归属，载入新的源时重置第一页。原生布局及 TabLayout 限于 legacy，HTTP TTS 复用独立表单模式。键盘工具及字段绑定仍由宿主维护。
 
 EditorImport 按 Rust editor_input 的结果路由书源、RSS、HTTP 朗读草稿。仅书源跟随链接，重复链接终止，数组取首项，RSS 仅接收对象。共用 SourceEditViewModel 让解析在 IO 执行，结果回主线程。SourceRequests 在新导入、保存和退出时撤销未完成的导入。Web 和本地保存共用 Rust source_fields 校验。Gson、旧版规则转换和 HTTP 仍由现有适配器执行。
+
+### 编辑表单与草稿
+
+书源六页和 RSS 三页只传各自的键值与选项。过渡期 API SourceDraft 将字段投影到 Room 实体副本，按列表、详情、目录和正文传递前置规则，复用 Rust complete 与 ruleFlag。未编辑的排序、RSS 登录检查和隐藏的更新时间规则保留。原版重建规则时会清掉隐藏的更新时间。菜单查询不再改写表单。字段映射及少数复杂规则的正则回退仍在 Kotlin，尚未完成 Rust 迁移。
