@@ -10,6 +10,17 @@ pub(crate) fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
     }
 }
 
+// Replacing a source releases its old rows first. Reject an oversized entry as a whole.
+pub(crate) fn candidate_cache(used: i32, previous: i32, incoming: i32) -> i32 {
+    if !(0..=used).contains(&previous) || incoming <= 0 {
+        return -1;
+    }
+    (used - previous)
+        .checked_add(incoming)
+        .filter(|&n| n <= 30_000)
+        .unwrap_or(-1)
+}
+
 pub(crate) fn candidate_chapter(text: &[u16]) -> i32 {
     let [91, tail @ ..] = text else { return -1 };
     let mut value = 0i32;
@@ -220,6 +231,15 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn candidate_cache_charges_replacements_once() {
+        assert_eq!(candidate_cache(29_999, 0, 1), 30_000);
+        assert_eq!(candidate_cache(29_999, 0, 2), -1);
+        assert_eq!(candidate_cache(30_000, 300, 120), 29_820);
+        assert_eq!(candidate_cache(10, 0, i32::MAX), -1);
+        assert_eq!(candidate_cache(5, 6, 1), -1);
+    }
 
     #[test]
     fn source_search_depth_and_saved_chapter_prefix() {

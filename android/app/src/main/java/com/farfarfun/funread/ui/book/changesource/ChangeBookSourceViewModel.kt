@@ -18,7 +18,7 @@ import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
-import com.farfarfun.funread.help.book.primaryStr
+import com.farfarfun.funread.api.SourceCatalog
 import com.farfarfun.funread.help.book.releaseHtmlData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.min
 
@@ -73,16 +72,15 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         get() = bookSourceParts.size
     private var searchBookList = arrayListOf<SearchBook>()
     private val searchBooks = Collections.synchronizedList(arrayListOf<SearchBook>())
-    private val tocMap = ConcurrentHashMap<String, List<BookChapter>>()
+    @Volatile internal var catalog = SourceCatalog()
+        private set
     private val _changeSourceProgress = MutableStateFlow(0 to "")
     val changeSourceProgress = _changeSourceProgress.asStateFlow()
-    private var tocMapChapterCount = 0
     private val contentProcessor by lazy {
         ContentProcessor.get(oldBook!!)
     }
     private var searchCallback: SourceCallback? = null
     private var task: Job? = null
-    val bookMap = ConcurrentHashMap<String, Book>()
     val searchDataFlow = callbackFlow {
 
         searchCallback = object : SourceCallback {
@@ -172,9 +170,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             }
             searchCallback?.upAdapter()
             bookSourceParts.clear()
-            tocMap.clear()
-            bookMap.clear()
-            tocMapChapterCount = 0
+            catalog = SourceCatalog()
             _changeSourceProgress.value = 0 to ""
             val searchGroup = AppConfig.searchGroup
             if (searchGroup.isBlank()) {
@@ -197,9 +193,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         execute {
             stopSearch()
             bookSourceParts.clear()
-            tocMap.clear()
-            bookMap.clear()
-            tocMapChapterCount = 0
+            catalog = SourceCatalog()
             bookSourceParts.add(appDb.bookSourceDao.getBookSourcePart(origin)!!)
             searchBooks.removeIf { it.origin == origin }
             initSearchPool()
@@ -265,16 +259,14 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             searchCallback?.searchSuccess(book.toSearchBook())
             return
         }
+        val session = catalog
         val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
+        currentCoroutineContext().ensureActive()
         for (chapter in chapters) {
             chapter.internString()
         }
-        if (tocMapChapterCount < 30000) {
-            tocMapChapterCount += chapters.size
-            tocMap[book.primaryStr()] = chapters
-        }
-        bookMap[book.primaryStr()] = book
         book.releaseHtmlData()
+        session.remember(book, chapters)
         if (depth == 3 && chapters.isNotEmpty()) {
             loadBookWordCount(source, book, chapters)
         } else {
@@ -411,13 +403,15 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         onError: (e: Throwable) -> Unit
     ): Coroutine<Pair<List<BookChapter>, BookSource>> {
         return execute {
-            val toc = tocMap[book.primaryStr()]
+            val session = catalog
+            val toc = session.toc(book)
             if (toc != null) {
                 val source = appDb.bookSourceDao.getBookSource(book.origin)
-                return@execute Pair(toc, source!!)
+                return@execute Pair(toc, source ?: throw NoStackTraceException("书源不存在"))
             }
             val result = getToc(book).getOrThrow()
-            tocMap[book.primaryStr()] = result.first
+            ensureActive()
+            session.remember(book, result.first)
             return@execute result
         }.onSuccess {
             onSuccess.invoke(it.first, it.second)

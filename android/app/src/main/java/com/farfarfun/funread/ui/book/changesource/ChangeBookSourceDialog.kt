@@ -46,7 +46,7 @@ class ChangeBookSourceDialog() : SourceDialog(false) {
         val wait = WaitDialog(requireContext()).setText(R.string.load_toc)
         waitDialog = wait
         wait.show()
-        val book = viewModel.bookMap[searchBook.primaryStr()] ?: searchBook.toBook()
+        val book = viewModel.catalog.book(searchBook)
         request = viewModel.getToc(book, { toc, source ->
             wait.dismiss()
             if (oldBookUrl == previous) {

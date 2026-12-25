@@ -317,6 +317,7 @@ internal object NativeCore {
     external fun checkTime(elapsed: Long, timeout: Long, passed: Boolean): Long
     external fun invalidGroups(names: CharArray): CharArray?
     external fun groupRanges(text: CharArray): IntArray?
+    external fun candidateCache(used: Int, previous: Int, incoming: Int): Int
     external fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean): Int
     external fun candidateChapter(text: CharArray): Int
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?

@@ -7,3 +7,7 @@ internal fun sourceChoice(current: Int, next: Int, sameUrl: Boolean) = when {
     (current xor next) and BookType.allBookTypeLocal != 0 -> SourceChoice.Confirm
     else -> SourceChoice.Switch
 }
+
+internal fun candidateCache(used: Int, previous: Int, incoming: Int) =
+    if (previous in 0..used && incoming in 1..(30000 - (used - previous)))
+        used - previous + incoming else -1

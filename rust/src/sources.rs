@@ -5,6 +5,17 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateCache(
+    _env: JNIEnv,
+    _object: JObject,
+    used: jint,
+    previous: jint,
+    incoming: jint,
+) -> jint {
+    candidate_cache(used, previous, incoming)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_candidateDepth(
     _env: JNIEnv,
     _object: JObject,

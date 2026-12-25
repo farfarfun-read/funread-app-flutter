@@ -19,6 +19,22 @@ import org.junit.Test
 
 class SourceOrderTest {
     @Test
+    fun candidateCatalogSeparatesAmbiguousKeysAndDropsOversizedReplacements() {
+        assumeTrue(NativeCore.available)
+        val catalog = com.farfarfun.funread.api.SourceCatalog()
+        val first = com.farfarfun.funread.data.entities.Book(origin = "ab", bookUrl = "c")
+        val second = first.copy(origin = "a", bookUrl = "bc")
+        val row = BookChapter(title = "first")
+        catalog.remember(first, List(29999) { row })
+        catalog.remember(second, listOf(row.copy(title = "second")))
+        assertEquals("second", catalog.toc(second)?.single()?.title)
+        catalog.remember(first, List(30000) { row })
+        assertEquals(null, catalog.toc(first))
+        catalog.remember(second, List(30000) { row })
+        assertEquals(30000, catalog.toc(second)?.size)
+    }
+
+    @Test
     fun changingMediaOrLocalityRequiresConfirmation() {
         assumeTrue(NativeCore.available)
         val mask = com.farfarfun.funread.constant.BookType.allBookTypeLocal

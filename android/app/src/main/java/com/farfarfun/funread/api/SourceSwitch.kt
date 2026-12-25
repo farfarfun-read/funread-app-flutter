@@ -4,6 +4,7 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.model.ReadBook
 
@@ -29,4 +30,30 @@ internal fun Book?.switchSourceTo(book: Book, toc: List<BookChapter>) {
         check(appDb.bookChapterDao.getChapterCount(book.bookUrl) == toc.size) { "换源目录存在重复章节" }
     }
     if (previous != null && ReadBook.book?.bookUrl == previous.bookUrl) ReadBook.book = null
+}
+
+internal class SourceCatalog {
+    private val chapters = mutableMapOf<Pair<String, String>, List<BookChapter>>()
+    private val books = mutableMapOf<Pair<String, String>, Book>()
+    private var used = 0
+
+    @Synchronized
+    fun book(row: SearchBook) = books[row.origin to row.bookUrl] ?: row.toBook()
+
+    @Synchronized
+    fun toc(book: Book) = chapters[book.origin to book.bookUrl]
+
+    @Synchronized
+    fun remember(book: Book, toc: List<BookChapter>) {
+        val key = book.origin to book.bookUrl
+        books[key] = book
+        val previous = chapters.remove(key)?.size ?: 0
+        val next = candidateCache(used, previous, toc.size)
+        if (next < 0) {
+            used -= previous
+        } else {
+            used = next
+            chapters[key] = toc
+        }
+    }
 }
