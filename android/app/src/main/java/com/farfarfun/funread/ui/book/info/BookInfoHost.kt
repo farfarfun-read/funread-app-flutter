@@ -29,8 +29,8 @@ import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
@@ -130,7 +130,6 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     }
     private var chapterChanged = false
     private val waitDialog by lazy { WaitDialog(this) }
-    private var editMenuItem: MenuItem? = null
     protected val book get() = viewModel.getBook(false)
 
     override val viewModel by viewModels<BookInfoViewModel>()
@@ -140,9 +139,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     protected abstract fun upGroup(groupId: Long)
     protected abstract fun upLoading(isLoading: Boolean, chapterList: List<BookChapter>? = null)
 
-    protected open fun upTvBookshelf() {
-        editMenuItem?.isVisible = viewModel.inBookshelf
-    }
+    protected abstract fun upTvBookshelf()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.bookData.observe(this) { showBook(it) }
@@ -151,14 +148,8 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         viewModel.initData(intent)
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_info, menu)
-        editMenuItem = menu.findItem(R.id.menu_edit)
-        editMenuItem?.isVisible = viewModel.inBookshelf
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+    protected fun prepareBookActions(menu: Menu) {
+        menu.findItem(R.id.menu_edit)?.isVisible = viewModel.inBookshelf
         menu.findItem(R.id.menu_can_update)?.isChecked =
             viewModel.bookData.value?.canUpdate ?: true
         menu.findItem(R.id.menu_split_long_chapter)?.isChecked =
@@ -177,7 +168,6 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             viewModel.bookData.value?.isLocal ?: false
         menu.findItem(R.id.menu_delete_alert)?.isChecked =
             LocalConfig.bookInfoDeleteAlert
-        return super.onMenuOpened(featureId, menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
@@ -248,11 +238,9 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             R.id.menu_upload -> {
                 viewModel.getBook()?.let { book ->
                     book.getRemoteUrl()?.let {
-                        alert(R.string.draw, R.string.sure_upload) {
-                            okButton {
-                                upLoadBook(book)
-                            }
-                            cancelButton()
+                        readerConfirmation(R.string.draw, getString(R.string.sure_upload),
+                            negative = android.R.string.cancel) { confirmed ->
+                            if (confirmed == true && this.book === book) upLoadBook(book)
                         }
                     } ?: upLoadBook(book)
                 }
@@ -481,15 +469,14 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     private fun showWebFileDownloadAlert(
         onClick: ((Book) -> Unit)? = null,
     ) {
-        val webFiles = viewModel.webFiles
+        val webFiles = viewModel.webFiles.toList()
         if (webFiles.isEmpty()) {
             toastOnUi("Unexpected webFileData")
             return
         }
-        selector(
-            R.string.download_and_import_file,
-            webFiles
-        ) { _, webFile, _ ->
+        chooseOption(R.string.download_and_import_file, webFiles.map { it.name }) { index ->
+            val webFile = webFiles[index]
+            if (viewModel.webFiles.none { it === webFile }) return@chooseOption
             if (webFile.isSupported) {
                 /* import */
                 viewModel.importOrDownloadWebFile<Book>(webFile) {
@@ -509,17 +496,11 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                     }
                 }
             } else {
-                alert(
-                    title = getString(R.string.draw),
-                    message = getString(R.string.file_not_supported, webFile.name)
-                ) {
-                    neutralButton(R.string.open_fun) {
-                        /* download only */
-                        viewModel.importOrDownloadWebFile<Uri>(webFile) {
-                            openFileUri(it, "*/*")
-                        }
+                readerConfirmation(R.string.draw, getString(R.string.file_not_supported, webFile.name),
+                    positive = R.string.open_fun) { confirmed ->
+                    if (confirmed == true && viewModel.webFiles.any { it === webFile }) {
+                        viewModel.importOrDownloadWebFile<Uri>(webFile) { openFileUri(it, "*/*") }
                     }
-                    noButton()
                 }
             }
         }
@@ -534,11 +515,8 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             toastOnUi(R.string.unsupport_archivefile_entry)
             return
         }
-        selector(
-            R.string.import_select_book,
-            fileNames
-        ) { _, name, _ ->
-            viewModel.importArchiveBook(archiveFileUri, name) {
+        chooseOption(R.string.import_select_book, fileNames) { index ->
+            viewModel.importArchiveBook(archiveFileUri, fileNames[index]) {
                 success?.invoke(it)
             }
         }

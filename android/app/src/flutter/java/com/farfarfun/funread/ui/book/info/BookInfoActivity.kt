@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.info
 
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
@@ -34,7 +35,6 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
     private var groupRequest = 0
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.titleBar.setBackgroundResource(R.color.transparent)
         if (supportFragmentManager.findFragmentById(R.id.book_info_body) == null) {
             supportFragmentManager.beginTransaction().add(R.id.book_info_body, Details()).commitNow()
         }
@@ -94,7 +94,6 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
     }
 
     override fun upTvBookshelf() {
-        super.upTvBookshelf()
         update()
     }
 
@@ -111,7 +110,22 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
     class Details : ReaderPane("info") {
         private val host get() = requireActivity() as BookInfoActivity
         private var ready = false
+        private val actions by lazy {
+            PopupMenu(host, host.window.decorView).apply { inflate(R.menu.book_info) }.menu
+        }
+
+        private fun menu() = actions.also { host.prepareBookActions(it) }
+
+        private fun items(): List<Map<String, Any>> {
+            val menu = menu()
+            return (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible && it.isEnabled }.map {
+                mapOf("id" to it.itemId, "title" to it.title.toString(),
+                    "checkable" to it.isCheckable, "checked" to it.isChecked)
+            }
+        }
         override val labels = mapOf(
+            "title" to R.string.book_info, "edit" to R.string.edit, "share" to R.string.share,
+            "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description,
             "cover" to R.string.img_cover, "toc" to R.string.view_toc,
             "source" to R.string.change_origin, "group" to R.string.change_group,
             "read" to R.string.reading, "add" to R.string.add_to_bookshelf,
@@ -127,10 +141,12 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
         }
 
         override fun settings() = mapOf(
+            "edit" to R.id.menu_edit, "share" to R.id.menu_share_it,
             "landscape" to (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE),
             "summary" to ContextCompat.getColor(host, R.color.tv_text_summary),
             "bottom" to host.bottomBackground,
             "icons" to mapOf(
+                "edit" to R.drawable.ic_edit, "share" to R.drawable.ic_share,
                 "author" to R.drawable.ic_author, "origin" to R.drawable.ic_web_outline,
                 "latest" to R.drawable.ic_book_last, "group" to R.drawable.ic_groups,
                 "toc" to R.drawable.ic_folder_open
@@ -142,7 +158,15 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
                 ready = true
                 return host.snapshot()
             }
-            host.detailAction(call.method)
+            when (call.method) {
+                "back" -> host.finish()
+                "menu" -> return items()
+                "item" -> {
+                    val item = menu().findItem(call.arguments as? Int ?: return null) ?: return null
+                    if (item.isVisible && item.isEnabled) host.onCompatOptionsItemSelected(item)
+                }
+                else -> host.detailAction(call.method)
+            }
             return null
         }
 

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.Menu
+import android.view.MenuItem
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
@@ -29,6 +31,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class BookInfoActivity : BookInfoHost<ActivityBookInfoBinding>() {
+    private var editMenuItem: MenuItem? = null
+
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.book_info, menu)
+        editMenuItem = menu.findItem(R.id.menu_edit)
+        editMenuItem?.isVisible = viewModel.inBookshelf
+        return super.onCompatCreateOptionsMenu(menu)
+    }
+
+    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        prepareBookActions(menu)
+        return super.onMenuOpened(featureId, menu)
+    }
+
     override val binding by viewBinding(ActivityBookInfoBinding::inflate)
 
     @SuppressLint("PrivateResource")
@@ -145,7 +161,7 @@ class BookInfoActivity : BookInfoHost<ActivityBookInfoBinding>() {
         } else {
             binding.tvShelf.text = getString(R.string.add_to_bookshelf)
         }
-        super.upTvBookshelf()
+        editMenuItem?.isVisible = viewModel.inBookshelf
     }
 
     override fun upGroup(groupId: Long) {

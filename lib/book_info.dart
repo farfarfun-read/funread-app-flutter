@@ -47,14 +47,60 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
     }
   }
 
-  Future<void> _action(String method) async {
+  Future<void> _action(String method, [int? item]) async {
     try {
-      await _channel.invokeMethod(method);
+      await _channel.invokeMethod(method, item);
     } on PlatformException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? error.code)));
       }
     }
+  }
+
+  Future<void> _menu(BuildContext anchor, Set<int> pinned) async {
+    try {
+      final items = await _channel.invokeListMethod<Map>('menu');
+      if (!anchor.mounted || items == null) return;
+      final box = anchor.findRenderObject() as RenderBox;
+      final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox;
+      final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+      final selected = await showMenu<int>(
+        context: anchor, position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+        items: [
+          for (final item in items)
+            if (!pinned.contains(item['id']))
+              if (item['checkable'] == true)
+                CheckedPopupMenuItem<int>(value: item['id'], checked: item['checked'], child: Text(item['title']))
+              else PopupMenuItem<int>(value: item['id'], child: Text(item['title'])),
+        ],
+      );
+      if (mounted && selected != null) await _action('item', selected);
+    } on PlatformException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? error.code)));
+    }
+  }
+
+  AppBar _toolbar() {
+    final edit = book['shelf'] == true;
+    final pins = [if (edit) 'edit', if (!edit || MediaQuery.sizeOf(context).width >= 360) 'share'];
+    return AppBar(
+      backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Colors.white,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      iconTheme: const IconThemeData(color: Colors.white70),
+      leading: BackButton(onPressed: () => _action('back')),
+      title: Text(label('title'), maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: [
+        for (final key in pins) IconButton(
+          tooltip: label(key), onPressed: () => _action('item', _config[key]),
+          icon: _config['icons'][key] == null ? Icon(key == 'edit' ? Icons.edit : Icons.share)
+              : ImageIcon(MemoryImage(_config['icons'][key])),
+        ),
+        Builder(builder: (anchor) => IconButton(
+          tooltip: label('overflow'), icon: const Icon(Icons.more_vert),
+          onPressed: () => _menu(anchor, {for (final key in pins) _config[key] as int}),
+        )),
+      ],
+    );
   }
 
   @override
@@ -79,6 +125,7 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
     return Theme(
       data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
       child: Scaffold(
+        appBar: _toolbar(),
         backgroundColor: Colors.transparent,
         body: SafeArea(top: false, bottom: false, child: Row(children: [
           if (landscape) Expanded(child: ListView(padding: EdgeInsets.zero, children: [_header(true)])),
