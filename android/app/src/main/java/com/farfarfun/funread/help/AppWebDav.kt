@@ -1,11 +1,9 @@
 package com.farfarfun.funread.help
 
-import com.farfarfun.funread.api.markProgressSynced
 import android.net.Uri
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.ProgressAction
-import com.farfarfun.funread.api.ProgressMode
-import com.farfarfun.funread.api.actionFor
+import com.farfarfun.funread.api.applyDownloadedProgress
+import com.farfarfun.funread.api.markProgressSynced
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.appDb
@@ -236,8 +234,8 @@ object AppWebDav {
             val source = book.origin
             val url = getProgressUrl(bookProgress.name, bookProgress.author)
             WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
-            book.markProgressSynced(key, source, bookProgress)
-            onSuccess?.invoke()
+            currentCoroutineContext().ensureActive()
+            if (book.markProgressSynced(key, source, bookProgress)) onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             AppLog.put("上传进度失败\n${e.localizedMessage}", e, toast)
@@ -251,6 +249,7 @@ object AppWebDav {
             if (!NetworkUtils.isAvailable()) return
             val url = getProgressUrl(bookProgress.name, bookProgress.author)
             WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
+            currentCoroutineContext().ensureActive()
             onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
@@ -291,14 +290,8 @@ object AppWebDav {
                 AppLog.put("获取书籍进度失败\n${error.localizedMessage}", error)
                 return@forEach
             } ?: return@forEach
-            if (bookProgress.actionFor(book, ProgressMode.BATCH) == ProgressAction.APPLY) {
-                book.durChapterIndex = bookProgress.durChapterIndex
-                book.durChapterPos = bookProgress.durChapterPos
-                book.durChapterTitle = bookProgress.durChapterTitle
-                book.durChapterTime = bookProgress.durChapterTime
-                book.syncTime = System.currentTimeMillis()
-                appDb.bookDao.update(book)
-            }
+            currentCoroutineContext().ensureActive()
+            book.applyDownloadedProgress(bookProgress)
         }
     }
 

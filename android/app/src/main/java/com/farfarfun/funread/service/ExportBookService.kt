@@ -8,6 +8,7 @@ import com.bumptech.glide.Glide
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.chapterResource
 import com.farfarfun.funread.api.publicResource
+import com.farfarfun.funread.api.reloadLocalDirectory
 import com.farfarfun.funread.base.BaseService
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
@@ -23,11 +24,11 @@ import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.getExportFileName
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.api.exportVolumes
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
@@ -184,12 +185,18 @@ class ExportBookService : BaseService() {
                 waitExportBooks.remove(bookUrl)
                 val remaining = waitExportBooks.size
                 var bookName = bookUrl
+                var exportUrl = bookUrl
                 try {
                     withContext(IO) {
-                        val book = appDb.bookDao.getBook(bookUrl)
+                        val original = appDb.bookDao.getBook(bookUrl)
                             ?: throw NoStackTraceException("获取${bookUrl}书籍出错")
-                        bookName = book.name
-                        refreshChapterList(book)
+                        bookName = original.name
+                        val book = refreshChapterList(original)
+                        exportUrl = book.bookUrl
+                        if (exportUrl != bookUrl) {
+                            exportMsg.remove(bookUrl)
+                            exportProgress[exportUrl] = 0
+                        }
                         notificationContentText = getString(
                             R.string.export_book_notification_content,
                             book.name,
@@ -212,28 +219,24 @@ class ExportBookService : BaseService() {
                     }
                 } catch (e: Throwable) {
                     ensureActive()
-                    exportMsg[bookUrl] = e.localizedMessage ?: "ERROR"
+                    exportMsg[exportUrl] = e.localizedMessage ?: "ERROR"
                     AppLog.put("导出书籍<$bookName>出错", e)
                 } finally {
-                    exportProgress.remove(bookUrl)
-                    postEvent(EventBus.EXPORT_BOOK, bookUrl)
+                    for (url in setOf(bookUrl, exportUrl)) {
+                        exportProgress.remove(url)
+                        postEvent(EventBus.EXPORT_BOOK, url)
+                    }
                 }
             }
         }
     }
 
-    private fun refreshChapterList(book: Book) {
-        if (!book.isLocalModified()) {
-            return
-        }
-        kotlin.runCatching {
-            LocalBook.getChapterList(book)
-        }.onSuccess {
-            appDb.bookChapterDao.delByBook(book.bookUrl)
-            appDb.bookChapterDao.insert(*it.toTypedArray())
-            appDb.bookDao.update(book)
-            ReadBook.onChapterListUpdated(book)
-        }
+    private suspend fun refreshChapterList(original: Book): Book {
+        if (!original.isLocal || (!original.isLocalModified() &&
+                appDb.bookChapterDao.getChapterCount(original.bookUrl) != 0)) return original
+        val saved = reloadLocalDirectory(original, original)
+        ReadBook.onChapterListUpdated(saved, previous = original)
+        return saved
     }
 
     private data class SrcData(

@@ -157,7 +157,7 @@ private suspend fun refreshChapters(key: String) {
         markRefreshFailed(previous)
         return
     }
-    ReadBook.onChapterListUpdated(book)
+    ReadBook.onChapterListUpdated(book, previous = previous)
     val ahead = AppConfig.preDownloadNum
     if (ahead > 0) {
         val end = prefetchEnd(book.durChapterIndex, book.lastChapterIndex, ahead, true)

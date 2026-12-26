@@ -99,7 +99,7 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
             AudioPlay.stop()
             val previous = AudioPlay.book
             viewModel.execute(scope = lifecycleScope) {
-                previous.switchSourceTo(book, toc)
+                checkNotNull(previous).switchSourceTo(book, toc, requireStored = true, batchSource = source.bookSourceUrl)
             }.onError {
                 AppLog.put("换源失败\n$it", it, true)
             }.onSuccess {

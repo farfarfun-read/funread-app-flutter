@@ -46,6 +46,24 @@ pub(crate) fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: boo
     }
 }
 
+pub(crate) fn reader_directory(local: bool, changed: bool, count: i32, source: bool) -> i32 {
+    if local {
+        i32::from(changed || count == 0)
+    } else if !source {
+        2
+    } else {
+        i32::from(count == 0)
+    }
+}
+
+pub(crate) fn reader_sync_mode(shelved: bool, jump: bool, speaking: bool, plus: bool) -> i32 {
+    if !shelved || jump || speaking {
+        -1
+    } else {
+        i32::from(!plus)
+    }
+}
+
 pub(crate) fn reader_refresh_due(index: i32, count: i32, checked: i64, now: i64) -> bool {
     (0..count).contains(&index) && count - index <= 3 && now.saturating_sub(checked) >= 600_000
 }
@@ -216,6 +234,19 @@ mod tests {
         );
         assert_eq!(page_tips(0, 0, 0, 0, false, "")[1], "1/-");
         assert_eq!(page_tips(0, 0, 0, 0, true, "")[1], "1/0");
+    }
+
+    #[test]
+    fn opening_keeps_offline_chapters_and_skips_sync_after_a_jump() {
+        assert_eq!(reader_directory(true, false, 3, false), 0);
+        assert_eq!(reader_directory(true, true, 3, false), 1);
+        assert_eq!(reader_directory(false, false, 3, false), 2);
+        assert_eq!(reader_directory(false, false, 0, true), 1);
+        assert_eq!(reader_sync_mode(true, false, false, true), 0);
+        assert_eq!(reader_sync_mode(true, false, false, false), 1);
+        assert_eq!(reader_sync_mode(false, false, false, true), -1);
+        assert_eq!(reader_sync_mode(true, true, false, true), -1);
+        assert_eq!(reader_sync_mode(true, false, true, false), -1);
     }
 
     #[test]

@@ -37,6 +37,17 @@ class ChapterParityTest {
     }
 
     @Test
+    fun openingReaderKeepsExplicitChapterJumpsAndMissingSourceDistinct() {
+        val flags = listOf(true, false)
+        for (a in flags) for (b in flags) for (c in flags) for (d in flags) {
+            val sync = if (!a || b || c) -1 else if (d) 0 else 1
+            assertEquals(sync, NativeCore.readerSyncMode(a, b, c, d))
+            val directory = if (!a && !d) 2 else if (!c || (a && b)) 1 else 0
+            assertEquals(directory, NativeCore.readerDirectory(a, b, if (c) 3 else 0, d))
+        }
+    }
+
+    @Test
     fun readerModeKeepsAudioPriorityAndLocalComicFallback() {
         val flags = listOf(false, true)
         for (audio in flags) for (image in flags) for (local in flags) for (manga in flags) {

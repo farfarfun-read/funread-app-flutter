@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.read
 
 import com.farfarfun.funread.api.saveReaderOptions
+import com.farfarfun.funread.api.saveReadingSimulation
+import com.farfarfun.funread.constant.AppLog
 import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -66,9 +68,7 @@ abstract class BaseReadBookActivity :
         it.uri?.let { uri ->
             ReadBook.book?.let { book ->
                 FileDoc.fromUri(uri, true).find(book.originName)?.let { doc ->
-                    book.bookUrl = doc.uri.toString()
-                    book.save()
-                    viewModel.loadChapterList(book)
+                    viewModel.loadChapterList(book.copy(bookUrl = doc.toString()))
                 } ?: ReadBook.upMsg("找不到文件")
             }
         } ?: ReadBook.upMsg("没有权限访问")
@@ -276,13 +276,14 @@ abstract class BaseReadBookActivity :
     fun showSimulatedReading() = editChapters(simulation = true)
 
     internal fun saveSimulation(book: Book, start: Int, daily: Int, date: LocalDate, enabled: Boolean) {
-        book.setStartDate(date)
-        book.setDailyChapters(daily)
-        book.setStartChapter(start)
-        book.setReadSimulating(enabled)
-        book.save()
-        ReadBook.clearTextChapter()
-        viewModel.initData(intent)
+        viewModel.executeLazy {
+            saveReadingSimulation(book, start, daily, date, enabled)
+        }.onSuccess {
+            if (ReadBook.book === book) {
+                ReadBook.clearTextChapter()
+                viewModel.initData(intent)
+            }
+        }.onError { AppLog.put("保存模拟阅读设置失败", it, true) }.start()
     }
 
     fun showCharsetConfig() {

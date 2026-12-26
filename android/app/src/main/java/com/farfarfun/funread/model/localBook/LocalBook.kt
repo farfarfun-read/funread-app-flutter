@@ -118,7 +118,9 @@ object LocalBook {
     }
 
     @Throws(TocEmptyException::class)
-    fun getChapterList(book: Book): ArrayList<BookChapter> {
+    fun getChapterList(book: Book): ArrayList<BookChapter> = getChapterList(book, detectChanges = true)
+
+    internal fun getChapterList(book: Book, detectChanges: Boolean): ArrayList<BookChapter> {
         val chapters = when {
             book.isEpub -> {
                 EpubFile.getChapterList(book)
@@ -137,7 +139,7 @@ object LocalBook {
             }
 
             else -> {
-                TextFile.getChapterList(book)
+                TextFile.getChapterList(book, detectChanges)
             }
         }
         if (chapters.isEmpty()) {

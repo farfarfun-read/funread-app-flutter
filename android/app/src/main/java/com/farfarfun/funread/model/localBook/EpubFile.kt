@@ -37,7 +37,7 @@ class EpubFile(var book: Book) {
 
         @Synchronized
         private fun getEFile(book: Book): EpubFile {
-            if (eFile == null || eFile?.book?.bookUrl != book.bookUrl) {
+            if (eFile?.book?.bookUrl != book.bookUrl || eFile?.book?.latestChapterTime != book.latestChapterTime) {
                 eFile = EpubFile(book)
                 //对于Epub文件默认不启用替换
                 //com.farfarfun.funread.data.entities.Book getUseReplaceRule
@@ -49,7 +49,8 @@ class EpubFile(var book: Book) {
 
         @Synchronized
         override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getEFile(book).getChapterList()
+            val parser = EpubFile(book)
+            return parser.getChapterList().also { if (it.isNotEmpty()) eFile = parser }
         }
 
         @Synchronized

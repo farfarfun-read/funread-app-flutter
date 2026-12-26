@@ -7,6 +7,8 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.globalExecutor
+import com.farfarfun.funread.model.ReadBook
+import java.util.concurrent.Callable
 
 internal fun readerChapterCount(url: String) = appDb.bookChapterDao.getChapterCount(url)
 
@@ -37,14 +39,43 @@ internal fun Book.saveReaderPosition(index: Int, position: Int, chapterUrl: Stri
     }
 }
 
-internal fun Book.markProgressSynced(url: String, source: String, progress: BookProgress) {
-    val now = System.currentTimeMillis()
-    appDb.bookDao.markProgressSynced(url, source, progress.durChapterIndex, progress.durChapterPos,
-        progress.durChapterTime, now)
-    if (bookUrl == url && origin == source && durChapterTime == progress.durChapterTime &&
-        durChapterIndex == progress.durChapterIndex && durChapterPos == progress.durChapterPos) {
-        syncTime = maxOf(syncTime, now)
+private fun Book.writeExternalProgress(progress: BookProgress, synced: Long? = null) =
+    appDb.bookDao.setExternalProgress(bookUrl, origin, progress.name, progress.author, progress.durChapterIndex,
+        progress.durChapterPos, progress.durChapterTitle, progress.durChapterTime, synced) == 1
+
+// Web clients may explicitly rewind, clear the title or write before a TOC exists.
+internal fun saveWebProgress(progress: BookProgress): Book? = appDb.runInTransaction(Callable {
+    // Legacy Gson payloads can omit either field. An explicitly empty author is valid.
+    val name: String? = progress.name
+    val author: String? = progress.author
+    if (name == null || author == null) return@Callable null
+    val book = appDb.bookDao.getBook(name, author) ?: return@Callable null
+    if (!book.writeExternalProgress(progress)) return@Callable null
+    if (ReadBook.book?.sameSourceBook(book) == true) ReadBook.webBookProgress = progress
+    book
+})
+
+internal fun Book.applyDownloadedProgress(progress: BookProgress) {
+    appDb.runInTransaction {
+        val current = editedBook(bookUrl) ?: return@runInTransaction
+        if (!current.sameSourceBook(this) || current.syncTime != syncTime ||
+            BookProgress(current) != BookProgress(this)) return@runInTransaction
+        if (progress.actionFor(current, ProgressMode.BATCH) == ProgressAction.APPLY) {
+            current.writeExternalProgress(progress, System.currentTimeMillis())
+        }
     }
+}
+
+internal fun BookProgress.markSynced(url: String, source: String, now: Long) =
+    appDb.bookDao.markProgressSynced(url, source, name, author, durChapterIndex, durChapterPos,
+        durChapterTitle, durChapterTime, now) == 1
+
+internal fun Book.markProgressSynced(url: String, source: String, progress: BookProgress): Boolean {
+    val now = System.currentTimeMillis()
+    fun matches() = bookUrl == url && origin == source && BookProgress(this) == progress
+    if (!matches() || !progress.markSynced(url, source, now) || !matches()) return false
+    syncTime = maxOf(syncTime, now)
+    return true
 }
 
 // Reader options and TOC/simulation preferences share one serialized Room column.

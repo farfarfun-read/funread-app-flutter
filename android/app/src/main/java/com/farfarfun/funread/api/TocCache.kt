@@ -29,7 +29,7 @@ internal fun <T> editTocCache(book: Book, block: (TocCache) -> T): T {
             cache.rollback(error)
             throw error
         }
-        processor.upRemoveSameTitle(book)
+        processor.upRemoveSameTitle(cache.destination)
         return result
     } finally {
         if (acquired) lock.unlock()
@@ -37,8 +37,11 @@ internal fun <T> editTocCache(book: Book, block: (TocCache) -> T): T {
 }
 
 internal class TocCache(book: Book) {
+    var destination = book
+        private set
     private val folder = File(BookHelp.cachePath, book.getFolderName())
     private val text = book.isLocalTxt
+    private val revision = book.latestChapterTime
     private val moves = mutableListOf<Pair<File, File>>()
 
     // A TXT chapter URL includes its old index. Preserve edits only for the exact original byte range.
@@ -54,7 +57,19 @@ internal class TocCache(book: Book) {
         moves.add(from to target)
     }
 
-    fun reindex(before: List<BookChapter>, after: List<BookChapter>) {
+    fun relocate(updated: Book) {
+        val target = File(BookHelp.cachePath, updated.getFolderName())
+        if (target != folder) {
+            check(!target.exists()) { "目标书籍缓存已存在" }
+            if (folder.exists()) {
+                check(folder.isDirectory && folder.renameTo(target)) { "无法迁移书籍缓存" }
+                moves.add(folder to target)
+            }
+        }
+        destination = updated
+    }
+
+    fun reindex(before: List<BookChapter>, after: List<BookChapter>, replacedEpub: Boolean = false) {
         if (!folder.exists()) return
         val files = checkNotNull(folder.list()) { "无法读取章节缓存" }.toHashSet()
         // Earlier Android versions keep the last complete write in a sibling backup.
@@ -76,7 +91,10 @@ internal class TocCache(book: Book) {
             for (row in before) {
                 val old = row.getFileName(suffix)
                 if (old !in files) continue
-                val parked = "${key(row)}.$suffix"
+                // EPUB stores generated text and edits in identical files. Retain the previous
+                // edition separately so a matching href cannot hide updated source text.
+                val edition = if (replacedEpub && suffix == "nb") "-$revision" else ""
+                val parked = "${key(row)}$edition.$suffix"
                 move(File(folder, old), File(folder, parked))
                 files.remove(old)
                 files.add(parked)

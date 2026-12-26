@@ -198,9 +198,22 @@ interface BookDao {
         url: String, source: String, time: Long, chapter: Int, pos: Int, title: String?, chapterUrl: String?, bookType: Int
     ): Int
 
+    @Query("""UPDATE books SET durChapterIndex = :chapter, durChapterPos = :pos,
+        durChapterTitle = :title, durChapterTime = :time, syncTime = MAX(syncTime, COALESCE(:synced, syncTime))
+        WHERE bookUrl = :url AND origin = :source AND name = :name AND author = :author
+        AND :chapter >= 0 AND :pos >= 0""")
+    fun setExternalProgress(
+        url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
+        title: String?, time: Long, synced: Long?
+    ): Int
+
     @Query("""UPDATE books SET syncTime = :synced WHERE bookUrl = :url AND origin = :source
+        AND name = :name AND author = :author AND durChapterTitle IS :title
         AND durChapterIndex = :chapter AND durChapterPos = :pos AND durChapterTime = :time AND syncTime <= :synced""")
-    fun markProgressSynced(url: String, source: String, chapter: Int, pos: Int, time: Long, synced: Long): Int
+    fun markProgressSynced(
+        url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
+        title: String?, time: Long, synced: Long
+    ): Int
 
     @Query("update books set durChapterPos = :pos where bookUrl = :bookUrl")
     fun upProgress(bookUrl: String, pos: Int)

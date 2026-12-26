@@ -9,6 +9,9 @@ import com.farfarfun.funread.api.editedBook
 import com.farfarfun.funread.api.editedBookSource
 import com.farfarfun.funread.api.detailChapters
 import com.farfarfun.funread.api.detailGroups
+import com.farfarfun.funread.api.rebuildDirectory
+import com.farfarfun.funread.api.refreshLocalDetails
+import com.farfarfun.funread.api.reloadLocalDirectory
 import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.api.WebFile
 import com.farfarfun.funread.api.SourceRequests
@@ -25,7 +28,6 @@ import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.api.replaceDetailChapters
 import com.farfarfun.funread.api.saveShelfCover
@@ -35,22 +37,17 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoBooksDirException
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.help.book.updateTo
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.webdav.ObjectNotFoundException
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.CoroutineScope
@@ -132,39 +129,34 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun refreshBook(book: Book) {
-        executeLazy(executeContext = IO) {
-            if (book.isLocal) {
-                book.tocUrl = ""
-                book.getRemoteUrl()?.let {
-                    val bookWebDav = AppWebDav.defaultBookWebDav
-                        ?: throw NoStackTraceException("webDav没有配置")
-                    val remoteBook = bookWebDav.getRemoteBook(it)
-                    if (remoteBook == null) {
-                        book.origin = BookType.localTag
-                    } else if (remoteBook.lastModify > book.lastCheckTime) {
-                        val uri = bookWebDav.downloadRemoteBook(remoteBook)
-                        book.bookUrl = if (uri.isContentScheme()) uri.toString() else uri.path!!
-                        book.lastCheckTime = remoteBook.lastModify
-                    }
-                }
-            } else {
-                val bs = bookSource ?: return@executeLazy
-                if (book.originName != bs.bookSourceName) {
-                    book.originName = bs.bookSourceName
-                }
-            }
-        }.onError {
-            when (it) {
-                is ObjectNotFoundException -> {
-                    book.origin = BookType.localTag
-                }
-
-                else -> {
-                    AppLog.put("下载远程书籍<${book.name}>失败", it)
-                }
-            }
-        }.onFinally {
+        if (book.isLocal) {
+            loadLocal(book, update = ::refreshLocalDetails)
+        } else {
+            bookSource?.let { book.originName = it.bookSourceName }
             loadBookInfo(book, false)
+        }
+    }
+
+    internal fun splitLongChapter(book: Book, enabled: Boolean) {
+        loadLocal(book) { rebuildDirectory(it, null, enabled) }
+    }
+
+    private fun loadLocal(
+        book: Book, scope: CoroutineScope = viewModelScope, update: suspend (Book) -> Book
+    ) {
+        val original = book.copy(readConfig = book.readConfig?.copy())
+        executeLazy(scope) {
+            val saved = update(original)
+            ReadBook.onChapterListUpdated(saved, previous = original)
+            saved to detailChapters(saved.bookUrl)
+        }.onSuccess { (saved, rows) ->
+            if (bookData.value !== book) return@onSuccess
+            bookData.value = saved
+            chapterListData.value = rows
+        }.onError {
+            if (bookData.value !== book) return@onError
+            chapterListData.value = chapterListData.value.orEmpty()
+            context.toastOnUi("LoadTocError:${it.localizedMessage}")
         }.start()
     }
 
@@ -175,9 +167,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         scope: CoroutineScope = viewModelScope
     ) {
         if (book.isLocal) {
-            LocalBook.upBookInfo(book)
-            bookData.postValue(book)
-            loadChapter(book)
+            loadLocal(book, scope) { reloadLocalDirectory(it, it) }
         } else {
             val bookSource = bookSource ?: let {
                 chapterListData.postValue(emptyList())
@@ -218,28 +208,19 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         scope: CoroutineScope = viewModelScope
     ) {
         if (book.isLocal) {
-            execute(scope) {
-                LocalBook.getChapterList(book).let {
-                    replaceDetailChapters(book, book, it)
-                    ReadBook.onChapterListUpdated(book)
-                    bookData.postValue(book)
-                    chapterListData.postValue(it)
-                }
-            }.onError {
-                context.toastOnUi("LoadTocError:${it.localizedMessage}")
-            }
+            loadLocal(book, scope) { reloadLocalDirectory(it, it) }
         } else {
             val bookSource = bookSource ?: let {
                 chapterListData.postValue(emptyList())
                 context.toastOnUi(R.string.error_no_source)
                 return
             }
-            val oldBook = book.copy()
+            val oldBook = book.copy(readConfig = book.readConfig?.copy())
             WebBook.getChapterList(scope, bookSource, book, runPreUpdateJs)
                 .onSuccess(IO) {
                     if (inBookshelf) {
                         replaceDetailChapters(oldBook, book, it)
-                        ReadBook.onChapterListUpdated(book)
+                        ReadBook.onChapterListUpdated(book, previous = oldBook)
                     }
                     bookData.postValue(book)
                     chapterListData.postValue(it)

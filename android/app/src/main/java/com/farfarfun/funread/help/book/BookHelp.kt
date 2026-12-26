@@ -65,7 +65,8 @@ object BookHelp {
     private fun currentChapter(book: Book, chapter: BookChapter): Boolean {
         if (chapter.bookUrl != book.bookUrl) return false
         val dao = appDb.bookChapterDao
-        val row = dao.getChapter(book.bookUrl, chapter.index) ?: return dao.getChapterCount(book.bookUrl) == 0
+        val row = dao.getChapter(book.bookUrl, chapter.index)
+            ?: return (!book.isLocal || appDb.bookDao.has(book.bookUrl)) && dao.getChapterCount(book.bookUrl) == 0
         return row.url == chapter.url && row.title == chapter.title &&
             (!book.isLocalTxt || (row.start == chapter.start && row.end == chapter.end))
     }

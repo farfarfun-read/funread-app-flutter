@@ -32,7 +32,7 @@ class PdfFile(var book: Book) {
 
         @Synchronized
         private fun getPFile(book: Book): PdfFile {
-            if (pFile == null || pFile?.book?.bookUrl != book.bookUrl) {
+            if (pFile?.book?.bookUrl != book.bookUrl || pFile?.book?.latestChapterTime != book.latestChapterTime) {
                 pFile = PdfFile(book)
                 return pFile!!
             }
@@ -47,7 +47,8 @@ class PdfFile(var book: Book) {
 
         @Synchronized
         override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getPFile(book).getChapterList()
+            val parser = PdfFile(book)
+            return parser.getChapterList().also { if (it.isNotEmpty()) pFile = parser }
         }
 
         @Synchronized
@@ -141,8 +142,10 @@ class PdfFile(var book: Book) {
             pdfRenderer?.let { renderer ->
 
                 buildString {
-                    val start = chapter.index * PAGE_SIZE
-                    val end = ((chapter.index + 1) * PAGE_SIZE).coerceAtMost(renderer.pageCount)
+                    // Reversing the directory changes the display index, never the source page range.
+                    val source = chapter.url.removePrefix("pdf_").toIntOrNull() ?: chapter.index
+                    val start = source * PAGE_SIZE
+                    val end = ((source + 1) * PAGE_SIZE).coerceAtMost(renderer.pageCount)
                     (start until end).forEach {
                         append("<img src=").append('"').append(it).append('"').append(" >")
                             .append('\n')

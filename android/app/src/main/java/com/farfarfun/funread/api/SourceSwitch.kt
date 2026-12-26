@@ -7,6 +7,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.model.ReadBook
 
 internal enum class SourceChoice { Ignore, Confirm, Switch }
@@ -40,6 +41,10 @@ internal fun Book?.switchSourceTo(
                 book.group = current.group
                 book.order = current.order
                 book.canUpdate = current.canUpdate
+                book.customCoverUrl = current.customCoverUrl
+                book.customIntro = current.customIntro
+                book.customTag = current.customTag
+                book.type = detailType(book.type, if (current.isNotShelf) DetailWrite.Preview else DetailWrite.Add)
             }
             appDb.bookDao.delete(previous)
         }

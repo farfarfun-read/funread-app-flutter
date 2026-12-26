@@ -3,9 +3,12 @@ package com.farfarfun.funread.ui.book.manga
 import android.app.Application
 import android.content.Intent
 import com.farfarfun.funread.api.MangaBook
-import com.farfarfun.funread.api.discardManga
+import com.farfarfun.funread.api.ProgressMode
+import com.farfarfun.funread.api.readerSyncMode
+import com.farfarfun.funread.api.discardTemporaryBook
 import com.farfarfun.funread.api.editedBookSource
-import com.farfarfun.funread.api.findMangaSource
+import com.farfarfun.funread.api.findReaderSource
+import com.farfarfun.funread.constant.BookSourceType
 import com.farfarfun.funread.api.openManga
 import com.farfarfun.funread.api.refreshMangaChapter
 import com.farfarfun.funread.api.switchSourceTo
@@ -36,14 +39,12 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
         ReadManga.book = null
         request = executeLazy { openManga(url) }.onSuccess { data ->
             ReadManga.open(data, shelved)
-            if (!jump && shelved) {
-                if (AppConfig.syncBookProgressPlus) {
-                    ReadManga.syncProgress({ ReadManga.mCallback?.sureNewProgress(it) })
-                } else {
-                    loadReaderProgress(data.book, null, {
-                        if (ReadManga.book === data.book) ReadManga.setProgress(it)
-                    }, "已同步最新漫画阅读进度")
-                }
+            when (readerSyncMode(shelved, jump, false, AppConfig.syncBookProgressPlus)) {
+                ProgressMode.SYNC -> ReadManga.syncProgress({ ReadManga.mCallback?.sureNewProgress(it) })
+                ProgressMode.OPEN -> loadReaderProgress(data.book, null, {
+                    if (ReadManga.book === data.book) ReadManga.setProgress(it)
+                }, "已同步最新漫画阅读进度")
+                else -> Unit
             }
             if (!data.book.isLocal && data.source == null && AppConfig.autoChangeSource) {
                 autoChangeSource(data.book)
@@ -57,7 +58,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
 
     private fun autoChangeSource(previous: Book) {
         request = executeLazy {
-            checkNotNull(findMangaSource(previous)) { "没有合适书源" }
+            checkNotNull(findReaderSource(previous, BookSourceType.image)) { "没有合适书源" }
         }.onSuccess { (book, toc) ->
             if (ReadManga.book === previous) changeTo(book, toc)
         }.onError {
@@ -75,7 +76,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
             check(book.isImage) { "所选择的源不是漫画源" }
             val source = checkNotNull(editedBookSource(book.origin)) { "书源已删除" }
             ensureActive()
-            previous.switchSourceTo(book, toc, requireStored = true)
+            previous.switchSourceTo(book, toc, requireStored = true, batchSource = book.origin)
             MangaBook(book, source, toc.size)
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
@@ -98,7 +99,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
 
     fun removeFromBookshelf(success: (() -> Unit)?) {
         val book = ReadManga.book
-        executeLazy { if (book != null) discardManga(book) }
+        executeLazy { if (book != null) discardTemporaryBook(book) }
             .onSuccess { success?.invoke() }
             .onError { AppLog.put("删除临时漫画失败", it, true) }
             .start()

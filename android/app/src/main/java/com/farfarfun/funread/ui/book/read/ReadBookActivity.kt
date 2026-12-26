@@ -41,9 +41,7 @@ import com.farfarfun.funread.help.TTS
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.isEpub
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isMobi
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
@@ -59,8 +57,6 @@ import com.farfarfun.funread.api.textPageKey
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
-import com.farfarfun.funread.model.localBook.EpubFile
-import com.farfarfun.funread.model.localBook.MobiFile
 import com.farfarfun.funread.receiver.NetworkChangedListener
 import com.farfarfun.funread.receiver.TimeBatteryReceiver
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -294,6 +290,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         viewModel.initData(intent)
     }
 
@@ -453,16 +450,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             R.id.menu_add_bookmark -> addBookmark()
             R.id.menu_simulated_reading -> showSimulatedReading()
             R.id.menu_edit_content -> showDialogFragment(ContentEditDialog())
-            R.id.menu_update_toc -> ReadBook.book?.let {
-                if (it.isEpub) {
-                    BookHelp.clearCache(it)
-                    EpubFile.clear()
-                }
-                if (it.isMobi) {
-                    MobiFile.clear()
-                }
-                loadChapterList(it)
-            }
+            R.id.menu_update_toc -> ReadBook.book?.let(::loadChapterList)
 
             R.id.menu_enable_replace -> changeReplaceRuleState()
             R.id.menu_re_segment -> ReadBook.book?.let {
@@ -909,7 +897,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             ReadAloud.stop(this)
             val previous = ReadBook.book
             viewModel.execute(scope = lifecycleScope) {
-                previous.switchSourceTo(book, toc)
+                checkNotNull(previous).switchSourceTo(book, toc, requireStored = true, batchSource = source.bookSourceUrl)
             }.onError {
                 AppLog.put("换源失败\n$it", it, true)
             }.onSuccess {
@@ -1270,8 +1258,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onTocRegexDialogResult(tocRegex: String) {
         ReadBook.book?.let {
-            it.tocUrl = tocRegex
-            loadChapterList(it)
+            loadChapterList(it.copy(tocUrl = tocRegex))
         }
     }
 

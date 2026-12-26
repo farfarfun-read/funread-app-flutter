@@ -28,7 +28,8 @@ class TextFile(private var book: Book) {
 
         @Synchronized
         private fun getTextFile(book: Book): TextFile {
-            if (textFile == null || textFile?.book?.bookUrl != book.bookUrl || book.isLocalModified()) {
+            if (textFile?.book?.bookUrl != book.bookUrl || textFile?.revision != book.latestChapterTime ||
+                textFile?.charset != book.fileCharset() || book.isLocalModified()) {
                 textFile = TextFile(book)
                 return textFile!!
             }
@@ -36,12 +37,11 @@ class TextFile(private var book: Book) {
             return textFile!!
         }
 
-        // A content read can otherwise swap the shared parser's book while a rule is being applied.
-        @Synchronized
+        // An in-flight or failed reparse must not replace the active reader's decoder or byte buffer.
+        @JvmOverloads
         @Throws(FileNotFoundException::class)
-        fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getTextFile(book).getChapterList()
-        }
+        fun getChapterList(book: Book, detectChanges: Boolean = true): ArrayList<BookChapter> =
+            TextFile(book).getChapterList(detectChanges)
 
         @Synchronized
         @Throws(FileNotFoundException::class)
@@ -49,6 +49,7 @@ class TextFile(private var book: Book) {
             return getTextFile(book).getContent(bookChapter)
         }
 
+        @Synchronized
         fun clear() {
             textFile = null
         }
@@ -64,6 +65,7 @@ class TextFile(private var book: Book) {
     private val maxLengthWithToc = 102400
 
     private var charset: Charset = book.fileCharset()
+    private val revision = book.latestChapterTime
 
     private var txtBuffer: ByteArray? = null
     private var bufferStart = -1L
@@ -73,8 +75,9 @@ class TextFile(private var book: Book) {
      * 获取目录
      */
     @Throws(FileNotFoundException::class, SecurityException::class, EmptyFileException::class)
-    fun getChapterList(): ArrayList<BookChapter> {
-        val modified = book.isLocalModified()
+    @JvmOverloads
+    fun getChapterList(detectChanges: Boolean = true): ArrayList<BookChapter> {
+        val modified = detectChanges && book.isLocalModified()
         if (book.charset == null || book.tocUrl.isBlank() || modified) {
             LocalBook.getBookInputStream(book).use { bis ->
                 val buffer = ByteArray(bufferSize)

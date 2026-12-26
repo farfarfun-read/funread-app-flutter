@@ -13,5 +13,11 @@ internal fun prefetchRange(current: Int, count: Int, ahead: Int, forward: Boolea
 internal fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): PrefetchAction =
     PrefetchAction.entries[NativeCore.prefetchAction(index, count, downloaded, failures)]
 
+internal fun readerDirectory(local: Boolean, changed: Boolean, count: Int, source: Boolean) =
+    ReaderDirectory.entries[NativeCore.readerDirectory(local, changed, count, source)]
+
+internal fun readerSyncMode(shelved: Boolean, jump: Boolean, speaking: Boolean, plus: Boolean) =
+    ProgressMode.entries.getOrNull(NativeCore.readerSyncMode(shelved, jump, speaking, plus))
+
 internal fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long) =
     NativeCore.readerRefreshDue(index, count, checked, now)

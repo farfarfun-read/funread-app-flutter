@@ -106,6 +106,30 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchBound
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerDirectory(
+    _env: JNIEnv,
+    _object: JObject,
+    local: jboolean,
+    changed: jboolean,
+    count: jint,
+    source: jboolean,
+) -> jint {
+    reader_directory(local != 0, changed != 0, count, source != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSyncMode(
+    _env: JNIEnv,
+    _object: JObject,
+    shelved: jboolean,
+    jump: jboolean,
+    speaking: jboolean,
+    plus: jboolean,
+) -> jint {
+    reader_sync_mode(shelved != 0, jump != 0, speaking != 0, plus != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerRefreshDue(
     _env: JNIEnv,
     _object: JObject,

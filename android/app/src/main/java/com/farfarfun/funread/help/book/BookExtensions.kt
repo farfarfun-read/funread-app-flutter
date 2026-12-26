@@ -123,9 +123,7 @@ fun Book.getLocalUri(): Uri {
             val fileDoc = treeFileDoc.find(originName, 5, 100)
             if (fileDoc != null) {
                 localUriCache[bookUrl] = fileDoc.uri
-                //更新bookUrl 重启不用再找一遍
-                bookUrl = fileDoc.toString()
-                save()
+                // Keep lookups read-only. The directory transaction moves the book and its cache together.
                 return fileDoc.uri
             }
         }
@@ -142,8 +140,6 @@ fun Book.getLocalUri(): Uri {
         val fileDoc = treeFileDoc.find(originName, 5, 100)
         if (fileDoc != null) {
             localUriCache[bookUrl] = fileDoc.uri
-            bookUrl = fileDoc.toString()
-            save()
             return fileDoc.uri
         }
     }

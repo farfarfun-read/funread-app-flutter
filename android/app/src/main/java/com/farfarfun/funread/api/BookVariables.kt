@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 
 // Rules, including JS and paginated requests, keep the original Book reference.
 // Defer putVariable itself: even a short value can delete an existing large-value file.
-internal class ContentVariables(val owner: Book) {
+internal class ContentVariables(val owner: Book, val allowRename: Boolean) {
     val original = owner.copy()
     val changes = mutableMapOf<String, String?>()
     val conflicts = mutableSetOf<String>()
@@ -42,15 +42,24 @@ internal fun Book.markVariableChanges(keys: Collection<String>) {
 }
 
 internal suspend fun withContentVariables(
-    source: BookSource, book: Book, chapter: BookChapter, load: suspend () -> String
+    source: BookSource, book: Book, chapter: BookChapter, allowRename: Boolean = true, load: suspend () -> String
 ): String {
     if (source.bookSourceUrl != book.origin || chapter.bookUrl != book.bookUrl ||
         !appDb.bookDao.has(book.bookUrl)) return load()
     val index = chapter.index
     val url = chapter.url
-    val request = synchronized(pending) { ContentVariables(book).also { pending.add(it) } }
+    val initialTitle = chapter.title
+    val request = synchronized(pending) { ContentVariables(book, allowRename).also { pending.add(it) } }
     try {
-        val result = withContext(active.asContextElement(request)) { load() }
+        val result = try {
+            withContext(active.asContextElement(request)) { load() }
+        } catch (error: Throwable) {
+            if (chapter.title != initialTitle) {
+                chapter.title = initialTitle
+                chapter.titleMD5 = null
+            }
+            throw error
+        }
         val context = currentCoroutineContext()
         context.ensureActive()
         if (request.changes.isEmpty()) return result
@@ -61,7 +70,8 @@ internal suspend fun withContentVariables(
             if (!current.sameSourceBook(before) || !book.sameSourceBook(before) ||
                 source.bookSourceUrl != before.origin || chapter.bookUrl != before.bookUrl ||
                 chapter.index != index || chapter.url != url ||
-                readerChapter(before.bookUrl, index)?.url != url) return@runInTransaction
+                readerChapter(before.bookUrl, index)?.let { it.url == url && it.title == chapter.title } != true
+            ) return@runInTransaction
             val accepted = request.changes.filterKeys { key ->
                 key !in request.conflicts && current.variableMap[key] == before.variableMap[key]
             }

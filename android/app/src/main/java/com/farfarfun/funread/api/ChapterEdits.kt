@@ -68,7 +68,7 @@ internal class ChapterEdit(val book: Book, val chapter: BookChapter, private var
             LocalBook.getContent(book, row, strict = true)
         } else {
             val source = checkNotNull(editedBookSource(book.origin)) { "书源已删除" }
-            withContentVariables(source, book, row) {
+            withContentVariables(source, book, row, allowRename = false) {
                 WebBook.getContentAwait(source, book, row, needSave = false)
             }
         }

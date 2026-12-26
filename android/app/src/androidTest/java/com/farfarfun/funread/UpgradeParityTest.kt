@@ -302,6 +302,7 @@ class UpgradeParityTest {
             if (phase == "upgrade") checkSourceTransaction()
             if (phase == "upgrade") checkReaderProgressWrites()
             if (phase == "upgrade") checkBookVariables()
+            if (phase == "upgrade") checkLocalDirectories()
         }
         val imports = runCatching { importFixture(::screenshot) }
         val shared = runCatching {

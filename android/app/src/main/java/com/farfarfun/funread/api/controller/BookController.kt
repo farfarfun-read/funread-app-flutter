@@ -5,10 +5,14 @@ import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import com.bumptech.glide.Glide
 import com.farfarfun.funread.api.ReturnData
+import com.farfarfun.funread.api.markSynced
+import com.farfarfun.funread.api.detailChapters
+import com.farfarfun.funread.api.reloadLocalDirectory
+import com.farfarfun.funread.api.replaceDetailChapters
+import com.farfarfun.funread.api.saveWebProgress
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.book.BookHelp
@@ -25,7 +29,6 @@ import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.printOnDebug
-import com.farfarfun.funread.utils.stackTraceStr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import splitties.init.appCtx
@@ -139,17 +142,12 @@ object BookController {
             if (bookUrl.isNullOrEmpty()) {
                 return returnData.setErrorMsg("参数url不能为空，请指定书籍地址")
             }
-            val book = appDb.bookDao.getBook(bookUrl)
+            val original = appDb.bookDao.getBook(bookUrl)
                 ?: return returnData.setErrorMsg("未在数据库找到对应书籍，请先添加")
-            if (book.isLocal) {
-                val toc = LocalBook.getChapterList(book)
-                appDb.runInTransaction {
-                    appDb.bookChapterDao.delByBook(book.bookUrl)
-                    appDb.bookChapterDao.insert(*toc.toTypedArray())
-                    appDb.bookDao.update(book)
-                }
-                return returnData.setData(toc)
+            val saved = if (original.isLocal) {
+                runBlocking { reloadLocalDirectory(original, original) }
             } else {
+                val book = original.copy(readConfig = original.readConfig?.copy())
                 val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
                     ?: return returnData.setErrorMsg("未找到对应书源,请换源")
                 val toc = runBlocking {
@@ -158,13 +156,12 @@ object BookController {
                     }
                     WebBook.getChapterListAwait(bookSource, book).getOrThrow()
                 }
-                appDb.runInTransaction {
-                    appDb.bookChapterDao.delByBook(book.bookUrl)
-                    appDb.bookChapterDao.insert(*toc.toTypedArray())
-                    appDb.bookDao.update(book)
-                }
-                return returnData.setData(toc)
+                check(toc.isNotEmpty()) { "目录为空" }
+                replaceDetailChapters(original, book, toc)
+                book
             }
+            ReadBook.onChapterListUpdated(saved, previous = original)
+            return returnData.setData(detailChapters(saved.bookUrl))
         } catch (e: Exception) {
             return returnData.setErrorMsg(e.localizedMessage ?: "refresh toc error")
         }
@@ -245,8 +242,8 @@ object BookController {
     suspend fun saveBook(postData: String?): ReturnData {
         val returnData = ReturnData()
         GSON.fromJsonObject<Book>(postData).getOrNull()?.let { book ->
-            AppWebDav.uploadBookProgress(book)
             book.save()
+            AppWebDav.uploadBookProgress(book)
             return returnData.setData("")
         }
         return returnData.setErrorMsg("格式不对")
@@ -269,29 +266,13 @@ object BookController {
      */
     suspend fun saveBookProgress(postData: String?): ReturnData {
         val returnData = ReturnData()
-        BookProgress.decode(postData)
-            .onFailure { it.printOnDebug() }
-            .getOrNull()?.let { bookProgress ->
-                appDb.bookDao.getBook(bookProgress.name, bookProgress.author)?.let { book ->
-                    book.durChapterIndex = bookProgress.durChapterIndex
-                    book.durChapterPos = bookProgress.durChapterPos
-                    book.durChapterTitle = bookProgress.durChapterTitle
-                    book.durChapterTime = bookProgress.durChapterTime
-                    AppWebDav.uploadBookProgress(bookProgress) {
-                        book.syncTime = System.currentTimeMillis()
-                    }
-                    appDb.bookDao.update(book)
-                    ReadBook.book?.let {
-                        if (it.name == bookProgress.name &&
-                            it.author == bookProgress.author
-                        ) {
-                            ReadBook.webBookProgress = bookProgress
-                        }
-                    }
-                    return returnData.setData("")
-                }
-            }
-        return returnData.setErrorMsg("格式不对")
+        val progress = BookProgress.decode(postData).onFailure { it.printOnDebug() }.getOrNull()
+            ?: return returnData.setErrorMsg("格式不对")
+        val book = saveWebProgress(progress) ?: return returnData.setErrorMsg("格式不对")
+        AppWebDav.uploadBookProgress(progress) {
+            progress.markSynced(book.bookUrl, book.origin, System.currentTimeMillis())
+        }
+        return returnData.setData("")
     }
 
     /**

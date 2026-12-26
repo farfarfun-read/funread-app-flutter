@@ -16,7 +16,7 @@ class UmdFile(var book: Book) {
 
         @Synchronized
         private fun getUFile(book: Book): UmdFile {
-            if (uFile == null || uFile?.book?.bookUrl != book.bookUrl) {
+            if (uFile?.book?.bookUrl != book.bookUrl || uFile?.book?.latestChapterTime != book.latestChapterTime) {
                 uFile = UmdFile(book)
                 return uFile!!
             }
@@ -26,7 +26,8 @@ class UmdFile(var book: Book) {
 
         @Synchronized
         override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getUFile(book).getChapterList()
+            val parser = UmdFile(book)
+            return parser.getChapterList().also { if (it.isNotEmpty()) uFile = parser }
         }
 
         @Synchronized
@@ -99,7 +100,7 @@ class UmdFile(var book: Book) {
     }
 
     private fun getContent(chapter: BookChapter): String? {
-        return umdBook?.chapters?.getContentString(chapter.index)
+        return umdBook?.chapters?.getContentString(chapter.url.toIntOrNull() ?: chapter.index)
     }
 
     private fun getChapterList(): ArrayList<BookChapter> {

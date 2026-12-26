@@ -29,7 +29,7 @@ class MobiFile(var book: Book) {
 
         @Synchronized
         private fun getMFile(book: Book): MobiFile {
-            if (mFile == null || mFile?.book?.bookUrl != book.bookUrl) {
+            if (mFile?.book?.bookUrl != book.bookUrl || mFile?.book?.latestChapterTime != book.latestChapterTime) {
                 mFile = MobiFile(book)
                 return mFile!!
             }
@@ -39,7 +39,8 @@ class MobiFile(var book: Book) {
 
         @Synchronized
         override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            return getMFile(book).getChapterList()
+            val parser = MobiFile(book)
+            return parser.getChapterList().also { if (it.isNotEmpty()) mFile = parser }
         }
 
         @Synchronized

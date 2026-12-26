@@ -17,5 +17,17 @@ internal fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failure
     else -> PrefetchAction.DOWNLOAD
 }
 
+internal fun readerDirectory(local: Boolean, changed: Boolean, count: Int, source: Boolean) = when {
+    !local && !source -> ReaderDirectory.MISSING_SOURCE
+    count == 0 || (local && changed) -> ReaderDirectory.RELOAD
+    else -> ReaderDirectory.CACHED
+}
+
+internal fun readerSyncMode(shelved: Boolean, jump: Boolean, speaking: Boolean, plus: Boolean) = when {
+    !shelved || jump || speaking -> null
+    plus -> ProgressMode.SYNC
+    else -> ProgressMode.OPEN
+}
+
 internal fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long) =
     index in 0 until count && count - index <= 3 && now >= checked && now - checked >= 600000L

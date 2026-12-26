@@ -1,16 +1,31 @@
 package com.farfarfun.funread.api
 
+import android.net.Uri
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.ContentProcessor
+import com.farfarfun.funread.help.book.cacheLocalUri
+import com.farfarfun.funread.help.book.getLocalUri
+import com.farfarfun.funread.help.book.getRemoteUrl
+import com.farfarfun.funread.help.book.isEpub
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
+import com.farfarfun.funread.help.book.removeLocalUriCache
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
+import com.farfarfun.funread.lib.webdav.ObjectNotFoundException
 import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.utils.FileDoc
+import com.farfarfun.funread.utils.inputStream
+import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import splitties.init.appCtx
 
 private fun currentToc(original: Book): Book {
     val current = checkNotNull(editedBook(original.bookUrl)) { "书籍已删除" }
@@ -44,13 +59,20 @@ private fun Book.replaceToc(rows: List<BookChapter>) {
 private fun editDirectory(
     original: Book,
     context: CoroutineContext = EmptyCoroutineContext,
+    replacedEpub: Boolean = false,
+    replacement: FileDoc? = null,
     update: (Book, List<BookChapter>) -> List<BookChapter>
 ): Book = editTocCache(original) { cache ->
-    val current = currentToc(original)
-    val before = detailChapters(current.bookUrl)
+    val stored = currentToc(original)
+    val before = detailChapters(stored.bookUrl)
+    val current = if (replacement == null) stored else {
+        replacement.checkAvailable(original)
+        stored.copy(bookUrl = replacement.toString()).also { appDb.bookDao.replace(stored, it) }
+    }
     val after = update(current, before)
     current.replaceToc(after)
-    cache.reindex(before, after)
+    cache.reindex(before, after, replacedEpub)
+    if (replacement != null) cache.relocate(current)
     context.ensureActive()
     current
 }
@@ -62,19 +84,99 @@ internal fun reverseDirectory(original: Book): Book = editDirectory(original) { 
 
 internal suspend fun rebuildDirectory(original: Book, regex: String?, split: Boolean?): Book {
     require(original.isLocalTxt && ((regex == null) != (split == null)))
-    val draft = original.copy(tocUrl = regex ?: original.tocUrl, readConfig = original.readConfig?.copy())
-    if (split != null) draft.setSplitLongChapter(split)
-    val chapters = LocalBook.getChapterList(draft)
+    return parseDirectory(original, original.copy(tocUrl = regex ?: original.tocUrl), split)
+}
+
+internal suspend fun reloadLocalDirectory(original: Book, request: Book): Book {
+    require(original.isLocal && original.sameSourceBook(request.copy(bookUrl = original.bookUrl)) &&
+        original.originName == request.originName && request.bookUrl.isNotBlank()) {
+        "无效的本地书籍"
+    }
+    return parseDirectory(original, request, null)
+}
+
+internal suspend fun refreshLocalDetails(original: Book): Book {
+    require(original.isLocal)
+    val request = original.copy(tocUrl = "", readConfig = original.readConfig?.copy())
+    original.getRemoteUrl()?.let { url ->
+        try {
+            val dav = checkNotNull(AppWebDav.defaultBookWebDav) { "webDav没有配置" }
+            val remote = dav.getRemoteBook(url)
+            if (remote == null) {
+                request.origin = BookType.localTag
+            } else if (remote.lastModify > original.lastCheckTime) {
+                request.bookUrl = FileDoc.fromUri(dav.downloadRemoteBook(remote), false).toString()
+                request.lastCheckTime = remote.lastModify
+            }
+        } catch (_: ObjectNotFoundException) {
+            request.origin = BookType.localTag
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            AppLog.put("下载远程书籍<${original.name}>失败", error)
+        }
+    }
+    return parseDirectory(original, request, null, refreshInfo = true)
+}
+
+private fun FileDoc.checkAvailable(original: Book) {
+    for (path in setOf(toString(), uri.toString())) {
+        check(path == original.bookUrl || !appDb.bookDao.has(path)) { "目标书籍已存在" }
+    }
+}
+
+private fun replacementFile(original: Book, url: String): FileDoc? {
+    val uri = when {
+        url == original.bookUrl -> original.getLocalUri()
+        url.startsWith("/") -> Uri.fromFile(File(url))
+        else -> Uri.parse(url)
+    }
+    require(uri.scheme == "file" || uri.scheme == "content") { "无效的本地书籍路径" }
+    if (uri.toString() == original.bookUrl || (uri.scheme == "file" && uri.path == original.bookUrl)) return null
+    val file = FileDoc.fromUri(uri, false)
+    require(file.name == original.originName) { "请选择原书籍文件" }
+    file.checkAvailable(original)
+    uri.inputStream(appCtx).getOrThrow().close()
+    return file
+}
+
+private suspend fun parseDirectory(source: Book, request: Book, split: Boolean?, refreshInfo: Boolean = false): Book {
     val context = currentCoroutineContext()
     context.ensureActive()
-    return editDirectory(original, context) { current, _ ->
+    // Parsers update the book as they read. Keep the reader's snapshot intact on failure or cancellation.
+    val original = source.copy(readConfig = source.readConfig?.copy())
+    val replacement = replacementFile(original, request.bookUrl)
+    val draft = original.copy(bookUrl = replacement?.toString() ?: original.bookUrl,
+        tocUrl = request.tocUrl, charset = request.charset?.takeIf { it.isNotBlank() },
+        readConfig = original.readConfig?.copy())
+    if (replacement != null) draft.cacheLocalUri(replacement.uri)
+    if (split != null) draft.setSplitLongChapter(split)
+    val modified = LocalBook.getLastModified(draft).getOrNull()
+    if (refreshInfo) LocalBook.upBookInfo(draft)
+    val detectChanges = replacement == null && draft.tocUrl == original.tocUrl &&
+        draft.charset == original.charset && split == null
+    val chapters = LocalBook.getChapterList(draft, detectChanges)
+    context.ensureActive()
+    check(modified == null || LocalBook.getLastModified(draft).getOrNull() == modified) {
+        "解析期间书籍文件已变更，请重新加载"
+    }
+    val replacedEpub = original.isEpub && (request.lastCheckTime > original.lastCheckTime ||
+        (replacement == null && modified != null && modified > original.latestChapterTime))
+    val saved = editDirectory(original, context, replacedEpub, replacement) { current, _ ->
         context.ensureActive()
         current.tocUrl = draft.tocUrl
         current.charset = draft.charset
         current.wordCount = draft.wordCount
+        if (refreshInfo) {
+            current.origin = request.origin
+            current.lastCheckTime = request.lastCheckTime
+            if (current.kind == original.kind) current.kind = draft.kind
+        }
         if (current.intro == original.intro) current.intro = draft.intro
-        current.latestChapterTime = draft.latestChapterTime
-        current.setSplitLongChapter(draft.getSplitLongChapter())
+        if (current.coverUrl == original.coverUrl) current.coverUrl = draft.coverUrl
+        current.latestChapterTime = maxOf(draft.latestChapterTime, modified ?: 0L, original.latestChapterTime + 1)
+        if (split != null) current.setSplitLongChapter(split)
         if (current.getReverseToc()) chapters.asReversed() else chapters
     }
+    if (replacement != null) original.removeLocalUriCache()
+    return saved
 }

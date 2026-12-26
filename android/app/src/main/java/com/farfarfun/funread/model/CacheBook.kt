@@ -3,6 +3,9 @@ package com.farfarfun.funread.model
 import android.content.Context
 import com.farfarfun.funread.api.cacheRetry
 import com.farfarfun.funread.api.enqueueChapters
+import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
@@ -24,10 +27,10 @@ import com.farfarfun.funread.utils.startService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -36,7 +39,6 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
@@ -47,6 +49,78 @@ object CacheBook {
 
     private val workingState = MutableStateFlow(true)
     private val mutex = Mutex()
+
+    // A foreground reader and the offline service can wait for the same transfer.
+    // Neither job owns the other one's callbacks, cancellation or loading state.
+    private class ChangedChapter : CancellationException("书籍或章节已变更")
+
+    private data class ChapterKey(
+        val url: String, val origin: String, val name: String, val author: String, val sourceTime: Long, val index: Int,
+        val chapterUrl: String, val title: String, val base: String, val start: Long?, val end: Long?
+    ) {
+        fun checkCurrent(source: BookSource, book: Book, chapter: BookChapter) {
+            val row = readerChapter(url, index)
+            if (book.bookUrl != url || book.origin != origin || book.name != name || book.author != author ||
+                source.bookSourceUrl != origin ||
+                source.lastUpdateTime != sourceTime || editedBook(url)?.sameSourceBook(book) != true ||
+                chapter.bookUrl != url || chapter.index != index || chapter.url != chapterUrl ||
+                row == null || row.url != chapterUrl || row.title != chapter.title || row.baseUrl != base ||
+                row.start != start || row.end != end) {
+                throw ChangedChapter()
+            }
+        }
+    }
+
+    private class Transfer {
+        val lock = Mutex()
+        var users = 0
+        var result: Pair<String, String>? = null
+    }
+
+    private val transfers = mutableMapOf<ChapterKey, Transfer>()
+
+    internal suspend fun downloadForReader(source: BookSource, book: Book, chapter: BookChapter): String {
+        try {
+            return loadChapter(source, book, chapter)
+        } finally {
+            postEvent(EventBus.UP_DOWNLOAD, chapter.bookUrl)
+        }
+    }
+
+    private suspend fun loadChapter(source: BookSource, book: Book, chapter: BookChapter): String {
+        val key = ChapterKey(book.bookUrl, book.origin, book.name, book.author, source.lastUpdateTime, chapter.index,
+            chapter.url, chapter.title, chapter.baseUrl, chapter.start, chapter.end)
+        val transfer = synchronized(transfers) {
+            transfers.getOrPut(key) { Transfer() }.also { it.users++ }
+        }
+        try {
+            return transfer.lock.withLock {
+                currentCoroutineContext().ensureActive()
+                transfer.result?.let { (content, title) ->
+                    // A source title rule may have renamed this row in the same transfer.
+                    if (chapter.title == key.title && title != key.title) {
+                        chapter.title = title
+                        chapter.titleMD5 = null
+                    }
+                    key.checkCurrent(source, book, chapter)
+                    return@withLock content
+                }
+                key.checkCurrent(source, book, chapter)
+                val content = try {
+                    BookHelp.getContent(book, chapter) ?: WebBook.getContentAwait(source, book, chapter)
+                } finally {
+                    currentCoroutineContext().ensureActive()
+                    key.checkCurrent(source, book, chapter)
+                }
+                transfer.result = content to chapter.title
+                content
+            }
+        } finally {
+            synchronized(transfers) {
+                if (--transfer.users == 0) transfers.remove(key)
+            }
+        }
+    }
 
     @Synchronized
     fun getOrCreate(bookUrl: String): CacheBookModel? {
@@ -278,12 +352,6 @@ object CacheBook {
         }
 
         @Synchronized
-        private fun onError(chapter: BookChapter, error: Throwable) {
-            onPreError(chapter, error)
-            onPostError(chapter, error)
-        }
-
-        @Synchronized
         private fun onCancel(index: Int) {
             onDownloadSet.remove(index)
             if (cacheRetry(isStopped, true, 0)) waitDownloadSet.add(index)
@@ -292,7 +360,7 @@ object CacheBook {
         @Synchronized
         private fun onFinally() {
             if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
-                cacheBookMap.remove(book.bookUrl)
+                cacheBookMap.remove(book.bookUrl, this)
             }
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
         }
@@ -302,10 +370,12 @@ object CacheBook {
          */
         @Synchronized
         fun download(scope: CoroutineScope, context: CoroutineContext) {
+            val book = this.book
+            val source = bookSource
             val chapterIndex = waitDownloadSet.firstOrNull()
             if (chapterIndex == null) {
                 if (!isLoading && onDownloadSet.isEmpty()) {
-                    cacheBookMap.remove(book.bookUrl)
+                    cacheBookMap.remove(book.bookUrl, this)
                 }
                 return
             }
@@ -332,7 +402,7 @@ object CacheBook {
             if (BookHelp.hasContent(book, chapter)) {
                 Coroutine.async(scope, context, executeContext = context) {
                     BookHelp.getContent(book, chapter)?.let {
-                        BookHelp.saveImages(bookSource, book, chapter, it, 1)
+                        BookHelp.saveImages(source, book, chapter, it, 1)
                     }
                 }.onSuccess {
                     onSuccess(chapter)
@@ -350,23 +420,20 @@ object CacheBook {
                 }
                 return
             }
-            WebBook.getContent(
-                scope,
-                bookSource,
-                book,
-                chapter,
-                context = context,
-                start = CoroutineStart.LAZY,
-                executeContext = context
-            ).onSuccess { content ->
-                onSuccess(chapter)
-                downloadFinish(chapter, content)
+            Coroutine.async(scope, context, start = CoroutineStart.LAZY, executeContext = context) {
+                try {
+                    loadChapter(source, book, chapter)
+                } catch (_: ChangedChapter) {
+                    // A stale index must not be retried against a different directory.
+                    null
+                }
+            }.onSuccess {
+                if (it == null) synchronized(this@CacheBookModel) { onDownloadSet.remove(chapterIndex) }
+                else onSuccess(chapter)
             }.onError {
                 onPreError(chapter, it)
-                //出现错误等待一秒后重新加入待下载列表
                 delay(1000)
                 onPostError(chapter, it)
-                downloadFinish(chapter, "获取正文失败\n${it.localizedMessage}")
             }.onCancel {
                 onCancel(chapterIndex)
             }.onFinally {
@@ -375,84 +442,5 @@ object CacheBook {
                 tasks.add(this)
             }.start()
         }
-
-        suspend fun downloadAwait(chapter: BookChapter): String {
-            synchronized(this) {
-                onDownloadSet.add(chapter.index)
-                waitDownloadSet.remove(chapter.index)
-            }
-            try {
-                val content = WebBook.getContentAwait(bookSource, book, chapter)
-                onSuccess(chapter)
-                ReadBook.downloadedChapters.add(chapter.index)
-                ReadBook.downloadFailChapters.remove(chapter.index)
-                return content
-            } catch (e: CancellationException) {
-                onCancel(chapter.index)
-                throw e
-            } catch (e: Exception) {
-                onError(chapter, e)
-                ReadBook.downloadFailChapters[chapter.index] =
-                    (ReadBook.downloadFailChapters[chapter.index] ?: 0) + 1
-                return "获取正文失败\n${e.localizedMessage}"
-            } finally {
-                postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
-            }
-        }
-
-        @Synchronized
-        fun download(
-            scope: CoroutineScope,
-            chapter: BookChapter,
-            semaphore: Semaphore?,
-            resetPageOffset: Boolean = false
-        ) {
-            if (onDownloadSet.contains(chapter.index)) {
-                return
-            }
-            onDownloadSet.add(chapter.index)
-            waitDownloadSet.remove(chapter.index)
-            WebBook.getContent(
-                scope,
-                bookSource,
-                book,
-                chapter,
-                start = CoroutineStart.LAZY,
-                executeContext = IO,
-                semaphore = semaphore
-            ).onSuccess { content ->
-                onSuccess(chapter)
-                ReadBook.downloadedChapters.add(chapter.index)
-                ReadBook.downloadFailChapters.remove(chapter.index)
-                downloadFinish(chapter, content, resetPageOffset)
-            }.onError {
-                onError(chapter, it)
-                ReadBook.downloadFailChapters[chapter.index] =
-                    (ReadBook.downloadFailChapters[chapter.index] ?: 0) + 1
-                downloadFinish(chapter, "获取正文失败\n${it.localizedMessage}", resetPageOffset)
-            }.onCancel {
-                onCancel(chapter.index)
-                downloadFinish(chapter, "download canceled", resetPageOffset, true)
-            }.onFinally {
-                postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
-            }.start()
-        }
-
-        private fun downloadFinish(
-            chapter: BookChapter,
-            content: String,
-            resetPageOffset: Boolean = false,
-            canceled: Boolean = false
-        ) {
-            if (ReadBook.book?.bookUrl == book.bookUrl) {
-                ReadBook.contentLoadFinish(
-                    book, chapter, content,
-                    resetPageOffset = resetPageOffset,
-                    canceled = canceled
-                )
-            }
-        }
-
     }
-
 }

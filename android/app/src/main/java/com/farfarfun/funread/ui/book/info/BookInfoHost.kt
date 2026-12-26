@@ -220,8 +220,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             R.id.menu_split_long_chapter -> {
                 upLoading(true)
                 viewModel.getBook()?.let {
-                    it.setSplitLongChapter(!item.isChecked)
-                    viewModel.loadBookInfo(it, false)
+                    viewModel.splitLongChapter(it, !item.isChecked)
                 }
                 item.isChecked = !item.isChecked
                 if (!item.isChecked) longToastOnUi(R.string.need_more_time_load_content)

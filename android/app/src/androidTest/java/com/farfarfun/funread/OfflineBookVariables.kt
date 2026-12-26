@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 internal fun checkBookVariables() = runBlocking {
+    checkChapterDownloads()
     val books = appDb.bookDao
     val rows = appDb.bookChapterDao
     val url = "https://offline.invalid/content-variables"

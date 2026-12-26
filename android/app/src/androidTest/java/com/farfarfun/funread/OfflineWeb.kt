@@ -199,6 +199,17 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
         api("/saveBookProgress", GSON.toJson(progress))
         assertEquals(progress, BookProgress(checkNotNull(appDb.bookDao.getBook(book.bookUrl))))
         assertEquals(205, rows("/getBookshelf", "bookUrl", book.bookUrl).single().getInt("durChapterPos"))
+        // A web client can explicitly rewind and clear a stale title without a local TOC.
+        val edited = checkNotNull(appDb.bookDao.getBook(book.bookUrl)).copy(
+            group = 256, customCoverUrl = "offline-cover", lastCheckCount = 8, variable = """{"custom":"keep"}"""
+        )
+        appDb.bookDao.update(edited)
+        val rewind = progress.copy(durChapterIndex = 1, durChapterPos = 0, durChapterTitle = null, durChapterTime = 2L)
+        api("/saveBookProgress", GSON.toJson(rewind), record = false)
+        val stored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
+        assertEquals(rewind, BookProgress(stored))
+        check(stored.group == 256L && stored.customCoverUrl == edited.customCoverUrl &&
+            stored.variable == edited.variable && stored.lastCheckCount == 8)
         api("/deleteBook", json)
         check(!appDb.bookDao.has(book.bookUrl))
         api("/addLocalBook", "{}", false)

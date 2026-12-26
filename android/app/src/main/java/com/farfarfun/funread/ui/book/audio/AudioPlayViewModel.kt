@@ -10,7 +10,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.api.editedBook
 import com.farfarfun.funread.api.loadAudioDirectory
-import com.farfarfun.funread.api.discardTemporaryAudio
+import com.farfarfun.funread.api.discardTemporaryBook
 import com.farfarfun.funread.help.book.isAudio
 import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.data.entities.Book
@@ -74,7 +74,7 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         execute {
             val previous = checkNotNull(AudioPlay.book)
-            previous.switchSourceTo(book, toc, requireStored = true)
+            previous.switchSourceTo(book, toc, requireStored = true, batchSource = source.bookSourceUrl)
             AudioPlay.resetData(book, source)
             showBook(book)
         }.onError {
@@ -87,7 +87,7 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
     fun removeFromBookshelf(success: (() -> Unit)?) {
         val book = AudioPlay.book
         execute {
-            book?.let(::discardTemporaryAudio)
+            book?.let(::discardTemporaryBook)
         }.onSuccess {
             success?.invoke()
         }

@@ -254,6 +254,8 @@ internal object NativeCore {
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
     external fun fileCredits(stem: CharArray): IntArray?
     external fun prefetchBounds(current: Int, count: Int, ahead: Int, forward: Boolean): IntArray
+    external fun readerDirectory(local: Boolean, changed: Boolean, count: Int, source: Boolean): Int
+    external fun readerSyncMode(shelved: Boolean, jump: Boolean, speaking: Boolean, plus: Boolean): Int
     external fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long): Boolean
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int

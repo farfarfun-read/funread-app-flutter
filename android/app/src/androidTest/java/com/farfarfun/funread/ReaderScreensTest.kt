@@ -1749,6 +1749,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun reloadLocalBooksAndRestoreDirectoryAccess() {
+        checkLocalDirectories()
+    }
+
+    @Test
     fun tocWritesRetainProgressRejectOldResultsAndRollBackInvalidRules() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("toc", ".txt", context.cacheDir)

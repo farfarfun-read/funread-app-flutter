@@ -37,7 +37,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         executeLazy {
             checkNotNull(editedBook(bookUrl)) { context.getString(R.string.no_book) }
         }.onSuccess {
-            if (this.bookUrl == bookUrl) bookData.value = it
+            if (this@TocViewModel.bookUrl == bookUrl) bookData.value = it
         }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
@@ -46,9 +46,10 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         if (loading.value == true) return
         loading.value = true
         executeLazy { rebuildDirectory(original, regex, split) }.onSuccess {
+            bookUrl = it.bookUrl
             bookData.value = it
-            if (ReadBook.book == it) {
-                ReadBook.onChapterListUpdated(it)
+            if (ReadBook.book == original) {
+                ReadBook.onChapterListUpdated(it, previous = original)
                 ReadBook.upMsg(null)
             }
         }.onError {

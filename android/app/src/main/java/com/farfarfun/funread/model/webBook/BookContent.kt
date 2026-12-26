@@ -1,6 +1,10 @@
 package com.farfarfun.funread.model.webBook
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ChapterEdit
+import com.farfarfun.funread.api.contentVariables
+import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -20,6 +24,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.mapAsync
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flow
 import org.apache.commons.text.StringEscapeUtils
@@ -64,16 +69,20 @@ object BookContent {
         analyzeRule.setNextChapterUrl(mNextChapterUrl)
         coroutineContext.ensureActive()
         val titleRule = contentRule.title
+        val request = book.contentVariables()
+        var rename: ChapterEdit? = null
         if (!titleRule.isNullOrBlank()) {
             val title = analyzeRule.runCatching {
                 getString(titleRule)
             }.onFailure {
                 Debug.log(bookSource.bookSourceUrl, "获取标题出错, ${it.localizedMessage}")
             }.getOrNull()
-            if (!title.isNullOrBlank()) {
+            if (!title.isNullOrBlank() && title != bookChapter.title && request?.allowRename != false) {
+                coroutineContext.ensureActive()
+                // Rules see the new title immediately. Only a completed stored request can commit it.
+                if (request != null) rename = ChapterEdit(request.original, bookChapter.copy())
                 bookChapter.title = title
                 bookChapter.titleMD5 = null
-                appDb.bookChapterDao.update(bookChapter)
             }
         }
         var contentData = analyzeContent(
@@ -149,6 +158,12 @@ object BookContent {
         if (!bookChapter.isVolume && contentStr.isBlank()) {
             throw ContentEmptyException("内容为空")
         }
+        coroutineContext.ensureActive()
+        if (request != null && (!request.original.sameSourceBook(book) ||
+            editedBook(book.bookUrl)?.sameSourceBook(request.original) != true)) {
+            throw CancellationException("书籍已变更")
+        }
+        rename?.rename(bookChapter.title)
         if (needSave) {
             BookHelp.saveContent(bookSource, book, bookChapter, contentStr)
         }
