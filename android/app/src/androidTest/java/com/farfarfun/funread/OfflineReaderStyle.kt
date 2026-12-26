@@ -7,7 +7,9 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadBookConfig.Config
 import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.compress.ZipUtils
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import com.farfarfun.funread.utils.externalFiles
 import org.junit.Assert.assertEquals
 import java.io.File
@@ -68,8 +70,15 @@ internal fun readerStyleArchive(dialog: BgTextConfigDialog) {
         assertEquals(imported, ReadBookConfig.import(archive.readBytes()))
         assertEquals("existing font", localFont.readText())
         assertEquals("existing image", localPaper.readText())
-        fun import(config: Config) = ReadBookConfig.import(
-            ZipUtils.zipByteArray(GSON.toJson(config).toByteArray(), "readConfig.json"))
+        fun import(config: Config): Config {
+            val bytes = ByteArrayOutputStream()
+            ZipOutputStream(bytes).use {
+                it.putNextEntry(ZipEntry("readConfig.json"))
+                it.write(GSON.toJson(config).toByteArray())
+                it.closeEntry()
+            }
+            return ReadBookConfig.import(bytes.toByteArray())
+        }
         assertEquals(imported.copy(textFont = ""), import(expected))
         val bad = expected.copy(bgTypeNight = 0, bgStrNight = "invalid")
         check(runCatching { import(bad) }.exceptionOrNull() is IllegalArgumentException)

@@ -4,7 +4,7 @@ import cn.hutool.crypto.symmetric.AES
 import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.checkWrite
-import com.farfarfun.funread.utils.compress.ZipUtils
+import com.farfarfun.funread.api.unpackStyle
 import com.farfarfun.funread.web.HttpServer
 import com.script.rhino.ClassNameMatcher
 import com.script.rhino.RhinoClassShutter
@@ -134,7 +134,7 @@ class SecurityRegressionTest {
         }
 
         try {
-            ZipUtils.unZipToPath(zipFile, targetDir)
+            unpackStyle(zipFile, targetDir)
             fail("Expected SecurityException for sibling directory Zip Slip")
         } catch (_: SecurityException) {
             // Expected

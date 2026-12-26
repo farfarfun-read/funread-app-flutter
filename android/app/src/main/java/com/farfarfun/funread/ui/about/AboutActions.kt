@@ -14,7 +14,7 @@ import com.farfarfun.funread.help.update.AppUpdate
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.compress.ZipUtils
+import com.farfarfun.funread.api.packFiles
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.createFolderIfNotExist
 import com.farfarfun.funread.utils.delete
@@ -156,18 +156,17 @@ internal class AboutActions(
 
         dumpLogcat(logcatFile)
 
-        val zipFile = File(cacheDir, "logs.zip")
-        ZipUtils.zipFiles(arrayListOf(logFiles, crashFiles, logcatFile), zipFile)
-
-        doc.find("logs.zip")?.delete()
-
-        zipFile.inputStream().use { input ->
-            doc.createFileIfNotExist("logs.zip").openOutputStream().getOrNull()
-                ?.use {
-                    input.copyTo(it)
-                }
+        val archive = File(cacheDir, "logs-${java.util.UUID.randomUUID()}.zip")
+        try {
+            packFiles(archive, listOf(logFiles, crashFiles, logcatFile).filter(File::exists))
+            doc.find("logs.zip")?.delete()
+            archive.inputStream().use { input ->
+                doc.createFileIfNotExist("logs.zip").openOutputStream().getOrThrow()
+                    .use { input.copyTo(it) }
+            }
+        } finally {
+            archive.delete()
         }
-        zipFile.delete()
     }
 
     private fun copyHeapDump(doc: FileDoc): Boolean {

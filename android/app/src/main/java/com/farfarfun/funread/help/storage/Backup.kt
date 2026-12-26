@@ -13,7 +13,7 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.compress.ZipUtils
+import com.farfarfun.funread.api.packBackup
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.normalizeFileName
@@ -37,32 +37,6 @@ object Backup {
 
     val backupPath get() = File(appCtx.filesDir, "backup").path
     internal val mutex = Mutex()
-
-    internal val backupFileNames by lazy {
-        arrayOf(
-            "bookshelf.json",
-            "bookmark.json",
-            "bookGroup.json",
-            "bookSource.json",
-            "rssSources.json",
-            "rssStar.json",
-            "replaceRule.json",
-            "readRecord.json",
-            "searchHistory.json",
-            "sourceSub.json",
-            "txtTocRule.json",
-            "httpTTS.json",
-            "keyboardAssists.json",
-            "dictRule.json",
-            "servers.json",
-            DirectLinkUpload.ruleFileName,
-            ReadBookConfig.configFileName,
-            ReadBookConfig.shareConfigFileName,
-            ThemeConfig.configFileName,
-            BookCover.configFileName,
-            "config.xml"
-        )
-    }
 
     private fun getNowZipFileName(): String {
         val backupDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -135,8 +109,8 @@ object Backup {
             BookCover.getConfig()?.let { File(dir, BookCover.configFileName).writeText(GSON.toJson(it)) }
             File(dir, "config.xml").exportPreferences(policy, aes)
             currentCoroutineContext().ensureActive()
-            val paths = backupFileNames.map { File(dir, it).path }
-            check(ZipUtils.zipFiles(paths, archive.path)) { "生成备份失败" }
+            packBackup(archive)
+            currentCoroutineContext().ensureActive()
             publishExports(destination, listOf(archive), currentCoroutineContext()) {}
             LocalConfig.lastBackup = System.currentTimeMillis()
             try {

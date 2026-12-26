@@ -17,7 +17,7 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.BitmapUtils
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.compress.ZipUtils
+import com.farfarfun.funread.api.unpackStyle
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.fromJsonArray
@@ -439,51 +439,11 @@ object ReadBookConfig {
 
     fun getExportConfig(): Config {
         val exportConfig = durConfig.copy()
-        if (shareLayout) {
-            val merged = try {
-                NativeCore.exportStyle(GSON.toJson(exportConfig).toCharArray(),
-                    GSON.toJson(shareConfig).toCharArray())
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-            merged?.decodeToString()?.let { json ->
-                GSON.fromJsonObject<Config>(json).getOrNull()?.let { return it }
-            }
-            exportConfig.textFont = shareConfig.textFont
-            exportConfig.textBold = shareConfig.textBold
-            exportConfig.textSize = shareConfig.textSize
-            exportConfig.letterSpacing = shareConfig.letterSpacing
-            exportConfig.lineSpacingExtra = shareConfig.lineSpacingExtra
-            exportConfig.paragraphSpacing = shareConfig.paragraphSpacing
-            exportConfig.titleMode = shareConfig.titleMode
-            exportConfig.titleSize = shareConfig.titleSize
-            exportConfig.titleTopSpacing = shareConfig.titleTopSpacing
-            exportConfig.titleBottomSpacing = shareConfig.titleBottomSpacing
-            exportConfig.paddingBottom = shareConfig.paddingBottom
-            exportConfig.paddingLeft = shareConfig.paddingLeft
-            exportConfig.paddingRight = shareConfig.paddingRight
-            exportConfig.paddingTop = shareConfig.paddingTop
-            exportConfig.headerPaddingBottom = shareConfig.headerPaddingBottom
-            exportConfig.headerPaddingLeft = shareConfig.headerPaddingLeft
-            exportConfig.headerPaddingRight = shareConfig.headerPaddingRight
-            exportConfig.headerPaddingTop = shareConfig.headerPaddingTop
-            exportConfig.footerPaddingBottom = shareConfig.footerPaddingBottom
-            exportConfig.footerPaddingLeft = shareConfig.footerPaddingLeft
-            exportConfig.footerPaddingRight = shareConfig.footerPaddingRight
-            exportConfig.footerPaddingTop = shareConfig.footerPaddingTop
-            exportConfig.showHeaderLine = shareConfig.showHeaderLine
-            exportConfig.showFooterLine = shareConfig.showFooterLine
-            exportConfig.tipHeaderLeft = shareConfig.tipHeaderLeft
-            exportConfig.tipHeaderMiddle = shareConfig.tipHeaderMiddle
-            exportConfig.tipHeaderRight = shareConfig.tipHeaderRight
-            exportConfig.tipFooterLeft = shareConfig.tipFooterLeft
-            exportConfig.tipFooterMiddle = shareConfig.tipFooterMiddle
-            exportConfig.tipFooterRight = shareConfig.tipFooterRight
-            exportConfig.tipColor = shareConfig.tipColor
-            exportConfig.headerMode = shareConfig.headerMode
-            exportConfig.footerMode = shareConfig.footerMode
-        }
-        return exportConfig
+        if (!shareLayout) return exportConfig
+        val merged = checkNotNull(NativeCore.exportStyle(
+            GSON.toJson(exportConfig).toCharArray(), GSON.toJson(shareConfig).toCharArray()
+        )) { "无法导出阅读排版" }
+        return GSON.fromJsonObject<Config>(merged.decodeToString()).getOrThrow()
     }
 
     fun import(byteArray: ByteArray): Config {
@@ -500,7 +460,7 @@ object ReadBookConfig {
         val configDir = File(appCtx.cacheDir, "layout-${java.util.UUID.randomUUID()}")
         check(configDir.mkdir())
         try {
-            ZipUtils.unZipToPath(zipFile, configDir)
+            unpackStyle(zipFile, configDir)
             return readLayout(configDir)
         } finally {
             configDir.deleteRecursively()

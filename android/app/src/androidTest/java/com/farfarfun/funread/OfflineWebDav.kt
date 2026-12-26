@@ -107,7 +107,9 @@ internal fun offlineWebDav(upload: Boolean = false, checkFailures: Boolean = fal
             when (method) {
                 Method.PROPFIND -> {
                     if (path != "/books/" && !(path == "/new/" && created)) return status(Status.NOT_FOUND)
-                    val entries = if (depth == "1") directory + children else directory
+                    val foreign = if (checkFailures)
+                        """<d:response><d:href>https://other.invalid/books/not-ours/</d:href></d:response>""" else ""
+                    val entries = if (depth == "1") directory + children + foreign else directory
                     return newFixedLengthResponse(Status.MULTI_STATUS, "application/xml",
                         """<d:multistatus xmlns:d="DAV:">$entries</d:multistatus>""")
                 }

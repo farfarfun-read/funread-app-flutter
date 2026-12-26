@@ -6,10 +6,9 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.ACache
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.compress.ZipUtils
-import com.farfarfun.funread.utils.createFileReplace
+import com.farfarfun.funread.api.packBytes
+import com.farfarfun.funread.api.packFiles
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
@@ -45,21 +44,27 @@ object DirectLinkUpload {
             mContentType = "application/zip"
             mFile = when (file) {
                 is File -> {
-                    val zipFile = File(FileUtils.getPath(appCtx.externalCache, "upload", mFileName))
-                    zipFile.createFileReplace()
-                    ZipUtils.zipFile(file, zipFile)
-                    zipFile
+                    val dir = File(appCtx.externalCache, "upload")
+                    check(dir.isDirectory || dir.mkdirs())
+                    val zipFile = File(dir, "upload-${java.util.UUID.randomUUID()}.zip")
+                    try {
+                        packFiles(zipFile, listOf(file))
+                        zipFile
+                    } catch (error: Exception) {
+                        zipFile.delete()
+                        throw error
+                    }
                 }
 
-                is ByteArray -> ZipUtils.zipByteArray(file, fileName)
-                is String -> ZipUtils.zipByteArray(file.toByteArray(), fileName)
-                else -> ZipUtils.zipByteArray(GSON.toJson(file).toByteArray(), fileName)
+                is ByteArray -> packBytes(fileName, file)
+                is String -> packBytes(fileName, file.toByteArray())
+                else -> packBytes(fileName, GSON.toJson(file).toByteArray())
             }
         }
-        val analyzeUrl = AnalyzeUrl(url)
-        val res = analyzeUrl.upload(mFileName, mFile, mContentType)
-        if (mFile is File) {
-            mFile.delete()
+        val res = try {
+            AnalyzeUrl(url).upload(mFileName, mFile, mContentType)
+        } finally {
+            if (mFile is File && mFile !== file) mFile.delete()
         }
         val analyzeRule = AnalyzeRule().setContent(res.body, res.url)
             .setCoroutineContext(coroutineContext)

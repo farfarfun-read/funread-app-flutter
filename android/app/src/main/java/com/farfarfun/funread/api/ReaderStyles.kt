@@ -15,8 +15,6 @@ import java.io.File
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 
 // Capture the shared layout and the selected style together, before starting any file I/O.
@@ -30,32 +28,32 @@ internal class ReaderStyleExport {
         check(staging.mkdir()) { "无法创建导出目录" }
         try {
             val archive = File(staging, fileName)
-            ZipOutputStream(archive.outputStream().buffered()).use { zip ->
-                val config = style.copy()
-                if (config.textFont.isNotEmpty()) {
-                    val font = FileDoc.fromFile(config.textFont)
-                    font.openInputStream().getOrNull()?.use { input ->
-                        safeImportName(font.name)
-                        zip.putNextEntry(ZipEntry(font.name))
-                        input.copyTo(zip)
-                        zip.closeEntry()
-                        config.textFont = font.name
-                    }
-                }
-                zip.putNextEntry(ZipEntry(ReadBookConfig.configFileName))
-                zip.write(GSON.toJson(config).toByteArray())
-                zip.closeEntry()
-                val backgrounds = mutableSetOf<File>()
-                repeat(3) { index ->
-                    coroutineContext.ensureActive()
-                    val image = File(config.getBgPath(index) ?: return@repeat)
-                    if (!image.isFile || !backgrounds.add(image)) return@repeat
-                    safeImportName(image.name)
-                    zip.putNextEntry(ZipEntry(image.name))
-                    image.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
+            val entries = mutableListOf<File>()
+            val config = style.copy()
+            if (config.textFont.isNotEmpty()) {
+                val font = FileDoc.fromFile(config.textFont)
+                font.openInputStream().getOrNull()?.use { input ->
+                    safeImportName(font.name)
+                    val file = File(staging, font.name)
+                    file.outputStream().use { input.copyTo(it) }
+                    entries.add(file)
+                    config.textFont = font.name
                 }
             }
+            val json = File(staging, ReadBookConfig.configFileName)
+            check(json.createNewFile()) { "字体与排版文件同名" }
+            json.writeText(GSON.toJson(config))
+            entries.add(json)
+            val backgrounds = mutableSetOf<File>()
+            repeat(3) { index ->
+                coroutineContext.ensureActive()
+                val image = File(config.getBgPath(index) ?: return@repeat)
+                if (!image.isFile || !backgrounds.add(image)) return@repeat
+                safeImportName(image.name)
+                entries.add(image)
+            }
+            packFiles(archive, entries)
+            coroutineContext.ensureActive()
             publishExports(directory.toString(), listOf(archive), coroutineContext) {}
             return fileName
         } finally {

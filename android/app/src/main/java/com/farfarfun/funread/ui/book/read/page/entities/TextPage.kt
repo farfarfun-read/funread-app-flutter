@@ -4,9 +4,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import androidx.annotation.Keep
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.LineAlignment
-import com.farfarfun.funread.api.lineGeometry
-import com.farfarfun.funread.api.measuredClusters
+import com.farfarfun.funread.api.messageLine
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.api.bottomOffsets
@@ -128,12 +126,11 @@ data class TextPage(
                 if (value.isNotEmpty()) {
                     val advances = FloatArray(value.length)
                     paint.getTextWidthsCompat(value, advances)
-                    val (words, widths) = measuredClusters(value, advances, 0, splitJoiners = false)
-                    val edges = lineGeometry(words, widths, LineAlignment.CENTER,
-                        ChapterProvider.paddingLeft, visibleWidth, 0, 0f, paint.textSize)
-                    textLine.startX = edges[0]
-                    for (i in words.indices) {
-                        textLine.addColumn(TextColumn(edges[7 + 2 * i], edges[8 + 2 * i], words[i]))
+                    val row = messageLine(value, advances, ChapterProvider.paddingLeft, visibleWidth, paint.textSize)
+                    textLine.startX = row.float()
+                    repeat(6) { row.int() }
+                    row.columns(value, 0, "") { word, left, right ->
+                        textLine.addColumn(TextColumn(left, right, word))
                     }
                 }
                 addLine(textLine)

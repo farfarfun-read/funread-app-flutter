@@ -30,9 +30,7 @@ import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
 import java.io.InputStream
-import java.util.zip.CRC32
-import java.util.zip.CheckedInputStream
-import java.util.zip.ZipFile
+import com.farfarfun.funread.api.unpackBackup
 import kotlin.coroutines.CoroutineContext
 
 object Restore {
@@ -58,7 +56,7 @@ object Restore {
                 open().use { input -> archive.outputStream().use { input.copyTo(it) } }
                 ensureActive()
                 check(dir.deleteRecursively() && dir.mkdirs())
-                unpack(archive, dir, currentCoroutineContext())
+                unpackBackup(archive, dir, currentCoroutineContext())
                 applyBackup(dir, currentCoroutineContext())
                 LocalConfig.lastBackup = System.currentTimeMillis()
             } finally {
@@ -69,36 +67,6 @@ object Restore {
             if (!BuildConfig.DEBUG) LauncherIconHelp.changeIcon(appCtx.getPrefString(PreferKey.launcherIcon))
             ThemeConfig.applyDayNight(appCtx)
             appCtx.toastOnUi(R.string.restore_success)
-        }
-    }
-
-    private fun unpack(archive: File, dir: File, context: CoroutineContext) {
-        ZipFile(archive).use { zip ->
-            var found = false
-            for (entry in zip.entries()) {
-                context.ensureActive()
-                if (entry.isDirectory || entry.name !in Backup.backupFileNames) continue
-                val file = File(dir, entry.name)
-                check(file.createNewFile()) { "重复的备份文件 ${entry.name}" }
-                CheckedInputStream(zip.getInputStream(entry), CRC32()).use { input ->
-                    val size = file.outputStream().use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        var total = 0L
-                        while (true) {
-                            context.ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            check(total <= entry.size)
-                            output.write(buffer, 0, count)
-                        }
-                        total
-                    }
-                    check(size == entry.size && input.checksum.value == entry.crc) { "备份文件损坏 ${entry.name}" }
-                }
-                found = true
-            }
-            require(found) { "没有可恢复的备份文件" }
         }
     }
 

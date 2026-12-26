@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import com.farfarfun.funread.api.LineAlignment
 import com.farfarfun.funread.api.paragraphPlan
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -95,7 +96,7 @@ class ParagraphPlanParityTest {
             }
             assertEquals((y + height * 7 / 10f).toBits(), plan.end.toBits())
         }
-        assertNull(NativeCore.paragraphPlan(-1, 10f, 1f, 0, 0, 0f, 0, false, Float.NaN,
+        assertNull(RowReference.paragraphPlan(-1, 10f, 1f, 0, 0, 0f, 0, false, Float.NaN,
             false, false, false, false, false, false, false))
     }
 }

@@ -719,9 +719,12 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 instrumentation.waitForIdleSync()
             }
             fun doubleTap() = animate {
-                val start = SystemClock.uptimeMillis() - 140
+                // Flutter also measures the interval with a timer on its UI isolate.
+                val start = SystemClock.uptimeMillis()
                 for (down in listOf(start, start + 100)) {
+                    SystemClock.sleep((down - SystemClock.uptimeMillis()).coerceAtLeast(0L))
                     touch(down, 0, MotionEvent.ACTION_DOWN, 0.1f)
+                    SystemClock.sleep(40)
                     touch(down, 40, MotionEvent.ACTION_UP, 0.1f)
                 }
             }

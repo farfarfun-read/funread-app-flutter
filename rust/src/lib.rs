@@ -37,6 +37,18 @@ use jni::sys::{jbyteArray, jint};
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
+fn ints(env: &JNIEnv, input: &jni::objects::JIntArray) -> Option<Vec<i32>> {
+    let mut values = vec![0; env.get_array_length(input).ok()? as usize];
+    env.get_int_array_region(input, 0, &mut values).ok()?;
+    Some(values)
+}
+
+fn output_ints(env: &JNIEnv, values: &[i32]) -> Option<jni::sys::jintArray> {
+    let output = env.new_int_array(values.len().try_into().ok()?).ok()?;
+    env.set_int_array_region(&output, 0, values).ok()?;
+    Some(output.into_raw())
+}
+
 /// # Safety
 /// The caller supplies a live, nul-terminated JSON string until this function returns.
 #[unsafe(no_mangle)]

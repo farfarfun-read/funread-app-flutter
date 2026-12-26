@@ -10,10 +10,7 @@ import com.farfarfun.funread.api.BodyPart
 import com.farfarfun.funread.api.bodyParts
 import com.farfarfun.funread.api.imageFrame
 import android.os.Build
-import com.farfarfun.funread.api.breakZhLines
-import com.farfarfun.funread.api.paragraphPlan
-import com.farfarfun.funread.api.lineGeometry
-import com.farfarfun.funread.api.measuredClusters
+import com.farfarfun.funread.api.measureParagraph
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.PageAnim
@@ -375,53 +372,49 @@ class TextChapterLayout(
     ) {
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
-        val ends = if (useZhLayout) {
-            val (words, widths) = measureTextSplit(text, widthsArray)
-            val indentSize = if (isFirstLine) paragraphIndent.length else 0
-            val chinese = if (isTitle) titleCharWidth else bodyCharWidth
-            val lines = breakZhLines(words, widths, visibleWidth, chinese, indentSize)
-            IntArray(lines.size / 2) { lines[it * 2] }
-        } else {
+        val ends = if (useZhLayout) null else {
             val layout = StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
             IntArray(layout.lineCount, layout::getLineEnd)
         }
-        val plan = paragraphPlan(
-            ends.size, textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
+        val rows = measureParagraph(
+            text, widthsArray, ends, if (!useZhLayout) 0f else if (isTitle) titleCharWidth else bodyCharWidth,
+            absStartX, visibleWidth, viewWidth, paddingLeft, doublePage,
+            pendingTextPage.lineSize, pendingTextPage.leftLineSize,
+            paragraphIndent.length, indentCharWidth, textPaint.textSize,
+            textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
             titleTopSpacing, textPages.isEmpty(), pendingTextPage.lines.firstOrNull()?.lineTop ?: Float.NaN,
             isTitle, isMiddleTitle, isVolumeTitle, emptyContent,
             imageStyle?.uppercase() == Book.imgStyleSingle, isFirstLine, textFullJustify
         )
-        if (plan.shift != 0f) {
+        val shift = rows.float()
+        if (shift != 0f) {
             pendingTextPage.lines.forEach {
-                it.lineTop -= plan.shift
-                it.lineBase -= plan.shift
-                it.lineBottom -= plan.shift
+                it.lineTop -= shift
+                it.lineBase -= shift
+                it.lineBottom -= shift
             }
         }
-        durY = plan.start
-        for (lineIndex in ends.indices) {
-            val textLine = TextLine(isTitle = isTitle)
-            if (plan.advance(lineIndex)) prepareNextPageIfNeed()
-            val lineStart = if (lineIndex == 0) 0 else ends[lineIndex - 1]
-            val lineEnd = ends[lineIndex]
+        durY = rows.float()
+        val paragraphEnd = rows.float()
+        var lineStart = 0
+        while (rows.hasRow) {
+            applyBreak(rows.int(), rows.int(), rows.int())
+            val after = rows.float()
+            val lineEnd = rows.int()
             val lineText = text.substring(lineStart, lineEnd)
-            val (words, widths) = measureTextSplit(lineText, widthsArray, lineStart)
-            val geometry = lineGeometry(
-                words, widths, plan.alignment(lineIndex), absStartX, visibleWidth,
-                paragraphIndent.length, indentCharWidth, textPaint.textSize
+            lineStart = lineEnd
+            val textLine = TextLine(
+                text = lineText,
+                isTitle = isTitle,
+                startX = rows.float(),
+                indentWidth = rows.float(),
+                indentSize = rows.float().toInt(),
+                wordSpacing = rows.float(),
+                extraLetterSpacing = rows.float(),
+                extraLetterSpacingOffsetX = rows.float(),
+                exceed = rows.float() != 0f
             )
-            textLine.text = lineText
-            textLine.startX = geometry[0]
-            textLine.indentWidth = geometry[1]
-            textLine.indentSize = geometry[2].toInt()
-            textLine.wordSpacing = geometry[3]
-            textLine.extraLetterSpacing = geometry[4]
-            textLine.extraLetterSpacingOffsetX = geometry[5]
-            textLine.exceed = geometry[6] != 0f
-            for (i in 0 until (geometry.size - 7) / 2) {
-                val char = if (i < textLine.indentSize) ChapterProvider.indentChar else words[i]
-                val start = geometry[7 + 2 * i]
-                val end = geometry[8 + 2 * i]
+            rows.columns(lineText, textLine.indentSize, ChapterProvider.indentChar) { char, start, end ->
                 if (srcList != null && char == ChapterProvider.srcReplaceChar) {
                     val src = srcList.removeFirst()
                     ImageProvider.cacheImage(book, src, ReadBook.bookSource)
@@ -438,12 +431,12 @@ class TextChapterLayout(
             textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = pendingTextPage
             textPage.addLine(textLine)
-            durY = plan.after(lineIndex)
+            durY = after
             if (textPage.height < durY) {
                 textPage.height = durY
             }
         }
-        durY = plan.end
+        durY = paragraphEnd
     }
 
     private fun endParagraph() {
@@ -458,6 +451,11 @@ class TextChapterLayout(
             requestHeight, visibleHeight, doublePage, absStartX, viewWidth, paddingLeft,
             page.lineSize, page.leftLineSize
         )
+        applyBreak(action, nextX, left)
+    }
+
+    private suspend fun applyBreak(action: Int, nextX: Int, left: Int) {
+        val page = pendingTextPage
         // Stay, reset an empty page, switch columns, or publish the page.
         if (action == 0) return
         if (page.height < durY) page.height = durY
@@ -479,13 +477,4 @@ class TextChapterLayout(
         }
         return floatArray
     }
-
-    private fun measureTextSplit(
-        text: String,
-        widthsArray: FloatArray,
-        start: Int = 0
-    ): Pair<ArrayList<String>, ArrayList<Float>> {
-        return measuredClusters(text, widthsArray, start, splitJoiners = true)
-    }
-
 }

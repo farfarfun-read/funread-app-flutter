@@ -1,4 +1,5 @@
 pub(crate) mod aloud;
+pub(crate) mod archive;
 pub(crate) mod auto_page;
 pub(crate) mod backup;
 mod bookmarks;
@@ -7,6 +8,7 @@ pub(crate) mod cache;
 pub(crate) mod chapters;
 pub(crate) mod complete;
 pub(crate) mod content;
+mod dav;
 pub(crate) mod epub;
 pub(crate) mod epub_read;
 pub(crate) mod epub_write;
@@ -23,6 +25,7 @@ pub(crate) mod network;
 pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
+pub(crate) mod paragraph;
 pub(crate) mod progress;
 pub(crate) mod rate;
 pub(crate) mod reader_settings;
@@ -68,6 +71,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         7 => manga::tones(bytes),
         8 => return keyboard::edit(bytes),
         10 => return source_draft::edit(bytes),
+        12 => return dav::listing(bytes),
         11 if bytes.is_empty() => serde_json::to_string(&DATABASE_OPEN),
         _ => return None,
     }

@@ -1,10 +1,11 @@
 use crate::api::page_motion;
 use crate::api::pages;
+use crate::api::paragraph::{self, Frame};
 use crate::api::reader_settings;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
-use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
+use crate::api::typography::Paragraph;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JFloatArray, JIntArray, JObject, JString};
+use jni::objects::{JCharArray, JFloatArray, JIntArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
@@ -345,62 +346,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clusterEnds(
-    env: JNIEnv,
-    _object: JObject,
-    text: JCharArray,
-    widths: JFloatArray,
-    start: jint,
-    split_joiners: jboolean,
-) -> jintArray {
-    let result = (|| {
-        let len = env.get_array_length(&text).ok()?;
-        if start < 0 || start.checked_add(len)? > env.get_array_length(&widths).ok()? {
-            return None;
-        }
-        let mut units = vec![0; len as usize];
-        let mut sizes = vec![0.0; len as usize];
-        env.get_char_array_region(&text, 0, &mut units).ok()?;
-        env.get_float_array_region(&widths, start, &mut sizes)
-            .ok()?;
-        let ends = cluster_ends(&units, &sizes, split_joiners != 0);
-        let output = env.new_int_array(ends.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &ends).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnEdges(
-    env: JNIEnv,
-    _object: JObject,
-    widths: JFloatArray,
-    spaces: JByteArray,
-    start: jfloat,
-    residual: jfloat,
-    origin: jint,
-    width: jint,
-    asynchronous: jboolean,
-) -> jfloatArray {
-    let result = (|| {
-        let len = env.get_array_length(&widths).ok()?;
-        let spaces = env.convert_byte_array(spaces).ok()?;
-        if spaces.len() != len as usize {
-            return None;
-        }
-        let mut sizes = vec![0.0; len as usize];
-        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
-        let mut edges = column_edges(&sizes, &spaces, start, residual);
-        append_shifts(&mut edges, &spaces, origin, width, asynchronous != 0);
-        let output = env.new_float_array(edges.len().try_into().ok()?).ok()?;
-        env.set_float_array_region(&output, 0, &edges).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets(
     env: JNIEnv,
     _object: JObject,
@@ -417,33 +362,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets
         let output = env.new_float_array(offsets.len() as i32).ok()?;
         env.set_float_array_region(&output, 0, &offsets).ok()?;
         Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_zhLines(
-    env: JNIEnv,
-    _object: JObject,
-    words: JIntArray,
-    widths: JFloatArray,
-    width: jint,
-    chinese: jfloat,
-    indent: jint,
-) -> jintArray {
-    let result = (|| {
-        let len = env.get_array_length(&words).ok()?;
-        if env.get_array_length(&widths).ok()? != len {
-            return None;
-        }
-        let mut tokens = vec![0; len as usize];
-        let mut sizes = vec![0.0; len as usize];
-        env.get_int_array_region(&words, 0, &mut tokens).ok()?;
-        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
-        let lines = zh_lines(&tokens, &sizes, width as f32, chinese, indent as usize)?;
-        let result = env.new_int_array(lines.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&result, 0, &lines).ok()?;
-        Some(result.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -659,11 +577,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnLayers(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn measured_text(
+    env: &JNIEnv,
+    text: JCharArray,
+    widths: JFloatArray,
+) -> Option<(Vec<u16>, Vec<f32>)> {
+    let len = env.get_array_length(&text).ok()?;
+    if env.get_array_length(&widths).ok()? < len {
+        return None;
+    }
+    let mut units = vec![0; len as usize];
+    let mut sizes = vec![0.0; len as usize];
+    env.get_char_array_region(&text, 0, &mut units).ok()?;
+    env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+    Some((units, sizes))
+}
+
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphPlan(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_measureParagraph(
     env: JNIEnv,
     _object: JObject,
+    text: JCharArray,
+    widths: JFloatArray,
+    ends: JIntArray,
+    chinese: jfloat,
+    origin: jint,
+    width: jint,
+    window: jint,
+    padding: jint,
+    double: jboolean,
     lines: jint,
+    left: jint,
+    indent: jint,
+    indent_width: jfloat,
+    font: jfloat,
     height: jfloat,
     spacing: jfloat,
     gap: jint,
@@ -679,11 +626,28 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphPlan
     single: jboolean,
     first: jboolean,
     justify: jboolean,
-) -> jfloatArray {
+) -> jintArray {
     let result = (|| {
-        let length = lines.checked_mul(3)?.checked_add(3)?;
-        let paragraph = crate::api::typography::Paragraph {
-            lines: lines.try_into().ok()?,
+        let (units, advances) = measured_text(&env, text, widths)?;
+        let ends = if ends.is_null() {
+            None
+        } else {
+            Some(crate::ints(&env, &ends)?)
+        };
+        let frame = Frame {
+            origin,
+            width,
+            window,
+            padding,
+            double: double != 0,
+            lines,
+            left,
+            indent: indent.try_into().ok()?,
+            indent_width,
+            font,
+        };
+        let paragraph = Paragraph {
+            lines: 0,
             height,
             spacing,
             gap,
@@ -700,47 +664,33 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphPlan
             first: first != 0,
             justify: justify != 0,
         };
-        let out = env.new_float_array(length).ok()?;
-        env.set_float_array_region(&out, 0, &paragraph.plan()?)
-            .ok()?;
-        Some(out.into_raw())
+        let rows = paragraph::layout(&units, &advances, ends, chinese, frame, paragraph)?;
+        crate::output_ints(&env, &rows)
     })();
     result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lineGeometry(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messageLine(
     env: JNIEnv,
     _object: JObject,
+    text: JCharArray,
     widths: JFloatArray,
-    spaces: JByteArray,
-    alignment: jint,
     origin: jint,
     width: jint,
-    indent: jint,
-    indent_width: jfloat,
     font: jfloat,
-) -> jfloatArray {
+) -> jintArray {
     let result = (|| {
-        let spaces = env.convert_byte_array(spaces).ok()?;
-        if spaces.len() != env.get_array_length(&widths).ok()? as usize {
-            return None;
-        }
-        let mut sizes = vec![0.0; spaces.len()];
-        env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
-        let indent = usize::try_from(indent).ok()?;
-        let values = crate::api::typography::line_geometry(
-            &sizes,
-            &spaces,
-            alignment,
-            [origin, width],
-            indent,
-            indent_width,
+        let (units, advances) = measured_text(&env, text, widths)?;
+        let frame = Frame {
+            origin,
+            width,
             font,
-        )?;
-        let output = env.new_float_array(values.len().try_into().ok()?).ok()?;
-        env.set_float_array_region(&output, 0, &values).ok()?;
-        Some(output.into_raw())
+            ..Frame::default()
+        };
+        let mut row = Vec::new();
+        paragraph::append_line(&mut row, &units, &advances, false, 2, &frame)?;
+        crate::output_ints(&env, &row)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -871,4 +821,180 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sliderLimits(
         Some(output.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(not(target_os = "android"))]
+mod row_reference {
+    use super::*;
+    use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
+    use jni::objects::JByteArray;
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_zhLines(
+        env: JNIEnv,
+        _object: JObject,
+        words: JIntArray,
+        widths: JFloatArray,
+        width: jint,
+        chinese: jfloat,
+        indent: jint,
+    ) -> jintArray {
+        let result = (|| {
+            let len = env.get_array_length(&words).ok()?;
+            if env.get_array_length(&widths).ok()? != len {
+                return None;
+            }
+            let mut tokens = vec![0; len as usize];
+            let mut sizes = vec![0.0; len as usize];
+            env.get_int_array_region(&words, 0, &mut tokens).ok()?;
+            env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+            let lines = zh_lines(&tokens, &sizes, width as f32, chinese, indent as usize)?;
+            let result = env.new_int_array(lines.len().try_into().ok()?).ok()?;
+            env.set_int_array_region(&result, 0, &lines).ok()?;
+            Some(result.into_raw())
+        })();
+        result.unwrap_or(ptr::null_mut())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_clusterEnds(
+        env: JNIEnv,
+        _object: JObject,
+        text: JCharArray,
+        widths: JFloatArray,
+        start: jint,
+        split_joiners: jboolean,
+    ) -> jintArray {
+        let result = (|| {
+            let len = env.get_array_length(&text).ok()?;
+            if start < 0 || start.checked_add(len)? > env.get_array_length(&widths).ok()? {
+                return None;
+            }
+            let mut units = vec![0; len as usize];
+            let mut sizes = vec![0.0; len as usize];
+            env.get_char_array_region(&text, 0, &mut units).ok()?;
+            env.get_float_array_region(&widths, start, &mut sizes)
+                .ok()?;
+            let ends = cluster_ends(&units, &sizes, split_joiners != 0);
+            let output = env.new_int_array(ends.len().try_into().ok()?).ok()?;
+            env.set_int_array_region(&output, 0, &ends).ok()?;
+            Some(output.into_raw())
+        })();
+        result.unwrap_or(ptr::null_mut())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_paragraphPlan(
+        env: JNIEnv,
+        _object: JObject,
+        lines: jint,
+        height: jfloat,
+        spacing: jfloat,
+        gap: jint,
+        visible: jint,
+        y: jfloat,
+        title_top: jint,
+        first_page: jboolean,
+        first_top: jfloat,
+        title: jboolean,
+        centered: jboolean,
+        volume: jboolean,
+        empty: jboolean,
+        single: jboolean,
+        first: jboolean,
+        justify: jboolean,
+    ) -> jfloatArray {
+        let result = (|| {
+            let length = lines.checked_mul(3)?.checked_add(3)?;
+            let paragraph = crate::api::typography::Paragraph {
+                lines: lines.try_into().ok()?,
+                height,
+                spacing,
+                gap,
+                visible,
+                y,
+                title_top,
+                first_page: first_page != 0,
+                first_top: (!first_top.is_nan()).then_some(first_top),
+                title: title != 0,
+                centered: centered != 0,
+                volume: volume != 0,
+                empty: empty != 0,
+                single: single != 0,
+                first: first != 0,
+                justify: justify != 0,
+            };
+            let out = env.new_float_array(length).ok()?;
+            env.set_float_array_region(&out, 0, &paragraph.plan()?)
+                .ok()?;
+            Some(out.into_raw())
+        })();
+        result.unwrap_or(ptr::null_mut())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_lineGeometry(
+        env: JNIEnv,
+        _object: JObject,
+        widths: JFloatArray,
+        spaces: JByteArray,
+        alignment: jint,
+        origin: jint,
+        width: jint,
+        indent: jint,
+        indent_width: jfloat,
+        font: jfloat,
+    ) -> jfloatArray {
+        let result = (|| {
+            let spaces = env.convert_byte_array(spaces).ok()?;
+            if spaces.len() != env.get_array_length(&widths).ok()? as usize {
+                return None;
+            }
+            let mut sizes = vec![0.0; spaces.len()];
+            env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+            let indent = usize::try_from(indent).ok()?;
+            let values = crate::api::typography::line_geometry(
+                &sizes,
+                &spaces,
+                alignment,
+                [origin, width],
+                indent,
+                indent_width,
+                font,
+            )?;
+            let output = env.new_float_array(values.len().try_into().ok()?).ok()?;
+            env.set_float_array_region(&output, 0, &values).ok()?;
+            Some(output.into_raw())
+        })();
+        result.unwrap_or(ptr::null_mut())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_columnEdges(
+        env: JNIEnv,
+        _object: JObject,
+        widths: JFloatArray,
+        spaces: JByteArray,
+        start: jfloat,
+        residual: jfloat,
+        origin: jint,
+        width: jint,
+        asynchronous: jboolean,
+    ) -> jfloatArray {
+        let result = (|| {
+            let len = env.get_array_length(&widths).ok()?;
+            let spaces = env.convert_byte_array(spaces).ok()?;
+            if spaces.len() != len as usize {
+                return None;
+            }
+            let mut sizes = vec![0.0; len as usize];
+            env.get_float_array_region(&widths, 0, &mut sizes).ok()?;
+            let mut edges = column_edges(&sizes, &spaces, start, residual);
+            append_shifts(&mut edges, &spaces, origin, width, asynchronous != 0);
+            let output = env.new_float_array(edges.len().try_into().ok()?).ok()?;
+            env.set_float_array_region(&output, 0, &edges).ok()?;
+            Some(output.into_raw())
+        })();
+        result.unwrap_or(ptr::null_mut())
+    }
 }

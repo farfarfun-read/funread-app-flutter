@@ -1,20 +1,9 @@
 use crate::api::text_file::*;
+use crate::{ints, output_ints};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JIntArray, JLongArray, JObject};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jlongArray};
 use std::ptr;
-
-fn ints(env: &JNIEnv, input: &JIntArray) -> Option<Vec<i32>> {
-    let mut values = vec![0; env.get_array_length(input).ok()? as usize];
-    env.get_int_array_region(input, 0, &mut values).ok()?;
-    Some(values)
-}
-
-fn output_ints(env: &JNIEnv, values: &[i32]) -> Option<jintArray> {
-    let output = env.new_int_array(values.len().try_into().ok()?).ok()?;
-    env.set_int_array_region(&output, 0, values).ok()?;
-    Some(output.into_raw())
-}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_textRuleHits(

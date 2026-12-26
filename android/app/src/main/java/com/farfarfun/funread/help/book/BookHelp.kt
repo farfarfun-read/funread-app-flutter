@@ -3,7 +3,6 @@ package com.farfarfun.funread.help.book
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import android.util.AtomicFile
-import androidx.documentfile.provider.DocumentFile
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.api.ChapterCache
 import com.farfarfun.funread.api.clearUnusedBookCaches
@@ -25,7 +24,6 @@ import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getFile
-import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.onEachParallel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -37,11 +35,9 @@ import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
-import java.util.zip.ZipFile
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlin.coroutines.coroutineContext
@@ -219,27 +215,6 @@ object BookHelp {
 
     fun getImageSuffix(src: String): String {
         return UrlUtil.getSuffix(src, "jpg")
-    }
-
-    @Throws(IOException::class, FileNotFoundException::class)
-    fun getEpubFile(book: Book): ZipFile {
-        val uri = book.getLocalUri()
-        if (uri.isContentScheme()) {
-            FileUtils.createFolderIfNotExist(downloadDir, cacheEpubFolderName)
-            val path = FileUtils.getPath(downloadDir, cacheEpubFolderName, book.originName)
-            val file = File(path)
-            val doc = DocumentFile.fromSingleUri(appCtx, uri)
-                ?: throw IOException("文件不存在")
-            if (!file.exists() || doc.lastModified() > book.latestChapterTime) {
-                LocalBook.getBookInputStream(book).use { inputStream ->
-                    FileOutputStream(file).use { outputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
-                }
-            }
-            return ZipFile(file)
-        }
-        return ZipFile(uri.path)
     }
 
     /**

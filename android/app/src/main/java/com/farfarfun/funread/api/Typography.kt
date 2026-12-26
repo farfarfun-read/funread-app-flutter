@@ -2,44 +2,36 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.model.NativeCore
 
-internal fun lineGeometry(
-    words: List<String>, widths: List<Float>, alignment: LineAlignment, origin: Int, width: Int,
-    indent: Int, indentWidth: Float, font: Float
-): FloatArray {
-    val spaces = ByteArray(words.size) { if (words[it] == " ") 1 else 0 }
-    return checkNotNull(NativeCore.lineGeometry(
-        widths.toFloatArray(), spaces, alignment.ordinal, origin, width, indent, indentWidth, font
-    ))
-}
+// Integer offsets and exact Float bits share one buffer per paragraph.
+internal class Typography(private val values: IntArray) {
+    private var position = 0
+    val hasRow get() = position < values.size
+    fun int() = values[position++]
+    fun float() = Float.fromBits(int())
 
-internal fun measuredClusters(
-    text: String, widths: FloatArray, start: Int, splitJoiners: Boolean
-): Pair<ArrayList<String>, ArrayList<Float>> {
-    val ends = checkNotNull(NativeCore.clusterEnds(text.toCharArray(), widths, start, splitJoiners))
-    val words = ArrayList<String>(ends.size)
-    val sizes = ArrayList<Float>(ends.size)
-    var base = 0
-    for (end in ends) {
-        words.add(text.substring(base, end))
-        sizes.add(widths[start + base])
-        base = end
+    inline fun columns(text: String, indent: Int, replacement: String, add: (String, Float, Float) -> Unit) {
+        var start = 0
+        repeat(int()) { index ->
+            val end = int()
+            val word = if (index < indent) replacement else text.substring(start, end)
+            add(word, float(), float())
+            start = end
+        }
     }
-    return words to sizes
 }
 
-internal fun breakZhLines(words: List<String>, widths: List<Float>, width: Int, chinese: Float, indent: Int): IntArray {
-    val tokens = IntArray(words.size) {
-        val word = words[it]
-        if (word.length == 1) word[0].code else word.length.inv()
-    }
-    return checkNotNull(NativeCore.zhLines(tokens, widths.toFloatArray(), width, chinese, indent))
-}
-
-internal fun paragraphPlan(
-    lines: Int, height: Float, spacing: Float, gap: Int, visible: Int, y: Float,
-    titleTop: Int, firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean,
-    volume: Boolean, empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
-) = ParagraphPlan(checkNotNull(NativeCore.paragraphPlan(
-    lines, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
+internal fun measureParagraph(
+    text: String, widths: FloatArray, ends: IntArray?, chinese: Float,
+    origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
+    indent: Int, indentWidth: Float, font: Float,
+    height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
+    firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
+    empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+) = Typography(checkNotNull(NativeCore.measureParagraph(
+    text.toCharArray(), widths, ends, chinese, origin, width, window, padding, double, lines, left,
+    indent, indentWidth, font, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
     title, centered, volume, empty, single, first, justify
 )))
+
+internal fun messageLine(text: String, widths: FloatArray, origin: Int, width: Int, font: Float) =
+    Typography(checkNotNull(NativeCore.messageLine(text.toCharArray(), widths, origin, width, font)))

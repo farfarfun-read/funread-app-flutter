@@ -1,6 +1,8 @@
+use crate::api::archive;
 use jni::JNIEnv;
-use jni::objects::{JObject, JObjectArray};
+use jni::objects::{JByteArray, JObject, JObjectArray, JString};
 use jni::sys::jbyteArray;
+use std::path::PathBuf;
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_backupPlan(
@@ -80,4 +82,86 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeCache(
         .ok()
     })();
     result.is_some() as jni::sys::jboolean
+}
+
+fn archive_error(env: &mut JNIEnv, result: Option<std::io::Result<()>>) {
+    if env.exception_check().unwrap_or(true) {
+        return;
+    }
+    if let Err(error) = result.unwrap_or_else(|| Err(std::io::ErrorKind::InvalidInput.into())) {
+        let class = if error.kind() == std::io::ErrorKind::PermissionDenied {
+            "java/lang/SecurityException"
+        } else {
+            "java/io/IOException"
+        };
+        let _ = env.throw_new(class, error.to_string());
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_packFiles(
+    mut env: JNIEnv,
+    _object: JObject,
+    output: JString,
+    paths: JObjectArray,
+) {
+    let result = (|| {
+        let path = String::from(env.get_string(&output).ok()?);
+        let inputs = if paths.is_null() {
+            None
+        } else {
+            let mut inputs = Vec::new();
+            for i in 0..env.get_array_length(&paths).ok()? {
+                let name = JString::from(env.get_object_array_element(&paths, i).ok()?);
+                inputs.push(PathBuf::from(String::from(env.get_string(&name).ok()?)));
+                env.delete_local_ref(name).ok()?;
+            }
+            Some(inputs)
+        };
+        Some(archive::pack(path.as_ref(), inputs.as_deref()))
+    })();
+    archive_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_packBytes(
+    mut env: JNIEnv,
+    _object: JObject,
+    name: JString,
+    data: JByteArray,
+) -> jbyteArray {
+    let result = (|| {
+        let name = String::from(env.get_string(&name).ok()?);
+        let bytes = archive::single(&name, &env.convert_byte_array(data).ok()?).ok()?;
+        Some(env.byte_array_from_slice(&bytes).ok()?.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unpackFiles(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JString,
+    root: JString,
+    backup: jni::sys::jboolean,
+    check: JObject,
+) {
+    let result = (|| {
+        let input = String::from(env.get_string(&input).ok()?);
+        let root = String::from(env.get_string(&root).ok()?);
+        Some(archive::unpack(
+            input.as_ref(),
+            root.as_ref(),
+            backup != 0,
+            || {
+                if !check.is_null() {
+                    env.call_method(&check, "run", "()V", &[])
+                        .map_err(|_| std::io::ErrorKind::Interrupted)?;
+                }
+                Ok(())
+            },
+        ))
+    })();
+    archive_error(&mut env, result);
 }

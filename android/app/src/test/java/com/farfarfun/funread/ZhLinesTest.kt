@@ -10,6 +10,7 @@ import com.farfarfun.funread.api.turnDuration
 import com.farfarfun.funread.api.scrollOffset
 import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.api.bottomOffsets
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.OriginalZhLines
 import com.farfarfun.funread.api.LineAlignment
@@ -380,7 +381,7 @@ class ZhLinesTest {
                         val step = ((origin + x) - (origin + width)) / size
                         shifts = FloatArray(size) { step * (it + 1) }
                     }
-                    val actual = checkNotNull(NativeCore.columnEdges(
+                    val actual = checkNotNull(RowReference.columnEdges(
                         widths.toFloatArray(), mask, start, residual, origin, width, async))
                     assertEquals((expected + shifts).map { it.toRawBits() }, actual.map { it.toRawBits() })
                     assertArrayEquals(actual, columnEdges(words, widths, start, origin, width, async, residual), 0f)
@@ -415,7 +416,7 @@ class ZhLinesTest {
                         !(split && text[i] in "\u200b\u200c\u200d\u2060")) i++
                     expected.add(text.substring(base, i))
                 }
-                val ends = checkNotNull(NativeCore.clusterEnds(text.toCharArray(), widths, offset, split))
+                val ends = checkNotNull(RowReference.clusterEnds(text.toCharArray(), widths, offset, split))
                 assertEquals(expected.size, ends.size)
                 assertEquals(expected to sizes, measuredClusters(text, widths, offset, split))
             }

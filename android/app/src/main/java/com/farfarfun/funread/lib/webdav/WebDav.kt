@@ -2,31 +2,28 @@ package com.farfarfun.funread.lib.webdav
 
 import android.annotation.SuppressLint
 import android.net.Uri
-import cn.hutool.core.net.URLDecoder
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.http.newCallResponse
 import com.farfarfun.funread.help.http.strictOkHttpClient
 import com.farfarfun.funread.help.http.text
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.findNS
-import com.farfarfun.funread.utils.findNSPrefix
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toRequestBody
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.farfarfun.funread.model.NativeCore
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.RequestBody
+import org.json.JSONArray
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import org.intellij.lang.annotations.Language
 import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -46,225 +43,100 @@ open class WebDav(
         @SuppressLint("DateTimeFormatter")
         private val dateTimeFormatter = DateTimeFormatter.RFC_1123_DATE_TIME
 
-        // 指定返回哪些属性
-        @Language("xml")
-        private const val DIR =
-            """<?xml version="1.0"?>
-            <a:propfind xmlns:a="DAV:">
-                <a:prop>
-                    <a:displayname/>
-                    <a:resourcetype/>
-                    <a:getcontentlength/>
-                    <a:creationdate/>
-                    <a:getlastmodified/>
-                    %s
-                </a:prop>
-            </a:propfind>"""
-
-        @Language("xml")
-        private const val EXISTS =
-            """<?xml version="1.0"?>
-            <propfind xmlns="DAV:">
-               <prop>
-                  <resourcetype />
-               </prop>
-            </propfind>"""
+        private const val DIR = """<?xml version="1.0"?>
+            <a:propfind xmlns:a="DAV:"><a:prop>
+            <a:displayname/><a:resourcetype/><a:getcontentlength/><a:creationdate/><a:getlastmodified/>
+            </a:prop></a:propfind>"""
+        private const val EXISTS = """<?xml version="1.0"?>
+            <propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>"""
 
         private const val DEFAULT_CONTENT_TYPE = "application/octet-stream"
     }
 
 
     private val url: URL = URL(CustomUrl(path).getUrl())
-    private val httpUrl: String? by lazy {
-        val raw = url.toString()
-            .replace("davs://", "https://")
-            .replace("dav://", "http://")
-        return@lazy kotlin.runCatching {
-            raw.toHttpUrl().toString()
-        }.getOrNull()
-    }
+    private val httpUrl = url.toString()
+        .replaceFirst("davs://", "https://").replaceFirst("dav://", "http://").toHttpUrlOrNull()
+
+    private fun sameOrigin(target: okhttp3.HttpUrl) = httpUrl != null &&
+        target.host == httpUrl.host && target.port == httpUrl.port && target.scheme == httpUrl.scheme
+
     private val webDavClient by lazy {
-        val expectsHttps = url.protocol.equals("https", true) || url.protocol.equals("davs", true)
-        val authInterceptor = Interceptor { chain ->
-            var request = chain.request()
-            if (request.url.host.equals(host, true) && (!expectsHttps || request.url.isHttps)) {
-                request = request
-                    .newBuilder()
-                    .header(authorization.name, authorization.data)
-                    .build()
+        val auth = Interceptor { chain ->
+            val request = chain.request().newBuilder()
+            if (sameOrigin(chain.request().url)) {
+                request.header(authorization.name, authorization.data)
+            } else {
+                request.removeHeader(authorization.name)
             }
-            chain.proceed(request)
+            chain.proceed(request.build())
         }
         strictOkHttpClient.newBuilder().run {
             callTimeout(0, TimeUnit.SECONDS)
             followSslRedirects(false)
-            interceptors().add(0, authInterceptor)
-            addNetworkInterceptor(authInterceptor)
+            interceptors().add(0, auth)
+            addNetworkInterceptor(auth)
             build()
         }
     }
-    private val host: String?
-        get() = url.host?.let {
-            if (it.startsWith("[")) {
-                it.substring(1, it.lastIndex)
-            } else {
-                it
-            }
-        }
 
-    /**
-     * 获取当前url文件信息
-     */
-    @Throws(WebDavException::class)
-    suspend fun getWebDavFile(): WebDavFile? {
-        return propFindResponse(depth = 0)?.let {
-            parseBody(it).firstOrNull()
-        }
-    }
+    suspend fun getWebDavFile() = properties(0).firstOrNull()
 
-    /**
-     * 列出当前路径下的文件
-     * @return 文件列表
-     */
-    @Throws(WebDavException::class)
-    suspend fun listFiles(): List<WebDavFile> {
-        propFindResponse()?.let { body ->
-            return parseBody(body).filter {
-                it.path != path
-            }
-        }
-        return emptyList()
-    }
+    suspend fun listFiles() = properties(1).filter { it.path != path }
 
-    /**
-     * @param propsList 指定列出文件的哪些属性
-     */
-    @Throws(WebDavException::class)
-    private suspend fun propFindResponse(
-        propsList: List<String> = emptyList(),
-        depth: Int = 1
-    ): String? {
-        val requestProps = StringBuilder()
-        for (p in propsList) {
-            requestProps.append("<a:").append(p).append("/>\n")
-        }
-        val requestPropsStr: String = if (requestProps.toString().isEmpty()) {
-            DIR.replace("%s", "")
-        } else {
-            String.format(DIR, requestProps.toString() + "\n")
-        }
-        val url = httpUrl ?: return null
-        return webDavClient.newCallResponse {
-            url(url)
+    private suspend fun properties(depth: Int): List<WebDavFile> {
+        val endpoint = httpUrl ?: return emptyList()
+        val xml = webDavClient.newCallResponse {
+            url(endpoint)
             addHeader("Depth", depth.toString())
-            // 添加RequestBody对象，可以只返回的属性。如果设为null，则会返回全部属性
-            // 注意：尽量手动指定需要返回的属性。若返回全部属性，可能后由于Prop.java里没有该属性名，而崩溃。
-            val requestBody = requestPropsStr.toRequestBody("text/plain".toMediaType())
-            method("PROPFIND", requestBody)
-        }.apply {
-            checkResult(this)
-        }.body.text()
-    }
-
-    /**
-     * 解析webDav返回的xml
-     */
-    private fun parseBody(s: String): List<WebDavFile> {
-        val list = ArrayList<WebDavFile>()
-        val document = kotlin.runCatching {
-            Jsoup.parse(s, Parser.xmlParser())
-        }.getOrElse {
-            Jsoup.parse(s)
+            method("PROPFIND", DIR.toRequestBody("text/plain".toMediaType()))
+        }.use {
+            checkResult(it)
+            it.body.text()
         }
-        val ns = document.findNSPrefix("DAV:")
-        val elements = document.findNS("response", ns)
-        val urlStr = httpUrl ?: return list
-        val baseUrl = NetworkUtils.getBaseUrl(urlStr)
-        for (element in elements) {
-            //依然是优化支持 caddy 自建的 WebDav ，其目录后缀都为“/”, 所以删除“/”的判定，不然无法获取该目录项
-            val href = element.findNS("href", ns)[0].text()
-            val hrefDecode = URLDecoder.decodeForPath(href, Charsets.UTF_8)
-            val fileName = hrefDecode.removeSuffix("/").substringAfterLast("/")
-            val webDavFile: WebDav
-            try {
-                val urlName = hrefDecode.ifEmpty {
-                    url.file.replace("/", "")
+        val data = NativeCore.appJson(NativeCore.DAV_LIST, xml.toByteArray())
+            ?: throw WebDavException("WebDAV 目录格式错误")
+        val entries = JSONArray(data.decodeToString())
+        val base = NetworkUtils.getBaseUrl(endpoint.toString())
+        return buildList {
+            for (i in 0 until entries.length()) {
+                val row = entries.getJSONObject(i)
+                val href = row.getString("href")
+                val directory = row.getBoolean("directory")
+                val absolute = NetworkUtils.getAbsoluteURL(base, href)
+                val target = absolute.toHttpUrlOrNull() ?: continue
+                // A response href must never forward this account to a different origin.
+                if (!sameOrigin(target)) continue
+                val full = if (directory && !absolute.endsWith('/')) "$absolute/" else absolute
+                val modified = row.getString("modified").takeIf { it.isNotEmpty() }?.let {
+                    runCatching { ZonedDateTime.parse(it, dateTimeFormatter).toInstant().toEpochMilli() }.getOrNull()
+                } ?: 0L
+                try {
+                    add(WebDavFile(full, authorization, row.getString("name"),
+                        href.ifEmpty { url.file.replace("/", "") }, row.getLong("size"), directory, modified))
+                } catch (e: MalformedURLException) {
+                    e.printOnDebug()
                 }
-                val displayName = element
-                    .findNS("displayname", ns)
-                    .firstOrNull()?.text()?.takeIf { it.isNotEmpty() }
-                    ?.let { URLDecoder.decodeForPath(it, Charsets.UTF_8) } ?: fileName
-                val contentType = element
-                    .findNS("getcontenttype", ns)
-                    .firstOrNull()?.text().orEmpty()
-                val resourceType = element
-                    .findNS("resourcetype", ns)
-                    .firstOrNull()?.html()?.trim().orEmpty()
-                val size = kotlin.runCatching {
-                    element.findNS("getcontentlength", ns)
-                        .firstOrNull()?.text()?.toLong() ?: 0
-                }.getOrDefault(0)
-                val lastModify: Long = kotlin.runCatching {
-                    element.findNS("getlastmodified", ns)
-                        .firstOrNull()?.text()?.let {
-                            ZonedDateTime.parse(it, dateTimeFormatter)
-                                .toInstant().toEpochMilli()
-                        }
-                }.getOrNull() ?: 0
-                var fullURL = NetworkUtils.getAbsoluteURL(baseUrl, hrefDecode)
-                if (WebDavFile.isDir(contentType, resourceType) && !fullURL.endsWith("/")) {
-                    fullURL += "/"
-                }
-                webDavFile = WebDavFile(
-                    fullURL,
-                    authorization,
-                    displayName = displayName,
-                    urlName = urlName,
-                    size = size,
-                    contentType = contentType,
-                    resourceType = resourceType,
-                    lastModify = lastModify
-                )
-                list.add(webDavFile)
-            } catch (e: MalformedURLException) {
-                e.printOnDebug()
             }
         }
-        return list
     }
 
-    /**
-     * 文件是否存在
-     */
-    suspend fun exists(): Boolean {
-        val url = httpUrl ?: return false
-        return kotlin.runCatching {
-            return webDavClient.newCallResponse {
-                url(url)
-                addHeader("Depth", "0")
-                val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
-                method("PROPFIND", requestBody)
-            }.use { it.isSuccessful }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-        }.getOrDefault(false)
+    private suspend fun probe(): Int = try {
+        val endpoint = httpUrl ?: throw MalformedURLException()
+        webDavClient.newCallResponse {
+            url(endpoint)
+            addHeader("Depth", "0")
+            method("PROPFIND", EXISTS.toRequestBody("application/xml".toMediaType()))
+        }.use { it.code }
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        0
     }
 
-    /**
-     * 检查用户名密码是否有效
-     */
-    suspend fun check(): Boolean {
-        return kotlin.runCatching {
-            webDavClient.newCallResponse {
-                url(url)
-                addHeader("Depth", "0")
-                val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
-                method("PROPFIND", requestBody)
-            }.use { it.code != 401 }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-        }.getOrDefault(true)
-    }
+    suspend fun exists() = probe() in 200..299
+
+    // A network failure must not clear saved credentials.
+    suspend fun check() = probe() != 401
 
     /**
      * 根据自己的URL，在远程处创建对应的文件夹
@@ -324,67 +196,31 @@ open class WebDav(
         upload(File(localPath), contentType)
     }
 
-    @Throws(WebDavException::class)
-    suspend fun upload(file: File, contentType: String = DEFAULT_CONTENT_TYPE) {
-        kotlin.runCatching {
-            withContext(IO) {
-                if (!file.exists()) throw WebDavException("文件不存在")
-                // 务必注意RequestBody不要嵌套，不然上传时内容可能会被追加多余的文件信息
-                val fileBody = file.asRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw WebDavException("url不能为空")
-                webDavClient.newCallResponse {
-                    url(url)
-                    put(fileBody)
-                }.use {
-                    checkResult(it)
-                }
-            }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("WebDav上传失败\n${it.localizedMessage}", it)
-            throw WebDavException("WebDav上传失败\n${it.localizedMessage}")
-        }
+    suspend fun upload(file: File, contentType: String = DEFAULT_CONTENT_TYPE) = put {
+        if (!file.exists()) throw WebDavException("文件不存在")
+        file.asRequestBody(contentType.toMediaType())
     }
 
-    @Throws(WebDavException::class)
-    suspend fun upload(byteArray: ByteArray, contentType: String = DEFAULT_CONTENT_TYPE) {
-        // 务必注意RequestBody不要嵌套，不然上传时内容可能会被追加多余的文件信息
-        kotlin.runCatching {
-            withContext(IO) {
-                val fileBody = byteArray.toRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw NoStackTraceException("url不能为空")
-                webDavClient.newCallResponse {
-                    url(url)
-                    put(fileBody)
-                }.use {
-                    checkResult(it)
-                }
-            }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("WebDav上传失败\n${it.localizedMessage}", it)
-            throw WebDavException("WebDav上传失败\n${it.localizedMessage}")
-        }
-    }
+    suspend fun upload(byteArray: ByteArray, contentType: String = DEFAULT_CONTENT_TYPE) =
+        put { byteArray.toRequestBody(contentType.toMediaType()) }
 
-    @Throws(WebDavException::class)
-    suspend fun upload(uri: Uri, contentType: String = DEFAULT_CONTENT_TYPE) {
-        // 务必注意RequestBody不要嵌套，不然上传时内容可能会被追加多余的文件信息
-        kotlin.runCatching {
+    suspend fun upload(uri: Uri, contentType: String = DEFAULT_CONTENT_TYPE) =
+        put { uri.toRequestBody(contentType.toMediaType()) }
+
+    private suspend fun put(body: () -> RequestBody) {
+        try {
             withContext(IO) {
-                val fileBody = uri.toRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw NoStackTraceException("url不能为空")
+                val endpoint = httpUrl ?: throw WebDavException("url不能为空")
+                val payload = body()
                 webDavClient.newCallResponse {
-                    url(url)
-                    put(fileBody)
-                }.use {
-                    checkResult(it)
-                }
+                    url(endpoint)
+                    put(payload)
+                }.use { checkResult(it) }
             }
-        }.onFailure {
+        } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            AppLog.put("WebDav上传失败\n${it.localizedMessage}", it)
-            throw WebDavException("WebDav上传失败\n${it.localizedMessage}")
+            AppLog.put("WebDav上传失败\n${e.localizedMessage}", e)
+            throw WebDavException("WebDav上传失败\n${e.localizedMessage}")
         }
     }
 

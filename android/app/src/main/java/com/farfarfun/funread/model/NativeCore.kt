@@ -56,6 +56,9 @@ internal object NativeCore {
     external fun readCache(root: String, key: Int, limit: Long): ByteArray?
     external fun writeCache(root: String, key: Int, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
     external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
+    external fun packFiles(output: String, paths: Array<String>?)
+    external fun packBytes(name: String, data: ByteArray): ByteArray?
+    external fun unpackFiles(input: String, root: String, backup: Boolean, check: Runnable?)
     external fun backupPlan(groups: Array<String>): ByteArray?
     external fun importRoute(path: String, host: String): String?
     external fun editorInput(kind: Int, text: CharArray): Int
@@ -134,8 +137,6 @@ internal object NativeCore {
     external fun moveOrders(
         orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
     ): IntArray?
-    external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?
-    external fun clusterEnds(text: CharArray, widths: FloatArray, start: Int, splitJoiners: Boolean): IntArray?
     external fun bottomOffsets(
         count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int
     ): FloatArray?
@@ -197,14 +198,6 @@ internal object NativeCore {
         optimize: Boolean, overflow: Boolean, textOnly: Boolean, message: Boolean, spacing: Boolean,
         reading: Boolean, hits: Int, ink: Boolean, normal: Boolean, image: Boolean
     ): Int
-    external fun lineGeometry(
-        widths: FloatArray, spaces: ByteArray, alignment: Int, origin: Int, width: Int,
-        indent: Int, indentWidth: Float, font: Float
-    ): FloatArray?
-    external fun columnEdges(
-        widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
-        origin: Int, width: Int, asynchronous: Boolean
-    ): FloatArray?
     external fun scriptParts(input: CharArray, foldLongS: Boolean, url: Boolean, skipColon: Boolean): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
@@ -319,11 +312,17 @@ internal object NativeCore {
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
     external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
-    external fun paragraphPlan(
-        lines: Int, height: Float, spacing: Float, gap: Int, visible: Int, y: Float,
-        titleTop: Int, firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean,
-        volume: Boolean, empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
-    ): FloatArray?
+    external fun measureParagraph(
+        text: CharArray, widths: FloatArray, ends: IntArray?, chinese: Float,
+        origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
+        indent: Int, indentWidth: Float, font: Float,
+        height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
+        firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
+        empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+    ): IntArray?
+    external fun messageLine(
+        text: CharArray, widths: FloatArray, origin: Int, width: Int, font: Float
+    ): IntArray?
     external fun pageBreak(
         requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
         padding: Int, lines: Int, left: Int
@@ -375,6 +374,7 @@ internal object NativeCore {
     const val KEYBOARD_EDIT = 8
     const val SOURCE_DRAFT = 10
     const val DATABASE_OPEN = 11
+    const val DAV_LIST = 12
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(name: CharArray, author: CharArray): CharArray?

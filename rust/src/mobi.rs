@@ -4,11 +4,7 @@ use jni::objects::{JByteArray, JByteBuffer, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jbyteArray, jint, jintArray};
 use std::ptr;
 
-fn int_array(env: &JNIEnv, values: &[i32]) -> Option<jintArray> {
-    let output = env.new_int_array(values.len().try_into().ok()?).ok()?;
-    env.set_int_array_region(&output, 0, values).ok()?;
-    Some(output.into_raw())
-}
+use crate::output_ints as int_array;
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndexHeader(
