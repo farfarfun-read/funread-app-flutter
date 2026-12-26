@@ -64,6 +64,38 @@ external double photoDrag(double start, double end, double extent, double delta,
   symbol: 'funread_curl_geometry', isLeaf: true)
 external void _curlGeometry(double width, double cx, double cy, double x, double y, Pointer<Float> output);
 
+@Native<Void Function(Int32, Int32, Bool, Bool, Int32, Int32, Pointer<Float>)>(
+    symbol: 'funread_turn_frame', isLeaf: true)
+external void _turnFrame(int width, int height, bool forward, bool simulation, int speed,
+    int drag, Pointer<Float> data);
+
+Map turnFrame(Map request, [List? movement]) {
+  if (request.isEmpty || request['reveal'] == true) return request;
+  final speed = request['speed'] as int;
+  final drag = movement ?? request['drag'] as List?;
+  final simulation = request['mode'] == 2;
+  final point = Float32List(8);
+  point[0] = request['press'][0];
+  point[1] = request['press'][1];
+  if (drag != null) {
+    for (var i = 0; i < 4; i++) {
+      point[i + 2] = drag[i + 1];
+    }
+  }
+  _turnFrame(request['width'], request['height'], request['forward'], simulation, speed,
+      drag?[0] ?? 0, point.address);
+  return {
+    'width': request['width'], 'forward': request['forward'],
+    if (simulation) ...{
+      'corner': [point[0], point[1]], 'x': point[3], 'y': point[4],
+    } else ...{
+      'offset': point[3] - point[2], 'cover': request['mode'] == 0,
+    },
+    if (speed > 0) 'release': [request['id'], point[7].toInt(), point[3].toInt(),
+      point[4].toInt(), point[5].toInt(), point[6].toInt(), point[2]],
+  };
+}
+
 Float32List curlGeometry(Map turn) {
   final output = Float32List(23);
   final corner = turn['corner'] as List;

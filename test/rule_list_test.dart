@@ -138,7 +138,7 @@ void main() {
           return {
             'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
             'text': 0xff111111, 'secondary': 0xff444444, 'labels': {'edit': 'Edit', 'ok': 'OK', 'cancel': 'Cancel'},
-            'picker': true, 'groupSelect': select, 'ruleTitle': 'Groups',
+            'picker': true, 'groupSelect': select, 'ruleTitle': 'Group management',
             'addRule': 42, 'ruleActions': {42: 'New group'},
           };
         }
@@ -154,6 +154,7 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
       await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Group management')).dx, 16);
       expect(find.byType(Checkbox), findsNWidgets(select ? 2 : 0));
       await tester.tap(select ? find.text('雪').last : find.byType(Switch).last);
       expect(calls.single.method, 'enable');

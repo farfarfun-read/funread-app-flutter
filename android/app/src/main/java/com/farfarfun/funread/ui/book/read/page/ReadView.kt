@@ -21,9 +21,6 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
-import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.ScrollPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -49,25 +46,17 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     val callBack: CallBack get() = activity as CallBack
     var pageFactory: TextPageFactory = TextPageFactory(this)
-    var pageDelegate: PageDelegate? = null
-        private set(value) {
-            field?.onDestroy()
-            field = value
-            upContent()
-        }
+    internal val motion = ReaderMotion(this)
     override var isScroll = false
     val curPage = PageView(context)
     internal var prevPage: TurnPage? = null
         private set
     internal var nextPage: TurnPage? = null
         private set
-    internal var mode = PageAnim.noAnim
+    internal var mode = -1
         private set
     var startX = 0f
     var startY = 0f
-    var touchX = 0f
-    var touchY = 0f
-    var isAbortAnim = false
     var isTextSelected = false
     private val initialTextPos = TextPos(0, 0, 0)
 
@@ -92,7 +81,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        pageDelegate?.setViewSize(w, h)
         if (w > 0 && h > 0) {
             upBg()
             callBack.upSystemUiVisibility()
@@ -119,7 +107,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     internal fun press(x: Float, y: Float) {
         cancelSelect()
-        pageDelegate?.press(x, y)
+        motion.press()
+        startX = x
+        startY = y
     }
 
     fun cancelSelect(clearSearchResult: Boolean = false) {
@@ -134,13 +124,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upStatusBar() {
         curPage.upStatusBar()
-    }
-
-    internal fun setStartPoint(x: Float, y: Float) {
-        startX = x
-        startY = y
-        touchX = x
-        touchY = y
     }
 
     /**
@@ -164,15 +147,15 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     internal fun onSingleTapUp() {
         if (isTextSelected || curPage.onClick(startX, startY)) return
-        val action = tapAction(startX, startY, width, height, isAbortAnim, BaseReadAloudService.isPlay())
+        val action = tapAction(startX, startY, width, height, motion.interrupted, BaseReadAloudService.isPlay())
         when (action) {
             0 -> {
                 pageNotice(null)
                 callBack.showActionMenu()
             }
 
-            1 -> pageDelegate?.nextPageByAnim(300)
-            2 -> pageDelegate?.prevPageByAnim(300)
+            1 -> motion.turn(PageDirection.NEXT, 300)
+            2 -> motion.turn(PageDirection.PREV, 300)
             3 -> ReadBook.moveToNextChapter(true)
             4 -> ReadBook.moveToPrevChapter(upContent = true, toLast = false)
             5 -> ReadAloud.prevParagraph(context)
@@ -221,7 +204,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun onDestroy() {
         autoPager.stop()
-        pageDelegate?.onDestroy()
+        motion.stop()
         curPage.cancelSelect()
     }
 
@@ -247,17 +230,15 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 更新翻页动画
      */
     fun upPageAnim() {
+        val previous = mode
         mode = ReadBook.pageAnim()
-        if (isScroll != (mode == PageAnim.scrollPageAnim)) autoPager.reset()
         isScroll = mode == PageAnim.scrollPageAnim
         ChapterProvider.upLayout()
-        if (isScroll) {
-            if (pageDelegate !is ScrollPageDelegate) pageDelegate = ScrollPageDelegate(this)
-        } else if ((pageDelegate as? HorizontalPageDelegate)?.mode != mode) {
-            pageDelegate = HorizontalPageDelegate(this, mode)
+        if (previous != mode) {
+            motion.stop()
+            autoPager.reset()
+            upContent()
         }
-        (pageDelegate as? ScrollPageDelegate)?.noAnim = AppConfig.noAnimScrollPage
-        pageDelegate?.setViewSize(width, height)
     }
 
     /**

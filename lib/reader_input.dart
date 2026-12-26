@@ -11,9 +11,11 @@ enum _Event { down, move, timeout, up, cancel }
 enum _Action { ignore, press, clear, hold, move, select, tap, menu, release, end }
 
 class ReaderInput extends StatefulWidget {
-  const ReaderInput({super.key, required this.channel, required this.config, required this.ratio});
+  const ReaderInput({super.key, required this.channel, required this.config, required this.ratio,
+    required this.onDrag});
 
   final MethodChannel channel;
+  final ValueChanged<List?> onDrag;
   final List config;
   final double ratio;
 
@@ -33,6 +35,7 @@ class _ReaderInputState extends State<ReaderInput> {
   double _lastX = 0;
   double _x = 0;
   int _direction = 0;
+  List? _drag;
   List<PointerEvent>? _waiting;
 
   bool get _scroll => widget.config[0] == 3;
@@ -103,11 +106,13 @@ class _ReaderInputState extends State<ReaderInput> {
       }
       _selected = widget.config[3] == true;
       _moved = false;
+      _drag = null;
+      widget.onDrag(null);
       _direction = 0;
       _start = point;
       _y = point.dy;
       _speed = _scroll ? VelocityTracker.withKind(event.kind) : null;
-      _next(_Event.down, Offset.zero);
+      if (_next(_Event.down, Offset.zero) == _Action.clear) _selected = false;
       _send('press', [point.dx, point.dy]);
       _hold = Timer(const Duration(milliseconds: 600), _longPress);
       return;
@@ -146,7 +151,7 @@ class _ReaderInputState extends State<ReaderInput> {
         _send('selectionMenu');
       case _Action.release:
         final velocity = _speed?.getVelocity().pixelsPerSecond.dy ?? 0;
-        _send('release', [_y.toInt(), velocity.toInt()]);
+        _send('release', _scroll ? [_y.toInt(), velocity.toInt()] : _drag);
       default:
         break;
     }
@@ -180,7 +185,10 @@ class _ReaderInputState extends State<ReaderInput> {
     }
     _lastX = _x;
     _x = sum.dx;
-    _send('dragTurn', [drag, _start.dx, _start.dy, sum.dx, sum.dy]);
+    final first = _drag == null;
+    _drag = [drag, _start.dx, _start.dy, sum.dx, sum.dy];
+    if (first) _send('preview', _drag);
+    widget.onDrag(_drag);
   }
 
   @override

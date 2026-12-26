@@ -224,7 +224,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var keepLightSeconds = 0
     private var loadStates: Boolean = false
     override val pageFactory get() = binding.readView.pageFactory
-    override val pageDelegate get() = binding.readView.pageDelegate
+    override fun onScrollLimit() = binding.readView.motion.stop()
     private val nextPageDebounce by lazy { Debounce { keyPage(PageDirection.NEXT) } }
     private val prevPageDebounce by lazy { Debounce { keyPage(PageDirection.PREV) } }
     private var bookChanged = false
@@ -717,7 +717,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     private fun keyPage(direction: PageDirection) {
         binding.readView.cancelSelect()
-        binding.readView.pageDelegate?.keyTurnPage(direction)
+        binding.readView.motion.turn(direction, 100)
     }
 
     override fun upMenuView() {

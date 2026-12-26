@@ -102,6 +102,23 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
     }
   }
 
+  Map? _request;
+  List? _movement;
+
+  Map _turn(Map? request) {
+    _request = request;
+    final frame = turnFrame(request ?? const {}, request?['speed'] == 0 ? _movement : null);
+    _syncRelease(frame);
+    return frame;
+  }
+
+  void _move(List? movement) {
+    _movement = movement;
+    final request = _request;
+    if (movement == null || request == null || request['speed'] != 0) return;
+    setState(() => _frame = {..._frame!, 'turn': turnFrame(request, movement)});
+  }
+
   void _syncRelease(Map? turn) {
     final release = turn?['release'] as List?;
     final id = release?.first as int?;
@@ -193,8 +210,8 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
         return null;
       }
       if (call.method == 'turn' && _frame != null) {
-        _syncRelease(call.arguments as Map?);
-        setState(() => _frame = {..._frame!, 'turn': call.arguments});
+        final turn = _turn(call.arguments as Map?);
+        setState(() => _frame = {..._frame!, 'turn': turn});
         return null;
       }
       if (call.method != 'frame') return null;
@@ -217,8 +234,8 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       }
       final font = data['font'] as int;
       _syncMotion(data);
-      _syncRelease(data['turn'] as Map?);
-      setState(() => _frame = data);
+      final turn = _turn(data['turn'] as Map?);
+      setState(() => _frame = {...data, 'turn': turn});
       if (font == _font) return null;
       _font = font;
       _family = null;
@@ -297,7 +314,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       body: data == null ? const SizedBox.expand() : CustomPaint(
         painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
         child: Stack(fit: StackFit.expand, children: [
-          if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale),
+          if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale, onDrag: _move),
           for (final handle in data['handles'] ?? const []) _handle(handle, scale),
         ]),
       ),

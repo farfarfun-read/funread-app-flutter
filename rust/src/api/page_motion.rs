@@ -340,9 +340,97 @@ pub(crate) fn turn_delta(
     [dx as i32, dy as i32]
 }
 
+// A drag is anchored at the first move past slop. Taps and keys start near the edge.
+pub(crate) fn turn_frame(
+    [width, height]: [i32; 2],
+    press: [f32; 2],
+    movement: Option<[f32; 4]>,
+    forward: bool,
+    cancel: bool,
+    simulation: bool,
+    speed: i32,
+) -> [f32; 8] {
+    let direction = if forward { 2 } else { 1 };
+    let corner = corner([width, height], press[0], press[1], direction)
+        .or_else(|| corner([width, height], press[0], press[1], 0))
+        .unwrap_or(0);
+    let right = corner & 1 != 0;
+    let bottom = corner & 2 != 0;
+    let (start, x, y) = match movement {
+        Some([sx, sy, x, y]) => (
+            sx,
+            x,
+            if simulation {
+                curl_y(height, sy, y, direction)
+            } else {
+                y
+            },
+        ),
+        None if forward => {
+            let x = width as f32 * 0.9;
+            (
+                x,
+                x,
+                if press[1] > (height / 2) as f32 {
+                    height as f32 * 0.9
+                } else {
+                    1.0
+                },
+            )
+        }
+        None => (0.0, 0.0, height as f32),
+    };
+    let delta = turn_delta(
+        [width, height],
+        start,
+        [x, y],
+        forward,
+        cancel,
+        simulation,
+        [right, bottom],
+    );
+    [
+        if right { width as f32 } else { 0.0 },
+        if bottom { height as f32 } else { 0.0 },
+        start,
+        x,
+        y,
+        delta[0] as f32,
+        delta[1] as f32,
+        turn_duration(speed, [width, height], delta).max(0) as f32,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_frames_share_one_geometry_for_drags_taps_and_hardware_keys() {
+        let frame = |movement, forward, cancel, simulation| {
+            turn_frame(
+                [300, 600],
+                [270., 500.],
+                movement,
+                forward,
+                cancel,
+                simulation,
+                300,
+            )
+        };
+        assert_eq!(
+            frame(None, true, false, false),
+            [300., 600., 270., 270., 540., -300., 0., 300.]
+        );
+        let drag = Some([220., 250., 180., 50.]);
+        assert_eq!(
+            frame(drag, true, false, false)[2..],
+            [220., 180., 50., -260., 0., 260.]
+        );
+        assert_eq!(frame(drag, true, true, false)[5..], [40., 0., 40.]);
+        assert_eq!(frame(drag, true, false, true)[4], 1.);
+        assert_eq!(frame(drag, false, false, true)[4], 600.);
+    }
 
     #[test]
     fn horizontal_turns_use_the_original_centroid_and_change_direction_on_reversal() {

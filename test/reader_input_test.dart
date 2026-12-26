@@ -7,10 +7,12 @@ import 'package:funread_app_flutter/reader_input.dart';
 
 void main() {
   const channel = MethodChannel('funread/readerSurface');
+  final movements = <List>[];
   final calls = <MethodCall>[];
   late Completer<bool> selection;
 
   Future<void> open(WidgetTester tester, {int mode = 0, bool selected = false}) async {
+    movements.clear();
     calls.clear();
     selection = Completer<bool>();
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -20,7 +22,8 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(ReaderInput(channel: channel, ratio: 2, config: [mode, 8, 100, selected]));
+    await tester.pumpWidget(ReaderInput(channel: channel, ratio: 2, config: [mode, 8, 100, selected],
+      onDrag: (drag) { if (drag != null) movements.add(drag); }));
   }
 
   Iterable<String> actions() => calls.map((call) => call.method);
@@ -65,9 +68,12 @@ void main() {
     await finger.moveTo(const Offset(145, 65));
     await finger.up();
     await tester.pump(const Duration(seconds: 1));
-    expect(actions(), ['press', 'dragTurn', 'dragTurn', 'dragTurn', 'release']);
+    expect(actions(), ['press', 'preview', 'release']);
     expect(calls[1].arguments, [1, 250.0, 130.0, 250.0, 130.0]);
-    expect(calls[3].arguments, [2, 250.0, 130.0, 290.0, 130.0]);
+    expect(movements, hasLength(3));
+    expect(movements[1], [1, 250.0, 130.0, 140.0, 140.0]);
+    expect(movements.last, [2, 250.0, 130.0, 290.0, 130.0]);
+    expect(calls.last.arguments, movements.last);
 
     await open(tester);
     final first = await tester.startGesture(const Offset(100, 60), pointer: 12);
@@ -76,7 +82,7 @@ void main() {
     await second.up();
     await first.up();
     expect(calls[1].arguments, [-1, 160.0, 120.0, 400.0, 280.0]);
-    expect(actions(), ['press', 'dragTurn', 'release']);
+    expect(actions(), ['press', 'preview', 'release']);
   });
 
   testWidgets('scroll retains fractions and resets its origin when another finger touches', (tester) async {

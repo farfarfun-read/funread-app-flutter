@@ -653,6 +653,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paperColor(
 }
 
 /// # Safety
+/// Flutter supplies one aligned eight-float buffer containing press and drag coordinates.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn funread_turn_frame(
+    width: i32,
+    height: i32,
+    forward: bool,
+    simulation: bool,
+    speed: i32,
+    drag: i32,
+    data: *mut [f32; 8],
+) {
+    let [px, py, sx, sy, x, y, _, _] = unsafe { data.read() };
+    let frame = page_motion::turn_frame(
+        [width, height],
+        [px, py],
+        (drag != 0).then_some([sx, sy, x, y]),
+        forward,
+        drag.unsigned_abs() == 2,
+        simulation,
+        speed,
+    );
+    unsafe { data.write(frame) };
+}
+
+/// # Safety
 /// Flutter supplies writable, aligned storage for three floats during this leaf call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn funread_turn_layers(

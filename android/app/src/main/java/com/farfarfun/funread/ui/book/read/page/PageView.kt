@@ -27,7 +27,6 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
-import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
@@ -131,7 +130,6 @@ class PageView(context: Context) : View(context) {
 
     //滚动参数
     private val pageFactory get() = callBack.pageFactory
-    private val pageDelegate get() = callBack.pageDelegate
     private val scrollResult = IntArray(3)
     private var pageOffset = 0
 
@@ -323,7 +321,7 @@ class PageView(context: Context) : View(context) {
             if (scrollResult[0] == -1) pageOffset -= textPage.height.toInt()
         } else {
             pageOffset = scrollResult[2]
-            pageDelegate?.abortAnim()
+            callBack.onScrollLimit()
         }
         postInvalidate()
     }
@@ -646,7 +644,7 @@ class PageView(context: Context) : View(context) {
 
     interface CallBack {
         val pageFactory: TextPageFactory
-        val pageDelegate: PageDelegate?
+        fun onScrollLimit()
         val isScroll: Boolean
         var isSelectingSearchResult: Boolean
         fun onImageLongPress(x: Float, y: Float, src: String)

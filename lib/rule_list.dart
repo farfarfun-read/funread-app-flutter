@@ -420,7 +420,11 @@ class _RuleListState extends State<RuleListScreen> {
     return AppBar(
       primary: !picker, automaticallyImplyLeading: false,
       leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
-      title: Text(config['ruleTitle'], maxLines: 1, overflow: TextOverflow.ellipsis),
+      titleSpacing: picker ? 0 : null,
+      title: Padding(
+        padding: EdgeInsetsDirectional.only(start: picker ? 16 : 0),
+        child: Text(config['ruleTitle'], maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
       actions: [
         IconButton(tooltip: items.remove(add), icon: const Icon(Icons.add),
           onPressed: _groupButtons.first ? () => action(add) : null),

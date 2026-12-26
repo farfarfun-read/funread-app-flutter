@@ -147,7 +147,12 @@ class UpgradeParityTest {
                     val left = bitmap.width * 48 / 320
                     val right = bitmap.width * 186 / 320
                     val background = bitmap.getPixel(bitmap.width * 42 / 320, y)
-                    (left until right).any { bitmap.getPixel(it, y) != background }
+                    if (name == "bookGroups") {
+                        // Shelf rows can also have text here, but only the dialog has light text on a dark bar.
+                        android.graphics.Color.red(background) < 128 && (left until right).any {
+                            android.graphics.Color.red(bitmap.getPixel(it, y)) > 200
+                        }
+                    } else (left until right).any { bitmap.getPixel(it, y) != background }
                 } else if (name == "speechEngines") {
                     // The dimmed activity borders are visible even before the first engine row.
                     listOf(242, 278).all { center ->
@@ -1137,8 +1142,12 @@ class UpgradeParityTest {
                 var settled = false
                 scenario.onActivity { activity ->
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
-                    val delegate = checkNotNull(view.pageDelegate)
-                    settled = !delegate.isStarted && !delegate.isRunning && ReadBook.durChapterPos == expected
+                    val idle = if (phase == "upgrade") !view.motion.running else {
+                        val delegate = checkNotNull(view.javaClass.getMethod("getPageDelegate").invoke(view))
+                        fun flag(name: String) = delegate.javaClass.getMethod(name).invoke(delegate) as Boolean
+                        !flag("isStarted") && !flag("isRunning")
+                    }
+                    settled = idle && ReadBook.durChapterPos == expected
                 }
                 if (settled && previouslySettled) return
                 previouslySettled = settled
@@ -1186,7 +1195,7 @@ class UpgradeParityTest {
                         var settled = false
                         scenario.onActivity {
                             val view = checkNotNull(it.findViewById<ReadView>(R.id.read_view))
-                            settled = view.pageDelegate?.isRunning == false && ReadBook.durChapterPos == expected
+                            settled = !view.motion.running && ReadBook.durChapterPos == expected
                         }
                         if (settled) return
                         SystemClock.sleep(40)

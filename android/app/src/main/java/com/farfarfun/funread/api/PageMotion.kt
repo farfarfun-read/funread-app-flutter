@@ -11,8 +11,3 @@ internal fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int)
 
 internal fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, edge: Float) =
     NativeCore.scrollOffset(forward, fullPage, height, top, edge)
-
-internal fun turnDelta(
-    width: Int, height: Int, start: Float, x: Float, y: Float,
-    next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
-) = checkNotNull(NativeCore.turnDelta(width, height, start, x, y, next, cancel, simulation, right, bottom))

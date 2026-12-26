@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.TextPaint
 import android.view.View
+import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.ui.book.read.page.drawStyle
@@ -22,8 +23,6 @@ import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
-import com.farfarfun.funread.ui.book.read.page.delegate.ScrollPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
@@ -105,21 +104,16 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 pendingNotice = null
                 reader?.invalidate()
             }
-            "press", "select", "dragTurn", "dragScroll", "release" -> {
+            "press", "select", "preview", "dragScroll", "release" -> {
                 val reader = reader ?: return null
                 val args = call.arguments as List<*>
                 fun point(index: Int) = (args[index] as Number).toFloat()
                 when (call.method) {
                     "press" -> reader.press(point(0), point(1))
                     "select" -> reader.selectText(point(0), point(1))
-                    "dragTurn" -> (reader.pageDelegate as? HorizontalPageDelegate)?.drag(
-                        args[0] as Int, point(1), point(2), point(3), point(4))
-                    "dragScroll" -> (reader.pageDelegate as? ScrollPageDelegate)?.drag(
-                        args[0] as Int, args[1] == true, args[2] == true)
-                    "release" -> when (val delegate = reader.pageDelegate) {
-                        is HorizontalPageDelegate -> delegate.release()
-                        is ScrollPageDelegate -> delegate.release(args[0] as Int, args[1] as Int)
-                    }
+                    "preview" -> reader.motion.preview(args)
+                    "dragScroll" -> reader.motion.dragScroll(args[0] as Int, args[1] == true, args[2] == true)
+                    "release" -> reader.motion.release(args)
                 }
             }
             "hold" -> {
@@ -131,14 +125,14 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "cancelGesture" -> reader?.autoPager?.resume()
             "scroll" -> {
                 val args = call.arguments as List<*>
-                (reader?.pageDelegate as? ScrollPageDelegate)?.advance(
+                reader?.motion?.advance(
                     (args[0] as Number).toLong(), args[1] as Int, args[2] == true)
             }
             "automatic" -> {
                 val args = call.arguments as List<*>
                 reader?.autoPager?.advance(args[0] as Int, args[1] as Int)
             }
-            "settled" -> (reader?.pageDelegate as? HorizontalPageDelegate)?.settled((call.arguments as Number).toLong())
+            "settled" -> reader?.motion?.settled((call.arguments as Number).toLong())
             "painted" -> {
                 reader?.curPage?.surface =
                     (view as? ViewGroup)?.descendants?.filterIsInstance<TextureView>()?.firstOrNull()
@@ -229,14 +223,13 @@ class ReaderSurface : ReaderPane("readerSurface") {
             listOf(index, rect.left, rect.top, rect.width(), rect.height(), label)
         }
         var turn = emptyMap<String, Any>()
-        val delegate = reader.pageDelegate
-        (delegate as? ScrollPageDelegate)?.motion?.let { frame["scroll"] = it }
+        val motion = reader.motion
+        motion.scroll?.let { frame["scroll"] = it }
         if (reader.autoPager.isRunning) frame["automatic"] = reader.autoPager.frame()
         var neighbor: TurnPage? = null
-        if (delegate is HorizontalPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE &&
-            delegate.animated) {
-            neighbor = if (delegate.mDirection == PageDirection.NEXT) reader.nextPage else reader.prevPage
-            turn = delegate.frame()
+        if (motion.direction != PageDirection.NONE && reader.mode != PageAnim.noAnim) {
+            neighbor = if (motion.direction == PageDirection.NEXT) reader.nextPage else reader.prevPage
+            turn = motion.frame()
         } else if (reader.autoPager.revealing) {
             neighbor = reader.nextPage
             turn = mapOf("reveal" to true)

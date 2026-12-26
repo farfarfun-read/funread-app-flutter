@@ -161,7 +161,8 @@ void main() {
     frame['decor'] = {...frame['decor'] as Map, 'rules': [], 'slots': []};
     final other = {...frame, 'decor': {...frame['decor'] as Map, 'paper': 0xff998877}};
     frame['neighbor'] = other;
-    frame['turn'] = {'forward': true, 'cover': true, 'width': 300, 'offset': -40.0};
+    frame['turn'] = {'forward': true, 'mode': 0, 'width': 300, 'height': 600, 'speed': 0,
+      'id': 1, 'press': [260.0, 60.0], 'drag': [1, 220.0, 50.0, 180.0, 50.0]};
     await send();
     expect(painted, paints
       ..rect(color: const Color(0xff998877))
@@ -171,9 +172,10 @@ void main() {
         const StandardMethodCodec().encodeMethodCall(MethodCall('turn', data)), (_) {});
       await tester.pump();
     }
-    final cover = {...frame['turn'] as Map, 'release': [1, 150, 180, 50, -260, 0, 220.0]};
-    final curl = {'forward': true, 'width': 300, 'corner': [300, 0], 'x': 180.0, 'y': 50.0,
-      'release': [2, 150, 180, 50, -480, -49, 220.0]};
+    final cover = {...frame['turn'] as Map, 'speed': 174};
+    final curl = {...cover, 'id': 2, 'mode': 2, 'speed': 94};
+    expect(turnFrame(cover)['release'], [1, 150, 180, 50, -260, 0, 220.0]);
+    expect(turnFrame(curl)['release'], [2, 150, 180, 50, -480, -49, 220.0]);
     await turn(cover);
     await tester.pump(const Duration(milliseconds: 50));
     await turn(curl);
@@ -183,10 +185,12 @@ void main() {
     await turn(curl);
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2]);
-    await turn({...cover, 'release': [3, 100, 180, 50, 40, 0, 220.0]});
+    final reversed = {...cover, 'id': 3, 'speed': 750, 'drag': [2, 220.0, 50.0, 180.0, 50.0]};
+    expect(turnFrame(reversed)['release'], [3, 100, 180, 50, 40, 0, 220.0]);
+    await turn(reversed);
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2, 3]);
-    await turn({...cover, 'release': [4, 100, 180, 50, -260, 0, 220.0]});
+    await turn({...cover, 'id': 4, 'speed': 116});
     await messenger.handlePlatformMessage(channel.name,
       const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', {'reveal': true})), (_) {});
     await tester.pumpAndSettle();
