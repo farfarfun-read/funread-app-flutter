@@ -28,6 +28,8 @@ Android 包和浏览器对照共用同一份 Flutter Web 产物。打包前，Gi
 
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。编译、测试、打包均在 GitHub Actions 执行。调试包使用独立的 .debug 应用 ID。
 
+仅改 Rust 或 Flutter 测试时可以用 Verify 的 `core_only` 运行分析和单元测试，跳过 Android 打包与设备回放。
+
 在 Verify 中勾选 `upgrade` 并留空四个专项选项，可一次运行完整升级、新装页面和浏览器设备回放。10 个设备任务共用一套 APK。新装测试分两组，书库、阅读、书源、外部导入、弹窗、设置、存储和浏览器分别在独立的模拟器上运行。每组保留自身的升级数据，单组失败不会取消其余任务。选中多个专项时会执行所选各组。网页对照与 APK 使用同一份 Flutter Web，源文件、帮助、脚本和 Flutter 版本相同时复用网页构建缓存。
 
 设备报告汇总在 Actions 摘要和 android-comparison 工件，包含失败、缺失截图及差异。运行器异常时可在同一次运行里重跑失败的设备任务，在工件保留期内复用原 APK。测试备份和调试签名密钥只留在临时设备或运行器上。
