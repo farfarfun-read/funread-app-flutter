@@ -32,6 +32,19 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
     val no = context.getString(R.string.no).uppercase(locale)
     val ok = context.getString(android.R.string.ok).uppercase(locale)
     val question = context.getString(R.string.use_browser_open)
+    fun backFromPrompt() {
+        // A visible alert can precede transfer of key focus from the reader window.
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        var readerFocused = true
+        do {
+            scenario.onActivity { readerFocused = it.hasWindowFocus() }
+            if (!readerFocused) break
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        check(!readerFocused) { "Reader still has key focus behind the prompt" }
+        instrumentation.uiAutomation.waitForIdle(300, 5000)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    }
     fun openBrowserPrompt() {
         var native = false
         scenario.onActivity { activity ->
@@ -44,7 +57,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         AppConfig.readUrlInBrowser = true
         openBrowserPrompt()
         capture("readerBrowser")
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        backFromPrompt()
         expectVisible(prior, absent = question)
         check(AppConfig.readUrlInBrowser)
         openBrowserPrompt()
@@ -77,7 +90,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         for (back in listOf(false, true)) {
             scenario.onActivity { it.sureNewProgress(proposed) }
             expectVisible(context.getString(R.string.get_book_progress), cloud, no, ok)
-            if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            if (back) backFromPrompt()
             else {
                 capture("readerCloud")
                 clickLabel(no)
@@ -94,7 +107,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         for (back in listOf(false, true)) {
             tapReaderSlider(0.5f)
             expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes).uppercase(locale))
-            if (back) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            if (back) backFromPrompt()
             else {
                 capture("readerChapter")
                 clickLabel(no)
@@ -108,9 +121,9 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         if (browser in original) restore.putBoolean(browser, original[browser] as Boolean) else restore.remove(browser)
         if (progress in original) restore.putString(progress, original[progress] as String) else restore.remove(progress)
         check(restore.commit())
-        scenario.onActivity { activity ->
-            ReadBook.simulatedChapterSize = chapters
-            checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
+        instrumentation.runOnMainSync { ReadBook.simulatedChapterSize = chapters }
+        if (scenario.state != androidx.lifecycle.Lifecycle.State.DESTROYED) {
+            scenario.onActivity { checkNotNull(it.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar() }
         }
     }
 }

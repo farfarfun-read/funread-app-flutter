@@ -96,18 +96,28 @@ class MangaReadingTest {
             fun capture(name: String) {
                 instrumentation.waitForIdleSync()
                 SystemClock.sleep(500)
-                val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-                context.filesDir.resolve("$phase-$name.png").outputStream().use {
-                    check(screen.compress(Bitmap.CompressFormat.PNG, 100, it))
-                }
-                val center = screen.getPixel(screen.width / 2, screen.height / 2)
-                val menuDrawn = name != "mangaMenu" ||
-                    (screen.getPixel(screen.width / 2, screen.height / 10) != center &&
-                        screen.getPixel(screen.width / 2, screen.height * 9 / 10) != center)
-                screen.recycle()
-                check(menuDrawn) { "$phase comic toolbar or seek bar missing from rendered frame" }
-                check(Color.green(center) in (if (name == "mangaTint") 108..116 else 220..228)) {
-                    "$name unexpected center pixel ${Integer.toHexString(center)}"
+                val expectedGreen = if (name == "mangaTint") 108..116 else 220..228
+                val end = SystemClock.elapsedRealtime() + 20000
+                while (true) {
+                    val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    try {
+                        val center = screen.getPixel(screen.width / 2, screen.height / 2)
+                        val menuDrawn = name != "mangaMenu" ||
+                            (screen.getPixel(screen.width / 2, screen.height / 10) != center &&
+                                screen.getPixel(screen.width / 2, screen.height * 9 / 10) != center)
+                        val colorMatches = Color.green(center) in expectedGreen
+                        if ((menuDrawn && colorMatches) || SystemClock.elapsedRealtime() >= end) {
+                            context.filesDir.resolve("$phase-$name.png").outputStream().use {
+                                check(screen.compress(Bitmap.CompressFormat.PNG, 100, it))
+                            }
+                            check(menuDrawn) { "$phase comic toolbar or seek bar missing from rendered frame" }
+                            check(colorMatches) { "$name unexpected center pixel ${Integer.toHexString(center)}" }
+                            return
+                        }
+                    } finally {
+                        screen.recycle()
+                    }
+                    SystemClock.sleep(100)
                 }
             }
             awaitPage(initial)

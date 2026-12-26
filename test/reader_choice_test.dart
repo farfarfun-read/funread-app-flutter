@@ -65,6 +65,11 @@ void main() {
       await tester.tap(find.text('OK'));
       expect(calls.single.method, 'save');
       expect(calls.single.arguments, updated);
+      if (!group) {
+        field.controller!.text = 'CI New Title 😀';
+        await tester.tap(find.text('OK'));
+        expect(calls.last.arguments, 'CI New Title 😀');
+      }
     });
   }
 

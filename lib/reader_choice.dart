@@ -10,12 +10,11 @@ class ReaderChoicePanel extends StatefulWidget {
 
 class _ChoiceState extends State<ReaderChoicePanel> {
   static const _channel = MethodChannel('funread/readerChoice');
-  String? _value;
-  TextEditingController? _charset;
+  TextEditingController? _controller;
 
   @override
   void dispose() {
-    _charset?.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -30,7 +29,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
     final initial = config['initial'] as String?;
     if (initial != null) {
       final charsets = config['charsets'] as List?;
-      if (charsets != null) _charset ??= TextEditingController(text: initial);
+      final controller = _controller ??= TextEditingController(text: initial);
       final style = TextStyle(fontSize: 18, color: color, letterSpacing: 0);
       final singleAction = config['cancel'] == false;
       final field = InputDecorationThemeData(isDense: true,
@@ -47,10 +46,10 @@ class _ChoiceState extends State<ReaderChoicePanel> {
               child: Text(config['message'], style: TextStyle(fontSize: 16, color: color, letterSpacing: 0))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
             child: charsets == null ? TextFormField(
-              initialValue: initial, onChanged: (value) => _value = value,
+              controller: controller,
               style: style, decoration: InputDecoration(hintText: config['hint']).applyDefaults(field),
             ) : DropdownMenu<String>(
-              controller: _charset, expandedInsets: EdgeInsets.zero, requestFocusOnTap: true,
+              controller: controller, expandedInsets: EdgeInsets.zero, requestFocusOnTap: true,
               showTrailingIcon: false, enableFilter: true, enableSearch: false, hintText: config['hint'],
               inputDecorationTheme: field, textStyle: style,
               filterCallback: (entries, query) => entries.where(
@@ -61,7 +60,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
             mainAxisAlignment: MainAxisAlignment.end, children: [
               for (final key in [if (!singleAction) 'cancel', 'ok'])
                 TextButton(
-                  onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', _charset?.text ?? _value ?? initial)
+                  onPressed: () => key == 'ok' ? _channel.invokeMethod<void>('save', controller.text)
                       : _channel.invokeMethod<void>('cancel'),
                   child: Text((config['labels'][key] as String).toUpperCase(), style: TextStyle(color: accent)),
                 ),

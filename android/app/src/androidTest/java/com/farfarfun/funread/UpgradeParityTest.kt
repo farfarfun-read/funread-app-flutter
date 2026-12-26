@@ -130,6 +130,7 @@ class UpgradeParityTest {
             "auto", "playback", "audio" -> 548
             "edit", "edited" -> 106
             "tocPicker" -> 130 // Picker toolbar, between the first rule and its example underneath.
+            "speechEngines" -> 202
             else -> null
         }
         if (scanRow != null) {
@@ -137,8 +138,19 @@ class UpgradeParityTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
                 val y = bitmap.height * scanRow / 640
-                val background = bitmap.getPixel(0, y)
-                if ((0 until bitmap.width).any { bitmap.getPixel(it, y) != background }) break
+                val ready = if (name == "speechEngines") {
+                    // The dimmed activity borders are visible even before the first engine row.
+                    listOf(242, 278).all { center ->
+                        val left = (center - 12) * bitmap.width / 320
+                        val right = (center + 12) * bitmap.width / 320
+                        val background = bitmap.getPixel(left, y)
+                        (left until right).any { bitmap.getPixel(it, y) != background }
+                    }
+                } else {
+                    val background = bitmap.getPixel(0, y)
+                    (0 until bitmap.width).any { bitmap.getPixel(it, y) != background }
+                }
+                if (ready) break
                 bitmap.recycle()
                 SystemClock.sleep(100)
                 bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -1600,17 +1612,37 @@ class UpgradeParityTest {
                                 focusField(old.title)
                                 instrumentation.uiAutomation.waitForIdle(300, 5000)
                                 changeField(old.title, new.title)
+                                // ACTION_SET_TEXT can update the virtual node before the editor consumes it.
+                                instrumentation.uiAutomation.waitForIdle(300, 5000)
+                                val input = checkNotNull(field(new.title)) { "Chapter title reverted after input" }
+                                check(input.refresh())
+                                assertEquals(new.title, input.text.toString())
                                 clickLabel(context.getString(android.R.string.ok), ignoreCase = true)
-                                expectVisible(new.title, "甲😀乙𠮷")
+                                val savedBy = SystemClock.elapsedRealtime() + 10000
+                                while (appDb.bookChapterDao.getChapter(url, 0)?.title != new.title &&
+                                    SystemClock.elapsedRealtime() < savedBy) {
+                                    com.farfarfun.funread.constant.AppLog.logs.firstOrNull {
+                                        it.second == "修改章节标题失败"
+                                    }?.third?.let { throw it }
+                                    SystemClock.sleep(100)
+                                }
                                 assertEquals(new.title, appDb.bookChapterDao.getChapter(url, 0)?.title)
+                                expectVisible(new.title, "甲😀乙𠮷")
                                 if (phase == "upgrade") {
                                     assertEquals(text, BookHelp.getContent(saved, new))
                                     check(!java.io.File(BookHelp.cachePath, saved.getFolderName() + "/" + old.getFileName()).exists())
                                 }
                             }
                         } finally {
-                            appDb.bookChapterDao.update(chapter)
-                            BookHelp.delContent(saved, renamed)
+                            if (phase == "upgrade") {
+                                val current = checkNotNull(appDb.bookChapterDao.getChapter(url, 0))
+                                if (current.title == renamed.title) {
+                                    com.farfarfun.funread.api.ChapterEdit(saved, current).rename(chapter.title)
+                                }
+                            } else {
+                                appDb.bookChapterDao.update(chapter)
+                                BookHelp.delContent(saved, renamed)
+                            }
                         }
                     }
                     val modified = "$text\n手工编辑😀" + if (cancel) "取消" else ""
