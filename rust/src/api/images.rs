@@ -5,6 +5,38 @@ pub(crate) fn sample(width: i32, height: i32, target_width: i32, target_height: 
         .max(1)
 }
 
+pub(crate) fn artwork(
+    width: i32,
+    height: i32,
+    target_width: i32,
+    target_height: i32,
+    fit: bool,
+) -> Option<[i32; 3]> {
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    if target_width <= 0 || target_height <= 0 {
+        return Some([1, width, height]);
+    }
+    let x = target_width as f32 / width as f32;
+    let y = target_height as f32 / height as f32;
+    let scale = if fit { x.min(y) } else { x.max(y) };
+    let sample = (1.0 / scale).max(1.0) as u32;
+    let sample = 1 << sample.ilog2();
+    let size = |source: i32, target: i32| {
+        if fit {
+            ((source as f32 * scale).round() as i32).clamp(1, target)
+        } else {
+            target
+        }
+    };
+    Some([
+        sample,
+        size(width, target_width),
+        size(height, target_height),
+    ])
+}
+
 pub(crate) fn thumbnail_sample(width: i32, height: i32, side: i32, pixels: i32) -> i32 {
     let lower = if pixels > 0 {
         (f64::from(width) * f64::from(height) / f64::from(pixels))
@@ -65,6 +97,15 @@ pub(crate) fn paper_color(samples: &[i32]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artwork_preserves_aspect_or_crops_without_undersampling() {
+        assert_eq!(artwork(500, 1000, 80, 112, false), Some([4, 80, 112]));
+        assert_eq!(artwork(500, 1000, 80, 112, true), Some([8, 56, 112]));
+        assert_eq!(artwork(1, 800, 10, 10, true), Some([64, 1, 10]));
+        assert_eq!(artwork(5, 4, 0, 0, false), Some([1, 5, 4]));
+        assert_eq!(artwork(0, 4, 0, 0, true), None);
+    }
 
     #[test]
     fn background_average_ignores_alpha_and_preserves_rgb_packing() {

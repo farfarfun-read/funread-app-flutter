@@ -5,7 +5,6 @@ import android.util.Base64
 import androidx.annotation.Keep
 import androidx.media3.common.MediaItem
 import cn.hutool.core.util.HexUtil
-import com.bumptech.glide.load.model.GlideUrl
 import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.runScriptWithContext
@@ -19,7 +18,6 @@ import com.farfarfun.funread.help.ConcurrentRateLimiter
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
-import com.farfarfun.funread.help.glide.GlideHeaders
 import com.farfarfun.funread.help.http.BackstageWebView
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.help.http.CookieManager.mergeCookies
@@ -415,7 +413,7 @@ class AnalyzeUrl(
      * 设置cookie 优先级
      * urlOption临时cookie > 数据库cookie
      */
-    private fun setCookie() {
+    internal fun setCookie() {
         val cookie = kotlin.run {
             /* 每次调用getXX cookieJar已经保存过了
             if (enabledCookieJar) {
@@ -453,14 +451,6 @@ class AnalyzeUrl(
                 }
             }
         }
-    }
-
-    /**
-     *获取处理过阅读定义的urlOption和cookie的GlideUrl
-     */
-    fun getGlideUrl(): GlideUrl {
-        setCookie()
-        return GlideUrl(url, GlideHeaders(headerMap))
     }
 
     fun getUserAgent(): String {

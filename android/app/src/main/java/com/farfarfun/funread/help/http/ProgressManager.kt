@@ -1,10 +1,10 @@
-package com.farfarfun.funread.help.glide.progress
+package com.farfarfun.funread.help.http
 
 import androidx.annotation.MainThread
 import com.farfarfun.funread.api.mangaDownload
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 
-// Glide targets and ProgressResponseBody both dispatch on the main thread.
+// Subscribers and ProgressResponseBody both dispatch on the main thread.
 object ProgressManager {
     private val listeners = mutableMapOf<String, MutableSet<OnProgressListener>>()
 

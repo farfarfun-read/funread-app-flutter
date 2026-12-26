@@ -797,3 +797,5 @@
 | 数据库 | 移除生产 Room 插件、运行库和注解。Rust 接管 21 张表及视图、索引、查询和写入语句。AndroidX SQLite 负责连接、参数、行读取和事务。用临时触发器跟踪级联变更，提交后按表通知 | 保留 75 版新旧库对照和旧库拒绝检查。新增所有语句预编译、列表参数、外键级联、回滚和通知检查。待合批验证 |
 | [c05973d9 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51994211547) | Rust、Flutter、宿主、应用和测试 APK、签名、独立浏览器通过。原版设备回放在 Room 调用 SQLiteStatement.getBoolean 时出现 AbstractMethodError，首次启动失败导致后续数据和截图缺失 | 将 Room 和 AndroidX SQLite 一并移入设备测试。新库检查在读取原版数据之前执行，保留全量原版回放和升级对比 |
 | Rust 数据库 | 连接、WAL、参数绑定、游标遍历、批量写入、嵌套事务、级联变更跟踪、默认键盘和 VACUUM 移入 Rust。Android 提供 ICU 排序和对象转换 | 新增全量语句预编译、64 位数、Unicode、排序、回滚、旧版与结构异常检查。只缓存固定版本参照 APK，使用当次调试证书重签，失败则从固定提交构建。待合批验证 |
+| [3aff65ba 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51996009207) | Rust 277 项、Flutter 170 项、静态检查、Android 构建、宿主和存储组通过。Rust 成功读取原版 75 版库，新建库的结构和数据对照通过。78 组旧库拒绝打开且结构和进度保留。中英文混排、事务回滚、级联通知和七轮备份互读通过 | 应用及宿主构建 4 分 56 秒，固定参照版本从 Gradle 缓存构建 20 秒，三份调试证书相同。其余设备组仍在执行 |
+| 图片和详情 | 移除 Glide、Glide SVG 插件和 KSP。Rust 负责图片文件缓存、缩略图采样和尺寸，Flutter 负责详情背景模糊、过渡和墨水屏选择。书架、详情、音频通知、导出、验证码、漫画和网页复用图片读取。Android 暂时负责来源脚本、HTTP、本地 URI 和位图解码 | 新增 GIF 文件和数据链接、SVG 裁切与适配、回环请求计数、无缓存验证码和预取缓存隔离验证。原版墨水屏转换仍由原版 APK 提供，逐像素对照不变，待合批验证 |

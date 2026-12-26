@@ -2,10 +2,7 @@ package com.farfarfun.funread
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.resource.bitmap.BitmapResource
-import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
-import com.farfarfun.funread.ui.book.manga.entities.MangaInkTransformation
+import com.farfarfun.funread.ui.book.manga.entities.mangaInkBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.EventBus
@@ -84,9 +81,19 @@ private fun inkPixels() = buildString {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     // The test APK runs against two apps. Load the original transform only from the old APK.
     val phase = InstrumentationRegistry.getArguments().getString("phase")
-    val original = if (phase in listOf("original", "repeat", "warm")) {
-        context.classLoader.loadClass("com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation")
-            .asSubclass(BitmapTransformation::class.java).getConstructor(Integer.TYPE)
+    val original: ((Bitmap, Int) -> Bitmap)? = if (phase in listOf("original", "repeat", "warm")) {
+        val loader = context.classLoader
+        val transform = loader.loadClass("com.farfarfun.funread.ui.book.manga.entities.EpaperTransformation")
+        val pool = loader.loadClass("com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool")
+        val glide = loader.loadClass("com.bumptech.glide.Glide")
+        val instance = glide.getMethod("get", android.content.Context::class.java).invoke(null, context)
+        val buffers = glide.getMethod("getBitmapPool").invoke(instance)
+        val apply = transform.getDeclaredMethod("transform", pool, Bitmap::class.java, Integer.TYPE, Integer.TYPE)
+            .apply { isAccessible = true }
+        val constructor = transform.getConstructor(Integer.TYPE)
+        fun(image: Bitmap, threshold: Int): Bitmap {
+            return apply.invoke(constructor.newInstance(threshold), buffers, image, image.width, image.height) as Bitmap
+        }
     } else null
     val width = 256
     val height = 16
@@ -101,14 +108,12 @@ private fun inkPixels() = buildString {
         }
     }
     val bitmap = Bitmap.createBitmap(input, width, height, Bitmap.Config.ARGB_8888)
-    val resource = checkNotNull(BitmapResource.obtain(bitmap, Glide.get(context).bitmapPool))
     try {
         for (threshold in listOf(0, 1, 63, 127, 128, 150, 254, 255)) {
-            val transform = original?.newInstance(threshold) ?: MangaInkTransformation(threshold)
-            val result = transform.transform(context, resource, width, height)
+            val result = original?.invoke(bitmap, threshold) ?: mangaInkBitmap(bitmap, threshold)
             try {
                 val pixels = IntArray(input.size)
-                result.get().getPixels(pixels, 0, width, 0, 0, width, height)
+                result.getPixels(pixels, 0, width, 0, 0, width, height)
                 check(pixels.all { it == Color.BLACK || it == Color.WHITE })
                 if (threshold == 0) check(pixels.all { it == Color.WHITE })
                 else check(pixels.first() == Color.BLACK && pixels[255] == Color.WHITE)
@@ -116,11 +121,11 @@ private fun inkPixels() = buildString {
                 for (pixel in pixels) append(if (pixel == Color.WHITE) '1' else '0')
                 appendLine()
             } finally {
-                if (result !== resource) result.recycle()
+                if (result !== bitmap) result.recycle()
             }
         }
     } finally {
-        resource.recycle()
+        bitmap.recycle()
     }
 }
 

@@ -13,7 +13,7 @@ import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaRows
 import com.farfarfun.funread.api.mangaTap
 import com.farfarfun.funread.api.mangaPan
-import com.farfarfun.funread.help.glide.progress.ProgressManager
+import com.farfarfun.funread.help.http.ProgressManager
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode

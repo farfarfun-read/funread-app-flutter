@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.Artwork
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.api.BookEdit
 import com.farfarfun.funread.api.DetailWrite
@@ -451,6 +452,34 @@ class UpgradeParityTest {
                 "21f904000a0000002c00000000010001000002024c01003b")
                 .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             file.writeBytes(frames)
+            val encoded = android.util.Base64.encodeToString(frames, android.util.Base64.NO_WRAP)
+            check(context.readerImage("", "data:image/gif;base64,$encoded", 80, 112).contentEquals(frames))
+            val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#336699"/></svg>"""
+            val fit = Artwork.bitmap(svg.encodeToByteArray(), 12, 12, fit = true)
+            assertEquals(12 to 6, fit.width to fit.height)
+            val crop = Artwork.bitmap(svg.encodeToByteArray(), 12, 12)
+            assertEquals(12 to 12, crop.width to crop.height)
+            assertEquals(0xff336699.toInt(), crop.getPixel(6, 6))
+            val requests = java.util.concurrent.atomic.AtomicInteger()
+            val server = object : fi.iki.elonen.NanoHTTPD("127.0.0.1", 0) {
+                override fun serve(session: IHTTPSession): Response {
+                    requests.incrementAndGet()
+                    return newFixedLengthResponse(Response.Status.OK, "image/gif",
+                        frames.inputStream(), frames.size.toLong())
+                }
+            }
+            server.start()
+            try {
+                val url = "http://127.0.0.1:${server.listeningPort}/${file.name}"
+                repeat(2) { check(Artwork.bytes(url).contentEquals(frames)) }
+                assertEquals(1, requests.get())
+                check(Artwork.bytes(url, cache = false).contentEquals(frames))
+                assertEquals(2, requests.get())
+                check(Artwork.bytes(url, manga = true).contentEquals(frames))
+                assertEquals(3, requests.get())
+            } finally {
+                server.stop()
+            }
             check(context.readerImage("", file.absolutePath, 80, 112).contentEquals(frames))
         } finally {
             file.delete()

@@ -23,7 +23,7 @@ void main() {
         if (call.method == 'preview') return null;
         if (call.method == 'config') {
           return {
-            'landscape': landscape, 'icons': {}, 'edit': 1, 'share': 2,
+            'ink': landscape, 'backgroundLabel': '背景图', 'landscape': landscape, 'icons': {}, 'edit': 1, 'share': 2,
             'labels': {'title': '书籍详情', 'edit': '编辑', 'share': '分享', 'overflow': '更多',
               'cover': '封面', 'read': '阅读', 'add': '加入书架', 'remove': '移出书架',
               'group': '分组', 'source': '换源', 'toc': '目录'},
@@ -53,6 +53,8 @@ void main() {
       }
       expect(find.byType(ReaderCover), findsOneWidget);
       await tester.pumpAndSettle();
+      expect(find.byType(ImageFiltered), landscape ? findsNothing : findsOneWidget);
+      expect(find.bySemanticsLabel('背景图'), landscape ? findsNothing : findsOneWidget);
       expect(tester.getSize(find.byType(ReaderCover)),
         landscape ? const Size(130, 182) : const Size(110, 154));
       expect(find.byTooltip('编辑'), findsNothing);

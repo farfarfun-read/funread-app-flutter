@@ -1,3 +1,3 @@
-package com.farfarfun.funread.help.glide.progress
+package com.farfarfun.funread.help.http
 
 typealias OnProgressListener = (isComplete: Boolean, percentage: Int, bytesRead: Long, totalBytes: Long) -> Unit

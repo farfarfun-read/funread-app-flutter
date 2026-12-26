@@ -1,18 +1,7 @@
 package com.farfarfun.funread.ui.association
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
-import com.bumptech.glide.load.DataSource
-import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.request.RequestListener
-import com.bumptech.glide.request.RequestOptions
-import com.bumptech.glide.request.target.Target
-import com.farfarfun.funread.R
-import com.farfarfun.funread.help.glide.ImageLoader
-import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import com.farfarfun.funread.api.SourceVerification
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
@@ -40,42 +29,8 @@ class VerificationCodeDialog() : VerificationPrompt() {
         val arguments = arguments ?: return@run
         val sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run
-        loadImage(imageUrl, sourceOrigin)
-    }
-
-    @SuppressLint("CheckResult")
-    private fun loadImage(url: String, sourceUrl: String?) {
-        ImageProvider.remove(url)
-        val request = ImageLoader.loadBitmap(requireContext(), url).apply {
-            sourceUrl?.let {
-                apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, it))
-            }
-        }.error(R.drawable.image_loading_error)
-            .diskCacheStrategy(DiskCacheStrategy.NONE)
-            .skipMemoryCache(true)
-            .listener(object : RequestListener<Bitmap> {
-                override fun onLoadFailed(
-                    e: GlideException?,
-                    model: Any?,
-                    target: Target<Bitmap?>,
-                    isFirstResource: Boolean
-                ): Boolean {
-                    return false
-                }
-
-                override fun onResourceReady(
-                    resource: Bitmap,
-                    model: Any,
-                    target: Target<Bitmap?>?,
-                    dataSource: DataSource,
-                    isFirstResource: Boolean
-                ): Boolean {
-                    val bitmap = resource.copy(resource.config!!, true)
-                    ImageProvider.put(url, bitmap) // 传给 PhotoDialog
-                    return false
-                }
-            })
-        showPrompt(request) { showDialogFragment(PhotoDialog(url, sourceUrl)) }
+        ImageProvider.remove(imageUrl)
+        showPrompt(imageUrl, sourceOrigin) { showDialogFragment(PhotoDialog(imageUrl, sourceOrigin)) }
     }
 
     override fun submit(code: String) {

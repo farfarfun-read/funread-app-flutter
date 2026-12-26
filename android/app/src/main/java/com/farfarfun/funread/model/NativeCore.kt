@@ -53,8 +53,8 @@ internal object NativeCore {
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
-    external fun readCache(root: String, key: Int, limit: Long): ByteArray?
-    external fun writeCache(root: String, key: Int, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
+    external fun readCache(root: String, key: String, limit: Long): ByteArray?
+    external fun writeCache(root: String, key: String, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
     external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
     external fun packFiles(output: String, paths: Array<String>?)
     external fun packBytes(name: String, data: ByteArray): ByteArray?
@@ -143,6 +143,7 @@ internal object NativeCore {
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int
+    external fun artwork(width: Int, height: Int, targetWidth: Int, targetHeight: Int, fit: Boolean): IntArray?
     external fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int
     external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
     external fun imageCacheMb(value: Int): Int

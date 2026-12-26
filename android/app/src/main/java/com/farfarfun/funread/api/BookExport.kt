@@ -1,6 +1,5 @@
 package com.farfarfun.funread.api
 
-import com.bumptech.glide.Glide
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
@@ -236,13 +235,17 @@ private class BookExport(
         return requireNotNull(template) { "EPUB 模板缺少 Text/chapter.html 或 Text/chapter.xhtml" }
     }
 
-    private fun setCover(output: EpubOutput) {
-        val file = runCatching {
-            Glide.with(appCtx).asFile().load(book.getDisplayCover()).submit().get()
-        }.onFailure {
-            AppLog.put("获取书籍封面出错\n${it.localizedMessage}", it)
-        }.getOrNull()
-        if (file != null) output.add(Resource(null, "Images/cover.jpg", file))
+    private suspend fun setCover(output: EpubOutput) {
+        val path = book.getDisplayCover()?.takeIf { it.isNotBlank() } ?: return
+        val data = try {
+            Artwork.bytes(path)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.put("获取书籍封面出错\n${e.localizedMessage}", e)
+            return
+        }
+        output.add(Resource(data, "Images/cover.jpg"))
     }
 
     private data class ExportChapter(

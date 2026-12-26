@@ -4,8 +4,7 @@ import androidx.collection.LruCache
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.glide.progress.ProgressManager.LISTENER
-import com.farfarfun.funread.help.glide.progress.ProgressResponseBody
+import com.farfarfun.funread.help.http.ProgressManager.LISTENER
 import com.farfarfun.funread.help.http.CookieManager.cookieJarHeader
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.utils.NetworkUtils

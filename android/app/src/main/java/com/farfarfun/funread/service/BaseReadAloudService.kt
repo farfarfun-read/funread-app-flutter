@@ -35,7 +35,7 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.glide.ImageLoader
+import com.farfarfun.funread.api.Artwork
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.model.ReadAloud
@@ -146,10 +146,7 @@ abstract class BaseReadAloudService : BaseService(),
         }
         val coverBook = ReadBook.book
         execute(start = CoroutineStart.LAZY) {
-            ImageLoader
-                .loadBitmap(this@BaseReadAloudService, coverBook?.getDisplayCover())
-                .submit()
-                .get()
+            Artwork.bitmap(Artwork.bytes(coverBook?.getDisplayCover()))
         }.onSuccess {
             if (coverBook?.bookUrl == ReadBook.book?.bookUrl && it.width > 16 && it.height > 16) {
                 cover = it

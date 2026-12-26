@@ -14,7 +14,10 @@ import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaMatrix
 import com.farfarfun.funread.api.mangaTap
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.model.BookCover
+import com.farfarfun.funread.api.Artwork
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import com.farfarfun.funread.help.http.ProgressManager
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
@@ -74,7 +77,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var disableScale = AppConfig.disableMangaScale
     private var disableClick = AppConfig.disableClickScroll
     private var prefetch = AppConfig.mangaPreDownloadNum
-    private var preloaded = emptySet<Int>()
+    private val preloaded = mutableMapOf<Int, Job>()
     private var movement: MangaMotion? = null
     private var tail = "loading"
     private var connected = false
@@ -196,7 +199,6 @@ class MangaStatus : ReaderPane("mangaStatus") {
         if (book != owner) {
             owner = book
             cancelImages()
-            preloaded = emptySet()
             label = ""
         }
         val centered = current()
@@ -297,6 +299,8 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     private fun cancelImages() {
+        preloaded.values.forEach { it.cancel() }
+        preloaded.clear()
         val pending = images.values.toList()
         images.clear()
         pending.forEach { it.cancel() }
@@ -321,13 +325,19 @@ class MangaStatus : ReaderPane("mangaStatus") {
         val indices = checkNotNull(NativeCore.mangaPreload(
             ids.indexOf(currentId), ids.indexOf(previous), ids.size, prefetch
         ))
-        preloaded = buildSet {
-            for (index in indices) {
-                val id = ids[index]
-                val page = pages[id] as? MangaPage ?: continue
-                add(id)
-                if (id !in preloaded) {
-                    BookCover.preloadManga(host, page.mImageUrl, sourceOrigin = ReadManga.book?.origin).preload()
+        val upcoming = indices.map { ids[it] }.toSet()
+        for (id in preloaded.keys - upcoming) preloaded.remove(id)?.cancel()
+        val source = ReadManga.book?.origin
+        for (id in upcoming) {
+            val page = pages[id] as? MangaPage ?: continue
+            preloaded.getOrPut(id) {
+                lifecycleScope.launch {
+                    try {
+                        Artwork.bytes(page.mImageUrl, source, manga = true)
+                    } catch (_: Exception) {
+                        ensureActive()
+                        // Foreground loads retry prefetch failures.
+                    }
                 }
             }
         }
@@ -362,17 +372,19 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 if (owner == null || owner != ReadManga.book?.bookUrl) return null
                 val job = currentCoroutineContext().job
                 images.put(token, job)?.cancel()
-                try {
-                    val data = host.mangaImage(page) { percent ->
-                        if (connected && pages[id] === page && images[token] === job) {
-                            channel.invokeMethod("progress", listOf(token, percent))
-                        }
+                val unsubscribe = ProgressManager.subscribe(page.mImageUrl) { _, percent, _, _ ->
+                    if (connected && pages[id] === page && images[token] === job) {
+                        channel.invokeMethod("progress", listOf(token, percent))
                     }
+                }
+                try {
+                    val data = Artwork.bytes(page.mImageUrl, ReadManga.book?.origin, manga = true)
                     return data.takeIf { pages[id] === page && owner == ReadManga.book?.bookUrl && images[token] === job }
                 } catch (e: CancellationException) {
                     if (images[token] === job) throw e
                     return null
                 } finally {
+                    unsubscribe()
                     if (images[token] === job) images.remove(token)
                 }
             }

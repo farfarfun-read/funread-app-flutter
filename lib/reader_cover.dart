@@ -15,7 +15,7 @@ Future<Map> coverListConfig(MethodChannel channel) async {
 
 class ReaderCover extends StatefulWidget {
   const ReaderCover({super.key, required this.channel, required this.settings,
-    required this.name, this.author, this.path, this.request, required this.accent});
+    required this.name, this.author, this.path, this.request, this.onImage, required this.accent});
 
   factory ReaderCover.row(MethodChannel channel, Map config, Map row) {
     final key = row['key'] ?? row['url'];
@@ -58,7 +58,10 @@ class _ReaderCoverState extends State<ReaderCover> {
       if (!mounted || bytes == null) return;
       var failed = false;
       await precacheImage(MemoryImage(bytes), context, onError: (_, _) => failed = true);
-      if (mounted && !failed) setState(() => _custom = bytes);
+      if (mounted && !failed) {
+        setState(() => _custom = bytes);
+        widget.onImage?.call(bytes);
+      }
     } on PlatformException {
       // Keep the configured default artwork when the file or network image is unavailable.
     }

@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter, TileMode;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +18,7 @@ class BookInfoScreen extends StatefulWidget {
 class _BookInfoScreenState extends State<BookInfoScreen> {
   late Map _config;
   Map? _data;
+  Uint8List? _cover;
   bool _failed = false;
 
   Map get book => _data!;
@@ -26,7 +29,13 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'update') setState(() => _data = call.arguments);
+      if (call.method == 'update') {
+        final data = call.arguments as Map;
+        setState(() {
+          if (_data?['cover'] != data['cover'] || _data?['origin'] != data['origin']) _cover = null;
+          _data = data;
+        });
+      }
     });
     _load();
   }
@@ -115,32 +124,54 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
     ];
     return Theme(
       data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
-      child: Scaffold(
-        appBar: _toolbar(),
-        backgroundColor: Colors.transparent,
-        body: SafeArea(top: false, bottom: false, child: Row(children: [
-          if (landscape) Expanded(child: ListView(padding: EdgeInsets.zero, children: [_header(true)])),
-          Expanded(child: Column(children: [
-            Expanded(child: landscape
-                ? Material(color: background, child: ListView(
-                    padding: const EdgeInsets.all(16), children: content))
-                : RefreshIndicator(
-                    color: color('accent'),
-                    onRefresh: () => _action('refresh'),
-                    child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
-                      SliverToBoxAdapter(child: _header(false)),
-                      SliverFillRemaining(hasScrollBody: false, child: Material(
-                        color: background,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: content),
-                        ),
-                      )),
-                    ]),
-                  )),
-            _actions(),
+      child: Stack(fit: StackFit.expand, children: [
+        if (_config['ink'] != true) _background(),
+        const ColoredBox(color: Color(0x50000000)),
+        Scaffold(
+          appBar: _toolbar(),
+          backgroundColor: Colors.transparent,
+          body: SafeArea(top: false, bottom: false, child: Row(children: [
+            if (landscape) Expanded(child: ListView(padding: EdgeInsets.zero, children: [_header(true)])),
+            Expanded(child: Column(children: [
+              Expanded(child: landscape
+                  ? Material(color: background, child: ListView(
+                      padding: const EdgeInsets.all(16), children: content))
+                  : RefreshIndicator(
+                      color: color('accent'),
+                      onRefresh: () => _action('refresh'),
+                      child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
+                        SliverToBoxAdapter(child: _header(false)),
+                        SliverFillRemaining(hasScrollBody: false, child: Material(
+                          color: background,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: content),
+                          ),
+                        )),
+                      ]),
+                    )),
+              _actions(),
+            ])),
           ])),
-        ])),
+        ),
+      ]),
+    );
+  }
+
+  Widget _background() {
+    final bytes = _cover ?? (_config['artwork']['image'] as Uint8List);
+    final sigma = 10.6 / MediaQuery.devicePixelRatioOf(context);
+    return Semantics(
+      label: _config['backgroundLabel'], image: true,
+      child: ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [
+            ...previous, ?current,
+          ]),
+          child: Image.memory(bytes, key: ObjectKey(bytes), fit: BoxFit.cover, excludeFromSemantics: true),
+        ),
       ),
     );
   }
@@ -162,12 +193,12 @@ class _BookInfoScreenState extends State<BookInfoScreen> {
             child: InkWell(
               onTap: () => _action('cover'), onLongPress: () => _action('photo'),
               child: Semantics(label: label('cover'), image: true, child: SizedBox(
-                // CoverImageView.onMeasure overrides the height in the XML layout.
                 width: landscape ? 130 : 110, height: landscape ? 182 : 154,
                 child: ReaderCover(
                   key: ValueKey((book['name'], book['author'], book['cover'], book['origin'])),
                   channel: _channel, settings: _config['artwork'], accent: color('accent'),
                   path: book['cover'], name: book['name'], author: book['author'],
+                  onImage: _config['ink'] == true ? null : (data) => setState(() => _cover = data),
                 ),
               )),
             ),

@@ -27,12 +27,12 @@ class ACache private constructor(private val root: String, private val size: Lon
     }
 
     fun put(key: String, value: ByteArray, saveTime: Int) {
-        if (!NativeCore.writeCache(root, key.hashCode(), value, saveTime, size, count)) {
+        if (!NativeCore.writeCache(root, key.hashCode().toString(), value, saveTime, size, count)) {
             throw IOException("缓存写入失败")
         }
     }
 
     fun getAsString(key: String) = getAsBinary(key)?.decodeToString()
-    fun getAsBinary(key: String) = NativeCore.readCache(root, key.hashCode(), size)
-    fun remove(key: String) = NativeCore.writeCache(root, key.hashCode(), null, 0, size, count)
+    fun getAsBinary(key: String) = NativeCore.readCache(root, key.hashCode().toString(), size)
+    fun remove(key: String) = NativeCore.writeCache(root, key.hashCode().toString(), null, 0, size, count)
 }

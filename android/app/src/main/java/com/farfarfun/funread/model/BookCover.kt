@@ -1,19 +1,9 @@
 package com.farfarfun.funread.model
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.annotation.Keep
-import com.bumptech.glide.Glide
-import com.bumptech.glide.RequestBuilder
-import com.bumptech.glide.load.DataSource
-import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.load.resource.bitmap.CenterCrop
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
-import com.bumptech.glide.request.RequestListener
-import com.bumptech.glide.request.RequestOptions
-import com.bumptech.glide.request.target.Target
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.entities.BaseSource
@@ -21,9 +11,6 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.glide.BlurTransformation
-import com.farfarfun.funread.help.glide.ImageLoader
-import com.farfarfun.funread.help.glide.OkHttpModelLoader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
@@ -77,97 +64,6 @@ object BookCover {
         defaultDrawable = kotlin.runCatching {
             BitmapDrawable(appCtx.resources, BitmapUtils.decodeBitmap(path, 600, 900))
         }.getOrDefault(appCtx.resources.getDrawable(R.drawable.image_cover_default, null))
-    }
-
-    /**
-     * 加载封面
-     */
-    fun load(
-        context: Context,
-        path: String?,
-        loadOnlyWifi: Boolean = false,
-        sourceOrigin: String? = null,
-        onLoadFinish: (() -> Unit)? = null,
-    ): RequestBuilder<Drawable> {
-        if (AppConfig.useDefaultCover) {
-            return ImageLoader.load(context, defaultDrawable)
-                .centerCrop()
-        }
-        var options = RequestOptions().set(OkHttpModelLoader.loadOnlyWifiOption, loadOnlyWifi)
-        if (sourceOrigin != null) {
-            options = options.set(OkHttpModelLoader.sourceOriginOption, sourceOrigin)
-        }
-        var builder = ImageLoader.load(context, path)
-            .apply(options)
-        if (onLoadFinish != null) {
-            builder = builder.addListener(object : RequestListener<Drawable> {
-                override fun onLoadFailed(
-                    e: GlideException?,
-                    model: Any?,
-                    target: Target<Drawable?>,
-                    isFirstResource: Boolean,
-                ): Boolean {
-                    onLoadFinish.invoke()
-                    return false
-                }
-
-                override fun onResourceReady(
-                    resource: Drawable,
-                    model: Any,
-                    target: Target<Drawable?>?,
-                    dataSource: DataSource,
-                    isFirstResource: Boolean,
-                ): Boolean {
-                    onLoadFinish.invoke()
-                    return false
-                }
-            })
-        }
-        return builder.placeholder(defaultDrawable)
-            .error(defaultDrawable)
-            .centerCrop()
-    }
-
-    fun preloadManga(
-        context: Context,
-        path: String?,
-        loadOnlyWifi: Boolean = false,
-        sourceOrigin: String? = null,
-    ): RequestBuilder<File?> {
-        var options = RequestOptions().set(OkHttpModelLoader.loadOnlyWifiOption, loadOnlyWifi)
-            .set(OkHttpModelLoader.mangaOption, true)
-        if (sourceOrigin != null) {
-            options = options.set(OkHttpModelLoader.sourceOriginOption, sourceOrigin)
-        }
-        return Glide.with(context)
-            .downloadOnly()
-            .apply(options)
-            .load(path)
-    }
-
-    /**
-     * 加载模糊封面
-     */
-    fun loadBlur(
-        context: Context,
-        path: String?,
-        loadOnlyWifi: Boolean = false,
-        sourceOrigin: String? = null,
-    ): RequestBuilder<Drawable> {
-        val loadBlur = ImageLoader.load(context, defaultDrawable)
-            .transform(BlurTransformation(25), CenterCrop())
-        if (AppConfig.useDefaultCover) {
-            return loadBlur
-        }
-        var options = RequestOptions().set(OkHttpModelLoader.loadOnlyWifiOption, loadOnlyWifi)
-        if (sourceOrigin != null) {
-            options = options.set(OkHttpModelLoader.sourceOriginOption, sourceOrigin)
-        }
-        return ImageLoader.load(context, path)
-            .apply(options)
-            .transform(BlurTransformation(25), CenterCrop())
-            .transition(DrawableTransitionOptions.withCrossFade(300))
-            .thumbnail(loadBlur)
     }
 
     fun getCoverRule(): CoverRule {

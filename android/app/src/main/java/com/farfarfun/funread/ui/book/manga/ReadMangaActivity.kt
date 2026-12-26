@@ -16,7 +16,6 @@ import android.view.WindowManager
 import androidx.activity.viewModels
 import android.app.Dialog
 import androidx.lifecycle.lifecycleScope
-import com.bumptech.glide.Glide
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
@@ -241,11 +240,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         if (::mangaStatus.isInitialized) mangaStatus.release()
         ReadManga.unregister(this)
         super.onDestroy()
-    }
-
-    override fun onLowMemory() {
-        super.onLowMemory()
-        Glide.get(this).clearMemory()
     }
 
     override fun sureNewProgress(progress: BookProgress) {

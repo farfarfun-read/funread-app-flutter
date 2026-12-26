@@ -32,7 +32,7 @@ import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
-import com.farfarfun.funread.help.glide.ImageLoader
+import com.farfarfun.funread.api.Artwork
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.api.AudioStart
 import com.farfarfun.funread.api.PlaybackEvent
@@ -134,10 +134,7 @@ class AudioPlayService : BaseService(),
         sleepTimer.set(timeMinute)
         val coverBook = AudioPlay.book
         execute(start = CoroutineStart.LAZY) {
-            ImageLoader
-                .loadBitmap(this@AudioPlayService, coverBook?.getDisplayCover())
-                .submit()
-                .get()
+            Artwork.bitmap(Artwork.bytes(coverBook?.getDisplayCover()))
         }.onSuccess {
             if (coverBook?.bookUrl == AudioPlay.book?.bookUrl && it.width > 16 && it.height > 16) {
                 cover = it

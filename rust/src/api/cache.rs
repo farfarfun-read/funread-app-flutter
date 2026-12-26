@@ -7,12 +7,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 static CACHE: Mutex<()> = Mutex::new(());
 
 fn directory(root: &Path) -> io::Result<bool> {
-    let Some(name @ ("ACache" | "explore" | "rssSortUrl" | "shareJs")) =
+    let Some(name @ ("ACache" | "explore" | "rssSortUrl" | "shareJs" | "images")) =
         root.file_name().and_then(|s| s.to_str())
     else {
         return Err(ErrorKind::InvalidInput.into());
     };
     super::maintenance::directory(root, name)
+}
+
+fn valid_key(root: &Path, key: &str) -> bool {
+    if root.ends_with("images") {
+        key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit())
+    } else {
+        key.parse::<i32>().is_ok()
+    }
+}
+
+fn entry_path(root: &Path, key: &str) -> io::Result<std::path::PathBuf> {
+    if !valid_key(root, key) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    Ok(root.join(key))
 }
 
 fn now() -> i64 {
@@ -36,12 +51,12 @@ fn header(bytes: &[u8]) -> Option<(usize, i64)> {
     Some((end + 1, start + i64::from(seconds) * 1000))
 }
 
-pub(crate) fn read(root: &Path, key: i32, limit: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read(root: &Path, key: impl ToString, limit: u64) -> io::Result<Vec<u8>> {
     let _lock = CACHE.lock().map_err(|_| ErrorKind::Other)?;
     if !directory(root)? {
         return Err(ErrorKind::NotFound.into());
     }
-    let path = root.join(key.to_string());
+    let path = entry_path(root, &key.to_string())?;
     if !path.symlink_metadata()?.is_file() {
         return Err(ErrorKind::InvalidInput.into());
     }
@@ -52,7 +67,9 @@ pub(crate) fn read(root: &Path, key: i32, limit: u64) -> io::Result<Vec<u8>> {
     }
     let mut bytes = vec![0u8; usize::try_from(len).map_err(|_| ErrorKind::InvalidData)?];
     file.read_exact(&mut bytes)?;
-    if let Some((size, deadline)) = header(&bytes) {
+    if !root.ends_with("images")
+        && let Some((size, deadline)) = header(&bytes)
+    {
         if now() > deadline {
             fs::remove_file(&path)?;
             return Err(ErrorKind::NotFound.into());
@@ -68,9 +85,7 @@ fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Resul
     let mut total = 0u64;
     for entry in fs::read_dir(root)? {
         let entry = entry?;
-        if !entry.file_type()?.is_file()
-            || entry.file_name().to_string_lossy().parse::<i32>().is_err()
-        {
+        if !entry.file_type()?.is_file() || !valid_key(root, &entry.file_name().to_string_lossy()) {
             continue;
         }
         let meta = entry.metadata()?;
@@ -98,7 +113,7 @@ fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Resul
 
 pub(crate) fn write(
     root: &Path,
-    key: i32,
+    key: impl ToString,
     data: Option<&[u8]>,
     seconds: i32,
     size: u64,
@@ -106,7 +121,7 @@ pub(crate) fn write(
 ) -> io::Result<()> {
     let _lock = CACHE.lock().map_err(|_| ErrorKind::Other)?;
     let exists = directory(root)?;
-    let path = root.join(key.to_string());
+    let path = entry_path(root, &key.to_string())?;
     let Some(data) = data else {
         return fs::remove_file(path);
     };
@@ -162,6 +177,14 @@ mod tests {
         assert!(read(&root, 1, 80).is_err());
         assert_eq!(header(b"not-a-header!-22 x"), None);
         assert!(write(&dir, 7, Some(b"test"), 0, 4, 1).is_err());
+        let images = dir.join("images");
+        let hash = "a".repeat(64);
+        assert!(write(&images, "../file", Some(b"bad"), 0, 32, 1).is_err());
+        let bytes = b"1700000000000-60 raw image";
+        write(&images, &hash, Some(bytes), 0, 32, 1)?;
+        assert_eq!(read(&images, &hash, 32)?, bytes);
+        write(&images, "b".repeat(64), Some(b"next"), 0, 32, 1)?;
+        assert!(read(&images, hash, 32).is_err());
         fs::remove_dir_all(dir)
     }
 }

@@ -15,7 +15,6 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
-import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.base.coverSettings
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.utils.ConvertUtils
@@ -77,12 +76,7 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
         }
     }
 
-    override fun showCover(book: Book) {
-        if (!AppConfig.isEInkMode) {
-            BookCover.loadBlur(this, book.getDisplayCover(), false, book.origin).into(binding.bgBook)
-        }
-        update()
-    }
+    override fun showCover(book: Book) = update()
 
     override fun upLoading(isLoading: Boolean, chapterList: List<BookChapter>?) {
         toc = getString(R.string.toc_s, when {
@@ -138,6 +132,8 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
 
         override fun settings() = mapOf(
             "edit" to R.id.menu_edit, "share" to R.id.menu_share_it,
+            "ink" to AppConfig.isEInkMode,
+            "backgroundLabel" to getString(R.string.bg_image),
             "landscape" to (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE),
             "summary" to ContextCompat.getColor(host, R.color.tv_text_summary),
             "bottom" to host.bottomBackground,

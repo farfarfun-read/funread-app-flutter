@@ -3,15 +3,14 @@ package com.farfarfun.funread.api
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
-import com.bumptech.glide.Glide
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ImageProvider
 import splitties.init.appCtx
 import java.io.File
 import java.util.WeakHashMap
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val defaultCovers = WeakHashMap<Drawable, Bitmap>()
 
@@ -31,22 +30,23 @@ private fun allowedWebCover(path: String): Boolean {
 private fun defaultWebCover(): Bitmap = synchronized(defaultCovers) {
     val drawable = BookCover.defaultDrawable
     defaultCovers.getOrPut(drawable) {
-        Glide.with(appCtx).asBitmap().load(drawable.toBitmap())
-            .override(84, 112).centerCrop().submit().get()
+        Artwork.resize(drawable.toBitmap(), 84, 112)
     }
 }
 
-internal fun webCover(path: String?): ReturnData {
+internal suspend fun webCover(path: String?): ReturnData {
     val safePath = path?.trim()?.takeIf(::allowedWebCover)
-    val request = ImageLoader.loadBitmap(appCtx, safePath).override(84, 112).centerCrop().submit()
-    return try {
-        ReturnData().setData(request.get(3, TimeUnit.SECONDS))
+    val image = try {
+        withTimeoutOrNull(3000) { safePath?.let { Artwork.bitmap(Artwork.bytes(it), 84, 112) } }
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: Exception) {
-        try {
-            ReturnData().setData(defaultWebCover())
-        } catch (error: Exception) {
-            ReturnData().setErrorMsg(error.localizedMessage ?: "getCover error")
-        }
+        null
+    }
+    return try {
+        ReturnData().setData(image ?: defaultWebCover())
+    } catch (error: Exception) {
+        ReturnData().setErrorMsg(error.localizedMessage ?: "getCover error")
     }
 }
 

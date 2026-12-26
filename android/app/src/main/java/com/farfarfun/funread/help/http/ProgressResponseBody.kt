@@ -1,4 +1,4 @@
-package com.farfarfun.funread.help.glide.progress
+package com.farfarfun.funread.help.http
 
 import android.os.Handler
 import android.os.Looper

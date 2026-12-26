@@ -502,6 +502,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_wordSelection
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_artwork(
+    env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    height: jint,
+    target_width: jint,
+    target_height: jint,
+    fit: jboolean,
+) -> jintArray {
+    crate::api::images::artwork(width, height, target_width, target_height, fit != 0)
+        .and_then(|values| crate::output_ints(&env, &values))
+        .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageSample(
     _env: JNIEnv,
     _object: JObject,

@@ -1,8 +1,9 @@
 package com.farfarfun.funread.ui.association
 
-import android.graphics.Bitmap
-import com.bumptech.glide.Glide
-import com.bumptech.glide.RequestBuilder
+import com.farfarfun.funread.api.Artwork
+import com.farfarfun.funread.base.png
+import com.farfarfun.funread.model.ImageProvider
+import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -12,18 +13,18 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.ExecutionException
 
 abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) {
     val binding by viewBinding(FlutterVerificationBinding::bind)
     protected abstract fun submit(code: String)
-    private lateinit var request: RequestBuilder<Bitmap>
+    private lateinit var path: String
+    private var origin: String? = null
     private lateinit var preview: () -> Unit
     private val panel get() = childFragmentManager.findFragmentById(R.id.verification_panel) as? Panel
 
-    protected fun showPrompt(request: RequestBuilder<Bitmap>, preview: () -> Unit) {
-        this.request = request
+    protected fun showPrompt(path: String, origin: String?, preview: () -> Unit) {
+        this.path = path
+        this.origin = origin
         this.preview = preview
         if (panel == null) {
             childFragmentManager.beginTransaction().add(R.id.verification_panel, Panel()).commitNow()
@@ -48,17 +49,18 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) 
                     val context = requireContext()
                     val width = host.binding.verificationPanel.width.takeIf { it > 0 }
                         ?: resources.displayMetrics.widthPixels
-                    val future = host.request.fitCenter().disallowHardwareConfig().submit(width, 100.dpToPx())
+                    val path = host.path
+                    val origin = host.origin
                     try {
-                        return withContext(IO) {
-                            val bytes = ByteArrayOutputStream()
-                            future.get().compress(Bitmap.CompressFormat.PNG, 100, bytes)
-                            bytes.toByteArray()
-                        }
-                    } catch (_: ExecutionException) {
+                        val data = Artwork.bytes(path, origin, cache = false)
+                        val bitmap = withContext(IO) { Artwork.bitmap(data, width, 100.dpToPx(), true) }
+                        val bytes = withContext(IO) { bitmap.png() }
+                        ImageProvider.put(path, bitmap)
+                        return bytes
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
                         return context.drawableBytes(R.drawable.image_loading_error)
-                    } finally {
-                        Glide.with(context.applicationContext).clear(future)
                     }
                 }
                 "preview" -> host.preview()

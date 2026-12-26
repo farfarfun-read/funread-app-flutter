@@ -46,7 +46,7 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.config.ThemeConfig.applyDayNight
 import com.farfarfun.funread.help.config.ThemeConfig.applyDayNightInit
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.help.glide.OkHttpStreamFetcher
+import com.farfarfun.funread.api.Artwork
 import com.farfarfun.funread.help.http.Cronet
 import com.farfarfun.funread.help.http.clearProxyClientCache
 import com.farfarfun.funread.help.rhino.NativeBaseSource
@@ -153,7 +153,7 @@ class App : Application() {
         ImageProvider.trimMemory(level)
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             AppCacheManager.trimMemory()
-            OkHttpStreamFetcher.clearFailUrls()
+            Artwork.clearFailures()
         }
         if (level >= TRIM_MEMORY_MODERATE) {
             clearProxyClientCache()
@@ -164,7 +164,7 @@ class App : Application() {
         super.onLowMemory()
         ImageProvider.trimMemory(TRIM_MEMORY_COMPLETE)
         AppCacheManager.clearMemory()
-        OkHttpStreamFetcher.clearFailUrls()
+        Artwork.clearFailures()
         clearProxyClientCache()
     }
 

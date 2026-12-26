@@ -42,11 +42,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readCache(
     mut env: JNIEnv,
     _object: JObject,
     root: jni::objects::JString,
-    key: i32,
+    key: jni::objects::JString,
     limit: i64,
 ) -> jbyteArray {
     let result = (|| {
         let root = String::from(env.get_string(&root).ok()?);
+        let key = String::from(env.get_string(&key).ok()?);
         let data = crate::api::cache::read(root.as_ref(), key, limit.try_into().ok()?).ok()?;
         Some(env.byte_array_from_slice(&data).ok()?.into_raw())
     })();
@@ -58,7 +59,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeCache(
     mut env: JNIEnv,
     _object: JObject,
     root: jni::objects::JString,
-    key: i32,
+    key: jni::objects::JString,
     data: jni::objects::JByteArray,
     seconds: i32,
     size: i64,
@@ -66,6 +67,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeCache(
 ) -> jni::sys::jboolean {
     let result = (|| {
         let root = String::from(env.get_string(&root).ok()?);
+        let key = String::from(env.get_string(&key).ok()?);
         let data = if data.is_null() {
             None
         } else {
