@@ -7,6 +7,10 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.web.WebListener
 import com.farfarfun.funread.model.NativeCore
 import java.nio.file.Files
+import java.net.HttpURLConnection
+import java.net.URI
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -48,7 +52,7 @@ class SettingsSessionTest {
             @Suppress("unused", "UNUSED_PARAMETER")
             fun cancel(id: Long) { cancelled.countDown() }
         }
-        fun start(port: Int) = NativeCore.lanStart(port, false, temp.absolutePath, bridge)
+        fun start(port: Int) = NativeCore.lanStart(port, false, temp.absolutePath, bridge, emptyArray())
         val port = start(0)
         try {
             assertThrows(IOException::class.java) { start(port) }
@@ -61,6 +65,50 @@ class SettingsSessionTest {
                 assertEquals(-1, client.getInputStream().read())
             }
             assertEquals(port, start(port))
+        } finally {
+            NativeCore.lanStop(port)
+            temp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun servesSplitWebAssetsWithoutCallingTheApp() {
+        val temp = Files.createTempDirectory("web-apk").toFile()
+        fun apk(name: String, path: String, text: String): String {
+            val file = temp.resolve(name)
+            ZipOutputStream(file.outputStream()).use {
+                it.putNextEntry(ZipEntry(path))
+                it.write(text.toByteArray())
+            }
+            return file.absolutePath
+        }
+        val text = "离线页面 😀"
+        val base = apk("base.apk", "assets/config.json", "private")
+        val split = apk("split.apk", "assets/web/flutter/index.html", text)
+        val port = NativeCore.lanStart(0, false, temp.absolutePath, Any(), arrayOf(base, split))
+        try {
+            fun get(path: String, method: String, check: (HttpURLConnection) -> Unit) {
+                val client = URI("http://127.0.0.1:$port/$path").toURL().openConnection() as HttpURLConnection
+                try {
+                    client.connectTimeout = 5000
+                    client.readTimeout = 5000
+                    client.requestMethod = method
+                    check(client)
+                } finally {
+                    client.disconnect()
+                }
+            }
+            get("flutter/", "HEAD") {
+                assertEquals(200, it.responseCode)
+                assertEquals(text.toByteArray().size, it.contentLength)
+                assertEquals(-1, it.inputStream.use { stream -> stream.read() })
+            }
+            get("", "GET") {
+                assertEquals("nosniff", it.getHeaderField("X-Content-Type-Options"))
+                assertEquals(text, it.inputStream.bufferedReader().use { stream -> stream.readText() })
+            }
+            get("config.json", "GET") { assertEquals(404, it.responseCode) }
+            get("%2e%2e/config.json", "GET") { assertEquals(403, it.responseCode) }
         } finally {
             NativeCore.lanStop(port)
             temp.deleteRecursively()

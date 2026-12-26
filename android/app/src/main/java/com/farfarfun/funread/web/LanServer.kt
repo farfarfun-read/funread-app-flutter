@@ -35,7 +35,11 @@ internal class LanServer(private val port: Int, private val sockets: Boolean) : 
 
     @Synchronized
     override fun start(): Int {
-        if (bound == 0) bound = NativeCore.lanStart(port, sockets, appCtx.cacheDir.absolutePath, this)
+        if (bound == 0) {
+            val info = appCtx.applicationInfo
+            val apks = arrayOf(info.sourceDir, *info.splitSourceDirs.orEmpty())
+            bound = NativeCore.lanStart(port, sockets, appCtx.cacheDir.absolutePath, this, apks)
+        }
         return bound
     }
 
@@ -61,11 +65,6 @@ internal class LanServer(private val port: Int, private val sockets: Boolean) : 
                             if (text != null) output.send(0, text.toByteArray())
                             if (reason != null) output.send(1000, reason.toByteArray())
                         }
-                    }
-                } else if (method == "ASSET") {
-                    appCtx.assets.open("web/$path").use {
-                        output.begin(200, "")
-                        it.copyTo(output, 64 * 1024)
                     }
                 } else {
                     val query = GSON.fromJsonObject<Map<String, List<String>>>(fields).getOrThrow()

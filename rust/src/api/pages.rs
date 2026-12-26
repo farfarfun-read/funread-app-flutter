@@ -308,6 +308,67 @@ pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
     data[7] = i32::from(data[7] != 1);
 }
 
+// Header height, body insets, bottom divider, numeral font mask, then six rows.
+// Footer coordinates are relative to the bottom so resizing needs no new font measurement.
+pub(crate) fn tip_frame(
+    layout: &[i32; 8],
+    previous: i32,
+    [normal, baseline, numbers, digits]: [i32; 4],
+    [
+        status,
+        nav,
+        header_top,
+        header_bottom,
+        footer_top,
+        footer_bottom,
+        above,
+        below,
+    ]: [i32; 8],
+) -> [i32; 29] {
+    let mut result = [0; 29];
+    let mut heights = [0; 2];
+    for (i, &tag) in layout[..6].iter().enumerate() {
+        let at = 5 + i * 4;
+        let battery = if tag > 0 {
+            matches!(tag, 3 | 8)
+        } else {
+            previous & (1 << i) != 0
+        };
+        if battery {
+            result[4] |= 1 << i;
+        }
+        // The empty first footer cell is invisible but reserves its height.
+        result[at] = match (tag, i) {
+            (0, 3) => 4,
+            (0, _) => 8,
+            _ => 0,
+        };
+        if result[at] != 8 {
+            let (height, base) = if battery {
+                (numbers, digits)
+            } else {
+                (normal, baseline)
+            };
+            result[at + 2] = base;
+            result[at + 3] = height;
+            heights[i / 3] = heights[i / 3].max(height);
+        }
+    }
+    let [header, footer] = [layout[6], layout[7]];
+    let start = status + header * header_top;
+    let end = nav + footer * footer_bottom;
+    result[0] = start + header * (heights[0] + header_bottom);
+    result[1] = result[0] + header * above;
+    result[2] = end + footer * (heights[1] + footer_top + below);
+    result[3] = footer * below;
+    for (i, slot) in result[5..].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let row = heights[i / 3];
+        let origin = if i < 3 { start } else { -end - row };
+        slot[1] = origin + (row - slot[3] + 1) / 2;
+    }
+    result
+}
+
 pub(crate) fn search_result_index(requested: i32, count: i32) -> i32 {
     if count <= 0 {
         -1
@@ -368,6 +429,22 @@ pub(crate) fn search_positions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_footer_reserve_rows_for_duplicates_and_empty_left_footer() {
+        let mut tags = [3, 3, 4, 0, 1, 0, 1, 0];
+        tip_layout(&mut tags, false);
+        let dims = [20, 13, 17, 10];
+        let edges = [8, 9, 1, 2, 3, 4, 1, 2];
+        let frame = tip_frame(&tags, 0, dims, edges);
+        assert_eq!(&frame[..5], &[31, 32, 38, 2, 1]);
+        assert_eq!(&frame[5..9], &[0, 11, 10, 17]);
+        assert_eq!(&frame[9..13], &[0, 9, 13, 20]);
+        assert_eq!(&frame[17..21], &[4, -33, 13, 20]);
+        assert_eq!(frame[25], 8);
+        let hidden = tip_frame(&[0; 8], frame[4], dims, edges);
+        assert_eq!(&hidden[..5], &[8, 8, 9, 0, 1]);
+    }
 
     #[test]
     fn line_offsets_distinguish_continuations_from_completed_paragraphs() {

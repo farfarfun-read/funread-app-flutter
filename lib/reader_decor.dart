@@ -2,6 +2,40 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+// Convert the body insets and bottom-relative footer origins once per incoming page.
+void layoutReaderDecor(Map decor) {
+  final tags = (decor['layout'] as List).cast<int>();
+  final frame = (decor['frame'] as List).cast<int>();
+  final padding = (decor['padding'] as List).cast<int>();
+  final width = decor['width'] as int;
+  final height = decor['height'] as int;
+  final left = decor['left'] as int;
+  final bottom = height - frame[2];
+  decor['rules'] = [
+    if (frame[1] > frame[0]) [left, frame[0], left + width, frame[1], decor['divider']],
+    if (frame[3] > 0) [left, bottom, left + width, bottom + frame[3], decor['divider']],
+  ];
+  decor['gap'] = padding[4] + padding[5] + padding[6];
+  final slots = <Map>[];
+  for (var index = 0; index < 6; index++) {
+    final row = index ~/ 3;
+    final tag = tags[index];
+    if (tag <= 0 || tags[6 + row] == 0) continue;
+    final at = 5 + index * 4;
+    final battery = (frame[4] >> index) & 1;
+    final top = (row == 0 ? 0 : height) + frame[at + 1];
+    final x = left + padding[2 * row] + padding[5];
+    final available = left + width - padding[2 * row + 1] - padding[6] - x;
+    slots.add({
+      'index': index, 'value': decor['labels'][tag], 'battery': battery != 0,
+      'size': decor['sizes'][battery], 'color': decor['color'], 'x': x, 'top': top,
+      'base': top + frame[at + 2], 'bottom': top + frame[at + 3],
+      'width': available < 0 ? 0 : available,
+    });
+  }
+  decor['slots'] = slots;
+}
+
 void paintReaderDecor(Canvas canvas, Size size, Map decor, String family, ui.Image? background) {
   final paper = Paint()..color = Color(decor['paper']);
   canvas.drawRect(Offset.zero & size, paper);

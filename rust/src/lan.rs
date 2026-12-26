@@ -1,4 +1,4 @@
-use crate::api::web::{mime_type, relative_path, web_endpoint, web_host_allowed};
+use crate::api::web::{relative_path, web_endpoint, web_host_allowed};
 use crate::lan_bridge::{Bridge, Exchange};
 use axum::{
     Router,
@@ -174,22 +174,22 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
         );
         return response;
     }
-    let mut input = Input::default();
     let method = request.method().clone();
-    let api = web_endpoint(method.as_str().as_bytes(), &path).is_some();
-    let (method, path) = if api {
-        match read_input(request, &server.bridge.cache).await {
-            Ok(result) => input = result,
-            Err(status) => return status.into_response(),
-        }
-        (method.as_str(), path)
-    } else {
+    if web_endpoint(method.as_str().as_bytes(), &path).is_none() {
         let Some(file) = asset(path) else {
             return plain(StatusCode::FORBIDDEN, "Invalid asset path");
         };
-        ("ASSET", file)
+        return server
+            .bridge
+            .assets
+            .serve(file, method == Method::HEAD)
+            .await;
+    }
+    let input = match read_input(request, &server.bridge.cache).await {
+        Ok(result) => result,
+        Err(status) => return status.into_response(),
     };
-    let Some(mut call) = server.bridge.dispatch(method, &path, &input) else {
+    let Some(mut call) = server.bridge.dispatch(method.as_str(), &path, &input) else {
         return plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
     };
     let Some((status, mime)) = call.recv().await else {
@@ -198,12 +198,7 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
     let Ok(status) = StatusCode::from_u16(status) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let content_type = if status.is_success() && !api {
-        let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
-        HeaderValue::from_static(mime_type(ext.to_ascii_lowercase().as_bytes()))
-    } else {
-        HeaderValue::from_bytes(&mime).unwrap_or(HeaderValue::from_static(PLAIN))
-    };
+    let content_type = HeaderValue::from_bytes(&mime).unwrap_or(HeaderValue::from_static(PLAIN));
     let mut response = Response::new(Body::from_stream(call.map(|(code, bytes)| {
         if code == 0 {
             Ok(bytes)
@@ -217,9 +212,7 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
         .insert(header::CONTENT_TYPE, content_type);
     if status.is_success() {
         nosniff(&mut response);
-        if api {
-            cors(&mut response, origin);
-        }
+        cors(&mut response, origin);
     }
     response
 }

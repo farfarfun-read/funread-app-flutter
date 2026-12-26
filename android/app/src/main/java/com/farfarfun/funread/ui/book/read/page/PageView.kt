@@ -24,6 +24,7 @@ import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -46,19 +47,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal class TurnPage(val page: TextPage) {
-    private val progress = page.readProgress
-    private val tips = with(page) {
+    val progress = page.readProgress
+    val tips = with(page) {
         pageTips(chapterIndex, chapterSize, index, pageSize, textChapter.isCompleted, progress)
-    }
-
-    fun label(tag: Int?): String = when (tag) {
-        ReadTipConfig.bookName -> ReadBook.book?.name.orEmpty()
-        ReadTipConfig.chapterTitle -> page.title
-        ReadTipConfig.totalProgress -> progress
-        ReadTipConfig.totalProgress1 -> tips[0]
-        ReadTipConfig.page -> tips[1]
-        ReadTipConfig.pageAndTotal -> tips[2]
-        else -> ""
     }
 }
 
@@ -73,40 +64,15 @@ class PageView(context: Context) : View(context) {
     private val numbers by lazy { Typeface.createFromAsset(context.assets, "font/number.ttf") }
     private fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
-    // The body must be measured before pagination. Flutter lays out the three
-    // labels horizontally and draws the text, battery and dividers.
-    internal inner class Slot {
-        var tag: Int? = null
-        var visibility = View.VISIBLE
-        var isBattery = false
-        val text get() = value(progress)
-        fun value(current: TurnPage?) = when (tag) {
-            ReadTipConfig.time -> time
-            ReadTipConfig.battery -> battery.toString()
-            ReadTipConfig.batteryPercentage -> "$battery%"
-            ReadTipConfig.timeBattery -> "$time  $battery"
-            ReadTipConfig.timeBatteryPercentage -> "$time $battery%"
-            else -> current?.label(tag).orEmpty()
-        }
-        var textSize = sp(12f)
-        var height = 0
-        var baseline = 0
-    }
-
-    internal val slots = List(6) { Slot() }
     private var progress: TurnPage? = null
     private var time = ""
-    private var layout = IntArray(8)
-    internal val showHeader get() = layout[6] != 0
-    internal val showFooter get() = layout[7] != 0
-    var headerHeight = 0
+    internal var layout = IntArray(8)
         private set
-    private var topRule = 0
-    private var bottomRule = 0
-    private var headerStart = 0
-    private var footerEnd = 0
-    private var headerRow = 0
-    private var footerRow = 0
+    internal var tipFrame = IntArray(29)
+        private set
+    private val metrics = IntArray(4)
+    internal val textSizes get() = listOf(sp(12f), sp(11f))
+    val headerHeight get() = tipFrame[0]
 
     var selectAble = AppConfig.textSelectAble
     internal val selectionColor by lazy { context.getCompatColor(R.color.btn_bg_press_2) }
@@ -141,27 +107,17 @@ class PageView(context: Context) : View(context) {
     fun upStyle() {
         layout = ReadTipConfig.layout()
         val paint = Paint()
-        slots.forEachIndexed { i, slot ->
-            val tip = layout[i]
-            slot.visibility = when {
-                tip != 0 -> View.VISIBLE
-                i == 3 -> View.INVISIBLE
-                else -> View.GONE
-            }
-            slot.tag = tip.takeIf { it > 0 }
-            if (tip > 0) {
-                slot.isBattery = tip == ReadTipConfig.battery || tip == ReadTipConfig.timeBattery
-                slot.textSize = sp(if (slot.isBattery) 11f else 12f)
-            }
-            paint.typeface = if (slot.isBattery) numbers else ChapterProvider.typeface
-            paint.textSize = slot.textSize
-            val metrics = paint.fontMetricsInt
-            slot.height = if (slot.visibility == View.GONE) 0 else metrics.bottom - metrics.top + 2 * 3.dpToPx()
-            slot.baseline = 3.dpToPx() - metrics.top
+        val inset = 3.dpToPx()
+        val sizes = textSizes
+        for (i in 0..1) {
+            paint.typeface = if (i == 0) ChapterProvider.typeface else numbers
+            paint.textSize = sizes[i]
+            val font = paint.fontMetricsInt
+            metrics[i * 2] = font.bottom - font.top + 2 * inset
+            metrics[i * 2 + 1] = inset - font.top
         }
         upStatusBar()
         upTime()
-        invalidate()
     }
 
     fun upStatusBar() {
@@ -170,63 +126,48 @@ class PageView(context: Context) : View(context) {
         val status = if (hidden) cut?.top ?: 0 else insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
         val navigation = if (ReadBookConfig.hideNavigationBar) 0 else insets.navigationBarHeight
         val rule = 0.5f.dpToPx().roundToInt().coerceAtLeast(1)
-        with(ReadBookConfig) {
-            headerRow = if (showHeader) slots.take(3).maxOf { it.height } else 0
-            footerRow = if (showFooter) slots.drop(3).maxOf { it.height } else 0
-            topRule = if (showHeader && showHeaderLine) rule else 0
-            bottomRule = if (showFooter && showFooterLine) rule else 0
-            headerStart = status + if (showHeader) headerPaddingTop.dpToPx() else 0
-            footerEnd = navigation + (cut?.bottom ?: 0) + if (showFooter) footerPaddingBottom.dpToPx() else 0
-            headerHeight = headerStart + headerRow + if (showHeader) headerPaddingBottom.dpToPx() else 0
-            val footer = footerEnd + footerRow + if (showFooter) footerPaddingTop.dpToPx() else 0
-            val margins = (layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(-1, -1)
-            val left = cut?.left ?: 0
-            val right = cut?.right ?: 0
-            val top = headerHeight + topRule
-            val bottom = footer + bottomRule
-            if (layoutParams == null || margins.leftMargin != left || margins.rightMargin != right ||
-                margins.topMargin != top || margins.bottomMargin != bottom) {
-                margins.setMargins(left, top, right, bottom)
-                layoutParams = margins
-            }
+        val edges = with(ReadBookConfig) {
+            intArrayOf(status, navigation + (cut?.bottom ?: 0), headerPaddingTop.dpToPx(),
+                headerPaddingBottom.dpToPx(), footerPaddingTop.dpToPx(), footerPaddingBottom.dpToPx(),
+                if (showHeaderLine) rule else 0, if (showFooterLine) rule else 0)
         }
+        tipFrame = checkNotNull(NativeCore.tipFrame(layout, tipFrame[4], metrics, edges))
+        val margins = (layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(-1, -1)
+        val left = cut?.left ?: 0
+        val right = cut?.right ?: 0
+        if (layoutParams == null || margins.leftMargin != left || margins.rightMargin != right ||
+            margins.topMargin != tipFrame[1] || margins.bottomMargin != tipFrame[2]) {
+            margins.setMargins(left, tipFrame[1], right, tipFrame[2])
+            layoutParams = margins
+        }
+    }
+
+    // Indexed by the persisted ReadTipConfig values.
+    internal fun tipLabels(neighbor: TurnPage? = null): List<String> {
+        val current = neighbor ?: progress
+        val tips = current?.tips
+        return listOf("", current?.page?.title.orEmpty(), time, battery.toString(), tips?.get(1).orEmpty(),
+            current?.progress.orEmpty(), tips?.get(2).orEmpty(), ReadBook.book?.name.orEmpty(),
+            "$time  $battery", "$time $battery%", "$battery%", tips?.get(0).orEmpty())
     }
 
     internal fun decor(neighbor: TurnPage?): Map<String, Any> {
         val margins = layoutParams as FrameLayout.LayoutParams
-        val paddingLeft = margins.leftMargin
-        val paddingRight = margins.rightMargin
-        val paddingTop = margins.topMargin
-        val paddingBottom = margins.bottomMargin
-        val width = this.width + paddingLeft + paddingRight
-        val height = this.height + paddingTop + paddingBottom
-        val color = ReadTipConfig.tipColor.takeUnless { it == 0 } ?: ReadBookConfig.textColor
         val divider = when (val value = ReadTipConfig.tipDividerColor) {
             -1 -> ContextCompat.getColor(context, R.color.divider)
             0 -> ReadBookConfig.textColor
             else -> value
         }
-        val rows = slots.mapIndexedNotNull { i, slot ->
-            val header = i < 3
-            val shown = if (header) showHeader else showFooter
-            if (slot.tag == null || !shown) return@mapIndexedNotNull null
-            val row = if (header) headerRow else footerRow
-            val start = if (header) headerStart else height - footerEnd - row
-            val top = start + (row - slot.height + 1) / 2
-            val left = if (header) ReadBookConfig.headerPaddingLeft else ReadBookConfig.footerPaddingLeft
-            val right = if (header) ReadBookConfig.headerPaddingRight else ReadBookConfig.footerPaddingRight
-            val x = paddingLeft + left.dpToPx() + 4.dpToPx()
-            mapOf("index" to i, "value" to slot.value(neighbor ?: progress), "battery" to slot.isBattery,
-                "size" to slot.textSize, "color" to color, "x" to x, "top" to top,
-                "bottom" to top + slot.height, "base" to top + slot.baseline,
-                "width" to (width - paddingRight - right.dpToPx() - 6.dpToPx() - x).coerceAtLeast(0))
+        return with(ReadBookConfig) {
+            mapOf(
+                "layout" to layout, "frame" to tipFrame, "labels" to tipLabels(neighbor), "sizes" to textSizes,
+                "color" to (ReadTipConfig.tipColor.takeUnless { it == 0 } ?: textColor), "divider" to divider,
+                "left" to margins.leftMargin, "width" to this@PageView.width,
+                "height" to this@PageView.height + margins.topMargin + margins.bottomMargin,
+                "padding" to listOf(headerPaddingLeft.dpToPx(), headerPaddingRight.dpToPx(),
+                    footerPaddingLeft.dpToPx(), footerPaddingRight.dpToPx(), 3.dpToPx(), 4.dpToPx(), 6.dpToPx())
+            )
         }
-        val rules = buildList {
-            if (topRule > 0) add(listOf(paddingLeft, headerHeight, width - paddingRight, paddingTop, divider))
-            if (bottomRule > 0) add(listOf(paddingLeft, height - paddingBottom, width - paddingRight,
-                height - paddingBottom + bottomRule, divider))
-        }
-        return mapOf("slots" to rows, "rules" to rules, "gap" to 3.dpToPx() + 4.dpToPx() + 6.dpToPx())
     }
 
     fun upTime() = upBattery(battery)

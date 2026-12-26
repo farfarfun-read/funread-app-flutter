@@ -146,6 +146,32 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipSlots(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipFrame(
+    env: JNIEnv,
+    _object: JObject,
+    layout: JIntArray,
+    previous: jint,
+    metrics: JIntArray,
+    insets: JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let tags: [i32; 8] = crate::ints(&env, &layout)?.try_into().ok()?;
+        let sizes: [i32; 4] = crate::ints(&env, &metrics)?.try_into().ok()?;
+        let edges: [i32; 8] = crate::ints(&env, &insets)?.try_into().ok()?;
+        if tags[6..].iter().any(|&x| !matches!(x, 0 | 1))
+            || sizes
+                .iter()
+                .chain(&edges)
+                .any(|&x| x.unsigned_abs() > i32::MAX as u32 / 8)
+        {
+            return None;
+        }
+        crate::output_ints(&env, &pages::tip_frame(&tags, previous, sizes, edges))
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 // Six slots followed by the two visibility modes. Visible duplicates keep their space.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tipLayout(

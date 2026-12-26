@@ -57,10 +57,15 @@ internal fun tipsReport(view: ReadView) = buildString {
                         slot(widget.visibility, widget.tag, battery, widget.textSize, widget.text.toString())
                     }
                 } else {
-                    for (shown in listOf(page.showHeader, page.showFooter)) {
-                        append(" " + if (shown) View.VISIBLE else View.GONE)
+                    val frame = page.tipFrame
+                    val layout = page.layout
+                    val labels = page.tipLabels()
+                    for (i in 6..7) append(" " + if (layout[i] != 0) View.VISIBLE else View.GONE)
+                    for (i in 0..5) {
+                        val tag = layout[i].takeIf { it > 0 }
+                        val battery = frame[4] shr i and 1
+                        slot(frame[5 + i * 4], tag, battery != 0, page.textSizes[battery], labels[tag ?: 0])
                     }
-                    for (tip in page.slots) slot(tip.visibility, tip.tag, tip.isBattery, tip.textSize, tip.text)
                 }
                 appendLine()
             }

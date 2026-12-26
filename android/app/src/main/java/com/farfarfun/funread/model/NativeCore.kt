@@ -85,7 +85,7 @@ internal object NativeCore {
     external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
-    external fun lanStart(port: Int, socket: Boolean, cache: String, callback: Any): Int
+    external fun lanStart(port: Int, socket: Boolean, cache: String, callback: Any, apks: Array<String>): Int
     external fun lanStop(port: Int)
     external fun lanReply(id: Long, code: Int, bytes: ByteArray?): Boolean
     external fun lanOrigin(origin: String?, host: String?): Boolean
@@ -168,6 +168,7 @@ internal object NativeCore {
         review: Boolean, inline: Boolean, single: Boolean, full: Boolean, scroll: Boolean
     ): Long
     external fun layoutBlock(id: Long, text: CharArray?, sizes: IntArray?, host: LayoutHost): Boolean
+    external fun tipFrame(layout: IntArray, previous: Int, metrics: IntArray, insets: IntArray): IntArray?
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int

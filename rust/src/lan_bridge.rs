@@ -26,6 +26,7 @@ pub(crate) struct Bridge {
     vm: JavaVM,
     callback: GlobalRef,
     pub cache: PathBuf,
+    pub assets: Arc<crate::lan_assets::Assets>,
 }
 
 pub(crate) struct Exchange {
@@ -123,13 +124,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanStart(
     sockets: jboolean,
     cache: JString,
     callback: JObject,
+    apks: jni::objects::JObjectArray,
 ) -> jint {
     let result = (|| -> Result<u16, Box<dyn std::error::Error>> {
         let cache: String = env.get_string(&cache)?.into();
+        let mut paths = Vec::new();
+        for i in 0..env.get_array_length(&apks)? {
+            let entry = env.get_object_array_element(&apks, i)?;
+            let entry = env.auto_local(JString::from(entry));
+            paths.push(PathBuf::from(String::from(env.get_string(&entry)?)));
+        }
         let bridge = Bridge {
             vm: env.get_java_vm()?,
             callback: env.new_global_ref(callback)?,
             cache: cache.into(),
+            assets: Arc::new(crate::lan_assets::Assets::new(paths)),
         };
         let (port, server) = Server::start(port.try_into()?, sockets != 0, bridge)?;
         SERVERS.lock().unwrap().insert(port, server);

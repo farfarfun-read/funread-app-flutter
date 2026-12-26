@@ -5,10 +5,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/reader_decor.dart';
 import 'package:funread_app_flutter/reader_surface.dart';
 import 'package:funread_app_flutter/reader_curl.dart';
 
 void main() {
+  test('footer positions follow insets, ignore unbound slots and retain the numeral font', () {
+    final decor = <String, dynamic>{
+      'width': 180, 'height': 300, 'left': 13, 'divider': 42,
+      'layout': Int32List.fromList([1, 2, 0, -1, 0, 3, 0, 1]),
+      'frame': Int32List.fromList([5, 5, 36, 2, 32, ...List.filled(20, 0), 0, -30, 17, 24]),
+      'padding': [0, 0, 10, 30, 3, 4, 6],
+      'labels': ['', 'title', 'time', '81'], 'sizes': [13.0, 11.0], 'color': 43,
+    };
+    layoutReaderDecor(decor);
+    expect(decor['rules'], [[13, 264, 193, 266, 42]]);
+    expect(decor['slots'].single, {
+      'index': 5, 'value': '81', 'battery': true, 'size': 11.0, 'color': 43,
+      'x': 27, 'top': 270, 'base': 287, 'bottom': 294, 'width': 130,
+    });
+  });
+
   test('curl paints the reflected face last and ignores singular corners', () {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -117,14 +134,12 @@ void main() {
       ..paragraph()
       ..rect(rect: const Rect.fromLTRB(25, 12, 40, 44)));
     frame['decor'] = {
-      'paper': 0xffeeeeee, 'backgroundId': 0, 'rules': [[0, 29, 300, 30, 0xff222222]],
-      'slots': [
-        for (var i = 0; i < 3; i++)
-          {'index': i, 'x': 5, 'top': 0, 'bottom': 28, 'base': 21, 'width': 270,
-          'value': ['书名', '第十章', '10:50  80'][i],
-          'size': 12.0, 'color': 0xff111111, 'battery': i == 2},
-      ],
-      'inset': 2, 'border': 1.0, 'gap': 13,
+      'paper': 0xffeeeeee, 'backgroundId': 0, 'divider': 0xff222222, 'left': 0,
+      'width': 300, 'height': 600, 'layout': [7, 1, 8, 0, 0, 0, 1, 0],
+      'frame': [29, 30, 0, 0, 4, for (var i = 0; i < 6; i++) ...[0, 0, 21, 28]],
+      'padding': [1, 19, 0, 0, 3, 4, 6],
+      'labels': ['', '第十章', '', '', '', '', '', '书名', '10:50  80'],
+      'sizes': [12.0, 12.0], 'color': 0xff111111, 'inset': 2, 'border': 1.0,
     };
     await send();
     expect(painted, paints
@@ -165,7 +180,7 @@ void main() {
     frame['lines'] = [];
     await send();
     expect(painted, isNot(paints..line()));
-    frame['decor'] = {...frame['decor'] as Map, 'rules': [], 'slots': []};
+    frame['decor'] = {...frame['decor'] as Map, 'frame': List.filled(29, 0), 'layout': List.filled(8, 0)};
     final other = {...frame, 'decor': {...frame['decor'] as Map, 'paper': 0xff998877}};
     frame['neighbor'] = other;
     frame['turn'] = {'forward': true, 'mode': 0, 'width': 300, 'height': 600, 'speed': 0,

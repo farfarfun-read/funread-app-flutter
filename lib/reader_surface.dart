@@ -221,10 +221,14 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
         _cursor = null;
       }
       final decor = data['decor'] as Map?;
-      if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
+      if (decor != null) layoutReaderDecor(decor);
+      final neighbor = data['neighbor'] as Map?;
+      final adjacent = neighbor?['decor'] as Map?;
+      if (adjacent != null) layoutReaderDecor(adjacent);
+      if (!_loadingNumbers && [decor, adjacent].nonNulls.any((d) =>
+          (d['slots'] as List).any((s) => s['battery'] == true))) {
         unawaited(_loadNumbers());
       }
-      final neighbor = data['neighbor'] as Map?;
       _syncImages([
         ...?(data['images'] as List?),
         if (neighbor != null) ...?(neighbor['images'] as List?),

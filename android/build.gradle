@@ -16,6 +16,27 @@ subprojects {
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.name))
 }
 
+// camera_android 0.10.13 clears captureSession on the main thread while onClosed
+// reads it on the camera thread. Snapshot the reference in the build directory.
+project(':camera_android') { camera ->
+    camera.plugins.withId('com.android.library') {
+        def patched = camera.layout.buildDirectory.dir('cameraSources')
+        def prepare = camera.tasks.register('prepareCameraSources', Sync) {
+            from 'src/main/java'
+            into patched
+            filesMatching('io/flutter/plugins/camera/Camera.java') {
+                filter { line ->
+                    line.replace('if (captureSession != null) {',
+                        'CameraCaptureSession closing = captureSession; if (closing != null) {')
+                        .replace('captureSession.close();', 'closing.close();')
+                }
+            }
+        }
+        camera.android.sourceSets.main.java.setSrcDirs([patched])
+        camera.tasks.named('preBuild').configure { dependsOn prepare }
+    }
+}
+
 tasks.register('clean', Delete) {
     delete rootProject.layout.buildDirectory
 }

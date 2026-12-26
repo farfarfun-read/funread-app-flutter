@@ -34,14 +34,18 @@ internal fun offlineBrowser() {
                 assertEquals(path, 200, http.responseCode)
                 assertEquals(path, mime, http.contentType.substringBefore(';'))
                 assertEquals(path, "nosniff", http.getHeaderField("X-Content-Type-Options"))
+                check(http.contentLength >= 0) { "Missing asset length for $path" }
                 fun digest(input: java.io.InputStream) = input.use {
                     val hash = MessageDigest.getInstance("SHA-256")
                     val bytes = ByteArray(32768)
+                    var size = 0
                     while (true) {
                         val read = it.read(bytes)
                         if (read < 0) break
                         hash.update(bytes, 0, read)
+                        size += read
                     }
+                    assertEquals(path, http.contentLength, size)
                     hash.digest()
                 }
                 check(digest(assets.open("web/flutter/$file")).contentEquals(digest(http.inputStream))) { path }

@@ -23,6 +23,7 @@ mod glyphs;
 mod html;
 mod imports;
 mod lan;
+mod lan_assets;
 mod lan_bridge;
 mod layout;
 mod manga;

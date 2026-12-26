@@ -243,7 +243,7 @@ impl Pager {
         let plan = paragraph::layout(text, &widths, ends, font.chinese, frame, p)?;
         let shift = number(plan[0]);
         if shift != 0.0 {
-            for row in self.page.positions.chunks_exact_mut(5) {
+            for row in self.page.positions.as_chunks_mut::<5>().0 {
                 for y in &mut row[2..] {
                     *y = bits(number(*y) - shift);
                 }
@@ -267,7 +267,7 @@ impl Pager {
             if !images.as_slice().is_empty() {
                 kind |= INLINE;
                 let mut offset = 0;
-                for (i, col) in geometry[8..].chunks_exact(3).enumerate() {
+                for (i, col) in geometry[8..].as_chunks::<3>().0.iter().enumerate() {
                     let end = col[0] as usize;
                     if i >= number(geometry[2]) as usize
                         && line.get(offset..end) == Some(&['▩' as u16][..])
@@ -345,7 +345,13 @@ impl Pager {
             self.pending_break = parts[0] != 0;
             let (sizes, tail) = sizes.as_chunks::<2>();
             if !tail.is_empty()
-                || parts[1..].chunks_exact(3).filter(|p| p[0] == 1).count() != sizes.len()
+                || parts[1..]
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .filter(|p| p[0] == 1)
+                    .count()
+                    != sizes.len()
             {
                 return None;
             }
