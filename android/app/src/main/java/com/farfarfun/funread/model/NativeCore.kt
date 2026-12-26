@@ -92,7 +92,6 @@ internal object NativeCore {
     ): Boolean
     external fun rssHtml(content: CharArray, style: CharArray): CharArray?
     external fun sourceFields(name: CharArray, url: CharArray, batch: Boolean): Boolean
-    external fun socketFields(payload: ByteArray): Array<String?>?
     external fun assetPath(path: CharArray): CharArray?
     external fun assetMime(extension: ByteArray): String?
     external fun chinese(text: CharArray, traditional: Boolean, load: () -> ByteArray): CharArray?
@@ -121,8 +120,9 @@ internal object NativeCore {
     external fun requestKind(post: Boolean, form: Boolean, blank: Boolean, explicit: Boolean, web: Boolean): Int
     external fun baseUrlEnd(input: CharArray): Int
     external fun bodyKind(input: CharArray): Int
-    external fun ruleFields(input: CharArray): Array<String>?
-    external fun requestOptions(input: CharArray): Array<String?>?
+    external fun ruleData(input: CharArray, upload: Boolean): Any?
+    external fun ruleFields(input: CharArray): Array<String?>?
+    external fun requestOptions(input: CharArray): Array<Any?>?
     external fun urlOptions(input: CharArray, unicode: Boolean): IntArray?
     external fun cookieRanges(input: CharArray): IntArray?
 

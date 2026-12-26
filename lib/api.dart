@@ -13,6 +13,8 @@ external Pointer<Utf8> _run(int operation, Pointer<Utf8> input);
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'funread_free')
 external void _free(Pointer<Utf8> output);
 
+Object? ruleData(String input) => _process<Object?>(13, jsonEncode(input));
+
 Map<String, dynamic> recordPage(String json) => _process(0, json);
 List<dynamic> bookmarkSections(String json) => _process(1, json);
 String bookmarkMarkdown(String json) => _process(2, json);

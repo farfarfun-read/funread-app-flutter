@@ -1,9 +1,25 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/url_option.dart';
 
 void main() {
+  test('editor preserves raw text, nested fields and the device insertion format', () {
+    expect(urlOptionText({'webView': true}), '{\n  "webView": true\n}');
+    expect(urlOptionText({'webView': false, 'method': ' ', 'headers': 'bad',
+      'body': '[null]', 'retry': '2147483648'}), '{}');
+    expect(jsonDecode(urlOptionText({
+      'body': "[{z:1.0, a:'雪', b:null}]", 'headers': "{cookie:'a=b', other:[null, true]}",
+    })), {
+      'body': [{'z': 1, 'a': '雪'}], 'headers': {'cookie': 'a=b', 'other': [null, true]},
+    });
+    for (final body in [' q=雪 ', '<xml/>', '{]']) {
+      expect(jsonDecode(urlOptionText({'body': body})), {'body': body});
+    }
+  });
+
   testWidgets('URL parameters keep raw form data and only allow digits for retry', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -49,9 +65,9 @@ void main() {
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
     expect(calls.single.method, 'save');
-    expect(calls.single.arguments, {
-      'method': 'POST', 'charset': 'GBK', 'headers': data[0], 'body': data[1],
-      'type': data[2], 'retry': '23', 'webJs': data[4], 'js': data[5], 'webView': true,
+    expect(jsonDecode(calls.single.arguments as String), {
+      'method': 'POST', 'charset': 'GBK', 'headers': {'x': '雪'}, 'body': data[1],
+      'type': data[2], 'retry': 23, 'webJs': data[4], 'js': data[5], 'webView': true,
     });
     await tester.pumpWidget(const MaterialApp(home: UrlOptionPanel(key: ValueKey('cancel'))));
     await tester.pumpAndSettle();

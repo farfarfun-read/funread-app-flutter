@@ -36,6 +36,7 @@ pub(crate) mod rate;
 pub(crate) mod reader_settings;
 mod records;
 pub(crate) mod reflow;
+pub(crate) mod rule_json;
 pub(crate) mod rules;
 pub(crate) mod search;
 mod segment;
@@ -66,6 +67,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         8 => return keyboard::edit(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
+        13 => return rule_json::editor_data(bytes),
         _ => return None,
     }
     .ok()

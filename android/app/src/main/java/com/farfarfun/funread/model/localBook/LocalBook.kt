@@ -47,10 +47,9 @@ import com.farfarfun.funread.model.webBook.uniqueByUrl
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.externalFiles
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
@@ -252,8 +251,7 @@ object LocalBook {
                     bindings["src"] = tempFileName
                     eval(js, bindings)
                 }.toString()
-                val bookMess = GSON.fromJsonObject<HashMap<String, String>>(jsonStr)
-                    .getOrThrow()
+                val bookMess = requireNotNull(decodeRuleMap(jsonStr)) { "Invalid filename rule result" }
                 name = bookMess["name"] ?: ""
                 author = bookMess["author"]?.takeIf { it.length != tempFileName.length } ?: ""
             } catch (e: Exception) {

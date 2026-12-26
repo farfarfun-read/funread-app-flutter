@@ -15,6 +15,7 @@ import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
@@ -109,7 +110,7 @@ data class Book(
     @delegate:Transient
     @IgnoredOnParcel
     override val variableMap: HashMap<String, String> by lazy {
-        GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
+        decodeRuleMap(variable) ?: hashMapOf()
     }
 
     @IgnoredOnParcel

@@ -37,10 +37,17 @@ mod update;
 mod web;
 
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JObject};
+use jni::objects::{JByteArray, JObject, JValue};
 use jni::sys::{jbyteArray, jint};
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
+
+fn java_text<'a>(env: &mut JNIEnv<'a>, units: &[u16]) -> Option<JObject<'a>> {
+    let chars = env.auto_local(env.new_char_array(units.len().try_into().ok()?).ok()?);
+    env.set_char_array_region(&chars, 0, units).ok()?;
+    env.new_object("java/lang/String", "([C)V", &[JValue::Object(&chars)])
+        .ok()
+}
 
 fn ints(env: &JNIEnv, input: &jni::objects::JIntArray) -> Option<Vec<i32>> {
     let mut values = vec![0; env.get_array_length(input).ok()? as usize];

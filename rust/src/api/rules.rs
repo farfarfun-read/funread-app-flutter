@@ -79,87 +79,6 @@ pub(crate) fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     Vec::new()
 }
 
-struct RuleFields;
-
-impl<'de> serde::de::Visitor<'de> for RuleFields {
-    type Value = Vec<String>;
-
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("a rule object with string values")
-    }
-
-    fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-        // Preserve entry order, including duplicate keys for Gson compatibility checks.
-        let mut fields = Vec::new();
-        while let Some((key, value)) = map.next_entry::<String, String>()? {
-            fields.extend([key, value]);
-        }
-        Ok(fields)
-    }
-}
-
-pub(crate) fn rule_fields(json: &str) -> Option<Vec<String>> {
-    use serde::Deserializer;
-    let mut decoder = serde_json::Deserializer::from_str(json);
-    let fields = decoder.deserialize_map(RuleFields).ok()?;
-    decoder.end().ok()?;
-    Some(fields)
-}
-
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum WebViewOption {
-    Flag(bool),
-    Text(String),
-}
-
-// Structured request bodies and headers need Gson's original map order and number rendering.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct UrlOption {
-    method: Option<String>,
-    charset: Option<String>,
-    headers: Option<String>,
-    body: Option<String>,
-    origin: Option<String>,
-    retry: Option<i32>,
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    web_view: Option<WebViewOption>,
-    web_js: Option<String>,
-    js: Option<String>,
-    #[serde(rename = "serverID")]
-    server_id: Option<i64>,
-    web_view_delay_time: Option<i64>,
-}
-
-pub(crate) fn request_options(json: &str) -> Option<[Option<String>; 13]> {
-    if !json.trim_start().starts_with('{') {
-        return None;
-    }
-    let row: UrlOption = serde_json::from_str(json).ok()?;
-    let (text, flag) = match row.web_view {
-        Some(WebViewOption::Flag(value)) => (None, Some(value.to_string())),
-        Some(WebViewOption::Text(value)) => (Some(value), None),
-        None => (None, None),
-    };
-    Some([
-        row.method,
-        row.charset,
-        row.headers,
-        row.body,
-        row.origin,
-        row.retry.map(|v| v.to_string()),
-        row.kind,
-        text,
-        row.web_js,
-        row.js,
-        row.server_id.map(|v| v.to_string()),
-        row.web_view_delay_time.map(|v| v.to_string()),
-        flag,
-    ])
-}
-
 pub(crate) fn page_url(input: &[u16], page: usize, extra_breaks: bool) -> Option<Vec<u16>> {
     let mut output = input.to_vec();
     let line_end = |&c: &u16| super::content::regex_line_end(c, extra_breaks);
@@ -783,34 +702,6 @@ mod tests {
         let rows = [32, 97, 97, 98];
         let indices = selector_attributes(4, |i| Some(vec![rows[i as usize]]));
         assert_eq!(indices.unwrap(), [1, 3]);
-    }
-
-    #[test]
-    fn rule_entries_keep_wire_order_case_and_duplicates() {
-        let row = rule_fields(r#"{"z":"雪😀","A":"1","a":"\n","\u0041":"2"}"#).unwrap();
-        assert_eq!(row, ["z", "雪😀", "A", "1", "a", "\n", "A", "2"]);
-        for source in ["[]", "{}{}", r#"{"x":null}"#, r#"{"x":1}"#, "{x:'a'}"] {
-            assert!(rule_fields(source).is_none());
-        }
-    }
-
-    #[test]
-    fn scalar_options_preserve_flag_type_and_exact_server_id() {
-        let input = r#"{"serverID":9223372036854775807,"webView":false,"body":"雪😀"}"#;
-        let row = request_options(input).unwrap();
-        assert_eq!(row[3].as_deref(), Some("雪😀"));
-        assert_eq!(row[10].as_deref(), Some("9223372036854775807"));
-        assert_eq!(row[7], None);
-        assert_eq!(row[12].as_deref(), Some("false"));
-        for other in [
-            r#"{"headers":{}}"#,
-            r#"{"body":[]}"#,
-            r#"{"retry":"1"}"#,
-            r#"{"retry":1,"retry":2}"#,
-            r#"{"method":"\uD800"}"#,
-        ] {
-            assert!(request_options(other).is_none());
-        }
     }
 
     #[test]

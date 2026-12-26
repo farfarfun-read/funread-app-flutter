@@ -214,21 +214,6 @@ pub(crate) fn cookie_ranges(input: &[u16]) -> Vec<i32> {
     result
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SocketCommand {
-    pub(crate) tag: Option<String>,
-    pub(crate) key: Option<String>,
-}
-
-pub(crate) fn socket_command(payload: &str) -> Option<SocketCommand> {
-    // Serde accepts positional arrays for structs. Gson interprets those as map entries.
-    if !payload.trim_start().starts_with('{') {
-        return None;
-    }
-    serde_json::from_str(payload).ok()
-}
-
 pub(crate) fn web_host_allowed(origin: &str, request: &[u8], numeric_only: bool) -> bool {
     if numeric_only {
         return lan_address(origin);
@@ -415,16 +400,6 @@ mod tests {
         assert_eq!(cookie_ranges(&input), [1, 2, 5, 9, 15, 15, 16, 17]);
         let repeated: Vec<_> = "a=1;b=2;a=3;a= ".encode_utf16().collect();
         assert_eq!(cookie_ranges(&repeated), [0, 1, 10, 11, 4, 5, 6, 7]);
-    }
-
-    #[test]
-    fn socket_commands_keep_empty_and_absent_fields_distinct() {
-        let command = socket_command(r#"{"key":"","tag":null}"#).unwrap();
-        assert_eq!(command.key.as_deref(), Some(""));
-        assert!(command.tag.is_none());
-        for input in [r#"["a","b"]"#, r#"{"tag":1}"#, r#"{"key":"a","key":"b"}"#] {
-            assert!(socket_command(input).is_none());
-        }
     }
 
     #[test]

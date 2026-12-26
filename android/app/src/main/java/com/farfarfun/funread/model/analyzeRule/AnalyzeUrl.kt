@@ -36,10 +36,7 @@ import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.dataPayload
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.fromJsonArray
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.get
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -393,7 +390,7 @@ class AnalyzeUrl(
     suspend fun upload(fileName: String, file: Any, contentType: String): StrResponse {
         return getProxyClient(proxy).newCallStrResponse(retry) {
             url(urlNoQuery)
-            val bodyMap = GSON.fromJsonObject<HashMap<String, Any>>(body).getOrNull()!!
+            val bodyMap = requireNotNull(body?.let { ruleAttributes(it, upload = true) }) { "Invalid multipart fields" }
             bodyMap.forEach { entry ->
                 if (entry.value.toString() == "fileRequest") {
                     bodyMap[entry.key] = mapOf(
@@ -471,11 +468,8 @@ class AnalyzeUrl(
 
         internal fun formFields(body: String): Boolean = bodyKind(body) <= TEXT_BODY
 
-        internal fun decodeOptions(json: String, onLenient: () -> Unit = {}): UrlOption? {
-            requestOptions(json)?.let { return it }
-            return GSONStrict.fromJsonObject<UrlOption>(json).getOrNull()
-                ?: GSON.fromJsonObject<UrlOption>(json).getOrNull()?.also { onLenient() }
-        }
+        internal fun decodeOptions(json: String, onLenient: () -> Unit = {}): UrlOption? =
+            requestOptions(json, onLenient)
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null
@@ -584,14 +578,14 @@ class AnalyzeUrl(
             headers = if (value.isNullOrBlank()) {
                 null
             } else {
-                GSON.fromJsonObject<Map<String, Any>>(value).getOrNull()
+                ruleAttributes(value)
             }
         }
 
         fun getHeaderMap(): Map<*, *>? {
             return when (val value = headers) {
                 is Map<*, *> -> value
-                is String -> GSON.fromJsonObject<Map<String, Any>>(value).getOrNull()
+                is String -> ruleAttributes(value)
                 else -> null
             }
         }
@@ -599,8 +593,8 @@ class AnalyzeUrl(
         fun setBody(value: String?) {
             body = when (bodyKind(value)) {
                 EMPTY_BODY -> null
-                OBJECT_BODY -> GSON.fromJsonObject<Map<String, Any>>(requireNotNull(value)).getOrNull()
-                ARRAY_BODY -> GSON.fromJsonArray<Map<String, Any>>(requireNotNull(value)).getOrNull()
+                OBJECT_BODY -> ruleAttributes(requireNotNull(value))
+                ARRAY_BODY -> NativeCore.ruleData(requireNotNull(value).toCharArray(), false) as? List<*>
                 else -> value
             }
         }

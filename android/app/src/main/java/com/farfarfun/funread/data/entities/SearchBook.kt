@@ -4,8 +4,7 @@ import android.content.Context
 import android.os.Parcelable
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.BookType
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
+import com.farfarfun.funread.help.source.decodeRuleMap
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 
@@ -51,7 +50,7 @@ data class SearchBook(
     @delegate:Transient
     @IgnoredOnParcel
     override val variableMap: HashMap<String, String> by lazy {
-        GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: HashMap()
+        decodeRuleMap(variable) ?: HashMap()
     }
 
     @delegate:Transient

@@ -1,6 +1,7 @@
 use crate::api;
 use crate::api::manga::manga_position;
 use crate::api::progress::*;
+use crate::java_text;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
 use jni::objects::{JLongArray, JObjectArray, JString, JValue};
@@ -58,13 +59,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeProgress
         Some(env.byte_array_from_slice(json.as_bytes()).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-fn java_text<'a>(env: &mut JNIEnv<'a>, units: &[u16]) -> Option<JObject<'a>> {
-    let chars = env.new_char_array(units.len().try_into().ok()?).ok()?;
-    env.set_char_array_region(&chars, 0, units).ok()?;
-    env.new_object("java/lang/String", "([C)V", &[JValue::Object(&chars)])
-        .ok()
 }
 
 #[unsafe(no_mangle)]

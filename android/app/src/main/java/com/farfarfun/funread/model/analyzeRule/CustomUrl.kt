@@ -1,7 +1,6 @@
 package com.farfarfun.funread.model.analyzeRule
 
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
 
 @Suppress("unused")
 class CustomUrl(url: String) {
@@ -13,7 +12,7 @@ class CustomUrl(url: String) {
         val (address, attr) = AnalyzeUrl.splitOptions(url)
         mUrl = address
         if (attr != null) {
-            GSON.fromJsonObject<Map<String, Any>>(attr).getOrNull()?.let {
+            ruleAttributes(attr)?.let {
                 attribute.putAll(it)
             }
         }

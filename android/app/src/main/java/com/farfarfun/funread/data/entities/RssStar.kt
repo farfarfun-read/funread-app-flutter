@@ -1,7 +1,6 @@
 package com.farfarfun.funread.data.entities
 
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
+import com.farfarfun.funread.help.source.decodeRuleMap
 import kotlinx.parcelize.IgnoredOnParcel
 
 
@@ -22,7 +21,7 @@ data class RssStar(
     @delegate:Transient
     @IgnoredOnParcel
     override val variableMap by lazy {
-        GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
+        decodeRuleMap(variable) ?: hashMapOf()
     }
 
     fun toRssArticle() = RssArticle(

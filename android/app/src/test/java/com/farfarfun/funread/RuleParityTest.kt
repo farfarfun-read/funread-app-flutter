@@ -122,6 +122,10 @@ class RuleParityTest {
         }
         for (json in listOf(
             "{key:'value'}", """{"a":1,"b":true,"c":null}""", """{"a":["1"],"b":{"k":2}}""",
+            """{"b":null,"b":1}""", """{"x":{"b":2,"a":1,"b":false}}""",
+            """{"k":["\u0000","\n","\u2028","😀","\uD800",1.50e3]}""",
+            """[["a","b"],["k",null]]""", """[["k",true,3]]""",
+            """{ /*note*/ k=>unquoted; 'a':TRUE, x:[1,,3,] }""", "# source\n{x:1}",
             """{"x":"one","\u0078":"two"}""", """{"x":"\uD800"}""", "{", "[]", "null", null
         )) {
             val strict = GSONStrict.fromJsonObject<Map<String, String>>(json).getOrNull()
@@ -135,11 +139,11 @@ class RuleParityTest {
 
     @Test
     fun requestOptionsMatchGsonWithTheSameLenientWarnings() {
-        fun compare(json: String, native: Boolean) {
+        fun compare(json: String) {
             val strict = GSONStrict.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
             val expected = strict ?: GSON.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
             var warnings = 0
-            assertEquals(json, native, NativeCore.requestOptions(json.toCharArray()) != null)
+            assertEquals(json, expected != null, NativeCore.requestOptions(json.toCharArray()) != null)
             val actual = AnalyzeUrl.decodeOptions(json) { warnings++ }
             assertEquals(json, expected, actual)
             assertEquals(json, expected?.useWebView(), actual?.useWebView())
@@ -153,16 +157,21 @@ class RuleParityTest {
                     compare("""{"method":"PoSt","charset":"gbk","headers":"{\"A\":\"雪\"}",
                         "body":"q=\u0000😀","origin":"https://域名","retry":$retry,"type":"image",
                         "webView":$web,"webJs":"let a=1","js":"result","serverID":$id,
-                        "webViewDelayTime":$id}""", true)
+                        "webViewDelayTime":$id}""")
                 }
             }
         }
-        compare("{}", true)
+        compare("{}")
         listOf(
             "{method:'POST'}", """{"body":[{"q":"雪"}],"headers":{"z":2,"a":false}}""",
             """{"method":"\uD800"}""", """{"webView":0}""", """{"retry":"1"}""",
-            """{"js":"a","js":"b"}""", """{"other":1}""", "[]", "{"
-        ).forEach { compare(it, false) }
+            """{"js":"a","js":"b"}""", """{"other":1}""", "[]", "{",
+            """{"headers":{"Cookie":"x","a":[true,null]},"body":{"z":1.0,"k":"雪","arr":[1.2,2,null]}}""",
+            """{"method":false,"origin":12,"type":["a",{"key":true}],"retry":-2.0}""",
+            """{headers: {X: 1}, body: {k: true, n: 1.50e+3}, webView: false, js: 'q'}""",
+            """{"serverID":"9223372036854775807","retry":2147483648}""",
+            """{"webViewDelayTime":1.5}""", """{"retry":false}""", """{"retry":"abc"}"""
+        ).forEach { compare(it) }
     }
 
     @Test
@@ -182,6 +191,20 @@ class RuleParityTest {
                 assertEquals(value, kind, NativeCore.bodyKind(value.toCharArray()))
                 assertEquals(value, expected, AnalyzeUrl.formFields(value))
             }
+        }
+    }
+
+    @Test
+    fun ruleDataDistinguishesSourceAttributesFromMultipartFields() {
+        for (json in listOf(
+            """{"id":9223372036854775807,"url":"https://域名","arr":[null,false,{"key":"x"}]}""",
+            """{id:1.0,b:-1.25,d:0.5,title:'雪',n:null}""", """{k:2,k:3}""",
+            """{"file":"fileRequest","filename":"x.epub","flags":[3.0,2]}""", "{bad}"
+        )) {
+            val attributes = GSON.fromJsonObject<Map<String, Any>>(json).getOrNull()
+            val form = GSON.fromJsonObject<HashMap<String, Any>>(json).getOrNull()
+            assertEquals(json, attributes, NativeCore.ruleData(json.toCharArray(), false))
+            assertEquals(json, form, NativeCore.ruleData(json.toCharArray(), true))
         }
     }
 

@@ -1,5 +1,8 @@
+use crate::api::rule_json::{Value, request_options, rule_data, rule_fields};
 use crate::api::rules::*;
+use crate::java_text;
 use jni::JNIEnv;
+use jni::objects::JValue;
 use jni::objects::{JCharArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray};
 use std::ptr;
@@ -62,18 +65,95 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFields(
     input: JCharArray,
 ) -> jobjectArray {
     let result = (|| {
-        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
-        let values = rule_fields(&json)?;
+        let values = rule_fields(&crate::content::read(&env, &input)?)?;
         let size = i32::try_from(values.len()).ok()?;
         let fields = env
             .new_object_array(size, "java/lang/String", JObject::null())
             .ok()?;
         for (i, text) in values.into_iter().enumerate() {
-            let field = env.auto_local(env.new_string(text).ok()?);
+            let Some(text) = text else { continue };
+            let string = java_text(&mut env, &text)?;
+            let field = env.auto_local(string);
             env.set_object_array_element(&fields, i as i32, &field)
                 .ok()?;
         }
         Some(fields.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+fn java_value<'a>(env: &mut JNIEnv<'a>, value: Value) -> Option<JObject<'a>> {
+    match value {
+        Value::Null => Some(JObject::null()),
+        Value::String(text) => java_text(env, &text),
+        Value::Bool(b) => env
+            .new_object("java/lang/Boolean", "(Z)V", &[JValue::Bool(b.into())])
+            .ok(),
+        Value::Number(raw) => {
+            if let Ok(n) = raw.parse::<i64>() {
+                env.new_object("java/lang/Long", "(J)V", &[JValue::Long(n)])
+                    .ok()
+            } else {
+                let number = raw.parse::<f64>().ok()?;
+                env.new_object("java/lang/Double", "(D)V", &[JValue::Double(number)])
+                    .ok()
+            }
+        }
+        Value::Array(values) => {
+            let list = env
+                .new_object(
+                    "java/util/ArrayList",
+                    "(I)V",
+                    &[JValue::Int(values.len().try_into().ok()?)],
+                )
+                .ok()?;
+            for value in values {
+                let item = java_value(env, value)?;
+                let item = env.auto_local(item);
+                env.call_method(
+                    &list,
+                    "add",
+                    "(Ljava/lang/Object;)Z",
+                    &[JValue::Object(&item)],
+                )
+                .ok()?;
+            }
+            Some(list)
+        }
+        Value::Object(rows) => {
+            let map = env.new_object("java/util/LinkedHashMap", "()V", &[]).ok()?;
+            for (key, value) in rows {
+                let item = java_value(env, value)?;
+                let item = env.auto_local(item);
+                let key = java_text(env, &key)?;
+                let key = env.auto_local(key);
+                let old = env
+                    .call_method(
+                        &map,
+                        "put",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                        &[JValue::Object(&key), JValue::Object(&item)],
+                    )
+                    .ok()?
+                    .l()
+                    .ok()?;
+                env.delete_local_ref(old).ok()?;
+            }
+            Some(map)
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleData(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    upload: jboolean,
+) -> jni::sys::jobject {
+    let result = (|| {
+        let value = rule_data(&crate::content::read(&env, &input)?, upload != 0)?;
+        Some(java_value(&mut env, value)?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -85,17 +165,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_requestOption
     input: JCharArray,
 ) -> jobjectArray {
     let result = (|| {
-        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
-        let values = request_options(&json)?;
+        let values = request_options(&crate::content::read(&env, &input)?)?;
         let fields = env
-            .new_object_array(values.len() as i32, "java/lang/String", JObject::null())
+            .new_object_array(values.len() as i32, "java/lang/Object", JObject::null())
             .ok()?;
         for (i, value) in values.into_iter().enumerate() {
-            if let Some(text) = value {
-                let field = env.new_string(text).ok()?;
-                env.set_object_array_element(&fields, i as i32, field)
-                    .ok()?;
-            }
+            let field = java_value(&mut env, value)?;
+            env.set_object_array_element(&fields, i as i32, field)
+                .ok()?;
         }
         Some(fields.into_raw())
     })();

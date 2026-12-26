@@ -1,7 +1,7 @@
 use crate::api::web::*;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray, jstring};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -119,30 +119,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cookieRanges(
     input: JCharArray,
 ) -> jintArray {
     crate::rules::ranges(env, input, cookie_ranges)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_socketFields(
-    mut env: JNIEnv,
-    _object: JObject,
-    payload: JByteArray,
-) -> jobjectArray {
-    let result = (|| {
-        let bytes = env.convert_byte_array(payload).ok()?;
-        let command = socket_command(std::str::from_utf8(&bytes).ok()?)?;
-        let fields = env
-            .new_object_array(2, "java/lang/String", JObject::null())
-            .ok()?;
-        for (i, value) in [command.tag, command.key].into_iter().enumerate() {
-            if let Some(text) = value {
-                let field = env.new_string(text).ok()?;
-                env.set_object_array_element(&fields, i as i32, field)
-                    .ok()?;
-            }
-        }
-        Some(fields.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

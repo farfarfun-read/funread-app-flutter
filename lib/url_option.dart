@@ -1,7 +1,44 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
+
+String urlOptionText(Map<String, Object> values) {
+  final options = <String, Object>{};
+  for (final key in ['body', 'charset', 'headers', 'js', 'method', 'retry', 'type', 'webJs', 'webView']) {
+    final value = values[key];
+    if (value == true) {
+      options[key] = true;
+    } else if (value is String && value.trim().isNotEmpty) {
+      final text = value.trim();
+      if (key == 'retry') {
+        final count = int.tryParse(text);
+        if (count != null && count >= 0 && count <= 0x7fffffff) options[key] = count;
+      } else if (key == 'headers' || key == 'body' &&
+          (text.startsWith('{') && text.endsWith('}') || text.startsWith('[') && text.endsWith(']'))) {
+        final parsed = ruleData(value);
+        if (parsed is Map) options[key] = parsed;
+        if (key == 'body' && parsed is List) options[key] = parsed;
+      } else {
+        options[key] = value;
+      }
+    }
+  }
+  void omitNulls(Object? item) {
+    if (item is Map) {
+      item.removeWhere((_, value) => value == null);
+      item.values.forEach(omitNulls);
+    } else if (item is List) {
+      item.forEach(omitNulls);
+    }
+  }
+  omitNulls(options);
+  return const JsonEncoder.withIndent('  ').convert(options)
+      .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
+}
 
 class UrlOptionPanel extends StatefulWidget {
   const UrlOptionPanel({super.key});
@@ -21,7 +58,9 @@ class _UrlOptionState extends State<UrlOptionPanel> {
     if (_busy) return;
     _busy = true;
     try {
-      await _channel.invokeMethod<void>(save ? 'save' : 'cancel', save ? _values : null);
+      await _channel.invokeMethod<void>(save ? 'save' : 'cancel', save ? urlOptionText(_values) : null);
+    } on FormatException catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e.message; });
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() {

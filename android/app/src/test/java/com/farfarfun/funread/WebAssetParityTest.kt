@@ -311,11 +311,14 @@ class WebAssetParityTest {
         val fields = listOf("", " ", "{}", "::", "雪😀", "\u0000", "\"\\\n", "https://[::1]/?a=1")
         for (tag in fields) for (key in fields) {
             val payload = GSON.toJson(mapOf("tag" to tag, "key" to key))
-            assertEquals(listOf(tag, key), NativeCore.socketFields(payload.toByteArray())?.toList())
+            assertEquals(listOf("tag", tag, "key", key), NativeCore.ruleFields(payload.toCharArray())?.toList())
             assertEquals(SocketCommand(tag, key), socketCommand(payload))
         }
         for (payload in listOf("{}", "[]", "{key:'雪'}", "{bad}", """{"key":5}""", """{"tag":null}""",
-            """{"key":true,"tag":"a","extra":42}""", """[["tag","url"]]""", """{"key":"a","key":"b"}""")) {
+            """{"key":true,"tag":"a","extra":42}""", """[["tag","url"]]""", """{"key":"a","key":"b"}""",
+            """{"tag":null,"key":""}""", """{"key":null,"key":"next"}""",
+            """{"key":[1,true,null],"tag":{"quote":"a\"b","emoji":"😀"}}""",
+            """[["key","a"],["tag",12.34e+5]]""", """[["key"]]""", """["a","b"]""")) {
             val original = GSON.fromJsonObject<Map<String, String>>(payload).getOrNull()
             assertEquals(payload, original?.let { SocketCommand(it["tag"], it["key"]) }, socketCommand(payload))
         }

@@ -7,10 +7,10 @@ import com.farfarfun.funread.api.readerTitle
 import com.farfarfun.funread.api.volumePlaceholder
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
+import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 
@@ -37,7 +37,7 @@ data class BookChapter(
     @delegate:Transient
     @IgnoredOnParcel
     override val variableMap: HashMap<String, String> by lazy {
-        GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
+        decodeRuleMap(variable) ?: hashMapOf()
     }
 
     @IgnoredOnParcel

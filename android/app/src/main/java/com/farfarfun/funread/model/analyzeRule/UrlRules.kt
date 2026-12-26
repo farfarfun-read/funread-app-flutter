@@ -17,13 +17,18 @@ internal fun resolvePage(url: String, page: Int): String {
 internal fun bodyKind(body: String?) = if (body == null) 0 else
     NativeCore.bodyKind(body.toCharArray()).also { check(it in 0..4) }
 
-internal fun requestOptions(json: String): UrlOption? {
+@Suppress("UNCHECKED_CAST")
+internal fun ruleAttributes(json: String, upload: Boolean = false) =
+    NativeCore.ruleData(json.toCharArray(), upload) as? LinkedHashMap<String, Any>
+
+internal fun requestOptions(json: String, onLenient: () -> Unit): UrlOption? {
     val row = NativeCore.requestOptions(json.toCharArray()) ?: return null
+    if (row[12] == true) onLenient()
     return UrlOption(
-        method = row[0], charset = row[1], headers = row[2], body = row[3],
-        origin = row[4], retry = row[5]?.toInt(), type = row[6],
-        webView = row[7] ?: row[12]?.toBooleanStrict(), webJs = row[8], js = row[9],
-        serverID = row[10]?.toLong(), webViewDelayTime = row[11]?.toLong()
+        method = row[0] as String?, charset = row[1] as String?, headers = row[2], body = row[3],
+        origin = row[4] as String?, retry = (row[5] as Long?)?.toInt(), type = row[6] as String?,
+        webView = row[7], webJs = row[8] as String?, js = row[9] as String?,
+        serverID = row[10] as Long?, webViewDelayTime = row[11] as Long?
     )
 }
 

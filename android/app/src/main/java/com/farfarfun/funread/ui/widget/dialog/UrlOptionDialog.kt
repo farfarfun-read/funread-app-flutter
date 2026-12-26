@@ -5,9 +5,7 @@ import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFormDialog
 import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
-import com.farfarfun.funread.utils.GSON
 import io.flutter.plugin.common.MethodCall
 
 internal fun <T> T.showUrlOptions() where T : FragmentActivity, T : KeyboardToolPop.CallBack {
@@ -31,20 +29,7 @@ class UrlOptionDialog : ReaderFormDialog() {
         override suspend fun handle(call: MethodCall) {
             val dialog = requireParentFragment() as UrlOptionDialog
             when (call.method) {
-                "save" -> {
-                    val options = AnalyzeUrl.UrlOption().apply {
-                        useWebView(call.argument<Boolean>("webView") == true)
-                        setMethod(call.argument("method"))
-                        setCharset(call.argument("charset"))
-                        setHeaders(call.argument("headers"))
-                        setBody(call.argument("body"))
-                        setRetry(call.argument("retry"))
-                        setType(call.argument("type"))
-                        setWebJs(call.argument("webJs"))
-                        setJs(call.argument("js"))
-                    }
-                    (requireActivity() as KeyboardToolPop.CallBack).sendText(GSON.toJson(options))
-                }
+                "save" -> (requireActivity() as KeyboardToolPop.CallBack).sendText(call.arguments as String)
                 "cancel" -> Unit
                 else -> error("Unknown URL option action")
             }
