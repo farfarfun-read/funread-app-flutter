@@ -157,22 +157,18 @@ androidComponents {
 dependencies {
     coreLibraryDesugaring(libs.desugar)
     testImplementation(libs.quick.chinese.transfer.core)
+    testImplementation(libs.commons.text)
     testImplementation(libs.junit)
     androidTestImplementation(libs.bundles.androidTest)
 
     //协程
     implementation(libs.bundles.coroutines)
 
-    //图像处理库Toolkit
-    implementation(libs.renderscript.intrinsics.replacement.toolkit)
-
     //androidX
     implementation(libs.core.ktx)
     implementation(libs.appcompat.appcompat)
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.documentfile)
 
@@ -226,9 +222,6 @@ dependencies {
 
     //压缩解压
     implementation libs.libarchive
-
-    //apache
-    implementation(libs.commons.text)
 
     //加解密类库,有些书源使用
     //noinspection GradleDependency,GradlePackageUpdate

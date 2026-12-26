@@ -27,7 +27,6 @@ import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import java.util.Date
 
 /**
  * 页面视图
@@ -160,7 +159,7 @@ class PageView(context: Context) : FrameLayout(context) {
 
     fun upBattery(battery: Int) {
         this.battery = battery
-        val time = timeFormat.format(Date(System.currentTimeMillis()))
+        val time = timeFormat(System.currentTimeMillis())
         tips[ReadTipConfig.time]?.text = time
         tips[ReadTipConfig.battery]?.text = battery.toString()
         tips[ReadTipConfig.batteryPercentage]?.text = "$battery%"

@@ -28,6 +28,37 @@ import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
+// The original picker can expose a list row as plain text with no ACTION_CLICK.
+private fun pickOption(label: String) {
+    val phase = InstrumentationRegistry.getArguments().getString("phase")
+    if (phase == null || phase == "upgrade") return clickLabel(label)
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val automation = instrumentation.uiAutomation
+    val deadline = SystemClock.elapsedRealtime() + 5000
+    do {
+        val node = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+            ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == label }
+        if (node != null) {
+            val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
+            if (!bounds.isEmpty) {
+                val now = SystemClock.uptimeMillis()
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val event = android.view.MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                        bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                    try {
+                        instrumentation.sendPointerSync(event)
+                    } finally {
+                        event.recycle()
+                    }
+                }
+                return
+            }
+        }
+        SystemClock.sleep(100)
+    } while (SystemClock.elapsedRealtime() < deadline)
+    error("Missing picker row: $label")
+}
+
 private fun pickResult(intent: Intent, interact: () -> Unit): ActivityResult {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val started = SystemClock.elapsedRealtime()
@@ -82,7 +113,7 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 val option = context.getString(if (directory) R.string.app_folder_picker else R.string.app_file_picker)
                 expectVisible(option)
                 if (!directory) capture("fileActions")
-                clickLabel(option)
+                pickOption(option)
                 expectVisible(folder.name)
                 clickLabel(folder.name)
                 expectVisible(book.name, "CI.zip", "..")
@@ -139,7 +170,7 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                     clickLabel(context.getString(R.string.gallery), ignoreCase = true)
                     val filePicker = context.getString(R.string.app_file_picker)
                     expectVisible(context.getString(R.string.sys_image_picker), filePicker)
-                    clickLabel(filePicker)
+                    pickOption(filePicker)
                     expectVisible(folder.name)
                     clickLabel(folder.name)
                     expectVisible(image.name, blank.name)

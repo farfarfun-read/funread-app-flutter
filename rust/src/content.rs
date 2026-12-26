@@ -89,8 +89,17 @@ pub(crate) fn transform(
     input: JCharArray,
     f: impl FnOnce(&[u16]) -> Vec<u16>,
 ) -> jcharArray {
+    try_transform(env, input, |_, text| Some(f(text)))
+}
+
+pub(crate) fn try_transform(
+    mut env: JNIEnv,
+    input: JCharArray,
+    f: impl FnOnce(&mut JNIEnv, &[u16]) -> Option<Vec<u16>>,
+) -> jcharArray {
     let result = (|| {
-        let value = f(&read(&env, &input)?);
+        let units = read(&env, &input)?;
+        let value = f(&mut env, &units)?;
         let output = env.new_char_array(value.len().try_into().ok()?).ok()?;
         env.set_char_array_region(&output, 0, &value).ok()?;
         Some(output.into_raw())

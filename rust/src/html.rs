@@ -22,6 +22,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rssHtml(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unescapeHtml4(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jcharArray {
+    crate::content::try_transform(env, input, |_, text| crate::api::html::unescape_html4(text))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formatHtml(
     mut env: JNIEnv,
     _object: JObject,

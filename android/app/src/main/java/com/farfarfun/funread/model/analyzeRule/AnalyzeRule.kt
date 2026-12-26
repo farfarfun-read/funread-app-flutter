@@ -30,7 +30,7 @@ import com.farfarfun.funread.utils.stackTraceStr
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.apache.commons.text.StringEscapeUtils
+import com.farfarfun.funread.utils.unescapeHtml4
 import org.jsoup.nodes.Node
 import org.mozilla.javascript.NativeObject
 import org.mozilla.javascript.Scriptable
@@ -298,7 +298,7 @@ class AnalyzeRule(
         if (result == null) result = ""
         val resultStr = result.toString()
         val str = if (unescape && resultStr.indexOf('&') > -1) {
-            StringEscapeUtils.unescapeHtml4(resultStr)
+            unescapeHtml4(resultStr)
         } else {
             resultStr
         }

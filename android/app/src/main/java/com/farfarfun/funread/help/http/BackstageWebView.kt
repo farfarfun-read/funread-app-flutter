@@ -23,7 +23,6 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import org.apache.commons.text.StringEscapeUtils
 import splitties.init.appCtx
 import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
@@ -324,14 +323,4 @@ class BackstageWebView(
         abstract fun onResult(response: StrResponse)
         abstract fun onError(error: Throwable)
     }
-}
-
-private val quoteRegex = "^\"|\"$".toRegex()
-
-internal fun webViewContent(json: String, trimQuotes: Boolean = false): String {
-    if (json.startsWith('"')) {
-        decodeWebViewString(json, trimQuotes)?.let { return it }
-    }
-    val value = StringEscapeUtils.unescapeJson(json)
-    return if (trimQuotes) value.trim('"') else value.replace(quoteRegex, "")
 }

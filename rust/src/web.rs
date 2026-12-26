@@ -88,13 +88,14 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webViewString
     _object: JObject,
     input: JCharArray,
     trim_quotes: jboolean,
-) -> jstring {
-    let result = (|| {
-        let json = crate::content::read(&env, &input)?;
-        let text = web_view_string(&json, trim_quotes != 0)?;
-        Some(env.new_string(text).ok()?.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+) -> jcharArray {
+    crate::content::try_transform(env, input, |env, text| {
+        web_view_string(text, trim_quotes != 0, |c| {
+            crate::content::decimal_digit(env, c.into())?
+                .try_into()
+                .ok()
+        })
+    })
 }
 
 #[unsafe(no_mangle)]

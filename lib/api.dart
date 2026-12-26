@@ -52,6 +52,9 @@ external double photoRotation(double degrees);
 @Native<Int32 Function(Float, Float, Float)>(symbol: 'funread_photo_offset', isLeaf: true)
 external int photoOffset(double start, double end, double extent);
 
+@Native<Float Function(Float, Float, Float, Float, Float)>(symbol: 'funread_photo_left', isLeaf: true)
+external double photoLeft(double center, double source, double extent, double fit, double scale);
+
 @Native<Float Function(Float, Float, Float, Float, Int32)>(symbol: 'funread_photo_drag', isLeaf: true)
 external double photoDrag(double start, double end, double extent, double delta, int limit);
 

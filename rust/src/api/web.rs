@@ -89,17 +89,86 @@ pub(crate) fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool)
                 && !url.windows(title.len()).any(|part| part == title)))
 }
 
-pub(crate) fn web_view_string(input: &[u16], trim_quotes: bool) -> Option<String> {
-    let json = String::from_utf16(input).ok()?;
-    if !json.starts_with('"') || !json.ends_with('"') {
-        return None;
+pub(crate) fn web_view_string(
+    mut text: &[u16],
+    trim_quotes: bool,
+    mut decimal: impl FnMut(u16) -> Option<u16>,
+) -> Option<Vec<u16>> {
+    // evaluateJavascript also returns bare values and fragments. Decode UTF-16 once.
+    let mut out = Vec::with_capacity(text.len());
+    while let Some(i) = text.iter().position(|&c| c == 92) {
+        out.extend_from_slice(&text[..i]);
+        text = &text[i + 1..];
+        let Some((&code, rest)) = text.split_first() else {
+            break;
+        };
+        text = rest;
+        out.push(match code {
+            98 => 8,
+            116 => 9,
+            110 => 10,
+            102 => 12,
+            114 => 13,
+            48..=55 => {
+                let mut value = code - 48;
+                for _ in 0..if value < 4 { 2 } else { 1 } {
+                    let Some((&next @ 48..=55, tail)) = text.split_first() else {
+                        break;
+                    };
+                    value = value * 8 + next - 48;
+                    text = tail;
+                }
+                value
+            }
+            117 => {
+                while let Some(tail) = text.strip_prefix(&[117]) {
+                    text = tail;
+                }
+                text = text.strip_prefix(&[43]).unwrap_or(text);
+                let (digits, tail) = text.split_at_checked(4)?;
+                text = tail;
+                let mut value = 0u16;
+                let signed = matches!(digits[0], 43 | 45);
+                for &unit in &digits[usize::from(signed)..] {
+                    let digit = match unit {
+                        0..=127 => char::from(unit as u8).to_digit(16)? as u16,
+                        0xff21..=0xff26 => unit - 0xff21 + 10,
+                        0xff41..=0xff46 => unit - 0xff41 + 10,
+                        _ => decimal(unit)?,
+                    };
+                    value = (value << 4) | digit;
+                }
+                if digits[0] == 45 {
+                    value.wrapping_neg()
+                } else {
+                    value
+                }
+            }
+            other => other,
+        });
     }
-    let value: String = serde_json::from_str(&json).ok()?;
+    out.extend_from_slice(text);
     if trim_quotes {
-        Some(value.trim_matches('"').to_owned())
+        while out.last() == Some(&34) {
+            out.pop();
+        }
+        let begin = out.iter().take_while(|&&c| c == 34).count();
+        out.drain(..begin);
     } else {
-        Some(value)
+        // Java's $ also matches before a final line separator.
+        let end = match out.as_slice() {
+            [.., 13, 10] => out.len() - 2,
+            [.., 10 | 13 | 0x85 | 0x2028 | 0x2029] => out.len() - 1,
+            _ => out.len(),
+        };
+        if end > 0 && out[end - 1] == 34 {
+            out.remove(end - 1);
+        }
+        if out.first() == Some(&34) {
+            out.remove(0);
+        }
     }
+    Some(out)
 }
 
 pub(crate) fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
@@ -327,13 +396,15 @@ mod tests {
 
     #[test]
     fn web_view_quotes_depend_on_the_caller() {
-        let input: Vec<_> = r#""\"\u96ea\n😀\"""#.encode_utf16().collect();
-        assert_eq!(
-            web_view_string(&input, false).as_deref(),
-            Some("\"雪\n😀\"")
-        );
-        assert_eq!(web_view_string(&input, true).as_deref(), Some("雪\n😀"));
-        assert_eq!(web_view_string(&[34, 0xd800, 34], false), None);
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let decode = |s: &str, trim| web_view_string(&units(s), trim, |_| None);
+        let input = r#""\"\u96ea\n😀\"""#;
+        assert_eq!(decode(input, false), Some(units("\"雪\n😀\"")));
+        assert_eq!(decode(input, true), Some(units("雪\n😀")));
+        assert_eq!(decode(r"\ud800", false), Some(vec![0xd800]));
+        assert_eq!(decode(r"\377\407\uu+0061\q\", false), Some(units("ÿ 7aq")));
+        assert_eq!(decode("\"x\"\r\n", false), Some(units("x\r\n")));
+        assert_eq!(decode(r"\ufoo", false), None);
     }
 
     #[test]

@@ -5,9 +5,6 @@ import com.farfarfun.funread.model.NativeCore
 internal fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int) =
     NativeCore.imageSample(width, height, targetWidth, targetHeight)
 
-internal fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int) =
-    NativeCore.thumbnailSample(width, height, side, pixels)
-
 internal fun imageCacheMb(value: Int) =
     NativeCore.imageCacheMb(value)
 

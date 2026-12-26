@@ -130,6 +130,7 @@ class UpgradeParityTest {
         val scanRow = when (name) {
             "auto", "playback", "audio" -> 548
             "edit", "edited" -> 106
+            "bookGroups" -> 98
             "tocPicker" -> 130 // Picker toolbar, between the first rule and its example underneath.
             "speechEngines" -> 202
             else -> null
@@ -139,8 +140,8 @@ class UpgradeParityTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
                 val y = bitmap.height * scanRow / 640
-                val ready = if (name == "tocPicker") {
-                    // Only the toolbar title, not the dimmed activity or dialog shadow, signals a painted picker.
+                val ready = if (name == "tocPicker" || name == "bookGroups") {
+                    // Wait for the dialog title to reach the compositor.
                     val left = bitmap.width * 48 / 320
                     val right = bitmap.width * 186 / 320
                     val background = bitmap.getPixel(bitmap.width * 42 / 320, y)

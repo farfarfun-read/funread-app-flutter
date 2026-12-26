@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/photo.dart';
 import 'cover_fixture.dart';
 
 void main() {
+  test('photo settles with the same fit and zoom matrix as the device', () {
+    expect(photoLeft(432.84632, 640, 288, 288 / 640, 2.5), closeTo(.8463936, .000001));
+    expect(photoLeft(160, 640, 320, .5, 2.5), -240);
+  });
+
   testWidgets('preview fits source pixels, zooms at the tap, resists overscroll and rotates', (tester) async {
     const channel = MethodChannel('funread/photo');
     final messenger = tester.binding.defaultBinaryMessenger;

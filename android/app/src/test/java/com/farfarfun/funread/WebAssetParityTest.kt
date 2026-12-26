@@ -15,7 +15,12 @@ import com.farfarfun.funread.ui.rss.read.RssHtml
 import com.farfarfun.funread.ui.rss.read.ReferenceRssHtml
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.http.webViewContent
+import com.farfarfun.funread.utils.unescapeHtml4
+import com.farfarfun.funread.constant.localTimestamp
+import org.apache.commons.lang3.time.FastDateFormat
 import org.apache.commons.text.StringEscapeUtils
+import org.apache.commons.text.translate.EntityArrays
+import org.junit.Assert.assertThrows
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
@@ -231,18 +236,58 @@ class WebAssetParityTest {
     }
 
     @Test
+    fun fileNamesReaderClockAndScriptDatesMatchDeviceCalendar() {
+        for (pattern in listOf("HH:mm", "yyyy/MM/dd HH:mm", "yy-MM-dd-HH-mm-ss")) {
+            val expected = FastDateFormat.getInstance(pattern)
+            val actual = localTimestamp(pattern)
+            for (stamp in listOf(-1L, 0L, 951782400000L, 1700000000000L, 2147483648000L, 4102444800000L)) {
+                assertEquals(expected.format(stamp), actual(stamp))
+            }
+        }
+    }
+
+    @Test
+    fun html4SourceRulesDecodeAllNamesAndKeepUnknownReferencesLiteral() {
+        val names = EntityArrays.BASIC_UNESCAPE.keys + EntityArrays.ISO8859_1_UNESCAPE.keys +
+            EntityArrays.HTML40_EXTENDED_UNESCAPE.keys
+        for (name in names) {
+            val text = "雪😀$name&am$name$name"
+            assertEquals(text, StringEscapeUtils.unescapeHtml4(text), unescapeHtml4(text))
+        }
+        for (entity in listOf("amp;lt;", "apos;", "AMP;", "#0;", "#000065;", "#xd800;", "#X1F600;",
+            "#x;", "#a;", "#123", "#2147483648;", "#xFFFFFFFFFFFFFFFF;", "#x10ffff;", "#-1;")) {
+            val text = "\udfff&$entity&copy;\ud800"
+            assertEquals(entity, StringEscapeUtils.unescapeHtml4(text), unescapeHtml4(text))
+        }
+        for (text in listOf("&#1114112;", "&#x7fffffff;")) {
+            assertThrows(IllegalArgumentException::class.java) { StringEscapeUtils.unescapeHtml4(text) }
+            assertThrows(IllegalArgumentException::class.java) { unescapeHtml4(text) }
+        }
+    }
+
+    @Test
     fun webViewResultsKeepQuotesInRssAndBackgroundScripts() {
         val parts = listOf("", "雪😀", "\"", "\"\"", "\r\n", "\b\t", "/", "\\", "\\u00a0", "\u0000", "<&>")
         for (a in parts) for (b in parts) for (c in parts) {
             val json = GSON.toJson(a + b + c)
-            assertEquals(a + b + c, NativeCore.webViewString(json.toCharArray(), false))
-            assertEquals((a + b + c).trim('"'), NativeCore.webViewString(json.toCharArray(), true))
+            assertEquals(a + b + c, webViewContent(json, false))
+            assertEquals((a + b + c).trim('"'), webViewContent(json, true))
             assertEquals(StringEscapeUtils.unescapeJson(json).replace("^\"|\"$".toRegex(), ""), webViewContent(json))
         }
-        for (json in listOf("null", "123", "\"\\ud800\"", "\"\udfff\"", "[\"\\n\"]", "\"\\f\" ")) {
+        for (json in listOf("null", "123", "\"\\ud800\"", "\"\udfff\"", "[\"\\n\"]", "\"\\f\" ",
+            "\"a\"\r\n", "x\"\u0085", "\"\"", "\\u+0030\\uuu96ea\\u-001", "\\u０ＦＥＤ", "\\u٣١٢٤",
+            "\\477\\377\\007\\37\\8\\0\\'\\q\\", "\\\\u2211", "\\udfff\\ud800", "文\\😀")) {
             val decoded = StringEscapeUtils.unescapeJson(json)
             assertEquals(decoded.replace("^\"|\"$".toRegex(), ""), webViewContent(json))
             assertEquals(decoded.trim('"'), webViewContent(json, true))
+        }
+    }
+
+    @Test
+    fun incompleteScriptUnicodeEscapesAreRejected() {
+        for (text in listOf("\\u", "a\\u00", "\\uuu+x100", "\"\\uGGGG\"")) {
+            assertThrows(IllegalArgumentException::class.java) { StringEscapeUtils.unescapeJson(text) }
+            assertThrows(IllegalArgumentException::class.java) { webViewContent(text) }
         }
     }
 

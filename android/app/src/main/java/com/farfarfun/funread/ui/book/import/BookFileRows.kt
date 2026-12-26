@@ -97,7 +97,7 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
 
     protected fun details(name: String, type: String, size: Long, date: Long) = mapOf(
         "name" to name, "type" to type, "size" to ConvertUtils.formatFileSize(size),
-        "date" to AppConst.dateFormat.format(date)
+        "date" to AppConst.dateFormat(date)
     )
 
     fun setItems(items: List<T>) {

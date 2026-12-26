@@ -31,7 +31,7 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.databinding.ActivityRssReadBinding
+import com.farfarfun.funread.databinding.ActivityWebViewBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -79,10 +79,10 @@ import java.util.regex.PatternSyntaxException
 /**
  * rss阅读界面
  */
-class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>(),
+class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>(),
     RssFavoritesDialog.Callback {
 
-    override val binding by viewBinding(ActivityRssReadBinding::inflate)
+    override val binding by viewBinding(ActivityWebViewBinding::inflate)
     override val viewModel by viewModels<ReadRssViewModel>()
 
     private var clearPreviousPage = false

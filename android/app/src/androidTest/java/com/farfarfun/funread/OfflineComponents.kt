@@ -7,6 +7,10 @@ import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import com.farfarfun.funread.utils.resizeAndRecycle
+import com.farfarfun.funread.utils.stackBlur
+import java.nio.ByteBuffer
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.view.KeyEvent
@@ -22,6 +26,7 @@ import org.junit.Assert.assertEquals
 
 @Suppress("DEPRECATION")
 internal fun offlineComponents(): String = buildString {
+    append(bitmapFilters())
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
     val pkg = context.packageName
@@ -140,6 +145,34 @@ internal fun offlineComponents(): String = buildString {
     val error = runCatching { FileProvider.getUriForFile(context, "$pkg.fileProvider", outside) }.exceptionOrNull()
     check(error is IllegalArgumentException)
     appendLine("noBackup denied")
+}
+
+private fun bitmapFilters() = buildString {
+    val w = 13
+    val h = 7
+    val pixels = IntArray(w * h) { i ->
+        (i * 23 shl 24) or ((i * 0x1278f) and 0xffffff)
+    }
+    fun source() = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    fun record(name: String, image: Bitmap) {
+        val bytes = ByteBuffer.allocate(image.byteCount)
+        image.copyPixelsToBuffer(bytes)
+        appendLine("$name ${image.width}x${image.height} ${bytes.array().contentToString()}")
+        image.recycle()
+    }
+    for ((x, y) in listOf(1 to 1, 4 to 9, w to h, 27 to 15)) {
+        val input = source()
+        val resized = input.resizeAndRecycle(x, y)
+        check(input.isRecycled)
+        record("resize", resized)
+    }
+    val input = source()
+    for (r in listOf(1, 3, 8, 17, 25)) record("blur $r", input.stackBlur(r))
+    check(!input.isRecycled)
+    for (r in listOf(0, 26)) {
+        check(runCatching { input.stackBlur(r) }.exceptionOrNull() is IllegalArgumentException)
+    }
+    input.recycle()
 }
 
 private fun mediaBroadcasts(context: Context): String = buildString {

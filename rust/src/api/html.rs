@@ -51,6 +51,52 @@ pub(crate) fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
     output
 }
 
+fn reference(text: &[u16]) -> Option<(usize, u32)> {
+    if let Some(number) = text.strip_prefix(&[35]) {
+        let (radix, digits) = match number {
+            [88 | 120, rest @ ..] => (16, rest),
+            _ => (10, number),
+        };
+        let mut value = 0u32;
+        for (i, &unit) in digits.iter().enumerate() {
+            if unit == 59 && i > 0 {
+                return (value <= i32::MAX as u32)
+                    .then_some((text.len() - digits.len() + i + 1, value));
+            }
+            let digit = char::from_u32(unit.into())?.to_digit(radix)?;
+            value = value.checked_mul(radix)?.checked_add(digit)?;
+        }
+        return None;
+    }
+    let len = text.iter().take(9).position(|&unit| unit == 59)?;
+    let names = super::html4::NAMES;
+    let index = names
+        .binary_search_by(|(name, _)| name.encode_utf16().cmp(text[..len].iter().copied()))
+        .ok()?;
+    Some((len + 1, u32::from(names[index].1)))
+}
+
+pub(crate) fn unescape_html4(mut text: &[u16]) -> Option<Vec<u16>> {
+    let mut out = Vec::with_capacity(text.len());
+    while let Some(i) = text.iter().position(|&unit| unit == 38) {
+        out.extend_from_slice(&text[..i]);
+        text = &text[i + 1..];
+        let Some((len, value)) = reference(text) else {
+            out.push(38);
+            continue;
+        };
+        if let Ok(unit) = u16::try_from(value) {
+            // A numeric reference can designate a single UTF-16 surrogate.
+            out.push(unit);
+        } else {
+            out.extend_from_slice(char::from_u32(value)?.encode_utf16(&mut [0; 2]));
+        }
+        text = &text[len..];
+    }
+    out.extend_from_slice(text);
+    Some(out)
+}
+
 fn entities(mut text: &[u16]) -> Vec<u16> {
     let nbsp = b"&nbsp;".map(u16::from);
     let mut out = Vec::with_capacity(text.len());
@@ -282,6 +328,19 @@ pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html4_references_are_decoded_once_and_require_a_terminator() {
+        let decode = |s: &str| unescape_html4(&s.encode_utf16().collect::<Vec<_>>());
+        let input = "&#0;&#X1f600;&amp;lt;&apos;&&thetasym;&#65 &#2147483648;";
+        let expected = "\0😀&lt;&apos;&ϑ&#65 &#2147483648;";
+        assert_eq!(
+            decode(input).unwrap(),
+            expected.encode_utf16().collect::<Vec<_>>()
+        );
+        assert_eq!(decode("&#xD800;").unwrap(), [0xd800]);
+        assert_eq!(decode("&#x110000;"), None);
+    }
 
     #[test]
     fn single_images_break_before_the_tail_even_if_it_is_blank() {

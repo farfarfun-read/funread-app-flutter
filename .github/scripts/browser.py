@@ -1405,7 +1405,10 @@ def upload(browser, flutter):
 
 reference = build_vue_reference()
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(channel="chrome")
+    # Use complete CPU raster tiles for repeatable antialiasing after the loading overlay fades.
+    browser = playwright.chromium.launch(channel="chrome", args=[
+        "--disable-partial-raster", "--disable-gpu-rasterization",
+    ])
     replay(browser, "original", root / "original")
     print("v1.3.1 fails before rendering. Compare its diagnostic copy with the Vue reference and Flutter.")
     original = replay(browser, "original-diagnostic", root / "original")

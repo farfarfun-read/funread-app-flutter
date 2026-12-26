@@ -542,7 +542,7 @@ interface JsExtensions : JsEncodeUtils {
      * 时间格式化
      */
     fun timeFormat(time: Long): String {
-        return dateFormat.format(Date(time))
+        return dateFormat(time)
     }
 
     fun encodeURI(str: String): String = encodeURI(str, "UTF-8")

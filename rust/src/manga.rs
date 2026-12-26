@@ -52,6 +52,24 @@ pub extern "C" fn funread_photo_offset(start: f32, end: f32, extent: f32) -> i32
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn funread_photo_left(
+    center: f32,
+    source: f32,
+    extent: f32,
+    fit: f32,
+    scale: f32,
+) -> f32 {
+    // Apply the base fit and the gesture matrix separately, as Android does in float32.
+    let pivot = extent / 2.0;
+    let base = ((extent - source) / 2.0).trunc() * fit + (pivot - fit * pivot);
+    let half = (source * fit + base - base) / 2.0;
+    let translate = (center - base - half) * scale + (center - scale * center);
+    let left = scale * base + translate;
+    let shift = photo_offset(left, left + source * fit * scale, extent);
+    scale * base + (translate - shift as f32)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn funread_photo_drag(
     start: f32,
     end: f32,

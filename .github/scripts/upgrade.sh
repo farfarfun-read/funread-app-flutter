@@ -143,7 +143,6 @@ if [[ "$mode" != storage ]]; then
         files=("${screens[@]/%/.png}" "${reports[@]/%/.txt}")
         if [[ "$mode" == dialogs ]]; then
             files+=(photo.txt photoZoom.txt)
-            if [[ "$phase" == upgrade ]]; then files+=(photoZoom{1..7}.png); fi
         elif [[ "$mode" == reader ]]; then
             if [[ "$phase" == original ]]; then
                 files=(info.png chapters.png reader.png "${reports[@]/%/.txt}")

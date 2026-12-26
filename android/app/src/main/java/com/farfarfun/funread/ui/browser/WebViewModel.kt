@@ -19,7 +19,6 @@ import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.openOutputStream
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toastOnUi
-import java.util.Date
 
 class WebViewModel(application: Application) : BaseViewModel(application) {
     private var page: BrowserPage? = null
@@ -61,7 +60,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     fun saveImage(webPic: String?, path: String) {
         webPic ?: return
         execute {
-            val fileName = "${AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))}.jpg"
+            val fileName = "${AppConst.fileNameFormat(System.currentTimeMillis())}.jpg"
             webData2bitmap(webPic)?.let { byteArray ->
                 val fileDoc = FileDoc.fromDir(path)
                 val picFile = fileDoc.createFileIfNotExist(fileName)

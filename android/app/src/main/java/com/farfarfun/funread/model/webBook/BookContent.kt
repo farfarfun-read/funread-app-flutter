@@ -16,7 +16,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutin
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setNextChapterUrl
 import com.farfarfun.funread.utils.HtmlFormatter
 import kotlinx.coroutines.ensureActive
-import org.apache.commons.text.StringEscapeUtils
+import com.farfarfun.funread.utils.unescapeHtml4
 import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
 
@@ -107,7 +107,7 @@ object BookContent {
         var content = analyzeRule.getString(contentRule.content, unescape = false)
         content = HtmlFormatter.formatKeepImg(content, rUrl)
         if (content.indexOf('&') > -1) {
-            content = StringEscapeUtils.unescapeHtml4(content)
+            content = unescapeHtml4(content)
         }
         //获取下一页链接
         if (getNextPageUrl) {

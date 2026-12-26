@@ -104,7 +104,7 @@ internal object NativeCore {
     external fun webTarget(scheme: ByteArray, page: Int): Int
     external fun usePageTitle(title: CharArray, url: CharArray, current: CharArray, rss: Boolean): Boolean
     external fun webBack(custom: Boolean, canGoBack: Boolean, history: Int, fullscreen: Boolean): Int
-    external fun webViewString(json: CharArray, trimQuotes: Boolean): String?
+    external fun webViewString(json: CharArray, trimQuotes: Boolean): CharArray?
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
     external fun listPrefix(rule: CharArray, rss: Boolean): Int
     external fun sourcePage(count: Int, first: Boolean, seen: Boolean, nextChapter: Boolean): Int
@@ -146,6 +146,7 @@ internal object NativeCore {
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int
     external fun artwork(width: Int, height: Int, targetWidth: Int, targetHeight: Int, fit: Boolean): IntArray?
+    external fun filterBitmap(input: android.graphics.Bitmap, output: android.graphics.Bitmap, radius: Int): Boolean
     external fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int
     external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
     external fun imageCacheMb(value: Int): Int
@@ -209,6 +210,7 @@ internal object NativeCore {
     ): CharArray?
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean, extraBreaks: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean, foldLongS: Boolean): Boolean
+    external fun unescapeHtml4(input: CharArray): CharArray?
     external fun formatHtml(
         text: CharArray, keepImages: Boolean, unicode: Boolean, unicodeDigits: Boolean
     ): CharArray?

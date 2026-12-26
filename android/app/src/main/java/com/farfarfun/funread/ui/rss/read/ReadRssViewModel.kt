@@ -23,7 +23,6 @@ import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.writeBytes
 import kotlinx.coroutines.Dispatchers.IO
-import java.util.Date
 
 
 class ReadRssViewModel(application: Application) : BaseViewModel(application) {
@@ -107,7 +106,7 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
     fun saveImage(webPic: String?, uri: Uri) {
         webPic ?: return
         execute {
-            val fileName = "${AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))}.jpg"
+            val fileName = "${AppConst.fileNameFormat(System.currentTimeMillis())}.jpg"
             val byteArray = webData2bitmap(webPic) ?: throw NoStackTraceException("NULL")
             uri.writeBytes(context, fileName, byteArray)
         }.onError {

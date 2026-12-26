@@ -57,7 +57,7 @@ import com.farfarfun.funread.utils.isDataUrl
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toReadPfd
 import kotlinx.coroutines.runBlocking
-import org.apache.commons.text.StringEscapeUtils
+import com.farfarfun.funread.utils.unescapeHtml4
 import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -157,7 +157,7 @@ object LocalBook {
             content ?: return null
             if (content.indexOf('&') > -1) {
                 content = content.replace("&lt;img", "&lt; img", true)
-                return StringEscapeUtils.unescapeHtml4(content)
+                return unescapeHtml4(content)
             }
         }
 

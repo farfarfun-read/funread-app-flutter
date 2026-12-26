@@ -1,6 +1,8 @@
 mod aloud;
 mod api;
 mod backup;
+#[cfg(target_os = "android")]
+mod bitmap;
 mod book_type;
 mod chapters;
 mod charset;

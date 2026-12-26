@@ -17,6 +17,7 @@ pub(crate) mod epub_write;
 mod favorites;
 pub(crate) mod font;
 pub(crate) mod html;
+mod html4;
 pub(crate) mod images;
 pub(crate) mod imports;
 mod keyboard;
@@ -29,6 +30,8 @@ pub(crate) mod page_motion;
 pub(crate) mod pages;
 pub(crate) mod paragraph;
 pub(crate) mod progress;
+#[cfg(any(test, target_os = "android"))]
+pub(crate) mod raster;
 pub(crate) mod rate;
 pub(crate) mod reader_settings;
 mod records;

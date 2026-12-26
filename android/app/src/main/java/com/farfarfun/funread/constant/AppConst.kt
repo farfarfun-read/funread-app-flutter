@@ -7,11 +7,18 @@ import androidx.annotation.Keep
 import cn.hutool.crypto.digest.DigestUtil
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.help.update.AppVariant
-import org.apache.commons.lang3.time.FastDateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import splitties.init.appCtx
 
+// Use the device calendar and timezone, with ASCII digits for scripted values and filenames.
+internal fun localTimestamp(pattern: String): (Long) -> String {
+    val format = SimpleDateFormat(pattern, Locale.ROOT).apply { calendar = Calendar.getInstance() }
+    return { millis -> synchronized(format) { format.format(millis) } }
+}
+
 @Suppress("ConstPropertyName")
-@SuppressLint("SimpleDateFormat")
 object AppConst {
 
     const val APP_TAG = "FunRead"
@@ -30,17 +37,9 @@ object AppConst {
         "AD73F8E611C595B1F41818AAC47E6795CE3283ECBC2C984321DCF812491DB827"
     private const val BETA_SIGNATURE = ""
 
-    val timeFormat: FastDateFormat by lazy {
-        FastDateFormat.getInstance("HH:mm")
-    }
-
-    val dateFormat: FastDateFormat by lazy {
-        FastDateFormat.getInstance("yyyy/MM/dd HH:mm")
-    }
-
-    val fileNameFormat: FastDateFormat by lazy {
-        FastDateFormat.getInstance("yy-MM-dd-HH-mm-ss")
-    }
+    val timeFormat by lazy { localTimestamp("HH:mm") }
+    val dateFormat by lazy { localTimestamp("yyyy/MM/dd HH:mm") }
+    val fileNameFormat by lazy { localTimestamp("yy-MM-dd-HH-mm-ss") }
 
     const val imagePathKey = "imagePath"
 

@@ -11,5 +11,6 @@ internal fun cookieFields(cookie: String): MutableMap<String, String> {
     return result
 }
 
-internal fun decodeWebViewString(json: String, trimQuotes: Boolean) =
+internal fun webViewContent(json: String, trimQuotes: Boolean = false) = requireNotNull(
     NativeCore.webViewString(json.toCharArray(), trimQuotes)
+) { "Invalid Unicode escape in WebView result" }.concatToString()
