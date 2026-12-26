@@ -121,8 +121,11 @@ class MigrationTest {
             checkNotNull(AppDatabase::class.java.cast(builder.build()))
         } else AppDatabase(context, name, false)
         try {
-            val db = try {
-                room.openHelper.writableDatabase
+            try {
+                room.inspectFile(name) { db ->
+                    assertEquals(75, db.version)
+                    db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
+                }
             } catch (error: RuntimeException) {
                 val matches = if (unsupported || version == 16) error is IllegalStateException else error is SQLiteException
                 if (!matches || expected == null || !error.message.orEmpty().contains(expected, true)) throw error
@@ -131,8 +134,6 @@ class MigrationTest {
                 return "failed as in v1.3.1 ($expected), schema and progress retained"
             }
             check(expected == null) { "Expected rejection of schema $version" }
-            assertEquals(75, db.version)
-            db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
             val book = room.bookDao.getBook(url)
             if (version < 10) {
                 check(book == null)

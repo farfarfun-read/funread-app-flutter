@@ -195,7 +195,7 @@ dependencies {
     implementation(libs.splitties.appctx)
     implementation(libs.splitties.systemservices)
 
-    implementation(libs.sqlite.framework)
+    androidTestImplementation(libs.sqlite.framework)
     androidTestImplementation(libs.room.runtime)
     androidTestImplementation(libs.room.testing)
 

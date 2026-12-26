@@ -9,6 +9,7 @@ mod codec;
 mod color;
 mod complete;
 mod content;
+mod database;
 mod document;
 mod encoding;
 mod epub;

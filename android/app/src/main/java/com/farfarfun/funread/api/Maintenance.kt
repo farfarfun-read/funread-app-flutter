@@ -22,5 +22,5 @@ internal object MaintenanceApi {
         appCtx.getDir("hws_webview", Context.MODE_PRIVATE)
     )
 
-    fun shrinkDatabase() = appDb.openHelper.writableDatabase.execSQL("VACUUM")
+    fun shrinkDatabase() = appDb.vacuum()
 }

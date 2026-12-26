@@ -1,6 +1,31 @@
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+// Schema 75. Reopening must preserve user names, positions and hidden groups.
+const DATABASE_OPEN: [&str; 5] = [
+    r#"INSERT OR IGNORE INTO book_groups(groupId,groupName,"order",enableRefresh,show) VALUES
+        (-1,'全部',-10,1,1),(-2,'本地',-9,0,1),(-3,'音频',-8,1,1),
+        (-4,'网络未分组',-7,1,1),(-5,'本地未分组',-6,1,0),(-11,'更新失败',-1,1,1)"#,
+    "UPDATE book_sources SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE rssSources SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE httpTTS SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE httpTTS SET concurrentRate='0' WHERE concurrentRate IS NULL",
+];
+
+mod store;
+pub(crate) use store::Store;
+
+struct Catalog {
+    version: i32,
+    identity: String,
+    create: Vec<String>,
+    tracking: Vec<String>,
+    queries: BTreeMap<String, String>,
+}
+
+static CATALOG: LazyLock<Option<Catalog>> = LazyLock::new(catalog);
 
 // The exported 75 schema, including its identity and the exact view text, is the only creation path.
 const SCHEMA: &str =
@@ -103,7 +128,7 @@ fn statements(table: &Entity, queries: &mut BTreeMap<String, String>) -> Option<
     Some(())
 }
 
-pub(super) fn catalog() -> Option<String> {
+fn catalog() -> Option<Catalog> {
     let root: Value = serde_json::from_str(SCHEMA).ok()?;
     let schema = &root["database"];
     let tables: Vec<Entity> = serde_json::from_value(schema["entities"].clone()).ok()?;
@@ -137,53 +162,28 @@ pub(super) fn catalog() -> Option<String> {
     for setup in schema["setupQueries"].as_array()? {
         create.push(setup.as_str()?.to_owned());
     }
-    Some(
-        json!({
-            "version":schema["version"],"identity":schema["identityHash"],
-            "create":create,"open":super::DATABASE_OPEN,"tracking":tracking,"queries":queries,
-        })
-        .to_string(),
-    )
+    Some(Catalog {
+        version: schema["version"].as_i64()?.try_into().ok()?,
+        identity: schema["identityHash"].as_str()?.to_owned(),
+        create,
+        tracking,
+        queries,
+    })
 }
 
 #[test]
 fn schema_keeps_primary_key_order_and_binds_values_separately() {
-    let data: Value = serde_json::from_str(&catalog().unwrap()).unwrap();
-    assert_eq!(data["version"], 75);
-    assert_eq!(data["tracking"].as_array().unwrap().len(), 64);
-    let queries = &data["queries"];
+    let data = CATALOG.as_ref().unwrap();
+    assert_eq!(data.version, 75);
+    assert_eq!(data.tracking.len(), 64);
+    let queries = &data.queries;
     assert_eq!(
         queries["readRecord.delete"],
         "DELETE FROM [readRecord] WHERE [deviceId]=? AND [bookName]=?"
     );
-    assert!(
-        queries["replace_rules.insert"]
-            .as_str()
-            .unwrap()
-            .contains("nullif(?,0)")
-    );
-    assert!(
-        queries["chapters.update"]
-            .as_str()
-            .unwrap()
-            .ends_with("WHERE [url]=?1 AND [bookUrl]=?5")
-    );
-    assert!(
-        queries["Book.saveReaderProgress"]
-            .as_str()
-            .unwrap()
-            .contains("durChapterTime <= ?")
-    );
-    assert!(
-        queries["servers.updateReplace"]
-            .as_str()
-            .unwrap()
-            .starts_with("UPDATE OR REPLACE")
-    );
-    assert!(
-        queries["rssStars.insertIgnore"]
-            .as_str()
-            .unwrap()
-            .starts_with("INSERT OR IGNORE")
-    );
+    assert!(queries["replace_rules.insert"].contains("nullif(?,0)"));
+    assert!(queries["chapters.update"].ends_with("WHERE [url]=?1 AND [bookUrl]=?5"));
+    assert!(queries["Book.saveReaderProgress"].contains("durChapterTime <= ?"));
+    assert!(queries["servers.updateReplace"].starts_with("UPDATE OR REPLACE"));
+    assert!(queries["rssStars.insertIgnore"].starts_with("INSERT OR IGNORE"));
 }

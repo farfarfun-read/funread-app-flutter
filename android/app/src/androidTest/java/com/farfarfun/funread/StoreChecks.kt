@@ -4,32 +4,62 @@ import android.content.Context
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.data.entities.ReadRecord
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
+
+// Never have two SQLite runtimes holding locks on the same database file.
+internal fun <T> AppDatabase.inspectFile(
+    name: String = AppDatabase.DATABASE_NAME,
+    inspect: (SupportSQLiteDatabase) -> T
+): T = synchronized(this) {
+    if (RoomDatabase::class.java.isInstance(this)) {
+        val original = checkNotNull(RoomDatabase::class.java.cast(this))
+        return@synchronized inspect(original.openHelper.writableDatabase)
+    }
+    open()
+    close()
+    val callback = object : SupportSQLiteOpenHelper.Callback(75) {
+        override fun onConfigure(db: SupportSQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
+        override fun onCreate(db: SupportSQLiteDatabase) = error("Missing fixture database")
+        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+            error("Unexpected schema $oldVersion")
+        override fun onCorruption(db: SupportSQLiteDatabase) = error("Corrupt fixture")
+    }
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val config = SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(callback).build()
+    FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+        helper.setWriteAheadLoggingEnabled(true)
+        inspect(helper.writableDatabase)
+    }
+}
 
 internal fun verifyStore(context: Context) {
     val name = "fixture-transactions.db"
     context.deleteDatabase(name)
     try {
         AppDatabase(context, name, false).use { store ->
-            val db = store.openHelper.writableDatabase
-            val queries = JSONObject(checkNotNull(NativeCore.appJson(NativeCore.DATABASE_OPEN, byteArrayOf()))
-                .decodeToString()).getJSONObject("queries")
-            for (key in queries.keys()) {
-                val sql = queries.getString(key).replace("?*", "?,?")
-                try {
-                    db.query("EXPLAIN $sql").use { check(it.moveToFirst()) }
-                } catch (e: Exception) {
-                    throw AssertionError("Could not prepare $key", e)
+            store.validate()
+            val titles = listOf("甲", "乙", "一", "三", "雪😀", "Zebra", "Äpfel", "Book")
+            store.readRecordDao.insert(*titles.map { ReadRecord("phone", it, 4294967298L) }.toTypedArray())
+            val expected = store.inspectFile(name) { db ->
+                db.query("SELECT bookName FROM readRecord ORDER BY bookName COLLATE LOCALIZED").use {
+                    buildList { while (it.moveToNext()) add(it.getString(0)) }
                 }
             }
+            assertEquals(titles.size, expected.size)
+            assertEquals(expected, store.readRecordDao.allShow.map { it.bookName })
+            assertEquals(titles.size * 4294967298L, store.readRecordDao.allTime)
 
             val url = "file://transaction/雪😀"
             val book = Book(bookUrl = url, name = "A ',?%雪", author = "Test", durChapterPos = 205)

@@ -118,7 +118,7 @@ internal fun checkRssArticles() = runBlocking {
         releaseBody.countDown()
         release.countDown()
         server.stop()
-        appDb.openHelper.writableDatabase.execSQL("DELETE FROM rssReadRecords WHERE record = ?", arrayOf(link))
+        appDb.inspectFile { it.execSQL("DELETE FROM rssReadRecords WHERE record = ?", arrayOf(link)) }
         articles.delete(origin)
         appDb.rssStarDao.delete(origin)
         sources.delete(origin)

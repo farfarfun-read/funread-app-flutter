@@ -795,3 +795,5 @@
 | 整段排版、ZIP 与 WebDAV | Rust 批量计算中文断行、缩进、字距、换栏和换页，接管备份及阅读样式 ZIP、日志和直链压缩、WebDAV 目录解析。删除通用 ZipUtils、过时的 EPUB 复制、排版合并回退及无调用的 Cronet 拦截器 | 增加 256 组宿主逐行对照、CRC 和路径检查、取消、命名空间及异源目录过滤。待合批验证 |
 | [2cd3c8a5 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51991792122) | Rust 273 项、Flutter 170 项、静态检查、APK、两个浏览器和新装 81 项通过。宿主通过 292/294，设备分组通过 10/12。双击、拖动、旋转尺寸通过，放大图仍差 613 像素。原版热启动有两份报告的章节字数从 3750 变为 3759 | 分离同名 JVM 测试文件。图片跨边缘时保留有符号距离并对齐限位取整。正文回放等待文件和字数都写入后再复原，核对恢复后的字数 |
 | 数据库 | 移除生产 Room 插件、运行库和注解。Rust 接管 21 张表及视图、索引、查询和写入语句。AndroidX SQLite 负责连接、参数、行读取和事务。用临时触发器跟踪级联变更，提交后按表通知 | 保留 75 版新旧库对照和旧库拒绝检查。新增所有语句预编译、列表参数、外键级联、回滚和通知检查。待合批验证 |
+| [c05973d9 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51994211547) | Rust、Flutter、宿主、应用和测试 APK、签名、独立浏览器通过。原版设备回放在 Room 调用 SQLiteStatement.getBoolean 时出现 AbstractMethodError，首次启动失败导致后续数据和截图缺失 | 将 Room 和 AndroidX SQLite 一并移入设备测试。新库检查在读取原版数据之前执行，保留全量原版回放和升级对比 |
+| Rust 数据库 | 连接、WAL、参数绑定、游标遍历、批量写入、嵌套事务、级联变更跟踪、默认键盘和 VACUUM 移入 Rust。Android 提供 ICU 排序和对象转换 | 新增全量语句预编译、64 位数、Unicode、排序、回滚、旧版与结构异常检查。只缓存固定版本参照 APK，使用当次调试证书重签，失败则从固定提交构建。待合批验证 |

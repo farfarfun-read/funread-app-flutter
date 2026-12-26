@@ -373,7 +373,8 @@ internal object NativeCore {
     const val RELEASE_ASSETS = 6
     const val KEYBOARD_EDIT = 8
     const val SOURCE_DRAFT = 10
-    const val DATABASE_OPEN = 11
+    external fun openStore(path: String, defaults: Boolean, locale: String, collator: android.icu.text.Collator): Long
+    external fun store(handle: Long, action: String, key: String, input: ByteArray): ByteArray
     const val DAV_LIST = 12
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?

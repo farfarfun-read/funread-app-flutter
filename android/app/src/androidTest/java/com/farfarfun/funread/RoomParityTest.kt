@@ -102,70 +102,73 @@ class RoomParityTest {
             checkNotNull(AppDatabase::class.java.cast(Room.databaseBuilder(context, reference, name).build()))
         } else AppDatabase(context, name, false)
         try {
-            val db = room.openHelper.writableDatabase
-            assertEquals(75, db.version)
-            fun report(sql: String) {
-                db.query(sql).use { cursor ->
-                    appendLine(sql)
-                    appendLine(cursor.columnNames.contentToString())
-                    while (cursor.moveToNext()) {
-                        appendLine((0 until cursor.columnCount).joinToString("|") { i ->
-                            if (cursor.isNull(i)) "null" else "${cursor.getType(i)}:${cursor.getString(i)}"
-                        })
+            val position = room.inspectFile(name) { db ->
+                assertEquals(75, db.version)
+                fun report(sql: String) {
+                    db.query(sql).use { cursor ->
+                        appendLine(sql)
+                        appendLine(cursor.columnNames.contentToString())
+                        while (cursor.moveToNext()) {
+                            appendLine((0 until cursor.columnCount).joinToString("|") { i ->
+                                if (cursor.isNull(i)) "null" else "${cursor.getType(i)}:${cursor.getString(i)}"
+                            })
+                        }
                     }
                 }
-            }
-            fun count(table: String) = db.query("select count(*) from [$table]").use {
-                check(it.moveToFirst())
-                it.getInt(0)
-            }
-            report("select type,name,sql from sqlite_master where type in ('table','view','index') order by type,name")
-            report("select * from room_master_table order by id")
-            for (table in tables) {
-                if (seed) {
-                    for (row in 2 downTo 1) db.insert("[$table]", SQLiteDatabase.CONFLICT_ABORT, fixture(db, table, row))
+                fun count(table: String) = db.query("select count(*) from [$table]").use {
+                    check(it.moveToFirst())
+                    it.getInt(0)
                 }
-                assertEquals(table, 2, count(table))
-                report("pragma table_info([$table])")
-                report("pragma foreign_key_list([$table])")
-                report("pragma index_list([$table])")
-                report("select * from [$table] order by rowid")
-                try {
-                    db.insert("[$table]", SQLiteDatabase.CONFLICT_ABORT, fixture(db, table, 1))
-                    error("Duplicate accepted in $table")
-                } catch (_: SQLiteConstraintException) {
+                report("select type,name,sql from sqlite_master where type in ('table','view','index') order by type,name")
+                report("select * from room_master_table order by id")
+                for (table in tables) {
+                    if (seed) {
+                        for (row in 2 downTo 1) db.insert("[$table]", SQLiteDatabase.CONFLICT_ABORT, fixture(db, table, row))
+                    }
                     assertEquals(table, 2, count(table))
+                    report("pragma table_info([$table])")
+                    report("pragma foreign_key_list([$table])")
+                    report("pragma index_list([$table])")
+                    report("select * from [$table] order by rowid")
+                    try {
+                        db.insert("[$table]", SQLiteDatabase.CONFLICT_ABORT, fixture(db, table, 1))
+                        error("Duplicate accepted in $table")
+                    } catch (_: SQLiteConstraintException) {
+                        assertEquals(table, 2, count(table))
+                    }
                 }
-            }
-            report("select * from book_sources_part order by bookSourceUrl")
-            assertEquals(2, count("book_sources_part"))
-            db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
-            appendLine(daoRows(room))
-            for (statement in listOf(
-                "update books set name = 'same', author = 'same'",
-                "update chapters set [index] = 1",
-                "update chapters set bookUrl = 'missing'",
-                "update searchBooks set origin = 'missing'"
-            )) {
+                report("select * from book_sources_part order by bookSourceUrl")
+                assertEquals(2, count("book_sources_part"))
+                db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
+                val daoPosition = length
+                for (statement in listOf(
+                    "update books set name = 'same', author = 'same'",
+                    "update chapters set [index] = 1",
+                    "update chapters set bookUrl = 'missing'",
+                    "update searchBooks set origin = 'missing'"
+                )) {
+                    try {
+                        db.execSQL(statement)
+                        error("Constraint not enforced for $statement")
+                    } catch (_: SQLiteConstraintException) {
+                        appendLine("Rejected $statement")
+                    }
+                }
+                db.beginTransaction()
                 try {
-                    db.execSQL(statement)
-                    error("Constraint not enforced for $statement")
-                } catch (_: SQLiteConstraintException) {
-                    appendLine("Rejected $statement")
+                    db.execSQL("delete from books")
+                    assertEquals(0, count("chapters"))
+                    assertEquals(2, count("searchBooks"))
+                    db.execSQL("delete from book_sources")
+                    assertEquals(0, count("searchBooks"))
+                    assertEquals(0, count("book_sources_part"))
+                } finally {
+                    db.endTransaction()
                 }
+                for (table in tables) assertEquals(table, 2, count(table))
+                daoPosition
             }
-            db.beginTransaction()
-            try {
-                db.execSQL("delete from books")
-                assertEquals(0, count("chapters"))
-                assertEquals(2, count("searchBooks"))
-                db.execSQL("delete from book_sources")
-                assertEquals(0, count("searchBooks"))
-                assertEquals(0, count("book_sources_part"))
-            } finally {
-                db.endTransaction()
-            }
-            for (table in tables) assertEquals(table, 2, count(table))
+            insert(position, daoRows(room) + "\n")
         } finally {
             room.close()
         }
@@ -175,13 +178,14 @@ class RoomParityTest {
     fun reopenAndCompare() {
         val phase = InstrumentationRegistry.getArguments().getString("roomPhase")
         assumeTrue(phase == "original" || phase == "upgrade")
+        val fresh = if (phase == "upgrade") {
+            verifyStore(context)
+            snapshot("fixture-new.db", true).also {
+                File(context.filesDir, "room-fresh.txt").writeText(it)
+            }
+        } else null
         val report = snapshot("fixture-75.db", phase == "original")
         File(context.filesDir, "room-$phase.txt").writeText(report)
-        if (phase == "upgrade") {
-            val fresh = snapshot("fixture-new.db", true)
-            File(context.filesDir, "room-fresh.txt").writeText(fresh)
-            assertEquals(fresh, report)
-            verifyStore(context)
-        }
+        if (fresh != null) assertEquals(fresh, report)
     }
 }

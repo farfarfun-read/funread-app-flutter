@@ -160,9 +160,10 @@ jobs:
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/debug
         run: |
+          set -o pipefail
           ./gradlew ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} --stacktrace --continue --build-cache \
             :app:assembleAppDebug :app:assembleAppDebugAndroidTest :app:testAppDebugUnitTest \
-            :modules:rhino:testDebugUnitTest
+            :modules:rhino:testDebugUnitTest :app:signingReport | tee "$RUNNER_TEMP/build.log"
       - name: Check packaged offline web assets and native libraries
         id: packaged
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
@@ -206,19 +207,34 @@ jobs:
           path: build/app/outputs/apk/app/debug/*.apk
           if-no-files-found: error
           retention-days: 5
-      - name: Build original v1.3.1 and check the shared debug certificate
+      - uses: actions/cache@v5
+        if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
+        with:
+          path: ${{ runner.temp }}/reference.apk
+          key: original-v2-${{ runner.os }}-${{ hashFiles('.github/scripts/reference.sh', 'android/settings.gradle') }}
+      - name: Prepare original v1.3.1 and check all three debug certificates
         if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
         id: original
         run: |
-          bash .github/scripts/reference.sh
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           original="$RUNNER_TEMP/original-universal.apk"
           certificate() {
             "$signer" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
           }
-          actual=$(certificate "$original")
           expected=$(certificate build/app/outputs/apk/app/debug/*.apk)
-          [[ -n "$actual" && "$actual" == "$expected" ]]
+          [[ -n "$expected" && "$expected" == "$(certificate build/app/outputs/apk/androidTest/app/debug/*.apk)" ]]
+          cached="$RUNNER_TEMP/reference.apk"
+          store=$(awk '/^Variant:/ { debug=($2=="appDebug") } debug && /^Store: / { sub(/^Store: /,""); print; exit }' "$RUNNER_TEMP/build.log")
+          if [[ -f "$cached" && -f "$store" ]] &&
+             "$signer" sign --ks "$store" --ks-key-alias androiddebugkey --ks-pass pass:android \
+               --key-pass pass:android --out "$original" "$cached" &&
+             [[ "$(certificate "$original")" == "$expected" ]]; then
+            echo 'Reused the pinned reference APK'
+          else
+            bash .github/scripts/reference.sh
+            [[ "$(certificate "$original")" == "$expected" ]]
+            cp "$original" "$cached"
+          fi
       # All three APKs must be signed by this runner's debug key.
       - name: Collect device fixtures
         id: collect

@@ -2,7 +2,6 @@ package com.farfarfun.funread.help
 
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.data.entities.KeyboardAssist
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.TxtTocRule
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -26,5 +25,4 @@ object DefaultData {
     val rssSources by lazy { rules<RssSource>("rssSources.json") }
     val coverRule by lazy { GSON.fromJsonObject<BookCover.CoverRule>(asset("coverRule.json")).getOrThrow() }
     val dictRules by lazy { rules<DictRule>("dictRules.json") }
-    val keyboardAssists by lazy { rules<KeyboardAssist>("keyboardAssists.json") }
 }

@@ -1,13 +1,19 @@
 package com.farfarfun.funread.data.dao
 
-import android.database.Cursor
+import org.json.JSONArray
 import com.farfarfun.funread.data.entities.*
 
 private val bookConfig = Book.Converters()
 private val sourceRule = BookSource.Converters()
 
-internal class Row(private val cursor: Cursor) {
-    private val columns = cursor.columnNames.withIndex().associate { it.value.lowercase() to it.index }
+internal class Row(names: JSONArray) {
+    private val columns = (0 until names.length()).associateBy { names.getString(it).lowercase() }
+    private lateinit var cursor: JSONArray
+
+    fun <T> decode(values: JSONArray, read: Row.() -> T): T {
+        cursor = values
+        return read()
+    }
 
     private fun index(name: String) = columns.getValue(name.lowercase())
     private fun string(name: String) = index(name).let { if (cursor.isNull(it)) null else cursor.getString(it) }

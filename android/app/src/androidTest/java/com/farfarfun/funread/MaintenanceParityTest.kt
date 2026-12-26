@@ -36,11 +36,14 @@ class MaintenanceParityTest {
             File(context.getDir(it, Context.MODE_PRIVATE), "ci-web").apply { writeText("web") }
         }
         val keep = File(context.filesDir, "ci-keep").apply { writeText("keep") }
-        val db = appDb.openHelper.writableDatabase
-        db.execSQL("CREATE TABLE ci_maintenance (id INTEGER PRIMARY KEY, value BLOB)")
-        db.execSQL("INSERT INTO ci_maintenance VALUES (1, X'010203'), (2, zeroblob(524288))")
-        db.execSQL("DELETE FROM ci_maintenance WHERE id = 2")
-        fun scalar(sql: String) = db.query(sql).use { check(it.moveToFirst()); it.getString(0) }
+        appDb.inspectFile { db ->
+            db.execSQL("CREATE TABLE ci_maintenance (id INTEGER PRIMARY KEY, value BLOB)")
+            db.execSQL("INSERT INTO ci_maintenance VALUES (1, X'010203'), (2, zeroblob(524288))")
+            db.execSQL("DELETE FROM ci_maintenance WHERE id = 2")
+        }
+        fun scalar(sql: String) = appDb.inspectFile { db ->
+            db.query(sql).use { check(it.moveToFirst()); it.getString(0) }
+        }
         fun awaitResult(done: () -> Boolean) {
             val limit = SystemClock.elapsedRealtime() + 10000
             while (!done()) {
@@ -71,7 +74,7 @@ class MaintenanceParityTest {
             check(scalar("PRAGMA freelist_count") == "0")
             check(scalar("PRAGMA integrity_check") == "ok")
             check(scalar("SELECT hex(value) FROM ci_maintenance WHERE id = 1") == "010203")
-            db.execSQL("DROP TABLE ci_maintenance")
+            appDb.inspectFile { it.execSQL("DROP TABLE ci_maintenance") }
 
             confirm("clearWebViewData", R.string.clear_webview_data, R.string.sure_del)
             awaitResult { web.none { it.exists() } }
