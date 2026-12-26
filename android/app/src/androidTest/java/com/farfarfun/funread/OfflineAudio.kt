@@ -29,6 +29,28 @@ import org.junit.Assert.assertEquals
 
 internal fun audioFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    if (InstrumentationRegistry.getArguments().getString("phase") == "upgrade") {
+        // Reopen the original player's saved position before starting a new loopback server.
+        val marker = context.filesDir.resolve("ci-audio-position")
+        val (url, millis) = marker.readLines()
+        val saved = checkNotNull(appDb.bookDao.getBook(url))
+        val position = millis.toInt()
+        try {
+            assertEquals(position, saved.durChapterPos)
+            assertEquals(120000L, appDb.bookChapterDao.getChapter(url, 0)?.end)
+            val intent = Intent(context, AudioPlayActivity::class.java).putExtra("bookUrl", url)
+            ActivityScenario.launch<AudioPlayActivity>(intent).use {
+                val elapsed = "%02d:%02d".format(java.util.Locale.ROOT, position / 60000, position / 1000 % 60)
+                expectVisible(saved.name, "Chapter A", elapsed, "02:00")
+                it.onActivity { assertEquals(position, AudioPlay.durChapterPos) }
+            }
+        } finally {
+            appDb.bookChapterDao.delByBook(url)
+            appDb.bookDao.delete(saved)
+            marker.delete()
+        }
+    }
     val wav = instrumentation.context.assets.open("ci.wav").use { it.readBytes() }
     val requests = ConcurrentLinkedQueue<String>()
     val server = object : NanoHTTPD("127.0.0.1", 0) {
@@ -94,6 +116,7 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
     val chapter = BookChapter(bookUrl = url, url = "$origin/chapter", title = "Chapter A", end = 3661987L)
     check(appDb.bookDao.getBook(url) == null)
     check(appDb.bookSourceDao.getBookSource(origin) == null)
+    var retain = false
     try {
         appDb.bookSourceDao.insert(source)
         appDb.bookDao.insert(book)
@@ -163,14 +186,22 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
             expectLock(false)
             assertEquals(120000L, appDb.bookChapterDao.getChapter(url, 0)?.end)
             await("save") { appDb.bookDao.getBook(url)?.durChapterPos == AudioPlay.durChapterPos }
+            if (InstrumentationRegistry.getArguments().getString("phase") == "warm") {
+                val position = AudioPlay.durChapterPos
+                check(position in 12346..119999)
+                context.filesDir.resolve("ci-audio-position").writeText("$url\n$position")
+                retain = true
+            }
         }
     } finally {
         AudioPlay.stop()
         if (checkLocks) {
             if (original == null) prefs.edit().remove(key).apply() else context.putPrefBoolean(key, original)
         }
-        appDb.bookChapterDao.delByBook(url)
-        appDb.bookDao.delete(book)
+        if (!retain) {
+            appDb.bookChapterDao.delByBook(url)
+            appDb.bookDao.delete(book)
+        }
         appDb.bookSourceDao.delete(source)
         BookHelp.clearCache(book)
     }

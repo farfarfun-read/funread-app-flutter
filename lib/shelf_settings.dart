@@ -34,7 +34,7 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
         if (mounted) {
           setState(() {
             _config = c;
-            _values = c['values'];
+            _values = Int32List.fromList(c['values'] as Int32List);
             _busy = false;
             _error = null;
           });

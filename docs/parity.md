@@ -121,8 +121,10 @@
 
 验证启动条件、通知、取消、重试、无前台界面时的行为以及回收。
 
+[1b35360e 缓存服务回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51893397220/job/160443877361) 在 API 35 的四轮服务登记和书源报告一致。验证了本地书不启动，已缓存内容和卷名跳过，前台通知取消后保留旧正文，再次下载和空响应重试。最后一个页面关闭后下载完成，服务停止、通知和队列清空，下一进程及覆盖升级后能读回。未模拟下载中强杀进程。
+
 - [ ] `.service.CheckSourceService` `foregroundServiceType=dataSync`
-- [ ] `.service.CacheBookService` `foregroundServiceType=dataSync`
+- [x] `.service.CacheBookService` `foregroundServiceType=dataSync`
 - [ ] `.service.ExportBookService` `foregroundServiceType=dataSync`
 - [ ] `.service.WebService` `foregroundServiceType=dataSync`
 - [ ] `.service.WebTileService` `exported=true` `permission=android.permission.BIND_QUICK_SETTINGS_TILE`
@@ -134,6 +136,8 @@
 ## 接收器与 Provider（4）
 
 检查权限、导出范围和数据访问边界。
+
+[1b35360e 复验](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51893397220/job/160443877361) 已修复此前媒体键抬起时继续传递的回归。四轮 components 报告相同，缺少按键时后续接收器收到广播，播放暂停、上一首和下一首的按下和抬起均中止传递。
 
 [9f94415 的 API 35 四轮系统组件对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49423051714) 中，原版、重启、热启与覆盖升级的 components 报告一致。三个 Provider 均启用且不导出，无读写权限声明，仅 FileProvider 允许临时授权。ReaderProvider 的 16 条内部路径另有对照。FileProvider 五个根目录都验证了文件名、MIME、大小、内容和另一 UID 的拒绝、只读授权、撤销，noBackup 路径被拒绝。Startup 的五项初始化元数据一致。均沿用 Android 组件。媒体按键和九个服务在这轮只检查了注册信息。
 

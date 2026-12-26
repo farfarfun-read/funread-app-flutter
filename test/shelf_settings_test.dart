@@ -11,9 +11,12 @@ void main() {
       const channel = MethodChannel('funread/shelfSettings');
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
+      // The engine delivers platform replies as read-only bytes.
+      const codec = StandardMethodCodec();
+      messenger.setMockMessageHandler(channel.name, (message) async {
+        final call = codec.decodeMethodCall(message);
         if (call.method == 'config') {
-          return {
+          return codec.encodeSuccessEnvelope({
             'background': 0xffffffff, 'card': 0xffffffff, 'text': 0xff000000,
             'accent': 0xff112233, 'primary': 0xff112233,
             'values': Int32List(7), 'groups': ['Tab', 'Folder'],
@@ -21,12 +24,12 @@ void main() {
             'sorts': ['time', 'latest', 'name', 'manual', 'both', 'author'],
             'switches': ['unread', 'date', 'pending', 'scroll'],
             'labels': {for (final key in ['title', 'group', 'view', 'sort', 'ok', 'cancel']) key: key},
-          };
+          }).asUnmodifiableView();
         }
         calls.add(call);
-        return null;
+        return codec.encodeSuccessEnvelope(null);
       });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(() => messenger.setMockMessageHandler(channel.name, null));
       await tester.pumpWidget(const MaterialApp(home: ShelfSettingsPanel()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tab'));
