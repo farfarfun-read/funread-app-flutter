@@ -14,13 +14,15 @@ import 'upload.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
   final standalone = <String, WidgetBuilder>{
+    '/bookSource': (_) => const Sources(book: true),
+    '/rssSource': (_) => const Sources(book: false),
     '/navigation': (_) => const ServiceNavigation(),
     '/uploadBook': (_) => const UploadBooks(),
   };
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
-    // A direct upload link must not initialize a separately configured remote shelf.
+    // Direct links to local tools must not load a separately configured remote shelf.
     onGenerateInitialRoutes: standalone.containsKey(Uri.base.fragment)
         ? (route) => [MaterialPageRoute<void>(settings: RouteSettings(name: route), builder: standalone[route]!)]
         : null,
@@ -28,8 +30,6 @@ void main() {
     routes: {
       ...standalone,
       '/chapter': (_) => const Chapter(),
-      '/bookSource': (_) => const Sources(book: true),
-      '/rssSource': (_) => const Sources(book: false),
     },
   ));
 }
@@ -57,7 +57,7 @@ class _ShelfState extends State<Shelf> {
   List<Json>? results;
   web.WebSocket? socket;
   String? error;
-  bool loading = true;
+  bool loading = true, opening = false;
 
   @override
   void initState() {
@@ -111,7 +111,9 @@ class _ShelfState extends State<Shelf> {
       error = null;
     });
     final ws = socket = web.WebSocket(service.socket('searchBook').toString());
-    ws.onopen = ((web.Event _) => ws.send(jsonEncode({'key': key}).toJS)).toJS;
+    ws.onopen = ((web.Event _) {
+      if (mounted && socket == ws) ws.send(jsonEncode({'key': key}).toJS);
+    }).toJS;
     ws.onmessage = ((web.MessageEvent event) {
       if (!mounted || ws != socket) return;
       try {
@@ -133,15 +135,22 @@ class _ShelfState extends State<Shelf> {
   }
 
   Future<void> open(Json book, {bool history = false}) async {
-    if (history && books.every((b) => b['bookUrl'] != book['bookUrl'])) {
-      search.text = book['name'];
-      online(search.text);
-      return;
+    if (opening) return;
+    if (history) {
+      final saved = books.where((b) => b['bookUrl'] == book['bookUrl']).firstOrNull;
+      if (saved == null) {
+        search.text = book['name'];
+        online(search.text);
+        return;
+      }
+      // A reused URL must not inherit an old preview's delete prompt or progress.
+      if (saved['name'] != book['name'] || saved['author'] != book['author']) book = saved;
     }
+    opening = true;
     try {
       if (!history && book.containsKey('respondTime')) await service.request('saveBook', book);
       if (!mounted) return;
-      selectBook(history ? {...book, 'isSeachBook': false} : book);
+      selectBook(book);
       await Navigator.pushNamed(context, '/chapter');
       if (!mounted) return;
       web.document.title = '书架';
@@ -152,6 +161,8 @@ class _ShelfState extends State<Shelf> {
       await load();
     } catch (e) {
       fail(e);
+    } finally {
+      opening = false;
     }
   }
 
@@ -162,8 +173,11 @@ class _ShelfState extends State<Shelf> {
   Color get secondary => Color(night ? 0xffa3aab8 : 0xff5a606c);
 
   Future<void> toggle() async {
-    setState(() => service.config['theme'] = night ? service.day : 6);
+    final wasNight = night;
     try {
+      await service.loadSettings();
+      if (!mounted) return;
+      setState(() => service.setTheme(wasNight ? service.day : 6));
       await service.request('saveReadConfig', service.config);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -189,7 +203,7 @@ class _ShelfState extends State<Shelf> {
             problem = null;
           });
           try {
-            await candidate.loadSettings();
+            await candidate.request('getReadConfig');
             if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx, candidate.base);
           } catch (_) {
             if (ctx.mounted) update(() {
@@ -230,9 +244,10 @@ class _ShelfState extends State<Shelf> {
       Material(color: Color(empty ? 0xfffdf6ec : 0xffe8f0ff),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4),
           side: BorderSide(color: Color(empty ? 0xfffaecd8 : 0xffc0d6ff))),
-        child: InkWell(onTap: tap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
+        child: Semantics(container: true, button: !empty, child: InkWell(onTap: tap,
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
           child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, height: 18/13, color: Color(empty ? 0xffe6a23c : 0xff105ffa)))))),
+            style: TextStyle(fontSize: 13, height: 18/13, color: Color(empty ? 0xffe6a23c : 0xff105ffa))))))),
     ]);
   }
 
@@ -254,10 +269,11 @@ class _ShelfState extends State<Shelf> {
       SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
         style: TextStyle(color: primary, fontSize: 14),
         onChanged: (value) => setState(() {
-          if (value.isEmpty) {
+          if (value.isEmpty && results != null) {
             socket?.close();
             socket = null;
             results = null;
+            error = null;
             loading = false;
           }
         }),

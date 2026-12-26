@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true ]]
+# Build the compatibility site from source. The v1.3.1 static snapshot fails at startup.
+(
+  cd android/modules/web
+  npx --yes --package=pnpm@9.15.9 -c 'pnpm install --frozen-lockfile && pnpm build'
+)
 cd browser
 sudo apt-get update -qq
 sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core

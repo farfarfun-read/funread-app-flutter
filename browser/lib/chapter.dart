@@ -37,7 +37,10 @@ class _ChapterState extends State<Chapter> {
   void initState() {
     super.initState();
     visibility = ((web.Event _) {
-      if (web.document.hidden) save();
+      if (web.document.hidden) {
+        flushSettings();
+        save();
+      }
     }).toJS;
     web.document.addEventListener('visibilitychange', visibility);
     keyboard = ((web.KeyboardEvent event) {
@@ -55,12 +58,24 @@ class _ChapterState extends State<Chapter> {
     web.window.addEventListener('keydown', keyboard);
     web.window.addEventListener('keyup', keyboard);
     scroll.addListener(onScroll);
+    if (name.trim().isEmpty || (session.getItem('bookUrl') ?? '').trim().isEmpty ||
+        session.getItem('bookAuthor') == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        notify('书籍信息为空，即将自动返回书架页面...');
+        Future<void>.delayed(const Duration(milliseconds: 500), () {
+          if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+        });
+      });
+      return;
+    }
     load(int.tryParse(session.getItem('chapterIndex') ?? '') ?? 0,
       position: int.tryParse(session.getItem('chapterPos') ?? '') ?? 0);
   }
 
   @override
   void dispose() {
+    flushSettings();
     web.document.removeEventListener('visibilitychange', visibility);
     web.window.removeEventListener('keydown', keyboard);
     web.window.removeEventListener('keyup', keyboard);
@@ -81,7 +96,6 @@ class _ChapterState extends State<Chapter> {
       });
     }
     try {
-      if (url.isEmpty) throw const FormatException('未选择书籍');
       if (chapters.isEmpty) {
         await service.loadSettings();
         chapters = (await service.request('getChapterList?url=$url') as List).cast<Json>();
@@ -295,6 +309,12 @@ class _ChapterState extends State<Chapter> {
   }
 
   Timer? pendingSave;
+
+  void flushSettings() {
+    if (pendingSave?.isActive != true) return;
+    pendingSave!.cancel();
+    saveSettings();
+  }
 
   void settings() {
     showDialog<void>(context: context, barrierColor: Colors.transparent, builder: (_) =>

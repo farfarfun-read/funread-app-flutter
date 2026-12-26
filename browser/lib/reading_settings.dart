@@ -32,8 +32,13 @@ class _ReadingSettingsState extends State<ReadingSettings> {
 
   void change(Json map, String key, Object value) {
     if (map[key] == value) return;
-    setState(() => map[key] = value);
-    if (key == 'theme' && value != 6) service.day = value as int;
+    setState(() {
+      if (key == 'theme') {
+        service.setTheme(value as int);
+      } else {
+        map[key] = value;
+      }
+    });
     widget.changed();
   }
 

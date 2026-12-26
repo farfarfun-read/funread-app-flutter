@@ -200,14 +200,13 @@ class _SourcesState extends State<Sources> {
         case '调试源':
         case '保存源':
           final item = copy(current);
-          if (action == '保存源') {
-            normalize(item);
-            if ([name, url, if (widget.book) 'bookSourceType'].any((key) => item[key] == null)) {
-              message('请检查<必填>项是否全部填写');
-              return;
-            }
-            current = copy(item);
+          if (action == '保存源') normalize(item);
+          if ([name, url].any((key) => item[key] is! String || (item[key] as String).trim().isEmpty) ||
+              action == '保存源' && widget.book && item['bookSourceType'] == null) {
+            message('请检查<必填>项是否全部填写');
+            return;
           }
+          if (action == '保存源') current = copy(item);
           await service.request('save$kind', item);
           if (!mounted) return;
           if (action == '调试源') {
@@ -219,7 +218,11 @@ class _SourcesState extends State<Sources> {
           sources = rows.values.toList();
           message('源《${item[name]}》已成功保存到「FunRead」', success: true);
         case '主题':
-          service.config['theme'] = night ? service.day : 6;
+          // Preserve the reader's font and spacing when opened directly without the shelf.
+          final wasNight = night;
+          await service.loadSettings();
+          if (!mounted) return;
+          setState(() => service.setTheme(wasNight ? service.day : 6));
           await service.request('saveReadConfig', service.config);
       }
     } catch (e) {
@@ -255,11 +258,12 @@ class _SourcesState extends State<Sources> {
     }
     final number = spec['type'] == 'Number';
     final choices = spec['array'] as List?;
+    final option = value is int ? value : value is String ? int.tryParse(value) : null;
     final input = switch (spec['type']) {
       'Boolean' => Align(alignment: Alignment.centerLeft, child: Switch(
         value: value == true, onChanged: (v) => setState(() => change(v)))),
       'Array' => DropdownButtonFormField<int>(
-        initialValue: value is int && value >= 0 && value < choices!.length ? value : null,
+        initialValue: option != null && option >= 0 && option < choices!.length ? option : null,
         hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
         decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
         icon: const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xffa8abb2)),

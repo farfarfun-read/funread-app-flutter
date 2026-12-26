@@ -302,6 +302,8 @@ def exercise(origin, fixture):
             with page.expect_response(origin + "/saveReadConfig") as result:
                 page.mouse.click(239, 55)
             assert result.value.json()["isSuccess"]
+            assert result.value.request.post_data_json["theme"] == 6
+            assert page.evaluate("localStorage.funread_web_dark") == "1"
             wait_file("ci-browser-book")
             if phase == "original":
                 open_flutter("")
@@ -322,16 +324,20 @@ def exercise(origin, fixture):
             assert not faults, faults
             if phase != "screens":
                 page.goto("about:blank")
-                with page.expect_event("pageerror") as error:
+                if phase == "original":
+                    with page.expect_event("pageerror") as error:
+                        page.goto(origin + "/vue/index.html#/")
+                    assert "Cannot access 'Be' before initialization" in str(error.value)
+                    page.screenshot(path=out / "vue-unmodified.png")
+                    assert len(faults) == 1, faults
+                    (out / "vue-startup.txt").write_text(faults.pop())
+                    diagnostic = True
+                    page.reload()
+                else:
                     page.goto(origin + "/vue/index.html#/")
-                assert "Cannot access 'Be' before initialization" in str(error.value)
-                page.screenshot(path=out / "vue-unmodified.png")
-                assert len(faults) == 1, faults
-                (out / "vue-startup.txt").write_text(faults.pop())
-                diagnostic = True
-                page.reload()
                 item = page.locator(".book").filter(has_text="离线山海")
                 expect(item).to_contain_text("第二章")
+                expect(page.locator(".index-wrapper.night")).to_be_visible()
                 page.screenshot(path=out / "vue-shelf.png")
                 item.click()
                 expect(page.locator(".chapter")).to_contain_text("缓存第二章😀")

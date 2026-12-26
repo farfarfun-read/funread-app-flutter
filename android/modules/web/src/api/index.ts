@@ -9,13 +9,18 @@ import API, {
 import ajax from './axios'
 import { validatorHttpUrl } from '@/utils/utils'
 
-import store, { useConnectionStore } from '@/store'
-
-const connectionStore = useConnectionStore(store)
+import { useConnectionStore } from '@/store/connectionStore'
 
 const FunReadApiResponseKeys: readonly string[] = ['isSuccess', 'errorMsg']
 
 const notification = ElMessage
+
+const connected = () => {
+  const connection = useConnectionStore()
+  connection.setConnectType('primary')
+  connection.setConnectStatus('已连接 ' + funread_http_entry_point)
+}
+
 /** Axios.Interceptor: check if resp is FunReadApiResponse*/
 const responseCheckInterceptor = (resp: AxiosResponse) => {
   let isFunReadApiResponse = true
@@ -40,8 +45,7 @@ const responseCheckInterceptor = (resp: AxiosResponse) => {
     notification.warning({ message: '后端返回内容格式错误', grouping: true })
     throw new Error()
   }
-  connectionStore.setConnectType('primary')
-  connectionStore.setConnectStatus('已连接 ' + funread_http_entry_point)
+  connected()
   return resp
 }
 
@@ -50,18 +54,16 @@ const axiosErrorInterceptor = (err: unknown) => {
     message: '后端连接失败，请检查趣读 Web 服务或者设置其它可用链接',
     grouping: true,
   })
-  connectionStore.setConnectType('danger')
-  connectionStore.setConnectStatus('连接异常')
+  const connection = useConnectionStore()
+  connection.setConnectType('danger')
+  connection.setConnectStatus('连接异常')
   throw err
 }
 // http全局
 ajax.interceptors.response.use(responseCheckInterceptor, axiosErrorInterceptor)
 // websocket
 setWebsocketOnError(axiosErrorInterceptor)
-setWebsocketOnMessage(() => {
-  connectionStore.setConnectType('primary')
-  connectionStore.setConnectStatus('已连接 ' + funread_http_entry_point)
-})
+setWebsocketOnMessage(connected)
 /**
  * 按照趣读的默认规则 解析 HTTP/WebSocket API 入口地址
  * @returns [http_url, webSocket_url]

@@ -16,17 +16,26 @@ Uri readEndpoint(String? url) {
 class Service {
   Service(this.base);
   final Uri base;
+  static const _darkKey = 'funread_web_dark';
   final Json config = {
-    'theme': 0, 'font': 0, 'fontSize': 18, 'readWidth': 800, 'infiniteLoading': false,
+    'theme': web.window.localStorage.getItem(_darkKey) == '1' ? 6 : 0,
+    'font': 0, 'fontSize': 18, 'readWidth': 800, 'infiniteLoading': false,
     'customFontName': '', 'jumpDuration': 1000, 'spacing': {'paragraph': 1, 'line': 0.8, 'letter': 0},
   };
   int day = 0;
+
+  void setTheme(int theme) {
+    config['theme'] = theme;
+    if (theme != 6) day = theme;
+    web.window.localStorage.setItem(_darkKey, theme == 6 ? '1' : '0');
+  }
 
   Future<dynamic> request(String path, [Object? body]) async {
     final url = base.resolve(path);
     if (url.origin != base.origin) throw const FormatException('地址错误');
     final options = body == null ? web.RequestInit() : web.RequestInit(
       method: 'POST', body: jsonEncode(body).toJS,
+      keepalive: path == 'saveReadConfig',
       headers: web.Headers()..set('Content-Type', 'application/json'),
     );
     final response = await web.window.fetch(url.toString().toJS, options).toDart.timeout(
@@ -82,7 +91,7 @@ class Service {
         // v1.3.1 keeps the defaults for an empty or malformed configuration.
       }
     }
-    if (config['theme'] is int && config['theme'] != 6) day = config['theme'];
+    setTheme(config['theme']);
   }
 
   Uri socket(String path) => base.replace(

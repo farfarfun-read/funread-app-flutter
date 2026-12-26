@@ -25,7 +25,7 @@ responses = {
 }
 
 
-def replay(browser, version, checkout, *, diagnostic):
+def replay(browser, version, checkout):
     assets = checkout / "android/app/src/main/assets/web/vue"
     pictures = []
     flutter = version == "flutter"
@@ -47,7 +47,7 @@ def replay(browser, version, checkout, *, diagnostic):
             if not flutter and path.startswith("/vue/"):
                 file = (assets / path[5:]).resolve()
                 if file.is_relative_to(assets.resolve()) and file.is_file():
-                    if diagnostic and file.name == "index-CXXNiQcN.js":
+                    if version == "original-diagnostic" and file.name == "index-CXXNiQcN.js":
                         return route.fulfill(body=diagnostic_bundle(file.read_text()), content_type="text/javascript")
                     return route.fulfill(path=file)
             if flutter and path == "/offline/getReadConfig":
@@ -232,6 +232,11 @@ def replay(browser, version, checkout, *, diagnostic):
     try:
         if flutter:
             page.set_default_timeout(30000)
+            page.goto(base + "/flutter/#/chapter")
+            page.wait_for_function("""() => location.hash !== '#/chapter' &&
+                [...document.querySelectorAll('flt-semantics')].some(n => n.textContent.includes('离线山海'))""")
+            assert not writes and not any(path in ("/getChapterList", "/getBookContent") for _, path in requests)
+            page.goto("about:blank")
             page.goto(base + "/flutter/#/")
             def frame(name, token):
                 for _ in range(150):
@@ -272,6 +277,7 @@ def replay(browser, version, checkout, *, diagnostic):
                     page.mouse.click(239, 55)
                 page.mouse.move(0, 0)
                 assert setting.value.post_data_json["theme"] == theme
+                assert page.evaluate("localStorage.funread_web_dark") == ("1" if theme == 6 else "0")
                 if theme == 6:
                     frame("night", book["name"])
             page.mouse.click(470, 83)
@@ -331,13 +337,30 @@ def replay(browser, version, checkout, *, diagnostic):
             page.mouse.click(244, 91)
             page.wait_for_timeout(400)
             page.screenshot(path=out / "flutter-settings.png")
-            with page.expect_request(base + "/saveReadConfig") as setting:
+            with page.expect_response(base + "/saveReadConfig") as setting:
                 page.get_by_role("button", name="宋体", exact=True).click()
-            assert setting.value.post_data_json == dict(theme=0, font=1, fontSize=18, readWidth=800,
+            assert setting.value.request.post_data_json == dict(theme=0, font=1, fontSize=18, readWidth=800,
                 infiniteLoading=True, customFontName="", jumpDuration=0, spacing=dict(paragraph=1, line=.8, letter=0))
+            saves = sum(path == "/saveReadConfig" for path, _ in writes)
             with page.expect_request(base + "/saveReadConfig") as setting:
                 page.get_by_role("button", name="关闭", exact=True).click()
+                assert page.evaluate("""() => {
+                    const fetch = window.fetch
+                    let sent = false
+                    window.fetch = (url, options) => {
+                        if (String(url).endsWith('/saveReadConfig')) sent = options.keepalive === true
+                        return fetch.call(window, url, options)
+                    }
+                    Object.defineProperty(document, 'hidden', {value: true, configurable: true})
+                    document.dispatchEvent(new Event('visibilitychange'))
+                    delete document.hidden
+                    window.fetch = fetch
+                    document.dispatchEvent(new Event('visibilitychange'))
+                    return sent
+                }""")
             assert setting.value.post_data_json["infiniteLoading"] is False
+            page.wait_for_timeout(600)
+            assert sum(path == "/saveReadConfig" for path, _ in writes) == saves + 1
             page.mouse.click(1230, 300)
             page.wait_for_timeout(350)
             page.mouse.click(244, 33)
@@ -488,6 +511,26 @@ def replay(browser, version, checkout, *, diagnostic):
                 key = "bookSourceUrl" if name == "bookSource" else "sourceUrl"
                 assert json.loads(editor.input_value())[key] == "窄屏编辑"
             page.set_viewport_size({"width": 1366, "height": 900})
+            responses["/getReadConfig"] = json.dumps(dict(theme=3, font=1, spacing=dict(line=1.2)))
+            page.evaluate("localStorage.funread_web_dark = '1'")
+            for name, title, theme in [("bookSource", "书源管理", 3), ("rssSource", "订阅源管理", 6)]:
+                page.goto("about:blank")
+                count = len(requests)
+                page.goto(base + "/flutter/#/" + name)
+                expect(page).to_have_title(title)
+                page.wait_for_timeout(450)
+                assert requests[count:] == [], requests[count:]
+                with page.expect_response(base + "/saveReadConfig") as setting:
+                    page.mouse.click(1334, 24)
+                config = setting.value.request.post_data_json
+                assert config["theme"] == theme and config["font"] == 1 and config["spacing"]["line"] == 1.2, config
+                assert page.evaluate("localStorage.funread_web_dark") == ("1" if theme == 6 else "0")
+                before = len(writes)
+                page.get_by_role("button", name="保存源", exact=True).click()
+                page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('请检查<必填>项是否全部填写'))""")
+                assert len(writes) == before
+            page.evaluate("localStorage.funread_web_dark = '0'")
             active_book = found
             responses["/getBookContent"] = "搜索试读正文"
             responses["/getReadConfig"] = "{}"
@@ -501,11 +544,23 @@ def replay(browser, version, checkout, *, diagnostic):
                 type_field(found["name"])
                 page.keyboard.press("Enter")
                 page.wait_for_function("""name => [...document.querySelectorAll('flt-semantics')]
-                    .some(n => n.textContent.includes(name))""", arg=found["name"])
+                    .some(n => n.getBoundingClientRect().x > 280 && n.textContent.includes(name))""", arg=found["name"])
                 with page.expect_request(base + "/saveBook") as added:
                     page.mouse.click(470, 83)
                 assert added.value.post_data_json == found
                 expect(page).to_have_title("在线雪原 | 第一章")
+                if keep:
+                    # A temporary book is already present on the device. Resume it after a fresh start.
+                    responses["/getBookshelf"] = [{k: v for k, v in found.items() if k != "respondTime"}]
+                    page.goto("about:blank")
+                    with page.expect_response(base + "/getBookshelf"):
+                        page.goto(base + "/flutter/#/")
+                    page.wait_for_timeout(400)
+                    page.get_by_role("button", name=found["name"], exact=True).click()
+                    expect(page).to_have_title("在线雪原 | 第一章")
+                    assert page.evaluate("sessionStorage.isSeachBook") == "true"
+                    assert sum(path == "/saveBook" for path, _ in writes) == 2
+                    responses["/getBookshelf"] = [book]
                 page.wait_for_timeout(350)
                 page.mouse.click(244, 153)
                 page.screenshot(path=out / "flutter-keep.png")
@@ -538,7 +593,7 @@ def replay(browser, version, checkout, *, diagnostic):
                     assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
             assert not errors, errors
             return snapshots
-        if not diagnostic:
+        if version == "original":
             for route in ["/", "/chapter", "/bookSource", "/rssSource"]:
                 page.goto("about:blank")
                 with page.expect_event("pageerror") as error:
@@ -555,8 +610,11 @@ def replay(browser, version, checkout, *, diagnostic):
         capture("shelf", "/")
         page.locator(".theme-toggle-btn").click()
         expect(page.locator(".index-wrapper.night")).to_be_visible()
+        assert page.evaluate("localStorage.funread_web_dark") == "1"
         capture("night", "/")
         page.locator(".theme-toggle-btn").click()
+        expect(page.locator(".index-wrapper.day")).to_be_visible()
+        assert page.evaluate("localStorage.funread_web_dark") == "0"
         item.click()
         expect(page.get_by_text("第二段，甲😀乙𠮷。", exact=True)).to_be_visible()
         assert page.evaluate("sessionStorage.getItem('bookUrl')") == book["bookUrl"]
@@ -613,10 +671,21 @@ def replay(browser, version, checkout, *, diagnostic):
             check_push(name, source, second)
         page.locator(".brand-link").click()
         expect(item).to_be_visible()
+        if version == "current":
+            # A cold hash entry must work without first mounting the shelf.
+            for route, locator, expected in [
+                ("chapter", ".chapter", "第二段，甲😀乙𠮷。"),
+                ("bookSource", ".page-title", "书源管理"),
+                ("rssSource", ".page-title", "订阅源管理"),
+            ]:
+                page.goto("about:blank")
+                page.goto(base + "/vue/index.html#/" + route)
+                expect(page.locator(locator)).to_contain_text(expected)
+                page.screenshot(path=out / f"{version}-{route}-direct.png")
         assert not errors, errors
         return snapshots
     finally:
-        if sys.exc_info()[0] is not None or len(snapshots) != (5 if diagnostic else 4):
+        if sys.exc_info()[0] is not None or len(snapshots) != (4 if version == "original" else 5):
             page.screenshot(path=out / f"{version}-error.png")
             (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
                 "nodes => nodes.map(n => [n.tagName,n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
@@ -782,12 +851,11 @@ def upload(browser, flutter):
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome")
-    stock = replay(browser, "original", root / "original", diagnostic=False)
-    assert stock == replay(browser, "current", Path.cwd(), diagnostic=False)
-    print("Both unmodified bundles fail before rendering. Testing deferred initialization separately.")
-    original = replay(browser, "original-diagnostic", root / "original", diagnostic=True)
-    current = replay(browser, "current-diagnostic", Path.cwd(), diagnostic=True)
-    replay(browser, "flutter", Path.cwd(), diagnostic=True)
+    replay(browser, "original", root / "original")
+    print("v1.3.1 fails before rendering. Compare its diagnostic copy with the actual packaged sites.")
+    original = replay(browser, "original-diagnostic", root / "original")
+    current = replay(browser, "current", Path.cwd())
+    replay(browser, "flutter", Path.cwd())
     help_documents(browser)
     upload(browser, False)
     upload(browser, True)
@@ -809,12 +877,12 @@ with sync_playwright() as playwright:
     failures = []
     for name in original:
         before = Image.open(out / f"original-diagnostic-{name}.png").convert("RGB")
-        after = Image.open(out / f"current-diagnostic-{name}.png").convert("RGB")
+        after = Image.open(out / f"current-{name}.png").convert("RGB")
         diff = ImageChops.difference(before, after)
         red, green, blue = diff.split()
         changed = ImageChops.lighter(red, ImageChops.lighter(green, blue))
         count = before.width * before.height - changed.histogram()[0]
-        print(name, "diagnostic changed pixels", count, "bounds", diff.getbbox())
+        print(name, "packaged Vue vs original diagnostic changed pixels", count, "bounds", diff.getbbox())
         if count:
             diff.save(out / f"{name}-diff.png")
             failures.append(name)
