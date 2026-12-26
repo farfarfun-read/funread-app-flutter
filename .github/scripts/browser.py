@@ -116,12 +116,16 @@ def replay(browser, version, checkout):
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.set_default_timeout(10000)
 
-    def type_field(value):
+    def type_field(value, *, replace=False):
         field = page.locator("input:focus, textarea:focus").first
         field.wait_for(state="attached")
         # Flutter replaces the semantics input with its editing host on focus.
         page.wait_for_timeout(250)
-        page.keyboard.insert_text(value)
+        if replace:
+            # Select and replace on the final focused host, after Flutter has moved the caret.
+            field.fill(value)
+        else:
+            page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
 
     def wait_for_card(title):
@@ -735,8 +739,7 @@ def replay(browser, version, checkout):
                         "header": " ", "customOrder": 7, "enabled": False}
                 if name == "bookSource":
                     item.update(bookSourceType=0, ruleSearch={"name": "h2", "author": "  "})
-                page.keyboard.press("Control+a")
-                type_field(json.dumps(item, ensure_ascii=False))
+                type_field(json.dumps(item, ensure_ascii=False), replace=True)
                 page.mouse.click(684, 415)
                 page.wait_for_timeout(300)
                 with page.expect_request(base + ("/saveBookSource" if name == "bookSource" else "/saveRssSource")) as saved:
@@ -891,8 +894,7 @@ def replay(browser, version, checkout):
                 expect(editor).to_have_value("")
                 page.mouse.click(860, 175)
                 expect(editor).to_have_value("{")
-                page.keyboard.press("Control+a")
-                type_field(json.dumps(draft, ensure_ascii=False))
+                type_field(json.dumps(draft, ensure_ascii=False), replace=True)
                 page.mouse.click(180, y)
                 page.wait_for_timeout(250)
                 page.mouse.click(860, 175)
@@ -902,8 +904,7 @@ def replay(browser, version, checkout):
                 page.mouse.click(180, y)
                 expect(editor).to_have_value(draft[prefix + "Url"])
                 draft[prefix + "Url"] += "/edited"
-                page.keyboard.press("Control+a")
-                type_field(draft[prefix + "Url"])
+                type_field(draft[prefix + "Url"], replace=True)
                 reject_source = True
                 with page.expect_response(base + ("/saveBookSource" if book_mode else "/saveRssSource")) as rejected:
                     page.get_by_role("button", name="保存源", exact=True).click()
@@ -937,8 +938,7 @@ def replay(browser, version, checkout):
                 page.mouse.click(180, y)
                 expect(editor).to_have_value(draft[prefix + "Url"])
                 draft[prefix + "Url"] += "/newer"
-                page.keyboard.press("Control+a")
-                type_field(draft[prefix + "Url"])
+                type_field(draft[prefix + "Url"], replace=True)
                 page.evaluate("window.finishSave()")
                 page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
                     .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('已成功保存到'))""")
@@ -1024,8 +1024,7 @@ def replay(browser, version, checkout):
             page.mouse.click(110, 317)
             page.wait_for_timeout(400)
             for prefix in ("/offline", "/reader"):
-                page.keyboard.press("Control+a")
-                type_field(base + prefix)
+                type_field(base + prefix, replace=True)
                 with page.expect_response(base + prefix + "/getReadConfig") as checked:
                     page.keyboard.press("Enter")
                 if prefix == "/offline":
