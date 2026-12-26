@@ -126,11 +126,7 @@ pub(crate) fn unused_group(used: i64) -> i64 {
 }
 
 pub(crate) fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
-    if checked {
-        mask | id
-    } else {
-        mask & !id
-    }
+    if checked { mask | id } else { mask & !id }
 }
 
 pub(crate) fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {

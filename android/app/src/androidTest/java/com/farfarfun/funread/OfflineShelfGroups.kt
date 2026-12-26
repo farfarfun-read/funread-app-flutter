@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
+import android.graphics.Bitmap
+import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.api.DetailWrite
+import com.farfarfun.funread.api.storeEditorCover
 import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.persistDetails
 import com.farfarfun.funread.api.setShelfGroups
@@ -15,8 +18,16 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.help.book.selectGroup
+import com.farfarfun.funread.utils.FileDoc
+import com.farfarfun.funread.utils.MD5Utils
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 internal fun checkShelfGroups() {
+    checkEditorCover()
     val groups = appDb.bookGroupDao
     val books = appDb.bookDao
     val book = Book(bookUrl = "https://groups.invalid/test", name = "CI-groups", group = Long.MIN_VALUE or 1L)
@@ -83,4 +94,41 @@ internal fun checkShelfGroups() {
     }
     val failure = result.exceptionOrNull() ?: error("Rollback expected")
     if (failure !== rollback) throw failure
+}
+
+private fun checkEditorCover() = runBlocking(IO) {
+    val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    val root = File(cache, "cover-${System.nanoTime()}")
+    check(root.mkdir())
+    try {
+        val source = root.resolve("original.png")
+        val directory = root.resolve("covers")
+        val image = Bitmap.createBitmap(2, 3, Bitmap.Config.ARGB_8888)
+        try {
+            source.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            image.recycle()
+        }
+        val doc = FileDoc.fromFile(source)
+        val bytes = source.readBytes()
+        var opened = 0
+        val saved = storeEditorCover(doc, directory) {
+            check(++opened == 1)
+            bytes.inputStream()
+        }
+        check(saved.name == bytes.inputStream().use { MD5Utils.md5Encode(it) } + ".png")
+        check(storeEditorCover(doc, directory) == saved)
+        check(runCatching { storeEditorCover(doc, directory) { throw SecurityException("revoked") } }.isFailure)
+        check(runCatching { storeEditorCover(doc, directory) { bytes.dropLast(1).toByteArray().inputStream() } }.isFailure)
+        check(runCatching { storeEditorCover(doc.copy(size = 0), directory) { "invalid".byteInputStream() } }.isFailure)
+        val partial = object : InputStream() {
+            var read = 0
+            override fun read(): Int = if (read++ == 0) 1 else throw IOException("incomplete")
+        }
+        check(runCatching { storeEditorCover(doc, directory) { partial } }.isFailure)
+        check(directory.listFiles()?.single() == saved && saved.readBytes().contentEquals(bytes))
+        check(source.readBytes().contentEquals(bytes))
+    } finally {
+        root.deleteRecursively()
+    }
 }

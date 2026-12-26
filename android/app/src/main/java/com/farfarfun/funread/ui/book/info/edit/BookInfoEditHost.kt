@@ -1,35 +1,34 @@
 package com.farfarfun.funread.ui.book.info.edit
 
-import android.net.Uri
 import android.os.Bundle
 import androidx.viewbinding.ViewBinding
 import androidx.activity.viewModels
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.api.BookEdit
+import com.farfarfun.funread.api.EditorCover
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.ui.book.changecover.ChangeCoverDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.externalFiles
-import com.farfarfun.funread.utils.inputStream
-import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 import splitties.views.bottomPadding
-import java.io.FileOutputStream
 
 abstract class BookInfoEditHost<VB : ViewBinding> :
     VMBaseActivity<VB, BookInfoEditViewModel>(), ChangeCoverDialog.CallBack {
     override val viewModel by viewModels<BookInfoEditViewModel>()
     protected abstract fun upView(book: Book)
 
+    protected open fun coverLoading(loading: Boolean) = Unit
+    private val pickerCover = EditorCover()
+    protected val importingCover get() = pickerCover.loading
+
     private val selectCover = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            coverChangeTo(uri)
+        val uri = it.uri ?: return@registerForActivityResult
+        pickerCover.select(lifecycleScope, uri, ::coverLoading) { result ->
+            result.onSuccess(::coverChangeTo).onFailure { toastOnUi(it.localizedMessage) }
         }
     }
 
@@ -53,41 +52,25 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
     }
 
     protected fun changeCover() {
+        if (importingCover) return
         viewModel.bookData.value?.let {
             showDialogFragment(ChangeCoverDialog(it.name, it.author))
         }
     }
 
     protected fun selectImage() {
+        if (importingCover) return
         selectCover.launch { mode = HandleFileContract.IMAGE }
     }
 
     protected fun save(name: String, author: String, type: Int, cover: String, intro: String) {
+        if (importingCover) {
+            toastOnUi("正在读取封面，请稍后重试")
+            return
+        }
         viewModel.saveBook(BookEdit(name, author, type, cover, intro)) {
             setResult(RESULT_OK)
             finish()
         }
     }
-
-    private fun coverChangeTo(uri: Uri) {
-        readUri(uri) { fileDoc, inputStream ->
-            runCatching {
-                inputStream.use {
-                    var file = this.externalFiles
-                    val suffix = fileDoc.name.substringAfterLast(".")
-                    val fileName = uri.inputStream(this).getOrThrow().use {
-                        MD5Utils.md5Encode(it) + ".$suffix"
-                    }
-                    file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                    FileOutputStream(file).use { outputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
-                    coverChangeTo(file.absolutePath)
-                }
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
-            }
-        }
-    }
-
 }

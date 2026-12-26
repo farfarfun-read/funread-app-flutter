@@ -36,7 +36,11 @@ void main() {
     Future<void> event(String method, [Object? args]) async {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, args)), null);
-      await tester.pumpAndSettle();
+      if (method == 'coverLoading' && args == true) {
+        await tester.pump();
+      } else {
+        await tester.pumpAndSettle();
+      }
     }
 
     await tester.pumpWidget(const MaterialApp(home: EditBookScreen()));
@@ -58,6 +62,13 @@ void main() {
     expect(calls.single.arguments, 'manual');
     await tester.tap(find.text('换源'));
     await tester.tap(find.text('本地'));
+    await event('coverLoading', true);
+    expect(tester.widget<TextField>(fields.at(2)).readOnly, isTrue);
+    expect(tester.widget<IconButton>(find.byType(IconButton).last).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await event('coverLoading', false);
+    expect(tester.widget<TextField>(fields.at(2)).readOnly, isFalse);
+    expect(find.text('manual'), findsOneWidget);
     await event('cover', {'url': 'local', 'preview': 'local'});
     expect(find.text('雪国'), findsOneWidget);
     expect(find.text('local'), findsOneWidget);

@@ -59,6 +59,18 @@ void main() {
       expect(previews, 1);
       await tester.tap(find.byType(Image));
       expect(calls.last.method, 'cover');
+      Future<void> loading(bool value) async {
+        await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(MethodCall('coverLoading', value)), null);
+        await tester.pump();
+      }
+      await loading(true);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.text('确定'));
+      expect(calls.last.method, 'cover');
+      await loading(false);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('雪😀'), findsOneWidget);
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(const MethodCall('cover', 'local.jpg')), null);
       await tester.pumpAndSettle();

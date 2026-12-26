@@ -62,6 +62,13 @@ class BookInfoEditActivity : BookInfoEditHost<ActivityBookInfoEditBinding>() {
             tieBookIntro.text?.toString().orEmpty())
     }
 
+    override fun coverLoading(loading: Boolean) {
+        binding.tieCoverUrl.isEnabled = !loading
+        binding.tvRefreshCover.isEnabled = !loading
+        binding.tvSelectCover.isEnabled = !loading
+        binding.tvChangeCover.isEnabled = !loading
+    }
+
     override fun coverChangeTo(coverUrl: String) {
         viewModel.book?.customCoverUrl = coverUrl
         binding.tieCoverUrl.setText(coverUrl)

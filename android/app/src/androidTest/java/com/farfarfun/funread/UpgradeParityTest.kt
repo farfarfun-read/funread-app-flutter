@@ -126,11 +126,16 @@ class UpgradeParityTest {
         if (name != "shelfLink" && name != "rssShelfLink") instrumentation.waitForIdleSync()
         SystemClock.sleep(500)
         var bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        if (name == "auto" || name == "playback" || name == "audio") {
+        val scanRow = when (name) {
+            "auto", "playback", "audio" -> 548
+            "edit", "edited" -> 106
+            else -> null
+        }
+        if (scanRow != null) {
             // Semantics may be ready before the texture reaches the compositor.
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
-                val y = bitmap.height * 548 / 640
+                val y = bitmap.height * scanRow / 640
                 val background = bitmap.getPixel(0, y)
                 if ((0 until bitmap.width).any { bitmap.getPixel(it, y) != background }) break
                 bitmap.recycle()

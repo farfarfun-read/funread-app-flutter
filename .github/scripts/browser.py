@@ -206,17 +206,20 @@ def replay(browser, version, checkout):
 
     def reading_controls(original):
         # The width control moves its own popover. Apply it last, then undo it first.
-        with page.expect_request(base + "/saveReadConfig") as changed:
+        before = len(writes)
+        with page.expect_response(base + "/saveReadConfig") as changed:
             for y in [245, 299, 353, 407, 515, 461]:
                 page.mouse.click(605, y)
-        assert changed.value.post_data_json == dict(original, fontSize=20, readWidth=880, jumpDuration=100,
-            spacing=dict(letter=.01, line=.9, paragraph=1.1)), changed.value.post_data_json
-        with page.expect_request(base + "/saveReadConfig") as restored:
+        updated = dict(original, fontSize=20, readWidth=880, jumpDuration=100,
+                       spacing=dict(letter=.01, line=.9, paragraph=1.1))
+        assert changed.value.request.post_data_json == updated
+        with page.expect_response(base + "/saveReadConfig") as restored:
             page.mouse.click(383, 461)
             page.wait_for_timeout(100)
             for y in [245, 299, 353, 407, 515]:
                 page.mouse.click(425, y)
-        assert restored.value.post_data_json == original
+        assert restored.value.request.post_data_json == original
+        assert writes[before:] == [["/saveReadConfig", updated], ["/saveReadConfig", original]]
         before = len(writes)
         page.mouse.click(460, 193)
         type_field("离线字体")
@@ -230,7 +233,7 @@ def replay(browser, version, checkout):
         download_font("file:///missing.ttf")
         page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
             .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('请输入有效的 http/https 字体链接'))""")
-        assert len(writes) == before
+        assert len(writes) == before, writes[before:]
         page.get_by_role("button", name="取消", exact=True).click()
         page.wait_for_timeout(350)
         with page.expect_request(base + "/saveReadConfig") as font:
@@ -334,6 +337,21 @@ def replay(browser, version, checkout):
         page.wait_for_function("""() => ![...document.querySelectorAll('flt-semantics, .el-message')]
             .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('共计: 2 条'))""")
 
+    def retry_push(name, items):
+        endpoint = "/saveBookSources" if name == "bookSource" else "/saveRssSources"
+        for accepted, edge in [([], (245, 108, 108)), (items, (16, 95, 250))]:
+            responses[endpoint] = accepted
+            with page.expect_request(base + endpoint) as pushed:
+                page.get_by_role("button", name="推送源", exact=True).click()
+            assert pushed.value.post_data_json == items
+            page.wait_for_function("""count => [...document.querySelectorAll('flt-semantics')]
+                .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('失败: ' + count + ' 条'))""",
+                arg=len(items) - len(accepted))
+            page.wait_for_timeout(300)
+            screenshot = out / f"flutter-{name}-accepted-{len(accepted)}.png"
+            page.screenshot(path=screenshot)
+            assert Image.open(screenshot).convert("RGB").getpixel((1130, 190)) == edge
+
     def check_order(name, item):
         # The sort order comes from the selected source, not its position in the list.
         if flutter:
@@ -365,7 +383,7 @@ def replay(browser, version, checkout):
             page.mouse.click(933, 70)
             page.wait_for_timeout(250)
 
-    def check_debug(name, item, key, *, enter=False):
+    def check_debug(name, item, key, *, enter=False, switched=False):
         book_mode = name == "bookSource"
         save = "/saveBookSource" if book_mode else "/saveRssSource"
         address = item["bookSourceUrl" if book_mode else "sourceUrl"]
@@ -393,7 +411,12 @@ def replay(browser, version, checkout):
             expect(page.locator("#debug-key")).to_have_count(int(book_mode))
         assert commands[previous:] == [[f"ws://127.0.0.1:1123/{name}Debug",
                                         dict(tag=address, key=key), [save, item]]], commands
-        page.screenshot(path=out / f"{version}-{name}-debug{'-enter' if enter else ''}.png")
+        page.wait_for_function("""() => ![...document.querySelectorAll('flt-semantics, .el-message')]
+            .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('已成功保存到'))""")
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(350)
+        suffix = "-enter" if enter else "-switch" if switched else ""
+        page.screenshot(path=out / f"{version}-{name}-debug{suffix}.png", caret="hide")
         if not enter:
             count = len(writes)
             if flutter:
@@ -402,6 +425,9 @@ def replay(browser, version, checkout):
                 page.locator(".menu button").filter(has_text="调试源").click()
             page.wait_for_timeout(300)
             assert len(writes) == count and len(commands) == previous + 1
+        # Keep the old session open so that restarting or selecting a new source must replace it.
+        if flutter and not switched:
+            return
         sessions[-1].close(code=1000, reason="调试结束")
         page.wait_for_timeout(200)
 
@@ -747,6 +773,10 @@ def replay(browser, version, checkout):
                 page.screenshot(path=out / f"flutter-{name}-list.png")
                 check_push(name, item, second)
                 check_order(name, second)
+                check_debug(name, dict(second, customOrder=8), "春日" if name == "bookSource" else "", switched=True)
+                page.mouse.click(933, 70)
+                page.wait_for_timeout(250)
+                retry_push(name, [item, second])
                 page.mouse.click(833, 109)
                 type_field("离线雪")
                 page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
@@ -1153,6 +1183,11 @@ def upload(browser, flutter):
             if (body instanceof FormData) {
                 const file = body.get('fileData');
                 window.forms.push([body.get('fileName'), file.name, file.size, Array.from(body.keys())]);
+                if (window.holdUpload) {
+                    window.holdUpload = false;
+                    window.releaseUpload = () => send.call(this, body);
+                    return;
+                }
             }
             return send.apply(this, arguments);
         }
@@ -1176,6 +1211,8 @@ def upload(browser, flutter):
                     return route.fulfill(json=dict(isSuccess=False, errorMsg="无法保存"))
                 if len(requests) == 2:
                     return route.fulfill(status=502, body="<html/>")
+                if len(requests) == 5:
+                    return route.abort("failed")
                 return route.fulfill(json=dict(isSuccess=True, data=True))
         faults.append(request.url)
         route.abort()
@@ -1235,6 +1272,22 @@ def upload(browser, flutter):
         }""")
         visible("共 1 项 · 成功 1")
         visible("drop.txt")
+        assert requests == ["POST"] * 4
+        # Pause at send() while clearing completed rows. Only the first new upload may have started.
+        page.evaluate("window.holdUpload = true")
+        with page.expect_file_chooser() as more:
+            page.get_by_role("button", name="选择书籍文件", exact=True).click()
+        more.value.set_files(files[:2])
+        visible("共 3 项 · 成功 1 · 进行中/等待 2")
+        visible("等待上传…")
+        page.get_by_role("button", name="清空已完成", exact=True).click()
+        visible("共 2 项 · 成功 0 · 进行中/等待 2")
+        assert page.evaluate("window.forms.length") == 5
+        assert requests == ["POST"] * 4
+        page.evaluate("window.releaseUpload()")
+        visible("共 2 项 · 成功 1 · 失败 1")
+        visible("网络错误，请检查手机端 Web 服务是否开启")
+        visible("上传成功，已导入书架")
         forms = page.evaluate("window.forms")
         if flutter:
             page.get_by_role("button", name="返回导航", exact=True).click()
@@ -1242,10 +1295,11 @@ def upload(browser, flutter):
             page.locator(".back-link").click()
         expect(page).to_have_title("趣读 · FunRead Web 服务")
         visible("网页书架")
-        assert requests == ["POST"] * 4
+        assert requests == ["POST"] * 6
         assert forms == [
             [name, name, size, ["fileName", "fileData"]]
-            for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576), ("drop.txt", 4)]]
+            for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576), ("drop.txt", 4),
+                              ("雨.txt", 37), ("bad.epub", 1024)]]
         assert not faults, faults
     except Exception:
         print(faults, requests, page.evaluate("window.forms"))
@@ -1267,6 +1321,7 @@ with sync_playwright() as playwright:
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
                  "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push",
+                 "bookSource-debug", "rssSource-debug", "bookSource-debug-enter",
                  "bookSource-help", "rssSource-help", "hotkeys",
                  "chapter-catalog", "chapter-settings", "chapter-mobile", "chapter-mobile-tools",
                  "chapter-mobile-settings", "shelf-hover", "shelf-390", "shelf-750", "shelf-search"):
@@ -1302,6 +1357,10 @@ with sync_playwright() as playwright:
             # Failed source border, active source border and fill are independent.
             for point in [(1130, 190), (1130, 236), (1130, 245)]:
                 assert before.getpixel(point) == after.getpixel(point), (name, point, before.getpixel(point), after.getpixel(point))
+        if name.endswith("Source-debug"):
+            rows = [93, 124, 129, 878] if name == "bookSource-debug" else [93, 842]
+            for y in rows:
+                assert before.getpixel((1213, y)) == after.getpixel((1213, y)) == (220, 223, 230), (name, y)
         if name.startswith("upload-list"):
             mobile = name.endswith("-390")
             middle = 164 if mobile else 500

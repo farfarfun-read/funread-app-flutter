@@ -36,10 +36,12 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   final logScroll = ScrollController();
   int revision = 0;
   web.WebSocket? socket;
+  String? debugDraft;
   static final lists = {true: <Json>[], false: <Json>[]};
   List<Json> get sources => lists[widget.book]!;
   set sources(List<Json> rows) => lists[widget.book] = rows;
-  static final savedUrls = <String>{};
+  static final failures = {true: <String>{}, false: <String>{}};
+  Set<String> get failedUrls => failures[widget.book]!;
   late final selected = previous?.$2 ?? <String>{};
   bool busy = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
@@ -133,8 +135,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
   }
 
-  void debug(Json item) {
+  void debug(Json item, String draft) {
     final ws = socket = web.WebSocket(service.socket(widget.book ? 'bookSourceDebug' : 'rssSourceDebug').toString());
+    debugDraft = draft;
     final search = item['ruleSearch'];
     final defaultKey = search is Json ? search['checkKeyWord'] : null;
     final key = !widget.book ? '' : keyword.text.isNotEmpty ? keyword.text
@@ -153,7 +156,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       if (mounted && socket == ws) message('后端连接失败，请检查趣读 Web 服务或者设置其它可用链接');
     }).toJS;
     ws.onclose = ((web.CloseEvent _) {
-      if (socket == ws) socket = null;
+      if (socket == ws) {
+        socket = null;
+        debugDraft = null;
+      }
     }).toJS;
   }
 
@@ -161,9 +167,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     if (busy) return;
     if (action == '调试源') {
       select('editDebug');
-      if (socket != null && !restart) return;
+      if (socket != null && !restart && debugDraft == jsonEncode(current)) return;
       socket?.close();
       socket = null;
+      debugDraft = null;
       log.clear();
     }
     setState(() => busy = true);
@@ -200,14 +207,14 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           message('正在推送中', info: true);
           final data = await service.request('save${kind}s', sources) as List;
           if (!mounted) return;
-          final count = sources.length - data.length;
-          if (count > 0) {
-            savedUrls
-              ..clear()
-              ..addAll(data.map((v) => v[url] as String));
-          }
+          final saved = data.map((v) => v[url] as String).toSet();
+          final rejected = [for (final row in sources) if (!saved.contains(row[url])) row[url] as String];
+          failedUrls
+            ..clear()
+            ..addAll(rejected);
+          final count = rejected.length;
           final warning = count > 0 ? '\n推送失败的源将用红色字体标注!' : '';
-          message('批量推送源到「FunRead」\n共计: ${sources.length} 条\n成功: ${data.length} 条\n失败: $count 条$warning', success: true);
+          message('批量推送源到「FunRead」\n共计: ${sources.length} 条\n成功: ${sources.length - count} 条\n失败: $count 条$warning', success: true);
         case '调试源':
         case '保存源':
           final draft = jsonEncode(current);
@@ -221,11 +228,12 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           await service.request('save$kind', item);
           if (!mounted) return;
           if (action == '调试源') {
-            debug(item);
+            debug(item, draft);
             return;
           }
           // A failed request or edits made while it was pending must leave the draft intact.
           if (jsonEncode(current) == draft) current = copy(item);
+          failedUrls.remove(item[url]);
           final rows = {for (final row in sources) row[url]: row};
           rows[item[url]] = item;
           sources = rows.values.toList();
@@ -503,6 +511,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       throw const FormatException('上传的源格式错误');
     }
     sources = data.cast<Json>().toList();
+    failedUrls.clear();
   }
 
   void importFile() {
@@ -545,6 +554,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       await service.request('delete${kind}s', items);
       if (!mounted) return;
       sources.removeWhere((row) => urls.contains(row[url]));
+      failedUrls.removeAll(urls);
       selected.removeAll(urls);
     } catch (e) {
       message(e.toString());
@@ -552,6 +562,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  InputDecoration searchDecoration(String hint) => decoration(hint).copyWith(
+    prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
+    prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32),
+    contentPadding: EdgeInsets.zero);
 
   Widget panel() {
     if (tab == 'editList') {
@@ -572,9 +587,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
-          decoration: decoration('筛选源').copyWith(
-            prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
-            prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32), contentPadding: EdgeInsets.zero),
+          decoration: searchDecoration('筛选源'),
           style: TextStyle(color: ink, fontSize: 14),
           onChanged: (v) => setState(() => filter = v))),
         const SizedBox(height: 8),
@@ -584,7 +597,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           action('删除', WebIcons.delete, busy || checked.isEmpty ? null : () => deleteRows(checked), danger: true),
           action('清空', WebIcons.delete, busy || sources.isEmpty ? null : () => setState(() {
             lists[!widget.book]!.clear();
-            savedUrls.clear();
+            failures[!widget.book]!.clear();
             selected.clear();
             setRows([]);
           }), danger: true),
@@ -601,7 +614,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           final title = row[name] as String;
           final editing = address == current[url];
           final marked = selected.contains(address);
-          final failed = savedUrls.isNotEmpty && !savedUrls.contains(address);
+          final failed = failedUrls.contains(address);
           final tint = failed ? Color(night ? 0xffe88080 : 0xfff56c6c) : blue;
           void toggle() => setState(() {
             if (!selected.add(address)) selected.remove(address);
@@ -633,10 +646,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       ]);
     }
     if (tab == 'editDebug') return Column(children: [
-      if (widget.book) Padding(padding: const EdgeInsets.only(bottom: 4), child: TextField(
-        controller: keyword, decoration: decoration('搜索书名、作者').copyWith(
-          prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2))),
-        style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
+      if (widget.book) ...[
+        SizedBox(height: 32, child: TextField(controller: keyword, decoration: searchDecoration('搜索书名、作者'),
+          style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
+        const SizedBox(height: 4),
+      ],
       Expanded(child: ValueListenableBuilder(
         valueListenable: log,
         // The web engine leaves an unfocused read-only textarea empty in Chrome's accessibility tree.
@@ -644,8 +658,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           liveRegion: true, label: value.text, child: child),
         child: TextField(controller: log, scrollController: logScroll, expands: true,
           readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
-          style: TextStyle(fontSize: 13, height: 1.55, color: ink), decoration: decoration('这里用于输出调试信息')),
+          style: TextStyle(fontSize: 13, height: 1.55, color: subtle), decoration: decoration('这里用于输出调试信息')
+            .copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5))),
       )),
+      // SourceDebug.vue gives both log panes the same height, even without the book search bar.
+      SizedBox(height: widget.book ? 4 : 40),
     ]);
     if (tab == 'editHelp') {
       const links = {

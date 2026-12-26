@@ -3,6 +3,7 @@ package com.farfarfun.funread.ui.book.group
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.EditorCover
 import com.farfarfun.funread.api.isUserGroupId
 import com.farfarfun.funread.api.removeShelfGroup
 import com.farfarfun.funread.api.saveGroupEdit
@@ -10,19 +11,12 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.externalFiles
-import com.farfarfun.funread.utils.inputStream
-import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
-import java.io.FileOutputStream
 
 abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragment(layout, fullScreen) {
     private var saving = false
@@ -39,29 +33,23 @@ abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragm
     }
 
     protected abstract fun showCover(path: String)
+    protected open fun coverLoading(loading: Boolean) = Unit
+    private val pickerCover = EditorCover()
+    internal val importingCover get() = pickerCover.loading
 
     fun chooseCover() {
+        if (saving || importingCover) return
         selectImage.launch { mode = HandleFileContract.IMAGE }
     }
 
     private val selectImage = registerForActivityResult(HandleFileContract()) {
-        it.uri ?: return@registerForActivityResult
-        readUri(it.uri) { fileDoc, inputStream ->
-            try {
-                var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
-                val fileName = it.uri.inputStream(requireContext()).getOrThrow().use { tmp ->
-                    MD5Utils.md5Encode(tmp) + ".$suffix"
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use { outputStream ->
-                    inputStream.copyTo(outputStream)
-                }
-                selectedCover = file.absolutePath
-                showCover(file.absolutePath)
-            } catch (e: Exception) {
-                appCtx.toastOnUi(e.localizedMessage)
-            }
+        val uri = it.uri ?: return@registerForActivityResult
+        if (saving) return@registerForActivityResult
+        pickerCover.select(viewLifecycleOwner.lifecycleScope, uri, ::coverLoading) { result ->
+            result.onSuccess { path ->
+                selectedCover = path
+                showCover(path)
+            }.onFailure { toastOnUi(it.localizedMessage) }
         }
     }
 
@@ -78,6 +66,10 @@ abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragm
 
     private suspend fun write(action: () -> Unit): Boolean {
         if (saving) return false
+        if (importingCover) {
+            toastOnUi("正在读取封面，请稍后重试")
+            return false
+        }
         saving = true
         try {
             withContext(IO) { action() }
@@ -93,7 +85,7 @@ abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragm
 
     fun deleteGroup() {
         val old = group ?: return
-        if (!canDelete || saving) return
+        if (!canDelete || saving || importingCover) return
         alert(R.string.delete, R.string.sure_del) {
             yesButton {
                 viewLifecycleOwner.lifecycleScope.launch { write { removeShelfGroup(old) } }

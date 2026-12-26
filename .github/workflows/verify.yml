@@ -50,10 +50,13 @@ jobs:
         working-directory: rust
         run: |
           rustup component add clippy rustfmt
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
+          status=0
+          cargo fmt --check || status=1
+          cargo clippy --locked --all-targets -- -D warnings || status=1
+          cargo test --locked || status=1
+          exit "$status"
       - name: Flutter with native Rust library
+        if: ${{ !cancelled() }}
         run: |
           flutter pub get --enforce-lockfile
           status=0
@@ -93,6 +96,7 @@ jobs:
           bash .github/scripts/build-browser.sh
           cp -R browser/build/web android/app/src/main/assets/web/flutter
       - name: Android host tests and hybrid APK
+        id: hybrid
         working-directory: android
         env:
           REQUIRE_RUST_RULES: "1"
@@ -177,5 +181,6 @@ jobs:
           path: ${{ runner.temp }}/browser-device
           retention-days: 7
       - name: Android API 21 compatibility build
+        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' }}
         working-directory: android
         run: ./gradlew -Plegacy :app:assembleAppDebug

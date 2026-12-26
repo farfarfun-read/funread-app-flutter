@@ -33,6 +33,10 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
         editor?.updateCover()
     }
 
+    override fun coverLoading(loading: Boolean) {
+        editor?.coverLoading(loading)
+    }
+
     class Editor : ReaderPane("groupEdit") {
         private val host get() = requireParentFragment() as GroupEditDialog
         override fun getTransparencyMode() = TransparencyMode.transparent
@@ -47,7 +51,7 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
             "card" to requireContext().getColor(R.color.background_menu),
             "name" to host.group?.groupName.orEmpty(),
             "sorts" to host.sorts, "sort" to host.sort, "canDelete" to host.canDelete,
-            "refresh" to (host.group?.enableRefresh ?: true)
+            "refresh" to (host.group?.enableRefresh ?: true), "importingCover" to host.importingCover
         )
 
         private suspend fun preview(): ByteArray {
@@ -63,6 +67,7 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
         }
 
         fun updateCover() = channel.invokeMethod("cover", null)
+        fun coverLoading(loading: Boolean) = channel.invokeMethod("coverLoading", loading)
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {

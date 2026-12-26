@@ -21,12 +21,15 @@ class _GroupEditState extends State<GroupEditPanel> {
   int _sort = -1;
   bool _refresh = true;
   bool _saving = false;
+  bool _importingCover = false;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'cover') await _action('preview');
+      if (!mounted) return;
+      if (call.method == 'coverLoading') setState(() => _importingCover = call.arguments);
+      if (call.method == 'cover') await _action('preview');
     });
     _action('config');
   }
@@ -49,6 +52,7 @@ class _GroupEditState extends State<GroupEditPanel> {
           _name.text = config!['name'];
           _sort = config['sort'];
           _refresh = config['refresh'];
+          _importingCover = config['importingCover'] == true;
           _error = null;
         });
         await _action('preview');
@@ -89,7 +93,7 @@ class _GroupEditState extends State<GroupEditPanel> {
     final accent = Color(config['accent']);
     final text = Color(config['text']);
     Widget button(String key) => Padding(padding: const EdgeInsets.all(6), child: InkWell(
-      onTap: _saving ? null : () => _action(key == 'ok' ? 'save' : key),
+      onTap: _saving || (_importingCover && key != 'cancel') ? null : () => _action(key == 'ok' ? 'save' : key),
       child: Padding(padding: const EdgeInsets.all(12), child: Text(labels[key], style: TextStyle(color: accent))),
     ));
     void toggle() => setState(() => _refresh = !_refresh);
@@ -103,10 +107,11 @@ class _GroupEditState extends State<GroupEditPanel> {
               automaticallyImplyLeading: false, title: Text(labels['title']))),
             ColoredBox(color: Color(config['card']), child: Padding(
               padding: const EdgeInsets.all(6), child: Row(children: [
-                InkWell(onTap: _saving ? null : () => _action('cover'), child: SizedBox(width: 90, height: 126,
+                InkWell(onTap: _saving || _importingCover ? null : () => _action('cover'), child: SizedBox(width: 90, height: 126,
                   child: Semantics(image: true, label: labels['cover'], child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: _cover == null ? null : Image.memory(_cover!, fit: BoxFit.cover),
+                    child: _importingCover ? const Center(child: CircularProgressIndicator())
+                        : _cover == null ? null : Image.memory(_cover!, fit: BoxFit.cover),
                   )),
                 )),
                 const SizedBox(width: 6),

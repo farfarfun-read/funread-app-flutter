@@ -35,6 +35,7 @@ import 'manga_status.dart';
 import 'confirmation.dart';
 import 'page_keys.dart';
 import 'wait.dart';
+import 'welcome.dart';
 import 'number_picker.dart';
 import 'reader_background.dart';
 import 'reader_color.dart';
@@ -93,6 +94,7 @@ class FunRead extends StatelessWidget {
     ],
     initialRoute: "/",
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
+      "/welcome" => const WelcomeScreen(),
       "/toc" => const TocScreen(),
       "/bookmarks" => const BookmarksScreen(),
       "/bookmarkEditor" => const BookmarkEditorPanel(),

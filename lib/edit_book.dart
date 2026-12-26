@@ -22,6 +22,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
   int _type = 0;
   String? _preview;
   int _revision = 0;
+  bool _importingCover = false;
   String? _error;
 
   @override
@@ -32,6 +33,8 @@ class _EditBookScreenState extends State<EditBookScreen> {
       switch (call.method) {
         case 'book':
           _populate(call.arguments);
+        case 'coverLoading':
+          setState(() => _importingCover = call.arguments);
         case 'cover':
           setState(() {
             _fields['cover']!.text = call.arguments['url'];
@@ -58,6 +61,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
     }
     setState(() {
       _type = book['type'];
+      _importingCover = book['importingCover'] == true;
       _preview = book['cover'];
       _book = book;
     });
@@ -106,7 +110,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
     final background = Color(config['background']);
     final secondary = Color(config['secondary'] ?? config['text']);
     Widget field(String name, {bool multi = false}) => TextField(
-      controller: _fields[name], maxLines: multi ? null : 1,
+      controller: _fields[name], maxLines: multi ? null : 1, readOnly: name == 'cover' && _importingCover,
       textInputAction: multi ? TextInputAction.newline : TextInputAction.next,
       style: TextStyle(color: fg, fontSize: 18), cursorColor: accent,
       decoration: InputDecoration(
@@ -127,7 +131,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
           title: Text(labels['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(tooltip: labels['save'], icon: ImageIcon(MemoryImage(config['save'])),
-              onPressed: () => _send('save', {
+              onPressed: _importingCover ? null : () => _send('save', {
                 'type': _type,
                 for (final entry in _fields.entries) entry.key: entry.value.text,
               })),
@@ -136,7 +140,8 @@ class _EditBookScreenState extends State<EditBookScreen> {
         body: Column(children: [
           Padding(padding: const EdgeInsets.all(5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(width: 90, height: 126, child: Semantics(
-              label: labels['image'], image: true, child: ReaderCover(
+              label: labels['image'], image: true,
+              child: _importingCover ? const Center(child: CircularProgressIndicator()) : ReaderCover(
                 key: ValueKey(_revision), channel: _channel, settings: config['artwork'],
                 path: _preview, name: book['name'], author: book['author'], accent: accent,
               ),
@@ -167,7 +172,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
                     side: BorderSide(color: secondary), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
                     textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
                   ),
-                  onPressed: () => _send(key, key == 'refresh' ? _fields['cover']!.text : null),
+                  onPressed: _importingCover ? null : () => _send(key, key == 'refresh' ? _fields['cover']!.text : null),
                   child: Text(labels[key], style: const TextStyle(fontSize: 14)),
                 ),
             ])),

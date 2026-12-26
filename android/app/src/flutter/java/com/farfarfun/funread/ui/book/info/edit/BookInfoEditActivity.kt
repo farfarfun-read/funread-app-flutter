@@ -26,6 +26,7 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
 
     private fun snapshot() = viewModel.book?.let {
         mapOf(
+            "importingCover" to importingCover,
             "name" to it.name, "author" to it.author, "origin" to it.origin,
             "type" to when {
                 it.isImage -> 2
@@ -38,6 +39,10 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
 
     override fun upView(book: Book) {
         editor?.notify("book", snapshot())
+    }
+
+    override fun coverLoading(loading: Boolean) {
+        editor?.notify("coverLoading", loading)
     }
 
     override fun coverChangeTo(coverUrl: String) {
@@ -88,7 +93,7 @@ class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
                     call.argument<Int>("type")!!, call.argument<String>("cover")!!, call.argument<String>("intro")!!)
                 "choose" -> host.selectImage()
                 "change" -> host.changeCover()
-                "refresh" -> host.coverChangeTo(call.arguments as String)
+                "refresh" -> if (!host.importingCover) host.coverChangeTo(call.arguments as String)
                 else -> error("Unknown edit action")
             }
             return null
