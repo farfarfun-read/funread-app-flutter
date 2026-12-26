@@ -9,7 +9,6 @@ import com.farfarfun.funread.data.entities.rule.SearchRule
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.service.WebService
-import com.farfarfun.funread.web.WebSocketServer
 import android.util.Base64
 import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoWSD
@@ -26,7 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
-    val server = WebSocketServer(0)
+    val server = FixtureListener(sockets = true)
     val random = SecureRandom()
     fun bytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
     val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -5,7 +5,7 @@ import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.api.unpackStyle
-import com.farfarfun.funread.web.HttpServer
+import com.farfarfun.funread.model.NativeCore
 import com.script.rhino.ClassNameMatcher
 import com.script.rhino.RhinoClassShutter
 import org.junit.Assert.assertEquals
@@ -104,17 +104,17 @@ class SecurityRegressionTest {
 
     @Test
     fun httpServer_isAllowedOrigin_blocksPublicOriginsAndAllowsLocalAndLan() {
-        assertTrue(HttpServer.isAllowedOrigin(null, "127.0.0.1:1122"))
-        assertTrue(HttpServer.isAllowedOrigin("http://127.0.0.1:1122", "127.0.0.1:1122"))
-        assertTrue(HttpServer.isAllowedOrigin("http://localhost:8080", "127.0.0.1:1122"))
-        assertTrue(HttpServer.isAllowedOrigin("http://192.168.1.25:1122", "192.168.1.25:1122"))
-        assertTrue(HttpServer.isAllowedOrigin("http://10.0.0.5:1122", "10.0.0.5:1122"))
-        assertTrue(HttpServer.isAllowedOrigin("http://172.16.0.10:1122", "172.16.0.10:1122"))
+        assertTrue(NativeCore.lanOrigin(null, "127.0.0.1:1122"))
+        assertTrue(NativeCore.lanOrigin("http://127.0.0.1:1122", "127.0.0.1:1122"))
+        assertTrue(NativeCore.lanOrigin("http://localhost:8080", "127.0.0.1:1122"))
+        assertTrue(NativeCore.lanOrigin("http://192.168.1.25:1122", "192.168.1.25:1122"))
+        assertTrue(NativeCore.lanOrigin("http://10.0.0.5:1122", "10.0.0.5:1122"))
+        assertTrue(NativeCore.lanOrigin("http://172.16.0.10:1122", "172.16.0.10:1122"))
 
-        assertFalse(HttpServer.isAllowedOrigin("https://evil.example.com", "192.168.1.25:1122"))
-        assertFalse(HttpServer.isAllowedOrigin("http://8.8.8.8", "192.168.1.25:1122"))
-        assertFalse(HttpServer.isAllowedOrigin("null", "127.0.0.1:1122"))
-        assertFalse(HttpServer.isAllowedOrigin("javascript:alert(1)", "127.0.0.1:1122"))
+        assertFalse(NativeCore.lanOrigin("https://evil.example.com", "192.168.1.25:1122"))
+        assertFalse(NativeCore.lanOrigin("http://8.8.8.8", "192.168.1.25:1122"))
+        assertFalse(NativeCore.lanOrigin("null", "127.0.0.1:1122"))
+        assertFalse(NativeCore.lanOrigin("javascript:alert(1)", "127.0.0.1:1122"))
     }
 
     @Test

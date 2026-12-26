@@ -71,6 +71,10 @@ internal object NativeCore {
     external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
+    external fun lanStart(port: Int, socket: Boolean, cache: String, callback: Any): Int
+    external fun lanStop(port: Int)
+    external fun lanReply(id: Long, code: Int, bytes: ByteArray?): Boolean
+    external fun lanOrigin(origin: String?, host: String?): Boolean
     external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
     external fun webEndpoint(method: ByteArray, path: ByteArray): String?
     external fun webServiceCommand(action: ByteArray, running: Boolean): Int

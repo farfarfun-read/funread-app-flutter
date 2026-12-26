@@ -1,17 +1,16 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.web.HttpServer
-import com.farfarfun.funread.web.WebSocketServer
+import com.farfarfun.funread.web.LanServer
+import com.farfarfun.funread.web.WebListener
 import com.farfarfun.funread.web.webServiceCommand
-import fi.iki.elonen.NanoHTTPD
 import java.net.InetAddress
 
 internal class WebSession(
-    private val http: (Int) -> NanoHTTPD = ::HttpServer,
-    private val socket: (Int) -> NanoHTTPD = ::WebSocketServer
+    private val http: (Int) -> WebListener = { LanServer(it, false) },
+    private val socket: (Int) -> WebListener = { LanServer(it, true) }
 ) {
-    private var httpListener: NanoHTTPD? = null
-    private var socketListener: NanoHTTPD? = null
+    private var httpListener: WebListener? = null
+    private var socketListener: WebListener? = null
     @Volatile
     var port: Int? = null
         private set
@@ -35,7 +34,7 @@ internal class WebSession(
             val server = http(next).also { httpListener = it }
             val channel = socket(next + 1).also { socketListener = it }
             server.start()
-            channel.start(30_000)
+            channel.start()
             port = next
         } finally {
             if (port == null) stop()

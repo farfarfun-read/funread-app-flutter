@@ -47,7 +47,6 @@ internal suspend fun importWebBook(name: String?, path: String?): ReturnData {
     if (path == null) return ReturnData().setErrorMsg("fileData 不能为空")
     val context = currentCoroutineContext()
     return try {
-        // NanoHTTPD has already removed the multipart envelope from the temporary file.
         val upload = File(path)
         val size = upload.length()
         storeBookStream(upload.inputStream(), name, importBook = true, context = context, expectedSize = size)

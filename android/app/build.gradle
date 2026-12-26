@@ -212,9 +212,9 @@ dependencies {
     //Svg
     implementation(libs.androidsvg)
 
-    //webServer
-    implementation(libs.nanohttpd.nanohttpd)
-    implementation(libs.nanohttpd.websocket)
+    // Loopback fixtures and the v1.3.1 reference server.
+    androidTestImplementation(libs.nanohttpd.nanohttpd)
+    androidTestImplementation(libs.nanohttpd.websocket)
 
     //二维码
     //noinspection GradleDependency

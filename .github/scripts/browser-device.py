@@ -31,7 +31,7 @@ vue = build_vue_reference() if phase == "upgrade" else None
 log = out / "instrumentation.txt"
 with log.open("w") as output:
     test = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-e", "class",
-        "com.farfarfun.funread.BrowserParityTest", "-e", "fixture", "browser",
+        "com.farfarfun.funread.BrowserParityTest", "-e", "fixture", "browser", "-e", "phase", phase,
         "-e", "sources", str(phase != "screens").lower(),
         app + ".test/androidx.test.runner.AndroidJUnitRunner"], stdout=output)
 

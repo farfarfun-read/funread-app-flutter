@@ -180,7 +180,7 @@ rust/src/api/rate.rs 以书源键管理请求间隔和计次窗口。单请求�
 
 脚本片段、嵌入的选择器与 JS 类型由 Rust 判定。链接按出现顺序执行脚本并替换 @result，正文规则参数按从右到左的顺序求值。普通 POST 和 WebView 预请求共用请求体选择，数据链接的完整匹配与提取第一行共用同一个 Rust 解析器。
 
-rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段、表单字段切分与编码模式。UTF-8 和 escape 由 Rust 编码，其他字符集由宿主按字段转码。rust/src/encoding.rs 仅保留字节和文本转换。rust/src/api/web.rs 负责页面跳转和返回、标题、静态资源、来源校验、保存书源的字段检查、WebSocket 字段与 Cookie 同名覆盖规则。Cookie 保留首次出现的位置，并取最后一个有效值。Unicode 数字地址只按局域网网段匹配，转换后的地址不能获得回环地址豁免。Android 仍提供 URI 和相对地址解析、异常输入的解码兼容、Cookie 会话与 SQLite 写入、WebView 及服务器生命周期管理。监听及权限范围未扩展。
+rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段、表单字段切分与编码模式。UTF-8 和 escape 由 Rust 编码，其他字符集由宿主按字段转码。rust/src/encoding.rs 仅保留字节和文本转换。rust/src/api/web.rs 负责页面跳转和返回、标题、静态资源、来源校验、保存书源的字段检查、WebSocket 字段与 Cookie 同名覆盖规则。Cookie 保留首次出现的位置，并取最后一个有效值。HTTP 来源按单一 ASCII 标头判断，同机和局域网地址使用同一组规则。Android 仍提供 URI 和相对地址解析、异常输入的解码兼容、Cookie 会话与 SQLite 写入、WebView 及服务器生命周期管理。监听及权限范围未扩展。
 
 ### 订阅、书签与书籍字段
 
@@ -616,7 +616,7 @@ RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 
 
 SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
 
-局域网服务由 Android 提供 HTTP 和 WebSocket，Flutter Web 负责网页。旧 Vue 地址和上传页书签转到新客户端，离线帮助与 Android 共用 Markdown 原文。原版和修复启动顺序的 Vue 参考版只在 Actions 中从固定提交提取，不随应用发布。
+局域网 HTTP 和 WebSocket 监听、来源校验、请求解析、上传暂存、响应分块与连接取消由 Rust 处理。两个端口只随服务启动。Android 负责前台通知、系统锁、应用资源和仍在迁移的业务回调。Rust 通过有界队列读取响应，断开时取消对应查询。上传书籍分块写入私有目录，跳过客户端文件路径，退出时释放临时文件。普通表单和 JSON 的内存上限为 64 MiB，上传书籍的文件名字段上限为 4096 字节。Flutter Web 负责网页。旧 Vue 地址和上传页书签转到新客户端，离线帮助与 Android 共用 Markdown 原文。原版和修复启动顺序的 Vue 参考版只在 Actions 中从固定提交提取，不随应用发布。
 
 ### 图片预览、授权和文件关联
 

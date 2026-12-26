@@ -25,7 +25,7 @@ internal suspend fun webWrite(
     path: String,
     body: String?,
     parameters: Map<String, List<String>> = emptyMap(),
-    files: Map<String, String> = emptyMap()
+    upload: String? = null
 ): ReturnData? {
     return when (webEndpoint("POST", path)) {
         "saveBookSource" -> WebSources.Book.save(body, batch = false)
@@ -34,7 +34,7 @@ internal suspend fun webWrite(
         "saveBook" -> writeWebBook(body, delete = false)
         "deleteBook" -> writeWebBook(body, delete = true)
         "saveBookProgress" -> writeWebProgress(body)
-        "addLocalBook" -> importWebBook(parameters["fileName"]?.firstOrNull(), files["fileData"])
+        "addLocalBook" -> importWebBook(parameters["fileName"]?.firstOrNull(), upload)
         "saveReadConfig" -> writeWebReadConfig(body)
         "saveRssSource" -> WebSources.Rss.save(body, batch = false)
         "saveRssSources" -> WebSources.Rss.save(body, batch = true)

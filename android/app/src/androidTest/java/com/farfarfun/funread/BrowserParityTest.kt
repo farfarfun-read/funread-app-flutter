@@ -11,8 +11,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.service.WebService
-import com.farfarfun.funread.web.HttpServer
-import com.farfarfun.funread.web.WebSocketServer
 import fi.iki.elonen.NanoHTTPD
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -33,8 +31,8 @@ class BrowserParityTest {
         val second = first.copy(index = 1, url = "/second", title = "第二章")
         check(appDb.bookDao.all.isEmpty() && CacheManager.get("webReadConfig") == null)
         check(!ready.exists() && !finished.exists())
-        val server = HttpServer(0)
-        val sockets = WebSocketServer(0)
+        val server = FixtureListener(sockets = false)
+        val sockets = FixtureListener(sockets = true)
         val fixture = object : NanoHTTPD("127.0.0.1", 0) {
             override fun serve(session: IHTTPSession): Response {
                 val html = when (session.uri) {

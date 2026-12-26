@@ -14,11 +14,11 @@
 
 代码迁移仍在进行。首页四个页签和底栏共用一个 Flutter 引擎，RSS 分类和文章列表也由 Flutter 分页。搜索、目录、书签、缓存、正文编辑、漫画、有声书、帮助文档、更新说明、权限说明、图片预览和设置页面已接入 Flutter。Rust 处理书源与 RSS 草稿、脚本分段、分页、请求限流、目录写入检查、搜索、进度编解码、文件名与正文清理、HTML 格式化、排版和预取等规则。
 
-Rust 负责第 75 版 SQLite 数据库、参数化查询、事务和变更跟踪。Android 仍负责数据对象转换与订阅通知、部分书源请求和解析、Rhino 脚本、阅读首帧及长截图等。WebView、字体测量、音频和系统生命周期也需要宿主接入。复现清单的勾选数表示已记录的对照证据，无法直接换算成代码迁移百分比。
+Rust 负责第 75 版 SQLite 数据库、参数化查询、事务和变更跟踪。Android 仍负责数据对象转换与订阅通知、部分书源请求和解析、Rhino 脚本、系统滚动与长截图等。WebView、字体测量、音频和系统生命周期也需要宿主接入。复现清单的勾选数表示已记录的对照证据，无法直接换算成代码迁移百分比。
 
 ## 局域网阅读
 
-在手机上启动 Web 服务后，用同一局域网内的浏览器打开服务地址，即可进入导航页。`/flutter/` 直接打开书架。原有的 `/vue/`、`/uploadBook/` 和 `/help/#appHelp` 等书签会转到对应的 Flutter 页面或离线帮助文章。网页操作仍需保持与设备服务的连接。
+Rust 负责 HTTP、WebSocket 和传书的流式接收。手机上启动 Web 服务后，用同一局域网内的浏览器打开服务地址，即可进入导航页。`/flutter/` 直接打开书架。原有的 `/vue/`、`/uploadBook/` 和 `/help/#appHelp` 等书签会转到对应的 Flutter 页面或离线帮助文章。网页操作仍需保持与设备服务的连接。
 
 Android 包和浏览器对照共用同一份 Flutter Web 产物。打包前，GitHub Actions 通过 `.github/scripts/build-browser.sh` 生成 `browser/build/web`，将其内容放入 `android/app/src/main/assets/web/flutter/`。CanvasKit、中文与表情字体、主题纹理、源表单和帮助文档随包提供。
 

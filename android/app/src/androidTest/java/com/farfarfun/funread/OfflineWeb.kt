@@ -12,7 +12,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.localBook.TextFile
 import com.farfarfun.funread.service.WebService
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.web.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -23,7 +22,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 internal fun offlineBrowser() {
-    val server = HttpServer(0)
+    val server = FixtureListener(sockets = false)
     val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
     server.start()
     try {
@@ -75,7 +74,7 @@ internal fun offlineBrowser() {
 }
 
 internal fun offlineWeb(bookUrl: String, original: Boolean): String {
-    val server = HttpServer(0)
+    val server = FixtureListener(sockets = false)
     val report = StringBuilder()
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val config = """{"font":17,"theme":"雪😀","enabled":true}"""

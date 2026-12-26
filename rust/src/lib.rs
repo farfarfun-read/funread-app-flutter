@@ -19,6 +19,8 @@ mod font;
 mod glyphs;
 mod html;
 mod imports;
+mod lan;
+mod lan_bridge;
 mod layout;
 mod manga;
 mod mobi;
