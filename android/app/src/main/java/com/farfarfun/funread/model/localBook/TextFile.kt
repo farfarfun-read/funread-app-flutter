@@ -36,6 +36,8 @@ class TextFile(private var book: Book) {
             return textFile!!
         }
 
+        // A content read can otherwise swap the shared parser's book while a rule is being applied.
+        @Synchronized
         @Throws(FileNotFoundException::class)
         fun getChapterList(book: Book): ArrayList<BookChapter> {
             return getTextFile(book).getChapterList()

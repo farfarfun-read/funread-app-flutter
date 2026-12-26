@@ -46,6 +46,10 @@ pub(crate) fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: boo
     }
 }
 
+pub(crate) fn reader_refresh_due(index: i32, count: i32, checked: i64, now: i64) -> bool {
+    (0..count).contains(&index) && count - index <= 3 && now.saturating_sub(checked) >= 600_000
+}
+
 pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures: i32) -> i32 {
     if downloaded || failures >= 3 || index < 0 {
         0
@@ -212,6 +216,15 @@ mod tests {
         );
         assert_eq!(page_tips(0, 0, 0, 0, false, "")[1], "1/-");
         assert_eq!(page_tips(0, 0, 0, 0, true, "")[1], "1/0");
+    }
+
+    #[test]
+    fn reader_refresh_is_limited_to_the_last_three_chapters_every_ten_minutes() {
+        assert!(reader_refresh_due(7, 10, 1, 600_001));
+        assert!(!reader_refresh_due(6, 10, 1, 600_001));
+        assert!(!reader_refresh_due(9, 10, 1, 600_000));
+        assert!(!reader_refresh_due(0, 0, 0, 600_000));
+        assert!(!reader_refresh_due(0, 1, i64::MAX, i64::MIN));
     }
 
     #[test]

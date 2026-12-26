@@ -13,9 +13,11 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
@@ -25,6 +27,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class MangaReadingTest {
@@ -97,7 +100,11 @@ class MangaReadingTest {
                     check(screen.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
                 val center = screen.getPixel(screen.width / 2, screen.height / 2)
+                val menuDrawn = name != "mangaMenu" ||
+                    (screen.getPixel(screen.width / 2, screen.height / 10) != center &&
+                        screen.getPixel(screen.width / 2, screen.height * 9 / 10) != center)
                 screen.recycle()
+                check(menuDrawn) { "$phase comic toolbar or seek bar missing from rendered frame" }
                 check(Color.green(center) in (if (name == "mangaTint") 108..116 else 220..228)) {
                     "$name unexpected center pixel ${Integer.toHexString(center)}"
                 }
@@ -146,6 +153,35 @@ class MangaReadingTest {
             scenario.onActivity { it.updateColorFilter(MangaColorFilterConfig(g = 128, l = 160)) }
             awaitPage(1)
             capture("mangaTint")
+            if (phase == "upgrade") {
+                fun flushProgress() = globalExecutor.submit {}.get(5, TimeUnit.SECONDS)
+                flushProgress()
+                val current = checkNotNull(appDb.bookDao.getBook(url))
+                val chapter = checkNotNull(appDb.bookChapterDao.getChapter(url, 0))
+                appDb.bookDao.update(current.copy(group = 64L, customCoverUrl = "edited"))
+                appDb.bookChapterDao.insert(chapter.copy(url = "$url/replaced"))
+                try {
+                    scenario.onActivity {
+                        ReadManga.setProgress(BookProgress(current).copy(name = "Other", durChapterPos = 3))
+                        assertEquals(1, ReadManga.durChapterPos)
+                        ReadManga.durChapterPos = 2
+                        ReadManga.saveRead()
+                    }
+                    flushProgress()
+                    assertEquals(1, appDb.bookDao.getBook(url)?.durChapterPos)
+                } finally {
+                    appDb.bookChapterDao.insert(chapter)
+                }
+                scenario.onActivity {
+                    ReadManga.durChapterPos = 1
+                    ReadManga.saveRead()
+                }
+                flushProgress()
+                val result = checkNotNull(appDb.bookDao.getBook(url))
+                assertEquals(1, result.durChapterPos)
+                assertEquals(64L, result.group)
+                assertEquals("edited", result.customCoverUrl)
+            }
         }
         val end = SystemClock.elapsedRealtime() + 5000
         while (appDb.bookDao.getBook(url)?.durChapterPos != 1 && SystemClock.elapsedRealtime() < end) {

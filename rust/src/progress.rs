@@ -106,6 +106,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchBound
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerRefreshDue(
+    _env: JNIEnv,
+    _object: JObject,
+    index: jint,
+    count: jint,
+    checked: jlong,
+    now: jlong,
+) -> jboolean {
+    reader_refresh_due(index, count, checked, now).into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prefetchAction(
     _env: JNIEnv,
     _object: JObject,

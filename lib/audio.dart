@@ -27,7 +27,9 @@ class _AudioState extends State<AudioScreen> {
         setState(() => _values.addAll(call.arguments));
       }
     });
-    _load();
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    _load().whenComplete(binding.allowFirstFrame);
   }
 
   @override
@@ -113,7 +115,7 @@ class _AudioState extends State<AudioScreen> {
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       transitionDuration: Duration.zero,
       pageBuilder: (_, animation, secondary) => Align(alignment: Alignment.bottomCenter,
-        child: Padding(padding: const EdgeInsets.only(bottom: 56), child: Material(
+        child: Padding(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 56), child: Material(
           color: Color(config['card'] ?? config['background']), borderRadius: BorderRadius.circular(14),
           child: StatefulBuilder(builder: (_, refresh) => Padding(
             padding: const EdgeInsets.all(8),
@@ -152,7 +154,8 @@ class _AudioState extends State<AudioScreen> {
     final play = playing ? 'pause' : 'play';
     final int minutes = _values['minutes'] ?? 0;
     Widget icon(String key, [Color color = Colors.white, double size = 24]) =>
-        ImageIcon(MemoryImage(icons[key]), color: color, size: size);
+        Image.memory(icons[key], width: size, height: size, fit: BoxFit.contain,
+          color: color, excludeFromSemantics: true);
     Widget button(String action) {
       final enabled = _values[action] != false;
       final String key = action == 'mode' ? _values['mode'] ?? 'LIST_END_STOP' : action;

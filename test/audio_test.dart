@@ -58,9 +58,13 @@ void main() {
     expect(calls.single.arguments, 3661987);
     await tester.longPress(find.byTooltip('pause'));
     expect(calls.last.method, 'stop');
+    tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pump();
     await tester.tap(find.byTooltip('timer'));
     await tester.pumpAndSettle();
     expect(find.text('15 min'), findsOneWidget);
+    expect(tester.getBottomLeft(find.byType(Slider).last).dy, lessThan(640 - 48 - 56));
     tester.widget<Slider>(find.byType(Slider).last).onChanged!(34);
     await tester.pump();
     expect(find.text('34 min'), findsOneWidget);

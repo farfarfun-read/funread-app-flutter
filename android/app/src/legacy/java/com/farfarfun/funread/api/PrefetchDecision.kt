@@ -16,3 +16,6 @@ internal fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failure
     index > count - 1 -> PrefetchAction.REFRESH
     else -> PrefetchAction.DOWNLOAD
 }
+
+internal fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long) =
+    index in 0 until count && count - index <= 3 && now >= checked && now - checked >= 600000L

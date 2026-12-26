@@ -30,6 +30,10 @@ import com.farfarfun.funread.ui.book.source.debug.BookSourceDebugActivity
 import com.farfarfun.funread.ui.rss.source.debug.RssSourceDebugActivity
 import com.farfarfun.funread.ui.rss.article.RssSortActivity
 import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.TocRows
+import com.farfarfun.funread.api.rebuildDirectory
+import com.farfarfun.funread.api.reverseDirectory
+import com.farfarfun.funread.api.replaceDetailChapters
 import com.farfarfun.funread.api.sourceOrder
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.RssSource
@@ -94,7 +98,6 @@ import com.farfarfun.funread.api.RssFavoritesApi
 import com.farfarfun.funread.api.RssHistoryApi
 import com.farfarfun.funread.ui.rss.article.ReadRecordDialog
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesActivity
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -1052,6 +1055,7 @@ class ReaderScreensTest {
 
     @Test
     fun resumeAudio() {
+        checkReaderProgressWrites()
         audioFixture {}
     }
 
@@ -1680,6 +1684,50 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun tocWritesRetainProgressRejectOldResultsAndRollBackInvalidRules() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("toc", ".txt", context.cacheDir)
+        file.writeText("Part 1\n甲😀\nPart 2\n乙\nPart 3\n丙")
+        val book = Book(bookUrl = file.path, name = file.name, originName = file.name,
+            type = BookType.local or BookType.text, tocUrl = "^Part [0-9]+", charset = "UTF-8",
+            latestChapterTime = file.lastModified(), totalChapterNum = 1)
+        appDb.bookDao.insert(book)
+        val chapters = appDb.bookChapterDao
+        fun titles() = chapters.getChapterList(book.bookUrl).map { it.title }
+        try {
+            chapters.insert(BookChapter(url = "old", title = "old", bookUrl = book.bookUrl))
+            check(runCatching { rebuildDirectory(book, "[", null) }.isFailure)
+            assertEquals(listOf("old"), titles())
+            assertEquals(book.tocUrl, appDb.bookDao.getBook(book.bookUrl)?.tocUrl)
+            appDb.bookDao.setTocPosition(book.bookUrl, 1, 17)
+            appDb.bookDao.setGroups(book.bookUrl, 9L)
+            val split = rebuildDirectory(book, null, false)
+            check(!split.getSplitLongChapter() && book.getSplitLongChapter())
+            assertEquals(listOf("Part 1", "Part 2", "Part 3"), titles())
+            val reversed = reverseDirectory(split)
+            assertEquals(listOf("Part 3", "Part 2", "Part 1"), titles())
+            val stored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
+            check(stored.getReverseToc() && !stored.getSplitLongChapter())
+            assertEquals(1, stored.durChapterIndex)
+            assertEquals(17, stored.durChapterPos)
+            assertEquals(9L, stored.group)
+            val visible = TocRows(stored, "Part 1")
+            assertEquals(2, visible.index(0))
+            check(visible.index(1) == null && visible.isCurrent(0))
+            check(runCatching { reverseDirectory(split) }.isFailure)
+            check(runCatching { replaceDetailChapters(split, split, emptyList()) }.isFailure)
+            assertEquals(listOf("Part 3", "Part 2", "Part 1"), titles())
+            appDb.bookDao.delete(book)
+            check(!visible.isCurrent(0))
+            check(runCatching { reverseDirectory(reversed) }.isFailure)
+            check(!appDb.bookDao.has(book.bookUrl))
+        } finally {
+            appDb.bookDao.delete(book)
+            file.delete()
+        }
+    }
+
+    @Test
     fun offlineBookDetails() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val book = Book(
@@ -1705,10 +1753,12 @@ class ReaderScreensTest {
             }
             assertEquals(book.name, appDb.bookDao.getBook(book.bookUrl)?.name)
             val toc = Intent(context, TocActivity::class.java).putExtra("bookUrl", book.bookUrl)
-            ActivityScenario.launch<TocActivity>(toc).use { scenario ->
-                expectVisible("Part 1(1/1)")
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.tab_layout).getTabAt(1)!!.select() }
+            ActivityScenario.launch<TocActivity>(toc).use {
+                expectVisible("Part 1(1/1)", context.getString(R.string.bookmark))
+                clickLabel(context.getString(R.string.bookmark))
                 expectVisible("Test note")
+                clickLabel(context.getString(R.string.chapter_list))
+                expectVisible("Part 1(1/1)")
             }
             val search = Intent(context, SearchContentActivity::class.java)
                 .putExtra("bookUrl", book.bookUrl).putExtra("searchWord", "snow")

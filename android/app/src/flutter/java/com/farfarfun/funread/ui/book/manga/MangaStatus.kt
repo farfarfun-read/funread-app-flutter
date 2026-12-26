@@ -8,7 +8,7 @@ import android.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.use
 import androidx.core.graphics.ColorUtils
-import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.api.MangaMotion
 import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaMatrix
@@ -25,13 +25,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.readerChannel
 import com.farfarfun.funread.databinding.ActivityMangaBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.read.MangaMenu
 import io.flutter.embedding.android.TransparencyMode
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import java.text.DateFormat
 import java.util.Date
 import com.google.android.material.R as materialR
@@ -40,7 +43,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
     companion object {
         fun attach(host: ReadMangaActivity, binding: ActivityMangaBinding): MangaStatus {
             val manager = host.supportFragmentManager
-            val id = binding.mangaStatus.id
+            val id = binding.mangaMenu.id
             return manager.findFragmentById(id) as? MangaStatus ?: MangaStatus().also {
                 manager.beginTransaction().add(id, it).commitNow()
             }
@@ -77,6 +80,33 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private val images = mutableMapOf<Int, Job>()
     private val host get() = requireActivity() as ReadMangaActivity
     private val menu get() = checkNotNull(host.findViewById<MangaMenu>(R.id.manga_menu))
+    private var menuChannel: MethodChannel? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        menuChannel = requireContext().readerChannel(
+            flutterEngine, lifecycleScope, "readerMenu",
+            mapOf("previous" to R.string.previous_chapter, "next" to R.string.next_chapter),
+            { menu.state() + menu.appearance() }
+        ) { call ->
+            when (call.method) {
+                "opened" -> capturePickerBack(null)
+                "closed" -> releasePickerBack()
+                else -> menu.onReadAction(call.method, call.arguments as? Int)
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        menuChannel?.setMethodCallHandler(null)
+        menuChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    internal fun refreshMenu() {
+        if (connected && !loading) menuChannel?.invokeMethod("state", menu.state())
+    }
+
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!loading && !hidden) publish()
@@ -87,7 +117,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         super.onStart()
         ContextCompat.registerReceiver(requireContext(), clock, IntentFilter(Intent.ACTION_TIME_TICK),
             ContextCompat.RECEIVER_EXPORTED)
-        render()
+        publish()
     }
 
     override fun onStop() {
@@ -101,7 +131,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         "snap" to (movement?.snap == true), "mode" to (movement?.running?.ordinal ?: 0),
         "millis" to (movement?.millis ?: 0), "instant" to AppConfig.disableMangaPageAnim,
         "revision" to revision, "loading" to loading, "message" to message, "retry" to retry,
-        "label" to label, "center" to center, "hidden" to hidden,
+        "menu" to menu.showing, "label" to label, "center" to center, "hidden" to hidden,
         "clock" to DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
     )
 
@@ -124,7 +154,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         loading = true
         message = null
         retry = false
-        render()
+        publish()
     }
 
     fun failed(text: String, canRetry: Boolean) {
@@ -140,22 +170,14 @@ class MangaStatus : ReaderPane("mangaStatus") {
         loading = false
         message = null
         retry = false
-        render()
+        publish()
     }
 
     fun footer(config: MangaFooterConfig, text: String) {
         label = text
         center = config.footerOrientation == MangaFooterConfig.ALIGN_CENTER
         hidden = config.hideFooter
-        if (!loading) render()
-    }
-
-    private fun render() {
-        if (view != null) {
-            if (loading) (view?.parent as? android.view.View)?.bringToFront()
-            else menu.bringToFront()
-        }
-        publish()
+        if (!loading) publish()
     }
 
     private fun publish() {
@@ -310,7 +332,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 ReadManga.loadOrUpContent()
             }
             "center" -> if (call.argument<Int>("jump") == jump) centered(requireNotNull(call.argument<Int>("id")))
-            "tap" -> if (!loading && !menu.isVisible) {
+            "tap" -> if (!loading && !menu.showing) {
                 val point = call.arguments as List<*>
                 val density = resources.displayMetrics.density
                 fun px(i: Int) = (point[i] as Number).toFloat() * density

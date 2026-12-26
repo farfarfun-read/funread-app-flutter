@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.config
 
+import com.farfarfun.funread.api.saveReaderOptions
 import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -138,6 +139,7 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
                     require(mode in 0..4)
                     if (mode != ReadBook.pageAnim()) {
                         ReadBook.book?.setPageAnim(-1)
+                        ReadBook.book?.saveReaderOptions()
                         ReadBookConfig.pageAnim = mode
                         host.reader.upPageAnim()
                         ReadBook.loadContent(false)

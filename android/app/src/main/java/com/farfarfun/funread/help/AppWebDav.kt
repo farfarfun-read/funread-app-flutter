@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.api.markProgressSynced
 import android.net.Uri
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.ProgressAction
@@ -231,9 +232,11 @@ object AppWebDav {
         if (!NetworkUtils.isAvailable()) return
         try {
             val bookProgress = BookProgress(book)
-            val url = getProgressUrl(book.name, book.author)
+            val key = book.bookUrl
+            val source = book.origin
+            val url = getProgressUrl(bookProgress.name, bookProgress.author)
             WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
-            book.syncTime = System.currentTimeMillis()
+            book.markProgressSynced(key, source, bookProgress)
             onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()

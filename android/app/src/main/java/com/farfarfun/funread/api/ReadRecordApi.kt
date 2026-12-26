@@ -1,6 +1,9 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.entities.ReadRecord
+import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.model.NativeCore
@@ -23,6 +26,20 @@ internal object ReadRecordApi {
 
     fun enable(value: Boolean) {
         AppConfig.enableReadRecord = value
+    }
+
+    fun elapsed(name: String, start: Long, end: Long) {
+        if (end <= start || !AppConfig.enableReadRecord) return
+        globalExecutor.execute {
+            runCatching {
+                appDb.runInTransaction {
+                    val dao = appDb.readRecordDao
+                    // Imported rows already contribute to the total shown on the records page.
+                    val local = dao.getReadTime("", name) ?: 0L
+                    dao.insert(ReadRecord(bookName = name, readTime = local + (end - start), lastRead = end))
+                }
+            }.onFailure { AppLog.put("保存阅读记录失败", it) }
+        }
     }
 
     fun delete(name: String) = appDb.readRecordDao.deleteByName(name)

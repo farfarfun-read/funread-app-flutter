@@ -42,7 +42,8 @@ class _KeyboardAssistsState extends State<KeyboardAssists> {
     try {
       _config ??= await _channel.invokeMapMethod('config');
       final rows = await _channel.invokeListMethod<Map>(action, data);
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _rows = rows!;
         _failed = false;
       });
@@ -76,7 +77,7 @@ class _KeyboardAssistsState extends State<KeyboardAssists> {
     if (!mounted) return;
     await _channel.invokeMethod<void>('close');
     if (mounted && ok == true) {
-      await _send('save', {if (index != null) 'index': index, 'key': key, 'value': value});
+      await _send('save', {'index': ?index, 'key': key, 'value': value});
     }
   }
 

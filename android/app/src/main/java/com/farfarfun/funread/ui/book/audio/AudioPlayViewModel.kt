@@ -8,14 +8,16 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.api.loadAudioDirectory
+import com.farfarfun.funread.api.discardTemporaryAudio
+import com.farfarfun.funread.help.book.isAudio
+import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.getBookSource
-import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.model.AudioPlay
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.toastOnUi
 
@@ -23,80 +25,58 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
     val titleData = MutableLiveData<String>()
     val coverData = MutableLiveData<String>()
 
-    fun initData(intent: Intent) = AudioPlay.apply {
+    fun initData(intent: Intent) {
+        val url = intent.getStringExtra("bookUrl") ?: AudioPlay.book?.bookUrl ?: return
         execute {
-            val bookUrl = intent.getStringExtra("bookUrl") ?: book?.bookUrl ?: return@execute
-            val book = appDb.bookDao.getBook(bookUrl) ?: return@execute
-            inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            initBook(book)
-        }.onFinally {
-            saveRead()
+            val book = editedBook(url)?.takeIf { it.isAudio } ?: return@execute
+            AudioPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
+            if (AudioPlay.book?.bookUrl == url && AudioPlay.book?.origin == book.origin) {
+                AudioPlay.upData(book)
+            } else {
+                AudioPlay.resetData(book)
+            }
+            showBook(book)
+            val active = if (AudioPlay.chapterSize == 0) {
+                val source = AudioPlay.bookSource ?: return@execute
+                val loaded = try {
+                    loadAudioDirectory(book, source) { AudioPlay.book === book }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (AudioPlay.book === book) {
+                        AppLog.put("加载音频目录失败", e)
+                        context.toastOnUi(R.string.error_load_toc)
+                    }
+                    return@execute
+                } ?: return@execute
+                if (AudioPlay.book !== book) return@execute
+                AudioPlay.upData(loaded)
+                showBook(loaded)
+                loaded
+            } else book
+            if (AudioPlay.book === active) AudioPlay.saveRead()
         }
     }
 
-    private suspend fun initBook(book: Book) {
-        val isSameBook = AudioPlay.book?.bookUrl == book.bookUrl
-        if (isSameBook) {
-            AudioPlay.upData(book)
-        } else {
-            AudioPlay.resetData(book)
-        }
+    private fun showBook(book: Book) {
         titleData.postValue(book.name)
         coverData.postValue(book.getDisplayCover())
-        if (book.tocUrl.isEmpty() && !loadBookInfo(book)) {
-            return
-        }
-        if (AudioPlay.chapterSize == 0 && !loadChapterList(book)) {
-            return
-        }
-    }
-
-    private suspend fun loadBookInfo(book: Book): Boolean {
-        val bookSource = AudioPlay.bookSource ?: return true
-        try {
-            WebBook.getBookInfoAwait(bookSource, book)
-            return true
-        } catch (e: Exception) {
-            AppLog.put("详情页出错: ${e.localizedMessage}", e, true)
-            return false
-        }
-    }
-
-    private suspend fun loadChapterList(book: Book): Boolean {
-        val bookSource = AudioPlay.bookSource ?: return true
-        try {
-            val oldBook = book.copy()
-            val cList = WebBook.getChapterListAwait(bookSource, book).getOrThrow()
-            appDb.runInTransaction {
-                if (oldBook.bookUrl == book.bookUrl) appDb.bookDao.update(book)
-                else appDb.bookDao.replace(oldBook, book)
-                appDb.bookChapterDao.delByBook(book.bookUrl)
-                appDb.bookChapterDao.insert(*cList.toTypedArray())
-            }
-            if (AudioPlay.book !== book) return false
-            AudioPlay.chapterSize = cList.size
-            AudioPlay.simulatedChapterSize = book.simulatedTotalChapterNum()
-            AudioPlay.upDurChapter()
-            return true
-        } catch (e: Exception) {
-            context.toastOnUi(R.string.error_load_toc)
-            return false
-        }
     }
 
     fun upSource() {
         execute {
             val book = AudioPlay.book ?: return@execute
-            AudioPlay.bookSource = book.getBookSource()
+            val source = book.getBookSource()
+            if (AudioPlay.book === book) AudioPlay.bookSource = source
         }
     }
 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         execute {
-            AudioPlay.book.switchSourceTo(book, toc)
+            val previous = checkNotNull(AudioPlay.book)
+            previous.switchSourceTo(book, toc, requireStored = true)
             AudioPlay.resetData(book, source)
-            titleData.postValue(book.name)
-            coverData.postValue(book.getDisplayCover())
+            showBook(book)
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
         }.onSuccess {
@@ -107,7 +87,7 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
     fun removeFromBookshelf(success: (() -> Unit)?) {
         val book = AudioPlay.book
         execute {
-            book?.let { appDb.bookDao.delete(it) }
+            book?.let(::discardTemporaryAudio)
         }.onSuccess {
             success?.invoke()
         }

@@ -12,3 +12,6 @@ internal fun prefetchRange(current: Int, count: Int, ahead: Int, forward: Boolea
 
 internal fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): PrefetchAction =
     PrefetchAction.entries[NativeCore.prefetchAction(index, count, downloaded, failures)]
+
+internal fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long) =
+    NativeCore.readerRefreshDue(index, count, checked, now)

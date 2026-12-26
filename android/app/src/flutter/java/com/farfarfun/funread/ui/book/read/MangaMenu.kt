@@ -5,18 +5,19 @@ import android.graphics.Color
 import android.util.AttributeSet
 import android.view.Menu
 import android.widget.FrameLayout
-import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.ui.book.manga.MangaStatus
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.utils.activity
 
 class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val host get() = activity as ReadMangaActivity
-    private val controls = ReadControls(this)
+    internal var showing = false
+        private set
     internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
     private val actions by lazy { context.commands(R.menu.book_manga) }
 
@@ -53,32 +54,32 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
     )
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
-        if (isVisible && !closing) return
+        if (showing && !closing) return
         revision++
         closing = false
         animate = anim
-        isVisible = true
+        showing = true
+        host.setupSystemBar()
         host.upSystemUiVisibility(true)
-        controls.show()
     }
 
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode) {
-        if (!isVisible || closing) return
+        if (!showing || closing) return
         revision++
         closing = true
         animate = anim
-        if (anim) controls.update() else hide()
+        if (anim) refresh() else hide()
     }
 
     private fun hide() {
-        visibility = INVISIBLE
+        showing = false
         closing = false
         canShowMenu = false
         host.upSystemUiVisibility(false)
     }
 
     fun refresh() {
-        if (isVisible) controls.update()
+        if (showing) (host.supportFragmentManager.findFragmentById(id) as? MangaStatus)?.refreshMenu()
     }
 
     fun upSeekBar(value: Int, count: Int) {
@@ -88,7 +89,7 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
     }
 
     internal fun onReadAction(action: String, index: Int?) {
-        if (!isVisible) return
+        if (!showing) return
         if (closing) {
             if (action == "hidden" && index == revision) hide()
             return

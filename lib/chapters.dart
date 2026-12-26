@@ -70,6 +70,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
       _failed = false;
       _state = state;
       _pages.clear();
+      _cached.clear();
       _words = state['words'];
     });
     if (_meta.isNotEmpty) {
@@ -178,7 +179,7 @@ class _ChapterListScreenState extends State<ChapterListScreen> {
       if (!_picker) Material(color: bar, child: SafeArea(top: false, child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(children: [
-          Expanded(child: InkWell(onTap: () => _jump(_state['current']), child: Container(
+          Expanded(child: InkWell(onTap: () => _jump(_state['focus'] ?? _state['current']), child: Container(
             height: 36, alignment: AlignmentDirectional.centerStart,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(_state['label'], maxLines: 1, overflow: TextOverflow.ellipsis,

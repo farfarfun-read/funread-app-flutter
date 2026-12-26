@@ -1,5 +1,7 @@
 package com.farfarfun.funread.ui.book.read
 
+import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.api.saveReaderOptions
 import com.farfarfun.funread.api.switchSourceTo
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -28,7 +30,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
@@ -43,7 +44,6 @@ import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isEpub
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isMobi
-import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
@@ -406,7 +406,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             R.id.menu_chapter_change_source -> lifecycleScope.launch {
                 val book = ReadBook.book ?: return@launch
                 val chapter =
-                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                    readerChapter(book.bookUrl, ReadBook.durChapterIndex)
                         ?: return@launch
                 binding.readMenu.runMenuOut()
                 showDialogFragment(
@@ -467,12 +467,14 @@ class ReadBookActivity : BaseReadBookActivity(),
             R.id.menu_enable_replace -> changeReplaceRuleState()
             R.id.menu_re_segment -> ReadBook.book?.let {
                 it.setReSegment(!it.getReSegment())
+                it.saveReaderOptions()
                 ReadBook.loadContent(false)
             }
 
             R.id.menu_del_ruby_tag, R.id.menu_del_h_tag -> ReadBook.book?.let {
                 val tag = if (id == R.id.menu_del_ruby_tag) Book.rubyTag else Book.hTag
                 if (it.getDelTag(tag)) it.removeDelTag(tag) else it.addDelTag(tag)
+                it.saveReaderOptions()
                 refreshContentAll(it)
             }
 
@@ -504,6 +506,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                         ReadBook.book?.setPageAnim(0)  // 切换图片样式single后，自动切换为覆盖
                         binding.readView.upPageAnim()
                     }
+                    ReadBook.book?.saveReaderOptions()
                     ReadBook.loadContent(false)
                 }
             }
@@ -1080,7 +1083,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun payAction() {
         val book = ReadBook.book ?: return
         if (book.isLocal) return
-        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+        val chapter = readerChapter(book.bookUrl, ReadBook.durChapterIndex)
         if (chapter == null) {
             toastOnUi("no chapter")
             return
@@ -1364,6 +1367,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun changeReplaceRuleState() {
         ReadBook.book?.let {
             it.setUseReplaceRule(!it.getUseReplaceRule())
+            it.saveReaderOptions()
             ReadBook.saveRead()
             binding.readMenu.refreshChecks()
             viewModel.replaceRuleChanged()
@@ -1377,7 +1381,6 @@ class ReadBookActivity : BaseReadBookActivity(),
             ReadBook.book?.let {
                 AppWebDav.uploadBookProgress(it)
                 ensureActive()
-                it.update()
                 Backup.autoBack(this@ReadBookActivity)
             }
         }

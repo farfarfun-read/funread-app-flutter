@@ -65,6 +65,7 @@ import 'source_fields.dart';
 import 'sources.dart';
 import 'tap_grid.dart';
 import 'themes.dart';
+import 'toc.dart';
 import 'fonts.dart';
 import 'link_rule.dart';
 import 'url_option.dart';
@@ -92,7 +93,7 @@ class FunRead extends StatelessWidget {
     ],
     initialRoute: "/",
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
-      "/chapterBookmarks" => const BookmarksScreen(singleBook: true),
+      "/toc" => const TocScreen(),
       "/bookmarks" => const BookmarksScreen(),
       "/bookmarkEditor" => const BookmarkEditorPanel(),
       "/cache" => const CacheScreen(),

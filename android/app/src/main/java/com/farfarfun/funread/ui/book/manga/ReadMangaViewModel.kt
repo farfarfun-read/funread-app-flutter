@@ -1,270 +1,123 @@
 package com.farfarfun.funread.ui.book.manga
 
-import com.farfarfun.funread.api.switchSourceTo
 import android.app.Application
 import android.content.Intent
-import com.farfarfun.funread.R
+import com.farfarfun.funread.api.MangaBook
+import com.farfarfun.funread.api.discardManga
+import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.findMangaSource
+import com.farfarfun.funread.api.openManga
+import com.farfarfun.funread.api.refreshMangaChapter
+import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.data.entities.BookProgress
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.loadReaderProgress
-import com.farfarfun.funread.model.localBook.LocalBook
-import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.mapParallelSafe
 import com.farfarfun.funread.utils.postEvent
-import com.farfarfun.funread.utils.toastOnUi
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onEmpty
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.take
-import splitties.init.appCtx
 
 class ReadMangaViewModel(application: Application) : BaseViewModel(application) {
+    private var request: Coroutine<*>? = null
 
-    private var changeSourceCoroutine: Coroutine<*>? = null
-
-    /**
-     * 初始化
-     */
-    fun initData(intent: Intent, success: (() -> Unit)? = null) {
-        execute {
-            ReadManga.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            ReadManga.chapterChanged = intent.getBooleanExtra("chapterChanged", false)
-            val bookUrl = intent.getStringExtra("bookUrl")
-            val book = when {
-                bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
-                else -> appDb.bookDao.getBook(bookUrl)
-            } ?: ReadManga.book
-            when {
-                book != null -> initManga(book)
-                else -> {
-                    ReadManga.loadFail(context.getString(R.string.no_book), false)
-                    AppLog.put("未找到漫画书籍\nbookUrl:$bookUrl")
+    fun initData(intent: Intent) {
+        request?.cancel()
+        val url = intent.getStringExtra("bookUrl")
+        val shelved = intent.getBooleanExtra("inBookshelf", true)
+        val jump = intent.getBooleanExtra("chapterChanged", false)
+        ReadManga.showLoading()
+        ReadManga.clearMangaChapter()
+        ReadManga.book = null
+        request = executeLazy { openManga(url) }.onSuccess { data ->
+            ReadManga.open(data, shelved)
+            if (!jump && shelved) {
+                if (AppConfig.syncBookProgressPlus) {
+                    ReadManga.syncProgress({ ReadManga.mCallback?.sureNewProgress(it) })
+                } else {
+                    loadReaderProgress(data.book, null, {
+                        if (ReadManga.book === data.book) ReadManga.setProgress(it)
+                    }, "已同步最新漫画阅读进度")
                 }
             }
-        }.onSuccess {
-            success?.invoke()
+            if (!data.book.isLocal && data.source == null && AppConfig.autoChangeSource) {
+                autoChangeSource(data.book)
+            }
         }.onError {
-            val msg = "初始化数据失败\n${it.localizedMessage}"
-            AppLog.put(msg, it)
-        }.onFinally {
-            ReadManga.saveRead()
+            AppLog.put("初始化漫画失败", it)
+            ReadManga.loadFail(it.localizedMessage ?: "初始化漫画失败", false)
         }
+        request?.start()
     }
 
-    private suspend fun initManga(book: Book) {
-        val isSameBook = ReadManga.book?.bookUrl == book.bookUrl
-        if (isSameBook) {
-            ReadManga.upData(book)
-        } else {
-            ReadManga.resetData(book)
+    private fun autoChangeSource(previous: Book) {
+        request = executeLazy {
+            checkNotNull(findMangaSource(previous)) { "没有合适书源" }
+        }.onSuccess { (book, toc) ->
+            if (ReadManga.book === previous) changeTo(book, toc)
+        }.onError {
+            if (ReadManga.book === previous) AppLog.put("自动换源失败\n${it.localizedMessage}", it, true)
         }
-        if (!book.isLocal && book.tocUrl.isEmpty() && !loadBookInfo(book)) {
-            return
-        }
-
-        if (book.isLocal && !checkLocalBookFileExist(book)) {
-            return
-        }
-
-        if ((ReadManga.chapterSize == 0 || book.isLocalModified()) && !loadChapterListAwait(book)) {
-            return
-        }
-
-        //开始加载内容
-        if (!isSameBook) {
-            ReadManga.loadContent()
-        } else {
-            ReadManga.loadOrUpContent()
-        }
-
-        if (ReadManga.chapterChanged) {
-            // 有章节跳转不同步阅读进度
-            ReadManga.chapterChanged = false
-        } else if (ReadManga.inBookshelf) {
-            if (AppConfig.syncBookProgressPlus) {
-                ReadManga.syncProgress(
-                    { progress -> ReadManga.mCallback?.sureNewProgress(progress) })
-            } else {
-                syncBookProgress(book)
-            }
-        }
-
-        //自动换源
-        if (!book.isLocal && ReadManga.bookSource == null) {
-            autoChangeSource(book.name, book.author)
-            return
-        }
+        request?.start()
     }
 
-    private suspend fun loadChapterListAwait(book: Book): Boolean {
-        val bookSource = ReadManga.bookSource ?: return true
-        val oldBook = book.copy()
-        WebBook.getChapterListAwait(bookSource, book, true).onSuccess { cList ->
-            if (oldBook.bookUrl == book.bookUrl) {
-                appDb.bookDao.update(book)
-            } else {
-                appDb.bookDao.replace(oldBook, book)
-                BookHelp.updateCacheFolder(oldBook, book)
-            }
-            appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-            appDb.bookChapterDao.insert(*cList.toTypedArray())
-            ReadManga.onChapterListUpdated(book)
-            return true
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            //加载章节出错
-            ReadManga.mCallback?.loadFail(appCtx.getString(R.string.error_load_toc))
-            return false
-        }
-        return true
-    }
-
-    /**
-     * 加载详情页
-     */
-    private suspend fun loadBookInfo(book: Book): Boolean {
-        val source = ReadManga.bookSource ?: return true
-        try {
-            WebBook.getBookInfoAwait(source, book, canReName = false)
-            return true
-        } catch (e: Throwable) {
-            currentCoroutineContext().ensureActive()
-            ReadManga.mCallback?.loadFail("详情页出错: ${e.localizedMessage}")
-            return false
-        }
-    }
-
-    /**
-     * 自动换源
-     */
-    private fun autoChangeSource(name: String, author: String) {
-        if (!AppConfig.autoChangeSource) return
-        execute {
-            val sources = appDb.bookSourceDao.allTextEnabledPart
-            flow {
-                for (source in sources) {
-                    source.getBookSource()?.let {
-                        emit(it)
-                    }
-                }
-            }.onStart {
-                // 自动换源
-
-            }.mapParallelSafe(AppConfig.threadCount) { source ->
-                val book = WebBook.preciseSearchAwait(source, name, author).getOrThrow()
-                if (book.tocUrl.isEmpty()) {
-                    WebBook.getBookInfoAwait(source, book)
-                }
-                val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
-                val chapter = toc.getOrElse(book.durChapterIndex) {
-                    toc.last()
-                }
-                val nextChapter = toc.getOrElse(chapter.index) {
-                    toc.first()
-                }
-                WebBook.getContentAwait(
-                    bookSource = source,
-                    book = book,
-                    bookChapter = chapter,
-                    nextChapterUrl = nextChapter.url
-                )
-                book to toc
-            }.take(1).onEach { (book, toc) ->
-                changeTo(book, toc)
-            }.onEmpty {
-                throw NoStackTraceException("没有合适书源")
-            }.onCompletion {
-                // 换源完成
-            }.catch {
-                AppLog.put("自动换源失败\n${it.localizedMessage}", it)
-                context.toastOnUi("自动换源失败\n${it.localizedMessage}")
-            }.collect()
-        }
-    }
-
-    /**
-     * 同步进度
-     */
-    fun syncBookProgress(
-        book: Book,
-        alertSync: ((progress: BookProgress) -> Unit)? = null
-    ) = loadReaderProgress(book, alertSync, ReadManga::setProgress, "已同步最新漫画阅读进度")
-
-    /**
-     * 换源
-     */
     fun changeTo(book: Book, toc: List<BookChapter>) {
-        changeSourceCoroutine?.cancel()
-        changeSourceCoroutine = execute {
-            //换源中
-            ReadManga.book.switchSourceTo(book, toc)
-            ReadManga.resetData(book)
-            ReadManga.loadContent()
+        val previous = ReadManga.book ?: return
+        request?.cancel()
+        ReadManga.showLoading()
+        ReadManga.clearMangaChapter()
+        request = executeLazy {
+            check(book.isImage) { "所选择的源不是漫画源" }
+            val source = checkNotNull(editedBookSource(book.origin)) { "书源已删除" }
+            ensureActive()
+            previous.switchSourceTo(book, toc, requireStored = true)
+            MangaBook(book, source, toc.size)
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
+            if (ReadManga.book === previous) ReadManga.loadContent()
         }.onSuccess {
+            if (ReadManga.book !== previous) return@onSuccess
+            ReadManga.open(it, ReadManga.inBookshelf)
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
-    }
-
-    private fun checkLocalBookFileExist(book: Book): Boolean {
-        try {
-            LocalBook.getBookInputStream(book)
-            return true
-        } catch (_: Throwable) {
-            return false
-        }
+        request?.start()
     }
 
     fun openChapter(index: Int, durChapterPos: Int = 0) {
-        if (index < ReadManga.chapterSize) {
-            ReadManga.showLoading()
-            ReadManga.durChapterIndex = index
-            ReadManga.durChapterPos = durChapterPos
-            ReadManga.saveRead()
-            ReadManga.loadContent()
-        }
+        if (index !in 0 until ReadManga.chapterSize || durChapterPos < 0) return
+        ReadManga.showLoading()
+        ReadManga.durChapterIndex = index
+        ReadManga.durChapterPos = durChapterPos
+        ReadManga.loadContent()
     }
 
     fun removeFromBookshelf(success: (() -> Unit)?) {
         val book = ReadManga.book
-        Coroutine.async {
-            book?.delete()
-        }.onSuccess {
-            success?.invoke()
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        changeSourceCoroutine?.cancel()
+        executeLazy { if (book != null) discardManga(book) }
+            .onSuccess { success?.invoke() }
+            .onError { AppLog.put("删除临时漫画失败", it, true) }
+            .start()
     }
 
     fun refreshContentDur(book: Book) {
-        execute {
-            appDb.bookChapterDao.getChapter(book.bookUrl, ReadManga.durChapterIndex)
-                ?.let { chapter ->
-                    BookHelp.delContent(book, chapter)
-                    openChapter(ReadManga.durChapterIndex, ReadManga.durChapterPos)
+        val index = ReadManga.durChapterIndex
+        val page = ReadManga.durChapterPos
+        val key = ReadManga.curMangaChapter?.chapter?.url
+        request?.cancel()
+        ReadManga.clearMangaChapter()
+        request = executeLazy { refreshMangaChapter(book, index, key) }
+            .onSuccess {
+                if (book === ReadManga.book && index == ReadManga.durChapterIndex) openChapter(index, page)
+            }.onError {
+                if (book === ReadManga.book && index == ReadManga.durChapterIndex) {
+                    ReadManga.loadFail(it.localizedMessage ?: "刷新失败")
                 }
-        }
+            }
+        request?.start()
     }
 }

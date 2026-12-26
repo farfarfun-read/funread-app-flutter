@@ -4,6 +4,23 @@ use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tocPositions(
+    env: JNIEnv,
+    _object: JObject,
+    current: jint,
+    indices: JIntArray,
+) -> jintArray {
+    let Ok(size) = env.get_array_length(&indices) else {
+        return std::ptr::null_mut();
+    };
+    let mut rows = vec![0; size as usize];
+    if env.get_int_array_region(&indices, 0, &mut rows).is_err() {
+        return std::ptr::null_mut();
+    }
+    chapter_array(&env, &toc_positions(current, &rows))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_layoutUpdate(
     _env: JNIEnv,
     _object: JObject,

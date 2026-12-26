@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
+import com.farfarfun.funread.api.saveReaderOptions
 import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -298,6 +299,7 @@ abstract class BaseReadBookActivity :
         items.add(getString(R.string.page_anim_none))
         chooseOption(R.string.page_anim, items) { i ->
             ReadBook.book?.setPageAnim(i - 1)
+            ReadBook.book?.saveReaderOptions()
             success()
         }
     }

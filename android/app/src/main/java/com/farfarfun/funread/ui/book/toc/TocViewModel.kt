@@ -7,11 +7,14 @@ import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.api.rebuildDirectory
+import com.farfarfun.funread.api.reverseDirectory
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.model.ReadManga
+import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.utils.createFileIfNotExist
@@ -21,51 +24,52 @@ import com.farfarfun.funread.utils.writeText
 
 class TocViewModel(application: Application) : BaseViewModel(application) {
     var bookUrl: String = ""
-    var bookData = MutableLiveData<Book>()
+    val bookData = MutableLiveData<Book>()
+    val loading = MutableLiveData<Boolean>()
+    val reversedIndex = MutableLiveData<Int>()
     var chapterListCallBack: ChapterListCallBack? = null
     var bookMarkCallBack: BookmarkCallBack? = null
     var searchKey: String? = null
 
     fun initBook(bookUrl: String) {
+        if (this.bookUrl == bookUrl) return
         this.bookUrl = bookUrl
-        execute {
-            appDb.bookDao.getBook(bookUrl)?.let {
-                bookData.postValue(it)
-            }
-        }
+        executeLazy {
+            checkNotNull(editedBook(bookUrl)) { context.getString(R.string.no_book) }
+        }.onSuccess {
+            if (this.bookUrl == bookUrl) bookData.value = it
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
-    fun upBookTocRule(book: Book, complete: (Throwable?) -> Unit) {
-        execute {
-            appDb.bookDao.update(book)
-            LocalBook.getChapterList(book).let {
-                appDb.bookChapterDao.delByBook(book.bookUrl)
-                appDb.bookChapterDao.insert(*it.toTypedArray())
-                appDb.bookDao.update(book)
-                ReadBook.onChapterListUpdated(book)
-                bookData.postValue(book)
+    fun changeRule(regex: String? = null, split: Boolean? = null) {
+        val original = bookData.value ?: return
+        if (loading.value == true) return
+        loading.value = true
+        executeLazy { rebuildDirectory(original, regex, split) }.onSuccess {
+            bookData.value = it
+            if (ReadBook.book == it) {
+                ReadBook.onChapterListUpdated(it)
+                ReadBook.upMsg(null)
             }
-        }.onSuccess {
-            complete.invoke(null)
         }.onError {
-            complete.invoke(it)
-        }
+            if (ReadBook.book == original) ReadBook.upMsg("LoadTocError:${it.localizedMessage}")
+            AppLog.put("更新目录失败\n${it.localizedMessage}", it, true)
+        }.onFinally { loading.value = false }.start()
     }
 
-    fun reverseToc(success: (book: Book) -> Unit) {
-        execute {
-            bookData.value?.apply {
-                setReverseToc(!getReverseToc())
-                val toc = appDb.bookChapterDao.getChapterList(bookUrl)
-                val newToc = toc.reversed()
-                newToc.forEachIndexed { index, bookChapter ->
-                    bookChapter.index = index
-                }
-                appDb.bookChapterDao.insert(*newToc.toTypedArray())
+    fun reverseToc() {
+        val original = bookData.value ?: return
+        if (loading.value == true) return
+        loading.value = true
+        executeLazy { reverseDirectory(original) }.onSuccess { saved ->
+            for (active in listOf(ReadBook.book, ReadManga.book, AudioPlay.book)) {
+                if (active?.bookUrl == saved.bookUrl) active.setReverseToc(saved.getReverseToc())
             }
-        }.onSuccess {
-            it?.let(success)
-        }
+            reversedIndex.value = saved.durChapterIndex
+            bookData.value = saved
+        }.onError {
+            AppLog.put("倒序失败\n${it.localizedMessage}", it, true)
+        }.onFinally { loading.value = false }.start()
     }
 
     fun startChapterListSearch(newText: String?) {

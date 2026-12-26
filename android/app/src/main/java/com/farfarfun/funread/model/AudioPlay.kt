@@ -6,7 +6,10 @@ import com.farfarfun.funread.api.AudioAction
 import com.farfarfun.funread.api.audioAction
 import com.farfarfun.funread.api.audioNavigation
 import com.farfarfun.funread.api.audioMillis
-import com.farfarfun.funread.help.globalExecutor
+import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.api.readerChapterCount
+import com.farfarfun.funread.api.saveReaderPosition
+import com.farfarfun.funread.api.saveAudioDuration
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -15,11 +18,9 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.Status
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.getBookSource
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.coroutine.Coroutine
@@ -72,7 +73,7 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun upData(book: Book) {
         AudioPlay.book = book
-        chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
+        chapterSize = readerChapterCount(book.bookUrl)
         simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         if (durChapterIndex != book.durChapterIndex) {
             stopPlay()
@@ -87,7 +88,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     fun resetData(book: Book, source: BookSource? = book.getBookSource()) {
         stop()
         AudioPlay.book = book
-        chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
+        chapterSize = readerChapterCount(book.bookUrl)
         simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         bookSource = source
         durChapterIndex = book.durChapterIndex
@@ -166,7 +167,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     fun upDurChapter() {
         val book = book ?: return
         val index = durChapterIndex
-        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index)
+        val chapter = readerChapter(book.bookUrl, index)
         if (AudioPlay.book?.bookUrl != book.bookUrl || durChapterIndex != index) return
         durChapter = chapter
         durAudioSize = audioMillis(chapter?.end ?: 0L)
@@ -278,26 +279,8 @@ object AudioPlay : CoroutineScope by MainScope() {
     fun saveRead() {
         val book = book ?: return
         val index = durChapterIndex
-        val position = durChapterPos
-        val time = System.currentTimeMillis()
-        val url = book.bookUrl
-        val changed = book.durChapterIndex != index
-        book.lastCheckCount = 0
-        book.durChapterTime = time
-        book.durChapterIndex = index
-        book.durChapterPos = position
-        globalExecutor.execute {
-            runCatching {
-                val title = if (changed) {
-                    appDb.bookChapterDao.getChapter(url, index)?.getDisplayTitle(
-                        ContentProcessor.get(book.name, book.origin).getTitleReplaceRules(),
-                        book.getUseReplaceRule()
-                    )
-                } else null
-                if (title != null && book.durChapterIndex == index) book.durChapterTitle = title
-                appDb.bookDao.saveAudioProgress(url, time, index, position, title)
-            }.onFailure { AppLog.put("保存音频进度失败", it) }
-        }
+        val key = durChapter?.takeIf { it.bookUrl == book.bookUrl && it.index == index }?.url
+        book.saveReaderPosition(index, durChapterPos, key)
     }
 
     /**
@@ -307,10 +290,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         val chapter = durChapter ?: return
         if (audioSize < 0 || chapter.bookUrl != book?.bookUrl || chapter.index != durChapterIndex) return
         durAudioSize = audioMillis(audioSize)
-        Coroutine.async {
-            chapter.end = audioSize
-            appDb.bookChapterDao.update(chapter)
-        }
+        saveAudioDuration(chapter, audioSize)
     }
 
     fun playPositionChanged(position: Int) {

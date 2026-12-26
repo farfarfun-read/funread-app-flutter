@@ -161,6 +161,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 if (loadingViewVisible && curFinish && chapter != null) {
                     upInfoBar(list.getOrNull(pos))
                     mangaStatus.loaded(pos)
+                    ReadManga.saveRead()
                     updateMotion()
                     binding.mangaMenu.upSeekBar(
                         ReadManga.durChapterPos, chapter.imageCount
@@ -267,7 +268,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         if (book.isImage) {
-            startLoading()
             viewModel.changeTo(book, toc)
         } else {
             toastOnUi("所选择的源不是漫画源")
@@ -525,6 +525,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun skipToPage(index: Int) {
         val item = mangaStatus.seek(ReadManga.durChapterIndex, index) ?: return
+        binding.mangaMenu.upSeekBar(item.index, item.imageCount)
         upInfoBar(item)
         ReadManga.durChapterPos = index
     }

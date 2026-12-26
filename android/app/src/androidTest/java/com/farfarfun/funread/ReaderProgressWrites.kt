@@ -1,0 +1,70 @@
+package com.farfarfun.funread
+
+import com.farfarfun.funread.api.ReadRecordApi
+import com.farfarfun.funread.api.discardTemporaryAudio
+import com.farfarfun.funread.api.markProgressSynced
+import com.farfarfun.funread.api.readerRefreshDue
+import com.farfarfun.funread.api.saveAudioDuration
+import com.farfarfun.funread.api.saveReaderOptions
+import com.farfarfun.funread.api.saveReaderPosition
+import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookProgress
+import com.farfarfun.funread.data.entities.ReadRecord
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.globalExecutor
+import java.util.concurrent.TimeUnit
+
+internal fun checkReaderProgressWrites() {
+    val books = appDb.bookDao
+    val rows = appDb.bookChapterDao
+    val records = appDb.readRecordDao
+    val key = "https://offline.invalid/reader-progress"
+    val name = "CI position snapshots"
+    val book = Book(bookUrl = key, origin = key, name = name, type = BookType.audio, durChapterTime = 1L)
+    val chapter = BookChapter(bookUrl = key, url = "$key/one", title = "旧标题")
+    fun flush() = globalExecutor.submit {}.get(10, TimeUnit.SECONDS)
+    fun current() = checkNotNull(books.getBook(key))
+    check(!books.has(key) && books.getBook(name, "") == null && records.getReadTime(name) == null)
+    check(readerRefreshDue(7, 10, 1, 600001L) && !readerRefreshDue(6, 10, 1, 600001L))
+    val enabled = AppConfig.enableReadRecord
+    try {
+        books.insert(book)
+        rows.insert(chapter.copy(title = "新标题", wordCount = "123"))
+        val stored = current()
+        stored.group = 128L
+        stored.setReverseToc(true)
+        books.update(stored)
+        book.setPageAnim(1)
+        book.saveReaderOptions()
+        book.saveReaderPosition(0, 83897, chapter.url)
+        saveAudioDuration(chapter, 120000)
+        flush()
+        check(current().let { it.group == 128L && it.getReverseToc() && it.config.pageAnim == 1 && it.durChapterPos == 83897 })
+        check(rows.getChapter(key, 0)?.let { it.end == 120000L && it.title == "新标题" && it.wordCount == "123" } == true)
+        val progress = BookProgress(current())
+        book.markProgressSynced(key, key, progress.copy(durChapterPos = 0))
+        check(current().syncTime == 0L)
+        book.markProgressSynced(key, key, progress)
+        check(current().syncTime > 0L)
+        discardTemporaryAudio(book)
+        check(books.saveReaderProgress(key, key, 2L, 0, 0, null, chapter.url, BookType.audio) == 0)
+        rows.insert(chapter.copy(url = "$key/two", end = 9L))
+        book.saveReaderPosition(0, 5, chapter.url)
+        saveAudioDuration(chapter, 3)
+        flush()
+        check(current().durChapterPos == 83897 && rows.getChapter(key, 0)?.end == 9L)
+        AppConfig.enableReadRecord = true
+        records.insert(ReadRecord("another-device", name, 500L, 1L))
+        ReadRecordApi.elapsed(name, 10L, 30L)
+        ReadRecordApi.elapsed(name, 30L, 40L)
+        flush()
+        check(records.getReadTime("", name) == 30L && records.getReadTime(name) == 530L)
+    } finally {
+        AppConfig.enableReadRecord = enabled
+        records.deleteByName(name)
+        books.delete(book)
+    }
+}

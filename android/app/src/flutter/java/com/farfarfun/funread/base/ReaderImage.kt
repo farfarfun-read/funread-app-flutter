@@ -19,13 +19,14 @@ import kotlinx.coroutines.runInterruptible
 import java.io.ByteArrayOutputStream
 
 internal suspend fun Context.readerImage(
-    origin: String, path: String?, width: Int, height: Int, wifiOnly: Boolean = false
+    origin: String, path: String?, width: Int, height: Int, wifiOnly: Boolean = false, fitCenter: Boolean = false
 ): ByteArray = withContext(IO) {
     val scale = resources.displayMetrics.density
-    val future = ImageLoader.load(applicationContext, path)
+    val request = ImageLoader.load(applicationContext, path)
         .apply(RequestOptions().disallowHardwareConfig().set(OkHttpModelLoader.sourceOriginOption, origin)
             .set(OkHttpModelLoader.loadOnlyWifiOption, wifiOnly))
-        .centerCrop().submit((width * scale).toInt(), (height * scale).toInt())
+    val future = (if (fitCenter) request.fitCenter() else request.centerCrop())
+        .submit((width * scale).toInt(), (height * scale).toInt())
     try {
         val drawable = runInterruptible { future.get() }
         if (drawable is GifDrawable) {

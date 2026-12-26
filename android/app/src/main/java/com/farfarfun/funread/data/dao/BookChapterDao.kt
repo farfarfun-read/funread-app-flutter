@@ -40,6 +40,10 @@ interface BookChapterDao {
     @Query("delete from chapters where bookUrl = :bookUrl")
     fun delByBook(bookUrl: String)
 
+    @Query("""UPDATE chapters SET `end` = :duration WHERE bookUrl = :url
+        AND `index` = :index AND url = :key AND :duration >= 0""")
+    fun setAudioDuration(url: String, index: Int, key: String, duration: Long): Int
+
     @Query("update chapters set wordCount = :wordCount where bookUrl = :bookUrl and url = :url")
     fun upWordCount(bookUrl: String, url: String, wordCount: String)
 

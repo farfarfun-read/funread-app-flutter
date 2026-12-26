@@ -253,6 +253,7 @@ internal object NativeCore {
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
     external fun fileCredits(stem: CharArray): IntArray?
     external fun prefetchBounds(current: Int, count: Int, ahead: Int, forward: Boolean): IntArray
+    external fun readerRefreshDue(index: Int, count: Int, checked: Long, now: Long): Boolean
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
     external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
@@ -318,6 +319,7 @@ internal object NativeCore {
     external fun chapterOptions(simulation: Boolean, start: Int, value: Int, total: Int): IntArray?
     external fun cacheEnd(end: Int, last: Int): Int
     external fun cacheRetry(stopped: Boolean, cancelled: Boolean, failures: Int): Boolean
+    external fun tocPositions(current: Int, indices: IntArray): IntArray?
     external fun cachedChapters(files: Array<String>, names: Array<String>, volumes: ByteArray): IntArray?
     external fun volumePlaceholder(url: CharArray, title: CharArray): Boolean
     external fun exportScope(input: ByteArray): Boolean

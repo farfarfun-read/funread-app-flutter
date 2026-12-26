@@ -9,7 +9,6 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
-import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.toastOnUi
@@ -31,7 +30,6 @@ internal fun syncReaderProgress(
         when (progress.actionFor(book, ProgressMode.SYNC)) {
             ProgressAction.UPLOAD -> Coroutine.async {
                 AppWebDav.uploadBookProgress(BookProgress(book), uploadSuccessAction)
-                book.update()
             }
             ProgressAction.NOTIFY -> newProgressAction?.invoke(checkNotNull(progress))
             ProgressAction.EQUAL -> syncSuccessAction?.invoke()

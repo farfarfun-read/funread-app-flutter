@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.config
 
+import com.farfarfun.funread.api.saveReaderOptions
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.Gravity
@@ -135,6 +136,7 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
         }
         rgPageAnim.setOnCheckedChangeListener { _, checkedId ->
             ReadBook.book?.setPageAnim(-1)
+            ReadBook.book?.saveReaderOptions()
             ReadBookConfig.pageAnim = binding.rgPageAnim.getIndexById(checkedId)
             callBack?.upPageAnim()
             ReadBook.loadContent(false)

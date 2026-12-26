@@ -29,6 +29,9 @@ void main() {
   for (final horizontal in [true, false]) {
     testWidgets('comic centers chapter, prepends without moving, seeks and retries ($horizontal)', (tester) async {
       final messenger = tester.binding.defaultBinaryMessenger;
+      const menu = MethodChannel('funread/readerMenu');
+      messenger.setMockMethodCallHandler(menu, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(menu, null));
       final calls = <MethodCall>[];
       final state = <String, Object>{
         'revision': 1, 'loading': false, 'hidden': true, 'current': 2, 'jump': 1,

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.config
 
+import com.farfarfun.funread.api.saveReaderOptions
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -69,6 +70,7 @@ class SpeakEngineDialog() : SpeakEngineList(),
         tvFooterLeft.visible()
         tvFooterLeft.setOnClickListener {
             ReadBook.book?.setTtsEngine(ttsEngine)
+            ReadBook.book?.saveReaderOptions()
             callBack?.upSpeakEngineSummary()
             ReadAloud.upReadAloudClass()
             dismissAllowingStateLoss()
@@ -77,6 +79,7 @@ class SpeakEngineDialog() : SpeakEngineList(),
         tvOk.visible()
         tvOk.setOnClickListener {
             ReadBook.book?.setTtsEngine(null)
+            ReadBook.book?.saveReaderOptions()
             AppConfig.ttsEngine = ttsEngine
             callBack?.upSpeakEngineSummary()
             ReadAloud.upReadAloudClass()

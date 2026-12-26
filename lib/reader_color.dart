@@ -89,7 +89,8 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
         await _channel.invokeMethod<void>(method, method == 'select' ? color.toARGB32() & 0xffffff : null);
       }
     } on PlatformException catch (error) {
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _error = error.message ?? error.code;
         _busy = false;
       });
@@ -204,12 +205,16 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     }
     return ReaderTheme(config: _config!, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _invoke('cancel'))),
-      AlertDialog(scrollable: true, title: Text(label('title')),
-        content: SizedBox(width: 280, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (_error != null) Text(_error!),
-          _custom ? _picker() : _presets(),
-        ])),
-        actions: [
+      Dialog(child: SizedBox(width: 328, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(alignment: AlignmentDirectional.centerStart, child: Semantics(
+              namesRoute: true, header: true, child: Text(label('title'), style: const TextStyle(fontSize: 20)))),
+            const SizedBox(height: 16),
+            if (_error != null) Text(_error!),
+            _custom ? _picker() : _presets(),
+          ]))),
+        Padding(padding: const EdgeInsets.all(8), child: OverflowBar(alignment: MainAxisAlignment.end, children: [
           TextButton(onPressed: () => setState(() {
             _custom = !_custom;
             _base = color;
@@ -217,7 +222,8 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
             _saveDraft();
           }), child: Text(label(_custom ? 'presets' : 'custom'))),
           TextButton(onPressed: () => _invoke('select'), child: Text(label('ok'))),
-        ]),
+        ])),
+      ]))),
     ]));
   }
 }

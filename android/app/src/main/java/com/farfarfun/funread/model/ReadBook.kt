@@ -1,5 +1,12 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.api.readerChapterCount
+import com.farfarfun.funread.api.saveReaderPosition
+import com.farfarfun.funread.api.saveReaderOptions
+import com.farfarfun.funread.api.ReadRecordApi
+import com.farfarfun.funread.api.ReaderRefresh
 import com.farfarfun.funread.api.chapterStep
 import com.farfarfun.funread.api.layoutUpdate
 import com.farfarfun.funread.api.PrefetchAction
@@ -9,12 +16,10 @@ import com.farfarfun.funread.api.prefetchRange
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PageAnim.scrollPageAnim
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
@@ -23,7 +28,6 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isPdf
 import com.farfarfun.funread.help.book.isSameNameAuthor
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
-import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
@@ -76,7 +80,7 @@ object ReadBook : CoroutineScope by MainScope() {
     var bookSource: BookSource? = null
     var msg: String? = null
     private val loadingChapters = arrayListOf<Int>()
-    private val readRecord = ReadRecord()
+    private val refresh = ReaderRefresh()
     private val chapterLoadingJobs = ConcurrentHashMap<Int, Coroutine<*>>()
     private val prevChapterLoadingLock = Mutex()
     private val curChapterLoadingLock = Mutex()
@@ -100,9 +104,8 @@ object ReadBook : CoroutineScope by MainScope() {
     fun resetData(book: Book) {
         releaseAndCancel()
         ReadBook.book = book
-        readRecord.bookName = book.name
-        readRecord.readTime = appDb.readRecordDao.getReadTime(book.name) ?: 0
-        chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
+        readStartTime = System.currentTimeMillis()
+        chapterSize = readerChapterCount(book.bookUrl)
         simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         contentProcessor = ContentProcessor.get(book)
         durChapterIndex = book.durChapterIndex
@@ -126,7 +129,7 @@ object ReadBook : CoroutineScope by MainScope() {
     fun upData(book: Book) {
         releaseAndCancel()
         ReadBook.book = book
-        chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
+        chapterSize = readerChapterCount(book.bookUrl)
         simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
         if (durChapterIndex != book.durChapterIndex) {
             durChapterIndex = book.durChapterIndex
@@ -156,9 +159,10 @@ object ReadBook : CoroutineScope by MainScope() {
             bookSource = null
             if (book.getImageStyle().isNullOrBlank() && (book.isImage || book.isPdf)) {
                 book.setImageStyle(Book.imgStyleFull)
+                book.saveReaderOptions()
             }
         } else {
-            appDb.bookSourceDao.getBookSource(book.origin)?.let {
+            editedBookSource(book.origin)?.let {
                 bookSource = it
                 if (book.getImageStyle().isNullOrBlank()) {
                     var imageStyle = it.getContentRule().imageStyle
@@ -169,6 +173,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     if (imageStyle.equals(Book.imgStyleSingle, true)) {
                         book.setPageAnim(0)
                     }
+                    book.saveReaderOptions()
                 }
             } ?: let {
                 bookSource = null
@@ -188,6 +193,9 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     fun setProgress(progress: BookProgress) {
+        val current = book ?: return
+        if (progress.name != current.name || progress.author != current.author ||
+            progress.durChapterIndex !in 0 until chapterSize || progress.durChapterPos < 0) return
         val target = progress.target(durChapterIndex, durChapterPos, chapterSize)
         if (target != ProgressTarget.UNCHANGED) {
             durChapterIndex = progress.durChapterIndex
@@ -233,7 +241,6 @@ object ReadBook : CoroutineScope by MainScope() {
                     successAction?.invoke()
                 }
                 ensureActive()
-                it.update()
             }
         }
     }
@@ -248,16 +255,12 @@ object ReadBook : CoroutineScope by MainScope() {
         syncSuccessAction: (() -> Unit)? = null
     ) = syncReaderProgress(book, newProgressAction, uploadSuccessAction, syncSuccessAction)
 
+    @Synchronized
     fun upReadTime() {
-        executor.execute {
-            if (!AppConfig.enableReadRecord) {
-                return@execute
-            }
-            readRecord.readTime = readRecord.readTime + System.currentTimeMillis() - readStartTime
-            readStartTime = System.currentTimeMillis()
-            readRecord.lastRead = System.currentTimeMillis()
-            appDb.readRecordDao.insert(readRecord)
-        }
+        val name = book?.name ?: return
+        val now = System.currentTimeMillis()
+        ReadRecordApi.elapsed(name, readStartTime, now)
+        readStartTime = now
     }
 
     fun upMsg(msg: String?) {
@@ -373,7 +376,7 @@ object ReadBook : CoroutineScope by MainScope() {
         upContent: Boolean = true,
         success: (() -> Unit)? = null
     ) {
-        if (index < chapterSize) {
+        if (index in 0 until chapterSize) {
             clearTextChapter()
             if (upContent) callBack?.upContent()
             durChapterIndex = index
@@ -489,7 +492,7 @@ object ReadBook : CoroutineScope by MainScope() {
     ) {
         Coroutine.async {
             val book = book!!
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@async
+            val chapter = readerChapter(book.bookUrl, index) ?: return@async
             if (addLoading(index)) {
                 BookHelp.getContent(book, chapter)?.let {
                     contentLoadFinish(
@@ -520,7 +523,7 @@ object ReadBook : CoroutineScope by MainScope() {
         if (addLoading(index)) {
             try {
                 val book = book!!
-                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index)!!
+                val chapter = readerChapter(book.bookUrl, index)!!
                 val content = BookHelp.getContent(book, chapter) ?: downloadAwait(chapter)
                 contentLoadFinishAwait(book, chapter, content, upContent, resetPageOffset)
                 success?.invoke()
@@ -537,7 +540,7 @@ object ReadBook : CoroutineScope by MainScope() {
      */
     private suspend fun downloadIndex(index: Int) {
         val book = book ?: return
-        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return
+        val chapter = readerChapter(book.bookUrl, index) ?: return
         if (BookHelp.hasContent(book, chapter)) {
             downloadedChapters.add(chapter.index)
         } else {
@@ -707,29 +710,11 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
-    @Synchronized
     fun upToc() {
-        val bookSource = bookSource ?: return
-        val book = book ?: return
-        if (!book.canUpdate) return
-        if (chapterSize - durChapterIndex - 1 >= 3) return
-        if (System.currentTimeMillis() - book.lastCheckTime < 600000) return
-        book.lastCheckTime = System.currentTimeMillis()
-        val oldBook = book.copy()
-        WebBook.getChapterList(this, bookSource, book).onSuccess(IO) { cList ->
-            ensureActive()
-            if (cList.size > chapterSize) {
-                if (oldBook.bookUrl == book.bookUrl) {
-                    appDb.bookDao.update(book)
-                } else {
-                    appDb.bookDao.replace(oldBook, book)
-                    BookHelp.updateCacheFolder(oldBook, book)
-                }
-                appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                appDb.bookChapterDao.insert(*cList.toTypedArray())
-                onChapterListUpdated(book, false)
-                nextTextChapter ?: loadContent(durChapterIndex + 1)
-            }
+        refresh.request(this, book, bookSource, durChapterIndex, chapterSize, { book }) { updated ->
+            val moved = book?.bookUrl != updated.bookUrl
+            onChapterListUpdated(updated, moved)
+            if (!moved && nextTextChapter == null) loadContent(durChapterIndex + 1)
         }
     }
 
@@ -746,27 +731,10 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     fun saveRead(pageChanged: Boolean = false) {
-        executor.execute {
-            kotlin.runCatching {
-                val book = book ?: return@execute
-                book.lastCheckCount = 0
-                book.durChapterTime = System.currentTimeMillis()
-                val chapterChanged = book.durChapterIndex != durChapterIndex
-                book.durChapterIndex = durChapterIndex
-                book.durChapterPos = durChapterPos
-                if (!pageChanged || chapterChanged) {
-                    appDb.bookChapterDao.getChapter(book.bookUrl, durChapterIndex)?.let {
-                        book.durChapterTitle = it.getDisplayTitle(
-                            ContentProcessor.get(book.name, book.origin).getTitleReplaceRules(),
-                            book.getUseReplaceRule()
-                        )
-                    }
-                }
-                appDb.bookDao.update(book)
-            }.onFailure {
-                AppLog.put("保存书籍阅读进度信息出错\n$it", it)
-            }
-        }
+        val book = book ?: return
+        val index = durChapterIndex
+        val key = curTextChapter?.chapter?.takeIf { it.bookUrl == book.bookUrl && it.index == index }?.url
+        book.saveReaderPosition(index, durChapterPos, key, refreshTitle = !pageChanged)
     }
 
     /**

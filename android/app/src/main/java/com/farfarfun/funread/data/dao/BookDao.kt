@@ -189,8 +189,18 @@ interface BookDao {
 
     @Query("""UPDATE books SET lastCheckCount = 0, durChapterTime = :time,
         durChapterIndex = :chapter, durChapterPos = :pos,
-        durChapterTitle = COALESCE(:title, durChapterTitle) WHERE bookUrl = :url""")
-    fun saveAudioProgress(url: String, time: Long, chapter: Int, pos: Int, title: String?)
+        durChapterTitle = COALESCE(:title, durChapterTitle)
+        WHERE bookUrl = :url AND origin = :source AND (type & ${BookType.allBookTypeLocal}) = :bookType
+        AND durChapterTime <= :time AND :pos >= 0 AND :chapter >= 0
+        AND (:chapterUrl IS NULL OR EXISTS (SELECT 1 FROM chapters
+            WHERE bookUrl = :url AND `index` = :chapter AND url = :chapterUrl))""")
+    fun saveReaderProgress(
+        url: String, source: String, time: Long, chapter: Int, pos: Int, title: String?, chapterUrl: String?, bookType: Int
+    ): Int
+
+    @Query("""UPDATE books SET syncTime = :synced WHERE bookUrl = :url AND origin = :source
+        AND durChapterIndex = :chapter AND durChapterPos = :pos AND durChapterTime = :time AND syncTime <= :synced""")
+    fun markProgressSynced(url: String, source: String, chapter: Int, pos: Int, time: Long, synced: Long): Int
 
     @Query("update books set durChapterPos = :pos where bookUrl = :bookUrl")
     fun upProgress(bookUrl: String, pos: Int)

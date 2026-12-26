@@ -1,5 +1,12 @@
 use std::collections::HashSet;
 
+// Room orders chapter and bookmark searches by chapter index. Several marks may share an index.
+pub(crate) fn toc_positions(current: i32, indices: &[i32]) -> [i32; 2] {
+    let next = indices.partition_point(|&index| index < current);
+    let focus = next.min(indices.len().saturating_sub(1));
+    [next.saturating_sub(1) as i32, focus as i32]
+}
+
 pub(crate) fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
     url.starts_with(title)
 }
@@ -357,6 +364,17 @@ pub(crate) fn match_chapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toc_anchors_follow_filtered_rows_and_keep_one_previous_row_visible() {
+        assert_eq!(toc_positions(0, &[]), [0, 0]);
+        let indices = [4, 5, 5, 12];
+        assert_eq!(toc_positions(0, &indices), [0, 0]);
+        assert_eq!(toc_positions(5, &indices), [0, 1]);
+        assert_eq!(toc_positions(6, &indices), [2, 3]);
+        assert_eq!(toc_positions(12, &indices), [2, 3]);
+        assert_eq!(toc_positions(i32::MAX, &indices), [3, 3]);
+    }
 
     #[test]
     fn layout_updates_hit_once_and_keep_scroll_and_preview_boundaries() {

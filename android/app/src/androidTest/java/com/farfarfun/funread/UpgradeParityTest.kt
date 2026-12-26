@@ -126,7 +126,7 @@ class UpgradeParityTest {
         if (name != "shelfLink" && name != "rssShelfLink") instrumentation.waitForIdleSync()
         SystemClock.sleep(500)
         var bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        if (name == "auto" || name == "playback") {
+        if (name == "auto" || name == "playback" || name == "audio") {
             // Semantics may be ready before the texture reaches the compositor.
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
@@ -300,6 +300,7 @@ class UpgradeParityTest {
         val audio = runCatching {
             audioFixture(::screenshot)
             if (phase == "upgrade") checkSourceTransaction()
+            if (phase == "upgrade") checkReaderProgressWrites()
         }
         val imports = runCatching { importFixture(::screenshot) }
         val shared = runCatching {

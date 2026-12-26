@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'manga_pages.dart';
+import 'reader_menu.dart';
 
 class MangaStatusPanel extends StatefulWidget {
   const MangaStatusPanel({super.key});
@@ -22,6 +23,11 @@ class _MangaStatusState extends State<MangaStatusPanel> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'dismissPicker') {
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) navigator.pop();
+        return;
+      }
       if (call.method == 'rows') {
         setState(() => _rows = call.arguments as List);
         return;
@@ -66,6 +72,8 @@ class _MangaStatusState extends State<MangaStatusPanel> {
             if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows, state: state),
             if (!state['hidden']) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(config, state)),
+            Visibility(visible: state['menu'] == true, maintainState: true,
+              child: const ReaderMenuPanel()),
           ],
         ));
       }
@@ -103,7 +111,7 @@ class _Footer extends StatelessWidget {
   final Map state;
 
   Widget _text(String value) {
-    const style = TextStyle(inherit: false, fontSize: 10, height: 1);
+    const style = TextStyle(inherit: false, fontSize: 8, height: 10 / 8);
     return Stack(children: [
       ExcludeSemantics(child: Text(value, maxLines: 1, style: style.copyWith(
         foreground: Paint()

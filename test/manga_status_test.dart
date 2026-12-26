@@ -5,10 +5,26 @@ import 'package:funread_app_flutter/manga_status.dart';
 
 void main() {
   const channel = MethodChannel('funread/mangaStatus');
+  const menu = MethodChannel('funread/readerMenu');
   for (final ink in [false, true]) {
     testWidgets('comic loading, retry and footer follow the latest update (ink=$ink)', (tester) async {
       final messenger = tester.binding.defaultBinaryMessenger;
       final retries = <Object?>[];
+      var menuLoads = 0;
+      messenger.setMockMethodCallHandler(menu, (call) async {
+        if (call.method != 'config') return null;
+        menuLoads++;
+        return {
+          'manga': true, 'ink': ink, 'primary': 0xff222222, 'background': 0xffffffff,
+          'text': 0xff101010, 'accent': 0xff008855, 'divider': 0xff888888,
+          'title': 'Offline comic', 'content': 'Content', 'more': 'More',
+          'revision': 1, 'closing': false, 'animate': false,
+          'actions': [{'id': 1, 'title': 'Gray'}], 'icons': <String, Object>{},
+          'max': 3, 'position': 1, 'previous': true, 'next': true,
+          'labels': {'previous': 'Prior', 'next': 'Next'},
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(menu, null));
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') {
           return {
@@ -48,7 +64,24 @@ void main() {
       expect(find.text('第一话 2/4'), findsWidgets);
       expect(find.text('12:01'), findsWidgets);
       expect(find.text('断网'), findsNothing);
-      await update(5, {'loading': false, 'hidden': true});
+      expect(tester.widget<Text>(find.text('第一话 2/4').first).style!.fontSize, 8);
+      await tester.pumpAndSettle();
+      expect(menuLoads, 1);
+      expect(find.text('Prior'), findsNothing);
+      await update(5, {'loading': false, 'hidden': true, 'menu': true});
+      expect(find.text('Offline comic'), findsOneWidget);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gray'), findsOneWidget);
+      await messenger.handlePlatformMessage(channel.name,
+        const StandardMethodCodec().encodeMethodCall(const MethodCall('dismissPicker')), (_) {});
+      await tester.pumpAndSettle();
+      expect(find.text('Gray'), findsNothing);
+      expect(find.text('Prior'), findsOneWidget);
+      await update(6, {'loading': false, 'hidden': true, 'menu': false});
+      expect(menuLoads, 1);
+      expect(find.text('Prior'), findsNothing);
       expect(find.text('第一话 2/4'), findsNothing);
       expect(find.text('12:01'), findsNothing);
     });

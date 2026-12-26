@@ -1,22 +1,16 @@
 package com.farfarfun.funread.ui.book.audio
 
-import android.graphics.Bitmap
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
-import com.bumptech.glide.Glide
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.model.BookCover
-import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutionException
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.defaultCoverBytes
+import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.constant.Theme
@@ -47,24 +41,11 @@ abstract class AudioPlayerView :
         if (path.isNullOrEmpty() || AppConfig.useDefaultCover) return
         val origin = AudioPlay.bookSource?.bookSourceUrl
         val context = applicationContext
-        val metrics = resources.displayMetrics
         coverJob = lifecycleScope.launch {
-            val bytes = withContext(IO) {
-                val size = (260 * metrics.density).toInt()
-                val target = BookCover.load(context, path, sourceOrigin = origin)
-                    .fitCenter().disallowHardwareConfig().submit(size, size * 2)
-                try {
-                    val image = try {
-                        target.get()
-                    } catch (_: ExecutionException) {
-                        return@withContext null
-                    }
-                    val output = ByteArrayOutputStream()
-                    image.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
-                    output.toByteArray()
-                } finally {
-                    Glide.with(context).clear(target)
-                }
+            val bytes = try {
+                context.readerImage(origin.orEmpty(), path, 260, 520, fitCenter = true)
+            } catch (_: ExecutionException) {
+                null
             }
             update("cover" to bytes)
         }

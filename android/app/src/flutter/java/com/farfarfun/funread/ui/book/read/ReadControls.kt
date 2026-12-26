@@ -29,7 +29,6 @@ internal class ReadControls(private val container: FrameLayout) {
     }
 
     class Panel : ReaderPane("readerMenu") {
-        private val manga get() = requireActivity().findViewById<MangaMenu>(R.id.manga_menu)
         private val menu get() = checkNotNull(requireActivity().findViewById<ReadMenu>(R.id.read_menu))
         override val restoreSystemBars = false
         override fun shouldAttachEngineToActivity() = false
@@ -43,7 +42,7 @@ internal class ReadControls(private val container: FrameLayout) {
             "style" to R.string.interface_setting, "settings" to R.string.setting
         )
 
-        private fun state() = manga?.state() ?: with(menu) {
+        private fun state() = with(menu) {
             menu.state() + mapOf(
                 "floating" to menuBgColor, "pressed" to ColorUtils.darkenColor(menuBgColor),
                 "night" to AppConfig.isNightTheme, "auto" to autoPageActive, "ink" to AppConfig.isEInkMode,
@@ -54,7 +53,6 @@ internal class ReadControls(private val container: FrameLayout) {
         }
 
         override fun settings() = with(requireContext()) {
-            manga?.let { return@with it.state() + it.appearance() }
             state() + mapOf("icons" to mapOf(
                 R.id.menu_change_source.toString() to drawableBytes(R.drawable.ic_exchange),
                 R.id.menu_refresh.toString() to drawableBytes(R.drawable.ic_refresh_black_24dp),
@@ -80,14 +78,10 @@ internal class ReadControls(private val container: FrameLayout) {
 
         override suspend fun handle(call: MethodCall) {
             when (call.method) {
-                "popup" -> if (manga == null) menu.popupCommand(call.arguments as? List<*> ?: return)
+                "popup" -> menu.popupCommand(call.arguments as? List<*> ?: return)
                 "opened" -> capturePickerBack(null)
                 "closed" -> releasePickerBack()
-                else -> {
-                    val comic = manga
-                    if (comic != null) comic.onReadAction(call.method, call.arguments as? Int)
-                    else menu.onReadAction(call.method, call.arguments as? Int)
-                }
+                else -> menu.onReadAction(call.method, call.arguments as? Int)
             }
         }
     }
