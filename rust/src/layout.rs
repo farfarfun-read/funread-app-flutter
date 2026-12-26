@@ -896,16 +896,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlTouchY(
     page_motion::curl_y(height, start, y, direction)
 }
 
+/// # Safety
+/// Flutter supplies count layout floats and a separate writable array of seven cursor integers.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cursorMove(
-    _env: JNIEnv,
-    _object: JObject,
-    start: jboolean,
-    from_start: jint,
-    from_end: jint,
-    recheck: jboolean,
-) -> jint {
-    crate::api::selection::cursor_move(start != 0, from_start, from_end, recheck != 0) as jint
+pub unsafe extern "C" fn funread_drag_cursor(
+    layout: *const f32,
+    count: usize,
+    state: *mut [i32; 7],
+    x: f32,
+    y: f32,
+) -> bool {
+    if layout.is_null() || state.is_null() || count > isize::MAX as usize / 4 {
+        return false;
+    }
+    let layout = unsafe { std::slice::from_raw_parts(layout, count) };
+    crate::api::selection::drag_cursor(layout, unsafe { &mut *state }, x, y).is_some()
 }
 
 #[unsafe(no_mangle)]

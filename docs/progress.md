@@ -824,3 +824,5 @@
 | 压缩包导入与脚本 | 删除 Kotlin 归档读写工具与 libarchive Java 依赖，Rust 直接使用已有原生格式库，统一文件、内存输入、取消与目录替换 | 对原版 ZIP 隔项空指针和 7z 内存不可定位错误单独断言，新版对应条目必须读出正确原文。增加路径、链接、CRC、覆盖、取消、中文名测试。待合批验证 |
 | [b1c6306a 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52014475553) | Rust 293 项、Flutter 177 项及静态检查通过。Android 的文件名解码同时借用了 JNI 环境，Rust 编译未通过。独立 Kotlin 编译通过，覆盖主程序、宿主测试和设备测试 | JNI 构造字符串后再管理局部引用。未运行设备回放 |
 | 扫码和分享 | [远端锁文件](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52014662756) 解析 camera 0.12.2 和 rxing 0.9.4。Flutter 相机和相册配合 Rust 条码识别，移除 zxing-lite、原生扫码 Fragment 和旧二维码工具 | 补充相机行步幅、反色、条码、空图片、UTF-8 两档纠错及跨实现对照，检查 APK 无录音权限。待合批验证 |
+| [77c2bc41 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52015595236) | Rust 295 项、Clippy 和 Flutter 178 项通过。Flutter 分析提示相册返回值应在释放图片前等待。Flutter 插件加载器与根工程重复指定 Kotlin 插件，阻塞 Android 构建 | 已补 await 并统一从 settings.gradle 解析插件版本 |
+| 选区手柄 | Flutter 在按下时只取一次字形范围，Rust 决定移动、反向复查、手柄交换和跨页范围，Android 仅应用变更和显示菜单 | 新增双栏跨页、连续反向、无效坐标和松手事件顺序检查，保留原版命中对照。待合批验证 |

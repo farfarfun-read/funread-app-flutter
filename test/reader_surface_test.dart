@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -69,6 +70,12 @@ void main() {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
+      if (call.method == 'cursorDown') {
+        return [
+          Float32List.fromList([-1, 0, 48, 0, 0, 0, 40, 1, 4, 0, 50, 50, 100, 100, 150, 150, 200]),
+          Int32List.fromList([0, 0, 0, 0, 0, 3]),
+        ];
+      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -142,7 +149,7 @@ void main() {
     await tester.pump();
     final cursor = calls.where((c) => c.method.startsWith('cursor')).toList();
     expect(cursor.map((c) => c.method), ['cursorDown', 'cursorMove', 'cursorUp']);
-    expect(cursor[1].arguments, [0, 120.0, 70.0]);
+    expect(cursor[1].arguments, [0, 0, 3, 0, 0, 3, 0]);
     final endDrag = await tester.startGesture(const Offset(120, 64) / ratio);
     await endDrag.cancel();
     await tester.pump();

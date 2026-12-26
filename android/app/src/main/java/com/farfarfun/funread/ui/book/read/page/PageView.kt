@@ -13,7 +13,6 @@ import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.CursorMove
 import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ReaderSelection
 import com.farfarfun.funread.api.pageTips
@@ -125,9 +124,6 @@ class PageView(context: Context) : View(context) {
         private set
     internal var selectionTop = 0f
         private set
-    private var reverseStartCursor = false
-    private var reverseEndCursor = false
-
     //滚动参数
     private val pageFactory get() = callBack.pageFactory
     private val scrollResult = IntArray(3)
@@ -341,7 +337,7 @@ class PageView(context: Context) : View(context) {
         y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        touch(x, y - headerHeight) { _, textPos, _, _, column ->
+        touch(x, y - headerHeight) { textPos, column ->
             when (column) {
                 is ImageColumn -> callBack.onImageLongPress(x, y - headerHeight, column.src)
                 is TextColumn -> {
@@ -360,7 +356,7 @@ class PageView(context: Context) : View(context) {
     fun onClick(x: Float, y: Float): Boolean {
         if (!AppConfig.previewImageByClick) return false
         var handled = false
-        touch(x, y - headerHeight) { _, _, _, _, column ->
+        touch(x, y - headerHeight) { _, column ->
             if (column is ImageColumn) {
                 activity?.showDialogFragment(PhotoDialog(column.src))
                 handled = true
@@ -377,7 +373,7 @@ class PageView(context: Context) : View(context) {
         y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        touch(x, y - headerHeight, drag = true) { _, textPos, _, _, column ->
+        touch(x, y - headerHeight, drag = true) { textPos, column ->
             if (column is TextColumn) {
                 column.selected = true
                 select(textPos)
@@ -385,32 +381,44 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    internal fun dragHandle(left: Boolean, x: Float, y: Float) {
-        val start = if (left) !reverseStartCursor else reverseEndCursor
-        moveCursor(start, x + if (start) cursorWidth else -cursorWidth, y - cursorWidth - headerHeight, false)
-    }
-
-    private fun moveCursor(start: Boolean, x: Float, y: Float, recheck: Boolean) {
-        touch(x, y, drag = true) { _, hit, _, _, _ ->
-            when (PageSelection.cursorMove(start, hit.compare(selectStart), hit.compare(selectEnd), recheck)) {
-                CursorMove.KEEP -> Unit
-                CursorMove.MOVE -> if (start) selectStartMoveIndex(hit) else selectEndMoveIndex(hit)
-                CursorMove.RECHECK -> moveCursor(start, x + (if (start) -2 else 2) * cursorWidth, y, true)
-                CursorMove.SWAP -> {
-                    reverseStartCursor = start
-                    reverseEndCursor = !start
-                    if (start) {
-                        selectEnd.columnIndex++
-                        selectStartMoveIndex(selectEnd)
-                        selectEndMoveIndex(hit)
-                    } else {
-                        selectStart.columnIndex--
-                        selectEndMoveIndex(selectStart)
-                        selectStartMoveIndex(hit)
-                    }
+    // Freeze the geometry once per drag. Flutter sends back only a changed text range.
+    internal fun cursorGeometry(): List<Any> {
+        val bounds = ArrayList<Float>()
+        bounds.add(if (textPage.doublePage) (width / 2).toFloat() else -1f)
+        bounds.add(headerHeight.toFloat())
+        bounds.add(cursorWidth.toFloat())
+        for (pos in 0..2) {
+            val offset = relativeOffset(pos)
+            if (pos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) break
+            relativePage(pos).lines.forEachIndexed { row, line ->
+                bounds.add(pos.toFloat())
+                bounds.add(row.toFloat())
+                bounds.add(line.lineTop + offset)
+                bounds.add(line.lineBottom + offset)
+                bounds.add(if (line.isLeftLine) 1f else 0f)
+                bounds.add(line.columns.size.toFloat())
+                line.columns.forEach {
+                    bounds.add(it.start)
+                    bounds.add(it.end)
                 }
             }
         }
+        return listOf(bounds.toFloatArray(), intArrayOf(
+            selectStart.relativePagePos, selectStart.lineIndex, selectStart.columnIndex,
+            selectEnd.relativePagePos, selectEnd.lineIndex, selectEnd.columnIndex
+        ))
+    }
+
+    internal fun setRange(range: IntArray) {
+        if (range.size != 7) return
+        for (index in intArrayOf(0, 3)) {
+            val page = range[index]
+            if (page !in 0..2 || (page > 0 && !callBack.isScroll)) return
+            val line = relativePage(page).lines.getOrNull(range[index + 1]) ?: return
+            if (line.columns.isEmpty() || range[index + 2] !in -1..line.columns.size) return
+        }
+        selectStartMoveIndex(range[0], range[1], range[2])
+        selectEndMoveIndex(range[3], range[4], range[5])
     }
 
     private fun TextLine.hitColumn(x: Float, drag: Boolean): Int {
@@ -439,7 +447,7 @@ class PageView(context: Context) : View(context) {
         x: Float,
         y: Float,
         drag: Boolean = false,
-        touched: (Float, TextPos, TextPage, TextLine, BaseColumn) -> Unit
+        touched: (TextPos, BaseColumn) -> Unit
     ) {
         if (!drag && !visibleRect.contains(x, y)) return
         for (relativePos in 0..2) {
@@ -454,7 +462,7 @@ class PageView(context: Context) : View(context) {
             if (index < 0 && !drag) return
             // Keep out-of-range cursor positions while delivering an actual edge column.
             val column = line.columns[index.coerceIn(0, line.columns.lastIndex)]
-            touched(offset, TextPos(relativePos, row, index), page, line, column)
+            touched(TextPos(relativePos, row, index), column)
             return
         }
     }
@@ -567,11 +575,6 @@ class PageView(context: Context) : View(context) {
         endHandle = RectF(x, y + headerHeight, x + cursorWidth, y + headerHeight + cursorWidth)
     }
 
-    fun resetReverseCursor() {
-        reverseStartCursor = false
-        reverseEndCursor = false
-    }
-
     fun cancelSelect(clearSearchResult: Boolean = false) {
         val last = if (callBack.isScroll) 2 else 0
         for (relativePos in 0..last) {
@@ -590,7 +593,6 @@ class PageView(context: Context) : View(context) {
         }
         startHandle = null
         endHandle = null
-        resetReverseCursor()
         selectStart.reset()
         selectEnd.reset()
         postInvalidate()

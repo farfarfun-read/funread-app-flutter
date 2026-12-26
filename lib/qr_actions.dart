@@ -29,7 +29,7 @@ Future<String?> _fromImage(Uint8List data) async {
     try {
       final raw = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
       if (raw == null) return null;
-      return compute(_read, (data: raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes),
+      return await compute(_read, (data: raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes),
         width: image.width, height: image.height, stride: image.width * 4, gallery: true));
     } finally {
       image.dispose();

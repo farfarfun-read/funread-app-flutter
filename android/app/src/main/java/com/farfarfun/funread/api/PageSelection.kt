@@ -3,9 +3,6 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.model.NativeCore
 
 internal object PageSelection {
-    fun cursorMove(start: Boolean, fromStart: Int, fromEnd: Int, recheck: Boolean) =
-        CursorMove.entries[NativeCore.cursorMove(start, fromStart, fromEnd, recheck)]
-
     fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean) =
         NativeCore.hitColumn(bounds, x, drag).also { check(it != Int.MIN_VALUE) }
 

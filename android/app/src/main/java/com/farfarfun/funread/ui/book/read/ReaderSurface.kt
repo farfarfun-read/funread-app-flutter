@@ -142,15 +142,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 val reader = reader?.takeIf { it.isTextSelected } ?: return null
                 val host = activity as? ReadBookActivity ?: return null
                 when (call.method) {
-                    "cursorDown" -> host.textActionMenu.dismiss()
-                    "cursorMove" -> {
-                        val args = call.arguments as List<*>
-                        reader.curPage.dragHandle(args[0] == 0, (args[1] as Number).toFloat(), (args[2] as Number).toFloat())
+                    "cursorDown" -> {
+                        host.textActionMenu.dismiss()
+                        return reader.curPage.cursorGeometry()
                     }
-                    else -> {
-                        reader.curPage.resetReverseCursor()
-                        if (call.method == "cursorUp") host.showTextActionMenu()
-                    }
+                    "cursorMove" -> reader.curPage.setRange(call.arguments as IntArray)
+                    "cursorUp" -> host.showTextActionMenu()
                 }
             }
             "numbers" -> {

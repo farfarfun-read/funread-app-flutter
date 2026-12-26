@@ -1,7 +1,5 @@
 [versions]
 
-kotlin = "2.4.21"
-agp = "8.13.2"
 appcompat = "1.7.1"
 core = "1.17.0"
 fragment = "1.8.9"
@@ -125,12 +123,4 @@ coroutines = ["kotlinx-coroutines-core", "kotlinx-coroutines-android"]
 androidTest = ["androidx-test-core", "androidx-junit", "androidx-runner"]
 
 [plugins]
-
-android-application = { id = "com.android.application", version.ref = "agp" }
-android-library = { id = "com.android.library", version.ref = "agp" }
-
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
-kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
-
-
 download = { id = "de.undercouch.download", version = "5.7.0" }

@@ -94,6 +94,69 @@ pub(crate) fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
     }
 }
 
+// Each line carries page, row, visible top/bottom, spread side and pairs of column edges.
+fn cursor_hit(mut lines: &[f32], x: f32, y: f32, half: i32) -> Option<([i32; 3], i32)> {
+    while !lines.is_empty() {
+        let (&[page, row, top, bottom, left, count], rest) = lines.split_first_chunk::<6>()?;
+        let (columns, tail) = rest.split_at_checked((count as usize).checked_mul(2)?)?;
+        lines = tail;
+        if hit_line(&[top, bottom, 0.0, 0.0, left], x, y, 0.0, true, half) == 0 {
+            if columns.is_empty() {
+                return None;
+            }
+            return Some((
+                [page as i32, row as i32, hit_column(columns, x, true)],
+                count as i32,
+            ));
+        }
+    }
+    None
+}
+
+pub(crate) fn drag_cursor(layout: &[f32], state: &mut [i32; 7], x: f32, y: f32) -> Option<()> {
+    let (&[half, header, width], lines) = layout.split_first_chunk::<3>()?;
+    let [sp, sl, sc, ep, el, ec, edge] = *state;
+    let (mut first, mut last) = ([sp, sl, sc], [ep, el, ec]);
+    let start = edge == 0;
+    let dx = if start { width } else { -width };
+    let y = y - width - header;
+    let mut x = x + dx;
+    for retry in [false, true] {
+        let (hit, count) = cursor_hit(lines, x, y, half as i32)?;
+        let action = cursor_move(start, hit.cmp(&first) as i32, hit.cmp(&last) as i32, retry);
+        match action {
+            CursorMove::Keep => return None,
+            CursorMove::Recheck => {
+                x -= 2.0 * dx;
+                continue;
+            }
+            CursorMove::Swap if start => {
+                first = last;
+                first[2] = first[2].checked_add(1)?;
+                last = hit;
+            }
+            CursorMove::Swap => {
+                last = first;
+                last[2] = last[2].checked_sub(1)?;
+                first = hit;
+            }
+            CursorMove::Move if start => first = hit,
+            CursorMove::Move => last = hit,
+        }
+        let edge = edge ^ i32::from(action == CursorMove::Swap);
+        if edge == 0 {
+            first[2] = first[2].max(0);
+        } else {
+            last[2] = last[2].min(count - 1);
+        }
+        state[..3].copy_from_slice(&first);
+        state[3..6].copy_from_slice(&last);
+        state[6] = edge;
+        return Some(());
+    }
+    None
+}
+
 // Android supplies locale-specific word ends. A -1 separates display lines in the paragraph.
 pub(crate) fn word_selection(columns: &[i32], ends: &[i32], hit: [i32; 2]) -> Option<[i32; 4]> {
     let mut spans = Vec::with_capacity(columns.len());
@@ -212,6 +275,22 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragging_across_pages_swaps_edges_only_after_a_second_hit() {
+        let rows = [
+            50., 10., 4., 0., 2., 0., 20., 1., 3., 0., 10., 10., 20., 20., 30., 1., 0., 0., 20.,
+            0., 2., 60., 70., 70., 80.,
+        ];
+        let mut cursor = [0, 2, 0, 0, 2, 1, 0];
+        assert!(drag_cursor(&rows, &mut cursor, 19., 25.).is_none());
+        assert!(drag_cursor(&rows, &mut cursor, 69., 25.).is_some());
+        assert_eq!(cursor, [0, 2, 2, 1, 0, 0, 1]);
+        assert!(drag_cursor(&rows, &mut cursor, 3., 25.).is_some());
+        assert_eq!(cursor, [0, 2, 0, 0, 2, 1, 0]);
+        assert!(drag_cursor(&rows[..8], &mut cursor, 5., 25.).is_none());
+        assert!(drag_cursor(&rows, &mut cursor, 5., 14.).is_none());
+    }
 
     #[test]
     fn cursor_crossing_requires_a_second_hit_beyond_the_opposite_edge() {

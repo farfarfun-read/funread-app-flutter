@@ -216,7 +216,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       }
       if (call.method != 'frame') return null;
       final data = call.arguments as Map;
-      if ((data['handles'] as List?)?.isEmpty == true) _drag = null;
+      if ((data['handles'] as List?)?.isEmpty == true) {
+        _drag = null;
+        _cursor = null;
+      }
       final decor = data['decor'] as Map?;
       if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
         unawaited(_loadNumbers());
@@ -268,12 +271,25 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   }
 
   int? _drag;
+  Future<(Float32List, Int32List)?>? _cursor;
+
+  Future<(Float32List, Int32List)?> _beginCursor(int edge) async {
+    final geometry = await _channel.invokeListMethod('cursorDown');
+    if (geometry == null) return null;
+    return (geometry[0] as Float32List, Int32List.fromList([...(geometry[1] as Int32List), edge]));
+  }
+
 
   Widget _handle(List handle, double scale) {
     void finish(PointerEvent event) {
       if (_drag != event.pointer) return;
       _drag = null;
-      _channel.invokeMethod<void>(event is PointerUpEvent ? 'cursorUp' : 'cursorCancel');
+      final cursor = _cursor;
+      _cursor = null;
+      // Queue the release behind any moves received before the geometry arrived.
+      cursor?.then((_) {
+        if (mounted) _channel.invokeMethod<void>(event is PointerUpEvent ? 'cursorUp' : 'cursorCancel');
+      });
     }
 
     return Positioned(
@@ -287,12 +303,16 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
           onPointerDown: (event) {
             if (_drag != null) return;
             _drag = event.pointer;
-            _channel.invokeMethod<void>('cursorDown');
+            _cursor = _beginCursor(handle[0]);
           },
           onPointerMove: (event) {
             if (_drag != event.pointer) return;
             final point = event.position * scale;
-            _channel.invokeMethod<void>('cursorMove', [handle[0], point.dx, point.dy]);
+            _cursor?.then((cursor) {
+              if (!mounted || cursor == null) return;
+              final (rows, range) = cursor;
+              if (dragCursor(rows, range, point.dx, point.dy)) _channel.invokeMethod<void>('cursorMove', range);
+            });
           },
           onPointerUp: finish, onPointerCancel: finish,
         ),
