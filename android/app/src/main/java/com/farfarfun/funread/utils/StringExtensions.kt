@@ -9,7 +9,6 @@ import android.text.Editable
 import cn.hutool.core.net.URLEncodeUtil
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.constant.AppPattern.dataUriRegex
 import java.io.File
 import java.lang.Character.codePointCount
 import java.lang.Character.offsetByCodePoints
@@ -37,10 +36,7 @@ fun String?.isAbsUrl() =
         it.startsWith("http://", true) || it.startsWith("https://", true)
     } ?: false
 
-fun String?.isDataUrl() =
-    this?.let {
-        dataUriRegex.matches(it)
-    } ?: false
+fun String?.isDataUrl() = this != null && startsWith("data:") && ruleLinkKind(this) == 1
 
 fun String?.isJson(): Boolean =
     this?.run {

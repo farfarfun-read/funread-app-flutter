@@ -49,6 +49,50 @@ class ShelfOrderTest {
     }
 
     @Test
+    fun destinationChecksMatchBothUniqueIndexesAndPreserveUtf16() {
+        val url = "雪\u0000\uD800"
+        for (old in listOf(null, url, "old")) for (owner in listOf(null, url, "old", "雪\u0000\uD801")) {
+            for (occupied in listOf(true, false)) for (temporary in listOf(true, false)) {
+                for (action in 0..4) {
+                    val expected = when (action) {
+                        3 -> when {
+                            occupied && url != old && url != owner -> -4
+                            owner != null && owner != old && owner != url -> -5
+                            else -> 0
+                        }
+                        4 -> when {
+                            occupied -> -6
+                            owner != null && owner != old -> -7
+                            old == null -> -8
+                            else -> 0
+                        }
+                        else -> when {
+                            occupied && owner != url -> -1
+                            owner != null && !temporary && owner != url -> -2
+                            action == 1 && owner != null && !temporary -> -3
+                            occupied -> 1
+                            else -> 0
+                        }
+                    }
+                    assertEquals(expected, NativeCore.bookTarget(action, old, url, occupied, owner, temporary))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun directoryWritesCheckTheRightRevisionAndIgnoreTransientFlags() {
+        val time = 1L shl 42
+        fun write(kind: Int, now: Long, count: Int, background: Boolean) =
+            NativeCore.directoryWrite(BookType.text, time, kind, now, true, count, background, true)
+        assertEquals(0, write(BookType.text or BookType.updateError, time, 0, true))
+        assertEquals(-1, write(BookType.image, time, 0, true))
+        assertEquals(-2, write(BookType.text, 0, 0, false))
+        assertEquals(-3, write(BookType.text, 0, -1, true))
+        assertEquals(0, write(BookType.text, 0, -1, false))
+    }
+
+    @Test
     fun refreshQueueRejectsDuplicatesUntilCompletionAndSkipsIneligibleBooks() {
         val queue = ShelfQueue()
         val a = Book(bookUrl = "a", type = BookType.text)

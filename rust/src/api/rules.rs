@@ -432,7 +432,11 @@ pub(crate) fn rule_params(
             }
         } else if scripts && tail.starts_with(&[123, 123]) {
             if let Some(n) = tail[2..].windows(2).position(|p| p == [125, 125]) {
-                token = Some((-1, pos + 2, pos + 2 + n, pos + 4 + n));
+                let kind = match &tail[2..2 + n] {
+                    [64, ..] | [36, 46 | 91, ..] | [47, 47, ..] => -3,
+                    _ => -1,
+                };
+                token = Some((kind, pos + 2, pos + 2 + n, pos + 4 + n));
             } else {
                 scripts = false;
             }
@@ -475,7 +479,47 @@ pub(crate) fn rule_params(
     Some(out)
 }
 
-pub(crate) fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<i32> {
+// Each triple is a literal (0), JS (1) or URL template (2), then its UTF-16 bounds.
+pub(crate) fn script_parts(
+    input: &[u16],
+    fold_long_s: bool,
+    url: bool,
+    skip_colon: bool,
+) -> Vec<i32> {
+    let mut parts = Vec::new();
+    let literal = |parts: &mut Vec<i32>, mut start: usize, mut end: usize| {
+        let space = |c| {
+            if url {
+                crate::codec::kotlin_space(c)
+            } else {
+                c <= 32
+            }
+        };
+        while start < end && space(input[start]) {
+            start += 1;
+        }
+        while start < end && space(input[end - 1]) {
+            end -= 1;
+        }
+        if start < end {
+            let template = url
+                && input[start..end]
+                    .windows(7)
+                    .any(|s| s.iter().copied().eq("@result".encode_utf16()));
+            parts.extend([if template { 2 } else { 0 }, start as i32, end as i32]);
+        }
+    };
+    let mut start = usize::from(skip_colon && input.first() == Some(&58));
+    for part in js_ranges(input, fold_long_s).chunks_exact(3) {
+        literal(&mut parts, start, part[0] as usize);
+        parts.extend([1, part[0] + 4, part[1]]);
+        start = part[2] as usize;
+    }
+    literal(&mut parts, start, input.len());
+    parts
+}
+
+fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<i32> {
     let starts = |i: usize, pattern: &[u8]| {
         input[i..]
             .iter()
@@ -775,6 +819,25 @@ mod tests {
         assert_eq!(debug_target("httpſ://[::1]"), 1);
         assert_eq!(debug_target("++https://[::1]"), 2);
         assert_eq!(debug_target("--url"), 4);
+    }
+
+    #[test]
+    fn urls_and_selectors_trim_differently_and_keep_empty_scripts() {
+        let text: Vec<_> = ":　a <js></js> @result　".encode_utf16().collect();
+        assert_eq!(
+            script_parts(&text, false, false, true),
+            [0, 1, 3, 1, 8, 8, 0, 14, 22]
+        );
+        assert_eq!(
+            script_parts(&text, false, true, false),
+            [0, 0, 3, 1, 8, 8, 2, 14, 21]
+        );
+        for prefix in ["@", "$.", "$[", "//", "@get:{name}"] {
+            let token = format!("{{{{{prefix}}}}}")
+                .encode_utf16()
+                .collect::<Vec<_>>();
+            assert_eq!(rule_params(&token, |_| Some(-1)).unwrap()[1], -3);
+        }
     }
 
     #[test]

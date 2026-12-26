@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model.rss
 
 import androidx.annotation.Keep
+import com.farfarfun.funread.api.sourceListRule
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.data.entities.RssSource
@@ -36,7 +37,7 @@ object RssParserByRule {
         }
         Debug.log(sourceUrl, "≡获取成功:$sourceUrl")
         Debug.log(sourceUrl, body, state = 10)
-        var ruleArticles = rssSource.ruleArticles
+        val ruleArticles = rssSource.ruleArticles
         if (ruleArticles.isNullOrBlank()) {
             Debug.log(sourceUrl, "⇒列表规则为空, 使用默认规则解析")
             return RssParserDefault.parseXML(sortName, body, sourceUrl)
@@ -46,13 +47,9 @@ object RssParserByRule {
             analyzeRule.setCoroutineContext(coroutineContext)
             analyzeRule.setContent(body).setBaseUrl(sortUrl)
             analyzeRule.setRedirectUrl(redirectUrl)
-            var reverse = false
-            if (ruleArticles.startsWith("-")) {
-                reverse = true
-                ruleArticles = ruleArticles.substring(1)
-            }
+            val (rule, reverse) = sourceListRule(ruleArticles, rss = true)
             Debug.log(sourceUrl, "┌获取列表")
-            val collections = analyzeRule.getElements(ruleArticles)
+            val collections = analyzeRule.getElements(rule)
             Debug.log(sourceUrl, "└列表大小:${collections.size}")
             if (!rssSource.ruleNextPage.isNullOrEmpty()) {
                 Debug.log(sourceUrl, "┌获取下一页链接")

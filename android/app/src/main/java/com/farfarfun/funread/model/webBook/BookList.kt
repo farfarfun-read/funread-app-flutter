@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.api.sourceListRule
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
@@ -80,20 +81,12 @@ object BookList {
             }
         }
         val collections: List<Any>
-        var reverse = false
         val bookListRule: BookListRule = when {
             isSearch -> bookSource.getSearchRule()
             bookSource.getExploreRule().bookList.isNullOrBlank() -> bookSource.getSearchRule()
             else -> bookSource.getExploreRule()
         }
-        var ruleList: String = bookListRule.bookList ?: ""
-        if (ruleList.startsWith("-")) {
-            reverse = true
-            ruleList = ruleList.substring(1)
-        }
-        if (ruleList.startsWith("+")) {
-            ruleList = ruleList.substring(1)
-        }
+        val (ruleList, reverse) = sourceListRule(bookListRule.bookList.orEmpty())
         Debug.log(bookSource.bookSourceUrl, "┌获取书籍列表")
         collections = analyzeRule.getElements(ruleList)
         coroutineContext.ensureActive()

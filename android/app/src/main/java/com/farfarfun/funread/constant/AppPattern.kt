@@ -38,9 +38,6 @@ object AppPattern {
         }
     }
 
-    //dataURL图片类型
-    val dataUriRegex = Regex("^data:.*?;base64,(.*)")
-
     // Android ICU and the host JVM disagree on line endings and case folding.
     internal val extraBreaks = !Regex(".").matches("\u000b")
     private val foldI = Regex("i", RegexOption.IGNORE_CASE).matches("İ")
@@ -77,5 +74,4 @@ object AppPattern {
 
     val equalsRegex = "=".toRegex()
 
-    val LFRegex = "\n".toRegex()
 }

@@ -37,7 +37,8 @@ private fun TextLine.draw(view: ContentTextView, canvas: Canvas) {
         val normal = ReadBookConfig.textColor
         val half = paint.letterSpacing * paint.textSize * .5f
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
-        val whole = checkFastDraw()
+        val style = drawStyle()
+        val whole = style.whole
         if (whole) {
             paint.color = if (isReadAloud) accent else normal
             if (extraLetterSpacing != 0f) paint.letterSpacing += extraLetterSpacing
@@ -60,11 +61,10 @@ private fun TextLine.draw(view: ContentTextView, canvas: Canvas) {
                 }
             }
         }
-        val ink = inkUnderline
-        if (ink || (!isImage && readerUnderline)) {
+        if (style.underline != 0) {
             paint.set(ChapterProvider.contentPaint)
             val y = height - 1.dpToPx()
-            if (ink) paint.strokeWidth = 1.dpToPx().toFloat()
+            if (style.underline == 2) paint.strokeWidth = 1.dpToPx().toFloat()
             canvas.drawLine(lineStart + indentWidth, y, lineEnd, y, paint)
         }
     } finally {

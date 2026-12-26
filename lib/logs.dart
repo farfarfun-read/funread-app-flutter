@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'document.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/logs');
@@ -144,6 +145,22 @@ class PlainTextPanel extends StatefulWidget {
 
 class _PlainTextState extends State<PlainTextPanel> {
   static const _panel = MethodChannel('funread/plainText');
+  int? _seconds;
+
+  @override
+  void initState() {
+    super.initState();
+    _panel.setMethodCallHandler((call) async {
+      if (call.method == 'seconds' && mounted) setState(() => _seconds = call.arguments as int);
+    });
+  }
+
+  @override
+  void dispose() {
+    _panel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
   late Future<Map?> _config = _panel.invokeMapMethod('config');
 
   @override
@@ -156,16 +173,24 @@ class _PlainTextState extends State<PlainTextPanel> {
     }
     final config = snapshot.data;
     if (config == null) return const SizedBox.shrink();
+    final seconds = _seconds ?? config['seconds'] ?? 0;
     return ReaderTheme(config: config, child: Material(color: Color(config['background']), child: Column(children: [
       SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
         elevation: 0, title: Text(config['title'], overflow: TextOverflow.ellipsis),
         actions: [
+          if (seconds > 0) Center(child: Badge(
+            backgroundColor: Color(config['accent']), label: Text('$seconds'),
+          )),
           TextButton(onPressed: () => _panel.invokeMethod<void>('close'),
             child: Text((config['labels']['close'] as String).toUpperCase(), style: TextStyle(
               color: readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87,
             ))),
         ])),
-      if (config['units'] != null) Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(
+      if (config['content'] != null)
+        Expanded(child: ReaderDocument(channel: _panel, content: config['content'],
+          markdown: config['markdown'], color: Color(config['secondary'])))
+      else
+        Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(
         padding: const EdgeInsets.all(12),
         child: SelectableText(String.fromCharCodes((config['units'] as List).cast<int>()),
           style: TextStyle(fontSize: 14, color: Color(config['secondary']), letterSpacing: 0, height: 1.35)),

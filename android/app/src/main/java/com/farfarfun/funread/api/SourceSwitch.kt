@@ -7,7 +7,6 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.model.ReadBook
 
 internal enum class SourceChoice { Ignore, Confirm, Switch }
@@ -25,27 +24,12 @@ internal fun Book?.switchSourceTo(
                 "换源目标已禁用、删除或与所选书源不匹配"
             }
         }
-        // REPLACE also deletes rows conflicting with the unique name/author index.
-        val byUrl = appDb.bookDao.getBook(book.bookUrl)
-        check(byUrl == null || byUrl.bookUrl == previous?.bookUrl ||
-            (byUrl.name == book.name && byUrl.author == book.author)) { "换源地址已由其他书籍使用" }
-        val byName = appDb.bookDao.getBook(book.name, book.author)
-        check(byName == null || byName.bookUrl == previous?.bookUrl || byName.bookUrl == book.bookUrl) {
-            "换源目标与其他书籍重名"
-        }
+        book.checkTarget(SWITCH_SOURCE, shelfDetails(book.name, book.author), previous)
         if (previous != null) {
             // The reader may have unsaved progress, but shelf controls belong to the stored row.
             val stored = appDb.bookDao.getBook(previous.bookUrl)
             if (requireStored) check(stored != null && stored.sameSourceBook(previous)) { "原书已删除或变更" }
-            stored?.let { current ->
-                book.group = current.group
-                book.order = current.order
-                book.canUpdate = current.canUpdate
-                book.customCoverUrl = current.customCoverUrl
-                book.customIntro = current.customIntro
-                book.customTag = current.customTag
-                book.type = detailType(book.type, if (current.isNotShelf) DetailWrite.Preview else DetailWrite.Add)
-            }
+            if (stored != null) book.retainShelf(stored)
             appDb.bookDao.delete(previous)
         }
         appDb.bookDao.insert(book)

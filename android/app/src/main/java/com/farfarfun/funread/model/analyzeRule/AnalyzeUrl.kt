@@ -11,7 +11,6 @@ import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.constant.AppConst.UA_NAME
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.constant.AppPattern.dataUriRegex
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -25,7 +24,6 @@ import com.farfarfun.funread.help.http.BackstageWebView
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.help.http.CookieManager.mergeCookies
 import com.farfarfun.funread.help.http.CookieStore
-import com.farfarfun.funread.help.http.RequestMethod
 import com.farfarfun.funread.help.http.StrResponse
 import com.farfarfun.funread.help.http.addHeaders
 import com.farfarfun.funread.help.http.get
@@ -37,6 +35,8 @@ import com.farfarfun.funread.help.http.postJson
 import com.farfarfun.funread.help.http.postMultipart
 import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.model.Debug
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.utils.dataPayload
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.NetworkUtils
@@ -52,7 +52,6 @@ import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
-import java.util.regex.Pattern
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -94,7 +93,7 @@ class AnalyzeUrl(
     private var encodedForm: String? = null
     private var encodedQuery: String? = null
     private var charset: String? = null
-    private var method = RequestMethod.GET
+    private var postMethod = false
     private var proxy: String? = null
     private var retry: Int = 0
     private var useWebView: Boolean = false
@@ -128,40 +127,11 @@ class AnalyzeUrl(
      * 处理url
      */
     fun initUrl() {
-        ruleUrl = mUrl
-        //执行@js,<js></js>
-        analyzeJs()
+        ruleUrl = mUrl.evaluateUrl { script, input -> evalJS(script, input).toString() }
         //替换参数
         replaceKeyPageJs()
         //处理URL
         analyzeUrl()
-    }
-
-    /**
-     * 执行@js,<js></js>
-     */
-    private fun analyzeJs() {
-        var start = 0
-        var result = ruleUrl
-        ruleUrl.forEachScript { begin, end, body ->
-            if (begin > start) {
-                ruleUrl.substring(start, begin).trim().let {
-                    if (it.isNotEmpty()) {
-                        result = it.replace("@result", result)
-                    }
-                }
-            }
-            result = evalJS(body, result).toString()
-            start = end
-        }
-        if (ruleUrl.length > start) {
-            ruleUrl.substring(start).trim().let {
-                if (it.isNotEmpty()) {
-                    result = it.replace("@result", result)
-                }
-            }
-        }
-        ruleUrl = result
     }
 
     /**
@@ -201,7 +171,7 @@ class AnalyzeUrl(
                 log("链接参数 JSON 格式不规范，请改为规范格式")
             }?.let { option ->
                 option.getMethod()?.let {
-                    if (it.equals("POST", true)) method = RequestMethod.POST
+                    if (it.equals("POST", true)) postMethod = true
                 }
                 option.getHeaderMap()?.forEach { entry ->
                     headerMap[entry.key.toString()] = entry.value.toString()
@@ -224,37 +194,34 @@ class AnalyzeUrl(
             }
         }
         urlNoQuery = url
-        when (method) {
-            RequestMethod.GET -> {
-                val pos = url.indexOf('?')
-                if (pos != -1) {
-                    encodedQuery = encodeSourceParams(url.substring(pos + 1), charset, query = true)
-                    urlNoQuery = url.substring(0, pos)
-                }
-            }
-
-            RequestMethod.POST -> body?.let {
+        if (postMethod) {
+            body?.let {
                 if (headerMap["Content-Type"].isNullOrEmpty() && formFields(it)) {
                     encodedForm = encodeSourceParams(it, charset, query = false)
                 }
+            }
+        } else {
+            val pos = url.indexOf('?')
+            if (pos != -1) {
+                encodedQuery = encodeSourceParams(url.substring(pos + 1), charset, query = true)
+                urlNoQuery = url.substring(0, pos)
             }
         }
     }
 
     private fun Request.Builder.sourceRequest(webView: Boolean = false) {
         addHeaders(headerMap)
-        if (this@AnalyzeUrl.method != RequestMethod.POST) {
-            get(urlNoQuery, encodedQuery)
-            return
-        }
-        url(urlNoQuery)
         val text = this@AnalyzeUrl.body
         val contentType = headerMap["Content-Type"]
-        // WebView prefetch always posts non-form content as JSON in v1.3.1.
-        when {
-            !encodedForm.isNullOrEmpty() || text.isNullOrBlank() -> postForm(encodedForm ?: "")
-            !webView && !contentType.isNullOrBlank() -> post(text.toRequestBody(contentType.toMediaType()))
-            else -> postJson(text)
+        val kind = NativeCore.requestKind(postMethod, !encodedForm.isNullOrEmpty(), text.isNullOrBlank(),
+            !contentType.isNullOrBlank(), webView)
+        if (postMethod) url(urlNoQuery)
+        when (kind) {
+            0 -> get(urlNoQuery, encodedQuery)
+            1 -> postForm(encodedForm.orEmpty())
+            2 -> post(checkNotNull(text).toRequestBody(checkNotNull(contentType).toMediaType()))
+            3 -> postJson(checkNotNull(text))
+            else -> error("无效请求类型")
         }
     }
 
@@ -323,41 +290,25 @@ class AnalyzeUrl(
         }
         concurrentRateLimiter.withLimit {
             setCookie()
-            val strResponse: StrResponse
             if (this.useWebView && useWebView) {
-                strResponse = when (method) {
-                    RequestMethod.POST -> {
-                        val res = getClient().newCallStrResponse(retry) { sourceRequest(webView = true) }
-                        BackstageWebView(
-                            url = res.url,
-                            html = res.body,
-                            tag = source?.getKey(),
-                            javaScript = webJs ?: jsStr,
-                            sourceRegex = sourceRegex,
-                            headerMap = headerMap,
-                            delayTime = webViewDelayTime
-                        ).getStrResponse()
-                    }
-
-                    else -> BackstageWebView(
-                        url = url,
-                        tag = source?.getKey(),
-                        javaScript = webJs ?: jsStr,
-                        sourceRegex = sourceRegex,
-                        headerMap = headerMap,
-                        delayTime = webViewDelayTime
-                    ).getStrResponse()
-                }
-            } else {
-                strResponse = getClient().newCallStrResponse(retry) { sourceRequest() }.let {
-                    val isXml = it.raw.body.contentType()?.toString()
-                        ?.matches(AppPattern.xmlContentTypeRegex) == true
-                    if (isXml && it.body?.trim()?.startsWith("<?xml", true) == false) {
-                        StrResponse(it.raw, "<?xml version=\"1.0\"?>" + it.body)
-                    } else it
-                }
+                val page = if (postMethod) {
+                    getClient().newCallStrResponse(retry) { sourceRequest(webView = true) }
+                } else null
+                return BackstageWebView(
+                    url = page?.url ?: url,
+                    html = page?.body,
+                    tag = source?.getKey(),
+                    javaScript = webJs ?: jsStr,
+                    sourceRegex = sourceRegex,
+                    headerMap = headerMap,
+                    delayTime = webViewDelayTime
+                ).getStrResponse()
             }
-            return strResponse
+            val response = getClient().newCallStrResponse(retry) { sourceRequest() }
+            val xml = response.raw.body.contentType()?.toString()?.matches(AppPattern.xmlContentTypeRegex) == true
+            return if (xml && response.body?.trim()?.startsWith("<?xml", true) == false) {
+                StrResponse(response.raw, "<?xml version=\"1.0\"?>" + response.body)
+            } else response
         }
     }
 
@@ -405,18 +356,8 @@ class AnalyzeUrl(
         }
     }
 
-    private fun getByteArrayIfDataUri(): ByteArray? {
-        if (!urlNoQuery.startsWith("data:")) {
-            return null
-        }
-        val dataUriFindResult = dataUriRegex.find(urlNoQuery)
-        if (dataUriFindResult != null) {
-            val dataUriBase64 = dataUriFindResult.groupValues[1]
-            val byteArray = Base64.decode(dataUriBase64, Base64.DEFAULT)
-            return byteArray
-        }
-        return null
-    }
+    private fun getByteArrayIfDataUri() =
+        dataPayload(urlNoQuery)?.let { Base64.decode(it, Base64.DEFAULT) }
 
     /**
      * 访问网站,返回ByteArray
@@ -527,7 +468,7 @@ class AnalyzeUrl(
     }
 
     fun isPost(): Boolean {
-        return method == RequestMethod.POST
+        return postMethod
     }
 
     override fun getSource(): BaseSource? {
@@ -535,8 +476,6 @@ class AnalyzeUrl(
     }
 
     companion object {
-        val paramPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
-
         private const val EMPTY_BODY = 0
         private const val TEXT_BODY = 1
         private const val OBJECT_BODY = 2
@@ -716,20 +655,4 @@ class AnalyzeUrl(
             return webViewDelayTime
         }
     }
-
-    data class ConcurrentRecord(
-        /**
-         * 是否按频率
-         */
-        val isConcurrent: Boolean,
-        /**
-         * 开始访问时间
-         */
-        var time: Long,
-        /**
-         * 正在访问的个数
-         */
-        var frequency: Int
-    )
-
 }

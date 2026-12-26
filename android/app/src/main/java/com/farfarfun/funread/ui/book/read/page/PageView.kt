@@ -34,7 +34,6 @@ import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.setTextIfNotEqual
-import splitties.views.backgroundColor
 import java.util.Date
 
 /**
@@ -87,8 +86,8 @@ class PageView(context: Context) : FrameLayout(context) {
                 }
             }
             slots.forEach { slot -> slot.setColor(tipColor) }
-            vwTopDivider.backgroundColor = tipDividerColor
-            vwBottomDivider.backgroundColor = tipDividerColor
+            vwTopDivider.setBackgroundColor(tipDividerColor)
+            vwBottomDivider.setBackgroundColor(tipDividerColor)
             upStatusBar()
             upNavigationBar()
             upPaddingDisplayCutouts()

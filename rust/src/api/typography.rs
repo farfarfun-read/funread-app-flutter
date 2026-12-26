@@ -1,3 +1,24 @@
+// The low bit selects whole-line shaping. The remaining bits select no, hairline or ink underline.
+pub(crate) fn line_style(
+    optimize: bool,
+    overflow: bool,
+    text_only: bool,
+    message: bool,
+    spacing: bool,
+    highlight: (bool, i32),
+    underline: (bool, bool, bool),
+) -> i32 {
+    let (reading, hits) = highlight;
+    let (ink, normal, image) = underline;
+    let whole = optimize && !overflow && text_only && !message && spacing && hits == 0;
+    let stroke = if ink && (reading || hits > 0) {
+        2
+    } else {
+        i32::from(normal && !image)
+    };
+    (stroke << 1) | i32::from(whole)
+}
+
 pub(crate) fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
     let mut ends = Vec::new();
     for (i, (&unit, &advance)) in text.iter().zip(widths).enumerate().skip(1) {
@@ -317,6 +338,26 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_shaping_and_ink_highlights_are_independent() {
+        let style = |spacing, reading, hits, ink, image| {
+            line_style(
+                true,
+                false,
+                true,
+                false,
+                spacing,
+                (reading, hits),
+                (ink, true, image),
+            )
+        };
+        assert_eq!(style(true, false, 0, false, false), 3);
+        assert_eq!(style(false, false, 0, false, false), 2);
+        assert_eq!(style(true, true, 0, true, false), 5);
+        assert_eq!(style(true, false, 1, true, false), 4);
+        assert_eq!(style(false, false, 0, true, true), 0);
+    }
 
     #[test]
     fn lines_preserve_synthetic_indent_and_centered_title_coordinates() {

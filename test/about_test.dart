@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/about.dart';
 
 void main() {
-  testWidgets('release controls keep the native notes area clear and dispatch both downloads', (tester) async {
+  testWidgets('release notes render Markdown, resize and dispatch both downloads', (tester) async {
     const channel = MethodChannel('funread/update');
     final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <String>[];
@@ -14,9 +14,14 @@ void main() {
       if (call.method == 'config') {
         return {
           'primary': 0xff333333, 'accent': 0xff223344, 'background': 0xffffffff, 'text': 0xff111111,
+          'content': '## CI release\n\n**Offline** 雪😀', 'secondary': 0xff333333,
           'divider': 0xffbbbbbb, 'pill': 0x10000000, 'title': 'v1.3.2',
           'labels': {'download': 'Download', 'page': 'Release Page', 'now': 'Download'},
         };
+      }
+      if (call.method == 'height') {
+        expect(call.arguments, inInclusiveRange(143, 475));
+        return null;
       }
       actions.add(call.method);
       return null;
@@ -25,6 +30,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Center(
       child: SizedBox(width: 256, height: 235, child: UpdatePanel()))));
     await tester.pumpAndSettle();
+    expect(find.textContaining('CI release', findRichText: true), findsWidgets);
+    expect(find.textContaining('Offline', findRichText: true), findsWidgets);
+    expect(find.textContaining('**Offline**', findRichText: true), findsNothing);
     final panel = tester.getRect(find.byType(UpdatePanel));
     expect(tester.getRect(find.byType(AppBar)).bottom, panel.top + 56);
     expect(tester.getCenter(find.text('Release Page')).dy, closeTo(panel.bottom - 30, 1));

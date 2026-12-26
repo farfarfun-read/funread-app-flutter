@@ -2,22 +2,14 @@ package com.farfarfun.funread.ui.about
 
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
+import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.help.update.AppUpdate
 import com.farfarfun.funread.help.update.AppUpdateGitHub
 import com.farfarfun.funread.model.Download
-import com.farfarfun.funread.ui.widget.text.ScrollTextView
 import com.farfarfun.funread.utils.openUrl
-import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
-import io.noties.markwon.Markwon
-import io.noties.markwon.ext.tables.TablePlugin
-import io.noties.markwon.html.HtmlPlugin
-import io.noties.markwon.image.glide.GlideImagesPlugin
 
-class UpdateDialog() : BaseDialogFragment(updateLayout) {
+class UpdateDialog() : ReaderListDialog(height = 235) {
 
     constructor(updateInfo: AppUpdate.UpdateInfo) : this() {
         arguments = Bundle().apply {
@@ -29,28 +21,15 @@ class UpdateDialog() : BaseDialogFragment(updateLayout) {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
+    override fun panel() = UpdateActions()
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        val updateBody = arguments?.getString("updateBody")
-        if (updateBody == null) {
+        if (arguments?.getString("updateBody") == null) {
             toastOnUi("没有数据")
             dismiss()
             return
         }
-        bindUpdateActions(view)
-        val notes = view.findViewById<ScrollTextView>(R.id.text_view)
-        notes.post {
-            Markwon.builder(requireContext())
-                .usePlugin(GlideImagesPlugin.create(requireContext()))
-                .usePlugin(HtmlPlugin.create())
-                .usePlugin(TablePlugin.create(requireContext()))
-                .build()
-                .setMarkdown(notes, updateBody)
-        }
+        super.onFragmentCreated(view, savedInstanceState)
     }
 
     internal fun startDownload() {

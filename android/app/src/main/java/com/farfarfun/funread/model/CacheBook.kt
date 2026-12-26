@@ -13,7 +13,6 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.exception.ConcurrentException
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
@@ -304,12 +303,10 @@ object CacheBook {
         }
 
         @Synchronized
-        private fun onPreError(chapter: BookChapter, error: Throwable) {
+        private fun onPreError(chapter: BookChapter) {
             waitingRetry = true
-            if (error !is ConcurrentException) {
-                errorDownloadMap[chapter.primaryStr()] =
-                    (errorDownloadMap[chapter.primaryStr()] ?: 0) + 1
-            }
+            val key = chapter.primaryStr()
+            errorDownloadMap[key] = (errorDownloadMap[key] ?: 0) + 1
             onDownloadSet.remove(chapter.index)
         }
 
@@ -383,7 +380,7 @@ object CacheBook {
                 }.onSuccess {
                     onSuccess(chapter)
                 }.onError {
-                    onPreError(chapter, it)
+                    onPreError(chapter)
                     //出现错误等待一秒后重新加入待下载列表
                     delay(1000)
                     onPostError(chapter, it)
@@ -407,7 +404,7 @@ object CacheBook {
                 if (it == null) synchronized(this@CacheBookModel) { onDownloadSet.remove(chapterIndex) }
                 else onSuccess(chapter)
             }.onError {
-                onPreError(chapter, it)
+                onPreError(chapter)
                 delay(1000)
                 onPostError(chapter, it)
             }.onCancel {

@@ -2,6 +2,40 @@ use super::imports::http_url;
 use crate::encoding::{Encoding, base64_decode, base64_encode, decode, encode, query_value};
 pub(crate) use crate::encoding::{encoded_field, escape};
 
+// A leading minus reverses the list. Only the book and TOC grammars consume '+'.
+pub(crate) fn list_prefix(rule: &[u16], rss: bool) -> i32 {
+    let reverse = rule.first() == Some(&45);
+    let skip = usize::from(reverse);
+    let plus = !rss && rule.get(skip) == Some(&43);
+    let width = (skip + usize::from(plus)) as i32;
+    if reverse { -width } else { width }
+}
+
+// Only the first response may fan out. Later responses in a chain follow their first link.
+pub(crate) fn page_action(count: i32, first: bool, seen: bool, next_chapter: bool) -> i32 {
+    if count > 1 && first {
+        2
+    } else {
+        i32::from(count > 0 && !seen && !next_chapter)
+    }
+}
+
+pub(crate) fn source_lines(text: &[u16], indent: bool) -> Vec<u16> {
+    let mut result = Vec::with_capacity(text.len());
+    for (index, line) in text.split(|&u| u == 10).enumerate() {
+        if index != 0 {
+            result.push(10);
+        }
+        if indent {
+            result.extend([0x3000, 0x3000]);
+            result.extend_from_slice(line);
+        } else {
+            result.extend_from_slice(crate::codec::trim_utf16(line));
+        }
+    }
+    result
+}
+
 pub(crate) fn query_fields(input: &[u16]) -> Option<Vec<String>> {
     let query = String::from_utf16(input).ok()?;
     let mut fields = Vec::new();
@@ -12,24 +46,41 @@ pub(crate) fn query_fields(input: &[u16]) -> Option<Vec<String>> {
     Some(fields)
 }
 
-pub(crate) fn link_kind(url: &[u16]) -> i32 {
-    if http_url(url) {
-        return 1;
+pub(crate) fn data_payload(url: &[u16], extra_breaks: bool) -> Option<std::ops::Range<usize>> {
+    if !url.iter().copied().take(5).eq("data:".encode_utf16()) {
+        return None;
     }
-    let starts = |s: &str| url.iter().copied().take(s.len()).eq(s.encode_utf16());
-    if starts("javascript") {
-        return 2;
+    let end = url
+        .iter()
+        .position(|&c| super::content::regex_line_end(c, extra_breaks))
+        .unwrap_or(url.len());
+    let offset = url[5..end]
+        .windows(8)
+        .position(|part| part.iter().copied().eq(";base64,".encode_utf16()))?;
+    Some(5 + offset + 8..end)
+}
+
+pub(crate) fn link_kind(url: &[u16], extra_breaks: bool) -> i32 {
+    if http_url(url) || data_payload(url, extra_breaks).is_some_and(|p| p.end == url.len()) {
+        1
+    } else if url.iter().copied().take(10).eq("javascript".encode_utf16()) {
+        2
+    } else {
+        0
     }
-    // The two dot groups in AppPattern.dataUriRegex exclude Java line terminators.
-    if starts("data:")
-        && !url.iter().any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
-        && url[5..]
-            .windows(8)
-            .any(|part| part.iter().copied().eq(";base64,".encode_utf16()))
-    {
-        return 1;
+}
+
+// WebView prefetch uses JSON even when the regular POST has a custom MIME type.
+pub(crate) fn request_kind(post: bool, form: bool, blank: bool, explicit: bool, web: bool) -> i32 {
+    if !post {
+        0
+    } else if form || blank {
+        1
+    } else if explicit && !web {
+        2
+    } else {
+        3
     }
-    0
 }
 
 pub(crate) fn base_url_end(url: &[u16]) -> i32 {
@@ -119,7 +170,7 @@ mod tests {
 
     #[test]
     fn rule_links_distinguish_inline_content_from_relative_paths() {
-        let kind = |s: &str| link_kind(&s.encode_utf16().collect::<Vec<_>>());
+        let kind = |s: &str| link_kind(&s.encode_utf16().collect::<Vec<_>>(), false);
         assert_eq!(kind("HTTP://例子"), 1);
         assert_eq!(kind("httpſ://example.org"), 1);
         assert_eq!(kind("data:雪😀;base64,"), 1);
@@ -178,6 +229,54 @@ mod tests {
         let expected = b"%aF=x+y&key=YQ%3D%3D&&a%20=b%2B&";
         assert_eq!(form_fields(input, true), expected);
         assert_eq!(form_fields(b"%af=%2B", false), b"%25af=%252B");
+    }
+
+    #[test]
+    fn data_url_match_and_decode_have_different_line_end_rules() {
+        let url: Vec<_> = "data:😀;base64,abc;base64,x\u{b}y".encode_utf16().collect();
+        assert_eq!(link_kind(&url, false), 1);
+        assert_eq!(link_kind(&url, true), 0);
+        let payload = data_payload(&url, true).unwrap();
+        assert_eq!(String::from_utf16(&url[payload]).unwrap(), "abc;base64,x");
+        assert!(data_payload(&url[1..], false).is_none());
+        assert!(
+            data_payload(
+                &"data:\n;base64,a".encode_utf16().collect::<Vec<_>>(),
+                false
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn request_body_precedence() {
+        assert_eq!(request_kind(false, true, true, true, true), 0);
+        assert_eq!(request_kind(true, true, false, true, true), 1);
+        assert_eq!(request_kind(true, false, true, true, false), 1);
+        assert_eq!(request_kind(true, false, false, true, false), 2);
+        assert_eq!(request_kind(true, false, false, true, true), 3);
+        assert_eq!(request_kind(true, false, false, false, false), 3);
+    }
+
+    #[test]
+    fn source_list_prefixes_and_chains_are_distinct() {
+        assert_eq!(list_prefix(&[45, 43, 45], false), -2);
+        assert_eq!(list_prefix(&[45, 43], true), -1);
+        assert_eq!(list_prefix(&[43], true), 0);
+        assert_eq!(list_prefix(&[43, 45], false), 1);
+        assert_eq!(page_action(0, true, false, false), 0);
+        assert_eq!(page_action(2, true, true, true), 2);
+        assert_eq!(page_action(2, false, false, false), 1);
+        assert_eq!(page_action(2, false, true, false), 0);
+        assert_eq!(page_action(1, true, false, true), 0);
+        assert_eq!(
+            source_lines(&[32, 0xd800, 13, 10, 0x3000], false),
+            [0xd800, 10]
+        );
+        assert_eq!(
+            source_lines(&[10], true),
+            [0x3000, 0x3000, 10, 0x3000, 0x3000]
+        );
     }
 
     #[test]

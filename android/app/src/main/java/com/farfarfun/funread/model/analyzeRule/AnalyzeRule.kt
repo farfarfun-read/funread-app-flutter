@@ -464,35 +464,12 @@ class AnalyzeRule(
     fun splitSourceRule(ruleStr: String?, allInOne: Boolean = false): List<SourceRule> {
         if (ruleStr.isNullOrEmpty()) return emptyList()
         val ruleList = ArrayList<SourceRule>()
-        var mMode: Mode = Mode.Default
-        var start = 0
-        //仅首字符为:时为AllInOne，其实:与伪类选择器冲突，建议改成?更合理
-        if (allInOne && ruleStr.startsWith(":")) {
-            mMode = Mode.Regex
-            isRegex = true
-            start = 1
-        } else if (isRegex) {
-            mMode = Mode.Regex
+        val skipColon = allInOne && ruleStr.startsWith(":")
+        if (skipColon) isRegex = true
+        val mode = if (isRegex) Mode.Regex else Mode.Default
+        ruleStr.forEachRulePart(skipColon = skipColon) { kind, body ->
+            ruleList.add(SourceRule(body, if (kind == 1) Mode.Js else mode))
         }
-        var tmp: String
-        ruleStr.forEachScript { begin, end, body ->
-            if (begin > start) {
-                tmp = ruleStr.substring(start, begin).trim { it <= ' ' }
-                if (tmp.isNotEmpty()) {
-                    ruleList.add(SourceRule(tmp, mMode))
-                }
-            }
-            ruleList.add(SourceRule(body, Mode.Js))
-            start = end
-        }
-
-        if (ruleStr.length > start) {
-            tmp = ruleStr.substring(start).trim { it <= ' ' }
-            if (tmp.isNotEmpty()) {
-                ruleList.add(SourceRule(tmp, mMode))
-            }
-        }
-
         return ruleList
     }
 
@@ -514,11 +491,8 @@ class AnalyzeRule(
         internal var replacement = ""
         internal var replaceFirst = false
         internal val putMap = HashMap<String, String>()
-        private val ruleParam = ArrayList<String>()
-        private val ruleType = ArrayList<Int>()
-        private val getRuleType = -2
-        private val jsRuleType = -1
-        private val defaultRuleType = 0
+        private val params: IntArray
+        private val template: String
 
         init {
             val prefix = if (mode == Mode.Js || mode == Mode.Regex) 0 else rulePrefix(ruleStr, isJSON)
@@ -536,83 +510,29 @@ class AnalyzeRule(
             }
             //分离put
             rule = splitPutRule(rule, putMap)
-            val params = parseRuleParams(rule)
+            template = rule
+            params = parseRuleParams(template)
             if (params[0] == 1 && mode != Mode.Js) mode = Mode.Regex
-            for (i in 1 until params.size step 3) {
-                ruleType.add(params[i])
-                ruleParam.add(rule.substring(params[i + 1], params[i + 2]))
-            }
         }
 
-        /**
-         * 替换@get,{{ }}
-         */
         fun makeUpRule(result: Any?) {
-            val infoVal = StringBuilder()
-            if (ruleParam.isNotEmpty()) {
-                var index = ruleParam.size
-                while (index-- > 0) {
-                    val regType = ruleType[index]
-                    when {
-                        regType > defaultRuleType -> {
-                            @Suppress("UNCHECKED_CAST")
-                            (result as? List<String?>)?.run {
-                                if (this.size > regType) {
-                                    this[regType]?.let {
-                                        infoVal.insert(0, it)
-                                    }
-                                }
-                            } ?: infoVal.insert(0, ruleParam[index])
-                        }
-
-                        regType == jsRuleType -> {
-                            if (isRule(ruleParam[index])) {
-                                val ruleList = getOrCreateSingleSourceRule(ruleParam[index])
-                                getString(ruleList).let {
-                                    infoVal.insert(0, it)
-                                }
-                            } else {
-                                val jsEval: Any? = evalJS(ruleParam[index], result)
-                                when {
-                                    jsEval == null -> Unit
-                                    jsEval is String -> infoVal.insert(0, jsEval)
-                                    jsEval is Double && jsEval % 1.0 == 0.0 -> infoVal.insert(
-                                        0,
-                                        String.format(Locale.ROOT, "%.0f", jsEval)
-                                    )
-
-                                    else -> infoVal.insert(0, jsEval.toString())
-                                }
-                            }
-                        }
-
-                        regType == getRuleType -> {
-                            infoVal.insert(0, get(ruleParam[index]))
-                        }
-
-                        else -> infoVal.insert(0, ruleParam[index])
+            rule = template.renderRule(params, result) { kind, text ->
+                when (kind) {
+                    -3 -> getString(getOrCreateSingleSourceRule(text))
+                    -2 -> get(text)
+                    -1 -> when (val value = evalJS(text, result)) {
+                        null -> ""
+                        is Double -> if (value % 1.0 == 0.0) String.format(Locale.ROOT, "%.0f", value)
+                            else value.toString()
+                        else -> value.toString()
                     }
+                    else -> error("无效规则参数")
                 }
-                rule = infoVal.toString()
             }
-            //分离正则表达式
-            if ("##" !in rule) {
-                rule = rule.trim()
-                return
-            }
-            splitReplacement()
+            if ("##" in rule) splitReplacement() else rule = rule.trim()
         }
 
-        private fun isRule(ruleStr: String): Boolean {
-            return ruleStr.startsWith('@') //js首个字符不可能是@，除非是装饰器，所以@开头规定为规则
-                    || ruleStr.startsWith("$.")
-                    || ruleStr.startsWith("$[")
-                    || ruleStr.startsWith("//")
-        }
-
-        fun getParamSize(): Int {
-            return ruleParam.size
-        }
+        fun getParamSize() = params.size / 3
     }
 
     enum class Mode {

@@ -5,12 +5,26 @@ import com.farfarfun.funread.model.NativeCore
 
 internal val foldLongS by lazy { JS_PATTERN.matcher("@jſ:").find() }
 
-internal inline fun String.forEachScript(block: (start: Int, end: Int, body: String) -> Unit) {
-    val ranges = checkNotNull(NativeCore.jsRanges(toCharArray(), foldLongS))
-    for (i in ranges.indices step 3) {
-        val start = ranges[i]
-        block(start, ranges[i + 2], substring(start + 4, ranges[i + 1]))
+internal inline fun String.forEachRulePart(
+    url: Boolean = false, skipColon: Boolean = false, block: (kind: Int, text: String) -> Unit
+) {
+    val parts = checkNotNull(NativeCore.scriptParts(toCharArray(), foldLongS, url, skipColon))
+    for (i in parts.indices step 3) block(parts[i], substring(parts[i + 1], parts[i + 2]))
+}
+
+internal inline fun String.evaluateUrl(evaluate: (String, String) -> String): String {
+    var result = this
+    forEachRulePart(url = true) { kind, text ->
+        result = when (kind) {
+            0 -> text
+            1 -> evaluate(text, result)
+            2 -> checkNotNull(NativeCore.replaceLiteral(
+                text.toCharArray(), "@result".toCharArray(), result.toCharArray()
+            )).concatToString()
+            else -> error("无效链接规则")
+        }
     }
+    return result
 }
 
 internal fun rulePrefix(rule: String, json: Boolean) =

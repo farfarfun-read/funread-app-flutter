@@ -23,8 +23,7 @@ import com.farfarfun.funread.lib.theme.elevation
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import splitties.views.bottomPadding
-import splitties.views.topPadding
+import androidx.core.view.updatePadding
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
 class TitleBar @JvmOverloads constructor(
@@ -168,10 +167,10 @@ class TitleBar @JvmOverloads constructor(
                 setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
                     val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
                     if (fitStatusBar) {
-                        topPadding = insets.top
+                        updatePadding(top = insets.top)
                     }
                     if (fitNavigationBar) {
-                        bottomPadding = insets.bottom
+                        updatePadding(bottom = insets.bottom)
                     }
                     windowInsets
                 }

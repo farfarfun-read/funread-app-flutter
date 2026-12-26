@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'document.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/about');
@@ -221,7 +222,8 @@ class _UpdatePanelState extends State<UpdatePanel> {
               child: Text((labels['download'] as String).toUpperCase()),
             ))],
           )),
-          const Spacer(),
+          Expanded(child: ReaderDocument(channel: _channel, content: config['content'],
+            markdown: true, notes: true, color: Color(config['secondary']))),
           ColoredBox(color: Color(config['divider']), child: const SizedBox(width: double.infinity, height: 1)),
           Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Row(mainAxisAlignment: MainAxisAlignment.end,

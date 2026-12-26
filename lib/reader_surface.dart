@@ -291,9 +291,10 @@ class ReaderTextPainter extends CustomPainter {
         }
         if (flags & 1 != 0) canvas.drawRect(Rect.fromLTRB(left, top, right, bottom), selection);
       }
-      if (line['ink'] == true || line['underline'] == true) {
+      final decoration = line['underline'] as int? ?? 0;
+      if (decoration != 0) {
         final y = bottom - stroke;
-        underline.strokeWidth = line['ink'] == true ? stroke : 0;
+        underline.strokeWidth = decoration == 2 ? stroke : 0;
         canvas.drawLine(Offset(line['left'], y), Offset(line['right'], y), underline);
       }
     }

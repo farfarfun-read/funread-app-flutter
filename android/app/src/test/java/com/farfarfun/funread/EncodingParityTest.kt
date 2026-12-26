@@ -14,6 +14,7 @@ import com.farfarfun.funread.utils.legacyBaseUrl
 import com.farfarfun.funread.utils.legacyEncodedForm
 import com.farfarfun.funread.utils.legacyEncodedQuery
 import com.farfarfun.funread.utils.isAbsUrl
+import com.farfarfun.funread.utils.dataPayload
 import com.farfarfun.funread.utils.isDataUrl
 import java.net.URL
 import com.farfarfun.funread.model.NativeCore
@@ -176,16 +177,19 @@ class EncodingParityTest {
     @Test
     fun ruleLinksPreserveDataUrisScriptHandlingAndRelativeResolution() {
         val base = URL("https://example.invalid/path/start")
+        val dataUri = Regex("^data:.*?;base64,(.*)")
         val prefixes = listOf("", "http://", "hTTps://", "httpſ://", "javascript", "Javascript:", "data:", "DATA:")
         val bodies = listOf("", "雪😀", "\uD800", ";base64,", "a;base64,abc", ";BASE64,abc", "../other", "//host")
         for (prefix in prefixes) for (body in bodies) for (line in listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029")) {
             val link = prefix + body + line + "x"
+            assertEquals(link, dataUri.matches(link), link.isDataUrl())
+            assertEquals(link, dataUri.find(link)?.groupValues?.get(1), dataPayload(link))
             val kind = when {
                 link.isAbsUrl() || link.isDataUrl() -> 1
                 link.startsWith("javascript") -> 2
                 else -> 0
             }
-            assertEquals(link, kind, NativeCore.linkKind(link.toCharArray()))
+            assertEquals(link, kind, NativeCore.linkKind(link.toCharArray(), false))
             val padded = "\u3000$link\u00a0"
             assertEquals(link.trim(), NetworkUtils.getAbsoluteURL(null as URL?, padded))
             val expected = when (kind) {

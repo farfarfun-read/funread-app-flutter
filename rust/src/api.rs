@@ -21,6 +21,7 @@ pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
 pub(crate) mod progress;
+pub(crate) mod rate;
 pub(crate) mod reader_settings;
 mod records;
 pub(crate) mod reflow;

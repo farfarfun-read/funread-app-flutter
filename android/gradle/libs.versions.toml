@@ -16,7 +16,6 @@ jsonPath = "2.10.0"
 jsoupxpath = "2.5.5"
 coroutines = "1.11.0"
 liveeventbus = "1.8.14"
-markwon = "4.6.2"
 material = "1.13.0"
 media = "1.7.1"
 nanoHttpd = "2.3.1"
@@ -92,10 +91,6 @@ media-media = { module = "androidx.media:media", version.ref = "media" }
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 
-markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
-markwon-image-glide = { module = "io.noties.markwon:image-glide", version.ref = "markwon" }
-markwon-ext-tables = { module = "io.noties.markwon:ext-tables", version.ref = "markwon" }
-markwon-html = { module = "io.noties.markwon:html", version.ref = "markwon" }
 
 nanohttpd-nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanoHttpd" }
 nanohttpd-websocket = { module = "org.nanohttpd:nanohttpd-websocket", version.ref = "nanoHttpd" }
@@ -118,7 +113,6 @@ androidsvg = { module = "com.caverock:androidsvg-aar", version = "1.4" }
 
 splitties-appctx = { module = "com.louiscad.splitties:splitties-appctx", version.ref = "splitties" }
 splitties-systemservices = { module = "com.louiscad.splitties:splitties-systemservices", version.ref = "splitties" }
-splitties-views = { module = "com.louiscad.splitties:splitties-views", version.ref = "splitties" }
 
 androidx-runner = { module = "androidx.test:runner", version = "1.6.2" }
 androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "recyclerview" }

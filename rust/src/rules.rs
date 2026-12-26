@@ -225,13 +225,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_jsRanges(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptParts(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
     fold_long_s: jboolean,
+    url: jboolean,
+    skip_colon: jboolean,
 ) -> jintArray {
-    ranges(env, input, |units| js_ranges(units, fold_long_s != 0))
+    ranges(env, input, |units| {
+        script_parts(units, fold_long_s != 0, url != 0, skip_colon != 0)
+    })
 }
 
 #[unsafe(no_mangle)]

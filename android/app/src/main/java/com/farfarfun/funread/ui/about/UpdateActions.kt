@@ -1,18 +1,10 @@
 package com.farfarfun.funread.ui.about
 
-import android.view.View
+import com.farfarfun.funread.ui.widget.dialog.openDocumentLink
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
-
-internal val updateLayout = R.layout.dialog_update_panel
-
-internal fun UpdateDialog.bindUpdateActions(view: View) {
-    if (childFragmentManager.findFragmentById(R.id.update_actions) == null) {
-        childFragmentManager.beginTransaction().add(R.id.update_actions, UpdateActions()).commitNow()
-    }
-}
 
 class UpdateActions : ReaderPane("update") {
     private val host get() = requireParentFragment() as UpdateDialog
@@ -24,11 +16,14 @@ class UpdateActions : ReaderPane("update") {
 
     override fun settings() = mapOf(
         "title" to host.requireArguments().getString("newVersion").orEmpty(),
+        "content" to host.requireArguments().getString("updateBody").orEmpty(),
         "pill" to requireContext().getCompatColor(R.color.transparent10)
     )
 
     override suspend fun handle(call: MethodCall) {
         when (call.method) {
+            "height" -> host.resize((call.arguments as Int).coerceIn(115, 475))
+            "link" -> requireContext().openDocumentLink(call.arguments as String)
             "download" -> host.startDownload()
             "page" -> host.openRelease()
             else -> error("Unknown release action")

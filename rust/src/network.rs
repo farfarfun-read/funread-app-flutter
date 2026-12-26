@@ -1,8 +1,77 @@
 use crate::api::network::*;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jbyteArray, jint, jintArray, jobjectArray};
+use jni::objects::{JByteArray, JCharArray, JObject, JString};
+use jni::sys::{jboolean, jbyteArray, jcharArray, jint, jintArray, jlong, jobjectArray};
 use std::ptr;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_listPrefix(
+    env: JNIEnv,
+    _object: JObject,
+    rule: JCharArray,
+    rss: jboolean,
+) -> jint {
+    crate::content::read(&env, &rule).map_or(i32::MIN, |rule| list_prefix(&rule, rss != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourcePage(
+    _env: JNIEnv,
+    _object: JObject,
+    count: jint,
+    first: jboolean,
+    seen: jboolean,
+    next_chapter: jboolean,
+) -> jint {
+    page_action(count, first != 0, seen != 0, next_chapter != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceLines(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    indent: jboolean,
+) -> jcharArray {
+    crate::content::transform(env, text, |line| source_lines(line, indent != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceWait(
+    mut env: JNIEnv,
+    _object: JObject,
+    key: JString,
+    rate: JCharArray,
+    now: jlong,
+) -> jint {
+    let result = (|| {
+        let rule = if rate.is_null() {
+            None
+        } else {
+            let units = crate::content::read(&env, &rate)?;
+            let mut bytes = Vec::with_capacity(units.len());
+            for c in units {
+                bytes.push(if c <= 127 {
+                    c as u8
+                } else {
+                    let n = crate::content::decimal_digit(&mut env, i32::from(c))?;
+                    if n < 0 {
+                        return Some(-1);
+                    }
+                    b'0' + n as u8
+                });
+            }
+            Some(bytes)
+        };
+        let key = env.get_string(&key).ok()?;
+        Some(crate::api::rate::source_wait(
+            key.to_bytes(),
+            rule.as_deref(),
+            now,
+        ))
+    })();
+    result.unwrap_or(-2)
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
@@ -48,8 +117,35 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_linkKind(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    extra_breaks: jboolean,
 ) -> jint {
-    crate::content::read(&env, &input).map_or(-1, |url| link_kind(&url))
+    crate::content::read(&env, &input).map_or(-1, |url| link_kind(&url, extra_breaks != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_dataPayload(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    extra_breaks: jboolean,
+) -> jintArray {
+    crate::rules::ranges(env, input, |url| {
+        data_payload(url, extra_breaks != 0)
+            .map_or_else(Vec::new, |p| vec![p.start as i32, p.end as i32])
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_requestKind(
+    _env: JNIEnv,
+    _object: JObject,
+    post: jboolean,
+    form: jboolean,
+    blank: jboolean,
+    explicit: jboolean,
+    web: jboolean,
+) -> jint {
+    request_kind(post != 0, form != 0, blank != 0, explicit != 0, web != 0)
 }
 
 #[unsafe(no_mangle)]

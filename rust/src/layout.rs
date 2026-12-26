@@ -9,6 +9,32 @@ use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lineStyle(
+    _env: JNIEnv,
+    _object: JObject,
+    optimize: jboolean,
+    overflow: jboolean,
+    text_only: jboolean,
+    message: jboolean,
+    spacing: jboolean,
+    reading: jboolean,
+    hits: jint,
+    ink: jboolean,
+    normal: jboolean,
+    image: jboolean,
+) -> jint {
+    crate::api::typography::line_style(
+        optimize != 0,
+        overflow != 0,
+        text_only != 0,
+        message != 0,
+        spacing != 0,
+        (reading != 0, hits),
+        (ink != 0, normal != 0, image != 0),
+    )
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerToolbar(
     _env: JNIEnv,
     _object: JObject,

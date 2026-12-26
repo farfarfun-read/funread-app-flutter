@@ -1,33 +1,21 @@
 package com.farfarfun.funread.ui.widget.dialog
 
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.view.textclassifier.TextClassifier
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.databinding.DialogTextViewBinding
+import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.help.IntentData
-import com.farfarfun.funread.utils.setHtml
 import com.farfarfun.funread.utils.setLayout
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import io.noties.markwon.Markwon
-import io.noties.markwon.ext.tables.TablePlugin
-import io.noties.markwon.html.HtmlPlugin
-import io.noties.markwon.image.glide.GlideImagesPlugin
-import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
 
 internal fun plainTextPreview(content: String): String =
     if (content.length >= 32 * 1024) content.substring(0, 32 * 1024) + "\n\n数据太大，无法全部显示…"
     else content
 
-class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
+class TextDialog() : ReaderListDialog(fullWidth = true) {
 
     enum class Mode {
         MD, HTML, TEXT
@@ -45,14 +33,20 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
             putString("content", IntentData.put(content))
             putString("mode", mode.name)
             putLong("time", time)
+            putBoolean("autoClose", autoClose)
         }
         isCancelable = false
-        this.autoClose = autoClose
     }
 
-    private val binding by viewBinding(DialogTextViewBinding::bind)
-    private var time = 0L
-    private var autoClose: Boolean = false
+    internal var seconds = 0
+        private set
+
+    override fun panel() = PlainTextPanel().apply {
+        val args = this@TextDialog.arguments
+        val content = IntentData.get<String>(args?.getString("content")).orEmpty()
+        val mode = args?.getString("mode") ?: Mode.TEXT.name
+        requireArguments().putString("text", if (mode == Mode.TEXT.name) plainTextPreview(content) else content)
+    }
 
     override fun onStart() {
         super.onStart()
@@ -60,55 +54,22 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        val args = arguments
-        if (args == null) {
-            showTextPanel(binding, "")
-        } else {
-            val content = IntentData.get(args.getString("content")) ?: ""
-            val mode = args.getString("mode")
-            val rich = mode == Mode.MD.name || mode == Mode.HTML.name
-            showTextPanel(binding, if (rich) null else plainTextPreview(content))
-            when (mode) {
-                Mode.MD.name -> viewLifecycleOwner.lifecycleScope.launch {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        binding.textView.setTextClassifier(TextClassifier.NO_OP)
-                    }
-                    val markwon: Markwon
-                    val markdown = withContext(IO) {
-                        markwon = Markwon.builder(requireContext())
-                            .usePlugin(GlideImagesPlugin.create(requireContext()))
-                            .usePlugin(HtmlPlugin.create())
-                            .usePlugin(TablePlugin.create(requireContext()))
-                            .build()
-                        markwon.toMarkdown(content)
-                    }
-                    markwon.setParsedMarkdown(binding.textView, markdown)
-                }
-
-                Mode.HTML.name -> binding.textView.setHtml(content)
+        var remaining = arguments?.getLong("time") ?: 0L
+        val autoClose = remaining > 0 && arguments?.getBoolean("autoClose") == true
+        seconds = (remaining / 1000).toInt()
+        super.onFragmentCreated(view, savedInstanceState)
+        val panel = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as PlainTextPanel
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (remaining > 0L) {
+                delay(1000)
+                remaining -= 1000
+                seconds = (remaining / 1000).toInt()
+                panel.showSeconds(seconds)
             }
-            time = args.getLong("time", 0L)
-        }
-        if (time > 0) {
-            binding.badgeView.setBadgeCount((time / 1000).toInt())
-            lifecycleScope.launch {
-                while (time > 0) {
-                    delay(1000)
-                    time -= 1000
-                    binding.badgeView.setBadgeCount((time / 1000).toInt())
-                    if (time <= 0) {
-                        view.post {
-                            dialog?.setCancelable(true)
-                            if (autoClose) dialog?.cancel()
-                        }
-                    }
-                }
-            }
-        } else {
             view.post {
                 dialog?.setCancelable(true)
+                if (autoClose) dialog?.cancel()
             }
         }
     }
-
 }

@@ -72,7 +72,7 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import com.farfarfun.funread.help.http.webViewContent
 import org.jsoup.Jsoup
-import splitties.views.bottomPadding
+import androidx.core.view.updatePadding
 import java.io.ByteArrayInputStream
 import java.util.regex.PatternSyntaxException
 
@@ -196,7 +196,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             val insets = windowInsets.getInsets(typeMask)
-            view.bottomPadding = insets.bottom
+            view.updatePadding(bottom = insets.bottom)
             windowInsets
         }
     }

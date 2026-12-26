@@ -64,9 +64,6 @@ cn.hutool.core.util.**{*;}
 # StrResponse
 -keep class **.help.http.StrResponse{*;}
 
-# markwon
--dontwarn org.commonmark.ext.gfm.**
-
 -keep class okhttp3.*{*;}
 -keep class okio.*{*;}
 -keep class com.jayway.jsonpath.*{*;}

@@ -50,7 +50,11 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
     Some(units)
 }
 
-pub(crate) fn transform(env: JNIEnv, input: JCharArray, f: fn(&[u16]) -> Vec<u16>) -> jcharArray {
+pub(crate) fn transform(
+    env: JNIEnv,
+    input: JCharArray,
+    f: impl FnOnce(&[u16]) -> Vec<u16>,
+) -> jcharArray {
     let result = (|| {
         let value = f(&read(&env, &input)?);
         let output = env.new_char_array(value.len().try_into().ok()?).ok()?;

@@ -4,27 +4,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/logs.dart';
 
 void main() {
-  testWidgets('rich text leaves selection and scrolling to the native view under the bar', (tester) async {
+  testWidgets('rich text keeps the toolbar fixed while Flutter renders selectable Markdown', (tester) async {
     const channel = MethodChannel('funread/plainText');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {'background': 0xffffffff, 'primary': 0xff222222,
-          'title': '帮助', 'labels': {'close': '关闭'}};
+          'title': '帮助', 'labels': {'close': '关闭'}, 'secondary': 0xff555555,
+          'markdown': true, 'seconds': 3, 'accent': 0xffcc0011,
+          'content': '## Heading\n\n**Bold** 雪😀\n\n| A | B |\n| --- | --- |\n| 甲 | 乙 |'};
       }
       calls.add(call.method);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(
-      child: SizedBox(width: 268, height: 56, child: PlainTextPanel()))));
+      child: SizedBox(width: 268, height: 340, child: PlainTextPanel()))));
     await tester.pumpAndSettle();
     expect(find.text('帮助'), findsOneWidget);
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    for (final text in ['Heading', 'Bold', '甲', '乙']) {
+      expect(find.textContaining(text, findRichText: true), findsWidgets);
+    }
+    expect(find.textContaining('**Bold**', findRichText: true), findsNothing);
     expect(tester.getSize(find.byType(AppBar)), const Size(268, 56));
     await tester.tap(find.text('关闭'));
     expect(calls, ['close']);
+  });
+
+  testWidgets('formatted HTML opens links through the host', (tester) async {
+    const channel = MethodChannel('funread/plainText');
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'background': 0xffffffff, 'primary': 0xff222222, 'secondary': 0xff444444,
+          'title': 'HTML', 'labels': {'close': '关闭'}, 'markdown': false,
+          'content': '<p><b>Formatted</b> 雪</p><p><a href="https://example.org/help">Link</a></p>'};
+      }
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: PlainTextPanel()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Formatted', findRichText: true), findsWidgets);
+    expect(find.textContaining('<b>', findRichText: true), findsNothing);
+    final link = find.text('Link', findRichText: true).last;
+    await tester.tapAt(tester.getTopLeft(link) + const Offset(6, 8));
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'link');
+    expect(calls.single.arguments, 'https://example.org/help');
   });
 
   testWidgets('plain source view keeps literal markup, selection and close action', (tester) async {

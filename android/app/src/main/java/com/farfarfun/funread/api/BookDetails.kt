@@ -1,6 +1,6 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -30,6 +30,37 @@ internal fun detailGroups(mask: Long) = appDb.bookGroupDao.getGroupNames(mask).j
 
 internal enum class DetailWrite { Save, Preview, Add }
 
+internal const val SWITCH_SOURCE = 3
+private const val MOVE_URL = 4
+
+// Both keys are read under the same Room transaction as the write.
+internal fun Book.checkTarget(action: Int, owner: Book?, previous: Book? = null): Boolean {
+    val occupied = appDb.bookDao.has(bookUrl)
+    return when (NativeCore.bookTarget(action, previous?.bookUrl, bookUrl, occupied,
+        owner?.bookUrl, owner?.isNotShelf == true)) {
+        0 -> false
+        1 -> true
+        -1 -> error("书籍地址已被占用")
+        -2 -> error("书架已有其他来源的同名书籍")
+        -3 -> error("书籍已加入书架，请重新打开")
+        -4 -> error("换源地址已由其他书籍使用")
+        -5 -> error("换源目标与其他书籍重名")
+        -6 -> error("目标书籍已存在")
+        -7 -> error("书架已有同名书籍")
+        else -> error("无法确定书籍写入目标")
+    }
+}
+
+internal fun Book.retainShelf(current: Book) {
+    canUpdate = current.canUpdate
+    group = current.group
+    order = current.order
+    customCoverUrl = current.customCoverUrl
+    customIntro = current.customIntro
+    customTag = current.customTag
+    type = detailType(type, if (current.isNotShelf) DetailWrite.Preview else DetailWrite.Add)
+}
+
 internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: DetailWrite): Book =
     persistDetails(book, chapters, action, null)
 
@@ -40,10 +71,7 @@ internal fun persistDetails(
     return appDb.runInTransaction(Callable {
         val dao = appDb.bookDao
         val current = shelfDetails(book.name, book.author)
-        val occupied = dao.has(book.bookUrl)
-        check(!occupied || current?.bookUrl == book.bookUrl) { "书籍地址已被占用" }
-        check(current == null || current.isNotShelf || current.bookUrl == book.bookUrl) { "书架已有其他来源的同名书籍" }
-        check(action != DetailWrite.Preview || current == null || current.isNotShelf) { "书籍已加入书架，请重新打开" }
+        val update = book.checkTarget(action.ordinal, current)
         val mask = selection?.confirm() ?: current?.group ?: book.group
         val saved = book.copy(type = detailType(book.type, action), group = mask)
         if (saved.order == 0) saved.order = dao.minOrder - 1
@@ -53,7 +81,7 @@ internal fun persistDetails(
             saved.durChapterTitle = current.durChapterTitle
             saved.durChapterTime = current.durChapterTime
         }
-        if (occupied) dao.update(saved) else dao.insert(saved)
+        if (update) dao.update(saved) else dao.insert(saved)
         if (!chapters.isNullOrEmpty()) appDb.bookChapterDao.insert(*chapters.toTypedArray())
         saved
     })
@@ -80,18 +108,16 @@ internal fun replaceDetailChapters(
     appDb.runInTransaction {
         val dao = appDb.bookDao
         val current = checkNotNull(dao.getBook(previous.bookUrl)) { "书籍已删除" }
-        check(current.origin == previous.origin && current.name == previous.name && current.author == previous.author &&
-            current.getReverseToc() == previous.getReverseToc() &&
-            (current.type and BookType.allBookTypeLocal) == (previous.type and BookType.allBookTypeLocal)
-        ) { "书籍信息已变更，请重新加载目录" }
-        if (onlyIfEmpty) {
-            check(current.lastCheckTime == previous.lastCheckTime &&
-                appDb.bookChapterDao.getChapterCount(previous.bookUrl) == 0) { "已加载其他目录" }
-        }
-        if (background) {
-            check(current.canUpdate && !current.isNotShelf && current.lastCheckTime == previous.lastCheckTime) {
-                "书籍已更新或已停止刷新"
-            }
+        val count = if (onlyIfEmpty) appDb.bookChapterDao.getChapterCount(previous.bookUrl) else -1
+        val same = current.origin == previous.origin && current.name == previous.name &&
+            current.author == previous.author && current.getReverseToc() == previous.getReverseToc()
+        when (NativeCore.directoryWrite(previous.type, previous.lastCheckTime, current.type,
+            current.lastCheckTime, same, count, background, current.canUpdate)) {
+            0 -> Unit
+            -1 -> error("书籍信息已变更，请重新加载目录")
+            -2 -> error("已加载其他目录")
+            -3 -> error("书籍已更新或已停止刷新")
+            else -> error("无法确定目录写入目标")
         }
         verify()
         if (book.durChapterIndex != current.durChapterIndex || book.durChapterTitle == null) {
@@ -101,18 +127,10 @@ internal fun replaceDetailChapters(
         book.durChapterIndex = current.durChapterIndex
         book.durChapterPos = current.durChapterPos
         book.readConfig = current.readConfig
-        book.canUpdate = current.canUpdate
-        book.group = current.group
-        book.order = current.order
-        book.customCoverUrl = current.customCoverUrl
-        book.customIntro = current.customIntro
-        book.customTag = current.customTag
+        book.retainShelf(current)
         book.syncTime = current.syncTime
-        book.type = detailType(book.type, if (current.isNotShelf) DetailWrite.Preview else DetailWrite.Add)
         if (moved) {
-            check(!dao.has(book.bookUrl)) { "目标书籍已存在" }
-            val sameTitle = dao.getBook(book.name, book.author)
-            check(sameTitle == null || sameTitle.bookUrl == previous.bookUrl) { "书架已有同名书籍" }
+            book.checkTarget(MOVE_URL, dao.getBook(book.name, book.author), previous)
             dao.replace(previous, book)
         } else {
             dao.update(book)

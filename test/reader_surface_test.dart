@@ -77,7 +77,7 @@ void main() {
       'stroke': 2, 'halfSpacing': true, 'clip': <double>[0, 0, 400, 400],
       'lines': [
         {'top': 12.0, 'base': 36.0, 'bottom': 44.0, 'left': 10.0, 'right': 100.0,
-          'runs': ['字', '𠮷', '字'], 'title': true, 'ink': true,
+          'runs': ['字', '𠮷', '字'], 'title': true, 'underline': 2,
           'positions': <double>[10, 40, 3, 40, 70, 0, 70, 100, 2]},
       ],
     };

@@ -1,11 +1,19 @@
 package com.farfarfun.funread.utils
 
 import cn.hutool.core.util.HexUtil
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 
 internal fun isEncodedField(input: String, query: Boolean) = NativeCore.isEncoded(input.toCharArray(), query)
 
-internal fun ruleLinkKind(link: String) = NativeCore.linkKind(link.toCharArray()).also { check(it >= 0) }
+internal fun ruleLinkKind(link: String) =
+    NativeCore.linkKind(link.toCharArray(), AppPattern.extraBreaks).also { check(it >= 0) }
+
+internal fun dataPayload(link: String): String? {
+    if (!link.startsWith("data:")) return null
+    val range = checkNotNull(NativeCore.dataPayload(link.toCharArray(), AppPattern.extraBreaks))
+    return if (range.isEmpty()) null else link.substring(range[0], range[1])
+}
 
 internal fun sourceBaseUrl(url: String): String? {
     val end = NativeCore.baseUrlEnd(url.toCharArray())

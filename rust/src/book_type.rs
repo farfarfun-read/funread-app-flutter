@@ -134,6 +134,73 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerExit(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bookTarget(
+    mut env: JNIEnv,
+    _object: JObject,
+    action: jint,
+    previous: JString,
+    url: JString,
+    occupied: jboolean,
+    owner: JString,
+    temporary: jboolean,
+) -> jint {
+    let result = (|| {
+        let previous = (!previous.is_null())
+            .then(|| env.get_string(&previous))
+            .transpose()
+            .ok()?;
+        let owner = (!owner.is_null())
+            .then(|| env.get_string(&owner))
+            .transpose()
+            .ok()?;
+        let url = env.get_string(&url).ok()?;
+        Some(books::book_target(
+            action,
+            previous.as_ref().map(|s| s.to_bytes()),
+            url.to_bytes(),
+            occupied != 0,
+            owner.as_ref().map(|s| s.to_bytes()),
+            temporary != 0,
+        ))
+    })();
+    result.unwrap_or(-8)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_directoryWrite(
+    _env: JNIEnv,
+    _object: JObject,
+    old_kind: jint,
+    old_time: jlong,
+    kind: jint,
+    time: jlong,
+    same: jboolean,
+    count: jint,
+    background: jboolean,
+    enabled: jboolean,
+) -> jint {
+    books::directory_write(
+        (old_kind, old_time),
+        (kind, time),
+        same != 0,
+        count,
+        background != 0,
+        enabled != 0,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_refreshAllowed(
+    _env: JNIEnv,
+    _object: JObject,
+    kind: jint,
+    enabled: jboolean,
+    local: jboolean,
+) -> jboolean {
+    books::refresh_allowed(kind, enabled != 0, local != 0).into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detailType(
     _env: JNIEnv,
     _object: JObject,

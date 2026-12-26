@@ -1,25 +1,21 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.api.sourceLines
+import com.farfarfun.funread.api.sourcePages
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.SourceChapter
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setNextChapterUrl
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.HtmlFormatter
-import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.mapAsync
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.flow
 import org.apache.commons.text.StringEscapeUtils
 import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
@@ -48,7 +44,6 @@ object BookContent {
         val pending = SourceChapter(book, bookChapter)
         val mNextChapterUrl = pending.nextUrl(nextChapterUrl)
         val contentList = arrayListOf<String>()
-        val nextUrlList = arrayListOf(redirectUrl)
         val contentRule = bookSource.getContentRule()
         val analyzeRule = AnalyzeRule(book, bookSource)
         analyzeRule.setContent(body, baseUrl)
@@ -66,71 +61,20 @@ object BookContent {
             }.getOrNull()
             pending.proposeTitle(title)
         }
-        var contentData = analyzeContent(
+        val first = analyzeContent(
             book, baseUrl, redirectUrl, body, contentRule, bookChapter, bookSource, mNextChapterUrl
         )
-        contentList.add(contentData.first)
-        if (contentData.second.size == 1) {
-            var nextUrl = contentData.second[0]
-            while (nextUrl.isNotEmpty() && !nextUrlList.contains(nextUrl)) {
-                if (!mNextChapterUrl.isNullOrEmpty()
-                    && NetworkUtils.getAbsoluteURL(redirectUrl, nextUrl)
-                    == NetworkUtils.getAbsoluteURL(redirectUrl, mNextChapterUrl)
-                ) break
-                nextUrlList.add(nextUrl)
-                coroutineContext.ensureActive()
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl = nextUrl,
-                    source = bookSource,
-                    ruleData = book,
-                    coroutineContext = coroutineContext
-                )
-                val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                res.body?.let { nextBody ->
-                    contentData = analyzeContent(
-                        book, nextUrl, res.url, nextBody, contentRule,
-                        bookChapter, bookSource, mNextChapterUrl,
-                        printLog = false
-                    )
-                    nextUrl =
-                        if (contentData.second.isNotEmpty()) contentData.second[0] else ""
-                    contentList.add(contentData.first)
-                    Debug.log(bookSource.bookSourceUrl, "第${contentList.size}页完成")
-                }
-            }
-            Debug.log(bookSource.bookSourceUrl, "◇本章总页数:${nextUrlList.size}")
-        } else if (contentData.second.size > 1) {
-            Debug.log(bookSource.bookSourceUrl, "◇并发解析正文,总页数:${contentData.second.size}")
-            flow {
-                for (urlStr in contentData.second) {
-                    emit(urlStr)
-                }
-            }.mapAsync(AppConfig.threadCount) { urlStr ->
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl = urlStr,
-                    source = bookSource,
-                    ruleData = book,
-                    coroutineContext = coroutineContext
-                )
-                val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                analyzeContent(
-                    book, urlStr, res.url, res.body!!, contentRule,
-                    bookChapter, bookSource, mNextChapterUrl,
-                    getNextPageUrl = false,
-                    printLog = false
-                ).first
-            }.collect {
-                coroutineContext.ensureActive()
-                contentList.add(it)
-            }
+        sourcePages(bookSource, book, redirectUrl, first, mNextChapterUrl, false, { contentList.add(it) }) {
+            url, redirected, html, follow ->
+            analyzeContent(book, url, redirected, html, contentRule, bookChapter, bookSource,
+                mNextChapterUrl, getNextPageUrl = follow, printLog = false)
         }
         var contentStr = contentList.joinToString("\n")
         //全文替换
         val replaceRegex = contentRule.replaceRegex
         if (!replaceRegex.isNullOrEmpty()) {
-            contentStr = contentStr.split(AppPattern.LFRegex).joinToString("\n") { it.trim() }
-            contentStr = analyzeRule.getString(replaceRegex, contentStr)
-            contentStr = contentStr.split(AppPattern.LFRegex).joinToString("\n") { "　　$it" }
+            val replaced = analyzeRule.getString(replaceRegex, sourceLines(contentStr, indent = false))
+            contentStr = sourceLines(replaced, indent = true)
         }
         Debug.log(bookSource.bookSourceUrl, "┌获取章节名称")
         Debug.log(bookSource.bookSourceUrl, "└${bookChapter.title}")

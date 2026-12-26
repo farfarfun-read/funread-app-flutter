@@ -63,11 +63,12 @@ internal fun offlineSource(): String = runBlocking(IO) {
         <article><b>重复</b><i>丙</i><a href="/book">读</a></article>
     """.trimIndent()
     val result = StringBuilder()
+    val optionSeparator = java.util.regex.Pattern.compile("\\s*,\\s*(?=\\{)")
     for (space in listOf("", " ", "\n", "\t", "　", "\u00a0", "\u0085", "\u200b")) {
         for (start in listOf("a,1", "章😀", "a,{old}", "x=3,")) {
             val url = "$origin/$start$space,$space{header:{a:1}}"
             val chapter = BookChapter(url = url, title = "Title", baseUrl = origin)
-            val match = AnalyzeUrl.paramPattern.matcher(url)
+            val match = optionSeparator.matcher(url)
             val expected = if (match.find()) url.take(match.start()) + "," + url.substring(match.end()) else url
             assertEquals(expected, chapter.getAbsoluteURL())
             result.appendLine(chapter.getAbsoluteURL())
@@ -94,6 +95,7 @@ internal fun offlineSource(): String = runBlocking(IO) {
     val analyzer = AnalyzeRule(data, source).setContent(html, query)
     analyzer.put("marker", "雪😀")
     for (rule in listOf("@get:{marker}", "{{1+2}}@GET:{marker}", "@CSS:b@text##雪##风",
+        "{{@CSS:b@text}}@get:{marker}", "@get:{later}{{java.put('later', '已修改')}}",
         "{{'abc'}}##(b)##[\$1]", "@CSS:i@text##作者：##", "{{'雪'}}##雪##@get:{marker}",
         "{{'a雪b雪'}}##雪##风###", "{{'a雪b雪'}}##空##风###", "{{'a雪b雪'}}##雪##风",
         "{{'a雪b雪'}}##(雪)##[\$1]###", "{{'a雪b雪'}}##雪####", "{{'aa'}}##a##\$0",
@@ -213,6 +215,12 @@ private suspend fun pagedBookSource(): String {
                     val text = data.toString(Charsets.UTF_8)
                     if (path == "/form") text else session.headers["content-type"]?.substringBefore(';') + "|" + text
                 }
+                "/slow", "/fast" -> {
+                    if (path == "/slow") Thread.sleep(120)
+                    val label = if (path == "/slow") "中" else "尾"
+                    """<li><a href="/chapter$path">$label</a></li><main><p>$label</p></main>
+                        <a class="next" href="/unexpected">忽略</a>"""
+                }
                 "/empty" -> "<main>无结果</main>"
                 "/search/2" -> """<article><b>山海</b><i>作者：甲</i><a href="/book">阅读</a></article>"""
                 "/book" -> """<h1>山海</h1><em>甲 著</em><a href="/toc">目录</a>"""
@@ -257,6 +265,16 @@ private suspend fun pagedBookSource(): String {
             assertEquals(body, BookHelp.getContent(book, first))
             val expected = listOf("/search/2", "/book", "/toc", "/toc2", "/one", "/one-2")
             assertEquals(expected.map { "$it local" }, requests.toList())
+            requests.clear()
+            val parallel = """<li><a href="/chapter">首</a></li><main><p>首</p></main>
+                <a class="next" href="/slow">中</a><a class="next" href="/fast">尾</a>"""
+            val multi = BookChapterList.analyzeChapterList(source, book.copy(), origin, origin, parallel)
+            assertEquals(listOf("首", "中", "尾"), multi.map { it.title })
+            val paged = BookContent.analyzeContent(source, book, first, origin, origin, parallel, "$origin/fast", false)
+            assertEquals("首中尾", paged.filterNot { it.isWhitespace() })
+            assertEquals(listOf("/fast local", "/fast local", "/slow local", "/slow local"), requests.sorted())
+            assertEquals(body, BookHelp.getContent(book, first))
+            requests.clear()
             val forms = listOf("", ",\"charset\":\"UTF-8\"").map { charset ->
                 val url = """$origin/form,{"method":"POST","body":"&&x=%2f&雪=a b+&b=YQ=="$charset}"""
                 AnalyzeUrl(url, source = source).getStrResponseAwait().body
@@ -288,7 +306,7 @@ private suspend fun pagedBookSource(): String {
             val query = AnalyzeUrl("$origin/query?word=雪 甲&symbol=%2B&x=a+b", source = source)
                 .getStrResponseAwait().body
             assertEquals("word=%E9%9B%AA%20%E7%94%B2&symbol=%2B&x=a+b", query)
-            val report = listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, forms, bodies, prefetch, query)
+            val report = listOf(requests.toList(), book.name, book.author, chapters.map { it.title }, body, multi.map { it.title }, paged, forms, bodies, prefetch, query)
             return report.toString() + "\n" + checkService(source, requests, expected)
         } finally {
             BookHelp.clearCache(book)

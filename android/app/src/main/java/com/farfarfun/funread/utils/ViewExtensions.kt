@@ -5,7 +5,6 @@ package com.farfarfun.funread.utils
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
-import android.text.Html
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.GONE
@@ -31,8 +30,7 @@ import androidx.core.view.updateLayoutParams
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.TintHelper
 import splitties.systemservices.inputMethodManager
-import splitties.views.bottomPadding
-import splitties.views.topPadding
+import androidx.core.view.updatePadding
 import java.lang.reflect.Field
 
 
@@ -149,10 +147,6 @@ fun RadioGroup.checkByIndex(index: Int) {
     check(get(index).id)
 }
 
-fun TextView.setHtml(html: String) {
-    text = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
-}
-
 fun TextView.setTextIfNotEqual(charSequence: CharSequence?) {
     if (text != charSequence) {
         text = charSequence
@@ -184,18 +178,18 @@ fun View.shouldHideSoftInput(event: MotionEvent): Boolean {
 }
 
 fun View.applyStatusBarPadding(withInitialPadding: Boolean = false) {
-    val initialPadding = if (withInitialPadding) topPadding else 0
+    val initialPadding = if (withInitialPadding) paddingTop else 0
     setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
         val insets = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
-        topPadding = initialPadding + insets.top
+        updatePadding(top = initialPadding + insets.top)
         windowInsets
     }
 }
 
 fun View.applyNavigationBarPadding(withInitialPadding: Boolean = false) {
-    val initialPadding = if (withInitialPadding) bottomPadding else 0
+    val initialPadding = if (withInitialPadding) paddingBottom else 0
     setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
-        bottomPadding = initialPadding + windowInsets.navigationBarHeight
+        updatePadding(bottom = initialPadding + windowInsets.navigationBarHeight)
         windowInsets
     }
 }

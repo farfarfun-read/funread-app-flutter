@@ -3,23 +3,21 @@ package com.farfarfun.funread.model.webBook
 import android.text.TextUtils
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
+import com.farfarfun.funread.api.sourcePages
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.sourceListRule
 import com.farfarfun.funread.api.sourceDirectory
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.isTrue
-import com.farfarfun.funread.utils.mapAsync
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.flow
 import org.mozilla.javascript.Context
 import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
@@ -43,72 +41,13 @@ object BookChapterList {
         Debug.log(bookSource.bookSourceUrl, "≡获取成功:${baseUrl}")
         Debug.log(bookSource.bookSourceUrl, body, state = 30)
         val tocRule = bookSource.getTocRule()
-        val nextUrlList = arrayListOf(redirectUrl)
-        var reverse = false
-        var listRule = tocRule.chapterList ?: ""
-        if (listRule.startsWith("-")) {
-            reverse = true
-            listRule = listRule.substring(1)
-        }
-        if (listRule.startsWith("+")) {
-            listRule = listRule.substring(1)
-        }
-        var chapterData =
-            analyzeChapterList(
-                book, baseUrl, redirectUrl, body,
-                tocRule, listRule, bookSource, log = true
-            )
-        chapterList.addAll(chapterData.first)
-        when (chapterData.second.size) {
-            0 -> Unit
-            1 -> {
-                var nextUrl = chapterData.second[0]
-                while (nextUrl.isNotEmpty() && !nextUrlList.contains(nextUrl)) {
-                    nextUrlList.add(nextUrl)
-                    val analyzeUrl = AnalyzeUrl(
-                        mUrl = nextUrl,
-                        source = bookSource,
-                        ruleData = book,
-                        coroutineContext = coroutineContext
-                    )
-                    val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                    res.body?.let { nextBody ->
-                        chapterData = analyzeChapterList(
-                            book, nextUrl, nextUrl,
-                            nextBody, tocRule, listRule, bookSource
-                        )
-                        nextUrl = chapterData.second.firstOrNull() ?: ""
-                        chapterList.addAll(chapterData.first)
-                    }
-                }
-                Debug.log(bookSource.bookSourceUrl, "◇目录总页数:${nextUrlList.size}")
-            }
-
-            else -> {
-                Debug.log(
-                    bookSource.bookSourceUrl,
-                    "◇并发解析目录,总页数:${chapterData.second.size}"
-                )
-                flow {
-                    for (urlStr in chapterData.second) {
-                        emit(urlStr)
-                    }
-                }.mapAsync(AppConfig.threadCount) { urlStr ->
-                    val analyzeUrl = AnalyzeUrl(
-                        mUrl = urlStr,
-                        source = bookSource,
-                        ruleData = book,
-                        coroutineContext = coroutineContext
-                    )
-                    val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                    analyzeChapterList(
-                        book, urlStr, res.url,
-                        res.body!!, tocRule, listRule, bookSource, false
-                    ).first
-                }.collect {
-                    chapterList.addAll(it)
-                }
-            }
+        val (listRule, reverse) = sourceListRule(tocRule.chapterList.orEmpty())
+        val first = analyzeChapterList(
+            book, baseUrl, redirectUrl, body, tocRule, listRule, bookSource, log = true
+        )
+        sourcePages(bookSource, book, redirectUrl, first, null, true, { chapterList.addAll(it) }) {
+            url, redirected, html, follow ->
+            analyzeChapterList(book, url, redirected, html, tocRule, listRule, bookSource, follow)
         }
         return sourceDirectory(book, chapterList, reverse) { list ->
             Debug.log(book.origin, "◇目录总数:${list.size}")

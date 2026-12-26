@@ -33,6 +33,14 @@ internal object NativeCore {
     external fun readerMode(kind: Int, manga: Boolean): Int
     external fun refreshType(current: Int, success: Boolean): Int
     external fun updateType(current: Int, enabled: Boolean): Int
+    external fun bookTarget(
+        action: Int, previous: String?, url: String, occupied: Boolean, owner: String?, temporary: Boolean
+    ): Int
+    external fun directoryWrite(
+        oldType: Int, oldTime: Long, type: Int, time: Long, same: Boolean,
+        countIfLoading: Int, background: Boolean, enabled: Boolean
+    ): Int
+    external fun refreshAllowed(type: Int, enabled: Boolean, local: Boolean): Boolean
     external fun detailType(current: Int, action: Int): Int
     external fun wordCount(words: Int, raw: String?, scaled: DoubleArray): String?
     external fun assignGroups(current: Long, chosen: Long, append: Boolean): Long
@@ -89,9 +97,15 @@ internal object NativeCore {
     external fun webBack(custom: Boolean, canGoBack: Boolean, history: Int, fullscreen: Boolean): Int
     external fun webViewString(json: CharArray, trimQuotes: Boolean): String?
     external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
+    external fun listPrefix(rule: CharArray, rss: Boolean): Int
+    external fun sourcePage(count: Int, first: Boolean, seen: Boolean, nextChapter: Boolean): Int
+    external fun sourceLines(text: CharArray, indent: Boolean): CharArray?
+    external fun sourceWait(key: String, rate: CharArray?, now: Long): Int
     external fun queryFields(input: CharArray): Array<String>?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean
-    external fun linkKind(input: CharArray): Int
+    external fun linkKind(input: CharArray, extraBreaks: Boolean): Int
+    external fun dataPayload(input: CharArray, extraBreaks: Boolean): IntArray?
+    external fun requestKind(post: Boolean, form: Boolean, blank: Boolean, explicit: Boolean, web: Boolean): Int
     external fun baseUrlEnd(input: CharArray): Int
     external fun bodyKind(input: CharArray): Int
     external fun ruleFields(input: CharArray): Array<String>?
@@ -175,6 +189,10 @@ internal object NativeCore {
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
     ): IntArray?
+    external fun lineStyle(
+        optimize: Boolean, overflow: Boolean, textOnly: Boolean, message: Boolean, spacing: Boolean,
+        reading: Boolean, hits: Int, ink: Boolean, normal: Boolean, image: Boolean
+    ): Int
     external fun lineGeometry(
         widths: FloatArray, spaces: ByteArray, alignment: Int, origin: Int, width: Int,
         indent: Int, indentWidth: Float, font: Float
@@ -183,7 +201,7 @@ internal object NativeCore {
         widths: FloatArray, spaces: ByteArray, start: Float, residual: Float,
         origin: Int, width: Int, asynchronous: Boolean
     ): FloatArray?
-    external fun jsRanges(input: CharArray, foldLongS: Boolean): IntArray?
+    external fun scriptParts(input: CharArray, foldLongS: Boolean, url: Boolean, skipColon: Boolean): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.

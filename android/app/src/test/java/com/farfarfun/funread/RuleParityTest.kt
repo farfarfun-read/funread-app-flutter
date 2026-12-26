@@ -6,6 +6,8 @@ import com.farfarfun.funread.model.analyzeRule.interleave
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
 import org.jsoup.Jsoup
+import com.farfarfun.funread.model.analyzeRule.renderRule
+import com.farfarfun.funread.model.analyzeRule.parseRuleParams
 import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.analyzeRule.resolvePage
 import com.farfarfun.funread.model.debugTarget
@@ -25,12 +27,62 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.source.parseExploreKinds
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.help.ConcurrentRateLimiter
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleParityTest {
+    @Test
+    fun cancelledWaitersCannotReleaseAnotherRequest() = runBlocking {
+        val key = "https://cancel.invalid/"
+        val interval = "5000".toCharArray()
+        val source = BookSource(bookSourceUrl = key, concurrentRate = "5000")
+        val limiter = ConcurrentRateLimiter(source)
+        val owner = launch(start = CoroutineStart.UNDISPATCHED) { limiter.withLimit { awaitCancellation() } }
+        val waiter = launch(start = CoroutineStart.UNDISPATCHED) { limiter.withLimit { error("unexpected request") } }
+        waiter.cancelAndJoin()
+        assertEquals(5000, NativeCore.sourceWait(key, interval, Long.MAX_VALUE))
+        source.bookSourceUrl = "https://changed.invalid/"
+        owner.cancelAndJoin()
+        assertEquals(0, NativeCore.sourceWait(key, interval, Long.MAX_VALUE))
+        assertEquals(0, NativeCore.sourceWait(key, null, 0))
+        val failed = runCatching { limiter.withLimitBlocking { error("network") } }
+        assertEquals("network", failed.exceptionOrNull()?.message)
+        assertEquals(0, NativeCore.sourceWait(source.bookSourceUrl, interval, Long.MAX_VALUE))
+        assertEquals(0, NativeCore.sourceWait(source.bookSourceUrl, null, 0))
+    }
+
+    @Test
+    fun sourcePagingAndTimingUseTheNativeRules() {
+        assertEquals(-2, NativeCore.listPrefix("-+".toCharArray(), false))
+        assertEquals(-1, NativeCore.listPrefix("-+".toCharArray(), true))
+        assertEquals(2, NativeCore.sourcePage(2, true, true, true))
+        assertEquals(0, NativeCore.sourcePage(2, false, false, true))
+        assertEquals(1, NativeCore.sourcePage(2, false, false, false))
+        val text = " 　行😀 \r\n\n\uD800　\n"
+        val lines = NativeCore.sourceLines(text.toCharArray(), false)!!
+        assertEquals("行😀\n\n\uD800\n", lines.concatToString())
+        assertEquals("　　行😀\n　　\n　　\uD800\n　　", NativeCore.sourceLines(lines, true)!!.concatToString())
+        val key = "书源😀\u0000"
+        val interval = "５０".toCharArray()
+        assertEquals(0, NativeCore.sourceWait(key, interval, 100))
+        assertEquals(50, NativeCore.sourceWait(key, interval, 200))
+        assertEquals(0, NativeCore.sourceWait(key, null, 0))
+        assertEquals(43, NativeCore.sourceWait(key, interval, 107))
+        val window = "1/100".toCharArray()
+        assertEquals(-1, NativeCore.sourceWait(key, window, 111))
+        assertEquals(-1, NativeCore.sourceWait(key, window, 112))
+        assertEquals(98, NativeCore.sourceWait(key, window, 113))
+    }
+
     @Test
     fun directTextNodesAreJoinedPerElementWithoutNestedText() {
         val values = listOf(" ", "\t雪😀\n", "", "\u00a0", "\u0000", "\uD801", " a b ", "\u3000") +
@@ -206,11 +258,12 @@ class RuleParityTest {
 
     @Test
     fun sourceOptionsStartAtTheFirstCommaFollowedByAnObject() {
+        val separator = java.util.regex.Pattern.compile("\\s*,\\s*(?=\\{)")
         val parts = listOf("", "x", ",", "{", "  ", "\r\n", "\u000b", "　", "\u00a0", "\u0085", "😀", "\uD800",
             "http://x/a,b ", ", {bad", ",\t{}", "{a:1,b:2}", ",[1,2]")
         for (a in parts) for (b in parts) for (c in parts) {
             val url = a + b + c
-            val match = AnalyzeUrl.paramPattern.matcher(url)
+            val match = separator.matcher(url)
             val expected = if (match.find()) url.take(match.start()) to url.substring(match.end()) else url to null
             assertEquals(url, expected, AnalyzeUrl.splitOptions(url))
         }
@@ -383,13 +436,29 @@ class RuleParityTest {
                 if (matcher.group().startsWith("@")) {
                     expected.addAll(listOf(-2, matcher.start() + 6, matcher.end() - 1))
                 } else {
-                    expected.addAll(listOf(-1, matcher.start() + 2, matcher.end() - 2))
+                    val nested = matcher.group().drop(2).dropLast(2)
+                    val kind = if (listOf("@", "$.", "$[", "//").any { nested.startsWith(it) }) -3 else -1
+                    expected.addAll(listOf(kind, matcher.start() + 2, matcher.end() - 2))
                 }
                 start = matcher.end()
             }
             literal(input.length)
             assertEquals(input, expected, NativeCore.ruleParams(input.toCharArray(), false)?.toList())
         }
+    }
+
+    @Test
+    fun ruleSubstitutionsEvaluateRightToLeftAndPreserveUnboundCaptures() {
+        val input = "\$0:\$1:\$2:\$99:@get:{key}{{@CSS:a}}{{$.b}}{{$[1]}}{{//x}}{{1}}"
+        val calls = mutableListOf<Pair<Int, String>>()
+        fun render(result: Any?) = input.renderRule(parseRuleParams(input), result) { kind, text ->
+            calls.add(kind to text)
+            calls.size.toString()
+        }
+        assertEquals("\$0:雪😀:::654321", render(listOf("all", "雪😀", null)))
+        assertEquals(listOf(-1 to "1", -3 to "//x", -3 to "$[1]", -3 to "$.b", -3 to "@CSS:a", -2 to "key"), calls)
+        calls.clear()
+        assertEquals("\$0:\$1:\$2:\$99:654321", render(null))
     }
 
     @Test

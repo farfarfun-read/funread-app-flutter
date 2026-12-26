@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
+import 'package:markdown/markdown.dart' as md;
+
+// Release notes may come from the network. Never resolve file or asset paths.
+class _DocumentFactory extends WidgetFactory {
+  @override
+  ImageProvider? imageProviderFromFileUri(String url) => null;
+
+  @override
+  ImageProvider? imageProviderFromAsset(String url) => null;
+
+  @override
+  ImageProvider? imageProviderFromNetwork(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+      return null;
+    }
+    return super.imageProviderFromNetwork(url);
+  }
+}
+
+class ReaderDocument extends StatefulWidget {
+  const ReaderDocument({super.key, required this.channel, required this.content,
+    required this.markdown, required this.color, this.notes = false});
+
+  final MethodChannel channel;
+  final String content;
+  final bool markdown;
+  final Color color;
+  final bool notes;
+
+  @override
+  State<ReaderDocument> createState() => _ReaderDocumentState();
+}
+
+class _ReaderDocumentState extends State<ReaderDocument> {
+  final _body = GlobalKey();
+  int? _height;
+  late String _html = _render();
+
+  String _render() => widget.markdown
+      ? md.markdownToHtml(widget.content, extensionSet: md.ExtensionSet.gitHubFlavored)
+      : widget.content;
+
+  @override
+  void didUpdateWidget(ReaderDocument oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.content != widget.content || oldWidget.markdown != widget.markdown) {
+      _html = _render();
+    }
+  }
+
+  void _resize() {
+    if (!widget.notes) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final size = _body.currentContext?.size;
+      if (size == null) return;
+      // The update dialog has a 56 dp toolbar and a 59 dp action row.
+      final height = 115 + size.height.ceil().clamp(0, 360);
+      if (height == _height) return;
+      _height = height.toInt();
+      widget.channel.invokeMethod<void>('height', _height);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _resize();
+    return Scrollbar(child: SingleChildScrollView(
+      child: NotificationListener<SizeChangedLayoutNotification>(
+        onNotification: (_) {
+          _resize();
+          return false;
+        },
+        child: SizeChangedLayoutNotifier(child: SizedBox(
+          key: _body, width: double.infinity,
+          child: Padding(
+            padding: widget.notes ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+                : const EdgeInsets.all(12),
+            child: SelectionArea(child: HtmlWidget(
+              _html,
+              factoryBuilder: _DocumentFactory.new,
+              textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: 1.35),
+              onTapUrl: (url) async {
+                if (url.startsWith('#')) return false;
+                await widget.channel.invokeMethod<void>('link', url);
+                return true;
+              },
+            )),
+          ),
+        )),
+      ),
+    ));
+  }
+}

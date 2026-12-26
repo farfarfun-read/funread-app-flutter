@@ -14,7 +14,7 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.views.bottomPadding
+import androidx.core.view.updatePadding
 
 abstract class BookInfoEditHost<VB : ViewBinding> :
     VMBaseActivity<VB, BookInfoEditViewModel>(), ChangeCoverDialog.CallBack {
@@ -46,7 +46,7 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
         binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             val insets = windowInsets.getInsets(typeMask)
-            view.bottomPadding = insets.bottom
+            view.updatePadding(bottom = insets.bottom)
             windowInsets
         }
     }

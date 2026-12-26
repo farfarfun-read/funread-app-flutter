@@ -5,6 +5,9 @@ const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
+const TEMPORARY: i32 = 1 << 10;
+const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum WordCount {
     Original,
@@ -48,8 +51,61 @@ pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -
     }
 }
 
+// Room has two unique keys. A REPLACE can delete a different row through either one.
+pub(crate) fn book_target(
+    action: i32,
+    previous: Option<&[u8]>,
+    url: &[u8],
+    occupied: bool,
+    title_owner: Option<&[u8]>,
+    temporary: bool,
+) -> i32 {
+    let same = title_owner == Some(url);
+    let other = title_owner.is_some() && !same;
+    match action {
+        // Save, preview and add may promote an existing temporary row.
+        0..=2 if occupied && !same => -1,
+        0..=2 if other && !temporary => -2,
+        1 if title_owner.is_some() && !temporary => -3,
+        0..=2 => i32::from(occupied),
+        // During a source switch the current row and the selected target are both allowed.
+        3 if occupied && previous != Some(url) && !same => -4,
+        3 if other && title_owner != previous => -5,
+        3 => 0,
+        // A script moving a URL must never replace an existing destination.
+        4 if occupied => -6,
+        4 if title_owner.is_some() && title_owner != previous => -7,
+        4 if previous.is_some() => 0,
+        _ => -8,
+    }
+}
+
+pub(crate) fn refresh_allowed(kind: i32, enabled: bool, local: bool) -> bool {
+    enabled && !local && kind & TEMPORARY == 0
+}
+
+pub(crate) fn directory_write(
+    previous: (i32, i64),
+    current: (i32, i64),
+    same: bool,
+    count_if_loading: i32,
+    background: bool,
+    enabled: bool,
+) -> i32 {
+    if !same || (previous.0 ^ current.0) & MEDIA_AND_LOCAL != 0 {
+        return -1;
+    }
+    let stale = previous.1 != current.1;
+    if count_if_loading >= 0 && (stale || count_if_loading != 0) {
+        return -2;
+    }
+    if background && (stale || !enabled || current.0 & TEMPORARY != 0) {
+        return -3;
+    }
+    0
+}
+
 pub(crate) fn detail_type(current: i32, action: i32) -> i32 {
-    const TEMPORARY: i32 = 1 << 10;
     match action {
         1 => current | TEMPORARY,
         2 => current & !TEMPORARY,
@@ -89,7 +145,7 @@ fn media(selection: i32) -> i32 {
 pub(crate) fn source_choice(current: i32, next: i32, same_url: bool) -> i32 {
     if same_url {
         0
-    } else if (current ^ next) & (TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL) != 0 {
+    } else if (current ^ next) & MEDIA_AND_LOCAL != 0 {
         1
     } else {
         2
@@ -183,6 +239,47 @@ mod tests {
                 word_count(0, Some(n.to_string().as_bytes()))
             );
         }
+    }
+
+    #[test]
+    fn writes_protect_both_unique_keys() {
+        let old = Some(b"a".as_slice());
+        let target = Some(b"b".as_slice());
+        let third = Some(b"c".as_slice());
+        assert_eq!(book_target(0, None, b"b", true, None, false), -1);
+        assert_eq!(book_target(1, None, b"b", true, target, false), -3);
+        assert_eq!(book_target(2, None, b"b", false, old, false), -2);
+        assert_eq!(book_target(2, None, b"b", false, old, true), 0);
+        assert_eq!(book_target(2, None, b"b", true, target, true), 1);
+        assert_eq!(book_target(3, old, b"b", true, old, false), -4);
+        assert_eq!(book_target(3, old, b"b", false, third, true), -5);
+        assert_eq!(book_target(3, old, b"b", true, target, false), 0);
+        assert_eq!(book_target(4, old, b"b", true, target, false), -6);
+        assert_eq!(book_target(4, old, b"b", false, third, true), -7);
+        assert_eq!(book_target(4, old, b"b", false, old, false), 0);
+    }
+
+    #[test]
+    fn directory_jobs_check_the_revision_for_their_own_operation() {
+        let old = (TEXT, 10);
+        assert_eq!(directory_write(old, (AUDIO, 10), true, -1, false, true), -1);
+        assert_eq!(directory_write(old, old, false, -1, false, true), -1);
+        assert_eq!(directory_write(old, old, true, 1, false, true), -2);
+        assert_eq!(directory_write(old, (TEXT, 11), true, 0, false, true), -2);
+        assert_eq!(directory_write(old, (TEXT, 11), true, -1, true, true), -3);
+        assert_eq!(directory_write(old, old, true, -1, true, false), -3);
+        assert_eq!(
+            directory_write(old, (TEXT | TEMPORARY, 10), true, -1, true, true),
+            -3
+        );
+        assert_eq!(
+            directory_write(old, (TEXT | UPDATE_ERROR, 10), true, 0, true, true),
+            0
+        );
+        assert_eq!(directory_write(old, (TEXT, 11), true, -1, false, false), 0);
+        assert!(!refresh_allowed(TEXT, true, true));
+        assert!(!refresh_allowed(TEXT | TEMPORARY, true, false));
+        assert!(refresh_allowed(TEXT, true, false));
     }
 
     #[test]

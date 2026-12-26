@@ -6,7 +6,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isNotShelf
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
 import com.farfarfun.funread.model.ReadBook
@@ -26,6 +26,8 @@ internal fun installDefaultSpeech() {
 
 internal fun removeTemporaryBooks() = appDb.bookDao.deleteNotShelfBook()
 
+private fun Book.refreshAllowed() = NativeCore.refreshAllowed(type, canUpdate, isLocal)
+
 // Both sets belong to the main dispatcher. A URL changes sets without suspending.
 internal class ShelfQueue {
     private val waiting = linkedSetOf<String>()
@@ -36,7 +38,7 @@ internal class ShelfQueue {
 
     fun add(books: List<Book>) {
         for (book in books) {
-            if (book.canUpdate && !book.isLocal && !book.isNotShelf && !running(book.bookUrl)) {
+            if (book.refreshAllowed() && !running(book.bookUrl)) {
                 waiting.add(book.bookUrl)
             }
         }
@@ -132,8 +134,8 @@ internal fun markRefreshFailed(previous: Book) {
         val dao = appDb.bookDao
         val current = dao.getBook(previous.bookUrl) ?: return@runInTransaction
         if (current.origin != previous.origin || current.name != previous.name ||
-            current.author != previous.author || !current.canUpdate || current.isNotShelf ||
-            current.isLocal || current.lastCheckTime != previous.lastCheckTime) return@runInTransaction
+            current.author != previous.author || !current.refreshAllowed() ||
+            current.lastCheckTime != previous.lastCheckTime) return@runInTransaction
         val type = refreshType(current.type, false)
         if (type != current.type) dao.setUpdates(current.bookUrl, true, type)
     }
@@ -141,7 +143,7 @@ internal fun markRefreshFailed(previous: Book) {
 
 private suspend fun refreshChapters(key: String) {
     val previous = editedBook(key) ?: return
-    if (!previous.canUpdate || previous.isLocal || previous.isNotShelf) return
+    if (!previous.refreshAllowed()) return
     val source = editedBookSource(previous.origin) ?: return markRefreshFailed(previous)
     val book = previous.copy()
     try {

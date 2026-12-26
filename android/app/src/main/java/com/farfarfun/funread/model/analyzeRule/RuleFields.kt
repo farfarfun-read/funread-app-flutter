@@ -12,6 +12,22 @@ internal inline fun forEachPut(rule: String, apply: (Int, Int) -> Unit) {
 internal fun parseRuleParams(rule: String) =
     checkNotNull(NativeCore.ruleParams(rule.toCharArray(), AppPattern.unicodeDigits))
 
+internal inline fun String.renderRule(params: IntArray, result: Any?, eval: (Int, String) -> String): String {
+    if (params.size == 1 || (params.size == 4 && params[1] == 0)) return this
+    val parts = ArrayDeque<String>(params.size / 3)
+    // Scripts can change variables that appear earlier in the rule.
+    for (i in params.size - 3 downTo 1 step 3) {
+        val kind = params[i]
+        val part = when {
+            kind > 0 && result is List<*> -> (result.getOrNull(kind) as String?).orEmpty()
+            kind >= 0 -> substring(params[i + 1], params[i + 2])
+            else -> eval(kind, substring(params[i + 1], params[i + 2]))
+        }
+        parts.addFirst(part)
+    }
+    return parts.joinToString("")
+}
+
 internal fun SourceRule.splitReplacement() {
     val fields = checkNotNull(NativeCore.replacementFields(rule.toCharArray()))
     if (fields.size >= 4) replaceRegex = rule.substring(fields[2], fields[3])
