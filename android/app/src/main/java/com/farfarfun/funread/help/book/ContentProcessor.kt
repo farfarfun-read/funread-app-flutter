@@ -5,18 +5,15 @@ import com.farfarfun.funread.api.ContentRules
 import com.farfarfun.funread.api.applyToReading
 import com.farfarfun.funread.api.titleMarkerBook
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern.spaceRegex
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.utils.ChineseUtils
-import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 import java.lang.ref.WeakReference
-import java.util.regex.Pattern
 
 class ContentProcessor private constructor(
     private val bookName: String,
@@ -143,10 +140,4 @@ class ContentProcessor private constructor(
         val contents = contentParagraphs(mContent, includeTitle, ReadBookConfig.paragraphIndent)
         return BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
     }
-}
-
-internal fun platformTitleEnd(text: String, book: String, title: String, flexible: Boolean): Int {
-    val pattern = if (flexible) title.escapeRegex().replace(spaceRegex, "\\\\s*") else Pattern.quote(title)
-    val matcher = Pattern.compile("^(\\s|\\p{P}|" + Pattern.quote(book) + ")*" + pattern + "(\\s)*").matcher(text)
-    return if (matcher.find()) matcher.end() else -1
 }

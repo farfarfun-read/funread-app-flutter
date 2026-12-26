@@ -23,9 +23,6 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
     private const val LATEST_RELEASE_API_URL =
         "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
 
-    private val checkVariant: AppVariant
-        get() = AppVariant.OFFICIAL
-
     /**
      * Client without automatic redirect following, used for the GitHub web
      * `/releases/latest` -> `/releases/tag/vX.Y.Z` fallback (mirrors funclash).
@@ -90,10 +87,9 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
             val apiError = runCatching {
                 val release = fetchLatestReleaseFromApi()
                 val remoteTag = release.tagName.orEmpty().trim()
-                val assets = runCatching { release.gitReleaseToAppReleaseInfo() }
-                    .getOrDefault(emptyList())
-                    .filter { it.appVariant == checkVariant }
-                    .sortedByDescending { it.createdAt }
+                val assets = officialReleases(
+                    runCatching { release.gitReleaseToAppReleaseInfo() }.getOrDefault(emptyList())
+                )
 
                 val latestVersion = remoteTag.ifBlank { assets.firstOrNull()?.versionName.orEmpty() }
                 if (latestVersion.isBlank()) {

@@ -198,11 +198,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replacementFi
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    unicode_digits: jboolean,
 ) -> jintArray {
-    ranges(env, input, rule_params)
+    use jni::objects::JValue;
+    let result = (|| {
+        let units = crate::content::read(&env, &input)?;
+        let offsets = rule_params(&units, |c| {
+            if unicode_digits == 0 {
+                return Some(-1);
+            }
+            let digit = env
+                .call_static_method(
+                    "java/lang/Character",
+                    "digit",
+                    "(II)I",
+                    &[JValue::Int(c as i32), JValue::Int(10)],
+                )
+                .ok()?
+                .i()
+                .ok()?;
+            // ICU matches supplementary decimals, but String.toInt reads individual UTF-16 units.
+            if digit >= 0 && c.len_utf16() > 1 {
+                let _ = env.throw_new("java/lang/NumberFormatException", c.to_string());
+                return None;
+            }
+            Some(digit)
+        })?;
+        let result = env.new_int_array(offsets.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&result, 0, &offsets).ok()?;
+        Some(result.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

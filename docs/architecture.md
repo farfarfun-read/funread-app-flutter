@@ -133,9 +133,9 @@ CI 的核心任务汇总 Rust 检查、Flutter 分析和组件测试结果。And
 
 ### 正文、目录与播放
 
-Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/api/chapters.rs 处理表单空值、缓存区间、模拟更新、章节换源窗口、标题序号和相似度。模拟更新沿用 v1.3.1 的 Period.days 月余天数，历史数据缺少起始日期时按当日计算。正文、漫画和音频在未启用模拟时使用数据库实际目录数。Android 仍负责 Room、取本地日期、标题清洗和设备 Unicode 正则差异。
+Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/api/chapters.rs 处理表单空值、缓存区间、模拟更新、章节换源窗口、标题清理、序号和相似度。模拟更新沿用 v1.3.1 的 Period.days 月余天数，历史数据缺少起始日期时按当日计算。正文、漫画和音频在未启用模拟时使用数据库实际目录数。Android 仍负责 Room、取本地日期并提供设备的字符类别和数字值。
 
-rust/src/api/content.rs、segment.rs 和 reflow.rs 管理正文边界、字面替换、搜索摘要、对白拆分和重排。JNI 传递 UTF-16、设备字符类别及随机数。正文重排失败时保留原文并记录日志。歧义标点和 Unicode 类别仍可交回设备正则判断重复标题。重排、换源和中文数词的参照算法只用于 JVM 测试。
+rust/src/api/content.rs、segment.rs 和 reflow.rs 管理正文边界、字面替换、搜索摘要、对白拆分和重排。JNI 传递 UTF-16、设备字符类别及随机数。正文重排失败时保留原文并记录日志。Rust 按空白和标点、书名、标题的顺序识别正文中重复的章节名，复用设备字符分类。在标点开头的书名有多种匹配方式时，每个 UTF-16 位置只检查一次。重排、标题、换源和中文数词的参照算法只用于 JVM 测试。
 
 PlaybackLocks 管理系统 CPU 与 Wi-Fi 锁，监听当前服务对应的偏好。暂停、停止和销毁释放锁，恢复时按最新设置重新获取。媒体会话及系统焦点由 Android 执行，上一章或上一段的选择与媒体广播共用 Rust 规则。
 
@@ -157,19 +157,19 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 
 rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
 
-Rust 识别导入扩展名，清理书名与作者，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
+Rust 识别导入扩展名，按四种命名格式从文件名提取书名与作者的 UTF-16 范围，清理署名，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
 
 ### 书源规则解析
 
-rust/src/api/rules.rs 处理规则前缀、脚本区间、变量与替换字段、分页、请求选项和选择器结果。分页按 UTF-16 单元匹配原串，在当前结果中执行字面替换。JNI 只转换数组和管理引用。Android 传入正则对长 s、垂直制表符等字符的匹配行为，仍负责 Jsoup 节点访问、脚本执行、Unicode 数字捕获的正则兼容、特殊字符集编码以及 Gson 结构化或非标准输入处理。
+rust/src/api/rules.rs 处理规则前缀、脚本区间、变量与替换字段、分页、请求选项和选择器结果。分页按 UTF-16 单元匹配原串，在当前结果中执行字面替换。Rust 解析捕获组、变量和内嵌脚本的边界，在字面量范围内按设备的十进制数字规则识别一到两位组号。Android 提供字符类别和正则对长 s、垂直制表符等字符的匹配行为，仍负责 Jsoup 节点访问、脚本执行、特殊字符集编码以及 Gson 结构化或非标准输入处理。
 
 ### 书源网络和 Web 接口
 
-rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段与编码模式。rust/src/encoding.rs 仅保留字节和文本转换。rust/src/api/web.rs 负责页面跳转和返回、标题、静态资源、来源校验、保存书源的字段检查、WebSocket 字段与 Cookie 同名覆盖规则。Cookie 保留首次出现的位置，并取最后一个有效值。Unicode 数字地址只按局域网网段匹配，转换后的地址不能获得回环地址豁免。Android 仍提供 URI 和相对地址解析、异常输入的解码兼容、Cookie 会话与 Room 写入、WebView 及服务器生命周期管理。监听及权限范围未扩展。
+rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段、表单字段切分与编码模式。UTF-8 和 escape 由 Rust 编码，其他字符集由宿主按字段转码。rust/src/encoding.rs 仅保留字节和文本转换。rust/src/api/web.rs 负责页面跳转和返回、标题、静态资源、来源校验、保存书源的字段检查、WebSocket 字段与 Cookie 同名覆盖规则。Cookie 保留首次出现的位置，并取最后一个有效值。Unicode 数字地址只按局域网网段匹配，转换后的地址不能获得回环地址豁免。Android 仍提供 URI 和相对地址解析、异常输入的解码兼容、Cookie 会话与 Room 写入、WebView 及服务器生命周期管理。监听及权限范围未扩展。
 
 ### 订阅、书签与书籍字段
 
-rust/src/api/html.rs 负责 RSS 样式、HTML 清理顺序与图片匹配。设备端保留缺失引号、孤立代理项、Unicode 数字标题和自定义正则的兼容处理。书签导出的单书与全书入口分别调用 bookmarks.rs 的单书与多书模板。收藏编辑通过 favorites.rs 保留空白字段的原值，Room 返回更新成功后才修改展示对象。书源发现列表及类型、书籍恢复及编辑、缓存前缀、布尔标志和进度文件格式使用 Rust API。书籍与收藏数据库、文件选择和写出、WebView 生命周期未迁完。
+rust/src/api/html.rs 按 UTF-16 单元处理 RSS 样式、实体、块级标签、注释、保图和段首缩进，保留孤立代理项。设备端提供数字标题的字符分类，提取图片属性中的网址并解析相对路径。书签导出的单书与全书入口分别调用 bookmarks.rs 的单书与多书模板。收藏编辑通过 favorites.rs 保留空白字段的原值，Room 返回更新成功后才修改展示对象。书源发现列表及类型、书籍恢复及编辑、缓存前缀、布尔标志和进度文件格式使用 Rust API。书籍与收藏数据库、文件选择和写出、WebView 生命周期未迁完。
 
 ### 备份和恢复
 
@@ -179,7 +179,7 @@ rust/src/api/backup.rs 从已启用的分组一次生成偏好排除清单、本
 
 rust/src/api/theme.rs 决定共享布局字段及导入资源目标。Android 在写入前验证三套背景与文字颜色，负责 ZIP、文件和设备颜色解析。字体筛选和字形替换在 api/font.rs，字体表解析在 cmap.rs，中文排序使用设备比较器。非标准样式导出仍保留 Gson 兼容处理。
 
-api/complete.rs 处理书源规则补全，复杂属性捕获和特殊换行仍交给原正则。api/update.rs 处理发布资产有效性、渠道、ABI 优先级、跳转标签与版本比较。Android 保留时间解析、网络、非 ASCII 版本比较和安装。发布资产返回等长的渠道数组，空项表示忽略该文件。
+api/complete.rs 处理书源规则补全，设备提供非 ASCII 图片类名的匹配结果。api/update.rs 处理发布资产有效性、渠道、ABI 提取与优先级、跳转标签与版本比较。版本号按 UTF-16 比较，数字值取自设备。Android 保留时间解析、网络和安装。发布资产返回等长的渠道数组，空项表示忽略该文件。
 
 ## 漫画与正文界面
 

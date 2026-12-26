@@ -1,6 +1,8 @@
 package com.farfarfun.funread.base
 
 import android.os.Build
+import android.os.Bundle
+import android.view.View
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.OnBackPressedCallback
@@ -11,6 +13,11 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+
+// Flutter paints focus on its controls. Android would tint the whole host view.
+internal fun View.useFlutterFocusHighlight() {
+    if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+}
 
 abstract class ReaderPane(private val page: String) : FlutterFragment() {
     init {
@@ -44,6 +51,11 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
     protected fun releasePickerBack() {
         releasePicker?.invoke()
         releasePicker = null
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.useFlutterFocusHighlight()
     }
 
     override fun onDestroyView() {

@@ -44,22 +44,58 @@ pub(crate) fn base_url_end(url: &[u16]) -> i32 {
         .map_or(url.len(), |(i, _)| i) as i32
 }
 
+// The original builder drops leading empty pairs, preserves subsequent empty
+// pairs, and treats only the first '=' in each pair as a separator.
+fn fields<T: PartialEq + From<u8>>(
+    input: &[T],
+) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+    let amp = T::from(b'&');
+    let eq = T::from(b'=');
+    let mut start = input.iter().take_while(|c| **c == amp).count();
+    let mut key = true;
+    (start..=input.len()).filter_map(move |end| {
+        if let Some(c) = input.get(end) {
+            if *c != amp && (!key || *c != eq) {
+                return None;
+            }
+            key = *c == amp;
+        }
+        let range = start..end;
+        start = end + 1;
+        Some(range)
+    })
+}
+
+// Android's charset-specific URLEncoder consumes ranges in the original JVM string.
+pub(crate) fn form_ranges(input: &[u16]) -> Vec<i32> {
+    fields(input)
+        .flat_map(|range| [range.start as i32, range.end as i32])
+        .collect()
+}
+
+pub(crate) fn escape_fields(input: &[u16]) -> String {
+    let mut out = String::with_capacity(input.len());
+    for range in fields(input) {
+        let separator = input.get(range.end);
+        out.push_str(&escape(&input[range]));
+        if let Some(&c) = separator {
+            out.push(c as u8 as char);
+        }
+    }
+    out
+}
+
 fn form_fields(input: &[u8], preserve: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
-    for pair in input.split(|&b| b == b'&') {
-        if !out.is_empty() {
-            out.push(b'&');
+    for range in fields(input) {
+        let separator = input.get(range.end);
+        let field = &input[range];
+        if preserve && encoded_field(field, false) {
+            out.extend_from_slice(field);
+        } else {
+            out.extend(encode(field, Encoding::Form));
         }
-        for (index, field) in pair.splitn(2, |&b| b == b'=').enumerate() {
-            if index == 1 {
-                out.push(b'=');
-            }
-            if preserve && encoded_field(field, false) {
-                out.extend_from_slice(field);
-            } else {
-                out.extend(encode(field, Encoding::Form));
-            }
-        }
+        out.extend(separator);
     }
     out
 }
@@ -142,6 +178,28 @@ mod tests {
         let expected = b"%aF=x+y&key=YQ%3D%3D&&a%20=b%2B&";
         assert_eq!(form_fields(input, true), expected);
         assert_eq!(form_fields(b"%af=%2B", false), b"%25af=%252B");
+    }
+
+    #[test]
+    fn forms_share_separators_across_byte_and_utf16_encodings() {
+        let params = "&&😀=a=b&&=雪&";
+        let units: Vec<_> = params.encode_utf16().collect();
+        assert_eq!(
+            form_ranges(&units),
+            [2, 4, 5, 8, 9, 9, 10, 10, 11, 12, 13, 13]
+        );
+        assert_eq!(escape_fields(&units), "%ud83d%ude00=a%3db&&=%u96ea&");
+        assert_eq!(
+            form_fields(params.as_bytes(), true),
+            b"%F0%9F%98%80=a%3Db&&=%E9%9B%AA&"
+        );
+        assert_eq!(form_ranges(&[]), [0, 0]);
+        assert_eq!(form_ranges(&[38, 38]), [2, 2]);
+        assert_eq!(escape_fields(&[38, 38]), "");
+        assert_eq!(
+            escape_fields(&[0xd800, 61, 38, 61, 0xdc00, 38]),
+            "%ud800=&=%udc00&"
+        );
     }
 
     #[test]

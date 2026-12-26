@@ -12,6 +12,7 @@ import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.lib.theme.elevation
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -30,6 +31,11 @@ abstract class ReaderFlutterActivity(private val page: String) : FlutterFragment
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(if (ColorUtils.isColorLight(primaryColor)) R.style.AppTheme_Light else R.style.AppTheme_Dark)
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        supportFragmentManager.fragments.filterIsInstance<FlutterFragment>().firstOrNull()?.view?.useFlutterFocusHighlight()
     }
 
     override fun getInitialRoute() = "/$page"

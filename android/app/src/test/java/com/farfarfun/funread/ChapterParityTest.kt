@@ -4,12 +4,12 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.ChapterMatcher
 import com.farfarfun.funread.help.book.OriginalChapterMatcher
-import com.farfarfun.funread.help.book.platformChapterNumber
+import com.farfarfun.funread.help.book.OriginalChapterTitles
+import com.farfarfun.funread.help.book.chapterTitle
 import com.farfarfun.funread.api.originalChineseNumber
 import com.farfarfun.funread.help.book.OriginalContentHelp
 import com.farfarfun.funread.help.book.contentParagraphs
 import com.farfarfun.funread.help.book.duplicateTitleEnd
-import com.farfarfun.funread.utils.escapeRegex
 import com.farfarfun.funread.utils.toStringArray
 import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
@@ -185,19 +185,34 @@ class ChapterParityTest {
     @Test
     fun localImportUsesFirstValidTitleAndLastAuthorSeparator() {
         val patterns = listOf("(.*?)《([^《》]+)》.*?作者：(.*)", "(.*?)《([^《》]+)》(.*)",
-            "(^)(.+) 作者：(.+)$", "(^)(.+) by (.+)$").map { Regex(it) }
+            "(^)(.+) 作者：(.+)$", "(^)(.+) by (.+)$").map { Pattern.compile(it) }
+        val extraBreaks = !Regex(".").matches("\u000b")
+        fun compare(stem: String) {
+            val match = patterns.firstNotNullOfOrNull { pattern -> pattern.matcher(stem).takeIf { it.find() } }
+            val ranges = match?.run {
+                intArrayOf(start(1), end(1), start(2), end(2), start(3), end(3))
+            } ?: intArrayOf()
+            assertArrayEquals(stem, ranges, NativeCore.fileCredits(stem.toCharArray(), extraBreaks))
+            val expected = match?.run { group(2) to (group(1).orEmpty() + group(3).orEmpty()) }
+            assertEquals(stem, expected, com.farfarfun.funread.model.localBook.fileCredits(stem))
+        }
         val parts = listOf("", " ", "雪", "𠮷😀", "《", "》", "《山》", " by ", " 作者：", "作者：", "著", "《》")
         for (a in parts) for (b in parts) for (c in parts) for (d in parts) {
-            val stem = a + b + c + d
-            val match = patterns.firstNotNullOfOrNull { it.find(stem) }
-            val expected = match?.groupValues?.let { it[2] to (it[1] + it[3]) }
-            val fields = checkNotNull(NativeCore.fileCredits(stem.toCharArray()))
-            val actual = if (fields.isEmpty()) null else {
-                stem.substring(fields[1], fields[2]) to (stem.take(fields[0]) + stem.substring(fields[3]))
-            }
-            assertEquals(stem, expected, actual)
+            compare(a + b + c + d)
         }
-        assertEquals(null, NativeCore.fileCredits("雪 by 雨\n".toCharArray()))
+        for (br in listOf("\r\n", "\n", "\r", "\u0085", "\u2028", "\u2029", "\u000b", "\u000c")) {
+            compare("雪 by 雨$br")
+            compare("雪 作者：𠮷$br$br")
+            compare("雪$br by 雨")
+            compare("《甲》$br😀《乙》备注作者：𠮷$br")
+            compare("甲《乙》丙《丁$br》作者：雪")
+            compare("《$br》作者：")
+            compare("前$br\uD800《𠮷😀》\uDC00$br")
+        }
+        compare("甲《乙》丙《丁》作者：一作者：二")
+        compare("𠮷 by 乙 作者：丙 by 丁 作者：")
+        compare("甲 by 乙 by 😀\r\n")
+        compare("甲 by 雨\r\r\n")
     }
 
     @Test
@@ -319,9 +334,13 @@ class ChapterParityTest {
 
     @Test
     fun duplicateTitleMatchesGreedyPunctuationAndLiteralDisplayTitle() {
+        val regexCharRegex = "[{}()\\[\\].+*?^$\\\\|]".toRegex()
+        fun String.escapeRegex(): String {
+            return replace(regexCharRegex, "\\\\$0")
+        }
         val titles = listOf("", "第 1章", "第一章", "[序]", "。", "章节😀", "A B", "a+b?", "a\\E")
-        val starts = listOf("", " ", "《雪》", "雪 雪", "【】……", "!!!", "。", "\t\r\n", "😀", "x", "＃", "$")
-        for (book in listOf("", "雪", "。雪", "A", "x+y")) for (title in titles) {
+        val starts = listOf("", " ", "《雪》", "雪 雪", "【】……", "!!!", "。", "\t\r\n", "😀", "x", "＃", "$", "𐄀", "。雪。雪", "…雪")
+        for (book in listOf("", "雪", "。雪", "A", "x+y", "…雪", "!!", "𐄀雪")) for (title in titles) {
             for (flexible in listOf(true, false)) {
                 val token = if (flexible) title.escapeRegex().replace(Regex("\\s+"), "\\\\s*") else Pattern.quote(title)
                 val regex = Pattern.compile("^(\\s|\\p{P}|${Pattern.quote(book)})*$token(\\s)*")
@@ -370,12 +389,35 @@ class ChapterParityTest {
 
     @Test
     fun titleNumbersKeepRegexPriorityAndNestedPunctuation() {
+        val original = OriginalChapterTitles()
         val prefixes = listOf("", "第", "外传 第", "１，", "九、", "壹:2、", "第九章 第", "一，2.5 第")
         val digits = listOf("", "0", "０　９", "١", "十", "两百", "仟", "一千二", "一亿", "2三", "2147483648")
         val endings = listOf("", "章", "节", "篇", "回", "集", "话", "卷", "、", ":终", ".1", ".雪", "，第七章", "第十话😀")
         for (prefix in prefixes) for (number in digits) for (end in endings) {
             val title = prefix + number + end
-            assertEquals(title, platformChapterNumber(title), ChapterMatcher.getChapterNum(title))
+            val numbers = IntArray(1)
+            val name = chapterTitle(title, numbers, 0).concatToString()
+            assertEquals(title, original.number(title), numbers[0])
+            assertEquals(title, original.name(title), name)
+        }
+    }
+
+    @Test
+    fun chapterTitlesKeepPlatformClassesEndAnchorsAndNonOverlappingNotes() {
+        val starts = listOf("", "第١２章", "第𝟙章", "1.١", "1,2、3,", "第２章\u0085第三回",
+            "序\u2028第4话", "第3四章", "【前注】", "[", "{甲)", "「注」", "第\u00a0七章")
+        val names = listOf("", "尾", "a:b!?[*]", "〔中〕", "《全名》", "[A][B]", "𠮷한あ😀", "\uD800",
+            "第𝟚回", "[]", "〇\u2ebe\u2ebf\u3400\u9ff0", "\uD801 \uDC01", "१२", "X.𝟙", "🄰")
+        val ends = listOf("", ")", "】", "【附录】", "[末注]", "[[A]]", "}\u0085", "\u2028", "第7节")
+        for (unicode in listOf(false, true)) {
+            val original = OriginalChapterTitles(unicode)
+            for (start in starts) for (part in names) for (end in ends) {
+                val title = start + part + end
+                val numbers = intArrayOf(17, -2, 31)
+                val name = NativeCore.chapterTitle(title.toCharArray(), numbers, 1, unicode, unicode, unicode)
+                assertArrayEquals(title, intArrayOf(17, original.number(title), 31), numbers)
+                assertEquals(title, original.name(title), name?.concatToString())
+            }
         }
     }
 

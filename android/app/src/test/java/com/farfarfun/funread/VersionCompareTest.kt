@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import com.farfarfun.funread.help.update.AppReleaseInfo
 import com.farfarfun.funread.help.update.AppVariant
 import com.farfarfun.funread.help.update.originalVariants
+import com.farfarfun.funread.help.update.officialReleases
 import com.farfarfun.funread.help.update.releaseVariants
 import com.farfarfun.funread.help.update.Asset
 import com.farfarfun.funread.help.update.GithubRelease
@@ -45,7 +46,8 @@ class VersionCompareTest {
                 AppReleaseInfo(AppVariant.OFFICIAL, index.toLong(), "", "book_$name.apk", "", "")
             }
             for (device in listOf(emptyList(), listOf("x86", "x86_64"), listOf("ARM64-V8A", "armeabi-v7a"),
-                listOf("riscv64"), listOf("", "universal"), listOf("x86_64", "arm64-v8a"))) {
+                listOf("riscv64"), listOf("", "universal"), listOf("x86_64", "arm64-v8a"),
+                listOf("雪😀", "ARMEABİ-V7A", "x86"), listOf("\uD800", "univerſal", "x86"))) {
                 val best = checkNotNull(selectBestReleaseForAbisJvm(items, device))
                 val native = NativeCore.releaseIndex(Array(3) { items[it].abi.orEmpty() }, device.toTypedArray())
                 assertEquals(items.indexOf(best), native)
@@ -55,27 +57,46 @@ class VersionCompareTest {
     }
 
     @Test
+    fun officialPackagesKeepTheApiOrderForEqualTimestamps() {
+        val assets = listOf(0L, Long.MAX_VALUE, 5L, 5L, Long.MIN_VALUE).mapIndexed { i, time ->
+            AppReleaseInfo(if (i == 1) AppVariant.BETA_RELEASE else AppVariant.OFFICIAL,
+                time, "", "app_${i}_x86.apk", "", "")
+        }
+        assertEquals(listOf(assets[2], assets[3], assets[0], assets[4]), officialReleases(assets))
+        assertTrue(officialReleases(emptyList()).isEmpty())
+    }
+
+    @Test
     fun rustMatchesVersionOrderingAndUpdatePrompts() {
         val tags = listOf(
             "", " ", "\u001c", "DEBUG", "V.0", "vV1", "vv1", "1", "v1.0", "1..0",
             "1_10", "1_2", "1-2", "1.+2", "1.3.1-debug", "  V1.3.1_DeBuG ", "1.3.1debug",
             "1.3.1", "1.3.1.beta", "1.3.1.rc", "1.19.123456", "1.20.123456", "1.99.000000",
             "1.26.112912debug", "1.26.112912", "1.26.11291", "1.26.1129123", "1.100.123456",
-            "9223372036854775807.1", "9223372036854775808.1", "1.3.1.debug", "v 1.3.1 "
+            "9223372036854775807.1", "9223372036854775808.1", "1.3.1.debug", "v 1.3.1 ",
+            "１.３.１", "1.٢٦.112912", "１.۲۶.１２３４５６", "雪😀", "\uD800", "\u3000V2",
+            "雪𠮷", "雪\uD800", "雪\uE000", "v\uDC00debug", "\u0000", "1.+१२", "1.²", "1.𝟙",
+            "1.０02", "1.26.12345𝟙", "1.\u001c", "1_debug\u0085", "1.26.１２３４５６debug"
         )
         for (a in tags) for (b in tags) {
             val label = "remote=[$a] local=[$b]"
-            val cmp = compareVersionNamesJvm(a, b)
-            val offer = isNewerReleaseVersionJvm(a, b)
-            assertEquals(label, cmp, NativeCore.releaseVersion(a, b, false))
-            assertEquals(label, if (offer) 1 else 0, NativeCore.releaseVersion(a, b, true))
-            assertEquals(label, cmp, compareVersionNames(a, b))
-            assertEquals(label, offer, isNewerReleaseVersion(a, b))
+            assertEquals(label, compareVersionNamesJvm(a, b), compareVersionNames(a, b))
+            assertEquals(label, isNewerReleaseVersionJvm(a, b), isNewerReleaseVersion(a, b))
         }
-        for (tag in listOf("１.３.１", "1.٢٦.112912", "雪😀", "\uD800", "\u3000V2")) {
-            assertEquals(Int.MIN_VALUE, NativeCore.releaseVersion(tag, "1", false))
-            assertEquals(compareVersionNamesJvm(tag, "1"), compareVersionNames(tag, "1"))
-            assertEquals(isNewerReleaseVersionJvm("1", tag), isNewerReleaseVersion("1", tag))
+    }
+
+    @Test
+    fun releaseFieldsPreserveTagAndFilenamePriority() {
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")
+        for (tag in listOf("", " vV ", "v 2 ", "V雪😀", "\uD800", "vv2")) {
+            for (name in listOf("app_x_1.3.apk", "app_x_\uDC00.apk", "app_x_ .APK", "x86_64",
+                "app_x_0_x86_arm64-v8a", "x_1_2_ARMEABİ-V7A", "univerſal")) {
+                val item = AppReleaseInfo(AppVariant.OFFICIAL, 0L, "", name, "", "", tag)
+                val expected = tag.trim().removePrefix("v").removePrefix("V").takeIf { it.isNotBlank() }
+                    ?: name.removeSuffix(".apk").split("_").getOrNull(2)?.takeIf { it.isNotBlank() }.orEmpty()
+                assertEquals(expected, item.versionName)
+                assertEquals(abis.firstOrNull { name.contains(it, ignoreCase = true) }, item.abi)
+            }
         }
     }
 

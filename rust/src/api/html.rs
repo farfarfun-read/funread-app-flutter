@@ -51,113 +51,157 @@ pub(crate) fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
     output
 }
 
-fn entities(mut text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    while let Some(pos) = text.find('&') {
-        result.push_str(&text[..pos]);
-        text = &text[pos..];
-        if text.starts_with("&nbsp;") {
-            result.push(' ');
-            text = text.trim_start_matches("&nbsp;");
-        } else if text.starts_with("&ensp;") || text.starts_with("&emsp;") {
-            result.push(' ');
-            text = &text[6..];
-        } else if text.starts_with("&thinsp;") {
-            text = &text[8..];
-        } else if text.starts_with("&zwnj;") {
-            text = &text[6..];
-        } else if text.starts_with("&zwj;") {
-            text = &text[5..];
-        } else {
-            result.push('&');
-            text = &text[1..];
+fn entities(mut text: &[u16]) -> Vec<u16> {
+    let nbsp = b"&nbsp;".map(u16::from);
+    let mut out = Vec::with_capacity(text.len());
+    while let Some((&unit, rest)) = text.split_first() {
+        match unit {
+            0x2009 | 0x200c | 0x200d => (),
+            38 if text.starts_with(&nbsp) => {
+                out.push(32);
+                while let Some(after) = text.strip_prefix(&nbsp) {
+                    text = after;
+                }
+                continue;
+            }
+            38 => {
+                if text.starts_with(&b"&ensp;".map(u16::from))
+                    || text.starts_with(&b"&emsp;".map(u16::from))
+                {
+                    out.push(32);
+                    text = &text[6..];
+                    continue;
+                }
+                if let Some(after) = text
+                    .strip_prefix(&b"&thinsp;".map(u16::from))
+                    .or_else(|| text.strip_prefix(&b"&zwnj;".map(u16::from)))
+                    .or_else(|| text.strip_prefix(&b"&zwj;".map(u16::from)))
+                {
+                    text = after;
+                    continue;
+                }
+                out.push(unit);
+            }
+            _ => out.push(unit),
         }
-    }
-    result.push_str(text);
-    result.retain(|c| !matches!(c, '\u{2009}' | '\u{200c}' | '\u{200d}'));
-    result
-}
-
-// These are three ordered regex replacements in HtmlFormatter. A block tag
-// inside a comment can consume its closing '>' before the comment pass.
-fn tags(text: &str, replacement: &str, matches: impl Fn(&str) -> bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    for part in text.split_inclusive('>') {
-        if part.ends_with('>')
-            && let Some(i) = part.match_indices('<').find_map(|(i, _)| {
-                let tag = &part[i + 1..];
-                matches(tag).then_some(i)
-            })
-        {
-            out.push_str(&part[..i]);
-            out.push_str(replacement);
-        } else {
-            out.push_str(part);
-        }
+        text = rest;
     }
     out
 }
 
-fn block(raw: &str) -> bool {
-    let name = raw.strip_prefix('/').unwrap_or(raw);
-    ["div", "p", "br", "hr", "article", "dd", "dl"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
-        || name.starts_with('h') && name.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+// Keep these passes separate. A block inside a comment can consume its first '>'.
+fn tags(
+    text: Vec<u16>,
+    replacement: &[u16],
+    mut matches: impl FnMut(&[u16]) -> Option<bool>,
+) -> Option<Vec<u16>> {
+    if !text.contains(&60) {
+        return Some(text);
+    }
+    let mut out = Vec::with_capacity(text.len());
+    'part: for part in text.split_inclusive(|&unit| unit == 62) {
+        if part.last() == Some(&62) {
+            for (i, &unit) in part.iter().enumerate() {
+                if unit == 60 && matches(&part[i + 1..])? {
+                    out.extend_from_slice(&part[..i]);
+                    out.extend_from_slice(replacement);
+                    continue 'part;
+                }
+            }
+        }
+        out.extend_from_slice(part);
+    }
+    Some(out)
 }
 
-fn simple_tag(raw: &str, keep_images: bool) -> bool {
-    let name = raw.strip_prefix('/').unwrap_or(raw);
-    if keep_images && name.starts_with("img") {
+fn block(raw: &[u16], decimal: &mut impl FnMut(char) -> Option<bool>) -> Option<bool> {
+    let name = raw.strip_prefix(&[47]).unwrap_or(raw);
+    if let [104, rest @ ..] = name {
+        // Only the character after 'h' needs a code point. Invalid UTF-16 elsewhere
+        // remains a literal code unit throughout the replacement passes.
+        return match char::decode_utf16(rest.iter().copied()).next() {
+            Some(Ok(c)) if !c.is_ascii() => decimal(c),
+            Some(Ok(c)) => Some(c == 'r' || c.is_ascii_digit()),
+            _ => Some(false),
+        };
+    }
+    Some(
+        ["div", "p", "br", "article", "dd", "dl"]
+            .iter()
+            .any(|prefix| {
+                name.iter()
+                    .take(prefix.len())
+                    .copied()
+                    .eq(prefix.encode_utf16())
+            }),
+    )
+}
+
+fn simple_tag(raw: &[u16], keep_images: bool) -> bool {
+    let name = raw.strip_prefix(&[47]).unwrap_or(raw);
+    if keep_images && name.starts_with(&b"img".map(u16::from)) {
         return false;
     }
-    let rest = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    rest.len() < name.len() && rest.starts_with([' ', '>']) && !rest.contains('<')
+    let letters = name
+        .iter()
+        .take_while(|&&unit| matches!(unit, 65..=90 | 97..=122))
+        .count();
+    let rest = &name[letters..];
+    letters > 0 && matches!(rest.first(), Some(32 | 62)) && !rest.contains(&60)
 }
 
-fn indent(mut text: &str, unicode: bool) -> String {
-    let space = |c: char| c.is_whitespace() && (unicode || c.is_ascii());
-    let mut lines = String::with_capacity(text.len());
-    while let Some(pos) = text.find('\n') {
-        lines.push_str(text[..pos].trim_end_matches(space));
-        lines.push_str("\n　　");
-        text = text[pos + 1..].trim_start_matches(space);
+fn indent(text: &[u16], unicode: bool) -> Vec<u16> {
+    let space = |unit| super::content::regex_space(unit, unicode);
+    let mut lines = Vec::with_capacity(text.len());
+    let mut start = 0;
+    while let Some(offset) = text[start..].iter().position(|&unit| unit == 10) {
+        let mut end = start + offset;
+        while end > start && space(text[end - 1]) {
+            end -= 1;
+        }
+        lines.extend_from_slice(&text[start..end]);
+        lines.extend([10, 0x3000, 0x3000]);
+        start += offset + 1;
+        while start < text.len() && space(text[start]) {
+            start += 1;
+        }
     }
-    lines.push_str(text);
-    let trimmed = lines.trim_start_matches(space);
-    let mut out = String::with_capacity(lines.len());
-    if trimmed.len() < lines.len() {
-        out.push_str("　　");
+    lines.extend_from_slice(&text[start..]);
+    let leading = lines.iter().take_while(|&&unit| space(unit)).count();
+    let mut out = Vec::with_capacity(lines.len());
+    if leading > 0 {
+        out.extend([0x3000, 0x3000]);
     }
-    out.push_str(trimmed);
+    out.extend_from_slice(&lines[leading..]);
     // Java's $ also matches immediately before a final Unicode line separator.
-    if !unicode && out.ends_with(['\u{85}', '\u{2028}', '\u{2029}']) {
-        let last = out.pop().unwrap();
-        out.truncate(out.trim_end_matches(space).len());
-        out.push(last);
+    let separator = if !unicode && matches!(out.last(), Some(0x85 | 0x2028 | 0x2029)) {
+        out.pop()
     } else {
-        out.truncate(out.trim_end_matches(space).len());
+        None
+    };
+    while out.last().is_some_and(|&unit| space(unit)) {
+        out.pop();
     }
+    out.extend(separator);
     out
 }
 
-fn format(text: &str, keep_images: bool, unicode: bool) -> String {
-    let blocks = tags(&entities(text), "\n", block);
-    let visible = tags(&blocks, "", |tag| {
-        tag.len() >= 6 && tag.starts_with("!--") && tag.ends_with("-->")
-    });
-    let plain = tags(&visible, "", |tag| simple_tag(tag, keep_images));
-    indent(&plain, unicode)
-}
-
-pub(crate) fn format_html(input: &[u16], keep_images: bool, unicode: bool) -> Option<Vec<u16>> {
-    let text = String::from_utf16(input).ok()?;
-    // ICU's \d also accepts decimal digits outside ASCII in hN tags.
-    let non_ascii_number = |c: char| !c.is_ascii() && c.is_numeric();
-    if unicode && text.contains('h') && text.chars().any(non_ascii_number) {
-        return None;
-    }
-    Some(format(&text, keep_images, unicode).encode_utf16().collect())
+pub(crate) fn format_html(
+    input: &[u16],
+    keep_images: bool,
+    unicode: bool,
+    mut decimal: impl FnMut(char) -> Option<bool>,
+) -> Option<Vec<u16>> {
+    let blocks = tags(entities(input), &[10], |tag| block(tag, &mut decimal))?;
+    let visible = tags(blocks, &[], |tag| {
+        Some(
+            tag.len() >= 6
+                && tag.starts_with(&b"!--".map(u16::from))
+                && tag.ends_with(&b"-->".map(u16::from)),
+        )
+    })?;
+    let plain = tags(visible, &[], |tag| Some(simple_tag(tag, keep_images)))?;
+    Some(indent(&plain, unicode))
 }
 
 pub(crate) fn image_ranges(text: &[u16]) -> Vec<i32> {
@@ -270,12 +314,33 @@ mod tests {
         assert_eq!(image_ranges(&broken), [0, 23, 10, 21]);
     }
 
+    fn format(text: &str, keep_images: bool, unicode: bool) -> String {
+        let input: Vec<_> = text.encode_utf16().collect();
+        let units = format_html(&input, keep_images, unicode, |c| {
+            Some(unicode && matches!(c, '２' | '٢' | '𝟙'))
+        })
+        .unwrap();
+        String::from_utf16(&units).unwrap()
+    }
+
     #[test]
-    fn platform_regex_handles_non_ascii_headings_and_unpaired_units() {
-        let input: Vec<_> = "<h２>雪</h２>".encode_utf16().collect();
-        assert!(format_html(&input, false, true).is_none());
-        assert!(format_html(&input, false, false).is_some());
-        assert!(format_html(&[0xd800], true, true).is_none());
+    fn headings_use_platform_decimal_digits_after_entity_replacement() {
+        for digit in ['２', '٢', '𝟙'] {
+            let html = format!("A<h&zwj;{digit}>雪</h{digit}>B");
+            assert_eq!(format(&html, false, true), "A\n　　雪\n　　B");
+            assert_eq!(format(&html, true, false), html.replace("&zwj;", ""));
+        }
+        assert_eq!(
+            format("a<hr>b<h²>c<hⅣ>d", false, true),
+            "a\n　　b<h²>c<hⅣ>d"
+        );
+    }
+
+    #[test]
+    fn literal_surrogate_units_survive_tag_replacement() {
+        let input = [0xd800, 60, 98, 62, 60, 104, 0xdc00, 62, 0xd801];
+        let result = format_html(&input, true, true, |_| panic!("invalid surrogate"));
+        assert_eq!(result.unwrap(), [0xd800, 60, 104, 0xdc00, 62, 0xd801]);
     }
 
     #[test]

@@ -241,18 +241,41 @@ class RuleParityTest {
             "&nbsp;&nbsp;", "&ensp;&emsp;", "&thinsp;&zwnj;&zwj;", "\u2009\u200c\u200d",
             "<p>", "</pre>", "<h7>", "<br/>", "<!--x-->", "<!--", "-->", "<span title='t'>",
             "<img src='x'>", "</img>", "<IMG>", "<x/>")
-        val image = Regex("</?(?!img)[a-zA-Z]+(?=[ >])[^<>]*>")
+        val original = OriginalHtmlFormatter()
         for (first in pieces) for (second in pieces) for (third in pieces) {
             val html = first + second + third
             for (keep in listOf(false, true)) {
-                val expected = if (keep) HtmlFormatter.formatOriginal(html, image) else HtmlFormatter.formatOriginal(html)
-                val result = NativeCore.formatHtml(html.toCharArray(), keep, false)
+                val expected = original.format(html, keep)
+                val result = NativeCore.formatHtml(html.toCharArray(), keep, false, false)
                 assertEquals("keep=$keep html=$html", expected, result?.concatToString())
                 if (!keep) assertEquals(expected, HtmlFormatter.format(html))
             }
         }
-        assertEquals("a<b>b", HtmlFormatter.format("a<b>b</b>", Regex("</b>")))
+        assertEquals("", HtmlFormatter.format(null))
+        assertEquals("", HtmlFormatter.formatKeepImg(null))
         assertEquals("\uD800", HtmlFormatter.format("\uD800"))
+        assertEquals("a<img alt='\uDC00'>b", HtmlFormatter.formatKeepImg("a<img alt='\uDC00'><b>b</b>"))
+    }
+
+    @Test
+    fun htmlHeadingDigitsRespectThePlatformAndKeepUtf16Units() {
+        val cases = listOf(
+            "甲<hr/>乙</hr>丙", "<h２>甲</h２>尾", "甲<h٢>乙</h٢>", "甲<h𝟙>乙</h𝟙>丙",
+            "<h²>甲</h²><hⅣ>乙</hⅣ>", "<h\u200D２>甲</h&zwj;２>尾",
+            "a\uD800<b>雪</b>\uDC00", "<h\uD800>甲</h\uDC00>", "a<img src='\uD800'>b",
+            "\u2007\uD800<h𝟙 x='\uDC00'>\u0085x\u2028", "<!--<h٢>-->乙<!--<img src='a'>-->",
+            "甲<!---->乙<!--->丙", "a<imgX>雪</imgX><IMG src='a'>", "甲<h&thinsp;3>\uD800\u200D\uDC00尾"
+        )
+        for (unicode in listOf(false, true)) {
+            val original = OriginalHtmlFormatter(unicode)
+            for (keep in listOf(false, true)) for (html in cases) {
+                val actual = NativeCore.formatHtml(html.toCharArray(), keep, unicode, unicode)
+                assertEquals(
+                    "unicode=$unicode keep=$keep html=$html",
+                    original.format(html, keep), actual?.concatToString()
+                )
+            }
+        }
     }
 
     @Test
@@ -365,8 +388,19 @@ class RuleParityTest {
                 start = matcher.end()
             }
             literal(input.length)
-            assertEquals(input, expected, NativeCore.ruleParams(input.toCharArray())?.toList())
+            assertEquals(input, expected, NativeCore.ruleParams(input.toCharArray(), false)?.toList())
         }
+    }
+
+    @Test
+    fun sourceCapturesUseDeviceDigitsOnlyInLiteralSegments() {
+        fun parse(input: String, unicode: Boolean = true) =
+            checkNotNull(NativeCore.ruleParams(input.toCharArray(), unicode)).toList()
+        assertEquals(listOf(1, 12, 0, 3, 0, 3, 4), parse("\$１٢3"))
+        assertEquals(listOf(0, 0, 0, 4), parse("\$１٢3", false))
+        assertEquals(listOf(1, 0, 0, 4, -1, 6, 9, 3, 11, 13), parse("##\$１{{\$𝟙}}\$٣"))
+        assertEquals(listOf(0, 0, 0, 2), parse("\$\uD801"))
+        assertTrue(runCatching { parse("\$1𝟙") }.exceptionOrNull() is NumberFormatException)
     }
 
     @Test

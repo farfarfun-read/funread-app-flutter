@@ -137,6 +137,10 @@ jobs:
             echo "Unexpected renderer or debug symbols in the APK" >&2
             exit 1
           fi
+          if grep -Fq '/libVkLayer_khronos_validation.so' "$RUNNER_TEMP/apk.txt"; then
+            echo "Unexpected Vulkan validation layer in the debug APK" >&2
+            exit 1
+          fi
           for abi in arm64-v8a armeabi-v7a; do
             grep -Fx "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk.txt"
             grep -Fx "lib/$abi/libfunread_core.so" "$RUNNER_TEMP/apk.txt"

@@ -18,10 +18,8 @@ internal fun publicResource(
     name: String, author: String, intro: String?, kind: String?, words: String?, model: String, href: String
 ): Resource = render(model, href, name, author, intro.orEmpty(), kind.orEmpty(), words.orEmpty())
 
-private val unicodeDigits = Regex("\\d").matches("１")
-
 private fun scopeBytes(text: String): ByteArray {
-    if (!unicodeDigits || text.all { it.code < 128 }) return text.toByteArray()
+    if (!AppPattern.unicodeDigits || text.all { it.code < 128 }) return text.toByteArray()
     return ByteArray(text.length) { i ->
         val c = text[i]
         val digit = c.digitToIntOrNull()

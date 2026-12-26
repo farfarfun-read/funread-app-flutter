@@ -16,7 +16,11 @@ internal object NativeCore {
 
     external fun redirectTag(location: CharArray): CharArray?
     external fun releaseIndex(assets: Array<String>, supported: Array<String>): Int
-    external fun releaseVersion(remote: String, local: String, offer: Boolean): Int
+    external fun releaseVersion(remote: CharArray, local: CharArray, offer: Boolean): Int
+    external fun releaseName(tag: CharArray, name: CharArray): CharArray?
+    external fun releaseAbi(name: CharArray): String?
+    external fun preferredAbi(supported: Array<String>): String?
+    external fun officialReleaseOrder(variants: Array<String>, times: LongArray): IntArray?
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
     external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?
     external fun themeBackgroundAllowed(argb: Int, night: Boolean): Boolean
@@ -75,6 +79,8 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
+    external fun escapeFields(input: CharArray): ByteArray?
+    external fun formRanges(input: CharArray): IntArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
     external fun fontMap(table: ByteArray): IntArray?
     external fun webTarget(scheme: ByteArray, page: Int): Int
@@ -96,7 +102,7 @@ internal object NativeCore {
     external fun innerRules(rule: CharArray, json: Boolean): IntArray?
     external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
-    external fun ruleParams(input: CharArray): IntArray?
+    external fun ruleParams(input: CharArray, unicodeDigits: Boolean): IntArray?
     external fun pageUrl(input: CharArray, page: Int, extraBreaks: Boolean): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?
@@ -188,7 +194,9 @@ internal object NativeCore {
     ): CharArray?
     external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean, extraBreaks: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean, foldLongS: Boolean): Boolean
-    external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?
+    external fun formatHtml(
+        text: CharArray, keepImages: Boolean, unicode: Boolean, unicodeDigits: Boolean
+    ): CharArray?
     external fun reflow(
         source: CharArray, title: CharArray, unicode: Boolean, random: java.util.Random?
     ): CharArray?
@@ -270,7 +278,7 @@ internal object NativeCore {
     external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?
     external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
-    external fun fileCredits(stem: CharArray): IntArray?
+    external fun fileCredits(stem: CharArray, extraBreaks: Boolean): IntArray?
     external fun prefetchBounds(current: Int, count: Int, ahead: Int, forward: Boolean): IntArray
     external fun readerDirectory(local: Boolean, changed: Boolean, count: Int, source: Boolean): Int
     external fun readerSyncMode(shelved: Boolean, jump: Boolean, speaking: Boolean, plus: Boolean): Int
@@ -390,7 +398,11 @@ internal object NativeCore {
         year: Int, month: Int, day: Int
     ): Int
     external fun unreadChapters(total: Int, current: Int): Int
-    external fun titleNumber(text: CharArray): Int
+    // Normalize once, store the chapter number alongside the returned name.
+    external fun chapterTitle(
+        text: CharArray, numbers: IntArray, index: Int,
+        unicodeSpaces: Boolean, unicodeDigits: Boolean, unicodeWords: Boolean
+    ): CharArray?
     external fun chineseNumber(text: CharArray): Int
     external fun scriptChapter(text: CharArray): String?
     external fun layoutUpdate(offset: Int, index: Int, start: Int, length: Int, position: Int,

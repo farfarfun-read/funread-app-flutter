@@ -394,7 +394,10 @@ pub(crate) fn replacement_fields(input: &[u16]) -> Vec<i32> {
 }
 
 // First flag selects regex mode. Each triple stores type, start and exclusive end.
-pub(crate) fn rule_params(input: &[u16]) -> Vec<i32> {
+pub(crate) fn rule_params(
+    input: &[u16],
+    mut digit: impl FnMut(char) -> Option<i32>,
+) -> Option<Vec<i32>> {
     let mut out = vec![0];
     let mut literal = 0;
     let mut first_eval = true;
@@ -411,12 +414,18 @@ pub(crate) fn rule_params(input: &[u16]) -> Vec<i32> {
         if captures && tail[0] == 36 {
             let mut end = pos + 1;
             let mut group = 0;
-            for &unit in tail.iter().skip(1).take(2) {
-                if !(48..=57).contains(&unit) {
+            for unit in char::decode_utf16(tail[1..].iter().copied()).take(2) {
+                let Ok(c) = unit else { break };
+                let value = match c {
+                    '0'..='9' => c as i32 - '0' as i32,
+                    c if c.is_ascii() => break,
+                    c => digit(c)?,
+                };
+                if value < 0 {
                     break;
                 }
-                group = group * 10 + i32::from(unit - 48);
-                end += 1;
+                group = group * 10 + value;
+                end += c.len_utf16();
             }
             if end > pos + 1 {
                 token = Some((group, pos, end, end));
@@ -463,7 +472,7 @@ pub(crate) fn rule_params(input: &[u16]) -> Vec<i32> {
     if literal < input.len() {
         out.extend([0, literal as i32, input.len() as i32]);
     }
-    out
+    Some(out)
 }
 
 pub(crate) fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<i32> {
@@ -740,7 +749,8 @@ mod tests {
 
     #[test]
     fn captures_restart_after_a_variable_in_a_replacement() {
-        let parse = |s: &str| rule_params(&s.encode_utf16().collect::<Vec<_>>());
+        let parse =
+            |s: &str| rule_params(&s.encode_utf16().collect::<Vec<_>>(), |_| Some(-1)).unwrap();
         assert_eq!(parse("##$2@GET:{x}"), [0, 0, 0, 4, -2, 10, 11]);
         assert_eq!(
             parse("##$2@get:{x}$12"),

@@ -37,7 +37,6 @@ import org.mozilla.javascript.Scriptable
 import java.lang.ref.WeakReference
 import java.net.URL
 import java.util.Locale
-import java.util.regex.Pattern
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -537,91 +536,11 @@ class AnalyzeRule(
             }
             //分离put
             rule = splitPutRule(rule, putMap)
-            // Android ICU accepts non-ASCII decimal captures that JVM Pattern does not.
-            val params = if (unicodeCapture.matcher(rule).find()) null else parseRuleParams(rule)
-            if (params == null) {
-                splitOriginalParams()
-            } else {
-                if (params[0] == 1 && mode != Mode.Js) mode = Mode.Regex
-                for (i in 1 until params.size step 3) {
-                    ruleType.add(params[i])
-                    ruleParam.add(rule.substring(params[i + 1], params[i + 2]))
-                }
-            }
-        }
-
-        private fun splitOriginalParams() {
-            //@get,{{ }}, 拆分
-            var start = 0
-            var tmp: String
-            val evalMatcher = evalPattern.matcher(rule)
-
-            if (evalMatcher.find()) {
-                tmp = rule.substring(start, evalMatcher.start())
-                if (mode != Mode.Js && mode != Mode.Regex &&
-                    (evalMatcher.start() == 0 || !tmp.contains("##"))
-                ) {
-                    mode = Mode.Regex
-                }
-                do {
-                    if (evalMatcher.start() > start) {
-                        tmp = rule.substring(start, evalMatcher.start())
-                        splitRegex(tmp)
-                    }
-                    tmp = evalMatcher.group()
-                    when {
-                        tmp.startsWith("@get:", true) -> {
-                            ruleType.add(getRuleType)
-                            ruleParam.add(tmp.substring(6, tmp.lastIndex))
-                        }
-
-                        tmp.startsWith("{{") -> {
-                            ruleType.add(jsRuleType)
-                            ruleParam.add(tmp.substring(2, tmp.length - 2))
-                        }
-
-                        else -> {
-                            splitRegex(tmp)
-                        }
-                    }
-                    start = evalMatcher.end()
-                } while (evalMatcher.find())
-            }
-            if (rule.length > start) {
-                tmp = rule.substring(start)
-                splitRegex(tmp)
-            }
-        }
-
-        /**
-         * 拆分\$\d{1,2}
-         */
-        private fun splitRegex(ruleStr: String) {
-            var start = 0
-            var tmp: String
-            val ruleStrArray = ruleStr.split("##")
-            val regexMatcher = regexPattern.matcher(ruleStrArray[0])
-
-            if (regexMatcher.find()) {
-                if (mode != Mode.Js && mode != Mode.Regex) {
-                    mode = Mode.Regex
-                }
-                do {
-                    if (regexMatcher.start() > start) {
-                        tmp = ruleStr.substring(start, regexMatcher.start())
-                        ruleType.add(defaultRuleType)
-                        ruleParam.add(tmp)
-                    }
-                    tmp = regexMatcher.group()
-                    ruleType.add(tmp.substring(1).toInt())
-                    ruleParam.add(tmp)
-                    start = regexMatcher.end()
-                } while (regexMatcher.find())
-            }
-            if (ruleStr.length > start) {
-                tmp = ruleStr.substring(start)
-                ruleType.add(defaultRuleType)
-                ruleParam.add(tmp)
+            val params = parseRuleParams(rule)
+            if (params[0] == 1 && mode != Mode.Js) mode = Mode.Regex
+            for (i in 1 until params.size step 3) {
+                ruleType.add(params[i])
+                ruleParam.add(rule.substring(params[i + 1], params[i + 2]))
             }
         }
 
@@ -843,11 +762,6 @@ class AnalyzeRule(
     }
 
     companion object {
-        private val unicodeCapture = Pattern.compile("\\$[0-9]?[\\p{Nd}&&[^0-9]]")
-        private val evalPattern =
-            Pattern.compile("@get:\\{[^}]+?\\}|\\{\\{[\\w\\W]*?\\}\\}", Pattern.CASE_INSENSITIVE)
-        private val regexPattern = Pattern.compile("\\$\\d{1,2}")
-
         fun AnalyzeRule.setCoroutineContext(context: CoroutineContext): AnalyzeRule {
             coroutineContext = context.minusKey(ContinuationInterceptor)
             return this

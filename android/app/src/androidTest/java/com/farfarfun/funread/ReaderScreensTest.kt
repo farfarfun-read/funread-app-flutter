@@ -1650,6 +1650,10 @@ class ReaderScreensTest {
                 for (save in listOf(false, true)) {
                     scenario.onActivity { activity ->
                         val pane = activity.supportFragmentManager.fragments.filterIsInstance<MainPane>().single()
+                        if (android.os.Build.VERSION.SDK_INT >= 26) {
+                            val host = pane.requireView()
+                            check(host.isFocusable && !host.defaultFocusHighlightEnabled)
+                        }
                         val tabs = pane.childFragmentManager.fragments
                         assertEquals(4, tabs.size)
                         check(tabs.all { it.view == null })

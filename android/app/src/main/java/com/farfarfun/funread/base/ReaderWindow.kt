@@ -22,6 +22,7 @@ abstract class ReaderWindow(context: Context, private val page: String) : Dialog
     protected abstract fun handle(call: MethodCall)
 
     init {
+        panel.useFlutterFocusHighlight()
         setContentView(panel)
     }
 

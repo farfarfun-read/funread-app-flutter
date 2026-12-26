@@ -17,6 +17,7 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isDataUrl
 import java.net.URL
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.analyzeRule.encodeSourceParams
 import com.farfarfun.funread.model.analyzeRule.resolvedRuleUrls
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.file.pickerActions
@@ -246,6 +247,42 @@ class EncodingParityTest {
                 assertEquals("$input mode=$mode", expected, result?.toString(Charsets.US_ASCII))
             }
         }
+    }
+
+    @Test
+    fun sourceParamsKeepLegacyCharsetAndEscapeFieldBoundaries() {
+        assertArrayEquals(intArrayOf(2, 4, 5, 8, 9, 9, 10, 10, 11, 12, 13, 13),
+            NativeCore.formRanges("&&😀=a=b&&=雪&".toCharArray()))
+        val parts = listOf("", "&", "=", "=YQ==", "a=b=c", "k=", "a b+%", "%2F", "雪😀", "\uD800", "\u0000")
+        val samples = parts + parts.flatMap { left -> parts.map { right -> "&&$left&&$right&" } } +
+            (1..4096).joinToString("&") { "a" }
+        for (params in samples) {
+            for (encoding in listOf(null, "", "UTF8", "escape", "GBK", "UTF-16", "ISO-8859-1")) {
+                val expected = buildString {
+                    for (pair in params.split('&')) {
+                        if (isNotEmpty()) append('&')
+                        append(pair.split('=', limit = 2).joinToString("=") { field ->
+                            when {
+                                encoding == "escape" -> EncoderUtils.escape(field)
+                                encoding.isNullOrEmpty() && legacyEncodedForm(field) -> field
+                                else -> URLEncoder.encode(field, encoding.orEmpty().ifEmpty { "UTF-8" })
+                            }
+                        })
+                    }
+                }
+                assertEquals("$encoding $params", expected, encodeSourceParams(params, encoding, query = false))
+                if (encoding == "escape") {
+                    assertEquals(params, expected, encodeSourceParams(params, encoding, query = true))
+                }
+            }
+        }
+        val query = "&&k=中文&k=YQ==&a+b=%2f&"
+        val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
+        for (encoding in listOf("GBK", "UTF-16", "ISO-8859-1")) {
+            assertEquals(codec.encode(query, charset(encoding)), encodeSourceParams(query, encoding, query = true))
+        }
+        assertTrue(runCatching { encodeSourceParams("k=a", "invalid-charset", query = false) }
+            .exceptionOrNull() is java.nio.charset.UnsupportedCharsetException)
     }
 
     @Test

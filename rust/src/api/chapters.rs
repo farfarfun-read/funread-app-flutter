@@ -229,46 +229,174 @@ pub(crate) fn chinese_number(text: &[u16]) -> Option<i32> {
     Some(high.wrapping_add(section).wrapping_add(digits))
 }
 
-pub(crate) fn title_number(text: &[u16]) -> i32 {
-    fn digit(c: u16) -> bool {
-        (48..=57).contains(&c) || (c != '亿' as u16 && numeral(c).is_some())
+struct TitleChar {
+    value: char,
+    decimal: Option<i32>,
+    keep: bool,
+}
+
+impl TitleChar {
+    fn numeral(&self) -> bool {
+        self.decimal.is_some()
+            || (self.value.len_utf16() == 1
+                && self.value != '亿'
+                && numeral(self.value as u16).is_some())
     }
-    fn parse(digits: &[u16]) -> i32 {
-        if digits[0] < 128 {
-            String::from_utf16_lossy(digits).parse().unwrap_or(-1)
-        } else {
-            chinese_number(digits).unwrap_or(-1)
+
+    fn line_end(&self) -> bool {
+        // Other line breaks were removed by the preceding whitespace replacement.
+        matches!(self.value, '\u{85}' | '\u{2028}' | '\u{2029}')
+    }
+}
+
+fn parse_title_number(digits: &[TitleChar]) -> i32 {
+    if digits[0].decimal.is_some() {
+        // Integer.parseInt uses Character.digit(char, 10), one UTF-16 unit at a time.
+        return digits
+            .iter()
+            .try_fold(0i32, |n, c| {
+                if c.value.len_utf16() > 1 {
+                    return None;
+                }
+                n.checked_mul(10)?.checked_add(c.decimal?)
+            })
+            .unwrap_or(-1);
+    }
+    if digits.iter().any(|c| c.decimal.is_some()) {
+        return -1;
+    }
+    chinese_number(&digits.iter().map(|c| c.value as u16).collect::<Vec<_>>()).unwrap_or(-1)
+}
+
+// The number search is unanchored. The cleanup expression is anchored, and keeps
+// a final chapter marker when removing it would leave the title empty.
+fn title_prefix(text: &[TitleChar], limit: usize) -> (i32, usize) {
+    let mut explicit = None;
+    let mut anchored = true;
+    for (i, c) in text.iter().enumerate() {
+        anchored &= !c.line_end();
+        if c.value != '第' {
+            continue;
+        }
+        let start = i + 1;
+        let end = start + text[start..].iter().take_while(|c| c.numeral()).count();
+        if end > start
+            && text
+                .get(end)
+                .is_some_and(|c| "章节篇回集话".contains(c.value))
+        {
+            let number = parse_title_number(&text[start..end]);
+            if anchored && end + 1 < limit {
+                return (number, end + 1);
+            }
+            explicit = Some(number);
+            break;
         }
     }
 
-    // An explicit 第…章 anywhere takes priority over a numbered prefix.
-    for (i, &unit) in text.iter().enumerate() {
-        if unit == '第' as u16 {
-            let tail = &text[i + 1..];
-            let count = tail.iter().take_while(|&&c| digit(c)).count();
-            let end = tail.get(count).and_then(|&c| char::from_u32(c as u32));
-            if count > 0 && end.is_some_and(|c| "章节篇回集话".contains(c)) {
-                return parse(&tail[..count]);
-            }
-        }
-    }
-    let mut tail = text;
-    let mut last = -1;
+    // Repeated separators are greedy, with backtracking for the last usable group.
+    let (mut start, mut cut) = (0, 0);
+    let mut last = None;
     loop {
-        let count = tail.iter().take_while(|&&c| digit(c)).count();
-        if count == 0 {
+        let end = start + text[start..].iter().take_while(|c| c.numeral()).count();
+        if end == start || end == text.len() {
             break;
         }
-        match tail.get(count) {
-            Some(44 | 58 | 0x3001) => last = parse(&tail[..count]),
-            Some(46) if tail.get(count + 1).is_some_and(|c| !(48..=57).contains(c)) => {
-                return parse(&tail[..count]);
-            }
-            _ => break,
+        let dot = text[end].value == '.' && text.get(end + 1).is_some_and(|c| c.decimal.is_none());
+        if !dot && !matches!(text[end].value, ',' | ':' | '、') {
+            break;
         }
-        tail = &tail[count + 1..];
+        last = Some(&text[start..end]);
+        start = end + 1;
+        if dot || start < limit {
+            cut = start;
+        }
+        if dot {
+            break;
+        }
     }
-    last
+    (
+        explicit
+            .or_else(|| last.map(parse_title_number))
+            .unwrap_or(-1),
+        cut,
+    )
+}
+
+fn strip_title_notes(text: &[TitleChar]) -> &[TitleChar] {
+    let open = |i: usize| "〖【《〔[{(".contains(text[i].value);
+    let close = |i: usize| ")〕》】〗]}".contains(text[i].value);
+    let mut start = 0;
+    let mut end = text.len();
+    // A title enclosed by one pair loses just its delimiters. The two regex
+    // matches must not overlap, even when the delimiters are mismatched.
+    if end > 1 && open(0) {
+        start = 1;
+        if let Some(i) = (1..end).find(|&i| open(i) || close(i))
+            && i > 1
+            && close(i)
+            && i + 1 < end
+        {
+            start = i + 1;
+        }
+    }
+    if end > start.max(1) && close(end - 1) {
+        end -= 1;
+        if let Some(i) = (start.max(1)..end).rfind(|&i| open(i) || close(i))
+            && i + 1 < end
+            && open(i)
+        {
+            end = i;
+        }
+    }
+    &text[start..end]
+}
+
+pub(crate) fn chapter_title(
+    input: &[u16],
+    unicode_spaces: bool,
+    unicode_digits: bool,
+    unicode_words: bool,
+    mut classify: impl FnMut(char) -> Option<(i32, i32, bool)>,
+) -> Option<(i32, Vec<u16>)> {
+    let normalized = input.iter().filter_map(|&unit| match unit {
+        0x3000 => None,
+        0xff01..=0xff5e => Some(unit - 0xfee0),
+        _ if super::content::regex_space(unit, unicode_spaces) => None,
+        _ => Some(unit),
+    });
+    let mut text = Vec::with_capacity(input.len());
+    for value in char::decode_utf16(normalized) {
+        // Lone surrogates cannot be numerals, delimiters or retained word characters.
+        let value = value.unwrap_or(char::REPLACEMENT_CHARACTER);
+        let cjk = matches!(value, '〇' | '\u{3400}'..='\u{4dbf}' | '一'..='\u{9fef}');
+        // The original regex used five hex digits after \u. Only four belong to
+        // each escape, so the leftover '0' begins a range that also keeps punctuation.
+        let mut keep = cjk || ('0'..='\u{2ebe}').contains(&value);
+        let mut decimal = value.to_digit(10).map(|d| d as i32);
+        if !value.is_ascii() && !cjk && (unicode_digits || (unicode_words && !keep)) {
+            let (kind, digit, alphabetic_symbol) = classify(value)?;
+            if unicode_digits && kind == 9 {
+                decimal = Some(digit);
+            }
+            // ICU \w includes letters, marks, decimal and letter numbers, connector
+            // punctuation and the join controls (the latter are in the range above).
+            keep |= unicode_words && (matches!(kind, 1..=10 | 23) || alphabetic_symbol);
+        }
+        text.push(TitleChar {
+            value,
+            decimal,
+            keep,
+        });
+    }
+    let limit = text.len() - usize::from(text.last().is_some_and(TitleChar::line_end));
+    let (number, start) = title_prefix(&text, limit);
+    let cleaned = strip_title_notes(&text[start..limit]);
+    let mut name = Vec::with_capacity(input.len());
+    for c in cleaned.iter().chain(&text[limit..]).filter(|c| c.keep) {
+        name.extend_from_slice(c.value.encode_utf16(&mut [0; 2]));
+    }
+    Some((number, name))
 }
 
 // JsExtensions uses the first (第)(.+?)(章) match and discards the surrounding title.
@@ -465,6 +593,44 @@ mod tests {
         {
             let units: Vec<_> = text.encode_utf16().collect();
             assert_eq!(chinese_number(&units), Some(number));
+        }
+    }
+
+    #[test]
+    fn title_numbers_and_names_have_distinct_end_anchors() {
+        for (raw, expected, name) in [
+            ("１，第２章", 2, "第2章"),
+            ("序第二章【附】风雪（终）", 2, "风雪"),
+            ("1,2、3,", 3, "3"),
+            ("2.5", -1, "25"),
+            ("第九回\u{85}", 9, "第九回\u{85}"),
+            ("序\u{2028}第七话尾", 7, "序\u{2028}第七话尾"),
+            ("[前注][正文][附录]", -1, "[正文]"),
+            ("【全名】", -1, "全名"),
+            ("甲:a!?𠮷😀", -1, "甲:a?"),
+        ] {
+            let input = raw.encode_utf16().collect::<Vec<_>>();
+            let (number, cleaned) = chapter_title(&input, false, false, false, |_| None).unwrap();
+            assert_eq!(number, expected, "{raw}");
+            assert!(cleaned.into_iter().eq(name.encode_utf16()), "{raw}");
+        }
+    }
+
+    #[test]
+    fn title_regex_accepts_supplementary_digits_that_parse_int_rejects() {
+        for (raw, expected) in [("第١２章𠮷", 12), ("第𝟙章𠮷", -1), ("第一٢章𠮷", -1)]
+        {
+            let input = raw.encode_utf16().collect::<Vec<_>>();
+            let (number, name) = chapter_title(&input, true, true, true, |c| match c {
+                '١' => Some((9, 1, false)),
+                '٢' => Some((9, 2, false)),
+                '𝟙' => Some((9, -1, false)),
+                '𠮷' => Some((5, -1, false)),
+                _ => None,
+            })
+            .unwrap();
+            assert_eq!(number, expected, "{raw}");
+            assert!(name.into_iter().eq("𠮷".encode_utf16()));
         }
     }
 

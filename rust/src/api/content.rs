@@ -133,19 +133,29 @@ pub(crate) fn regex_space(unit: u16, unicode: bool) -> bool {
         || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
 }
 
-// Restrict the fast path to known Unicode punctuation. Android classifies other scripts.
-fn title_prefix(c: u16, unicode: bool) -> Option<bool> {
-    if regex_space(c, unicode) {
-        return Some(true);
-    }
-    if c < 128 {
-        return Some(br##"!"#%&'()*,-./:;?@[\]_{}"##.contains(&(c as u8)));
-    }
-    if matches!(c, 0x4e00..=0x9fff | 0xff10..=0xff19) {
-        return Some(false);
-    }
-    let punctuation = "《》“”‘’、。，！？：；【】（）…—";
-    punctuation.encode_utf16().any(|p| p == c).then_some(true)
+pub(crate) fn is_punctuation(kind: i32) -> bool {
+    // Java Character.DASH_PUNCTUATION through OTHER_PUNCTUATION, plus initial/final quotes.
+    matches!(kind, 20..=24 | 29 | 30)
+}
+
+fn prefix_width(
+    text: &[u16],
+    unicode: bool,
+    kind: &mut impl FnMut(char) -> Option<i32>,
+) -> Option<usize> {
+    let Some(Ok(c)) = char::decode_utf16(text.iter().copied()).next() else {
+        return Some(0);
+    };
+    let accepted = if c.len_utf16() == 1 && regex_space(c as u16, unicode) {
+        true
+    } else if c.is_ascii() {
+        br##"!"#%&'()*,-./:;?@[\]_{}"##.contains(&(c as u8))
+    } else if matches!(c, '一'..='鿿' | '０'..='９') {
+        false
+    } else {
+        is_punctuation(kind(c)?)
+    };
+    Some(if accepted { c.len_utf16() } else { 0 })
 }
 
 pub(crate) fn duplicate_title(
@@ -154,25 +164,28 @@ pub(crate) fn duplicate_title(
     title: &[u16],
     flexible: bool,
     unicode: bool,
+    mut kind: impl FnMut(char) -> Option<i32>,
 ) -> Option<i32> {
-    let mut starts = vec![0];
-    let mut i = 0;
-    while i < text.len() {
-        let prefix = title_prefix(text[i], unicode)?;
-        if !book.is_empty() && text[i..].starts_with(book) {
-            if prefix {
-                return None; // The regex can also backtrack into a punctuation-led book name.
+    // Greedy prefix order is whitespace/punctuation, then the literal book, then the title.
+    // A punctuation-led book can reach the same offset by several paths.
+    let mut pending = vec![(0, false)];
+    let mut seen = std::collections::HashSet::new();
+    'candidate: while let Some((mut pos, match_title)) = pending.pop() {
+        if !match_title {
+            if !seen.insert(pos) {
+                continue;
             }
-            i += book.len();
-        } else if prefix {
-            i += 1;
-        } else {
-            break;
+            let tail = &text[pos..];
+            pending.push((pos, true));
+            if !book.is_empty() && tail.starts_with(book) {
+                pending.push((pos + book.len(), false));
+            }
+            let width = prefix_width(tail, unicode, &mut kind)?;
+            if width != 0 {
+                pending.push((pos + width, false));
+            }
+            continue;
         }
-        starts.push(i);
-    }
-    // The leading repetition is greedy, even when the title itself starts with punctuation.
-    'candidate: for mut pos in starts.into_iter().rev() {
         for &c in title {
             if flexible && regex_space(c, unicode) {
                 while pos < text.len() && regex_space(text[pos], unicode) {
@@ -203,34 +216,54 @@ pub(crate) fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (b
     (end > start, &text[end..])
 }
 
-// Return UTF-16 boundaries of the author prefix, title and author suffix.
-pub(crate) fn file_credits(text: &[u16]) -> Option<Vec<i32>> {
-    if text
-        .iter()
-        .any(|c| matches!(c, 10 | 13 | 0x85 | 0x2028 | 0x2029))
-    {
-        return None;
-    }
+// Half-open UTF-16 ranges of the author prefix, title and author suffix.
+pub(crate) fn file_credits(text: &[u16], extra_breaks: bool) -> Option<[i32; 6]> {
+    let line_end = |&c: &u16| regex_line_end(c, extra_breaks);
+    let label = ['作' as u16, '者' as u16, '：' as u16];
+    let mut start = 0;
     let mut open = None;
-    for (i, &c) in text.iter().enumerate() {
-        if c == '《' as u16 {
-            open = Some(i);
-        } else if c == '》' as u16
-            && let Some(left) = open.take().filter(|&p| p + 1 < i)
-        {
-            let suffix = &text[i + 1..];
-            let label = ['作' as u16, '者' as u16, '：' as u16];
-            let skip = suffix
-                .windows(3)
-                .position(|s| s == label)
-                .map_or(0, |p| p + 3);
-            return Some(vec![
-                left as i32,
-                (left + 1) as i32,
-                i as i32,
-                (i + 1 + skip) as i32,
-            ]);
+    let mut fallback = None;
+    for line in text.split(line_end) {
+        // Only the title's negated character class can span line endings.
+        let mut title = None;
+        for (index, &c) in line.iter().enumerate() {
+            let pos = start + index;
+            if c == '《' as u16 {
+                open = Some((start, pos));
+            } else if c == '》' as u16
+                && let Some((prefix, left)) = open.take()
+                && left + 1 < pos
+            {
+                title.get_or_insert((prefix, left, pos));
+            }
         }
+        let end = start + line.len();
+        if let Some((prefix, left, right)) = title {
+            // A later labelled match outranks the first unlabelled match.
+            let mut fields = [prefix, left, left + 1, right, right + 1, end];
+            if let Some(i) = text[right + 1..end]
+                .windows(label.len())
+                .position(|s| s == label)
+            {
+                fields[4] += i + label.len();
+                return Some(fields.map(|n| n as i32));
+            }
+            fallback.get_or_insert(fields);
+        }
+        start = end + 1;
+    }
+    if let Some(fields) = fallback {
+        return Some(fields.map(|n| n as i32));
+    }
+
+    // '$' can also match just before a final line terminator, including CRLF.
+    let text = match text {
+        [body @ .., 13, 10] => body,
+        [body @ .., last] if line_end(last) => body,
+        _ => text,
+    };
+    if text.iter().any(line_end) {
+        return None;
     }
     for marker in [" 作者：", " by "] {
         let units: Vec<_> = marker.encode_utf16().collect();
@@ -239,10 +272,11 @@ pub(crate) fn file_credits(text: &[u16]) -> Option<Vec<i32>> {
                 .windows(units.len())
                 .rposition(|s| s == units)
         {
-            return Some(vec![0, 0, (pos + 1) as i32, (pos + 1 + units.len()) as i32]);
+            let end = pos + 1;
+            return Some([0, 0, 0, end, end + units.len(), text.len()].map(|n| n as i32));
         }
     }
-    Some(Vec::new())
+    None
 }
 
 pub(crate) fn regex_line_end(c: u16, extra_breaks: bool) -> bool {
@@ -528,9 +562,32 @@ mod tests {
         let text = units("《雪》 第1章\n\t正文");
         let book = units("雪");
         let title = units("第 1章");
-        let end = duplicate_title(&text, &book, &title, true, true).unwrap();
+        let kind = |c| Some(if matches!(c, '《' | '》') { 21 } else { 5 });
+        let end = duplicate_title(&text, &book, &title, true, true, kind).unwrap();
         assert_eq!(&text[end as usize..], units("正文"));
-        assert_eq!(duplicate_title(&text, &book, &title, false, true), Some(-1));
+        assert_eq!(
+            duplicate_title(&text, &book, &title, false, true, kind),
+            Some(-1)
+        );
+    }
+
+    #[test]
+    fn overlapping_book_prefixes_backtrack_in_pattern_order() {
+        let end = |text: &str, book: &str, title: &str| {
+            let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+            duplicate_title(
+                &units(text),
+                &units(book),
+                &units(title),
+                false,
+                true,
+                |_| Some(24),
+            )
+        };
+        assert_eq!(end("!A", "!A", "A"), Some(2));
+        assert_eq!(end("!A标题", "!A", "标题"), Some(4));
+        assert_eq!(end("𐄀标题", "", "标题"), Some(4));
+        assert_eq!(end(&"!".repeat(2048), "!!", "A"), Some(-1));
     }
 
     #[test]
@@ -544,6 +601,40 @@ mod tests {
         assert!(flag(" null ", false));
         assert!(flag("　", true));
         assert!(flag("00", false));
+    }
+
+    #[test]
+    fn file_credits_prioritize_labelled_titles_across_lines() {
+        let ranges = |stem: &str| file_credits(&stem.encode_utf16().collect::<Vec<_>>(), false);
+        assert_eq!(
+            ranges("《甲》\n😀《乙\r\n丙》尾作者：𠮷\n后"),
+            Some([4, 6, 7, 11, 16, 18])
+        );
+        assert_eq!(
+            ranges("甲《乙》丙《丁》作者：一作者：二"),
+            Some([0, 1, 2, 3, 11, 16])
+        );
+        assert_eq!(ranges("前\n甲《乙》丙\n《丁》"), Some([2, 3, 4, 5, 6, 7]));
+        assert_eq!(ranges("《\n》作者："), Some([0, 0, 1, 2, 6, 6]));
+        assert_eq!(ranges("《》《未闭合"), None);
+    }
+
+    #[test]
+    fn file_credits_accept_only_one_terminal_line_break_for_plain_titles() {
+        let ranges =
+            |stem: &str, extra| file_credits(&stem.encode_utf16().collect::<Vec<_>>(), extra);
+        assert_eq!(
+            ranges("甲 by 乙 by 丙\r\n", false),
+            Some([0, 0, 0, 6, 10, 11])
+        );
+        assert_eq!(
+            ranges("甲 作者：乙 by 丙", false),
+            Some([0, 0, 0, 1, 5, 11])
+        );
+        assert_eq!(ranges("甲 by 乙\n\n", false), None);
+        assert_eq!(ranges("甲 by \x0b", false), Some([0, 0, 0, 1, 5, 6]));
+        assert_eq!(ranges("甲 by \x0b", true), None);
+        assert_eq!(ranges("甲 by 乙\x0c丙", true), None);
     }
 
     #[test]

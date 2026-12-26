@@ -158,6 +158,13 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        // The emulator suite does not request Vulkan validation layers.
+        variant.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+    }
+}
+
 dependencies {
     coreLibraryDesugaring(libs.desugar)
     testImplementation(libs.junit)

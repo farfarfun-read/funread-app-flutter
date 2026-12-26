@@ -1,7 +1,7 @@
 use crate::api::chapters::*;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jint, jintArray, jobjectArray, jstring};
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray, JValue};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray, jstring};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_tocPositions(
@@ -276,12 +276,60 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chineseNumber
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_titleNumber(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitle(
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
-) -> jint {
-    crate::content::read(&env, &input).map_or(-1, |text| title_number(&text))
+    numbers: JIntArray,
+    index: jint,
+    unicode_spaces: jboolean,
+    unicode_digits: jboolean,
+    unicode_words: jboolean,
+) -> jcharArray {
+    let result = (|| {
+        let text = crate::content::read(&env, &input)?;
+        let mut character = None;
+        let (number, name) = chapter_title(
+            &text,
+            unicode_spaces != 0,
+            unicode_digits != 0,
+            unicode_words != 0,
+            |c| {
+                if character.is_none() {
+                    character = Some(env.find_class("java/lang/Character").ok()?);
+                }
+                let class = character.as_ref()?;
+                let kind = crate::content::character_type(&mut env, class, c)?;
+                let digit = if kind == 9 && unicode_digits != 0 && c.len_utf16() == 1 {
+                    env.call_static_method(
+                        class,
+                        "digit",
+                        "(II)I",
+                        &[JValue::Int(c as i32), JValue::Int(10)],
+                    )
+                    .ok()?
+                    .i()
+                    .ok()?
+                } else {
+                    -1
+                };
+                // Some enclosed letters are alphabetic despite being OTHER_SYMBOL.
+                let alphabetic_symbol = unicode_words != 0
+                    && kind == 28
+                    && env
+                        .call_static_method(class, "isAlphabetic", "(I)Z", &[JValue::Int(c as i32)])
+                        .ok()?
+                        .z()
+                        .ok()?;
+                Some((kind, digit, alphabetic_symbol))
+            },
+        )?;
+        let output = env.new_char_array(name.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &name).ok()?;
+        env.set_int_array_region(&numbers, index, &[number]).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

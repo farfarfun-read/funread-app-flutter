@@ -4,8 +4,6 @@ import android.annotation.SuppressLint
 import android.util.Base64
 import androidx.annotation.Keep
 import androidx.media3.common.MediaItem
-import cn.hutool.core.codec.PercentCodec
-import cn.hutool.core.net.RFC3986
 import cn.hutool.core.util.HexUtil
 import com.bumptech.glide.load.model.GlideUrl
 import com.script.buildScriptBindings
@@ -39,7 +37,6 @@ import com.farfarfun.funread.help.http.postJson
 import com.farfarfun.funread.help.http.postMultipart
 import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.model.Debug
-import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.GSONStrict
 import com.farfarfun.funread.utils.NetworkUtils
@@ -54,8 +51,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.InputStream
-import java.net.URLEncoder
-import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 import kotlin.coroutines.ContinuationInterceptor
@@ -233,14 +228,14 @@ class AnalyzeUrl(
             RequestMethod.GET -> {
                 val pos = url.indexOf('?')
                 if (pos != -1) {
-                    analyzeQuery(url.substring(pos + 1))
+                    encodedQuery = encodeSourceParams(url.substring(pos + 1), charset, query = true)
                     urlNoQuery = url.substring(0, pos)
                 }
             }
 
             RequestMethod.POST -> body?.let {
                 if (headerMap["Content-Type"].isNullOrEmpty() && formFields(it)) {
-                    encodedForm = encodeParams(it, charset, false)
+                    encodedForm = encodeSourceParams(it, charset, query = false)
                 }
             }
         }
@@ -260,69 +255,6 @@ class AnalyzeUrl(
             !encodedForm.isNullOrEmpty() || text.isNullOrBlank() -> postForm(encodedForm ?: "")
             !webView && !contentType.isNullOrBlank() -> post(text.toRequestBody(contentType.toMediaType()))
             else -> postJson(text)
-        }
-    }
-
-    private fun analyzeQuery(query: String) {
-        encodedQuery = encodeParams(query, charset, true)
-    }
-
-    private fun encodeParams(params: String, charset: String?, isQuery: Boolean): String {
-        val checkEncoded = charset.isNullOrEmpty()
-        val charset = when {
-            charset.isNullOrEmpty() -> Charsets.UTF_8
-            charset == "escape" -> null
-            else -> charset(charset)
-        }
-        if (charset == Charsets.UTF_8) {
-            encodeUtf8Params(params, isQuery, checkEncoded)?.let { return it }
-        }
-        if (isQuery && charset != null) {
-            if (NetworkUtils.encodedQuery(params)) return params
-            return queryEncoder.encode(params, charset)
-        }
-        val len = params.length
-        val sb = StringBuilder()
-        var pos = 0
-        while (pos <= len) {
-            if (sb.isNotEmpty()) {
-                sb.append("&")
-            }
-            var ampOffset = params.indexOf("&", pos)
-            if (ampOffset == -1) {
-                ampOffset = len
-            }
-            val eqOffset = params.indexOf("=", pos)
-            val key: String
-            val value: String?
-            if (eqOffset == -1 || eqOffset > ampOffset) {
-                key = params.substring(pos, ampOffset)
-                value = null
-            } else {
-                key = params.substring(pos, eqOffset)
-                value = params.substring(eqOffset + 1, ampOffset)
-            }
-            sb.appendEncoded(key, checkEncoded, charset)
-            if (value != null) {
-                sb.append("=")
-                sb.appendEncoded(value, checkEncoded, charset)
-            }
-            pos = ampOffset + 1
-        }
-        return sb.toString()
-    }
-
-    private fun StringBuilder.appendEncoded(
-        value: String,
-        checkEncoded: Boolean,
-        charset: Charset?
-    ) {
-        if (checkEncoded && NetworkUtils.encodedForm(value)) {
-            append(value)
-        } else if (charset == null) {
-            append(EncoderUtils.escape(value))
-        } else {
-            append(URLEncoder.encode(value, charset))
         }
     }
 
@@ -622,9 +554,6 @@ class AnalyzeUrl(
             if (',' !in url) return url to null
             return splitRequestUrl(url)
         }
-
-        private val queryEncoder =
-            RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
 
         fun AnalyzeUrl.getMediaItem(): MediaItem {
             setCookie()

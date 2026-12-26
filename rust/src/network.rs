@@ -1,7 +1,7 @@
 use crate::api::network::*;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject};
-use jni::sys::{jboolean, jbyteArray, jint, jobjectArray};
+use jni::sys::{jboolean, jbyteArray, jint, jintArray, jobjectArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -62,13 +62,39 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_baseUrlEnd(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formRanges(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, input, form_ranges)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_escapeFields(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jbyteArray {
+    escaped_bytes(env, input, escape_fields)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_escape(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jbyteArray {
+    escaped_bytes(env, input, escape)
+}
+
+fn escaped_bytes(
+    env: JNIEnv,
+    input: JCharArray,
+    encode: impl FnOnce(&[u16]) -> String,
+) -> jbyteArray {
     let result = (|| {
-        let text = escape(&crate::content::read(&env, &input)?);
+        let text = encode(&crate::content::read(&env, &input)?);
         Some(env.byte_array_from_slice(text.as_bytes()).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

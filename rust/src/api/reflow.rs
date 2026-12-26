@@ -33,8 +33,7 @@ pub(crate) fn dictionary(
                 continue;
             }
             let kind = character_type(c)?;
-            // Character.DASH_PUNCTUATION through OTHER_PUNCTUATION, plus initial/final quotes.
-            if matches!(kind, 20..=24 | 29 | 30) {
+            if super::content::is_punctuation(kind) {
                 continue 'word;
             }
         }

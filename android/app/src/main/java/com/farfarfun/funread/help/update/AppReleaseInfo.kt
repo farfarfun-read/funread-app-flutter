@@ -16,29 +16,8 @@ data class AppReleaseInfo(
     val tagName: String = "",
     val htmlUrl: String = ""
 ) {
-    val versionName: String = tagName
-        .trim()
-        .removePrefix("v")
-        .removePrefix("V")
-        .takeIf { it.isNotBlank() }
-        ?: name
-            .removeSuffix(".apk")
-            .split("_")
-            .getOrNull(2)
-            ?.takeIf { it.isNotBlank() }
-        ?: ""
-
-    val abi: String? = KNOWN_ABIS.firstOrNull { name.contains(it, ignoreCase = true) }
-
-    companion object {
-        private val KNOWN_ABIS = listOf(
-            "arm64-v8a",
-            "armeabi-v7a",
-            "x86_64",
-            "x86",
-            "universal"
-        )
-    }
+    val versionName = checkNotNull(NativeCore.releaseName(tagName.toCharArray(), name.toCharArray())).concatToString()
+    val abi = NativeCore.releaseAbi(name.toCharArray())
 }
 
 fun selectBestReleaseForAbis(
@@ -47,116 +26,21 @@ fun selectBestReleaseForAbis(
 ): AppReleaseInfo? {
     if (releases.isEmpty()) return null
     val assets = Array(releases.size) { releases[it].abi.orEmpty() }
-    val index = NativeCore.releaseIndex(assets, supportedAbis.toTypedArray())
-    releases.getOrNull(index)?.let { return it }
-    return selectBestReleaseForAbisJvm(releases, supportedAbis)
+    return releases[NativeCore.releaseIndex(assets, supportedAbis.toTypedArray())]
 }
 
-internal fun selectBestReleaseForAbisJvm(
-    releases: List<AppReleaseInfo>,
-    supportedAbis: List<String>
-): AppReleaseInfo? {
-    for (abi in supportedAbis) {
-        releases.firstOrNull { it.abi.equals(abi, ignoreCase = true) }?.let { return it }
+fun selectPreferredAbi(supportedAbis: List<String>): String =
+    checkNotNull(NativeCore.preferredAbi(supportedAbis.toTypedArray()))
+
+fun compareVersionNames(a: String, b: String): Int =
+    NativeCore.releaseVersion(a.toCharArray(), b.toCharArray(), false).also { check(it != Int.MIN_VALUE) }
+
+fun isNewerReleaseVersion(remoteVersion: String, localVersion: String): Boolean =
+    when (NativeCore.releaseVersion(remoteVersion.toCharArray(), localVersion.toCharArray(), true)) {
+        0 -> false
+        1 -> true
+        else -> error("版本比较失败")
     }
-    return releases.firstOrNull { it.abi.equals("universal", ignoreCase = true) }
-        ?: releases.firstOrNull { it.abi == null }
-        ?: releases.firstOrNull()
-}
-
-fun selectPreferredAbi(supportedAbis: List<String>): String {
-    val known = listOf("arm64-v8a", "armeabi-v7a")
-    for (abi in supportedAbis) {
-        known.firstOrNull { it.equals(abi, ignoreCase = true) }?.let { return it }
-    }
-    return "universal"
-}
-
-private val DEBUG_SUFFIX_REGEX = Regex("(?i)[._-]?debug$")
-
-/**
- * Normalize a version string by removing leading `v`/`V` and trailing build/debug suffixes.
- */
-internal fun normalizeVersionCore(raw: String): String {
-    return raw.trim()
-        .removePrefix("v")
-        .removePrefix("V")
-        .replace(DEBUG_SUFFIX_REGEX, "")
-        .trim()
-}
-
-/**
- * Detect legacy local date-stamp builds produced by Gradle without `-PVERSION_NAME`
- * (format `1.yy.MMddHH`, e.g. `1.26.112912`).
- */
-internal fun isDateStampVersion(version: String): Boolean {
-    val parts = normalizeVersionCore(version).split(".")
-    if (parts.size != 3) return false
-    val major = parts[0].toLongOrNull() ?: return false
-    val year = parts[1].toLongOrNull() ?: return false
-    val mdh = parts[2]
-    return major == 1L && year in 20L..99L && mdh.length == 6 && mdh.all { it.isDigit() }
-}
-
-fun compareVersionNames(a: String, b: String): Int {
-    val result = NativeCore.releaseVersion(a, b, false)
-    if (result != Int.MIN_VALUE) return result
-    return compareVersionNamesJvm(a, b)
-}
-
-internal fun compareVersionNamesJvm(a: String, b: String): Int {
-    val partsA = normalizeVersionCore(a).split(".", "-", "_")
-    val partsB = normalizeVersionCore(b).split(".", "-", "_")
-    val maxLen = maxOf(partsA.size, partsB.size)
-    for (i in 0 until maxLen) {
-        val segA = partsA.getOrElse(i) { "0" }
-        val segB = partsB.getOrElse(i) { "0" }
-        val numA = segA.toLongOrNull()
-        val numB = segB.toLongOrNull()
-        val cmp = if (numA != null && numB != null) {
-            numA.compareTo(numB)
-        } else {
-            segA.compareTo(segB)
-        }
-        if (cmp != 0) return cmp
-    }
-    return 0
-}
-
-/**
- * Decide whether [remoteVersion] should be offered as an update over [localVersion].
- *
- * Handles:
- * - Standard SemVer (`1.2.14` > `1.1.0`, `1.10.0` > `1.2.0`)
- * - Debug builds (`1.2.14` > `1.2.14debug`)
- * - Local date-stamp builds (`1.26.112912`) upgrading to real SemVer releases (`1.2.14`)
- */
-fun isNewerReleaseVersion(remoteVersion: String, localVersion: String): Boolean {
-    when (NativeCore.releaseVersion(remoteVersion, localVersion, true)) {
-        0 -> return false
-        1 -> return true
-    }
-    return isNewerReleaseVersionJvm(remoteVersion, localVersion)
-}
-
-internal fun isNewerReleaseVersionJvm(remoteVersion: String, localVersion: String): Boolean {
-    val remote = remoteVersion.trim()
-    val local = localVersion.trim()
-    if (remote.isBlank()) return false
-    if (local.isBlank()) return true
-
-    // Legacy local timestamp build (`1.yy.MMddHH`) should always recognize real SemVer releases
-    if (isDateStampVersion(local) && !isDateStampVersion(remote)) {
-        return true
-    }
-
-    val cmp = compareVersionNamesJvm(remote, local)
-    if (cmp > 0) return true
-    if (cmp == 0 && local.endsWith("debug", ignoreCase = true) && !remote.endsWith("debug", ignoreCase = true)) {
-        return true
-    }
-    return false
-}
 
 /**
  * Extract the release tag from a GitHub `/releases/latest` 302 `Location` header

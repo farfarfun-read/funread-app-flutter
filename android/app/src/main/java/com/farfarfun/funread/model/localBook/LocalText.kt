@@ -20,7 +20,12 @@ internal fun installUmdDecoder(book: UmdBook) {
     }
 }
 
-internal fun fileCredits(stem: String) = NativeCore.fileCredits(stem.toCharArray())
+internal fun fileCredits(stem: String): Pair<String, String>? {
+    val fields = checkNotNull(NativeCore.fileCredits(stem.toCharArray(), AppPattern.extraBreaks))
+    if (fields.isEmpty()) return null
+    val credit = stem.substring(fields[0], fields[1]) + stem.substring(fields[4], fields[5])
+    return stem.substring(fields[2], fields[3]) to credit
+}
 
 internal fun pdfPages(count: Int, chapter: Int, size: Int) = NativeCore.pdfPages(count, chapter, size)
 

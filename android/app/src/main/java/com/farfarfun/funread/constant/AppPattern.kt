@@ -45,6 +45,7 @@ object AppPattern {
     internal val extraBreaks = !Regex(".").matches("\u000b")
     private val foldI = Regex("i", RegexOption.IGNORE_CASE).matches("İ")
     internal val unicodeSpaces = Regex("\\s").matches("　")
+    internal val unicodeDigits = Regex("\\d").matches("１")
 
     internal fun stripCredit(text: String, author: Boolean): String {
         if ('著' !in text && '作' !in text) return text
@@ -76,10 +77,6 @@ object AppPattern {
     val semicolonRegex = ";".toRegex()
 
     val equalsRegex = "=".toRegex()
-
-    val spaceRegex = "\\s+".toRegex()
-
-    val regexCharRegex = "[{}()\\[\\].+*?^$\\\\|]".toRegex()
 
     val LFRegex = "\n".toRegex()
 }

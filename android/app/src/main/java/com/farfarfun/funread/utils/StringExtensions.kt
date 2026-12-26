@@ -129,10 +129,6 @@ fun CharSequence.toStringArray(): Array<String> {
     }
 }
 
-fun String.escapeRegex(): String {
-    return replace(AppPattern.regexCharRegex, "\\\\$0")
-}
-
 fun String.encodeURI(): String = URLEncodeUtil.encodeQuery(this)
 
 fun String.normalizeFileName(): String {

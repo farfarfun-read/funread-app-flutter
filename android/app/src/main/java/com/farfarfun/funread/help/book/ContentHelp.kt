@@ -17,8 +17,8 @@ internal fun duplicateTitleEnd(text: String, book: String, title: String, flexib
     val end = NativeCore.titleEnd(
         text.toCharArray(), book.toCharArray(), title.toCharArray(), flexible, unicodeSpaces
     )
-    // The Android pattern resolves ambiguous punctuation and device-specific Unicode classes.
-    return if (end == -2) platformTitleEnd(text, book, title, flexible) else end
+    check(end >= -1) { "无法识别章节标题" }
+    return end
 }
 
 internal fun normalizeRuleLines(text: String): String {

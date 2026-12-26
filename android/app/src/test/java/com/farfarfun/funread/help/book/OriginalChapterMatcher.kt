@@ -7,6 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal object OriginalChapterMatcher {
+    private val titles = OriginalChapterTitles()
     private val jaccardSimilarity by lazy {
         JaccardSimilarity()
     }
@@ -22,8 +23,8 @@ internal object OriginalChapterMatcher {
     ): Int {
         if (oldDurChapterIndex <= 0) return 0
         if (newChapterList.isEmpty()) return oldDurChapterIndex
-        val oldChapterNum = platformChapterNumber(oldDurChapterName)
-        val oldName = getPureChapterName(oldDurChapterName)
+        val oldChapterNum = titles.number(oldDurChapterName)
+        val oldName = titles.name(oldDurChapterName)
         val newChapterSize = newChapterList.size
         val durIndex =
             if (oldChapterListSize == 0) oldDurChapterIndex
@@ -35,7 +36,7 @@ internal object OriginalChapterMatcher {
         var newNum = 0
         if (oldName.isNotEmpty()) {
             for (i in min..max) {
-                val newName = getPureChapterName(newChapterList[i].title)
+                val newName = titles.name(newChapterList[i].title)
                 val temp = jaccardSimilarity.apply(oldName, newName)
                 if (temp > nameSim) {
                     nameSim = temp
@@ -45,7 +46,7 @@ internal object OriginalChapterMatcher {
         }
         if (nameSim < 0.96 && oldChapterNum > 0) {
             for (i in min..max) {
-                val temp = platformChapterNumber(newChapterList[i].title)
+                val temp = titles.number(newChapterList[i].title)
                 if (temp == oldChapterNum) {
                     newNum = temp
                     newIndex = i

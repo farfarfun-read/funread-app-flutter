@@ -1,6 +1,6 @@
 use crate::api::content::*;
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JIntArray, JObject};
+use jni::objects::{JCharArray, JClass, JIntArray, JObject, JValue};
 use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
@@ -60,9 +60,16 @@ pub(crate) fn transform(env: JNIEnv, input: JCharArray, f: fn(&[u16]) -> Vec<u16
     result.unwrap_or(ptr::null_mut())
 }
 
+pub(crate) fn character_type(env: &mut JNIEnv, character: &JClass, c: char) -> Option<i32> {
+    env.call_static_method(character, "getType", "(I)I", &[JValue::Int(c as i32)])
+        .ok()?
+        .i()
+        .ok()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_titleEnd(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
     book: JCharArray,
@@ -74,7 +81,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_titleEnd(
         let text = read(&env, &input)?;
         let book = read(&env, &book)?;
         let title = read(&env, &title)?;
-        duplicate_title(&text, &book, &title, flexible != 0, unicode != 0)
+        let character = env.find_class("java/lang/Character").ok()?;
+        duplicate_title(&text, &book, &title, flexible != 0, unicode != 0, |c| {
+            character_type(&mut env, &character, c)
+        })
     })();
     result.unwrap_or(-2)
 }
@@ -107,11 +117,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileCredits(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    extra_breaks: jboolean,
 ) -> jintArray {
     let result = (|| {
-        let fields = file_credits(&read(&env, &input)?)?;
+        let fields = file_credits(&read(&env, &input)?, extra_breaks != 0);
+        let fields = fields.as_slice().as_flattened();
         let array = env.new_int_array(fields.len() as i32).ok()?;
-        env.set_int_array_region(&array, 0, &fields).ok()?;
+        env.set_int_array_region(&array, 0, fields).ok()?;
         Some(array.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

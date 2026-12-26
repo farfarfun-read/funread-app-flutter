@@ -73,9 +73,19 @@ internal fun offlineSource(): String = runBlocking(IO) {
             result.appendLine(chapter.getAbsoluteURL())
         }
     }
+    // The original APK has a second, defaulted Regex argument.
+    val legacyFormat = HtmlFormatter::class.java.declaredMethods.firstOrNull { it.name == "format\$default" }
     for (raw in listOf("<p>雪&nbsp;&nbsp;风</p>尾", "<h１>标题</h１>甲", " <img src='a.jpg'>",
-        "\u3000<br/>甲&thinsp;\u200d乙\r\n \t丁", "A<!--<p>-->B", "　", "\n\n", "a\u0085\n\u2028b")) {
-        result.appendLine(listOf(HtmlFormatter.format(raw), HtmlFormatter.formatKeepImg(raw)))
+        "\u3000<br/>甲&thinsp;\u200d乙\r\n \t丁", "A<!--<p>-->B", "　", "\n\n", "a\u0085\n\u2028b",
+        "甲<h٢>乙</h𝟙>丙<hr>丁", "<h²>甲</hⅣ>乙", "甲<h\u200D２>乙</h&zwj;２>丙",
+        "\uD800<b>雪</b><img alt='\uDC00'>", "<h\uD800>甲</h\uDC00>")) {
+        val plain = if (legacyFormat == null) {
+            HtmlFormatter.format(raw)
+        } else {
+            legacyFormat.invoke(null, HtmlFormatter, raw, null, 2, null) as String
+        }
+        // A UTF-8 snapshot would replace lone surrogates.
+        result.appendLine(listOf(plain, HtmlFormatter.formatKeepImg(raw)).map { text -> text.map { it.code } })
     }
     for (label in listOf("雪　作者：甲", "作者：　甲 著", " 作\t者:乙", "山 张三 著", "作者传", "　甲 作 者\u2028乙")) {
         result.appendLine(listOf(BookHelp.formatBookName(label), BookHelp.formatBookAuthor(label)))
@@ -91,6 +101,9 @@ internal fun offlineSource(): String = runBlocking(IO) {
         "@PUT:{more:'@CSS:b@text'}@get:{more}", "@put:{\"dup\":\"@CSS:b@text\"}@put:{\"dup\":\"@CSS:i@text\"}@get:{dup}",
         "tag.article[-1:0]@tag.b@text", "tag.article[!1]@tag.i@text", "tag.article.2:0@tag.b@text")) {
         result.appendLine(listOf(rule, analyzer.getString(rule)))
+    }
+    for (rule in listOf("\$１", "\$1٢", "\$𝟙", "##\$𝟙", "{{'\$𝟙'}}", "@get:{marker}\$２")) {
+        result.appendLine(runCatching { analyzer.getString(rule) }.getOrElse { it.javaClass.name })
     }
     val url = AnalyzeUrl(query, source = source, ruleData = data)
     for (rule in listOf("@CSS:b@text%%i@text", "//b/text()%%//i/text()", "tag.a@href%%tag.b@text")) {
@@ -117,6 +130,11 @@ internal fun offlineSource(): String = runBlocking(IO) {
     assertEquals("$origin/toc", book.tocUrl)
     result.appendLine(listOf(book.name, book.author, book.intro, book.tocUrl))
 
+    val chapterNames = listOf("第12章 山", "第六回 [附]𠮷雪", "第2节 甲:乙", "第三话 雪", "第7章 终")
+    val chapters = chapterNames.map { BookChapter(title = it) }
+    for (title in listOf("第١２章 旧", "第𝟙话 𠮷雪", "1、2、甲:乙", "第\u00a0七章 旧", "𠮷雪", "[注]雪（终）")) {
+        result.appendLine(BookHelp.getDurChapter(2, title, chapters, chapters.size))
+    }
     val toc = """{"items":[{"name":"旧标题","link":"/1"},{"name":"第二章","link":"/2"},
         {"name":"第一章","link":"/1"},{"name":"第三章","link":"/3"}]}"""
     for (inverse in listOf(false, true)) for (reverse in listOf(false, true)) {

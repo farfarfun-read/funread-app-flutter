@@ -187,7 +187,7 @@ mod tests {
         record[4..8].copy_from_slice(&24u32.to_be_bytes());
         record[8..12].copy_from_slice(&24u32.to_be_bytes());
         record[12..16].copy_from_slice(&1048u32.to_be_bytes());
-        for bytes in record[24..1048].chunks_exact_mut(4) {
+        for bytes in record[24..1048].as_chunks_mut::<4>().0 {
             bytes.copy_from_slice(&prefix.to_be_bytes());
         }
         record

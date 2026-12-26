@@ -63,7 +63,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.InputStream
-import java.util.regex.Pattern
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -71,13 +70,6 @@ import kotlin.coroutines.coroutineContext
  * 支持在线文件(txt epub umd 压缩文件 本地文件
  */
 object LocalBook {
-
-    private val nameAuthorPatterns = arrayOf(
-        Pattern.compile("(.*?)《([^《》]+)》.*?作者：(.*)"),
-        Pattern.compile("(.*?)《([^《》]+)》(.*)"),
-        Pattern.compile("(^)(.+) 作者：(.+)$"),
-        Pattern.compile("(^)(.+) by (.+)$")
-    )
 
     @Throws(FileNotFoundException::class, SecurityException::class)
     fun getBookInputStream(book: Book): InputStream = openBook(book) { it.inputStream(appCtx) }
@@ -269,17 +261,8 @@ object LocalBook {
             }
         }
         if (name.isBlank()) {
-            val fields = fileCredits(tempFileName)
-            if (fields == null) {
-                for (pattern in nameAuthorPatterns) {
-                    pattern.matcher(tempFileName).takeIf { it.find() }?.run {
-                        val credit = group(1).orEmpty() + group(3).orEmpty()
-                        return group(2)!! to BookHelp.formatBookAuthor(credit)
-                    }
-                }
-            } else if (fields.isNotEmpty()) {
-                val credit = tempFileName.take(fields[0]) + tempFileName.substring(fields[3])
-                return tempFileName.substring(fields[1], fields[2]) to BookHelp.formatBookAuthor(credit)
+            fileCredits(tempFileName)?.let { (title, credit) ->
+                return title to BookHelp.formatBookAuthor(credit)
             }
             name = BookHelp.formatBookName(tempFileName)
             author = BookHelp.formatBookAuthor(tempFileName.replace(name, ""))
