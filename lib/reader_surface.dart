@@ -98,13 +98,13 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
           ));
           unawaited(notice.closed.then((_) { _showingNotice = false; }));
         }
-        return;
+        return null;
       }
       if (call.method == 'turn' && _frame != null) {
         setState(() => _frame = {..._frame!, 'turn': call.arguments});
-        return;
+        return null;
       }
-      if (call.method != 'frame') return;
+      if (call.method != 'frame') return null;
       final data = call.arguments as Map;
       final decor = data['decor'] as Map?;
       if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
@@ -123,13 +123,13 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
       }
       final font = data['font'] as int;
       setState(() => _frame = data);
-      if (font == _font) return;
+      if (font == _font) return null;
       _font = font;
       _family = null;
-      if (font == 0) return;
+      if (font == 0) return null;
       try {
         final bytes = await _channel.invokeMethod<Uint8List>('font', font);
-        if (bytes == null || !mounted || _font != font) return;
+        if (bytes == null || !mounted || _font != font) return null;
         final family = 'ReaderFont$font';
         final loader = FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)));
         await loader.load();
@@ -137,6 +137,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
       } on PlatformException catch (error) {
         debugPrint('Reader font unavailable ${error.code}');
       }
+      return null;
     });
     _channel.invokeMethod<void>('ready');
   }

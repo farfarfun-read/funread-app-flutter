@@ -91,6 +91,8 @@ internal object NativeCore {
     external fun socketFields(payload: ByteArray): Array<String?>?
     external fun assetPath(path: CharArray): CharArray?
     external fun assetMime(extension: ByteArray): String?
+    external fun chinese(text: CharArray, traditional: Boolean, load: () -> ByteArray): CharArray?
+    external fun clearChinese()
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
     external fun escapeFields(input: CharArray): ByteArray?

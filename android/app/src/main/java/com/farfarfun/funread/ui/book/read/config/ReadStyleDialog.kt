@@ -23,7 +23,6 @@ import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.windowSize
-import com.github.liuyueyi.quick.transfer.constants.TransType
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,7 +128,7 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
                         }
                         else -> {
                             AppConfig.chineseConverterType = index
-                            ChineseUtils.unLoad(*TransType.entries.toTypedArray())
+                            ChineseUtils.clear()
                             postEvent(EventBus.UP_CONFIG, arrayListOf(5))
                         }
                     }

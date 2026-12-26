@@ -6,6 +6,7 @@ mod bookmarks;
 pub(crate) mod books;
 pub(crate) mod cache;
 pub(crate) mod chapters;
+pub(crate) mod chinese;
 pub(crate) mod complete;
 pub(crate) mod content;
 pub(crate) mod database;

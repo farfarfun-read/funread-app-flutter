@@ -169,6 +169,10 @@ internal fun offlineScript(): String = buildString {
         record("t2s") { js.t2s(text) }
         record("s2t") { js.s2t(text) }
     }
+    for (text in listOf("槃 機車 離線 純文字檔案 奇幻魔法Melody 書 𠗣", "干杯 干部 发型 发现 㓆")) {
+        record("rhino.t2s.words") { analyzer.evalJS("java.t2s(result)", text).toString() }
+        record("rhino.s2t.words") { analyzer.evalJS("java.s2t(result)", text).toString() }
+    }
     record("toNumChapter(null)") { js.toNumChapter(null) }
     for (title in listOf("第章", "第章第十章", "序😀第－００３章 续", "第\n第七章", "第章章",
         "第 章", "第١章", "第١\u00a0２章", "第𝟙章", "第1\u000b２章第三章", "第1\u000c２章",

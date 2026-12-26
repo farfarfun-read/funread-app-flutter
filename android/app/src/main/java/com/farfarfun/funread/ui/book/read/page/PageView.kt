@@ -135,7 +135,8 @@ class PageView(context: Context) : FrameLayout(context) {
         }
         val rows = slots.mapIndexedNotNull { i, slot ->
             val header = i < 3
-            if (slot.tag == null || (if (header) !showHeader else !showFooter)) return@mapIndexedNotNull null
+            val shown = if (header) showHeader else showFooter
+            if (slot.tag == null || !shown) return@mapIndexedNotNull null
             val row = if (header) headerRow else footerRow
             val start = if (header) headerStart else height - footerEnd - row
             val top = start + (row - slot.height + 1) / 2

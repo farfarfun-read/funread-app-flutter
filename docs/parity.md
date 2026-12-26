@@ -615,7 +615,7 @@
 
 [c96aa69 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49204762661) 中原版三轮与升级版一轮的 encoding.txt 各 492 行且差异为空，包含 22 个成功的 Rhino 调用。此轮 WebSocket 回复关闭帧时报 Broken pipe，脚本报告此前已完整写入。下方 14 项和下一节 2 项勾选范围为 [OfflineScript.kt](../android/app/src/androidTest/java/com/farfarfun/funread/OfflineScript.kt) 中直接调用与 Rhino 的全部对应重载，含编码、解码、转义、相对地址、简繁、章节数字和 HTML 样本。未覆盖全部字符集、语言环境和脚本。
 
-字节与字符串转换、简繁字典、Rhino 和非标准编码兼容路径仍依赖 Android。[8d415b3 覆盖升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 增加时间函数的 Rhino 调用，直接对照包含负时间、跨 2038 年、三个时区偏移和错误格式。
+简繁转换由 Rust 处理，Android 提供字典资源。字节与字符串转换、Rhino 和非标准编码仍依赖 Android。[8d415b3 覆盖升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49207624091) 增加时间函数的 Rhino 调用，直接对照包含负时间、跨 2038 年、三个时区偏移和错误格式。
 
 [40c2b80 的 API 35 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49212096324) 四轮各 619 行，增加文件读取、目录文本拼接、删除、ZIP 字节和文本共六项，含 Rhino 调用、GBK、非法字符集、缺失路径、越界拒绝、删除结果及 ZIP 偶数项被跳过的兼容行为。文件及归档仍用原实现。Rhino 中 getFile 返回空值，importScript 只覆盖本地脚本，这两项未勾选。
 

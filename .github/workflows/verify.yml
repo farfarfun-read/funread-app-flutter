@@ -179,6 +179,14 @@ jobs:
           ./gradlew ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} --stacktrace --continue --build-cache \
             :app:assembleAppDebug :app:assembleAppDebugAndroidTest :app:testAppDebugUnitTest \
             :modules:rhino:testDebugUnitTest :app:signingReport | tee "$RUNNER_TEMP/build.log"
+      - name: Check Kotlin independently if Flutter compilation blocked Gradle
+        if: ${{ !cancelled() && steps.build.outcome == 'failure' }}
+        working-directory: android
+        run: |
+          if grep -Fq ':app:compileFlutterBuildAppDebug FAILED' "$RUNNER_TEMP/build.log"; then
+            ./gradlew --continue --build-cache -x :app:compileFlutterBuildAppDebug \
+              :app:compileAppDebugKotlin :app:compileAppDebugUnitTestKotlin :app:compileAppDebugAndroidTestKotlin
+          fi
       - name: Check packaged offline web assets and native libraries
         id: packaged
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
@@ -206,6 +214,13 @@ jobs:
           done
           if grep -Fq '/libVkLayer_khronos_validation.so' "$RUNNER_TEMP/apk.txt"; then
             echo "Unexpected Vulkan validation layer in the debug APK" >&2
+            exit 1
+          fi
+          for table in s2t t2s; do
+            unzip -p "$apk" "assets/chinese/$table.txt" | cmp - "android/app/src/main/assets/chinese/$table.txt"
+          done
+          if grep -Eq '^tc/(s2t|t2s|t2hk|t2tw)\.txt$' "$RUNNER_TEMP/apk.txt"; then
+            echo 'Duplicate conversion tables in the runtime classpath' >&2
             exit 1
           fi
           for abi in arm64-v8a armeabi-v7a; do

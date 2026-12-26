@@ -10,7 +10,6 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.StrictMode
-import com.github.liuyueyi.quick.transfer.constants.TransType
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.jeremyliao.liveeventbus.logger.DefaultLogger
 import com.script.rhino.ReadOnlyJavaObject
@@ -133,12 +132,8 @@ class App : Application() {
             //初始化简繁转换引擎
             launch {
                 when (AppConfig.chineseConverterType) {
-                    1 -> {
-                        ChineseUtils.fixT2sDict()
-                        ChineseUtils.preLoad(true, TransType.TRADITIONAL_TO_SIMPLE)
-                    }
-
-                    2 -> ChineseUtils.preLoad(true, TransType.SIMPLE_TO_TRADITIONAL)
+                    1 -> ChineseUtils.t2s("")
+                    2 -> ChineseUtils.s2t("")
                 }
             }
             //同步阅读记录
@@ -156,6 +151,7 @@ class App : Application() {
             Artwork.clearFailures()
         }
         if (level >= TRIM_MEMORY_MODERATE) {
+            ChineseUtils.clear()
             clearProxyClientCache()
         }
     }

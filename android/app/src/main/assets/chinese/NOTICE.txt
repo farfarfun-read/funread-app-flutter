@@ -1,0 +1,5 @@
+s2t.txt and t2s.txt are the unmodified simplified and traditional Chinese
+conversion tables from YiHui's quick-chinese-transfer 0.2.16, tc/ directory.
+https://github.com/liuyueyi/quick-chinese-transfer/tree/8ec3ef70b10039222602e5ca6412c6cae0beb291
+The upstream pom.xml declares the Apache License, Version 2.0 (LICENSE.txt).
+FunRead applies its reading-specific exclusions in memory.

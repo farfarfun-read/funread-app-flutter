@@ -5,6 +5,40 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chinese(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    traditional: jboolean,
+    load: JObject,
+) -> jcharArray {
+    let result = (|| {
+        let text = read(&env, &input)?;
+        let converted = crate::api::chinese::convert(&text, traditional != 0, || {
+            let raw = env
+                .call_method(&load, "invoke", "()Ljava/lang/Object;", &[])
+                .ok()?
+                .l()
+                .ok()?;
+            env.convert_byte_array(jni::objects::JByteArray::from(raw))
+                .ok()
+        })?;
+        let chars = env.new_char_array(converted.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&chars, 0, &converted).ok()?;
+        Some(chars.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clearChinese(
+    _env: JNIEnv,
+    _object: JObject,
+) {
+    crate::api::chinese::clear();
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFlag(
     env: JNIEnv,
     _object: JObject,

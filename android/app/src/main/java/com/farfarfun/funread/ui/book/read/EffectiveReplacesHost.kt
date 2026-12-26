@@ -8,7 +8,6 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.utils.ChineseUtils
-import com.github.liuyueyi.quick.transfer.constants.TransType
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.R
@@ -52,7 +51,7 @@ abstract class EffectiveReplacesHost(layout: Int) : BaseDialogFragment(layout) {
             if (view !== owner || ReadBook.book !== book || index !in modes.indices) return@chooseOption
             if (AppConfig.chineseConverterType != index) {
                 AppConfig.chineseConverterType = index
-                ChineseUtils.unLoad(*TransType.entries.toTypedArray())
+                ChineseUtils.clear()
                 isEdit = true
             }
         }

@@ -156,6 +156,7 @@ androidComponents {
 
 dependencies {
     coreLibraryDesugaring(libs.desugar)
+    testImplementation(libs.quick.chinese.transfer.core)
     testImplementation(libs.junit)
     androidTestImplementation(libs.bundles.androidTest)
 
@@ -228,9 +229,6 @@ dependencies {
 
     //apache
     implementation(libs.commons.text)
-
-    //转换繁体
-    implementation(libs.quick.chinese.transfer.core)
 
     //加解密类库,有些书源使用
     //noinspection GradleDependency,GradlePackageUpdate
