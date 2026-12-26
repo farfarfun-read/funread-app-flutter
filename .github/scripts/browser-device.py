@@ -438,9 +438,29 @@ try:
         ports.append(port + 1)
     exercise(f"http://127.0.0.1:{port}", metadata[2] if phase != "screens" else None)
 finally:
-    for local in ports:
-        adb("forward", "--remove", f"tcp:{local}")
-    adb("shell", "run-as", app, "touch", "files/ci-browser-finished")
-    test.wait(timeout=45)
-    print(log.read_text())
-assert test.returncode == 0 and "OK (1 test)" in log.read_text()
+    # A disconnected emulator can drop individual forwards. Still signal the
+    # fixture and collect its output without replacing the browser traceback.
+    replay_failed = sys.exc_info()[0] is not None
+    failures = []
+    commands = [("forward", "--remove", f"tcp:{local}") for local in ports]
+    commands.append(("shell", "run-as", app, "touch", "files/ci-browser-finished"))
+    for command in commands:
+        try:
+            adb(*command)
+        except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+            failures.append(error)
+    try:
+        test.wait(timeout=45)
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append(error)
+    try:
+        result = log.read_text()
+        print(result, flush=True)
+        if test.returncode != 0 or "OK (1 test)" not in result:
+            failures.append(AssertionError(f"BrowserParityTest did not pass (exit {test.returncode})"))
+    except (OSError, UnicodeError) as error:
+        failures.append(error)
+    for failure in failures:
+        print(f"{phase} device cleanup: {failure}", file=sys.stderr)
+    if failures and not replay_failed:
+        raise failures[0]

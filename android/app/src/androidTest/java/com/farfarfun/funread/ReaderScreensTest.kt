@@ -92,6 +92,7 @@ import com.farfarfun.funread.ui.book.search.SearchScopeDialog
 import com.farfarfun.funread.ui.book.searchContent.SearchContentActivity
 import com.farfarfun.funread.ui.book.toc.TocActivity
 import com.farfarfun.funread.ui.main.MainActivity
+import com.farfarfun.funread.ui.main.MainPane
 import com.farfarfun.funread.api.BookmarkApi
 import com.farfarfun.funread.api.ReadRecordApi
 import com.farfarfun.funread.api.RssFavoritesApi
@@ -1112,6 +1113,23 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun importedSourceDraftKeepsHiddenFieldsWithoutClaimingAnExistingRow() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val books = com.farfarfun.funread.ui.book.source.edit.BookSourceEditViewModel(app)
+        val feeds = com.farfarfun.funread.ui.rss.source.edit.RssSourceEditViewModel(app)
+        val book = kotlinx.coroutines.CompletableDeferred<BookSource>()
+        val feed = kotlinx.coroutines.CompletableDeferred<RssSource>()
+        books.importSource("""{"bookSourceName":"雪","exploreScreen":"keep"}""") { book.complete(it) }
+        feeds.importSource("""{"sourceName":"雨","loginCheckJs":"keep"}""") { feed.complete(it) }
+        kotlinx.coroutines.withTimeout(10000) {
+            check(book.await() === books.draftSource && feed.await() === feeds.draftSource)
+        }
+        check(books.source == null && feeds.source == null)
+        assertEquals("keep", books.draftSource?.exploreScreen)
+        assertEquals("keep", feeds.draftSource?.loginCheckJs)
+    }
+
+    @Test
     fun filePicker() {
         filePickerFixture {}
     }
@@ -1576,7 +1594,7 @@ class ReaderScreensTest {
     }
 
     @Test
-    fun subscriptionsOnMainPager() {
+    fun subscriptionsAndShelfShareMainEngine() {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("fixture") == "clean")
         val source = RssSource(
             sourceUrl = "https://farfarfun-read.github.io/funread-cache/test-${System.nanoTime()}",
@@ -1621,9 +1639,11 @@ class ReaderScreensTest {
                 expectVisible("CI-Shelf", "Local Author", "Offline Chapter", absent = "37")
                 for (save in listOf(false, true)) {
                     scenario.onActivity { activity ->
-                        activity.supportFragmentManager.fragments
-                            .filterIsInstance<com.farfarfun.funread.ui.main.bookshelf.BaseBookshelfFragment>()
-                            .first { it.isVisible }.configBookshelf()
+                        val pane = activity.supportFragmentManager.fragments.filterIsInstance<MainPane>().single()
+                        val tabs = pane.childFragmentManager.fragments
+                        assertEquals(4, tabs.size)
+                        check(tabs.all { it.view == null })
+                        checkNotNull(pane.shelf).also { check(it.isResumed) }.configBookshelf()
                     }
                     expectVisible(context.getString(R.string.bookshelf_layout), showUnread)
                     expectUnreadSwitch(false)
@@ -1645,7 +1665,14 @@ class ReaderScreensTest {
                 clickLabel(context.getString(R.string.my))
                 expectVisible(context.getString(R.string.book_source_manage), context.getString(R.string.theme_mode))
                 clickLabel(context.getString(R.string.rss))
-                expectVisible("CI-Edited")
+                expectVisible("CI-Edited", absent = "CI-Shelf")
+                scenario.recreate()
+                expectVisible("CI-Edited", absent = "CI-Shelf")
+                scenario.onActivity {
+                    assertEquals(2, it.selectedPage)
+                    it.onBackPressedDispatcher.onBackPressed()
+                }
+                expectVisible("CI-Shelf", "37", absent = "CI-Edited")
             }
         } finally {
             appDb.bookDao.delete(book)
@@ -1975,12 +2002,10 @@ class ReaderScreensTest {
                 expectVisible("RSS-Gamma", "Recent", "Other")
                 scenario.recreate()
                 expectVisible("RSS-Gamma", "Recent", "Other")
-                scenario.onActivity {
-                    val pager = checkNotNull(it.findViewById<androidx.viewpager.widget.ViewPager>(R.id.view_pager))
-                    assertEquals(1, pager.currentItem)
-                    pager.setCurrentItem(0, false)
-                }
-                expectVisible("RSS-Alpha")
+                scenario.onActivity { assertEquals(1, it.selectedTab) }
+                clickLabel("Recent")
+                expectVisible("RSS-Alpha", absent = "RSS-Gamma")
+                scenario.onActivity { assertEquals(0, it.selectedTab) }
                 clickLabel("Other")
                 expectVisible("RSS-Gamma")
             }

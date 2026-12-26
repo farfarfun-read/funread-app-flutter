@@ -666,7 +666,7 @@ internal fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value:
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val deadline = SystemClock.elapsedRealtime() + 10000
     while (field("") == null && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
-    changeField("", value)
+    changeFieldAndWait("", value)
     instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_ENTER)
 }
 

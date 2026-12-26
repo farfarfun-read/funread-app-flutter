@@ -1609,14 +1609,7 @@ class UpgradeParityTest {
                                 clickLabel(old.title)
                                 expectVisible(context.getString(R.string.edit), old.title)
                                 if (old === chapter) screenshot("chapterTitle")
-                                focusField(old.title)
-                                instrumentation.uiAutomation.waitForIdle(300, 5000)
-                                changeField(old.title, new.title)
-                                // ACTION_SET_TEXT can update the virtual node before the editor consumes it.
-                                instrumentation.uiAutomation.waitForIdle(300, 5000)
-                                val input = checkNotNull(field(new.title)) { "Chapter title reverted after input" }
-                                check(input.refresh())
-                                assertEquals(new.title, input.text.toString())
+                                changeFieldAndWait(old.title, new.title)
                                 clickLabel(context.getString(android.R.string.ok), ignoreCase = true)
                                 val savedBy = SystemClock.elapsedRealtime() + 10000
                                 while (appDb.bookChapterDao.getChapter(url, 0)?.title != new.title &&
@@ -1675,6 +1668,19 @@ internal fun changeField(value: String, updated: String) {
         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
     }))
     expectVisible(updated)
+}
+
+// ACTION_SET_TEXT can update a virtual node before the editor consumes it.
+// A matching list row is not evidence that the input has changed.
+internal fun changeFieldAndWait(value: String, updated: String) {
+    val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+    focusField(value)
+    ui.waitForIdle(300, 5000)
+    changeField(value, updated)
+    ui.waitForIdle(300, 5000)
+    val input = checkNotNull(field(updated)) { "Field reverted after input" }
+    check(input.refresh())
+    assertEquals(updated, input.text.toString())
 }
 
 internal fun field(value: String): AccessibilityNodeInfo? {

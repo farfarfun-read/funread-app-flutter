@@ -1,6 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
+mod record;
+pub(crate) use record::BookProgress;
+
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
 pub(crate) enum Action {
@@ -134,9 +137,38 @@ pub(crate) fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> 
     f64::from(completed) + f64::from(current) / f64::from(count)
 }
 
-// Keep v1.3.1's upper-bound-only check even for imported progress.
+pub(crate) fn same_book(remote: (&[u8], &[u8]), local: (&[u8], &[u8])) -> bool {
+    remote == local
+}
+
+// Initial layout can update time/title without moving the reader. The live
+// view and its saved book may have different starting positions.
+pub(crate) fn current_request(
+    saved: (i32, i32),
+    snapshot: (i32, i32),
+    reader: (i32, i32),
+    initial: (i32, i32),
+) -> bool {
+    saved == snapshot && reader == initial
+}
+
+fn valid_position((chapter, position): (i32, i32)) -> bool {
+    chapter >= 0 && position >= 0
+}
+
+// ProgressWrite ordinal: ignore, update position, look up and refresh the title.
+pub(crate) fn progress_write(previous: i32, next: (i32, i32), refresh: bool) -> i32 {
+    if !valid_position(next) {
+        0
+    } else if refresh || previous != next.0 {
+        2
+    } else {
+        1
+    }
+}
+
 pub(crate) fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i32 {
-    if remote.0 >= chapters {
+    if !valid_position(remote) || remote.0 >= chapters {
         0
     } else if remote.0 != local.0 {
         2
@@ -145,10 +177,15 @@ pub(crate) fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i3
     }
 }
 
-pub(crate) fn file_name(key: &[u16]) -> Vec<u16> {
-    let mut name = Vec::with_capacity(key.len() + 5);
+pub(crate) fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
+    let mut name = Vec::with_capacity(title.len() + author.len() + 6);
     let hex = b"0123456789ABCDEF";
-    for &unit in key {
+    for unit in title
+        .iter()
+        .copied()
+        .chain([u16::from(b'_')])
+        .chain(author.iter().copied())
+    {
         // v1.3.1 replaces invalid filename characters before escaping URL delimiters.
         match u8::try_from(unit) {
             Ok(ch) if br#"\/:*?"<>|"#.contains(&ch) => name.push(b'_' as u16),
@@ -243,7 +280,7 @@ pub(crate) fn downloads(files: Vec<DavRow>, books: &[DavRow]) -> Vec<i32> {
     let files: HashMap<_, _> = files.into_iter().collect();
     let mut pending = Vec::new();
     for (i, (key, time)) in books.iter().enumerate() {
-        if files.get(&file_name(key)).is_some_and(|t| t > time) {
+        if files.get(key).is_some_and(|t| t > time) {
             pending.push(i as i32);
         }
     }
@@ -357,7 +394,7 @@ mod tests {
         let row = |s: &str, time| (s.encode_utf16().collect::<Vec<_>>(), time);
         let files = vec![row("backup1", 2), row("backup2", 2), row("x.json", 3)];
         assert_eq!(latest_backup(&files), 1);
-        assert_eq!(downloads(files, &[row("x", 3), row("x", 2)]), [1]);
+        assert_eq!(downloads(files, &[row("x.json", 3), row("x.json", 2)]), [1]);
         assert_eq!(latest_backup(&[]), -1);
     }
 
@@ -380,8 +417,9 @@ mod tests {
 
     #[test]
     fn keep_utf16_and_do_not_reescape_generated_percent_signs() {
-        let input: Vec<_> = "😀/书 %20_#A+B".encode_utf16().collect();
-        let actual = String::from_utf16(&file_name(&input)).unwrap();
+        let title: Vec<_> = "😀/书 %20".encode_utf16().collect();
+        let author: Vec<_> = "#A+B".encode_utf16().collect();
+        let actual = String::from_utf16(&file_name(&title, &author)).unwrap();
         assert_eq!(actual, "😀_书%20%2520_%23A%2BB.json");
     }
 }

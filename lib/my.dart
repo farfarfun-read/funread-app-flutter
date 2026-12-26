@@ -12,7 +12,10 @@ class MyScreen extends StatefulWidget {
   State<MyScreen> createState() => _MyScreenState();
 }
 
-class _MyScreenState extends State<MyScreen> {
+class _MyScreenState extends State<MyScreen> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   Map<dynamic, dynamic>? _config;
   Map<dynamic, dynamic>? _service;
   String? _theme;
@@ -167,6 +170,7 @@ class _MyScreenState extends State<MyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_config == null) {
       return Center(child: _failed
           ? IconButton(onPressed: _load, icon: const Icon(Icons.refresh))

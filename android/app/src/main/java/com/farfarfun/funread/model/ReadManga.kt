@@ -294,9 +294,7 @@ object ReadManga : CoroutineScope by MainScope() {
 
     fun setProgress(progress: BookProgress) {
         val targetBook = book ?: return
-        if (progress.name != targetBook.name || progress.author != targetBook.author ||
-            progress.durChapterIndex !in 0 until chapterSize || progress.durChapterPos < 0) return
-        val target = progress.target(durChapterIndex, durChapterPos, chapterSize)
+        val target = progress.target(targetBook, durChapterIndex, durChapterPos, chapterSize)
         if (target != ProgressTarget.UNCHANGED) {
             mCallback?.showLoading()
             if (target == ProgressTarget.POSITION) {

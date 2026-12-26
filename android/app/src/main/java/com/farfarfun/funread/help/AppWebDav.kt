@@ -19,7 +19,6 @@ import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.isJson
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
@@ -216,24 +215,19 @@ object AppWebDav {
         toast: Boolean = false,
         onSuccess: (() -> Unit)? = null
     ) {
-        val authorization = authorization ?: return
-        if (!AppConfig.syncBookProgress) return
-        if (!NetworkUtils.isAvailable()) return
-        try {
-            val bookProgress = BookProgress(book)
-            val key = book.bookUrl
-            val source = book.origin
-            val url = getProgressUrl(bookProgress.name, bookProgress.author)
-            WebDav(url, authorization).upload(bookProgress.uploadBytes(), "application/json")
-            currentCoroutineContext().ensureActive()
-            if (book.markProgressSynced(key, source, bookProgress)) onSuccess?.invoke()
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("上传进度失败\n${e.localizedMessage}", e, toast)
+        val snapshot = BookProgress(book)
+        val key = book.bookUrl
+        val source = book.origin
+        uploadBookProgress(snapshot, toast) {
+            if (book.markProgressSynced(key, source, snapshot)) onSuccess?.invoke()
         }
     }
 
-    suspend fun uploadBookProgress(bookProgress: BookProgress, onSuccess: (() -> Unit)? = null) {
+    suspend fun uploadBookProgress(
+        bookProgress: BookProgress,
+        toast: Boolean = false,
+        onSuccess: (() -> Unit)? = null
+    ) {
         try {
             val authorization = authorization ?: return
             if (!AppConfig.syncBookProgress) return
@@ -244,7 +238,7 @@ object AppWebDav {
             onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            AppLog.put("上传进度失败\n${e.localizedMessage}", e)
+            AppLog.put("上传进度失败\n${e.localizedMessage}", e, toast)
         }
     }
 
@@ -262,10 +256,8 @@ object AppWebDav {
             if (error.statusCode == 404) return null
             throw error
         }
-        val json = String(bytes)
-        require(json.isJson()) { "阅读进度格式错误" }
-        val progress = BookProgress.decode(json).getOrThrow()
-        require(progress.name == book.name && progress.author == book.author) { "阅读进度与书籍不匹配" }
+        val progress = BookProgress.decode(String(bytes)).getOrThrow()
+        require(progress.matches(book)) { "阅读进度与书籍不匹配" }
         return progress
     }
 

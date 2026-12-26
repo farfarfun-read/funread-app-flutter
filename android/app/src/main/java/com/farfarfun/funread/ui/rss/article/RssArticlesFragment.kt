@@ -1,12 +1,11 @@
 package com.farfarfun.funread.ui.rss.article
 
 import android.os.Bundle
-import android.view.View
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.ReaderTab
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
@@ -20,9 +19,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
-class RssArticlesFragment() : ReaderPane("articles") {
+class RssArticlesFragment() : ReaderTab() {
     constructor(sortName: String, sortUrl: String) : this() {
-        requireArguments().apply {
+        arguments = Bundle().apply {
             putString("sortName", sortName)
             putString("sortUrl", sortUrl)
         }
@@ -34,7 +33,6 @@ class RssArticlesFragment() : ReaderPane("articles") {
     private var ready = false
     private var initial = true
 
-    override fun shouldAttachEngineToActivity() = false
     override val labels = mapOf("end" to R.string.bottom_line, "error" to R.string.error)
 
     override fun settings() = buildMap<String, Any> {
@@ -57,12 +55,12 @@ class RssArticlesFragment() : ReaderPane("articles") {
         if (ready) channel.invokeMethod("state", state())
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         model.init(arguments, host.feed)
-        model.state.observe(viewLifecycleOwner) { publish() }
+        model.state.observe(this) { publish() }
         host.feed?.let { feed ->
-            viewLifecycleOwner.lifecycleScope.launch {
+            lifecycleScope.launch {
                 feed.rows(model.sortName).catch {
                     AppLog.put("订阅文章界面获取数据失败\n${it.localizedMessage}", it)
                 }.flowOn(IO).collect {
@@ -82,9 +80,9 @@ class RssArticlesFragment() : ReaderPane("articles") {
         }
     }
 
-    override fun onDestroyView() {
+    override fun onDestroy() {
         ready = false
-        super.onDestroyView()
+        super.onDestroy()
     }
 
     private fun refresh() {

@@ -14,7 +14,6 @@ import android.view.View.INVISIBLE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.EdgeEffect
 import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -29,7 +28,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
 import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
-import androidx.viewpager.widget.ViewPager
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.TintHelper
 import splitties.systemservices.inputMethodManager
@@ -80,19 +78,6 @@ fun View.applyBackgroundTint(
         setBackgroundColor(color)
     } else {
         TintHelper.setTintAuto(this, color, true, isDark)
-    }
-}
-
-fun ViewPager.setEdgeEffectColor(@ColorInt color: Int) {
-    try {
-        val clazz = ViewPager::class.java
-        for (name in arrayOf("mLeftEdge", "mRightEdge")) {
-            val field = clazz.getDeclaredField(name)
-            field.isAccessible = true
-            val edge = field.get(this)
-            (edge as EdgeEffect).color = color
-        }
-    } catch (ignored: Exception) {
     }
 }
 

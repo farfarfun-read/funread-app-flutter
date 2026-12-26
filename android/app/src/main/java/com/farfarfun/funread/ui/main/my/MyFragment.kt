@@ -31,11 +31,7 @@ import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import io.flutter.plugin.common.MethodCall
 
-class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChangeListener {
-    constructor(position: Int) : this() {
-        requireArguments().putInt("position", position)
-    }
-
+class MyFragment : ReaderTab(), SharedPreferences.OnSharedPreferenceChangeListener {
     override val labels = mapOf("title" to R.string.my, "help" to R.string.help)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +90,7 @@ class MyFragment() : ReaderTab("my"), SharedPreferences.OnSharedPreferenceChange
                 val mode = call.arguments as String
                 require(mode in resources.getStringArray(R.array.theme_mode_v))
                 putPrefString(PreferKey.themeMode, mode)
-                view?.post { context?.let { ThemeConfig.applyDayNight(it) } }
+                requireActivity().window.decorView.post { context?.let { ThemeConfig.applyDayNight(it) } }
             }
             "webService" -> if (call.arguments as Boolean) {
                 WebService.start(requireContext())

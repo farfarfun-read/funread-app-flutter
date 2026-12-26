@@ -19,6 +19,9 @@ abstract class SourceEditViewModel<T : BaseSource>(
     var autoComplete = false
     var source: T? = null
         private set
+    // A pasted new source may include fields that have no editor row. It is not a saved row.
+    private var imported: T? = null
+    internal val draftSource: T? get() = source ?: imported
     private val imports = SourceRequests()
 
     fun initData(intent: Intent, display: () -> Unit) {
@@ -41,6 +44,7 @@ abstract class SourceEditViewModel<T : BaseSource>(
             write(original, draft)
         }.onSuccess {
             source = it
+            imported = null
             success(it)
         }.onError {
             context.toastOnUi(it.localizedMessage)
@@ -59,7 +63,10 @@ abstract class SourceEditViewModel<T : BaseSource>(
 
     fun importSource(text: String, display: (T) -> Unit) {
         imports.start(viewModelScope, { parse(text) }) { result ->
-            result.onSuccess(display).onFailure { context.toastOnUi(it.localizedMessage) }
+            result.onSuccess {
+                if (source == null) imported = it
+                display(it)
+            }.onFailure { context.toastOnUi(it.localizedMessage) }
         }
     }
 

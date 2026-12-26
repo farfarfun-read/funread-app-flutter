@@ -11,6 +11,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.globalExecutor
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import java.util.concurrent.Callable
 
@@ -18,20 +19,22 @@ internal fun readerChapterCount(url: String) = appDb.bookChapterDao.getChapterCo
 
 internal fun readerChapter(url: String, index: Int) = appDb.bookChapterDao.getChapter(url, index)
 
+private enum class ProgressWrite { IGNORE, POSITION, REFRESH_TITLE }
+
 internal fun Book.saveReaderPosition(index: Int, position: Int, chapterUrl: String?, refreshTitle: Boolean = false) {
-    if (index < 0 || position < 0) return
+    val write = ProgressWrite.entries[NativeCore.progressWrite(durChapterIndex, index, position, refreshTitle)]
+    if (write == ProgressWrite.IGNORE) return
     val time = System.currentTimeMillis()
     val url = bookUrl
     val source = origin
     val bookType = type and BookType.allBookTypeLocal
-    val changed = refreshTitle || durChapterIndex != index
     lastCheckCount = 0
     durChapterTime = time
     durChapterIndex = index
     durChapterPos = position
     globalExecutor.execute {
         runCatching {
-            val chapter = if (changed) readerChapter(url, index) ?: return@execute else null
+            val chapter = if (write == ProgressWrite.REFRESH_TITLE) readerChapter(url, index) ?: return@execute else null
             val title = chapter?.getDisplayTitle(
                 ContentProcessor.get(name, source).getTitleReplaceRules(), getUseReplaceRule()
             )
@@ -49,11 +52,7 @@ private fun Book.writeExternalProgress(progress: BookProgress, synced: Long? = n
 
 // Web clients may explicitly rewind, clear the title or write before a TOC exists.
 internal fun saveWebProgress(progress: BookProgress): Book? = appDb.runInTransaction(Callable {
-    // Legacy Gson payloads can omit either field. An explicitly empty author is valid.
-    val name: String? = progress.name
-    val author: String? = progress.author
-    if (name == null || author == null) return@Callable null
-    val book = appDb.bookDao.getBook(name, author) ?: return@Callable null
+    val book = appDb.bookDao.getBook(progress.name, progress.author) ?: return@Callable null
     if (!book.writeExternalProgress(progress)) return@Callable null
     if (ReadBook.book?.sameSourceBook(book) == true) ReadBook.webBookProgress = progress
     book

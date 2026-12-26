@@ -1,6 +1,6 @@
+use crate::api;
 use crate::api::manga::manga_position;
 use crate::api::progress::*;
-use crate::api::{self, BookProgress};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
 use jni::objects::{JLongArray, JObjectArray, JString, JValue};
@@ -41,7 +41,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeProgress
     sorted: jboolean,
 ) -> jbyteArray {
     let result = (|| {
-        let read = |value| String::from_utf16(&crate::content::read(&env, value)?).ok();
+        let read = |value| crate::content::read(&env, value);
         let row = BookProgress {
             name: read(&name)?,
             author: read(&author)?,
@@ -60,6 +60,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeProgress
     result.unwrap_or(ptr::null_mut())
 }
 
+fn java_text<'a>(env: &mut JNIEnv<'a>, units: &[u16]) -> Option<JObject<'a>> {
+    let chars = env.new_char_array(units.len().try_into().ok()?).ok()?;
+    env.set_char_array_region(&chars, 0, units).ok()?;
+    env.new_object("java/lang/String", "([C)V", &[JValue::Object(&chars)])
+        .ok()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readProgress(
     mut env: JNIEnv,
@@ -67,12 +74,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readProgress(
     input: JCharArray,
 ) -> jobject {
     let result = (|| {
-        let json = String::from_utf16(&crate::content::read(&env, &input)?).ok()?;
-        let row = BookProgress::decode(&json)?;
-        let name = env.new_string(row.name).ok()?;
-        let author = env.new_string(row.author).ok()?;
+        let row = BookProgress::decode(&crate::content::read(&env, &input)?)?;
+        let name = java_text(&mut env, &row.name)?;
+        let author = java_text(&mut env, &row.author)?;
         let title = match row.dur_chapter_title {
-            Some(value) => JObject::from(env.new_string(value).ok()?),
+            Some(value) => java_text(&mut env, &value)?,
             None => JObject::null(),
         };
         env.new_object(
@@ -187,6 +193,62 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readingRatio(
     count: jint,
 ) -> jdouble {
     reading_ratio(chapter, total, page, count)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressMatches(
+    mut env: JNIEnv,
+    _object: JObject,
+    name: JString,
+    author: JString,
+    current_name: JString,
+    current_author: JString,
+) -> jboolean {
+    let result = (|| {
+        let name = env.get_string(&name).ok()?;
+        let author = env.get_string(&author).ok()?;
+        let current_name = env.get_string(&current_name).ok()?;
+        let current_author = env.get_string(&current_author).ok()?;
+        Some(same_book(
+            (name.to_bytes(), author.to_bytes()),
+            (current_name.to_bytes(), current_author.to_bytes()),
+        ))
+    })();
+    result.unwrap_or(false).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressWrite(
+    _env: JNIEnv,
+    _object: JObject,
+    previous: jint,
+    index: jint,
+    pos: jint,
+    refresh: jboolean,
+) -> jint {
+    progress_write(previous, (index, pos), refresh != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressCurrent(
+    _env: JNIEnv,
+    _object: JObject,
+    saved_index: jint,
+    saved_pos: jint,
+    snapshot_index: jint,
+    snapshot_pos: jint,
+    reader_index: jint,
+    reader_pos: jint,
+    initial_index: jint,
+    initial_pos: jint,
+) -> jboolean {
+    current_request(
+        (saved_index, saved_pos),
+        (snapshot_index, snapshot_pos),
+        (reader_index, reader_pos),
+        (initial_index, initial_pos),
+    )
+    .into()
 }
 
 #[unsafe(no_mangle)]
@@ -330,19 +392,37 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageLookup(
     }
 }
 
-fn dav_rows(env: &mut JNIEnv, names: JObjectArray, times: JLongArray) -> Option<Vec<DavRow>> {
+fn dav_field(env: &mut JNIEnv, rows: &JObjectArray, index: usize) -> Option<Vec<u16>> {
+    let value = JCharArray::from(env.get_object_array_element(rows, index as i32).ok()?);
+    let units = crate::content::read(env, &value)?;
+    env.delete_local_ref(value).ok()?;
+    Some(units)
+}
+
+fn dav_rows(
+    env: &mut JNIEnv,
+    names: JObjectArray,
+    times: JLongArray,
+    authors: Option<JObjectArray>,
+) -> Option<Vec<DavRow>> {
     let count = env.get_array_length(&names).ok()?;
-    if env.get_array_length(&times).ok()? != count {
+    if env.get_array_length(&times).ok()? != count
+        || authors
+            .as_ref()
+            .is_some_and(|a| env.get_array_length(a).ok() != Some(count))
+    {
         return None;
     }
     let mut values = vec![0; count as usize];
     env.get_long_array_region(&times, 0, &mut values).ok()?;
     let mut rows = Vec::with_capacity(values.len());
     for (i, time) in values.into_iter().enumerate() {
-        let name = JCharArray::from(env.get_object_array_element(&names, i as i32).ok()?);
-        let units = crate::content::read(env, &name)?;
-        env.delete_local_ref(name).ok()?;
-        rows.push((units, time));
+        let name = dav_field(env, &names, i)?;
+        let key = match &authors {
+            Some(authors) => file_name(&name, &dav_field(env, authors, i)?),
+            None => name,
+        };
+        rows.push((key, time));
     }
     Some(rows)
 }
@@ -354,7 +434,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_latestBackup(
     names: JObjectArray,
     modified: JLongArray,
 ) -> jint {
-    dav_rows(&mut env, names, modified).map_or(-2, |files| latest_backup(&files))
+    dav_rows(&mut env, names, modified, None).map_or(-2, |files| latest_backup(&files))
 }
 
 #[unsafe(no_mangle)]
@@ -364,11 +444,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownl
     names: JObjectArray,
     modified: JLongArray,
     books: JObjectArray,
+    authors: JObjectArray,
     synced: JLongArray,
 ) -> jintArray {
     let result = (|| {
-        let files = dav_rows(&mut env, names, modified)?;
-        let books = dav_rows(&mut env, books, synced)?;
+        let files = dav_rows(&mut env, names, modified, None)?;
+        let books = dav_rows(&mut env, books, synced, Some(authors))?;
         let pending = downloads(files, &books);
         let indices = env.new_int_array(pending.len() as i32).ok()?;
         env.set_int_array_region(&indices, 0, &pending).ok()?;
@@ -435,9 +516,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachePrefix(
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressFileName(
     env: JNIEnv,
     _object: JObject,
-    key: JCharArray,
+    name: JCharArray,
+    author: JCharArray,
 ) -> jcharArray {
-    crate::content::transform(env, key, file_name)
+    let result = (|| {
+        let name = crate::content::read(&env, &name)?;
+        let author = crate::content::read(&env, &author)?;
+        let key = file_name(&name, &author);
+        let output = env.new_char_array(key.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &key).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

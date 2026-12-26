@@ -1,18 +1,11 @@
-@file:Suppress("DEPRECATION")
-
 package com.farfarfun.funread.ui.main
 
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.core.view.postDelayed
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
-import androidx.viewpager.widget.ViewPager
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.mainPages
@@ -28,22 +21,10 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.base.readerConfirmation
-import com.farfarfun.funread.lib.theme.elevation
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.about.CrashLogsDialog
-import com.farfarfun.funread.ui.main.bookshelf.BaseBookshelfFragment
-import com.farfarfun.funread.ui.main.bookshelf.style1.BookshelfFragment1
-import com.farfarfun.funread.ui.main.bookshelf.style2.BookshelfFragment2
-import com.farfarfun.funread.ui.main.explore.ExploreFragment
-import com.farfarfun.funread.ui.main.my.MyFragment
-import com.farfarfun.funread.ui.main.rss.RssFragment
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
-import com.farfarfun.funread.utils.isCreated
-import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.setEdgeEffectColor
-import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
@@ -51,56 +32,36 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import splitties.views.bottomPadding
 import kotlin.coroutines.resume
 
 /**
  * 主界面
  */
-@Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
 
     override val binding by viewBinding(ActivityMainBinding::inflate)
     override val viewModel by viewModels<MainViewModel>()
-    private val idBookshelf = 0
-    private val idBookshelf1 = 11
-    private val idBookshelf2 = 12
-    private val idExplore = 1
-    private val idRss = 2
-    private val idMy = 3
-    private var exitTime: Long = 0
-    private var bookshelfReselected: Long = 0
-    private var exploreReselected: Long = 0
-    private var pagePosition = 0
-    private val fragmentMap = hashMapOf<Int, Fragment>()
-    private val EXIT_INTERVAL = 2000L
+    private var exitTime = 0L
     private val initialPages = mainPages()
-    private val homePosition = initialPages.first()
     internal var pages = initialPages.drop(1)
         private set
-    private val adapter by lazy {
-        TabFragmentPageAdapter(supportFragmentManager)
-    }
-    internal val selectedPage get() = pages.getOrNull(pagePosition) ?: idBookshelf
+    internal var selectedPage = pages[initialPages.first()]
+        private set
     internal var pendingBooks = 0
         private set
-    private val navigation by lazy { MainNavigation(this, binding.bottomNavigationView) }
+    private val navigation get() = supportFragmentManager.findFragmentById(R.id.main_pane) as? MainPane
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        initView()
-        binding.viewPagerMain.setCurrentItem(homePosition, false)
-        navigation.update()
+        savedInstanceState?.getInt("selectedPage", selectedPage)?.takeIf { it in pages }?.let {
+            selectedPage = it
+        }
         onBackPressedDispatcher.addCallback(this) {
-            if (pagePosition != 0) {
-                binding.viewPagerMain.currentItem = 0
+            if (selectedPage != 0) {
+                selectPage(0)
                 return@addCallback
             }
-            (fragmentMap[getFragmentId(0)] as? BookshelfFragment2)?.let {
-                if (it.back()) {
-                    return@addCallback
-                }
-            }
-            if (System.currentTimeMillis() - exitTime > EXIT_INTERVAL) {
+            if (navigation?.shelf?.back() == true) return@addCallback
+            if (System.currentTimeMillis() - exitTime > 2000L) {
                 toastOnUi(R.string.double_click_exit)
                 exitTime = System.currentTimeMillis()
             } else {
@@ -110,6 +71,9 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
                     moveTaskToBack(true)
                 }
             }
+        }
+        if (navigation == null) {
+            supportFragmentManager.beginTransaction().replace(R.id.main_pane, MainPane()).commitNow()
         }
     }
 
@@ -128,57 +92,20 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
             //自动更新书籍
             val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
             if (AppConfig.autoRefreshBook && !isAutoRefreshedBook) {
-                binding.viewPagerMain.postDelayed(1000) {
+                binding.root.postDelayed(1000) {
                     viewModel.upAllBookToc()
                 }
             }
-            binding.viewPagerMain.postDelayed(3000) {
+            binding.root.postDelayed(3000) {
                 viewModel.postLoad()
             }
         }
     }
 
     internal fun selectPage(id: Int) {
-        val index = pages.indexOf(id)
-        if (index < 0) return
-        if (index != pagePosition) {
-            binding.viewPagerMain.setCurrentItem(index, false)
-            return
-        }
-        when (id) {
-            idBookshelf -> {
-                if (System.currentTimeMillis() - bookshelfReselected > 300) {
-                    bookshelfReselected = System.currentTimeMillis()
-                } else {
-                    (fragmentMap[getFragmentId(0)] as? BaseBookshelfFragment)?.gotoTop()
-                }
-            }
-
-            idExplore -> {
-                if (System.currentTimeMillis() - exploreReselected > 300) {
-                    exploreReselected = System.currentTimeMillis()
-                } else {
-                    (fragmentMap[idExplore] as? ExploreFragment)?.compressExplore()
-                }
-            }
-        }
-    }
-
-    private fun initView() = binding.run {
-        viewPagerMain.setEdgeEffectColor(primaryColor)
-        viewPagerMain.offscreenPageLimit = 3
-        viewPagerMain.adapter = adapter
-        viewPagerMain.addOnPageChangeListener(PageChangeCallback())
-        bottomNavigationView.elevation = elevation
-        val barHeight = bottomNavigationView.layoutParams.height
-        bottomNavigationView.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
-            val height = windowInsets.navigationBarHeight
-            if (barHeight > 0 && view.layoutParams.height != barHeight + height) {
-                view.layoutParams = view.layoutParams.apply { this.height = barHeight + height }
-            }
-            view.bottomPadding = height
-            windowInsets.inset(0, 0, 0, height)
-        }
+        if (id !in pages || id == selectedPage) return
+        selectedPage = id
+        navigation?.update()
     }
 
     /**
@@ -271,6 +198,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("selectedPage", selectedPage)
         super.onSaveInstanceState(outState)
         if (AppConfig.autoRefreshBook) {
             outState.putBoolean("isAutoRefreshedBook", true)
@@ -287,100 +215,16 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
         }
     }
 
-    /**
-     * 如果重启太快fragment不会重建,这里更新一下书架的排序
-     */
-    override fun recreate() {
-        (fragmentMap[getFragmentId(0)] as? BaseBookshelfFragment)?.run {
-            upSort()
-        }
-        super.recreate()
-    }
-
     override fun observeLiveBus() {
         viewModel.onUpBooksLiveData.observe(this) {
             pendingBooks = it
-            navigation.update()
+            navigation?.publish()
         }
-        observeEvent<String>(EventBus.RECREATE) {
-            recreate()
-        }
+        observeEvent<String>(EventBus.RECREATE) { recreate() }
         observeEvent<Boolean>(EventBus.NOTIFY_MAIN) { showMy ->
-            val current = selectedPage
             pages = mainPages().drop(1)
-            adapter.notifyDataSetChanged()
-            val index = if (showMy) pages.lastIndex else pages.indexOf(current).coerceAtLeast(0)
-            binding.viewPagerMain.setCurrentItem(index, false)
-            pagePosition = binding.viewPagerMain.currentItem
-            navigation.update()
+            selectedPage = if (showMy) pages.last() else selectedPage.takeIf { it in pages } ?: 0
+            navigation?.update()
         }
     }
-
-    private fun getFragmentId(position: Int): Int {
-        val id = pages[position]
-        if (id == idBookshelf) {
-            return if (AppConfig.bookGroupStyle == 1) idBookshelf2 else idBookshelf1
-        }
-        return id
-    }
-
-    private inner class PageChangeCallback : ViewPager.SimpleOnPageChangeListener() {
-
-        override fun onPageSelected(position: Int) {
-            pagePosition = position
-            navigation.update()
-        }
-
-    }
-
-    @Suppress("DEPRECATION")
-    private inner class TabFragmentPageAdapter(fm: FragmentManager) :
-        FragmentStatePagerAdapter(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
-
-        private fun getId(position: Int): Int {
-            return getFragmentId(position)
-        }
-
-        override fun getItemPosition(any: Any): Int {
-            val position = (any as MainFragmentInterface).position
-                ?: return POSITION_NONE
-            if (position !in pages.indices) return POSITION_NONE
-            val fragmentId = getId(position)
-            if ((fragmentId == idBookshelf1 && any is BookshelfFragment1)
-                || (fragmentId == idBookshelf2 && any is BookshelfFragment2)
-                || (fragmentId == idExplore && any is ExploreFragment)
-                || (fragmentId == idRss && any is RssFragment)
-                || (fragmentId == idMy && any is MyFragment)
-            ) {
-                return POSITION_UNCHANGED
-            }
-            return POSITION_NONE
-        }
-
-        override fun getItem(position: Int): Fragment {
-            return when (getId(position)) {
-                idBookshelf1 -> BookshelfFragment1(position)
-                idBookshelf2 -> BookshelfFragment2(position)
-                idExplore -> ExploreFragment(position)
-                idRss -> RssFragment(position)
-                else -> MyFragment(position)
-            }
-        }
-
-        override fun getCount(): Int {
-            return pages.size
-        }
-
-        override fun instantiateItem(container: ViewGroup, position: Int): Any {
-            var fragment = super.instantiateItem(container, position) as Fragment
-            if (fragment.isCreated && getItemPosition(fragment) == POSITION_NONE) {
-                destroyItem(container, position, fragment)
-                fragment = super.instantiateItem(container, position) as Fragment
-            }
-            fragmentMap[getId(position)] = fragment
-            return fragment
-        }
-
-    }
-
 }

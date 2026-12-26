@@ -58,7 +58,7 @@ flowchart TB
 
 1. 正文与漫画都通过 syncReaderProgress 发起同步。关闭同步或没有当前书籍时返回。Android 读取已配置地址和目录，Rust API 按原版规则补默认地址和斜杠。目录拼接不负责验证远端身份。
 2. AppWebDav 使用已配置的认证信息读取进度。API 按章节和位置比较。相等时通知成功，远端领先时通知界面等待确认。远端落后或缺失时上传本地快照。
-3. 进度字段沿用 camelCase，标题为 null 时省略该字段。Rust 按宿主字段顺序生成 JSON。遇到未识别的字段顺序或无法编码的数据时，上传前改用 Gson 序列化，仍只发送一次 PUT。读取历史文件时，BookProgress.decode 在 Rust 解析未返回结果时调用 Gson，以保留缺省值和类型转换规则。
+3. 进度字段沿用 camelCase，标题为 null 时省略该字段。Rust 按宿主字段顺序生成 JSON。进度编解码只走 Rust。读取时要求标准 JSON，按输入顺序处理重复字段，保留数字转换、缺省位置和 UTF-16 标题。缺少书名或作者时直接报错，空作者有效。
 4. AppWebDav 仅在 GET 返回 404 时报告缺失。授权失败、内容损坏和书籍不匹配均向上传递错误，手动同步不据此创建远端文件。上传异常仍由 AppWebDav 记录，取消时检查协程状态。超时后需重新 GET 核对，远端尚无请求版本条件或并发写保护。缺少回调时无法判断服务端是否已写入。
 5. ReaderProgressRequest 在请求返回时核对书籍、来源、位置及请求序号，丢弃过时回调。自动开书同步还会检查章节上限并决定是否提示。
 
@@ -73,7 +73,7 @@ flowchart TB
 
 Dart 的 `funread_color_light` 和 Android JNI 均调用 `api::light_theme`。该函数忽略透明度，相对亮度达到 0.5 时判为浅色。color.rs 负责计算亮度。ReaderTheme 可替换明暗判断进行控件测试。
 
-`funread_json` 和 JNI `appJson` 共用 `rust/src/api.rs` 的操作编号。0 至 5 对应阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑和单书导出。6 至 8 对应发布资产筛选、漫画滤镜和编辑器按键。
+`funread_json` 和 JNI `appJson` 共用 `rust/src/api.rs` 的操作编号。0 至 5 对应阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑和单书导出。6 至 8 对应发布资产筛选、漫画滤镜和编辑器按键。10 为书源和 RSS 编辑草稿。
 
 Dart 提供 UTF-8 JSON，Rust 仅在调用期间借用输入。Dart 在内层 `finally` 中调用 `funread_free` 释放输出，在外层 `finally` 中释放输入。未知操作和解析错误返回空指针，Dart 将其映射为 `FormatException`。这些调用同步、无状态，不持有订阅，不触发持久化。
 
@@ -117,7 +117,7 @@ TextChapter 只暴露已排版页的 UTF-16 起点快照和当前末页终点。
 
 CI 的核心任务汇总 Rust 检查、Flutter 分析和组件测试结果。Android 构建依赖 Flutter Web 产物，执行宿主测试后检查 APK 中的网页资产、Flutter 引擎和 Rust 库。
 
-- 九宫格选区及朗读动作由 rust/src/api/tap.rs 决定，菜单缺失恢复仍在 AppConfig。正文和漫画的按键规则由 rust/src/api/page_keys.rs 决定，JNI 传递键码和设置，Android 负责接收按键与执行滚动、翻页和防抖。章节预取范围和重试策略已归入 rust/src/api/progress.rs，正文与漫画各自执行缓存与下载。手动同步、开书与批量拉取决策已归入 rust/src/api/progress.rs。ReadingProgress.kt 和 AppWebDav.kt 仍混合业务决策、Android 服务与 UI 通知。同步失败和恢复行为仍需分场景对照。
+- 九宫格选区及朗读动作由 rust/src/api/tap.rs 决定，菜单缺失恢复仍在 AppConfig。正文和漫画的按键规则由 rust/src/api/page_keys.rs 决定，JNI 传递键码和设置，Android 负责接收按键与执行滚动、翻页和防抖。章节预取范围和重试策略已归入 rust/src/api/progress.rs，正文与漫画各自执行缓存与下载。手动同步、开书与批量拉取决策已归入 rust/src/api/progress.rs。Rust 校验回调是否仍对应原进度、进度所属书籍和写入时机。ReadingProgress.kt 和 AppWebDav.kt 负责请求序号、协程、读写和通知。同步失败和恢复行为仍需分场景对照。
 - codec.rs 不依赖产品或 JNI。Rust 单测覆盖目录与空白字符，ProgressParityTest 对照旧目录算法，WebAssetParityTest 对照 Gson 字节。OfflineWebDav 通过回环服务检查正文和漫画的读取、上传和回读。
 - 模拟 API 的完整客户端测试、替换核心后的授权与失败测试、并发和恢复、真机与真实云端仍待验证。现有模块可见性尚不能阻止同一 crate 内所有跳层调用。
 - 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标和偏移，Flutter 绘制选区。
@@ -149,7 +149,7 @@ Flutter 的 textPrompt 共用输入、历史选择、分组与附加按钮，密
 
 rust/src/api/manga.rs 决定漫画章节加载结果、页脚、列表定位、图像滤镜和图片手势边界。Android 负责图片提取与 Glide 请求，Flutter 负责列表绘制和手势动画。挂起的图片提取结束后，宿主再次确认书籍地址，并将最新章节号交给 Rust 计算写回位置。
 
-rust/src/api/progress.rs 处理进度比较、阅读比例、WebDAV 最新备份与待同步列表。JNI 负责读取数组及校验长度，Android 继续提供文件列表、时间戳、网络、Room 和本地化数字格式。旧进度 JSON 的 Gson 兼容路径保留。
+rust/src/api/progress.rs 处理进度比较、阅读比例、WebDAV 最新备份与待同步列表。JNI 负责读取数组及校验长度，Android 继续提供文件列表、时间戳、网络、Room 和本地化数字格式。进度记录编解码见 rust/src/api/progress/record.rs。
 
 rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序、换源候选、校验和分组。搜索记录按书名、作者、来源和已合并来源的顺序传给 JNI，按 JVM 字符串原始编码匹配，以保留孤立代理项。书源错误备注用 UTF-16 处理。Android 提供设备 ICU 排序键、偏好和实体读写，书源脚本、实际网络与解析仍未全部迁出。
 
@@ -167,7 +167,7 @@ rust/src/api/network.rs 处理书源链接分类、基础地址、查询字段�
 
 ### 订阅、书签与书籍字段
 
-rust/src/api/html.rs 负责 RSS 样式、HTML 清理顺序与图片匹配。设备端保留缺失引号、孤立代理项、Unicode 数字标题和自定义正则的兼容处理。书签导出的单书与全书入口分别调用 bookmarks.rs 的单书与多书模板。收藏编辑通过 favorites.rs 保留空白字段的原值，Room 返回更新成功后才修改展示对象。书源发现列表及类型、书籍恢复及编辑、缓存前缀、布尔标志和进度文件格式使用 Rust API。旧格式文件及非常规字段枚举顺序仍用 Gson。书籍与收藏数据库、文件选择和写出、WebView 生命周期未迁完。
+rust/src/api/html.rs 负责 RSS 样式、HTML 清理顺序与图片匹配。设备端保留缺失引号、孤立代理项、Unicode 数字标题和自定义正则的兼容处理。书签导出的单书与全书入口分别调用 bookmarks.rs 的单书与多书模板。收藏编辑通过 favorites.rs 保留空白字段的原值，Room 返回更新成功后才修改展示对象。书源发现列表及类型、书籍恢复及编辑、缓存前缀、布尔标志和进度文件格式使用 Rust API。书籍与收藏数据库、文件选择和写出、WebView 生命周期未迁完。
 
 ### 备份和恢复
 
@@ -453,7 +453,7 @@ BookFiles 接收本地文件批次，按 URI 回报实际完成的项目，拒�
 
 ### 来源与表单
 
-SourceEdits 负责书源和 RSS 的加载与保存，在同一 Room 事务中复查原始记录、调用 Rust ruleWrite 检查目标占用、执行地址变更和关联更新。写入后才清理评分、内存和脚本缓存，失败记日志。清理缓存时按字面地址匹配，旧键以单个下划线分隔，地址与变量名同时含下划线时仍可能有歧义。编辑器的退出确认、书源分组选择和标签页由 Flutter 绘制，Android 负责字段映射。
+SourceEdits 负责书源和 RSS 的加载与保存，在同一 Room 事务中复查原始记录、调用 Rust ruleWrite 检查目标占用、执行地址变更和关联更新。写入后才清理评分、内存和脚本缓存，失败记日志。清理缓存时按字面地址匹配，旧键以单个下划线分隔，地址与变量名同时含下划线时仍可能有歧义。编辑器的退出确认、书源分组选择和标签页由 Flutter 绘制，Android 负责绑定编辑控件和实体转换。
 
 书源和 RSS 共用 SourceFieldsPanel 的标题、保存、调试、动态菜单、开关与分页。SourceFields 校验选项版本和页号，切页时保留上一页末次输入的归属，载入新的源时重置第一页。HTTP TTS 复用独立表单模式。键盘工具及字段绑定仍由宿主维护。
 
@@ -461,7 +461,7 @@ EditorImport 按 Rust editor_input 的结果路由书源、RSS、HTTP 朗读草�
 
 ### 编辑表单与草稿
 
-书源六页和 RSS 三页只传各自的键值与选项。过渡期 API SourceDraft 将字段投影到 Room 实体副本，按列表、详情、目录和正文传递前置规则，复用 Rust complete 与 ruleFlag。未编辑的排序、RSS 登录检查和隐藏的更新时间规则保留。原版重建规则时会清掉隐藏的更新时间。菜单查询不再改写表单。字段映射及少数复杂规则的正则回退仍在 Kotlin，尚未完成 Rust 迁移。
+书源六页和 RSS 三页的键值、选项与原始字段由 SourceDraft 传给 Rust。api/source_draft.rs 按列表、详情、目录和正文映射字段，使用前置规则补全选择器并解析布尔选项。没有提交的键保留原值，明确清空的键按字段类型清除。新建时粘贴或扫码导入的实体仅作为草稿底本，保存仍走新增冲突检查。Android 提供平台正则识别的非 ASCII 图片类名，Gson 负责 Room 实体与通道数据的转换。
 
 ### 调试界面
 
@@ -501,7 +501,7 @@ ShelfScreen 展示分组快照并按 Long ID 发送点击、长按和横滑目�
 
 ### 首页导航
 
-mainPages 读取显示偏好，Rust 返回首页位置和可见页面 ID，隐藏目标回退到书架。MainActivity 持有 ViewPager 当前页，按 ID 拒绝已隐藏入口，向 Flutter 底栏发送页签和更新数全量快照。底栏复用原版选中和未选中图标，随 Activity 释放。当前底栏使用单独的 FlutterFragment，整合首页时仍需移除多引擎和原生分页宿主。
+mainPages 读取显示偏好，Rust 返回首页位置和可见页面 ID，隐藏目标回退到书架。MainPane 在同一个 Flutter 引擎内注册导航、书架、发现、订阅与我的五个通道。Flutter PageView 负责分页和底栏，以页面 ID 保留搜索和滚动状态。书架分组优先接收横滑，末组继续左滑进入下一个可见页面。Android 的 ReaderTab 没有独立视图，负责按当前页面启停订阅和接收系统回调。Activity 重建按 ID 恢复当前页。
 
 ### 首页发现与订阅
 
@@ -589,7 +589,7 @@ WelcomeActivity 负责窗口、背景、桌面重复启动和原来的 600 毫�
 
 ## 阅读、来源和网页服务
 
-RSS 分类栏、菜单和普通文本面板使用 Flutter，Android ViewPager 仍管理页面，富文本由 Markwon 和 Android TextView 排版。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图、原图缩放和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
+RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 负责点击与横滑，Android 只为当前分类及其相邻分类注册带版本和位置的通道，按名称和地址恢复选中项。菜单和普通文本面板使用 Flutter，富文本由 Markwon 和 Android TextView 排版。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图、原图缩放和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
 
 SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
 

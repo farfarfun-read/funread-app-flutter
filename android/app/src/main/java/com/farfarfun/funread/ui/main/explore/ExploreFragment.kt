@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.main.explore
 
 import android.os.Bundle
-import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -28,16 +27,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ExploreFragment() : ReaderTab("explore") {
-    constructor(position: Int) : this() {
-        requireArguments().putInt("position", position)
-    }
-
-    private val query = MutableStateFlow("")
+class ExploreFragment : ReaderTab() {
+    private val query = MutableStateFlow<String?>(null)
     private var sources = emptyMap<String, BookSourcePart>()
     override val labels = mapOf(
         "title" to R.string.screen_find, "empty" to R.string.explore_empty,
@@ -47,13 +43,17 @@ class ExploreFragment() : ReaderTab("explore") {
         "yes" to R.string.yes, "no" to R.string.no
     )
 
-    override fun settings() = mapOf("eInk" to AppConfig.isEInkMode)
+    override fun settings(): Map<String, Any> {
+        // Flutter installs the listener before requesting the first snapshot.
+        query.value = ""
+        return mapOf("eInk" to AppConfig.isEInkMode)
+    }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                query.collectLatest { key ->
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                query.filterNotNull().collectLatest { key ->
                     discoveryRows(key)
                         .conflate().catch { AppLog.put("发现界面更新数据出错", it) }
                         .collect { (list, groups) ->

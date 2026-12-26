@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/articles.dart';
 
 void main() {
-  const channel = MethodChannel('funread/articles');
+  const channel = MethodChannel('funread/articles/1/0');
   const row = {'origin': 'feed', 'link': 'a', 'title': 'First', 'date': 'Monday', 'read': false};
   final pixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
@@ -29,7 +29,7 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: ArticlesScreen()));
+    await tester.pumpWidget(const MaterialApp(home: ArticlesScreen(channel: channel)));
     await tester.pumpAndSettle();
     expect(calls.single.method, 'more');
     await tester.tap(find.text('Details'));
@@ -47,6 +47,57 @@ void main() {
     await tester.tap(find.text('First'));
     expect(calls.last.method, 'read');
     expect(calls.last.arguments, {'origin': 'other', 'link': 'a'});
+  });
+
+  testWidgets('categories use independent lists and restore the selected tab after a layout change', (tester) async {
+    const sort = MethodChannel('funread/rssSort');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final selections = <int>[];
+    Map state(int revision, int index) => {
+      'tabs': ['Recent', 'Other', 'More'], 'revision': revision, 'index': index, 'title': 'Feed',
+    };
+    Future<void> select(int revision, int index) => messenger.handlePlatformMessage(
+      sort.name, sort.codec.encodeMethodCall(MethodCall('update', state(revision, index))), null,
+    );
+    messenger.setMockMethodCallHandler(sort, (call) async {
+      if (call.method == 'config') {
+        return {...config(0), 'labels': {'more': 'Actions'}, 'state': state(1, 0)};
+      }
+      expect(call.method, 'tab');
+      final index = call.arguments['index'] as int;
+      selections.add(index);
+      await select(call.arguments['revision'], index);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(sort, null));
+    for (final revision in [1, 2]) {
+      for (var i = 0; i < 3; i++) {
+        final articles = MethodChannel('funread/articles/$revision/$i');
+        messenger.setMockMethodCallHandler(articles, (call) async {
+          if (call.method == 'config') return config(revision - 1);
+          expect(call.method, 'ready');
+          return {'rows': [{...row, 'title': 'Article $revision-$i'}], 'loading': false, 'more': false};
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(articles, null));
+      }
+    }
+    await tester.pumpWidget(const MaterialApp(home: RssScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Article 1-0'), findsOneWidget);
+    await tester.drag(find.byType(TabBarView), const Offset(-550, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Article 1-1'), findsOneWidget);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Article 1-2'), findsOneWidget);
+    await select(2, 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Article 2-2'), findsOneWidget);
+    await tester.tap(find.text('Recent'));
+    await tester.pumpAndSettle();
+    expect(find.text('Article 2-0'), findsOneWidget);
+    expect(selections, [1, 2, 0]);
+    await tester.pumpWidget(const SizedBox());
   });
 
   for (final style in [0, 1, 2]) {
@@ -68,7 +119,7 @@ void main() {
         await tester.pump();
       }
 
-      await tester.pumpWidget(const MaterialApp(home: ArticlesScreen()));
+      await tester.pumpWidget(const MaterialApp(home: ArticlesScreen(channel: channel)));
       await tester.pump();
       await tester.pump();
       expect(calls.single.method, 'more');

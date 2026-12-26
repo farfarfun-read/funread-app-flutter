@@ -1,80 +1,58 @@
 package com.farfarfun.funread.ui.rss.article
 
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
-import androidx.viewpager.widget.ViewPager
+import android.os.Bundle
+import androidx.lifecycle.Lifecycle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.databinding.ActivityRssArtivlesBinding
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import io.flutter.plugin.common.MethodCall
-import kotlin.math.roundToInt
-
-internal class RssHeader(private val host: RssSortActivity, private val binding: ActivityRssArtivlesBinding) {
-    private val manager = host.supportFragmentManager
-    private val pane = manager.findFragmentById(R.id.rss_header) as? RssHeaderPane ?: RssHeaderPane().also {
-        manager.beginTransaction().add(R.id.rss_header, it).commitNow()
-    }
-    private var revision = 0
-
-    init {
-        binding.root.setBackgroundColor(host.primaryColor)
-        binding.root.setOnApplyWindowInsetsListenerCompat { root, insets ->
-            root.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top)
-            insets
-        }
-        pane.onTab = { index, generation ->
-            if (revision == generation && index in 0 until (binding.viewPager.adapter?.count ?: 0)) {
-                binding.viewPager.currentItem = index
-            }
-        }
-        binding.viewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
-            override fun onPageSelected(position: Int) = pane.selected(position)
-        })
-    }
-
-    fun update(title: String?, tabs: List<Pair<String, String>>) {
-        binding.rssHeader.updateLayoutParams {
-            height = ((if (tabs.size > 1) 104 else 56) * host.resources.displayMetrics.density).roundToInt()
-        }
-        revision++
-        pane.update(title.orEmpty(), tabs.map { it.first }, binding.viewPager.currentItem, revision)
-    }
-
-    fun showMenu(actions: Map<Int, () -> Unit>) {
-        val opened = host.intent
-        val version = revision
-        host.chooseOption(R.string.more_menu, actions.keys.map { host.getString(it) }) { index ->
-            if (host.intent === opened && version == revision) {
-                actions.values.elementAtOrNull(index)?.invoke()
-            }
-        }
-    }
-}
 
 class RssHeaderPane : ReaderPane("rssSort") {
-    internal var onTab: ((Int, Int) -> Unit)? = null
+    internal var revision = 0
+        private set
     private var ready = false
     private var state = emptyMap<String, Any>()
     override val labels = mapOf("more" to R.string.more_menu)
-    override fun shouldAttachEngineToActivity() = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        revision = savedInstanceState?.getInt("rssRevision") ?: 0
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("rssRevision", revision)
+        super.onSaveInstanceState(outState)
+    }
 
     override fun settings(): Map<String, Any> {
         ready = true
         return mapOf("state" to state, "ink" to AppConfig.isEInkMode)
     }
 
-    fun update(title: String, tabs: List<String>, index: Int, revision: Int) {
-        state = mapOf("title" to title, "tabs" to tabs, "index" to index, "revision" to revision)
-        if (ready) channel.invokeMethod("update", state)
+    fun update(title: String, tabs: List<Pair<String, String>>, index: Int) {
+        revision++
+        state = mapOf("title" to title, "tabs" to tabs.map { it.first }, "revision" to revision)
+        select(tabs, index)
     }
 
-    fun selected(index: Int) {
-        if (state["index"] == index) return
+    // Bind only the current category and its swipe neighbours. Tag the channels
+    // with the revision so an old list cannot open an article in a different feed.
+    fun select(tabs: List<Pair<String, String>>, index: Int) {
+        val manager = childFragmentManager
+        val transaction = manager.beginTransaction()
+        val visible = (maxOf(0, index - 1)..minOf(index + 1, tabs.lastIndex))
+            .associateWith { "articles/$revision/$it" }
+        manager.fragments.filterIsInstance<RssArticlesFragment>().forEach {
+            if (it.tag !in visible.values) transaction.remove(it)
+        }
+        for ((position, name) in visible) {
+            val tab = manager.findFragmentByTag(name) ?: tabs[position].let { (title, url) ->
+                RssArticlesFragment(title, url).also { transaction.add(it, name) }
+            }
+            transaction.setMaxLifecycle(tab,
+                if (position == index) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
+        }
+        transaction.commitNow()
         state = state + ("index" to index)
         if (ready) channel.invokeMethod("update", state)
     }
@@ -83,13 +61,15 @@ class RssHeaderPane : ReaderPane("rssSort") {
         when (call.method) {
             "back" -> requireActivity().supportFinishAfterTransition()
             "more" -> requireActivity().openOptionsMenu()
-            "tab" -> onTab?.invoke(checkNotNull(call.argument<Int>("index")), checkNotNull(call.argument<Int>("revision")))
+            "tab" -> if (call.argument<Int>("revision") == revision && !childFragmentManager.isStateSaved) {
+                (requireActivity() as RssSortActivity).selectTab(checkNotNull(call.argument<Int>("index")))
+            }
+            else -> error("Unknown RSS action")
         }
     }
 
     override fun onDestroyView() {
         ready = false
-        onTab = null
         super.onDestroyView()
     }
 }

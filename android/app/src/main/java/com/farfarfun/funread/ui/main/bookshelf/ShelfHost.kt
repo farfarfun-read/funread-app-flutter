@@ -1,23 +1,44 @@
 package com.farfarfun.funread.ui.main.bookshelf
 
 import android.os.Bundle
-import android.view.View
+import android.view.MenuItem
+import androidx.appcompat.widget.PopupMenu
+import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.restoreAllGroup
+import com.farfarfun.funread.api.shelfBooks
+import com.farfarfun.funread.api.visibleShelfGroups
+import com.farfarfun.funread.base.TextPrompt
+import com.farfarfun.funread.base.coverSettings
+import com.farfarfun.funread.base.drawableBytes
+import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.api.restoreAllGroup
-import com.farfarfun.funread.api.shelfBooks
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.BookCover
+import com.farfarfun.funread.ui.about.AppLogDialog
+import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.ui.book.group.GroupEditDialog
+import com.farfarfun.funread.ui.book.group.GroupManageDialog
+import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
+import com.farfarfun.funread.ui.book.import.remote.RemoteBookActivity
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
+import com.farfarfun.funread.ui.book.manage.BookshelfManageActivity
+import com.farfarfun.funread.ui.book.search.SearchActivity
+import com.farfarfun.funread.ui.file.HandleFileContract
+import com.farfarfun.funread.base.ReaderTab
+import com.farfarfun.funread.ui.main.MainViewModel
+import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.observeEvent
+import com.farfarfun.funread.utils.readText
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
@@ -33,26 +54,145 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R.layout.fragment_shelf) {
+class ShelfHost : ReaderTab() {
+    private var folders = AppConfig.bookGroupStyle == 1
+    val activityViewModel by activityViewModels<MainViewModel>()
+    private val viewModel by viewModels<BookshelfViewModel>()
+
+    private val importBookshelf = registerForActivityResult(HandleFileContract()) {
+        kotlin.runCatching {
+            it.uri?.readText(requireContext())?.let { text ->
+                viewModel.importBookshelf(text, groupId)
+            }
+        }.onFailure {
+            toastOnUi(it.localizedMessage ?: "ERROR")
+        }
+    }
+    private val exportResult = registerForActivityResult(HandleFileContract()) {
+        it.uri?.let { uri ->
+            exportPath(requireContext(), uri.toString()).show(this)
+        }
+    }
+    private val waitDialog by lazy {
+        WaitDialog(requireContext()).apply {
+            setOnCancelListener {
+                viewModel.cancelAdd()
+            }
+        }
+    }
+
+    private fun selectItem(item: MenuItem) {
+        when (item.itemId) {
+            R.id.menu_remote -> startActivity<RemoteBookActivity>()
+            R.id.menu_search -> startActivity<SearchActivity>()
+            R.id.menu_update_toc -> activityViewModel.upToc(books)
+            R.id.menu_bookshelf_layout -> configBookshelf()
+            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
+            R.id.menu_add_local -> startActivity<ImportBookActivity>()
+            R.id.menu_add_url -> showAddBookByUrlAlert()
+            R.id.menu_bookshelf_manage -> startActivity<BookshelfManageActivity> {
+                putExtra("groupId", groupId)
+            }
+
+            R.id.menu_download -> startActivity<CacheActivity> {
+                putExtra("groupId", groupId)
+            }
+
+            R.id.menu_export_bookshelf -> viewModel.exportBookshelf(books) { file ->
+                exportResult.launch {
+                    mode = HandleFileContract.EXPORT
+                    fileData =
+                        HandleFileContract.FileData("bookshelf.json", file, "application/json")
+                }
+            }
+
+            R.id.menu_import_bookshelf -> importBookshelfAlert(groupId)
+            R.id.menu_log -> showDialogFragment<AppLogDialog>()
+        }
+    }
+
+    private fun showAddBookByUrlAlert() {
+        TextPrompt(R.string.add_book_url, "url") { url, _ ->
+            waitDialog.setText("添加中...")
+            waitDialog.show()
+            viewModel.addBookByUrl(url)
+        }.show(this)
+    }
+
+    fun configBookshelf() = showDialogFragment<ShelfSettingsDialog>()
+
+    private fun importBookshelfAlert(groupId: Long) {
+        TextPrompt(R.string.import_bookshelf, "url/json", extra = R.string.select_file to {
+            importBookshelf.launch {
+                mode = HandleFileContract.FILE
+                allowExtensions = arrayOf("txt", "json")
+            }
+        }) { source, _ -> viewModel.importBookshelf(source, groupId) }.show(this)
+    }
+
+    override val labels = mapOf(
+        "empty" to R.string.bookshelf_empty, "cover" to R.string.img_cover, "title" to R.string.bookshelf,
+        "search" to R.string.search, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+    )
+    private fun actions() =
+        PopupMenu(requireContext(), requireActivity().window.decorView).apply {
+            inflate(R.menu.main_bookshelf)
+        }.menu
+
+    override fun settings(): Map<String, Any> {
+        val actions = actions()
+        return mapOf(
+            "shelf" to snapshot(), "search" to R.id.menu_search,
+            "icon" to requireContext().drawableBytes(R.drawable.ic_search),
+            "actions" to (0 until actions.size()).map { actions.getItem(it) }
+                .filter { it.isVisible && it.itemId != R.id.menu_search }
+                .associate { it.itemId to it.title.toString() }
+        )
+    }
+
+    private fun coverState() = Triple(BookCover.defaultDrawable, AppConfig.useDefaultCover,
+        BookCover.drawBookName to BookCover.drawBookAuthor)
+    private var artwork = coverState()
+
+    override fun onResume() {
+        super.onResume()
+        val current = coverState()
+        if (artwork == current) return
+        artwork = current
+        lifecycleScope.launch {
+            val data = requireContext().coverSettings(128)
+            if (artwork == current) channel.invokeMethod("artwork", data)
+        }
+    }
+
+    override suspend fun handle(call: MethodCall): Any? = when (call.method) {
+        "artwork" -> requireContext().coverSettings(128)
+        "preview" -> preview(call)
+        "item" -> actions().findItem(call.arguments as Int)?.takeIf { it.isVisible && it.isEnabled }
+            ?.let(::selectItem)
+        else -> action(call)
+    }
+
     private var groups = emptyList<BookGroup>()
     private var dataJob: Job? = null
     private var selected = 0
-    private val pane get() = childFragmentManager.findFragmentById(R.id.shelf_pane) as? ShelfPane
     private val group get() = groups.firstOrNull { it.groupId == groupId }
 
-    final override var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
-        private set
-    final override var books = emptyList<Book>()
-        private set
+    private var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
+    private var books = emptyList<Book>()
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (pane == null) {
-            childFragmentManager.beginTransaction().replace(R.id.shelf_pane, ShelfPane()).commitNow()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        viewModel.addBookProgressLiveData.observe(this) { count ->
+            if (count < 0) waitDialog.dismiss() else waitDialog.setText("添加中... ($count)")
         }
-        initBookGroupData()
+        observeEvent<String>(EventBus.UP_BOOKSHELF) { key ->
+            if (books.any { it.bookUrl == key }) publish()
+        }
+        visibleShelfGroups().observe(this, ::upGroup)
         upSort()
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
                     delay(30000)
                     if (showUpdateTime()) publish()
@@ -61,19 +201,23 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
         }
     }
 
-    override fun observeLiveBus() {
-        super.observeLiveBus()
-        observeEvent<String>(EventBus.UP_BOOKSHELF) { key ->
-            if (view != null && books.any { it.bookUrl == key }) publish()
-        }
+    fun refreshStyle() {
+        val next = AppConfig.bookGroupStyle == 1
+        if (folders == next) return
+        folders = next
+        selected = 0
+        groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
+        books = emptyList()
+        upGroup(groups)
     }
 
-    override fun upGroup(data: List<BookGroup>) {
+    private fun upGroup(data: List<BookGroup>) {
         groups = data
         if (folders) {
             selectGroup(group?.groupId ?: BookGroup.IdRoot)
         } else if (data.isEmpty()) {
-            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { restoreAllGroup() }
+            selectGroup(BookGroup.IdAll)
+            lifecycleScope.launch(Dispatchers.IO) { restoreAllGroup() }
         } else {
             selected = AppConfig.saveTabPosition.takeIf { it in data.indices } ?: 0
             selectGroup(data[selected].groupId)
@@ -100,13 +244,12 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
         upSort()
     }
 
-    override fun upSort() {
-        if (view == null) return
+    fun upSort() {
         val id = groupId
         val sort = group?.getRealBookSort() ?: AppConfig.bookshelfSort
         dataJob?.cancel()
-        dataJob = viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        dataJob = lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 shelfBooks(id, sort, allowAuthor = !folders).catch {
                     AppLog.put("书架更新出错", it)
                 }.flowOn(Dispatchers.Default).conflate().collect {
@@ -121,10 +264,10 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
     private fun showUpdateTime() = !folders && AppConfig.showLastUpdateTime && AppConfig.bookshelfLayout == 0
 
     internal fun publish() {
-        pane?.takeIf { it.view != null }?.update(snapshot())
+        channel.invokeMethod("update", snapshot())
     }
 
-    internal fun snapshot(): Map<String, Any> {
+    private fun snapshot(): Map<String, Any> {
         val root = folders && groupId == BookGroup.IdRoot
         val items = mutableListOf<Map<String, Any?>>()
         if (root) groups.forEach {
@@ -151,11 +294,11 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
             "refresh" to (group?.enableRefresh ?: true),
             "fast" to (!folders && AppConfig.showBookshelfFastScroller),
             "layout" to (AppConfig.bookshelfLayout.takeIf { it in 0..4 } ?: 0), "eInk" to AppConfig.isEInkMode,
-            "position" to selected, "count" to if (folders) 1 else groups.size
+            "position" to selected
         )
     }
 
-    internal suspend fun preview(call: MethodCall): ByteArray? {
+    private suspend fun preview(call: MethodCall): ByteArray? {
         if (AppConfig.useDefaultCover) return null
         val path = call.argument<String>("cover") ?: return null
         if (path.isEmpty() || path == "use_default_cover") return null
@@ -172,7 +315,7 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
         return requireContext().readerImage(origin, path, 128, 179)
     }
 
-    internal fun action(call: MethodCall) {
+    private fun action(call: MethodCall) {
         when (call.method) {
             "refresh" -> if (group?.enableRefresh != false) activityViewModel.upToc(books)
             "tab" -> selectTab((call.arguments as Number).toLong())
@@ -193,8 +336,8 @@ abstract class ShelfHost(private val folders: Boolean) : BaseBookshelfFragment(R
         }
     }
 
-    override fun gotoTop() {
-        pane?.scrollToTop()
+    fun gotoTop() {
+        channel.invokeMethod("top", null)
     }
 
     fun back(): Boolean {

@@ -15,7 +15,10 @@ class SourcesScreen extends StatefulWidget {
   State<SourcesScreen> createState() => _SourcesScreenState();
 }
 
-class _SourcesScreenState extends State<SourcesScreen> {
+class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final _explore = GlobalKey<ExploreListState>();
   late final _channel = widget.explore ? exploreChannel : _rssChannel;
   final _query = TextEditingController();
@@ -169,6 +172,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_config == null) {
       return Center(child: _failed
           ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))

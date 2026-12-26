@@ -820,11 +820,27 @@ class ProgressParityTest {
                     expected > 0 && i < chapters -> ProgressAction.APPLY
                     else -> ProgressAction.IGNORE
                 }, action(ProgressMode.OPEN, chapters))
-                val target = if (i < chapters && (j != i || b != a)) {
+                val target = if (i in 0 until chapters && a >= 0 && (j != i || b != a)) {
                     if (i == j) 1 else 2
                 } else 0
                 assertEquals(target, NativeCore.progressTarget(i, a, j, b, chapters))
             }
+        }
+    }
+
+    @Test
+    fun readerProgressChecksIdentityMovementAndTitleRefresh() {
+        assertTrue(NativeCore.progressMatches("书😀\ud800", "", "书😀\ud800", ""))
+        assertEquals(false, NativeCore.progressMatches("书😀\ud800", "", "书😀\udfff", ""))
+        assertEquals(false, NativeCore.progressMatches("书", "其他", "书", ""))
+        assertTrue(NativeCore.progressCurrent(1, 2, 1, 2, 3, 4, 3, 4))
+        assertEquals(false, NativeCore.progressCurrent(1, 2, 1, 0, 3, 4, 3, 4))
+        assertEquals(false, NativeCore.progressCurrent(1, 2, 1, 2, 3, 4, 2, 4))
+        for (refresh in listOf(true, false)) {
+            assertEquals(0, NativeCore.progressWrite(1, -1, 1, refresh))
+            assertEquals(0, NativeCore.progressWrite(1, 1, -1, refresh))
+            assertEquals(2, NativeCore.progressWrite(1, 2, 0, refresh))
+            assertEquals(if (refresh) 2 else 1, NativeCore.progressWrite(1, 1, 0, refresh))
         }
     }
 
@@ -998,11 +1014,13 @@ class ProgressParityTest {
                 time != null && time > synced[i]
             }
             val indices = NativeCore.progressDownloads(chars, modified,
-                Array(books.size) { books[it].toCharArray() }, synced)
+                Array(books.size) { books[it].substringBefore('_').toCharArray() },
+                Array(books.size) { books[it].substringAfter('_').toCharArray() }, synced)
             assertEquals(pending, indices?.toList())
         }
         assertEquals(-2, NativeCore.latestBackup(emptyArray(), longArrayOf(0)))
-        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), longArrayOf(1)))
+        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), emptyArray(), longArrayOf(1)))
+        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), arrayOf(charArrayOf()), longArrayOf()))
     }
 
     @Test
@@ -1014,7 +1032,7 @@ class ProgressParityTest {
         for (name in parts) for (author in parts) {
             val key = "${name}_$author"
             val expected = UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
-            val actual = NativeCore.progressFileName(key.toCharArray())
+            val actual = NativeCore.progressFileName(name.toCharArray(), author.toCharArray())
             assertEquals(expected, actual?.concatToString())
         }
     }

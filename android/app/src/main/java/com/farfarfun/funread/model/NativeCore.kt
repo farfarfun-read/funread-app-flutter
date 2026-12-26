@@ -62,6 +62,12 @@ internal object NativeCore {
         title: CharArray?, sorted: Boolean
     ): ByteArray?
     external fun readProgress(input: CharArray): com.farfarfun.funread.data.entities.BookProgress?
+    external fun progressMatches(name: String, author: String, currentName: String, currentAuthor: String): Boolean
+    external fun progressWrite(previous: Int, index: Int, pos: Int, refresh: Boolean): Int
+    external fun progressCurrent(
+        savedIndex: Int, savedPos: Int, snapshotIndex: Int, snapshotPos: Int,
+        readerIndex: Int, readerPos: Int, initialIndex: Int, initialPos: Int
+    ): Boolean
     external fun rssHtml(content: CharArray, style: CharArray): CharArray?
     external fun sourceFields(name: CharArray, url: CharArray, batch: Boolean): Boolean
     external fun socketFields(payload: ByteArray): Array<String?>?
@@ -97,7 +103,7 @@ internal object NativeCore {
     external fun selectorAttributes(values: Array<CharArray>): IntArray?
     external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
-    external fun completeRule(rule: CharArray, previous: CharArray, kind: Int): String?
+    external fun completeRule(rule: CharArray, previous: CharArray, kind: Int, imageClasses: CharArray): String?
     external fun debugTarget(input: CharArray): Int
     external fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean): Int
     external fun moveOrders(
@@ -322,13 +328,15 @@ internal object NativeCore {
     const val BOOK_MARKDOWN = 5
     const val RELEASE_ASSETS = 6
     const val KEYBOARD_EDIT = 8
+    const val SOURCE_DRAFT = 10
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
-    external fun progressFileName(key: CharArray): CharArray?
-    // -1 means no matching backup, -2 asks the caller to use the Kotlin path.
+    external fun progressFileName(name: CharArray, author: CharArray): CharArray?
+    // -1 means no matching backup, -2 indicates invalid input.
     external fun latestBackup(names: Array<CharArray>, modified: LongArray): Int
     external fun progressDownloads(
-        names: Array<CharArray>, modified: LongArray, books: Array<CharArray>, synced: LongArray
+        names: Array<CharArray>, modified: LongArray, books: Array<CharArray>,
+        authors: Array<CharArray>, synced: LongArray
     ): IntArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cacheGaps(start: Int, end: Int, running: IntArray): IntArray?

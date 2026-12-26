@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.main.rss
 
 import android.os.Bundle
-import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -28,17 +27,14 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-class RssFragment() : ReaderTab("rss") {
-    constructor(position: Int) : this() {
-        requireArguments().putInt("position", position)
-    }
-
-    private val query = MutableStateFlow("")
+class RssFragment : ReaderTab() {
+    private val query = MutableStateFlow<String?>(null)
     private var sources = emptyMap<String, RssSource>()
     override val labels = mapOf(
         "title" to R.string.rss, "group" to R.string.group, "favorites" to R.string.favorite,
@@ -48,11 +44,17 @@ class RssFragment() : ReaderTab("rss") {
         "yes" to R.string.yes, "no" to R.string.no
     )
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                query.collectLatest { key ->
+    override fun settings(): Map<String, Any> {
+        // Flutter installs the listener before requesting the first snapshot.
+        query.value = ""
+        return emptyMap()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                query.filterNotNull().collectLatest { key ->
                     subscriptionRows(key)
                         .catch { AppLog.put("订阅界面更新数据出错", it) }
                         .collect { (list, groups) ->

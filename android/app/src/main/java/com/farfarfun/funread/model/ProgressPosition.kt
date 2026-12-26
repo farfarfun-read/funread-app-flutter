@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import java.text.DecimalFormat
 
@@ -10,5 +11,6 @@ internal fun readingProgress(
     return NativeCore.readingLabel(chapter, total, page, count, format.format(ratio))
 }
 
-internal fun BookProgress.target(index: Int, pos: Int, chapters: Int) =
-    ProgressTarget.entries[NativeCore.progressTarget(durChapterIndex, durChapterPos, index, pos, chapters)]
+internal fun BookProgress.target(book: Book, index: Int, pos: Int, chapters: Int) =
+    if (!matches(book)) ProgressTarget.UNCHANGED
+    else ProgressTarget.entries[NativeCore.progressTarget(durChapterIndex, durChapterPos, index, pos, chapters)]

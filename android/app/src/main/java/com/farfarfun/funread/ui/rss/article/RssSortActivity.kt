@@ -1,16 +1,13 @@
-@file:Suppress("DEPRECATION")
-
 package com.farfarfun.funread.ui.rss.article
 
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.databinding.ActivityRssArtivlesBinding
+import com.farfarfun.funread.base.chooseOption
+import com.farfarfun.funread.databinding.ActivityRssArticlesBinding
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.api.saveSourceVariable
@@ -21,14 +18,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewModel>(),
+class RssSortActivity : VMBaseActivity<ActivityRssArticlesBinding, RssSortViewModel>(),
     VariableDialog.Callback {
 
-    override val binding by viewBinding(ActivityRssArtivlesBinding::inflate)
+    override val binding by viewBinding(ActivityRssArticlesBinding::inflate)
     override val viewModel by viewModels<RssSortViewModel>()
-    private val adapter by lazy { TabFragmentPageAdapter() }
-    private lateinit var header: RssHeader
-    private val sortList = mutableListOf<Pair<String, String>>()
+    private lateinit var header: RssHeaderPane
+    internal var selectedTab = 0
+        private set
+    private var tabs = emptyList<Pair<String, String>>()
     private var restoredTab: Pair<String, String>? = null
     private val editSourceResult = registerForActivityResult(
         StartActivityContract(RssSourceEditActivity::class.java)
@@ -43,23 +41,22 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         savedInstanceState?.getString("rssTabUrl")?.let {
             restoredTab = savedInstanceState.getString("rssTabName").orEmpty() to it
         }
-        binding.viewPager.adapter = adapter
-        header = RssHeader(this, binding)
-        viewModel.tabs.observe(this) { tabs ->
-            val selected = restoredTab ?: sortList.getOrNull(binding.viewPager.currentItem)
+        header = supportFragmentManager.findFragmentById(R.id.rss_articles) as? RssHeaderPane
+            ?: RssHeaderPane().also {
+                supportFragmentManager.beginTransaction().replace(R.id.rss_articles, it).commitNow()
+            }
+        viewModel.tabs.observe(this) { updated ->
+            val selected = restoredTab ?: tabs.getOrNull(selectedTab)
             restoredTab = null
-            sortList.clear()
-            sortList.addAll(tabs)
-            adapter.notifyDataSetChanged()
-            val index = selected?.let { tabs.indexOf(it) } ?: -1
-            if (index >= 0) binding.viewPager.setCurrentItem(index, false)
-            header.update(viewModel.rssSource?.sourceName, tabs)
+            tabs = updated
+            selectedTab = selected?.let { tabs.indexOf(it) }?.takeIf { it >= 0 } ?: 0
+            header.update(viewModel.rssSource?.sourceName.orEmpty(), tabs, selectedTab)
         }
         if (viewModel.feed == null) viewModel.initData(intent.getStringExtra("url"))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        (restoredTab ?: sortList.getOrNull(binding.viewPager.currentItem))?.let {
+        (restoredTab ?: tabs.getOrNull(selectedTab))?.let {
             outState.putString("rssTabName", it.first)
             outState.putString("rssTabUrl", it.second)
         }
@@ -93,7 +90,11 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         actions[R.string.switchLayout] = { viewModel.switchLayout() }
         actions[R.string.read_record] = { showDialogFragment<ReadRecordDialog>() }
         actions[R.string.clear] = { viewModel.clearArticles() }
-        header.showMenu(actions)
+        val opened = intent
+        val revision = header.revision
+        chooseOption(R.string.more_menu, actions.keys.map { getString(it) }) { index ->
+            if (intent === opened && revision == header.revision) actions.values.elementAtOrNull(index)?.invoke()
+        }
     }
 
     private fun setSourceVariable() {
@@ -122,24 +123,9 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         viewModel.rssSource.saveSourceVariable(key, variable)
     }
 
-    private inner class TabFragmentPageAdapter :
-        FragmentStatePagerAdapter(supportFragmentManager, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
-
-        override fun getItemPosition(`object`: Any): Int {
-            return POSITION_NONE
-        }
-
-        override fun getPageTitle(position: Int): CharSequence {
-            return sortList[position].first
-        }
-
-        override fun getItem(position: Int): Fragment {
-            val sort = sortList[position]
-            return RssArticlesFragment(sort.first, sort.second)
-        }
-
-        override fun getCount(): Int {
-            return sortList.size
-        }
+    internal fun selectTab(index: Int) {
+        if (index !in tabs.indices || index == selectedTab) return
+        selectedTab = index
+        header.select(tabs, index)
     }
 }

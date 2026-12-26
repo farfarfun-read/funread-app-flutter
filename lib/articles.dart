@@ -5,16 +5,16 @@ import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
 
-const _channel = MethodChannel('funread/articles');
-
 class ArticlesScreen extends StatefulWidget {
-  const ArticlesScreen({super.key});
+  const ArticlesScreen({super.key, required this.channel});
+  final MethodChannel channel;
 
   @override
   State<ArticlesScreen> createState() => _ArticlesScreenState();
 }
 
 class _ArticlesScreenState extends State<ArticlesScreen> {
+  late final _channel = widget.channel;
   final _scroll = ScrollController();
   Completer<void>? _pending;
   Map? _config;
@@ -132,7 +132,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
     final count = grid ? (_rows.length + 1) ~/ 2 : _rows.length;
     Widget item(int index) => _Article(
       key: ValueKey((_rows[index]['origin'], _rows[index]['link'], _rows[index]['image'])),
-      row: _rows[index], config: config,
+      row: _rows[index], config: config, channel: _channel,
     );
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
@@ -176,7 +176,8 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
 }
 
 class _Article extends StatefulWidget {
-  const _Article({super.key, required this.row, required this.config});
+  const _Article({super.key, required this.row, required this.config, required this.channel});
+  final MethodChannel channel;
   final Map row;
   final Map config;
 
@@ -191,7 +192,7 @@ class _ArticleState extends State<_Article> {
   Widget _photo(int width, int height, bool grid) {
     if (_width != width) {
       _width = width;
-      _image = widget.row['image'] == null ? null : _channel.invokeMethod<Uint8List>('image', {
+      _image = widget.row['image'] == null ? null : widget.channel.invokeMethod<Uint8List>('image', {
         'origin': widget.row['origin'], 'link': widget.row['link'], 'width': width, 'height': height,
       });
     }
@@ -220,7 +221,7 @@ class _ArticleState extends State<_Article> {
     final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: compact ? 12 : 11, color: Color(config['secondary'])));
     return InkWell(
-      onTap: () => _channel.invokeMethod('read', {'origin': row['origin'], 'link': row['link']}),
+      onTap: () => widget.channel.invokeMethod('read', {'origin': row['origin'], 'link': row['link']}),
       child: compact
           ? SizedBox(height: 100, child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -246,14 +247,14 @@ class _ArticleState extends State<_Article> {
   }
 }
 
-class RssHeader extends StatefulWidget {
-  const RssHeader({super.key});
+class RssScreen extends StatefulWidget {
+  const RssScreen({super.key});
 
   @override
-  State<RssHeader> createState() => _RssHeaderState();
+  State<RssScreen> createState() => _RssScreenState();
 }
 
-class _RssHeaderState extends State<RssHeader> {
+class _RssScreenState extends State<RssScreen> {
   static const channel = MethodChannel('funread/rssSort');
   late final _config = channel.invokeMapMethod('config');
   Map? _state;
@@ -280,13 +281,10 @@ class _RssHeaderState extends State<RssHeader> {
       if (config == null) return const SizedBox.shrink();
       final state = _state ?? config['state'] as Map;
       final tabs = List<String>.from(state['tabs'] ?? const []);
-      final index = state['index'] as int? ?? 0;
-      final accent = Color(config['accent']);
-      final ink = config['ink'] == true;
-      return ReaderTheme(config: config, child: Column(children: [
-        Expanded(child: AppBar(
-          primary: false,
-          elevation: ink ? 0 : null,
+      return ReaderTheme(config: config, child: Scaffold(
+        backgroundColor: Color(config['background']),
+        appBar: AppBar(
+          elevation: config['ink'] == true ? 0 : null,
           leading: BackButton(onPressed: () => channel.invokeMethod<void>('back')),
           title: Text(state['title'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
@@ -296,26 +294,76 @@ class _RssHeaderState extends State<RssHeader> {
               icon: const Icon(Icons.more_vert),
             ),
           ],
-        )),
-        if (tabs.length > 1)
-          Material(
-            color: Color(config['background']),
-            child: DefaultTabController(
-              key: ValueKey((state['revision'], index)),
-              length: tabs.length,
-              initialIndex: index.clamp(0, tabs.length - 1).toInt(),
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                indicatorColor: accent,
-                labelColor: ink ? Color(config['text']) : accent,
-                unselectedLabelColor: Color(config['secondary']),
-                onTap: (i) => channel.invokeMethod<void>('tab', {'index': i, 'revision': state['revision']}),
-                tabs: [for (final name in tabs) Tab(text: name)],
-              ),
-            ),
-          ),
-      ]));
+        ),
+        body: tabs.isEmpty ? const SizedBox.shrink() : _Categories(
+          key: ValueKey(state['revision']), revision: state['revision'],
+          index: state['index'], tabs: tabs, config: config,
+        ),
+      ));
     },
   );
+}
+
+class _Categories extends StatefulWidget {
+  const _Categories({super.key, required this.revision, required this.index, required this.tabs, required this.config});
+  final int revision;
+  final int index;
+  final List<String> tabs;
+  final Map config;
+
+  @override
+  State<_Categories> createState() => _CategoriesState();
+}
+
+class _CategoriesState extends State<_Categories> with SingleTickerProviderStateMixin {
+  late final _controller = TabController(
+    length: widget.tabs.length, initialIndex: widget.index, vsync: this,
+  );
+  late int _requested = widget.index;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_select);
+  }
+
+  void _select() {
+    if (_requested == _controller.index) return;
+    _requested = _controller.index;
+    _RssScreenState.channel.invokeMethod<void>('tab', {'revision': widget.revision, 'index': _requested});
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = widget.config;
+    final accent = Color(config['accent']);
+    return Column(children: [
+      if (widget.tabs.length > 1)
+        TabBar(
+          controller: _controller,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          indicatorColor: accent,
+          labelColor: config['ink'] == true ? Color(config['text']) : accent,
+          unselectedLabelColor: Color(config['secondary']),
+          tabs: [for (final name in widget.tabs) Tab(text: name)],
+        ),
+      Expanded(child: TabBarView(
+        controller: _controller,
+        children: [
+          for (var i = 0; i < widget.tabs.length; i++)
+            if ((widget.index - i).abs() <= 1)
+              ArticlesScreen(key: ValueKey(i), channel: MethodChannel('funread/articles/${widget.revision}/$i'))
+            else
+              const SizedBox.shrink(),
+        ],
+      )),
+    ]);
+  }
 }

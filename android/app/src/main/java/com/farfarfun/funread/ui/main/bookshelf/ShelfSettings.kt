@@ -5,10 +5,7 @@ import com.farfarfun.funread.api.shelfSettings
 import com.farfarfun.funread.base.ReaderFormDialog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.utils.postEvent
-import com.farfarfun.funread.utils.showDialogFragment
 import io.flutter.plugin.common.MethodCall
-
-internal fun BaseBookshelfFragment.showShelfSettings() = showDialogFragment<ShelfSettingsDialog>()
 
 class ShelfSettingsDialog : ReaderFormDialog() {
     override fun panel() = Panel()

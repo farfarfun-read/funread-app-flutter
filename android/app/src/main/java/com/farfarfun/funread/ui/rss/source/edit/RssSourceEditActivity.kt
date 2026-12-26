@@ -79,7 +79,7 @@ class RssSourceEditActivity :
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initView()
         viewModel.initData(intent) {
-            upSourceView(viewModel.source)
+            upSourceView(viewModel.draftSource)
         }
     }
 
@@ -240,7 +240,7 @@ class RssSourceEditActivity :
     }
 
     private fun getRssSource() = rssSourceDraft(
-        viewModel.source, fields.options, viewModel.autoComplete,
+        viewModel.draftSource, fields.options, viewModel.autoComplete,
         sourceEntities.draftFields(), listEntities.draftFields(), webViewEntities.draftFields()
     )
 

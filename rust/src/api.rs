@@ -29,6 +29,7 @@ pub(crate) mod search;
 mod segment;
 pub(crate) mod selection;
 pub(crate) mod shelf;
+mod source_draft;
 pub(crate) mod sources;
 pub(crate) mod tap;
 pub(crate) mod text_file;
@@ -50,6 +51,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         6 => update::assets(bytes),
         7 => manga::tones(bytes),
         8 => return keyboard::edit(bytes),
+        10 => return source_draft::edit(bytes),
         _ => return None,
     }
     .ok()
@@ -58,31 +60,6 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
 pub(crate) fn light_theme(argb: u32) -> bool {
     let [_, r, g, b] = argb.to_be_bytes();
     color::luminance(r, g, b) >= 0.5
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct BookProgress {
-    pub name: String,
-    pub author: String,
-    pub dur_chapter_index: i32,
-    pub dur_chapter_pos: i32,
-    pub dur_chapter_time: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dur_chapter_title: Option<String>,
-}
-
-impl BookProgress {
-    pub fn decode(json: &str) -> Option<Self> {
-        if !json.trim_start().starts_with('{') {
-            return None;
-        }
-        serde_json::from_str(json).ok()
-    }
-
-    pub fn upload_json(&self, sorted: bool) -> Option<String> {
-        codec::pretty_json(self, sorted).ok()
-    }
 }
 
 pub(crate) fn web_dav_root(url: &[u16], directory: &[u16]) -> Vec<u16> {

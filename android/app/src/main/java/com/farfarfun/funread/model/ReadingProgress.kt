@@ -21,7 +21,6 @@ internal enum class ProgressTarget { UNCHANGED, POSITION, CHAPTER }
 private val textRequests = AtomicLong()
 private val mangaRequests = AtomicLong()
 
-// Initial layout can refresh the timestamp and title without moving the reader.
 internal class ReaderProgressRequest(private val owner: Book) {
     val snapshot = owner.copy()
     private val sequence = when {
@@ -35,13 +34,16 @@ internal class ReaderProgressRequest(private val owner: Book) {
     private val position = if (sequence === textRequests) ReadBook.durChapterPos else ReadManga.durChapterPos
 
     fun current(): Boolean {
-        if (sequence == null || sequence.get() != id || !owner.sameSourceBook(snapshot) ||
-            owner.durChapterIndex != snapshot.durChapterIndex || owner.durChapterPos != snapshot.durChapterPos) return false
+        if (sequence == null || sequence.get() != id || !owner.sameSourceBook(snapshot)) return false
+        fun currentPosition(readerIndex: Int, readerPos: Int) = NativeCore.progressCurrent(
+            owner.durChapterIndex, owner.durChapterPos, snapshot.durChapterIndex, snapshot.durChapterPos,
+            readerIndex, readerPos, index, position
+        )
         return if (sequence === textRequests) {
             ReadBook.book === owner && ReadBook.webBookProgress === web &&
-                ReadBook.durChapterIndex == index && ReadBook.durChapterPos == position
+                currentPosition(ReadBook.durChapterIndex, ReadBook.durChapterPos)
         } else {
-            ReadManga.book === owner && ReadManga.durChapterIndex == index && ReadManga.durChapterPos == position
+            ReadManga.book === owner && currentPosition(ReadManga.durChapterIndex, ReadManga.durChapterPos)
         }
     }
 }

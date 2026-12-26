@@ -7,13 +7,17 @@ import 'reader_cover.dart';
 const _channel = MethodChannel('funread/shelf');
 
 class ShelfScreen extends StatefulWidget {
-  const ShelfScreen({super.key});
+  const ShelfScreen({super.key, this.onNextPage});
+  final VoidCallback? onNextPage;
 
   @override
   State<ShelfScreen> createState() => _ShelfScreenState();
 }
 
-class _ShelfScreenState extends State<ShelfScreen> {
+class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final _scroll = ScrollController();
   Map? _config;
   Map? _state;
@@ -78,6 +82,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_config == null) {
       return Center(child: _failed
           ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))
@@ -108,7 +113,11 @@ class _ShelfScreenState extends State<ShelfScreen> {
           if (_drag.abs() < 48 && speed.abs() < 400) return;
           final direction = speed.abs() >= 400 ? speed : _drag;
           final index = (data['position'] as int) + (direction < 0 ? 1 : -1);
-          if (index >= 0 && index < tabs.length) _invoke('tab', tabs[index]['id']);
+          if (index == tabs.length) {
+            widget.onNextPage?.call();
+          } else if (index >= 0 && index < tabs.length) {
+            _invoke('tab', tabs[index]['id']);
+          }
         },
         child: body,
       );

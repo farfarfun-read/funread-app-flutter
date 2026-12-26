@@ -154,9 +154,7 @@ object ReadBook : CoroutineScope by MainScope() {
 
     fun setProgress(progress: BookProgress) {
         val current = book ?: return
-        if (progress.name != current.name || progress.author != current.author ||
-            progress.durChapterIndex !in 0 until chapterSize || progress.durChapterPos < 0) return
-        val target = progress.target(durChapterIndex, durChapterPos, chapterSize)
+        val target = progress.target(current, durChapterIndex, durChapterPos, chapterSize)
         if (target != ProgressTarget.UNCHANGED) {
             durChapterIndex = progress.durChapterIndex
             durChapterPos = progress.durChapterPos

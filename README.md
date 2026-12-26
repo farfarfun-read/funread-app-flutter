@@ -19,6 +19,6 @@ Android 包和浏览器对照共用同一份 Flutter Web 产物。打包前，Gi
 
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。编译、测试、打包均在 GitHub Actions 执行。调试包使用独立的 .debug 应用 ID。
 
-最低系统版本为 Android 7.0（API 24）。书架、搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理目录、搜索、进度、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。应用只构建一份包含 Flutter 与 Rust 的通用 APK。原版 v1.3.1 来自固定的历史提交，只用作测试基准。
+最低系统版本为 Android 7.0（API 24）。首页四个页签和底栏共用一个 Flutter 引擎。RSS 分类和文章列表也由 Flutter 分页。搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理书源与 RSS 草稿、目录、搜索、进度编解码、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。应用只构建一份包含 Flutter 与 Rust 的通用 APK。原版 v1.3.1 来自固定的历史提交，只用作测试基准。
 
 在 Verify 中勾选 `upgrade` 并留空四个专项选项，可一次运行完整升级、新装页面和浏览器设备回放。三个模拟器共用同一批调试包，网页对照与 APK 使用同一份 Flutter Web。只选专项时，设备回放限于该组。测试备份留在临时模拟器和运行器上。

@@ -28,7 +28,6 @@ import 'explore_books.dart';
 import 'favorites.dart';
 import 'file_manager.dart';
 import 'group_edit.dart';
-import 'my.dart';
 import 'logs.dart';
 import 'manga_footer.dart';
 import 'manga_status.dart';
@@ -58,12 +57,10 @@ import 'search.dart';
 import 'search_content.dart';
 import 'search_scope.dart';
 import 'servers.dart';
-import 'shelf.dart';
 import 'main_navigation.dart';
 import 'source_debug.dart';
 import 'source_groups.dart';
 import 'source_fields.dart';
-import 'sources.dart';
 import 'tap_grid.dart';
 import 'themes.dart';
 import 'toc.dart';
@@ -102,9 +99,7 @@ class FunRead extends StatelessWidget {
       "/favorites" => const FavoritesScreen(),
       "/favoriteEditor" => const ReaderForm.favorite(),
       "/variableEditor" => const ReaderForm.variable(),
-      "/rss" => const SourcesScreen(explore: false),
-      "/rssSort" => const RssHeader(),
-      "/articles" => const ArticlesScreen(),
+      "/rssSort" => const RssScreen(),
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),
       "/rules" => const RuleListScreen(),
@@ -142,13 +137,10 @@ class FunRead extends StatelessWidget {
       "/textPrompt" => const TextPromptPanel(),
       "/groupEdit" => const GroupEditPanel(),
       "/exploreBooks" => const ExploreBooksScreen(),
-      "/explore" => const SourcesScreen(explore: true),
-      "/my" => const MyScreen(),
       "/logs" => const LogsPanel(),
       "/plainText" => const PlainTextPanel(),
       "/about" => const AboutScreen(),
       "/update" => const UpdatePanel(),
-      "/shelf" => const ShelfScreen(),
       "/navigation" => const MainNavigation(),
       "/sourceDebug" => const SourceDebugScreen(),
       "/qrActions" => const QrActions(),

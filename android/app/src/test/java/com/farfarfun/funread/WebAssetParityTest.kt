@@ -179,7 +179,7 @@ class WebAssetParityTest {
         }
         for (title in listOf("\ud800", "\udfff")) {
             val row = BookProgress("书", "作者", 1, 2, 3, title)
-            assertEquals(null, NativeCore.writeProgress(row.name.toCharArray(), row.author.toCharArray(),
+            assertArrayEquals(GSON.toJson(row).toByteArray(), NativeCore.writeProgress(row.name.toCharArray(), row.author.toCharArray(),
                 1, 2, 3, title.toCharArray(), false))
             assertArrayEquals(GSON.toJson(row).toByteArray(), row.uploadBytes())
         }
@@ -198,16 +198,21 @@ class WebAssetParityTest {
             }
         }
         val row = """{"name":"山海","author":"林","durChapterIndex":1,"durChapterPos":2,"durChapterTime":3}"""
-        for (json in listOf(null, "", "{", "null", "{}", row.replace(":2", ":\"2\""),
+        for (json in listOf("""{"name":"书","author":""}""", row.replace(":2", ":\"2\""),
             row.replace(":1", ":2147483648"), row.replace(":2", ":2.0"), row.replace(":1", ":1.25"),
             row.replace("山海", "\ud800"), row.replace("林", "\\udfff"),
             row.replace("}", ""","extra":true}"""), row.replace("}", ""","durChapterPos":7}"""),
-            """["山海","林",1,2,3,null]""")) {
+            row.replace(":3", ":\"9223372036854775807\""), row.replace(":1", ":-2.3e3"),
+            row.replace("}", ""","durChapterIndex":null,"durChapterPos":false,"durChapterTitle":3}"""))) {
+            val expected = GSON.fromJsonObject<BookProgress>(json).getOrThrow()
+            assertEquals(json, expected, NativeCore.readProgress(json.toCharArray()))
+            assertEquals(json, expected, BookProgress.decode(json).getOrThrow())
+        }
+        // Missing identity used to be rejected just before the web write or after the DAV read.
+        for (json in listOf(null, "", "{", "null", "{}", """{"name":"书"}""", """{"author":"林"}""",
+            row.replace("\"林\"", "null"), row.replace(":3", ":3.5"), row + "{}", """["山海","林",1,2,3,null]""")) {
             if (json != null) assertEquals(null, NativeCore.readProgress(json.toCharArray()))
-            val expected = GSON.fromJsonObject<BookProgress>(json)
-            val actual = BookProgress.decode(json)
-            assertEquals(expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
-            assertEquals(expected.getOrNull(), actual.getOrNull())
+            assertTrue(BookProgress.decode(json).isFailure)
         }
     }
 

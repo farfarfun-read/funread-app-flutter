@@ -1,7 +1,7 @@
 package com.farfarfun.funread.data.entities
 
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
+import com.farfarfun.funread.model.NativeCore
+import java.lang.reflect.Modifier
 
 data class BookProgress(
     val name: String,
@@ -13,10 +13,16 @@ data class BookProgress(
 ) {
 
     companion object {
-        internal fun decode(json: String?): Result<BookProgress> {
-            if (json != null) readProgress(json)?.let { return Result.success(it) }
-            // Preserve Gson's defaults and coercions for older sync files.
-            return GSON.fromJsonObject<BookProgress>(json)
+        // ART enumerates fields alphabetically. The host JVM uses declaration order.
+        private val sortedFields by lazy {
+            val fields = BookProgress::class.java.declaredFields
+                .filterNot { Modifier.isStatic(it.modifiers) || it.isSynthetic }
+                .map { it.name }
+            fields == fields.sorted()
+        }
+
+        internal fun decode(json: String?): Result<BookProgress> = runCatching {
+            requireNotNull(json?.let { NativeCore.readProgress(it.toCharArray()) }) { "阅读进度格式错误" }
         }
     }
 
@@ -29,5 +35,10 @@ data class BookProgress(
         durChapterTitle = book.durChapterTitle
     )
 
-    internal fun uploadBytes(): ByteArray = encodeProgress() ?: GSON.toJson(this).toByteArray()
+    internal fun matches(book: Book) = NativeCore.progressMatches(name, author, book.name, book.author)
+
+    internal fun uploadBytes(): ByteArray = checkNotNull(NativeCore.writeProgress(
+        name.toCharArray(), author.toCharArray(), durChapterIndex,
+        durChapterPos, durChapterTime, durChapterTitle?.toCharArray(), sortedFields
+    ))
 }
