@@ -17,7 +17,7 @@ import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.ui.association.ImportTxtTocRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 
 
 import com.farfarfun.funread.utils.GSON
@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 abstract class TxtTocRuleHost : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleViewModel>(),
-    SelectActionBar.CallBack,
+    SelectionActions,
     PopupMenu.OnMenuItemClickListener {
 
     override val viewModel by viewModels<TxtTocRuleViewModel>()

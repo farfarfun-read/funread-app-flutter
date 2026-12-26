@@ -20,7 +20,7 @@ import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isUri
@@ -35,7 +35,7 @@ import java.io.File
 class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     PopupMenu.OnMenuItemClickListener,
     ImportBookAdapter.CallBack,
-    SelectActionBar.CallBack {
+    SelectionActions {
 
     override val viewModel by viewModels<ImportBookViewModel>()
     private lateinit var adapter: ImportBookAdapter

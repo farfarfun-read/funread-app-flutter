@@ -7,14 +7,6 @@ import android.widget.ArrayAdapter
 import com.farfarfun.funread.R
 import splitties.init.appCtx
 import splitties.resources.color
-import java.util.regex.Pattern
-
-val funReadPattern: Pattern = Pattern.compile("\\|\\||&&|%%|@js:|@Json:|@css:|@@|@XPath:")
-val jsonPattern: Pattern = Pattern.compile("\"[A-Za-z0-9]*?\"\\:|\"|\\{|\\}|\\[|\\]")
-val wrapPattern: Pattern = Pattern.compile("\\\\n")
-val operationPattern: Pattern =
-    Pattern.compile(":|==|>|<|!=|>=|<=|->|=|%|-|-=|%=|\\+|\\-|\\-=|\\+=|\\^|\\&|\\|::|\\?|\\*")
-val jsPattern: Pattern = Pattern.compile("var")
 
 fun CodeView.addFunReadPattern() {
     addSyntaxPattern(funReadPattern, appCtx.color(R.color.md_orange_900))

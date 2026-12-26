@@ -17,7 +17,7 @@ import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.ui.association.ImportDictRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.showDialogFragment
@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 abstract class DictRuleHost : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack {
+    SelectionActions {
 
     override val viewModel by viewModels<DictRuleViewModel>()
     override val binding by viewBinding(ActivityDictRuleBinding::inflate)

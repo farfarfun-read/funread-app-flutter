@@ -11,6 +11,9 @@
     <item name="menu_1" type="id" />
 
     <!-- Keep the view IDs available to both variants and the old APK replay. -->
+    <item name="vw_bg" type="id" />
+    <item name="search_view" type="id" />
+    <item name="tab_layout" type="id" />
     <item name="tool_bar" type="id" />
     <item name="tv_chapter_name" type="id" />
     <item name="tv_book_text" type="id" />

@@ -7,7 +7,7 @@ import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.R
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
@@ -173,7 +173,7 @@ abstract class RuleListPane<T>(
 
     private fun batch(call: MethodCall) {
         if (batchMenu == 0 || call.argument<Number>("revision")?.toLong() != revision) return
-        val host = requireActivity() as SelectActionBar.CallBack
+        val host = requireActivity() as SelectionActions
         val count = selection.size
         when (call.argument<String>("action")) {
             "all" -> host.selectAll(count != rows.size)

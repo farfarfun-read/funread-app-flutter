@@ -20,7 +20,7 @@ import com.farfarfun.funread.ui.association.ImportRssSourceDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
  */
 abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourceViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack {
+    SelectionActions {
 
     override val binding by viewBinding(ActivityRssSourceBinding::inflate)
     override val viewModel by viewModels<RssSourceViewModel>()

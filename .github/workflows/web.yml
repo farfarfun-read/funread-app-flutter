@@ -37,6 +37,8 @@ jobs:
         with:
           name: flutter-web
           path: browser/build/web/
+      - if: inputs.reuse
+        run: bash .github/scripts/browser-fonts.sh
       - name: Compare the packaged Flutter application with v1.3.1 and the pinned Vue reference
         run: |
           mkdir "$RUNNER_TEMP/original"

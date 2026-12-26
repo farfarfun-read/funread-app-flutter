@@ -36,7 +36,7 @@ import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.config.CheckSourceConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
 import com.farfarfun.funread.utils.launch
@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
  */
 abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack {
+    SelectionActions {
     override val binding by viewBinding(ActivityBookSourceBinding::inflate)
     override val viewModel by viewModels<BookSourceViewModel>()
     private val importRecordKey = "bookSourceRecordKey"

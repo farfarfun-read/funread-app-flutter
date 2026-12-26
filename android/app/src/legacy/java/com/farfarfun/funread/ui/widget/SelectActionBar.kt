@@ -32,7 +32,7 @@ class SelectActionBar @JvmOverloads constructor(
     private val primaryTextColor = context.getPrimaryTextColor(bgIsLight)
     private val disabledColor = context.getSecondaryDisabledTextColor(bgIsLight)
 
-    private var callBack: CallBack? = null
+    private var callBack: SelectionActions? = null
     private var selMenu: PopupMenu? = null
     private val binding = ViewSelectActionBarBinding
         .inflate(LayoutInflater.from(context), this, true)
@@ -71,7 +71,7 @@ class SelectActionBar @JvmOverloads constructor(
         return selMenu?.menu
     }
 
-    fun setCallBack(callBack: CallBack) {
+    fun setCallBack(callBack: SelectionActions) {
         this.callBack = callBack
     }
 
@@ -115,14 +115,5 @@ class SelectActionBar @JvmOverloads constructor(
         }
         ivMenuMore.isEnabled = isClickable
         ivMenuMore.isClickable = isClickable
-    }
-
-    interface CallBack {
-
-        fun selectAll(selectAll: Boolean)
-
-        fun revertSelection()
-
-        fun onClickSelectBarMainAction() {}
     }
 }

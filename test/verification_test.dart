@@ -36,7 +36,7 @@ void main() {
     calls.clear();
     const draft = ' 01 😀 雪 ';
     await tester.enterText(find.byType(TextField), draft);
-    await tester.tap(find.byType(Image));
+    await tester.tap(find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(Image)));
     expect(calls.single.method, 'preview');
     expect(calls.single.arguments, isNull);
     for (var i = 0; i < 2; i++) {

@@ -538,7 +538,7 @@ WelcomeActivity 负责窗口、背景、桌面重复启动和原来的 600 毫�
 
 ## 阅读、来源和网页服务
 
-RSS 分类栏、菜单和普通文本面板使用 Flutter，Android ViewPager 仍管理页面，富文本由 Markwon 和 Android TextView 排版。正文绘制与翻页、图片缩放和 WebView 仍用 Android。API 21–23 保留原生界面和旧版排版逻辑。旧列表适配器、书架视图池、Flexbox、下拉刷新和 Glide 列表预加载只供兼容包使用。
+RSS 分类栏、菜单和普通文本面板使用 Flutter，Android ViewPager 仍管理页面，富文本由 Markwon 和 Android TextView 排版。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图、原图缩放和 WebView。API 21–23 保留原生界面和旧版排版逻辑。旧列表适配器、书架视图池、Flexbox、下拉刷新和 Glide 列表预加载只供兼容包使用。
 
 SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
 

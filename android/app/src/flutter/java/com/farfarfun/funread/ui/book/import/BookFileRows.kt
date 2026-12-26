@@ -11,7 +11,7 @@ import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.ConvertUtils
 import io.flutter.plugin.common.MethodCall
@@ -181,7 +181,7 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
         when (call.method) {
             "all" -> selectAll(requireNotNull(call.argument<Boolean>("value")))
             "inverse" -> if (selected.isNotEmpty()) revertSelection()
-            "add" -> if (selected.isNotEmpty()) (activity as SelectActionBar.CallBack).onClickSelectBarMainAction()
+            "add" -> if (selected.isNotEmpty()) (activity as SelectionActions).onClickSelectBarMainAction()
             "delete" -> (activity as? ImportBookActivity)?.deleteSelected()
             "hold", "tap" -> {
                 val item = rows.getOrNull(call.argument<Int>("index") ?: return null) ?: return null

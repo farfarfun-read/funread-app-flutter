@@ -24,7 +24,7 @@ import com.farfarfun.funread.ui.book.group.GroupManageDialog
 import com.farfarfun.funread.ui.book.group.GroupSelectDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 abstract class BookshelfManageHost :
     VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack,
+    SelectionActions,
     SourcePickerDialog.Callback,
     GroupSelectDialog.CallBack {
 

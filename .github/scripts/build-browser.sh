@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true ]]
+bash .github/scripts/browser-fonts.sh
 cd browser
-sudo apt-get update -qq
-sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
 python3 -m pip install fonttools
 mkdir -p fonts
 npm ci --prefix art --no-fund --no-audit --ignore-scripts

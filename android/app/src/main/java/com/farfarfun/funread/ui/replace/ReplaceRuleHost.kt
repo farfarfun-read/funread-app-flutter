@@ -23,7 +23,7 @@ import com.farfarfun.funread.ui.association.ImportReplaceRuleDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  */
 abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, ReplaceRuleViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack {
+    SelectionActions {
     override val binding by viewBinding(ActivityReplaceRuleBinding::inflate)
     override val viewModel by viewModels<ReplaceRuleViewModel>()
     private val importRecordKey = "replaceRuleRecordKey"

@@ -13,7 +13,7 @@ import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
-import com.farfarfun.funread.ui.widget.SelectActionBar
+import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import kotlinx.coroutines.launch
@@ -24,7 +24,7 @@ import java.io.File
  */
 class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     RemoteBookAdapter.CallBack,
-    SelectActionBar.CallBack,
+    SelectionActions,
     ServersDialog.Callback {
 
     override val viewModel by viewModels<RemoteBookViewModel>()
