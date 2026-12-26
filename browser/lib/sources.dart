@@ -258,7 +258,6 @@ class _SourcesState extends State<Sources> {
         current[group][id] = v;
       }
     }
-    final number = spec['type'] == 'Number';
     final hint = spec['hint'] as String?;
     final multiline = (value == null || value == '' ? hint : value.toString())?.contains('\n') == true;
     final choices = spec['array'] as List?;
@@ -274,13 +273,15 @@ class _SourcesState extends State<Sources> {
         style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
-      _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: number ? 1 : null,
-        keyboardType: number ? TextInputType.number : TextInputType.multiline,
-        inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
+      'Number' => Align(alignment: Alignment.centerLeft, child: _SourceNumber(
+        title: spec['title'], initial: option, changed: change, decoration: decoration(null),
+        color: subtle, fill: night ? line : const Color(0xfff5f7fa))),
+      _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: null,
+        keyboardType: TextInputType.multiline,
         decoration: decoration(hint).copyWith(
           contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11)),
         style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
-        onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
+        onChanged: change),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -405,19 +406,21 @@ class _SourcesState extends State<Sources> {
             if (!popped) redraw(() => recording = null);
           },
           child: Dialog(
-            backgroundColor: surface, alignment: Alignment.topCenter,
+            backgroundColor: surface, alignment: Alignment.topCenter, elevation: 6,
             insetPadding: EdgeInsets.fromLTRB(12, size.height * .15, 12, 16),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
             constraints: BoxConstraints.tightFor(width: size.width < 640 ? size.width - 24 : size.width / 2),
-            child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
+            child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 15), child: Column(children: [
               Row(children: [
-                Expanded(child: Text(enabled ? '快捷键设置' : '快捷键设置 / 录入中',
-                  style: TextStyle(fontSize: 18, color: ink))),
+                Expanded(child: Text.rich(TextSpan(text: '快捷键设置', children: [
+                  if (!enabled) TextSpan(text: ' / 录入中', style: TextStyle(fontSize: 14, color: subtle)),
+                ]), style: TextStyle(fontSize: 18, color: ink))),
                 OutlinedButton.icon(onPressed: !enabled ? null : () {
                   storage.setItem('funread_web_hotkeys', jsonEncode(draft));
                   bindings = draft;
                   Navigator.pop(ctx);
                 }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line),
+                  visualDensity: VisualDensity.standard,
                   minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(WebIcons.circleCheckFilled, size: 14), label: const Text('保存')),
               ]),
@@ -425,17 +428,17 @@ class _SourcesState extends State<Sources> {
               for (var i = 0; i < draft.length; i++) Row(children: [
                 SizedBox(width: 70, child: Text(actions.keys.elementAt(i), textAlign: TextAlign.end,
                   style: TextStyle(color: subtle, fontSize: 14))),
-                const SizedBox(width: 21),
+                SizedBox(width: draft[i].isEmpty ? 21 : 14),
                 Expanded(child: draft[i].isEmpty ? Text('未设置', style: TextStyle(color: subtle, fontSize: 14))
                   : Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                       for (final key in draft[i].indexed) ...[
                         if (key.$1 > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Text('+', style: TextStyle(color: subtle))),
-                        Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
-                            border: Border.all(color: line), borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: line), borderRadius: BorderRadius.circular(5),
                             boxShadow: [BoxShadow(color: line, offset: const Offset(0, 2))]),
-                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12,
+                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12, height: 14/12, fontWeight: FontWeight.w600,
                             fontFamilyFallback: const ['Symbols', 'Symbols2']))),
                       ],
                     ])),
@@ -444,6 +447,7 @@ class _SourcesState extends State<Sources> {
                   recording = i;
                   notifyRecording();
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
+                  visualDensity: VisualDensity.standard,
                   minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(WebIcons.edit, size: 14), label: const Text('编辑')),
               ]),
@@ -597,7 +601,7 @@ class _SourcesState extends State<Sources> {
             revision++;
           });
           return Container(height: 40, margin: const EdgeInsets.only(bottom: 6),
-            decoration: BoxDecoration(color: editing ? blue.withAlpha(26) : null,
+            decoration: BoxDecoration(color: editing ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : null,
               borderRadius: BorderRadius.circular(4), border: Border.all(
                 color: editing ? blue : marked || failed ? tint : line)),
             padding: const EdgeInsets.only(right: 18),
@@ -729,4 +733,56 @@ class _SourcesState extends State<Sources> {
         child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(mainAxisSize: MainAxisSize.min, children: List.of(notices))))),
       ]))));
+}
+
+class _SourceNumber extends StatefulWidget {
+  const _SourceNumber({required this.title, required this.initial, required this.changed,
+    required this.decoration, required this.color, required this.fill});
+  final String title;
+  final int? initial;
+  final ValueChanged<int> changed;
+  final InputDecoration decoration;
+  final Color color, fill;
+
+  @override
+  State<_SourceNumber> createState() => _SourceNumberState();
+}
+
+class _SourceNumberState extends State<_SourceNumber> {
+  late final input = TextEditingController(text: widget.initial?.toString());
+  int get value => int.tryParse(input.text) ?? 0;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  void step(int delta) {
+    if (value <= 0 && delta < 0) return;
+    setState(() => input.text = '${value + delta}');
+    widget.changed(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const bounds = BoxConstraints.tightFor(width: 32, height: 30);
+    Widget button(int delta) {
+      final label = '${delta < 0 ? '减小' : '增大'}${widget.title}';
+      final tap = delta < 0 && value <= 0 ? null : () => step(delta);
+      return Semantics(button: true, container: true, enabled: tap != null, label: label,
+        excludeSemantics: true, onTap: tap, child: IconButton(tooltip: label, onPressed: tap,
+          style: IconButton.styleFrom(backgroundColor: widget.fill, foregroundColor: widget.color),
+          icon: Icon(delta < 0 ? Icons.remove : Icons.add, size: 14)));
+    }
+    return SizedBox(width: 150, height: 32, child: CallbackShortcuts(bindings: {
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(1),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () => step(-1),
+    }, child: TextField(controller: input, keyboardType: TextInputType.number,
+      textAlign: TextAlign.center, style: TextStyle(color: widget.color, fontSize: 14),
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      decoration: widget.decoration.copyWith(contentPadding: EdgeInsets.zero,
+        prefixIcon: button(-1), prefixIconConstraints: bounds, suffixIcon: button(1), suffixIconConstraints: bounds),
+      onChanged: (_) => setState(() => widget.changed(value)))));
+  }
 }

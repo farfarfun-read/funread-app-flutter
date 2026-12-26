@@ -9,6 +9,9 @@ import 'service.dart';
 @JS('readLocalFont')
 external JSPromise<JSArrayBuffer> _readLocalFont(JSString family);
 
+Widget readerGlyph(int code, Color color) => ExcludeSemantics(child: Text(String.fromCharCode(code),
+  style: TextStyle(fontFamily: 'ReaderIcons', color: color, height: 1, fontSize: 16)));
+
 BoxDecoration popupPaper(int theme) => BoxDecoration(
   color: Color(const [0xfffbf8f1, 0xfff8f2e1, 0xffeef5ec, 0xffedf5f8,
     0xfffaeceb, 0xfff2f3f5, 0xff1e222b][theme]),
@@ -112,23 +115,27 @@ class _ReadingSettingsState extends State<ReadingSettings> {
     final night = theme == 6;
     final ink = Color(night ? 0xffc8cdd3 : 0xff1f2329);
     final accent = Color(night ? 0xffff7a8a : 0xffc8233a);
-    final edge = Color(night ? 0xff4b5262 : 0x24000000);
+    final edge = Color(night ? 0xff4b5262 : 0x1f000000);
+    final fill = Color(night ? 0x0fffffff : 0xb3ffffff);
+    final narrow = screen.width <= 500;
     final spacing = config['spacing'] as Json;
     const colors = [0xccfaf5eb, 0xccf5eacc, 0xcce6f2e6, 0xcce4f1f5, 0xccf5e4e4, 0xcce0e0e0, 0x80000000];
     const fonts = ['雅黑', '宋体', '楷书'];
 
-    Widget row(String label, List<Widget> controls) => Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: Row(children: [
-        SizedBox(width: 70, child: Text(label, style: TextStyle(fontSize: 13,
-          color: Color(night ? 0xff9ca3af : 0xff555962)))),
-        Expanded(child: Wrap(spacing: 10, runSpacing: 8, children: controls)),
-      ]),
-    );
+    Widget row(String label, List<Widget> controls, {bool themes = false}) {
+      final name = Text(label, style: TextStyle(fontSize: 13, height: 18/13,
+        color: Color(night ? 0xff9ca3af : 0xff555962)));
+      final options = Wrap(spacing: themes ? 12 : 10, runSpacing: 8, children: controls);
+      return Padding(padding: EdgeInsets.only(top: themes ? 20 : 18),
+        child: narrow ? Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [name, const SizedBox(height: 12), options])
+          : Row(children: [SizedBox(width: 70, child: name), Expanded(child: options)]));
+    }
 
     Widget option(String label, bool selected, VoidCallback? tap) => Semantics(selected: selected,
       child: OutlinedButton(onPressed: tap, style: OutlinedButton.styleFrom(
         foregroundColor: selected ? accent : ink, minimumSize: const Size(72, 34),
+        visualDensity: VisualDensity.standard, backgroundColor: fill,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         side: BorderSide(color: selected ? accent : edge),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -138,9 +145,14 @@ class _ReadingSettingsState extends State<ReadingSettings> {
       final value = map[key] as num;
       Widget adjustButton(int direction) {
         final disabled = direction < 0 ? value <= min : max != null && (key == 'readWidth' ? value + step > max : value >= max);
+        final code = switch (key) {
+          'readWidth' => direction < 0 ? 58965 : 58975,
+          'jumpDuration' => direction < 0 ? 0xe625 : 0xe626,
+          _ => direction < 0 ? 58966 : 58976,
+        };
         return Expanded(child: IconButton(
           tooltip: '${direction < 0 ? "减小" : "增大"}$label', color: ink, iconSize: 16,
-          icon: Icon(direction < 0 ? Icons.remove : Icons.add),
+          icon: readerGlyph(code, ink),
           onPressed: disabled ? null : () {
             num next = value + step * direction;
             if (digits != 0) next = ((next * 100).round() / 100).clamp(min, max!);
@@ -149,7 +161,7 @@ class _ReadingSettingsState extends State<ReadingSettings> {
         ));
       }
       return row(label, [Container(width: 274, height: 36,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
         child: Row(children: [
           adjustButton(-1), VerticalDivider(color: edge, indent: 8, endIndent: 8),
           Expanded(child: Text(value.toStringAsFixed(digits), textAlign: TextAlign.center,
@@ -160,10 +172,12 @@ class _ReadingSettingsState extends State<ReadingSettings> {
     }
 
     final body = Material(color: Colors.transparent, child: Ink(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      padding: narrow ? const EdgeInsets.symmetric(horizontal: 16, vertical: 18)
+        : const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: popupPaper(theme),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('设置', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.bold)),
+        Text('设置', style: TextStyle(color: ink, fontFamily: 'Noto Serif CJK SC',
+          fontSize: 18, height: 24/18, fontWeight: FontWeight.bold)),
         Flexible(child: SingleChildScrollView(child: Column(children: [
           row('阅读主题', [
             for (var i = 0; i < colors.length; i++) Semantics(button: true, selected: i == theme,
@@ -171,9 +185,9 @@ class _ReadingSettingsState extends State<ReadingSettings> {
                 onTap: () => change(config, 'theme', i), child: Container(
                   width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle,
                     color: Color(colors[i]), border: Border.all(color: i == theme ? accent : edge)),
-                  child: i == theme || i == 6 ? Icon(i == theme ? Icons.check : Icons.nightlight_round,
-                    size: 18, color: accent) : null))),
-          ]),
+                  child: Center(child: i == 6 ? readerGlyph(night ? 0xe664 : 0xe665,
+                    night ? accent : const Color(0xfff3f4f6)) : i == theme ? readerGlyph(58980, accent) : null)))),
+          ], themes: true),
           row('正文字体', [for (var i = 0; i < fonts.length; i++)
             option(fonts[i], config['font'] == i, () => change(config, 'font', i))]),
           row('自定字体', [

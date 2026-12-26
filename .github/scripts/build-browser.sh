@@ -66,7 +66,8 @@ for family in ["NotoSansSymbols", "NotoSansSymbols2"]:
     copyfile(path, f"fonts/{name}")
 assert not missing, missing
 icons = TTFont("../android/modules/web/src/assets/fonts/iconfont.woff")
-assert {58905, 58971, 58892, 58914, 58915, 58920, 58913} <= icons.getBestCmap().keys()
+assert {58905, 58971, 58892, 58914, 58915, 58920, 58913, 58965, 58975, 58966, 58976,
+        58980, 0xe625, 0xe626, 0xe664, 0xe665} <= icons.getBestCmap().keys()
 icons.flavor = None
 icons.save("fonts/ReaderIcons.ttf")
 for family in ["Sans", "Serif"]:

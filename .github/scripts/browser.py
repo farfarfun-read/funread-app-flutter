@@ -118,6 +118,21 @@ def replay(browser, version, checkout):
             .some(n => n.getBoundingClientRect().x > 280 &&
                 [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\n')[0] === title))""", arg=title)
 
+    def reader_menus():
+        for label, suffix, token, y in [("目录", "catalog", "(1/1)", 32), ("设置", "settings", "无限加载", 91)]:
+            if flutter:
+                page.mouse.click(244, y)
+                page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
+            else:
+                page.locator(".tool-bar .tool-icon").filter(has_text=label).click()
+                expect(page.locator(".el-popover:visible")).to_contain_text(token)
+            page.mouse.move(0, 0)
+            page.wait_for_timeout(400)
+            page.screenshot(path=out / f"{version}-chapter-{suffix}.png")
+            page.mouse.click(1230, 300)
+            page.wait_for_timeout(400)
+
     def check_shortcuts():
         def button(label):
             if flutter:
@@ -176,6 +191,37 @@ def replay(browser, version, checkout):
             .map(n => n.getBoundingClientRect().toJSON())""")
         assert any(0 < box["height"] <= 40 and box["width"] > 500 and box["bottom"] < 133 for box in bounds), bounds
         page.screenshot(path=out / f"{version}-{name}-push.png")
+
+    def check_order(name, item):
+        # The sort order comes from the selected source, not its position in the list.
+        if flutter:
+            page.mouse.click(442 if name == "bookSource" else 268, 70)
+            plus = page.get_by_role("button", name="增大排序编号", exact=True)
+            minus = page.get_by_role("button", name="减小排序编号", exact=True)
+        else:
+            page.locator("#source-edit").get_by_role("tab", name="其他", exact=True).click()
+            control = page.locator("#source-edit .el-input-number:visible").last
+            plus = control.locator(".el-input-number__increase")
+            minus = control.locator(".el-input-number__decrease")
+        plus.click()
+        minus.click()
+        plus.click()
+        page.wait_for_timeout(250)
+        page.screenshot(path=out / f"{version}-{name}-order.png")
+        if flutter:
+            page.get_by_role("button", name="生成源", exact=True).click()
+            page.wait_for_timeout(300)
+            page.mouse.click(860, 175)
+            editor = page.locator("textarea:focus").first
+        else:
+            page.locator(".menu button").filter(has_text="生成源").click()
+            editor = page.locator("#source-json")
+        expect(editor).to_have_value(re.compile("https://second.invalid"))
+        generated = json.loads(editor.input_value())
+        assert generated == dict(item, customOrder=8), generated
+        if flutter:
+            page.mouse.click(933, 70)
+            page.wait_for_timeout(250)
 
     def check_debug(name, item, key, *, enter=False):
         book_mode = name == "bookSource"
@@ -304,6 +350,7 @@ def replay(browser, version, checkout):
             assert page.url.endswith("#/chapter")
             assert page.evaluate("sessionStorage.getItem('bookUrl')") == book["bookUrl"]
             assert page.evaluate("JSON.parse(localStorage.readingRecent).chapterIndex") == 0
+            reader_menus()
             with page.expect_request(base + "/saveBookProgress") as progress:
                 page.go_back()
             actual = json.loads(progress.value.post_data)
@@ -323,8 +370,20 @@ def replay(browser, version, checkout):
             ], pictures
             page.goto("about:blank")
             responses["/getChapterList"].append(dict(index=1, title="第二章", url="/two", bookUrl=book["bookUrl"]))
-            responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(22))
             responses["/getReadConfig"] = json.dumps(dict(infiniteLoading=True, jumpDuration=0))
+            responses["/getBookContent"] = "短章"
+            responses["/getChapterList"].append(dict(index=2, title="第三章", url="/three", bookUrl=book["bookUrl"]))
+            count = requests.count(["GET", "/getBookContent"])
+            page.goto(base + "/flutter/#/chapter")
+            page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                .some(n => n.textContent.includes('第三章'))""")
+            assert requests.count(["GET", "/getBookContent"]) == count + 3
+            expect(page).to_have_title("离线山海 | 第一章")
+            assert page.evaluate("JSON.parse(localStorage.readingRecent).chapterIndex") == 0
+            assert page.evaluate("sessionStorage.chapterPos") == "0"
+            page.goto("about:blank")
+            responses["/getChapterList"].pop()
+            responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(22))
             page.goto(base + "/flutter/#/chapter")
             expect(page).to_have_title("离线山海 | 第一章")
             page.wait_for_timeout(450)
@@ -347,6 +406,12 @@ def replay(browser, version, checkout):
             page.keyboard.press("ArrowDown")
             page.wait_for_function(recent + ".chapterIndex === 1")
             expect(page).to_have_title("离线山海 | 第二章")
+            for y, index in [(213, 0), (273, 1)]:
+                page.mouse.click(244, y)
+                page.wait_for_timeout(1100)
+                assert page.evaluate(recent + ".chapterIndex") == index
+                if index == 0:
+                    assert page.evaluate(recent + ".chapterPos") == 0
             for key, index in [("ArrowLeft", 0), ("ArrowRight", 1)]:
                 with page.expect_request(base + "/saveBookProgress") as progress:
                     page.keyboard.press(key)
@@ -482,6 +547,7 @@ def replay(browser, version, checkout):
                 page.wait_for_timeout(250)
                 page.screenshot(path=out / f"flutter-{name}-list.png")
                 check_push(name, item, second)
+                check_order(name, second)
                 page.mouse.click(833, 109)
                 type_field("离线雪")
                 page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
@@ -637,6 +703,7 @@ def replay(browser, version, checkout):
         expect(page.get_by_text("第二段，甲😀乙𠮷。", exact=True)).to_be_visible()
         assert page.evaluate("sessionStorage.getItem('bookUrl')") == book["bookUrl"]
         capture("chapter", "/chapter")
+        reader_menus()
         page.go_back()
         expect(page.locator(".recent-book")).to_contain_text(book["name"])
         page.locator('a[href$="/bookSource"]').click()
@@ -687,6 +754,8 @@ def replay(browser, version, checkout):
             page.wait_for_timeout(250)
             page.screenshot(path=out / f"{version}-{name}-list.png")
             check_push(name, source, second)
+            if name == "bookSource":
+                check_order(name, second)
         page.locator(".brand-link").click()
         expect(item).to_be_visible()
         if version == "current":
@@ -878,14 +947,22 @@ with sync_playwright() as playwright:
     upload(browser, False)
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
-                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push", "hotkeys"):
-        baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" else "original"
+                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push", "hotkeys",
+                 "chapter-catalog", "chapter-settings"):
+        baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" or name.startswith("chapter-") else "original"
         before = Image.open(out / f"{baseline}-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:
             print(name, "different page sizes", before.size, after.size)
             continue
         diff = ImageChops.difference(before, after)
+        if name == "hotkeys":
+            # The last action must remain inside the dialog while recording a shortcut.
+            assert before.getpixel((683, 528)) == after.getpixel((683, 528)) == (255, 255, 255)
+        if name.endswith("Source-push"):
+            # Failed source border, active source border and fill are independent.
+            for point in [(1130, 190), (1130, 236), (1130, 245)]:
+                assert before.getpixel(point) == after.getpixel(point), (name, point, before.getpixel(point), after.getpixel(point))
         if name.startswith("upload-list"):
             mobile = name.endswith("-390")
             middle = 164 if mobile else 500

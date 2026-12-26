@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'reading_settings.dart';
 import 'service.dart';
+import 'web_icon.dart';
 
 class Catalog extends StatefulWidget {
   const Catalog({super.key, required this.chapters, required this.current});
@@ -72,15 +73,17 @@ class _CatalogState extends State<Catalog> {
             padding: mobile ? const EdgeInsets.all(16) : const EdgeInsets.symmetric(vertical: 20, horizontal: 22),
             child: Column(children: [
               Row(children: [
-                Text('目录', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.bold)),
-                Text(' (${matches.length}/${widget.chapters.length})', style: TextStyle(color: accent, fontSize: 12)),
+                Text('目录', style: TextStyle(color: accent, fontFamily: 'Noto Serif CJK SC',
+                  fontSize: 17, fontWeight: FontWeight.bold)),
+                Text(' (${matches.length}/${widget.chapters.length})',
+                  style: TextStyle(color: accent.withValues(alpha: .75), fontSize: 12)),
                 const SizedBox(width: 12),
                 Expanded(child: Align(alignment: Alignment.centerRight, child: SizedBox(width: 220, height: 28,
                   child: TextField(controller: filter, onChanged: search, style: TextStyle(color: ink, fontSize: 13),
                     decoration: InputDecoration(
                       hintText: '筛选章节', hintStyle: TextStyle(color: ink),
                       isDense: true, contentPadding: EdgeInsets.zero, border: const OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.search, size: 15, color: ink),
+                      prefixIcon: Icon(WebIcons.search, size: 14, color: ink),
                       suffixIcon: filter.text.isEmpty ? null : IconButton(
                         padding: EdgeInsets.zero, icon: Icon(Icons.cancel_outlined, size: 15, color: ink),
                         tooltip: '清空', onPressed: () { filter.clear(); search(''); }),

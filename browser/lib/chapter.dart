@@ -87,7 +87,7 @@ class _ChapterState extends State<Chapter> {
     final id = ++generation;
     if (append) {
       appending = true;
-      save();
+      if (lines.last.chapter == index) save();
     } else {
       setState(() {
         loading = true;
@@ -119,11 +119,17 @@ class _ChapterState extends State<Chapter> {
         loading = false;
         appending = false;
       });
-      if (append) return;
-      persist();
-      if (sync) save();
+      if (!append) {
+        persist();
+        if (sync) save();
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || id != generation || !scroll.hasClients) return;
+        // Short chapters may still leave no scrollbar after the first preload.
+        if (append) {
+          checkBottom();
+          return;
+        }
         final target = lines.indexWhere((line) => line.end >= position);
         if (target > 0) {
           final anchor = lines[target].key.currentContext;
@@ -161,7 +167,7 @@ class _ChapterState extends State<Chapter> {
     load(target, sync: true);
   }
 
-  Future<void> page(int step) async {
+  void page(int step) {
     if (!scroll.hasClients) return;
     final view = scroll.position;
     final target = (view.pixels + step * (view.viewportDimension - 100))
@@ -170,7 +176,11 @@ class _ChapterState extends State<Chapter> {
       notify(step < 0 ? '已到达页面顶部' : '已到达页面底部');
       return;
     }
-    final duration = service.config['jumpDuration'] as int;
+    jump(target, duration: service.config['jumpDuration'] as int);
+  }
+
+  Future<void> jump(double target, {int duration = 1000}) async {
+    if (jumping || !scroll.hasClients) return;
     if (duration <= 0) {
       scroll.jumpTo(target);
     } else {
@@ -359,9 +369,9 @@ class _ChapterState extends State<Chapter> {
     final theme = (config['theme'] as int).clamp(0, 6);
     final night = theme == 6;
     final mobile = screen < 776;
-    final edge = BorderSide(color: Color(night ? 0xff303642 : 0x1a000000));
-    final seam = BorderSide(color: Color(night ? 0xff303642 : 0x31000000));
-    final contentBorder = BorderSide(color: Color(night ? 0xff2b313d : 0x14000000));
+    final edge = BorderSide(color: night ? const Color(0xff303642) : Colors.black.withValues(alpha: .1));
+    final seam = BorderSide(color: night ? edge.color : Colors.black.withValues(alpha: .19));
+    final contentBorder = BorderSide(color: night ? const Color(0xff2b313d) : Colors.black.withValues(alpha: .08));
     BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
       color: Color(colors[theme]),
       border: kind == 'content' && !mobile ? Border.symmetric(vertical: contentBorder) : null,
@@ -392,9 +402,7 @@ class _ChapterState extends State<Chapter> {
     // Adjacent CSS buttons overlap their one-pixel edges.
     BoxDecoration toolEdges({bool last = false}) =>
       BoxDecoration(border: Border(left: edge, right: edge, bottom: last ? edge : seam));
-    Widget glyph(int code) => ExcludeSemantics(child: Text(String.fromCharCode(code),
-      style: TextStyle(fontFamily: 'ReaderIcons', color: night ? color : const Color(0xff1f2329),
-        height: 1, fontSize: 16)));
+    Widget glyph(int code) => readerGlyph(code, night ? color : const Color(0xff1f2329));
     Widget tool(String label, int icon, VoidCallback action, {bool last = false}) => Container(width: 60, height: 61,
       foregroundDecoration: mobile ? null : toolEdges(last: last),
       child: InkWell(onTap: action, child: Padding(padding: const EdgeInsets.only(top: 13),
@@ -407,8 +415,8 @@ class _ChapterState extends State<Chapter> {
       children: [
         tool('目录', 58905, catalog), tool('设置', 58971, settings),
         tool('书架', 58892, () => Navigator.maybePop(context)),
-        tool('顶部', 58914, () => scroll.jumpTo(0)),
-        tool('底部', 58915, () => scroll.jumpTo(scroll.position.maxScrollExtent), last: true),
+        tool('顶部', 58914, () => jump(0)),
+        tool('底部', 58915, () => jump(scroll.position.maxScrollExtent), last: true),
       ]);
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

@@ -295,6 +295,7 @@ class _ShelfState extends State<Shelf> {
         const Spacer(),
         Row(children: [
           IconButton(icon: Icon(WebIcons.github, size: 22, color: secondary),
+            visualDensity: VisualDensity.standard,
             constraints: const BoxConstraints.tightFor(width: 34, height: 34), padding: EdgeInsets.zero,
             tooltip: 'GitHub', onPressed: () {
             web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
@@ -340,7 +341,8 @@ class _ShelfState extends State<Shelf> {
       side: BorderSide(color: border)), child: InkWell(onTap: () => open(book),
       child: Padding(padding: const EdgeInsets.all(17), child: Row(children: [
         Container(clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6),
-          boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 9.53, offset: Offset(0, 4))]),
+          boxShadow: [BoxShadow(color: const Color(0x24000000), blurRadius: night ? 12 : 9.53,
+            offset: const Offset(0, 4))]),
           child: image(direct ? cover : proxy)),
         const SizedBox(width: 16),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
