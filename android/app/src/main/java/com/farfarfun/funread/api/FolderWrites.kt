@@ -219,8 +219,7 @@ private fun importCopies(
         verify()
         val paths = mutableListOf<String>()
         val entries = if (archive) {
-            ArchiveUtils.deCompress(source, temp.path) {
-                context.ensureActive()
+            ArchiveUtils.deCompress(source, temp, { context.ensureActive() }) {
                 fileKind(it) == FileKind.BOOK && filter?.invoke(it) != false && paths.add(it)
             }
         } else listOf(checkNotNull(source.asFile()))
@@ -299,7 +298,7 @@ private fun extractMember(book: Book, source: FileDoc, temp: File): File {
         matches.firstOrNull { it == book.originName } ?: matches.singleOrNull()
             ?: throw FileNotFoundException("无法确定压缩包中的原书籍 ${book.originName}")
     }
-    return ArchiveUtils.deCompress(source, temp.path) { it == entry }.single()
+    return ArchiveUtils.deCompress(source, temp) { it == entry }.single()
 }
 
 internal fun restoreArchivedFile(book: Book, uri: Uri): Uri {

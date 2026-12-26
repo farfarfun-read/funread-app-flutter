@@ -279,11 +279,19 @@ internal fun offlineArchives(): String = buildString {
                     verify("$ext.$label", if (path == entry) data else "", call())
                     return
                 }
+                val phase = InstrumentationRegistry.getArguments().getString("phase")
+                if (phase == null || phase == "upgrade") {
+                    assertEquals(label, data, call())
+                    return
+                }
                 val error = checkNotNull(runCatching(call).exceptionOrNull()) { "$label unexpectedly read 7z" }
                 val reason = "Current client reader does not support seeking a device"
                 val chain = generateSequence(error) { it.cause }.take(8).toList()
                 if (chain.none { it.message?.contains(reason) == true }) throw error
-                appendLine("$ext.$label=${chain.map { it.javaClass.name }} $reason")
+                val types = if (label.startsWith("7z.")) emptyList() else
+                    listOf("com.script.ScriptException", "org.mozilla.javascript.WrappedException")
+                assertEquals(label, types + "me.zhanghai.android.libarchive.ArchiveException",
+                    chain.map { it.javaClass.name })
             }
             for (path in listOf(entry, "missing")) {
                 read("$kind.bytes.$path", path) {

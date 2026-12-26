@@ -34,6 +34,42 @@ fn validate(name: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn member(name: &str) -> io::Result<&str> {
+    // Some archives prefix all relative entries with "./".
+    let relative = name.trim_start_matches("./").trim_end_matches('/');
+    validate(relative)?;
+    Ok(relative)
+}
+
+// Publish only a fully decoded archive. Never open an existing cache file for writing.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn stage(root: &Path, extract: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    let parent = root.parent().ok_or(ErrorKind::InvalidInput)?;
+    if !parent.symlink_metadata()?.is_dir() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let scratch = tempfile::tempdir_in(parent)?;
+    let output = scratch.path().join("new");
+    fs::create_dir(&output)?;
+    extract(&output)?;
+    let previous = scratch.path().join("old");
+    if root.try_exists()? {
+        if !root.symlink_metadata()?.is_dir() {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        fs::rename(root, &previous)?;
+    }
+    if let Err(error) = fs::rename(output, root) {
+        if previous.exists() && fs::rename(previous, root).is_err() {
+            // Keep the last good copy if the filesystem also refuses the rollback.
+            let _ = scratch.keep();
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 pub(crate) fn single(name: &str, data: &[u8]) -> io::Result<Vec<u8>> {
     validate(name)?;
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -156,6 +192,35 @@ pub(crate) fn unpack(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_import_rejects_escapes_and_preserves_previous_files_on_cancel() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("cache");
+        fs::create_dir(&root)?;
+        let file = root.join(member("./雪.txt")?);
+        fs::write(&file, "previous")?;
+        for bad in ["../x", "./../x", "/x", "a\\b", "a//x", "雪/../x", "x/./y"] {
+            assert!(member(bad).is_err());
+        }
+        assert!(
+            stage(&root, |dir| {
+                fs::write(dir.join("雪.txt"), "partial")?;
+                Err(ErrorKind::Interrupted.into())
+            })
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(&file)?, "previous");
+        stage(&root, |dir| fs::write(dir.join("雪.txt"), "new"))?;
+        assert_eq!(fs::read_to_string(file)?, "new");
+        #[cfg(unix)]
+        {
+            let link = temp.path().join("link");
+            std::os::unix::fs::symlink(&root, &link)?;
+            assert!(stage(&link, |_| Ok(())).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn backup_filters_in_both_directions_and_checks_cancellation() -> io::Result<()> {

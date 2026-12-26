@@ -752,6 +752,39 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                     area.set(origin[0], origin[1], origin[0] + photo.width, origin[1] + photo.height)
                 }
                 capture(name, area.flattenToString())
+                if (name == "photoZoom" && android.os.Build.VERSION.SDK_INT >= 26) {
+                    // Compare the dialog buffer before SurfaceFlinger against the same screen region.
+                    val raw = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
+                    val done = java.util.concurrent.CompletableFuture<Int>()
+                    scenario.onActivity {
+                        val pos = IntArray(2)
+                        photo.getLocationInWindow(pos)
+                        val local = android.graphics.Rect(area).apply { offsetTo(pos[0], pos[1]) }
+                        android.view.PixelCopy.request(checkNotNull(dialog.requireDialog().window), local, raw,
+                            { code -> done.complete(code) }, android.os.Handler(android.os.Looper.getMainLooper()))
+                    }
+                    val status = done.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                    val frame = checkNotNull(automation.takeScreenshot())
+                    try {
+                        val delta = mutableMapOf<String, Int>()
+                        val window = IntArray(raw.width * raw.height)
+                        val screen = IntArray(window.size)
+                        raw.getPixels(window, 0, raw.width, 0, 0, raw.width, raw.height)
+                        frame.getPixels(screen, 0, raw.width, area.left, area.top, raw.width, raw.height)
+                        for (i in window.indices) if (window[i] != screen[i]) {
+                            val pair = Integer.toHexString(window[i]) + ">" + Integer.toHexString(screen[i])
+                            delta[pair] = (delta[pair] ?: 0) + 1
+                        }
+                        instrumentation.sendStatus(2, android.os.Bundle().apply {
+                            val pairs = delta.entries.sortedByDescending { it.value }.take(10)
+                            putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,
+                                "\nzoom window status=$status diff=${delta.values.sum()} colors=$pairs\n")
+                        })
+                    } finally {
+                        raw.recycle()
+                        frame.recycle()
+                    }
+                }
             }
             captureView("photo")
             animate {

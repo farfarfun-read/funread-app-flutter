@@ -34,6 +34,23 @@ def releaseKeyAlias = resolveSigningProp("RELEASE_KEY_ALIAS")
 def releaseKeyPassword = resolveSigningProp("RELEASE_KEY_PASSWORD")
 def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.isEmpty()
 
+// Rust links the native format library directly. Do not ship the Java/JNI client classes.
+def archiveCodecs = configurations.create("archiveCodecs") {
+    transitive = false
+}
+def codecDir = layout.buildDirectory.dir("archiveCodecs")
+def unpackCodecs = tasks.register("unpackArchiveCodecs", Sync) {
+    from({ zipTree(archiveCodecs.singleFile) }) {
+        include 'jni/arm64-v8a/*.so', 'jni/armeabi-v7a/*.so', 'jni/x86_64/*.so'
+    }
+    into codecDir
+}
+tasks.configureEach { task ->
+    if (task.name.startsWith("compileFlutterBuild") || task.name.endsWith("JniLibFolders")) {
+        task.dependsOn(unpackCodecs)
+    }
+}
+
 android {
     compileSdk = compile_sdk_version
     ndkVersion = '28.2.13676358'
@@ -139,6 +156,7 @@ android {
     }
 
     sourceSets {
+        main.jniLibs.srcDir(codecDir.map { it.dir("jni") })
         // The same test APK supplies identical cover samples to both installed apps.
         androidTest.assets.srcDirs += files("schemas", "../../assets")
     }
@@ -221,8 +239,7 @@ dependencies {
     //noinspection GradleDependency
     implementation(libs.zxing.lite)
 
-    //压缩解压
-    implementation libs.libarchive
+    add(archiveCodecs.name, libs.libarchive)
 
     //加解密类库,有些书源使用
     //noinspection GradleDependency,GradlePackageUpdate

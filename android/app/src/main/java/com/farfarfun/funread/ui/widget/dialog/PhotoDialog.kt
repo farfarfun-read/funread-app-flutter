@@ -10,7 +10,6 @@ import com.farfarfun.funread.api.Artwork
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CancellationException
-import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -52,8 +51,6 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
     class PhotoPanel : ReaderPane("photo") {
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("preview" to R.string.preview_image_by_click)
-        // Composite the image directly instead of sampling an intermediate TextureView again.
-        override fun getRenderMode() = RenderMode.surface
         override fun getTransparencyMode() = TransparencyMode.transparent
 
         override suspend fun handle(call: MethodCall): Any {

@@ -86,7 +86,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeCache(
     result.is_some() as jni::sys::jboolean
 }
 
-fn archive_error(env: &mut JNIEnv, result: Option<std::io::Result<()>>) {
+pub(crate) fn archive_error(env: &mut JNIEnv, result: Option<std::io::Result<()>>) {
     if env.exception_check().unwrap_or(true) {
         return;
     }

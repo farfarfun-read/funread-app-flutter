@@ -39,7 +39,6 @@ import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.JsURL
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.UrlUtil
-import com.farfarfun.funread.utils.compress.LibArchiveUtils
 import com.farfarfun.funread.utils.createFileReplace
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.isAbsUrl
@@ -58,8 +57,6 @@ import kotlinx.coroutines.runBlocking
 import okio.use
 import org.jsoup.Connection
 import org.jsoup.Jsoup
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.Charset
@@ -69,8 +66,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.SimpleTimeZone
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -663,10 +658,7 @@ interface JsExtensions : JsEncodeUtils {
      */
     fun unArchiveFile(zipPath: String): String {
         if (zipPath.isEmpty()) return ""
-        val zipFile = getFile(zipPath)
-        return ArchiveUtils.deCompress(zipFile.absolutePath).let {
-            ArchiveUtils.TEMP_FOLDER_NAME + File.separator + MD5Utils.md5Encode16(zipFile.name)
-        }
+        return ArchiveUtils.unpackScript(getFile(zipPath)) { rhinoContextOrNull?.ensureActive() }
     }
 
     /**
@@ -692,121 +684,30 @@ interface JsExtensions : JsEncodeUtils {
         return contents.toString()
     }
 
-    /**
-     * 获取网络zip文件里面的数据
-     * @param url zip文件的链接或十六进制字符串
-     * @param path 所需获取文件在zip内的路径
-     * @return zip指定文件的数据
-     */
-    fun getZipStringContent(url: String, path: String): String {
-        val byteArray = getZipByteArrayContent(url, path) ?: return ""
-        val charsetName = EncodingDetect.getEncode(byteArray)
-        return String(byteArray, Charset.forName(charsetName))
+    fun getZipStringContent(url: String, path: String) = archiveText(url, path)
+    fun getZipStringContent(url: String, path: String, charsetName: String) = archiveText(url, path, charsetName)
+    fun getRarStringContent(url: String, path: String) = archiveText(url, path)
+    fun getRarStringContent(url: String, path: String, charsetName: String) = archiveText(url, path, charsetName)
+    fun get7zStringContent(url: String, path: String) = archiveText(url, path)
+    fun get7zStringContent(url: String, path: String, charsetName: String) = archiveText(url, path, charsetName)
+
+    fun getZipByteArrayContent(url: String, path: String) = archiveBytes(url, path)
+    fun getRarByteArrayContent(url: String, path: String) = archiveBytes(url, path)
+    fun get7zByteArrayContent(url: String, path: String) = archiveBytes(url, path)
+
+    private fun archiveText(url: String, path: String, charsetName: String? = null): String {
+        val data = archiveBytes(url, path) ?: return ""
+        return String(data, Charset.forName(charsetName ?: EncodingDetect.getEncode(data)))
     }
 
-    fun getZipStringContent(url: String, path: String, charsetName: String): String {
-        val byteArray = getZipByteArrayContent(url, path) ?: return ""
-        return String(byteArray, Charset.forName(charsetName))
-    }
-
-    /**
-     * 获取网络zip文件里面的数据
-     * @param url zip文件的链接或十六进制字符串
-     * @param path 所需获取文件在zip内的路径
-     * @return zip指定文件的数据
-     */
-    fun getRarStringContent(url: String, path: String): String {
-        val byteArray = getRarByteArrayContent(url, path) ?: return ""
-        val charsetName = EncodingDetect.getEncode(byteArray)
-        return String(byteArray, Charset.forName(charsetName))
-    }
-
-    fun getRarStringContent(url: String, path: String, charsetName: String): String {
-        val byteArray = getRarByteArrayContent(url, path) ?: return ""
-        return String(byteArray, Charset.forName(charsetName))
-    }
-
-    /**
-     * 获取网络7zip文件里面的数据
-     * @param url 7zip文件的链接或十六进制字符串
-     * @param path 所需获取文件在7zip内的路径
-     * @return zip指定文件的数据
-     */
-    fun get7zStringContent(url: String, path: String): String {
-        val byteArray = get7zByteArrayContent(url, path) ?: return ""
-        val charsetName = EncodingDetect.getEncode(byteArray)
-        return String(byteArray, Charset.forName(charsetName))
-    }
-
-    fun get7zStringContent(url: String, path: String, charsetName: String): String {
-        val byteArray = get7zByteArrayContent(url, path) ?: return ""
-        return String(byteArray, Charset.forName(charsetName))
-    }
-
-    /**
-     * 获取网络zip文件里面的数据
-     * @param url zip文件的链接或十六进制字符串
-     * @param path 所需获取文件在zip内的路径
-     * @return zip指定文件的数据
-     */
-    fun getZipByteArrayContent(url: String, path: String): ByteArray? {
+    private fun archiveBytes(url: String, path: String): ByteArray? {
         val bytes = if (url.isAbsUrl()) {
             AnalyzeUrl(url, source = getSource(), coroutineContext = context).getByteArray()
         } else {
-            HexUtil.decodeHex(url)
+            decodeScriptHex(url) ?: return null
         }
-        val bos = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
-            var entry: ZipEntry
-            while (zis.nextEntry.also { entry = it } != null) {
-                if (entry.name.equals(path)) {
-                    zis.use { it.copyTo(bos) }
-                    return bos.toByteArray()
-                }
-                entry = zis.nextEntry
-            }
-        }
-
-        log("getZipContent 未发现内容")
-        return null
+        return NativeCore.archiveContent(bytes, path) { rhinoContextOrNull?.ensureActive() }
     }
-
-    /**
-     * 获取网络Rar文件里面的数据
-     * @param url Rar文件的链接或十六进制字符串
-     * @param path 所需获取文件在Rar内的路径
-     * @return Rar指定文件的数据
-     */
-    fun getRarByteArrayContent(url: String, path: String): ByteArray? {
-        val bytes = if (url.isAbsUrl()) {
-            AnalyzeUrl(url, source = getSource(), coroutineContext = context).getByteArray()
-        } else {
-            HexUtil.decodeHex(url)
-        }
-
-        return ByteArrayInputStream(bytes).use {
-            LibArchiveUtils.getByteArrayContent(it, path)
-        }
-    }
-
-    /**
-     * 获取网络7zip文件里面的数据
-     * @param url 7zip文件的链接或十六进制字符串
-     * @param path 所需获取文件在7zip内的路径
-     * @return 7zip指定文件的数据
-     */
-    fun get7zByteArrayContent(url: String, path: String): ByteArray? {
-        val bytes = if (url.isAbsUrl()) {
-            AnalyzeUrl(url, source = getSource(), coroutineContext = context).getByteArray()
-        } else {
-            HexUtil.decodeHex(url)
-        }
-
-        return ByteArrayInputStream(bytes).use {
-            LibArchiveUtils.getByteArrayContent(it, path)
-        }
-    }
-
 
 //******************文件操作************************//
 

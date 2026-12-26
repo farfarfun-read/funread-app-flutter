@@ -1,111 +1,42 @@
 package com.farfarfun.funread.utils
 
 import com.farfarfun.funread.appCtx
-import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
-import com.farfarfun.funread.utils.compress.LibArchiveUtils
+import com.farfarfun.funread.model.NativeCore
 import java.io.File
 
-/* 自动判断压缩文件后缀 然后再调用具体的实现 */
-@Suppress("unused", "MemberVisibilityCanBePrivate")
-object ArchiveUtils {
+internal object ArchiveUtils {
+    private const val TEMP_FOLDER_NAME = "ArchiveTemp"
+    val TEMP_PATH get() = File(appCtx.externalCache, TEMP_FOLDER_NAME).absolutePath
 
-    const val TEMP_FOLDER_NAME = "ArchiveTemp"
+    fun isArchive(name: String) = fileKind(name) == FileKind.ARCHIVE
 
-    // 临时目录 下次启动自动删除
-    val TEMP_PATH: String by lazy {
-        appCtx.externalCache.getFile(TEMP_FOLDER_NAME).createFolderReplace().absolutePath
-    }
-
-    fun deCompress(
-        archiveUri: Uri,
-        path: String = TEMP_PATH,
-        filter: ((String) -> Boolean)? = null
-    ): List<File> {
-        return deCompress(FileDoc.fromUri(archiveUri, false), path, filter)
-    }
-
-    fun deCompress(
-        archivePath: String,
-        path: String = TEMP_PATH,
-        filter: ((String) -> Boolean)? = null
-    ): List<File> {
-        return deCompress(Uri.parse(archivePath), path, filter)
-    }
-
-    fun deCompress(
-        archiveFile: File,
-        path: String = TEMP_PATH,
-        filter: ((String) -> Boolean)? = null
-    ): List<File> {
-        return deCompress(FileDoc.fromFile(archiveFile), path, filter)
-    }
-
-    fun deCompress(
-        archiveDoc: DocumentFile,
-        path: String = TEMP_PATH,
-        filter: ((String) -> Boolean)? = null
-    ): List<File> {
-        return deCompress(FileDoc.fromDocumentFile(archiveDoc), path, filter)
-    }
-
-    fun deCompress(
-        archiveFileDoc: FileDoc,
-        path: String = TEMP_PATH,
-        filter: ((String) -> Boolean)? = null
-    ): List<File> {
-        if (archiveFileDoc.isDir) throw IllegalArgumentException("Unexpected Folder input")
-        val name = archiveFileDoc.name
-        checkAchieve(name)
-        val workPathFileDoc = getCacheFolderFileDoc(name, path)
-        val workPath = workPathFileDoc.toString()
-
-        return archiveFileDoc.openReadPfd().getOrThrow().use {
-            LibArchiveUtils.unArchive(it, File(workPath), filter)
+    private fun scan(source: FileDoc, root: File?, check: Runnable?, accept: (String) -> Boolean) {
+        require(!source.isDir && isArchive(source.name)) { "请选择 7z、RAR 或 ZIP 文件" }
+        source.openReadPfd().getOrThrow().use {
+            NativeCore.scanArchive(it.fd, root?.absolutePath, { name -> accept(name) }, check)
         }
-
     }
 
-    /* 遍历目录获取文件名 */
-    fun getArchiveFilesName(fileUri: Uri, filter: ((String) -> Boolean)? = null): List<String> =
-        getArchiveFilesName(FileDoc.fromUri(fileUri, false), filter)
-
-
-    fun getArchiveFilesName(
-        fileDoc: FileDoc,
-        filter: ((String) -> Boolean)? = null
-    ): List<String> {
-        val name = fileDoc.name
-        checkAchieve(name)
-
-        return fileDoc.openReadPfd().getOrThrow().use {
-            try {
-                LibArchiveUtils.getFilesName(it, filter)
-            } catch (e: Exception) {
-                emptyList()
-            }
-
-        }
-
-
+    fun getArchiveFilesName(source: FileDoc, filter: (String) -> Boolean): List<String> {
+        val names = mutableListOf<String>()
+        scan(source, null, null) { filter(it) && names.add(it) }
+        return names
     }
 
-    fun isArchive(name: String): Boolean {
-        return fileKind(name) == FileKind.ARCHIVE
+    fun deCompress(
+        source: FileDoc, temp: File, check: Runnable? = null, filter: (String) -> Boolean
+    ): List<File> {
+        val root = File(temp, MD5Utils.md5Encode16(source.name))
+        val files = mutableListOf<File>()
+        scan(source, root, check) { filter(it) && files.add(File(root, it)) }
+        return files
     }
 
-    private fun checkAchieve(name: String) {
-        if (!isArchive(name))
-            throw IllegalArgumentException("Unexpected file suffix: Only 7z rar zip Accepted")
-    }
-
-    private fun getCacheFolderFileDoc(
-        archiveName: String,
-        workPath: String
-    ): FileDoc {
-        return FileDoc.fromUri(Uri.parse(workPath), true)
-            .createFolderIfNotExist(MD5Utils.md5Encode16(archiveName))
+    fun unpackScript(file: File, check: Runnable): String {
+        val key = MD5Utils.md5Encode16(file.name)
+        scan(FileDoc.fromFile(file), File(File(TEMP_PATH).createFolderIfNotExist(), key), check) { true }
+        return "$TEMP_FOLDER_NAME/$key"
     }
 }

@@ -685,7 +685,7 @@ class UpgradeParityTest {
         check(dao.getBookByFileName(entry) == null && !dao.has("CIExactEntry", ""))
         try {
             java.util.zip.ZipOutputStream(archive.outputStream()).use { stream ->
-                for (name in listOf(entry, "other/$entry", "skip.bin")) {
+                for (name in listOf(entry, "other/$entry", "skip.bin", "目录/雪😀.txt")) {
                     stream.putNextEntry(java.util.zip.ZipEntry(name))
                     stream.write(name.toByteArray())
                     stream.closeEntry()
@@ -693,7 +693,37 @@ class UpgradeParityTest {
             }
             AppConfig.defaultBookTreeUri = android.net.Uri.fromFile(folder).toString()
             val uri = android.net.Uri.fromFile(archive)
-            assertEquals(listOf(entry, "other/$entry"), com.farfarfun.funread.api.archiveBooks(uri))
+            assertEquals(listOf(entry, "other/$entry", "目录/雪😀.txt"), com.farfarfun.funread.api.archiveBooks(uri))
+            val source = com.farfarfun.funread.utils.FileDoc.fromFile(archive)
+            val scratch = folder.resolve("scratch").also { check(it.mkdir()) }
+            fun extract() = com.farfarfun.funread.utils.ArchiveUtils.deCompress(source, scratch) {
+                it == "目录/雪😀.txt"
+            }.single()
+            val member = extract()
+            assertEquals("目录/雪😀.txt", member.readText())
+            member.appendText("stale tail")
+            assertEquals("目录/雪😀.txt", extract().readText())
+            var checks = 0
+            val cancelled = runCatching {
+                com.farfarfun.funread.utils.ArchiveUtils.deCompress(source, scratch, {
+                    if (++checks == 4) throw java.util.concurrent.CancellationException()
+                }) { true }
+            }.exceptionOrNull()
+            check(cancelled is java.util.concurrent.CancellationException)
+            assertEquals("目录/雪😀.txt", member.readText())
+            check(!member.parentFile!!.parentFile!!.resolve(entry).exists())
+            for (asset in listOf("escape.zip", "links.zip", "crc.zip")) {
+                val bad = folder.resolve(asset)
+                instrumentation.context.assets.open(asset).use { bad.writeBytes(it.readBytes()) }
+                val invalid = com.farfarfun.funread.utils.FileDoc.fromFile(bad)
+                val problem = runCatching {
+                    com.farfarfun.funread.utils.ArchiveUtils.deCompress(invalid, scratch) { true }
+                }.exceptionOrNull()
+                check(if (asset == "crc.zip") problem is java.io.IOException else problem is SecurityException) {
+                    "$asset unexpected extraction result $problem"
+                }
+                check(scratch.listFiles()!!.single() == member.parentFile!!.parentFile)
+            }
             val imported = com.farfarfun.funread.api.importArchiveEntry(uri, entry)
             assertEquals(entry, folder.resolve(entry).readText())
             check(imported.originName == entry)
@@ -1144,7 +1174,9 @@ class UpgradeParityTest {
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
                     val idle = if (phase == "upgrade") !view.motion.running else {
                         val delegate = checkNotNull(view.javaClass.getMethod("getPageDelegate").invoke(view))
-                        fun flag(name: String) = delegate.javaClass.getMethod(name).invoke(delegate) as Boolean
+                        fun flag(name: String): Boolean {
+                            return delegate.javaClass.getMethod(name).invoke(delegate) as Boolean
+                        }
                         !flag("isStarted") && !flag("isRunning")
                     }
                     settled = idle && ReadBook.durChapterPos == expected

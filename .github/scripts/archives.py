@@ -4,7 +4,7 @@ import wave
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 from zlib import compress, crc32
 
 
@@ -30,6 +30,15 @@ fields = pack("<IIBII BBHI", len(data), len(data), 2, crc32(data), 0x58210000,
 )
 with ZipFile(assets / "ci.zip", "w") as archive:
     archive.writestr(entry, data)
+with ZipFile(assets / "escape.zip", "w") as archive:
+    archive.writestr(entry, data)
+    archive.writestr("../outside.txt", data)
+with ZipFile(assets / "links.zip", "w") as archive:
+    link = ZipInfo("link")
+    link.create_system = 3
+    link.external_attr = 0o120777 << 16
+    archive.writestr(link, "../outside.txt")
+(assets / "crc.zip").write_bytes((assets / "ci.zip").read_bytes().replace(data, b"x" + data[1:]))
 with TemporaryDirectory() as folder:
     Path(folder, entry).write_bytes(data)
     subprocess.run(["7z", "a", assets / "ci.7z", entry], cwd=folder, check=True)

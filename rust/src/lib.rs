@@ -1,5 +1,7 @@
 mod aloud;
 mod api;
+#[cfg(target_os = "android")]
+mod archive_reader;
 mod backup;
 #[cfg(target_os = "android")]
 mod bitmap;

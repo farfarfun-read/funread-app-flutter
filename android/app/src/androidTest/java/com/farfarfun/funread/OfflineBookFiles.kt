@@ -35,12 +35,14 @@ private fun pickOption(label: String) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val automation = instrumentation.uiAutomation
     val deadline = SystemClock.elapsedRealtime() + 5000
+    var lastBounds: android.graphics.Rect? = null
     do {
         val node = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
             ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == label }
         if (node != null) {
             val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
-            if (!bounds.isEmpty) {
+            // Android exposes the original bottom sheet while it is still sliding into place.
+            if (!bounds.isEmpty && bounds == lastBounds) {
                 val now = SystemClock.uptimeMillis()
                 for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
                     val event = android.view.MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
@@ -53,7 +55,9 @@ private fun pickOption(label: String) {
                 }
                 return
             }
+            lastBounds = bounds
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache()
         SystemClock.sleep(100)
     } while (SystemClock.elapsedRealtime() < deadline)
     error("Missing picker row: $label")

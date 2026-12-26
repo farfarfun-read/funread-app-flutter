@@ -56,6 +56,10 @@ internal object NativeCore {
     external fun readCache(root: String, key: String, limit: Long): ByteArray?
     external fun writeCache(root: String, key: String, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
     external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
+    external fun scanArchive(
+        fd: Int, root: String?, select: java.util.function.Predicate<String>, check: Runnable?
+    )
+    external fun archiveContent(bytes: ByteArray, name: String, check: Runnable): ByteArray?
     external fun packFiles(output: String, paths: Array<String>?)
     external fun packBytes(name: String, data: ByteArray): ByteArray?
     external fun unpackFiles(input: String, root: String, backup: Boolean, check: Runnable?)

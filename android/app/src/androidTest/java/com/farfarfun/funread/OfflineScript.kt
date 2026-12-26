@@ -342,11 +342,28 @@ private fun fileCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, 
             }
         }
         val hex = HexUtil.encodeHexStr(out.toByteArray())
-        // The original stream advances twice after a non-match. Keep even entries in the report.
-        for (entry in listOf("a.txt", "b.txt", "雪/c.txt", "d.txt", "none")) {
+        for (entry in listOf("a.txt", "雪/c.txt")) {
             record("getZipByteArrayContent($entry)") { js.getZipByteArrayContent(hex, entry) }
             record("getZipStringContent($entry)") { js.getZipStringContent(hex, entry) }
             record("getZipStringContent($entry,UTF-8)") { js.getZipStringContent(hex, entry, "UTF-8") }
+        }
+        // v1.3.1 advances twice after a non-match and dereferences the end of the stream.
+        val phase = InstrumentationRegistry.getArguments().getString("phase")
+        for (entry in listOf("b.txt", "d.txt", "none")) {
+            val expected = if (entry == "none") null else "$entry\n$data"
+            val reads = listOf(
+                { js.getZipByteArrayContent(hex, entry)?.toString(Charsets.UTF_8) },
+                { js.getZipStringContent(hex, entry) },
+                { js.getZipStringContent(hex, entry, "UTF-8") }
+            )
+            for ((index, read) in reads.withIndex()) {
+                if (phase == null || phase == "upgrade") {
+                    org.junit.Assert.assertEquals(if (index == 0) expected else expected.orEmpty(), read())
+                } else {
+                    val failure = runCatching(read).exceptionOrNull()
+                    check(failure is NullPointerException && failure.message == null)
+                }
+            }
         }
         for (call in listOf("bytesToStr(java.getZipByteArrayContent(result, 'a.txt'))",
             "getZipStringContent(result, '雪/c.txt')", "getZipStringContent(result, 'a.txt', 'UTF-8')")) {
