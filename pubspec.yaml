@@ -12,11 +12,11 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  flutter_widget_from_html_core: ^0.17.4
+  flutter_widget_from_html_core: ^0.18.0
   markdown: ^7.4.0
-  ffi: ^2.1.4
-  hooks: ^2.1.0
-  native_toolchain_rust: ^1.1.2
+  ffi: ^2.2.0
+  hooks: ^2.2.0
+  native_toolchain_rust: ^1.2.0
 
 dev_dependencies:
   flutter_test:
