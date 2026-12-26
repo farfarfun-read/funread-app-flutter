@@ -1,5 +1,12 @@
 package com.farfarfun.funread.model
 
+@androidx.annotation.Keep
+internal interface LayoutHost {
+    fun widths(text: String, title: Boolean): FloatArray
+    fun lineEnds(text: String, title: Boolean): IntArray?
+    fun page(text: String, images: Array<String>, data: IntArray)
+}
+
 internal object NativeCore {
     init {
         System.loadLibrary("funread_core")
@@ -103,7 +110,7 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun chinese(text: CharArray, traditional: Boolean, load: () -> ByteArray): CharArray?
     external fun clearChinese()
-    external fun decodeHex(input: CharArray): ByteArray?
+    external fun decodeHex(input: CharArray, error: IntArray): ByteArray?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
     external fun escapeFields(input: CharArray): ByteArray?
@@ -151,10 +158,16 @@ internal object NativeCore {
     external fun moveOrders(
         orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
     ): IntArray?
-    external fun finishPage(
-        data: IntArray, start: Int, length: Int, number: Int, step: Float,
-        height: Int, bottom: Int, justify: Boolean
-    ): Boolean
+    external fun openLayout(
+        width: Int, window: Int, padding: Int, paddingTop: Int, double: Boolean, pageHeight: Int,
+        bottom: Int, indent: Int, indentWidth: Float,
+        bodyHeight: Float, bodyDescent: Float, bodySize: Float, bodyChinese: Float,
+        titleHeight: Float, titleDescent: Float, titleSize: Float, titleChinese: Float,
+        spacing: Float, gap: Int, titleTop: Int, titleBottom: Int, endPadding: Int, center: Boolean,
+        justify: Boolean, alignBottom: Boolean, hidden: Boolean, volume: Boolean, empty: Boolean,
+        review: Boolean, inline: Boolean, single: Boolean, full: Boolean, scroll: Boolean
+    ): Long
+    external fun layoutBlock(id: Long, text: CharArray?, sizes: IntArray?, host: LayoutHost): Boolean
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int
@@ -166,10 +179,6 @@ internal object NativeCore {
     external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
     external fun imageCacheMb(value: Int): Int
     external fun imageCapacity(limit: Int, used: Int, items: Int, incoming: Int): Int
-    external fun imageFrame(
-        width: Int, height: Int, column: Int, page: Int, y: Float,
-        full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
-    ): FloatArray?
     external fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long
     external fun selectionAnchor(expanded: Boolean, top: Int, bottom: Int, end: Int): Int
     external fun readerBrightness(visible: Boolean, automatic: Boolean, value: Int): Float
@@ -331,20 +340,8 @@ internal object NativeCore {
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
     external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
-    external fun measureParagraph(
-        text: CharArray, widths: FloatArray, ends: IntArray?, chinese: Float,
-        origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
-        indent: Int, indentWidth: Float, font: Float, paddingTop: Int, descent: Float,
-        height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
-        firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
-        empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
-    ): IntArray?
     external fun messageLine(
         text: CharArray, widths: FloatArray, origin: Int, width: Int, font: Float
-    ): IntArray?
-    external fun pageBreak(
-        requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
-        padding: Int, lines: Int, left: Int
     ): IntArray?
     external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double
@@ -357,11 +354,6 @@ internal object NativeCore {
         ratioLabel: CharArray, ratio: CharArray, page: Int, pages: Int, chapter: Int, chapters: Int
     ): CharArray?
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
-    external fun chapterTitles(
-        title: CharArray, hidden: Boolean, volume: Boolean, empty: Boolean, review: Boolean
-    ): Array<String>?
-    external fun inlineParagraph(text: CharArray): Array<String>
-    external fun bodyParts(text: CharArray, single: Boolean, pending: Boolean): IntArray?
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
     external fun mangaToggle(flags: Int, option: Int): Int

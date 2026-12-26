@@ -332,14 +332,15 @@ mod tests {
         let bytes: Vec<_> = (0..=255).collect();
         assert_eq!(
             parse(&String::from_utf8(encode(&bytes, Encoding::Hex)).unwrap()),
-            Some(bytes)
+            Ok(bytes)
         );
-        assert_eq!(parse("00Ff"), Some(vec![0, 255]));
-        assert_eq!(parse("abc"), Some(vec![10, 188]));
-        assert_eq!(parse(" 1"), Some(vec![1]));
-        assert_eq!(parse("\u{2800}Ａ١\u{3164}ｄ"), Some(vec![10, 29]));
-        assert_eq!(parse("XY"), None);
-        assert_eq!(parse("\u{85}"), None);
-        assert_eq!(parse("𝟙"), None);
+        assert_eq!(parse("00Ff"), Ok(vec![0, 255]));
+        assert_eq!(parse("abc"), Ok(vec![10, 188]));
+        assert_eq!(parse(" 1"), Ok(vec![1]));
+        assert_eq!(parse("\u{2800}Ａ١\u{3164}ｄ"), Ok(vec![10, 29]));
+        assert_eq!(parse("XY"), Err((88, 0)));
+        assert_eq!(parse("a b Z"), Err((90, 3)));
+        assert_eq!(parse("\u{85}"), Err((0x85, 1)));
+        assert_eq!(parse("𝟙"), Err((0xd835, 0)));
     }
 }

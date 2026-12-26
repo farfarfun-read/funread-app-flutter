@@ -63,7 +63,7 @@ void main() {
     await send('header', {'subtitle': 'Fiction', 'running': false});
     await tester.tap(find.byTooltip('Options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Purify'));
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, 'Purify'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'action');
     expect(calls.last.arguments, 17);

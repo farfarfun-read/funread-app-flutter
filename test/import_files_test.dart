@@ -92,7 +92,7 @@ void main() {
     await tester.tap(find.byTooltip('排序'));
     await tester.pumpAndSettle();
     expect(tester.widget<CheckedPopupMenuItem<int>>(find.byType(CheckedPopupMenuItem<int>).first).checked, isTrue);
-    await tester.tap(find.text('大小'));
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, '大小'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('选项'));
     await tester.pumpAndSettle();

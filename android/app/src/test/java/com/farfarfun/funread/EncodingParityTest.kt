@@ -369,6 +369,7 @@ class EncodingParityTest {
             val bytes = runCatching { HexUtil.decodeHex(hex) }
             val decoded = runCatching { js.hexDecodeToByteArray(hex) }
             assertEquals(hex, bytes.exceptionOrNull()?.javaClass, decoded.exceptionOrNull()?.javaClass)
+            assertEquals(hex, bytes.exceptionOrNull()?.message, decoded.exceptionOrNull()?.message)
             assertArrayEquals(hex, bytes.getOrNull(), decoded.getOrNull())
             val expected = runCatching { HexUtil.decodeHexStr(hex) }
             val actual = runCatching { js.hexDecodeToString(hex) }

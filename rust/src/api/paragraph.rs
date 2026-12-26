@@ -1,7 +1,7 @@
 use super::pages::page_break;
 use super::typography::{Paragraph, cluster_ends, line_geometry, zh_lines};
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub(crate) struct Frame {
     pub origin: i32,
     pub width: i32,

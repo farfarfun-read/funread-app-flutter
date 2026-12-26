@@ -1,10 +1,37 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.entities.Book
+
 internal object RowReference {
     init {
         System.loadLibrary("funread_core")
     }
 
+    external fun finishPage(
+        data: IntArray, start: Int, length: Int, number: Int, step: Float,
+        height: Int, bottom: Int, justify: Boolean
+    ): Boolean
+    external fun imageFrame(
+        width: Int, height: Int, column: Int, page: Int, y: Float,
+        full: Boolean, single: Boolean, asynchronous: Boolean, scroll: Boolean
+    ): FloatArray?
+    external fun measureParagraph(
+        text: CharArray, widths: FloatArray, ends: IntArray?, chinese: Float,
+        origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
+        indent: Int, indentWidth: Float, font: Float, paddingTop: Int, descent: Float,
+        height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
+        firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
+        empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+    ): IntArray?
+    external fun pageBreak(
+        requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
+        padding: Int, lines: Int, left: Int
+    ): IntArray?
+    external fun chapterTitles(
+        title: CharArray, hidden: Boolean, volume: Boolean, empty: Boolean, review: Boolean
+    ): Array<String>?
+    external fun inlineParagraph(text: CharArray): Array<String>
+    external fun bodyParts(text: CharArray, single: Boolean, pending: Boolean): IntArray?
     external fun curlGeometry(
         width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray
     ): Boolean
@@ -66,3 +93,34 @@ internal fun paragraphPlan(
     lines, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
     title, centered, volume, empty, single, first, justify
 )))
+
+internal fun measureParagraph(
+    text: String, widths: FloatArray, ends: IntArray?, chinese: Float,
+    origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
+    indent: Int, indentWidth: Float, font: Float, paddingTop: Int, descent: Float,
+    height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
+    firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
+    empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
+) = Typography(checkNotNull(RowReference.measureParagraph(
+    text.toCharArray(), widths, ends, chinese, origin, width, window, padding, double, lines, left,
+    indent, indentWidth, font, paddingTop, descent, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
+    title, centered, volume, empty, single, first, justify
+)))
+
+internal fun pageBreak(
+    requested: Float, visible: Int, double: Boolean, origin: Int, width: Int,
+    padding: Int, lines: Int, left: Int
+) = checkNotNull(RowReference.pageBreak(requested, visible, double, origin, width, padding, lines, left))
+
+internal fun imageFrame(
+    width: Int, height: Int, column: Int, page: Int, y: Float,
+    style: String?, asynchronous: Boolean, scroll: Boolean
+): FloatArray {
+    val mode = style?.uppercase()
+    val single = mode == Book.imgStyleSingle
+    val full = mode == Book.imgStyleFull
+    return checkNotNull(RowReference.imageFrame(width, height, column, page, y, full, single, asynchronous, scroll))
+}
+
+internal fun bodyParts(text: String, single: Boolean, pending: Boolean) =
+    checkNotNull(RowReference.bodyParts(text.toCharArray(), single, pending))

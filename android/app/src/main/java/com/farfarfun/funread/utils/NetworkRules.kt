@@ -36,7 +36,9 @@ internal fun decodeBase64Bytes(str: String, flags: Int) =
 
 internal fun decodeScriptHex(hex: String): ByteArray? {
     if (hex.isEmpty()) return null
-    return NativeCore.decodeHex(hex.toCharArray()) ?: throw UtilException("Illegal hexadecimal character")
+    val error = IntArray(2)
+    return NativeCore.decodeHex(hex.toCharArray(), error)
+        ?: throw UtilException("Illegal hexadecimal character {} at index {}", error[0].toChar(), error[1])
 }
 
 internal fun encodeScriptHex(bytes: ByteArray) =

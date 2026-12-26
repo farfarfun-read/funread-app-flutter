@@ -87,7 +87,8 @@ pub(crate) fn first_entry<R: Read + Send + 'static>(source: R) -> io::Result<Box
     let mut header = ptr::null_mut();
     // Reader is dropped before its callback storage, including on open failure.
     unsafe {
-        if archive_read_support_format_zip_streamable(handle) < 0
+        if archive_set_charset(handle, c"UTF-8".as_ptr()) != 0
+            || archive_read_support_format_zip_streamable(handle) < 0
             || archive_read_open(handle, entry.input.get().cast(), None, pull::<R>, None) < 0
         {
             return Err(entry.reader.error());

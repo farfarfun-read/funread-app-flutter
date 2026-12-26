@@ -201,13 +201,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_decodeHex(
     mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    error: jni::objects::JIntArray,
 ) -> jbyteArray {
     let result = (|| {
         let units = crate::content::read(&env, &input)?;
-        let bytes = crate::encoding::decode(&units, |c| {
+        match crate::encoding::decode(&units, |c| {
             crate::content::decimal_digit(&mut env, c.into())
-        })?;
-        env.byte_array_from_slice(&bytes).ok()
+        }) {
+            Ok(bytes) => env.byte_array_from_slice(&bytes).ok(),
+            Err((unit, index)) => {
+                if !env.exception_check().ok()?
+                    && !error.is_null()
+                    && env.get_array_length(&error).ok()? == 2
+                {
+                    env.set_int_array_region(&error, 0, &[unit.into(), index])
+                        .ok()?;
+                }
+                None
+            }
+        }
     })();
     result.map_or(ptr::null_mut(), |a| a.into_raw())
 }

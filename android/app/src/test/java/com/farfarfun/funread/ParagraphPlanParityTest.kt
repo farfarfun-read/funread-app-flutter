@@ -3,7 +3,6 @@ package com.farfarfun.funread
 import com.farfarfun.funread.api.LineAlignment
 import com.farfarfun.funread.api.paragraphPlan
 import com.farfarfun.funread.api.RowReference
-import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -12,7 +11,7 @@ class ParagraphPlanParityTest {
     @Test
     fun spreadsMoveRightBeforePublishingAndNeverEmitAnEmptyPage() {
         fun step(request: Float, origin: Int, lines: Int, left: Int) =
-            NativeCore.pageBreak(request, 810, true, origin, 721, 12, lines, left)?.toList()
+            RowReference.pageBreak(request, 810, true, origin, 721, 12, lines, left)?.toList()
         assertEquals(listOf(0, 12, 0), step(810f, 12, 2, 0))
         assertEquals(listOf(1, 12, 0), step(811f, 12, 0, 0))
         assertEquals(listOf(2, 372, 5), step(-1f, 12, 5, 0))
@@ -47,7 +46,7 @@ class ParagraphPlanParityTest {
             }
             val page = IntArray(2 + rows * 5)
             offsets.forEachIndexed { i, offset -> page[2 + i * 5] = offset }
-            check(NativeCore.finishPage(page, previous, size, number, 0f, 0, 0, false))
+            check(RowReference.finishPage(page, previous, size, number, 0f, 0, 0, false))
             val positions = IntArray(expected.size) { i -> page[2 + (i / 2) * 5 + i % 2] }
             org.junit.Assert.assertArrayEquals(expected, positions)
         }

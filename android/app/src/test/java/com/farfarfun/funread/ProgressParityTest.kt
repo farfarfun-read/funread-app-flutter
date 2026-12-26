@@ -23,6 +23,7 @@ import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.api.saveSpeech
 import com.farfarfun.funread.api.speechParts
 import com.farfarfun.funread.model.readingProgress
@@ -611,7 +612,7 @@ class ProgressParityTest {
                 val expected = if (hidden && !volume && !empty) null else
                     text.split("\n").map { it.trim() }.filterNot { it.isBlank() }
                         .map { if (review) it + "▨" else it }
-                assertEquals(expected, NativeCore.chapterTitles(text.toCharArray(), hidden, volume, empty, review)?.toList())
+                assertEquals(expected, RowReference.chapterTitles(text.toCharArray(), hidden, volume, empty, review)?.toList())
             }
         }
     }
@@ -628,7 +629,7 @@ class ProgressParityTest {
             val tags = mutableListOf<AppPattern.ImageTag>()
             while (matcher.find()) tags.add(AppPattern.ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
             assertEquals(text, tags, AppPattern.images(text).toList())
-            val inline = NativeCore.inlineParagraph(raw.toCharArray())
+            val inline = RowReference.inlineParagraph(raw.toCharArray())
             assertEquals(text, matcher.replaceAll("▩"), inline.first())
             assertEquals(text, tags.map { it.src }, inline.drop(1))
         }

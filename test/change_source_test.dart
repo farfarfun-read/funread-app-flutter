@@ -86,7 +86,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('group'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('fiction'));
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'fiction'));
       await tester.pumpAndSettle();
       expect(calls.last.arguments, {'key': 'group', 'value': 'fiction'});
       await tester.tap(find.byTooltip('screen'));

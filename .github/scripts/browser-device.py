@@ -60,7 +60,7 @@ def exercise(origin, fixture):
             network.send("Network.enable")
             network.send("Network.emulateNetworkConditions", {
                 "offline": False, "latency": 0,
-                "downloadThroughput": 12 * 1024 * 1024, "uploadThroughput": -1,
+                "downloadThroughput": 6 * 1024 * 1024, "uploadThroughput": -1,
             })
 
         def intercept(route):

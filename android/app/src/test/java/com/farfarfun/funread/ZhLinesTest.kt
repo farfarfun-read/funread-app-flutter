@@ -192,7 +192,7 @@ class ZhLinesTest {
                     }
                     val left = if (column > w) (column - w) / 2f else 0f
                     val expected = floatArrayOf(left, left + w, top, top + h, if (advance) 1f else 0f)
-                    val actual = NativeCore.imageFrame(width, height, column, page, y,
+                    val actual = RowReference.imageFrame(width, height, column, page, y,
                         style == "Full", style == "SINGLE", async, scroll)
                     assertArrayEquals(expected, checkNotNull(actual), 0f)
                     assertArrayEquals(expected, imageFrame(width, height, column, page, y, style, async, scroll), 0f)
@@ -338,7 +338,7 @@ class ZhLinesTest {
             page[last + 2] = top.toRawBits()
             page[last + 4] = bottom.toRawBits()
             page[last + 6] = 1
-            check(NativeCore.finishPage(page, 0, 0, 0, step, height, edge, true))
+            check(RowReference.finishPage(page, 0, 0, 0, step, height, edge, true))
             val actual = IntArray(count) { i -> if (i == 0) page[1] else page[2 + i * 5 + 3] }
             assertArrayEquals(if (expected.isEmpty()) IntArray(count) else expected, actual)
             assertEquals(0, page[last + 8])

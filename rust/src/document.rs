@@ -29,6 +29,7 @@ enum Document {
     Epub(Box<Epub<BufReader<File>>>),
     Export(Box<Writer<BufWriter<File>>>),
     Response(Box<dyn Read + Send>),
+    Chapter(Box<crate::api::pagination::Pager>),
 }
 type Session = Arc<Mutex<Document>>;
 static OPEN: LazyLock<Mutex<HashMap<i64, Session>>> = LazyLock::new(Mutex::default);
@@ -42,6 +43,24 @@ fn register(document: Document) -> Option<i64> {
 
 fn session(id: i64) -> Option<Session> {
     OPEN.lock().ok()?.get(&id).cloned()
+}
+
+pub(crate) fn open_chapter(pager: crate::api::pagination::Pager) -> Option<i64> {
+    register(Document::Chapter(Box::new(pager)))
+}
+
+pub(crate) fn layout_block(
+    id: i64,
+    input: Option<Vec<u16>>,
+    sizes: &[i32],
+    host: &mut impl crate::api::pagination::Host,
+) -> Option<()> {
+    let handle = session(id)?;
+    let mut doc = handle.try_lock().ok()?;
+    let Document::Chapter(pager) = &mut *doc else {
+        return None;
+    };
+    pager.feed(input, sizes, host)
 }
 
 fn value(env: &mut JNIEnv, input: &JString) -> Option<String> {
@@ -109,7 +128,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_documentBytes
             }
             Document::Umd(book) => book.chapter(key.parse().ok()?)?.into_bytes(),
             Document::Epub(book) => book.resource(&key)?,
-            Document::Export(_) | Document::Response(_) => return None,
+            Document::Export(_) | Document::Response(_) | Document::Chapter(_) => return None,
         };
         env.byte_array_from_slice(&bytes).ok()
     })();

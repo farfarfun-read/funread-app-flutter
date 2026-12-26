@@ -28,6 +28,7 @@ pub(crate) mod network;
 pub(crate) mod page_keys;
 pub(crate) mod page_motion;
 pub(crate) mod pages;
+pub(crate) mod pagination;
 pub(crate) mod paragraph;
 pub(crate) mod progress;
 #[cfg(any(test, target_os = "android"))]

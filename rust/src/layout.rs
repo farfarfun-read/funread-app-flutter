@@ -1,12 +1,16 @@
 use crate::api::page_motion;
 use crate::api::pages;
+use crate::api::pagination::{Font, Host, Pager, Style};
 use crate::api::paragraph::{self, Frame};
 use crate::api::reader_settings;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
+#[cfg(not(target_os = "android"))]
 use crate::api::typography::Paragraph;
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JFloatArray, JIntArray, JObject, JString};
-use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
+use jni::objects::{JCharArray, JFloatArray, JIntArray, JObject, JString, JValue};
+#[cfg(not(target_os = "android"))]
+use jni::sys::jfloatArray;
+use jni::sys::{jboolean, jfloat, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -81,8 +85,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSetting
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageFrame(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_imageFrame(
     env: JNIEnv,
     _object: JObject,
     width: jint,
@@ -411,8 +416,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_finishPage(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_finishPage(
     env: JNIEnv,
     _object: JObject,
     data: JIntArray,
@@ -701,6 +707,179 @@ pub unsafe extern "C" fn funread_turn_layers(
     true
 }
 
+struct AndroidLayout<'a, 'b> {
+    env: JNIEnv<'a>,
+    host: JObject<'b>,
+}
+
+impl Host for AndroidLayout<'_, '_> {
+    fn measure(&mut self, text: &[u16], title: bool) -> Option<(Vec<f32>, Option<Vec<i32>>)> {
+        let env = &mut self.env;
+        let value = crate::java_text(env, text)?;
+        let value = env.auto_local(value);
+        let args = [JValue::Object(&value), JValue::Bool(title.into())];
+        let widths = env
+            .call_method(&self.host, "widths", "(Ljava/lang/String;Z)[F", &args)
+            .ok()?
+            .l()
+            .ok()?;
+        let widths = env.auto_local(JFloatArray::from(widths));
+        if widths.is_null() || env.get_array_length(&*widths).ok()? < text.len() as i32 {
+            return None;
+        }
+        let mut advances = vec![0.0; text.len()];
+        env.get_float_array_region(widths, 0, &mut advances).ok()?;
+        let ends = env
+            .call_method(&self.host, "lineEnds", "(Ljava/lang/String;Z)[I", &args)
+            .ok()?
+            .l()
+            .ok()?;
+        let ends = if ends.is_null() {
+            None
+        } else {
+            let ends = env.auto_local(JIntArray::from(ends));
+            Some(crate::ints(env, &ends)?)
+        };
+        Some((advances, ends))
+    }
+
+    fn publish(&mut self, text: Vec<u16>, images: Vec<Vec<u16>>, data: &[i32]) -> Option<()> {
+        let env = &mut self.env;
+        let value = crate::java_text(env, &text)?;
+        let value = env.auto_local(value);
+        let sources = crate::html::strings(env, images)?;
+        let sources = env.auto_local(sources);
+        let positions = env.auto_local(env.new_int_array(data.len().try_into().ok()?).ok()?);
+        env.set_int_array_region(&positions, 0, data).ok()?;
+        env.call_method(
+            &self.host,
+            "page",
+            "(Ljava/lang/String;[Ljava/lang/String;[I)V",
+            &[
+                JValue::Object(&value),
+                JValue::Object(&sources),
+                JValue::Object(&positions),
+            ],
+        )
+        .ok()?;
+        Some(())
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openLayout(
+    _env: JNIEnv,
+    _object: JObject,
+    width: jint,
+    window: jint,
+    padding: jint,
+    padding_top: jint,
+    double: jboolean,
+    page_height: jint,
+    bottom: jint,
+    indent: jint,
+    indent_width: jfloat,
+    body_height: jfloat,
+    body_descent: jfloat,
+    body_size: jfloat,
+    body_chinese: jfloat,
+    title_height: jfloat,
+    title_descent: jfloat,
+    title_size: jfloat,
+    title_chinese: jfloat,
+    spacing: jfloat,
+    gap: jint,
+    title_top: jint,
+    title_bottom: jint,
+    end_padding: jint,
+    center: jboolean,
+    justify: jboolean,
+    align_bottom: jboolean,
+    hidden: jboolean,
+    volume: jboolean,
+    empty: jboolean,
+    review: jboolean,
+    inline: jboolean,
+    single: jboolean,
+    full: jboolean,
+    scroll: jboolean,
+) -> jlong {
+    if indent < 0 {
+        return 0;
+    }
+    crate::document::open_chapter(Pager::new(Style {
+        frame: Frame {
+            width,
+            window,
+            padding,
+            padding_top,
+            double: double != 0,
+            indent: indent as usize,
+            indent_width,
+            ..Frame::default()
+        },
+        body: Font {
+            height: body_height,
+            descent: body_descent,
+            size: body_size,
+            chinese: body_chinese,
+        },
+        title: Font {
+            height: title_height,
+            descent: title_descent,
+            size: title_size,
+            chinese: title_chinese,
+        },
+        page_height,
+        bottom,
+        spacing,
+        gap,
+        title_top,
+        title_bottom,
+        end_padding,
+        center: center != 0,
+        justify: justify != 0,
+        align_bottom: align_bottom != 0,
+        hidden: hidden != 0,
+        volume: volume != 0,
+        empty: empty != 0,
+        review: review != 0,
+        inline: inline != 0,
+        single: single != 0,
+        full: full != 0,
+        scroll: scroll != 0,
+    }))
+    .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_layoutBlock(
+    env: JNIEnv,
+    _object: JObject,
+    id: jlong,
+    text: JCharArray,
+    sizes: JIntArray,
+    host: JObject,
+) -> jboolean {
+    let result = (|| {
+        if host.is_null() {
+            return None;
+        }
+        let text = if text.is_null() {
+            None
+        } else {
+            Some(crate::content::read(&env, &text)?)
+        };
+        let sizes = if sizes.is_null() {
+            Vec::new()
+        } else {
+            crate::ints(&env, &sizes)?
+        };
+        crate::document::layout_block(id, text, &sizes, &mut AndroidLayout { env, host })
+    })();
+    result.is_some().into()
+}
+
 fn measured_text(
     env: &JNIEnv,
     text: JCharArray,
@@ -717,8 +896,9 @@ fn measured_text(
     Some((units, sizes))
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_measureParagraph(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_measureParagraph(
     env: JNIEnv,
     _object: JObject,
     text: JCharArray,
@@ -823,8 +1003,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messageLine(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBreak(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_pageBreak(
     env: JNIEnv,
     _object: JObject,
     requested: jfloat,

@@ -43,7 +43,10 @@ fn hex_pair(hi: u8, lo: u8) -> Option<u8> {
 }
 
 // The script API counts UTF-16 units and pads odd length inputs at the high nibble.
-pub(crate) fn decode(hex: &[u16], mut decimal: impl FnMut(u16) -> Option<i32>) -> Option<Vec<u8>> {
+pub(crate) fn decode(
+    hex: &[u16],
+    mut decimal: impl FnMut(u16) -> Option<i32>,
+) -> Result<Vec<u8>, (u16, i32)> {
     let digits = hex.iter().copied().filter(|&unit| {
         !matches!(unit,
             0 | 9..=13 | 28..=32 | 0xa0 | 0x1680 | 0x180e | 0x2000..=0x200a | 0x2028..=0x202a
@@ -53,15 +56,19 @@ pub(crate) fn decode(hex: &[u16], mut decimal: impl FnMut(u16) -> Option<i32>) -
     let len = digits.clone().count();
     let mut output = Vec::with_capacity(len.div_ceil(2));
     let mut high = if len.is_multiple_of(2) { None } else { Some(0) };
-    for unit in digits {
+    for (index, unit) in digits.enumerate() {
+        let error = (unit, (index + len % 2) as i32);
         let digit = match unit {
             48..=57 => (unit - 48) as u8,
             65..=70 => (unit - 55) as u8,
             97..=102 => (unit - 87) as u8,
             0xff21..=0xff26 => (unit - 0xff21 + 10) as u8,
             0xff41..=0xff46 => (unit - 0xff41 + 10) as u8,
-            0..=127 | 0xd800..=0xdfff => return None,
-            _ => u8::try_from(decimal(unit)?).ok().filter(|v| *v < 10)?,
+            0..=127 | 0xd800..=0xdfff => return Err(error),
+            _ => decimal(unit)
+                .and_then(|d| u8::try_from(d).ok())
+                .filter(|v| *v < 10)
+                .ok_or(error)?,
         };
         if let Some(first) = high.take() {
             output.push(first << 4 | digit);
@@ -69,7 +76,7 @@ pub(crate) fn decode(hex: &[u16], mut decimal: impl FnMut(u16) -> Option<i32>) -
             high = Some(digit);
         }
     }
-    Some(output)
+    Ok(output)
 }
 
 pub(crate) fn query_value(value: &str) -> Option<String> {

@@ -60,7 +60,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formatHtml(
     result.unwrap_or(ptr::null_mut())
 }
 
-fn strings(env: &mut JNIEnv, rows: Vec<Vec<u16>>) -> Option<jni::sys::jobjectArray> {
+pub(crate) fn strings<'a>(
+    env: &mut JNIEnv<'a>,
+    rows: Vec<Vec<u16>>,
+) -> Option<jni::objects::JObjectArray<'a>> {
     let result = env
         .new_object_array(
             i32::try_from(rows.len()).ok()?,
@@ -74,11 +77,12 @@ fn strings(env: &mut JNIEnv, rows: Vec<Vec<u16>>) -> Option<jni::sys::jobjectArr
             .ok()?;
         env.delete_local_ref(value).ok()?;
     }
-    Some(result.into_raw())
+    Some(result)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitles(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_chapterTitles(
     mut env: JNIEnv,
     _object: JObject,
     title: JCharArray,
@@ -96,19 +100,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitles
             empty != 0,
             review != 0,
         )?;
-        strings(&mut env, lines)
+        strings(&mut env, lines).map(|a| a.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_inlineParagraph(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_inlineParagraph(
     mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jni::sys::jobjectArray {
     read(&env, &input)
         .and_then(|text| strings(&mut env, crate::api::html::inline_paragraph(text)))
+        .map(|a| a.into_raw())
         .unwrap_or(ptr::null_mut())
 }
 
@@ -127,8 +133,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageRanges(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bodyParts(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_bodyParts(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
