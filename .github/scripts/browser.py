@@ -33,9 +33,11 @@ def replay(browser, version, checkout):
     errors = []
     requests = []
     snapshots = {}
-    found = dict(book, name="在线雪原", bookUrl="https://source.invalid/search", respondTime=117)
+    found = dict(book, name="在线雪原", bookUrl="https://source.invalid/search", respondTime=117,
+                 intro="北风穿过松林。", kind="旅行,纪实,第三分类")
     active_book = book
     reject_source = False
+    reject_chapter = False
 
     def serve(route):
         request = route.request
@@ -71,6 +73,8 @@ def replay(browser, version, checkout):
                     writes.append([path, json.loads(request.post_data)])
                 if reject_source and path in ("/saveBookSource", "/saveRssSource"):
                     return route.fulfill(json=dict(isSuccess=False, errorMsg="拒绝保存草稿"))
+                if reject_chapter and path == "/getBookContent":
+                    return route.fulfill(json=dict(isSuccess=False, errorMsg="正文暂不可用"))
                 return route.fulfill(json=dict(isSuccess=True, data=responses[path], errorMsg=""))
         errors.append("Unexpected request " + request.url)
         route.abort()
@@ -91,8 +95,6 @@ def replay(browser, version, checkout):
                 ws.send("开始调试 " + command["key"])
                 ws.send("调试结束 😀")
             ws.on_message(debug)
-            return
-        if not flutter:
             return
         if ws.url != "ws://127.0.0.1:1123/searchBook":
             errors.append("Unexpected socket " + ws.url)
@@ -121,6 +123,49 @@ def replay(browser, version, checkout):
             .some(n => n.getBoundingClientRect().x > 280 &&
                 [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\n')[0] === title))""", arg=title)
 
+    def shelf_layouts():
+        page.mouse.move(470, 83)
+        page.wait_for_timeout(350)
+        page.screenshot(path=out / f"{version}-shelf-hover.png")
+        page.mouse.move(0, 0)
+        for width in [390, 750]:
+            page.set_viewport_size({"width": width, "height": 844})
+            page.wait_for_timeout(400)
+            page.screenshot(path=out / f"{version}-shelf-{width}.png")
+        page.set_viewport_size({"width": 1366, "height": 900})
+        page.wait_for_timeout(400)
+        if flutter:
+            page.mouse.click(117, 139)
+            type_field(found["name"])
+            page.keyboard.press("Enter")
+            wait_for_card(found["name"])
+            text = page.locator("flt-semantics").evaluate_all(
+                "nodes => nodes.map(n => [n.textContent, n.getAttribute('aria-label')].join(' ')).join(' ')")
+        else:
+            field = page.locator(".search-input input")
+            field.fill(found["name"])
+            field.press("Enter")
+            expect(page.locator(".book")).to_have_count(1)
+            expect(page.locator(".book .name")).to_have_text(found["name"])
+            text = page.locator(".book").inner_text()
+        assert all(value in text for value in ["旅行", "纪实", found["intro"]]), text
+        assert "第三分类" not in text and book["name"] not in text, text
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(400)
+        page.screenshot(path=out / f"{version}-shelf-search.png", caret="hide")
+        if flutter:
+            page.mouse.click(117, 139)
+            page.wait_for_timeout(250)
+            page.keyboard.press("Control+a")
+            page.keyboard.press("Backspace")
+            wait_for_card(book["name"])
+        else:
+            field.fill("")
+            expect(page.locator(".book .name")).to_have_text(book["name"])
+        page.mouse.click(20, 400)
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(300)
+
     def reader_menus():
         for label, suffix, token, y in [("目录", "catalog", "(1/1)", 32), ("设置", "settings", "无限加载", 91)]:
             if flutter:
@@ -135,6 +180,29 @@ def replay(browser, version, checkout):
             page.screenshot(path=out / f"{version}-chapter-{suffix}.png")
             page.mouse.click(1230, 300)
             page.wait_for_timeout(400)
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(450)
+        if not flutter and not page.locator(".tool-bar.bar-hidden").count():
+            page.mouse.click(215, 371)
+            page.wait_for_timeout(300)
+        page.screenshot(path=out / f"{version}-chapter-mobile.png")
+        page.mouse.click(215, 371)
+        page.wait_for_timeout(350)
+        page.screenshot(path=out / f"{version}-chapter-mobile-tools.png")
+        page.mouse.click(117, 32)
+        if flutter:
+            expect(page.get_by_role("button", name="宋体", exact=True)).to_be_visible()
+        else:
+            expect(page.locator(".el-drawer:visible")).to_contain_text("正文字体")
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(450)
+        page.screenshot(path=out / f"{version}-chapter-mobile-settings.png")
+        page.mouse.click(193, 105)
+        page.wait_for_timeout(400)
+        page.set_viewport_size({"width": 1366, "height": 900})
+        page.wait_for_timeout(350)
 
     def check_shortcuts():
         def button(label):
@@ -194,6 +262,9 @@ def replay(browser, version, checkout):
             .map(n => n.getBoundingClientRect().toJSON())""")
         assert any(0 < box["height"] <= 40 and box["width"] > 500 and box["bottom"] < 133 for box in bounds), bounds
         page.screenshot(path=out / f"{version}-{name}-push.png")
+        # A lingering RSS result must never satisfy the following book-source check.
+        page.wait_for_function("""() => ![...document.querySelectorAll('flt-semantics, .el-message')]
+            .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('共计: 2 条'))""")
 
     def check_order(name, item):
         # The sort order comes from the selected source, not its position in the list.
@@ -340,6 +411,7 @@ def replay(browser, version, checkout):
                 snapshots[name] = dict(title=page.title(), url=page.url, labels=labels, changed=changed)
 
             frame("shelf", book["name"])
+            shelf_layouts()
             for theme in [6, 0]:
                 with page.expect_request(base + "/saveReadConfig") as setting:
                     page.mouse.click(239, 55)
@@ -483,6 +555,47 @@ def replay(browser, version, checkout):
             with page.expect_request(base + "/saveBookProgress") as progress:
                 page.mouse.click(100, 121)
             assert json.loads(progress.value.post_data)["durChapterIndex"] == 1
+            page.wait_for_timeout(400)
+            page.mouse.click(117, 32)
+            for label, theme in [("夜间", 6), ("主题1", 0)]:
+                with page.expect_request(base + "/saveReadConfig") as setting:
+                    page.get_by_role("button", name=label, exact=True).click()
+                assert setting.value.post_data_json["theme"] == theme
+                assert setting.value.post_data_json["font"] == 1
+                assert setting.value.post_data_json["infiniteLoading"] is False
+                assert page.evaluate("localStorage.funread_web_dark") == ("1" if theme == 6 else "0")
+            page.mouse.click(193, 105)
+            page.wait_for_timeout(350)
+            with page.expect_request(base + "/saveBookProgress") as progress:
+                page.mouse.click(60, 805)
+            assert json.loads(progress.value.post_data)["durChapterIndex"] == 0
+            expect(page).to_have_title("离线山海 | 第一章")
+            page.wait_for_timeout(350)
+            page.keyboard.press("ArrowDown")
+            page.wait_for_function(recent + ".chapterPos > 0")
+            saved = page.evaluate(recent)
+            assert saved["chapterIndex"] == 0 and saved["chapterPos"] in ends, saved
+            assert int(page.evaluate("sessionStorage.chapterPos")) == saved["chapterPos"]
+            responses["/getReadConfig"] = json.dumps(setting.value.post_data_json)
+            # A failed cold reopen must keep the last successful UTF-16 position.
+            page.goto("about:blank")
+            page.wait_for_timeout(250)
+            reject_chapter = True
+            before = len(writes)
+            page.goto(base + "/flutter/#/chapter")
+            retry = page.get_by_role("button", name="重试加载章节", exact=True)
+            expect(retry).to_be_visible()
+            page.screenshot(path=out / "flutter-chapter-retry.png")
+            assert page.evaluate(recent) == saved
+            assert len(writes) == before
+            reject_chapter = False
+            with page.expect_request(base + "/saveBookProgress") as progress:
+                retry.click()
+            resumed = json.loads(progress.value.post_data)
+            assert resumed["durChapterIndex"] == 0 and resumed["durChapterPos"] == saved["chapterPos"], resumed
+            page.wait_for_timeout(400)
+            assert page.evaluate(recent) == saved
+            page.screenshot(path=out / "flutter-chapter-resumed.png")
             page.goto("about:blank")
             page.set_viewport_size({"width": 1366, "height": 900})
             page.add_init_script("""if (location.protocol === 'http:' && !localStorage.getItem('funread_web_hotkeys'))
@@ -591,6 +704,28 @@ def replay(browser, version, checkout):
                 with page.expect_download() as remaining:
                     page.get_by_role("button", name="导出", exact=True).click()
                 assert json.loads(remaining.value.path().read_text()) == [second]
+                before = len(writes)
+                with page.expect_file_chooser() as choose:
+                    page.get_by_role("button", name="打开", exact=True).click()
+                choose.value.set_files(dict(name="incomplete.txt", mimeType="text/plain",
+                                            buffer=json.dumps([item, {}]).encode()))
+                page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('上传的源格式错误'))""")
+                expect(other).to_be_checked()
+                expect(primary).to_have_count(0)
+                page.get_by_role("button", name="清空", exact=True).click()
+                expect(other).to_have_count(0)
+                expect(page.get_by_role("button", name="导出", exact=True)).to_be_disabled()
+                endpoint = "/getBookSources" if name == "bookSource" else "/getRssSources"
+                responses[endpoint] = [item, second]
+                with page.expect_request(base + endpoint) as pulled:
+                    page.get_by_role("button", name="拉取源", exact=True).click()
+                assert pulled.value.method == "GET" and len(writes) == before
+                expect(primary).not_to_be_checked()
+                expect(other).not_to_be_checked()
+                with page.expect_download() as all_rows:
+                    page.get_by_role("button", name="导出", exact=True).click()
+                assert json.loads(all_rows.value.path().read_text()) == [item, second]
                 page.evaluate("localStorage.removeItem('tabName')")
             page.set_viewport_size({"width": 390, "height": 844})
             for name, title, y in [("bookSource", "书源管理", 169), ("rssSource", "订阅源管理", 118)]:
@@ -669,6 +804,44 @@ def replay(browser, version, checkout):
                 page.mouse.click(860, 175)
                 expect(editor).to_have_value(json.dumps(draft, indent=4, ensure_ascii=False))
                 assert len(writes) == before + 1
+                # A successful retry should still leave subsequent edits alone.
+                endpoint = base + ("/saveBookSource" if book_mode else "/saveRssSource")
+                page.evaluate("""endpoint => {
+                    const fetch = window.fetch
+                    const gate = new Promise(resolve => { window.finishSave = resolve })
+                    window.fetch = async (url, options) => {
+                        const response = await fetch.call(window, url, options)
+                        if (String(url) === endpoint) {
+                            window.fetch = fetch
+                            await gate
+                        }
+                        return response
+                    }
+                }""", endpoint)
+                with page.expect_response(endpoint) as retry:
+                    page.get_by_role("button", name="保存源", exact=True).click()
+                assert retry.value.json()["isSuccess"]
+                assert retry.value.request.post_data_json == rejected.value.request.post_data_json
+                expect(page.get_by_role("button", name="保存源", exact=True)).to_be_disabled()
+                page.mouse.click(180, y)
+                expect(editor).to_have_value(draft[prefix + "Url"])
+                draft[prefix + "Url"] += "/newer"
+                page.keyboard.press("Control+a")
+                type_field(draft[prefix + "Url"])
+                page.evaluate("window.finishSave()")
+                page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('已成功保存到'))""")
+                page.get_by_role("button", name="生成源", exact=True).click()
+                page.mouse.click(860, 175)
+                expect(editor).to_have_value(json.dumps(draft, indent=4, ensure_ascii=False))
+                assert len(writes) == before + 2
+                for action in ["清空表单", "撤销操作", "生成源"]:
+                    page.get_by_role("button", name=action, exact=True).click()
+                page.mouse.click(860, 175)
+                expect(editor).to_have_value(json.dumps(draft, indent=4, ensure_ascii=False))
+                page.get_by_role("button", name="清除历史", exact=True).click()
+                assert page.evaluate("JSON.parse(localStorage.history)") == {"new": [], "old": []}
+                assert len(writes) == before + 2
             page.evaluate("localStorage.funread_web_dark = '0'")
             active_book = found
             responses["/getBookContent"] = "搜索试读正文"
@@ -746,6 +919,7 @@ def replay(browser, version, checkout):
         item = page.locator(".book").filter(has_text=book["name"])
         expect(item).to_contain_text(book["author"])
         capture("shelf", "/")
+        shelf_layouts()
         page.locator(".theme-toggle-btn").click()
         expect(page.locator(".index-wrapper.night")).to_be_visible()
         assert page.evaluate("localStorage.funread_web_dark") == "1"
@@ -1002,8 +1176,9 @@ with sync_playwright() as playwright:
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
                  "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push", "hotkeys",
-                 "chapter-catalog", "chapter-settings"):
-        baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" or name.startswith("chapter-") else "original"
+                 "chapter-catalog", "chapter-settings", "chapter-mobile", "chapter-mobile-tools",
+                 "chapter-mobile-settings", "shelf-hover", "shelf-390", "shelf-750", "shelf-search"):
+        baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" or name.startswith(("chapter-", "shelf-")) else "original"
         before = Image.open(out / f"{baseline}-{name}.png").convert("RGB")
         after = Image.open(out / f"flutter-{name}.png").convert("RGB")
         if before.size != after.size:
@@ -1013,10 +1188,16 @@ with sync_playwright() as playwright:
         if name == "hotkeys":
             # The last action must remain inside the dialog while recording a shortcut.
             assert before.getpixel((683, 528)) == after.getpixel((683, 528)) == (255, 255, 255)
-        if name.startswith("chapter-"):
+        if name in ("chapter-catalog", "chapter-settings"):
             # Verify the paper starts at the inner edge of each desktop popover.
             rect = (310 if name == "chapter-catalog" else 700, 120, 1030, 575)
             assert diff.crop(rect).getbbox() is None, (name, "popover texture differs")
+        if name in ("shelf-390", "shelf-750"):
+            # At and below 750px the book covers a full row, including the right side.
+            for point in [(14, 300), (before.width - 15, 300), (before.width - 30, 300), (48, 302)]:
+                assert before.getpixel(point) == after.getpixel(point), (name, point)
+        if name == "shelf-hover":
+            assert before.getpixel((490, 34)) == after.getpixel((490, 34)) == (16, 95, 250)
         if name.endswith("Source-push"):
             # Failed source border, active source border and fill are independent.
             for point in [(1130, 190), (1130, 236), (1130, 245)]:

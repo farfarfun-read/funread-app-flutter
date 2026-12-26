@@ -29,7 +29,7 @@ Widget readerPopover(Size screen, Widget child) {
       width: width - 33,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xffebeef5)),
-        boxShadow: const [BoxShadow(color: Color(0x1f000000), blurRadius: 12)]),
+        boxShadow: const [BoxShadow(color: Color(0x20000000), blurRadius: 8)]),
       child: ClipRRect(borderRadius: BorderRadius.circular(11), child: child)));
 }
 
@@ -128,7 +128,8 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
     final ink = Color(night ? 0xffc8cdd3 : 0xff1f2329);
     final accent = Color(night ? 0xffff7a8a : 0xffc8233a);
     final edge = Color(night ? 0xff4b5262 : 0x1f000000);
-    final fill = Color(night ? 0x0fffffff : 0xb3ffffff);
+    final fill = Color(night ? 0x0fffffff : 0xb5ffffff);
+    final divider = Color(night ? 0xff4b5262 : 0x1a000000);
     final narrow = screen.width <= 500;
     final spacing = config['spacing'] as Json;
     const colors = [0xccfaf5eb, 0xccf5eacc, 0xcce6f2e6, 0xcce4f1f5, 0xccf5e4e4, 0xcce0e0e0, 0x80000000];
@@ -176,11 +177,11 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
       return row(label, [Container(width: 274, height: 36,
         decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
         child: Row(children: [
-          adjustButton(-1), VerticalDivider(color: edge, width: 1, indent: 8, endIndent: 8),
+          adjustButton(-1), VerticalDivider(color: divider, width: 1, indent: 8, endIndent: 8),
           Expanded(child: Text(value.toStringAsFixed(digits), textAlign: TextAlign.center,
             style: TextStyle(color: night ? ink : const Color(0xff4b5059),
               fontSize: 14, fontWeight: FontWeight.w600))),
-          VerticalDivider(color: edge, width: 1, indent: 8, endIndent: 8), adjustButton(1),
+          VerticalDivider(color: divider, width: 1, indent: 8, endIndent: 8), adjustButton(1),
         ]),
       )]);
     }
@@ -198,7 +199,8 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
               label: i == 6 ? '夜间' : '主题${i + 1}', child: InkWell(
                 onTap: () => change(config, 'theme', i), child: Container(
                   width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle,
-                    color: Color(colors[i]), border: Border.all(color: i == theme ? accent : edge)),
+                    color: Color(colors[i]), border: Border.all(
+                      color: i == theme ? accent : night ? edge : const Color(0x24000000))),
                   child: Center(child: i == 6 ? readerGlyph(night ? 0xe664 : 0xe665,
                     night ? accent : const Color(0xfff3f4f6)) : i == theme ? readerGlyph(58980, accent) : null)))),
           ], themes: true),
@@ -210,7 +212,7 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
               decoration: InputDecoration(hintText: '请输入自定义的字体名称',
                 hintStyle: TextStyle(color: night ? ink : const Color(0xff757575)),
                 filled: true, fillColor: fill, isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: edge)),
                 focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: accent))))),
             option(downloading ? '下载中……' : '保存', config['font'] == -1, downloading ? null : chooseFont),
@@ -227,9 +229,9 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
         ]))),
       ]),
     ));
-    final panel = ConstrainedBox(constraints: BoxConstraints(maxHeight: screen.height * .7 + 42), child: body);
+    final panel = ConstrainedBox(constraints: BoxConstraints(maxHeight: screen.height * .7 + (narrow ? 30 : 42)),
+      child: body);
     if (!mobile) return readerPopover(screen, panel);
-    return Align(alignment: Alignment.bottomCenter,
-      child: ClipRRect(borderRadius: BorderRadius.circular(12), child: panel));
+    return Align(alignment: Alignment.bottomCenter, child: SizedBox(width: screen.width, child: panel));
   }
 }

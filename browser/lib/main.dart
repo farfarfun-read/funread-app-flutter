@@ -59,6 +59,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
   List<Json>? results;
   web.WebSocket? socket;
   String? error;
+  Json? hovered;
   bool loading = true, opening = false;
 
   @override
@@ -132,7 +133,9 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
       if (socket == ws) fail('连接异常');
     }).toJS;
     ws.onclose = ((web.Event _) {
-      if (mounted && socket == ws) setState(() => loading = false);
+      if (!mounted || socket != ws) return;
+      setState(() => loading = false);
+      if (results?.isEmpty == true && error == null) notify('搜索结果为空', info: true);
     }).toJS;
   }
 
@@ -173,6 +176,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
   Color get border => Color(night ? 0xff2a3142 : 0xffe5e7eb);
   Color get primary => Color(night ? 0xffe5e7eb : 0xff1f2329);
   Color get secondary => Color(night ? 0xffa3aab8 : 0xff5a606c);
+  Color get accent => Color(night ? 0xff5e8bff : 0xff105ffa);
 
   Future<void> toggle() async {
     final wasNight = night;
@@ -284,9 +288,10 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         }),
         decoration: InputDecoration(isDense: true, filled: true, fillColor: surface,
           contentPadding: const EdgeInsets.symmetric(vertical: 10), hintText: '搜索书籍，在线书籍自动加入书架',
-          hintStyle: TextStyle(color: Color(night ? 0xff8d9095 : 0xffa8abb2)),
+          hintStyle: TextStyle(color: Color(night ? 0xff8d9095 : 0xffa8abb2), overflow: TextOverflow.clip),
           prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
-          prefixIconConstraints: const BoxConstraints.tightFor(width: 32),
+          prefixIconConstraints: const BoxConstraints.tightFor(width: 33),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border)),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border))))),
       if (mobile) ...[
         const SizedBox(height: 16),
@@ -327,20 +332,31 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         child: SizedBox(height: math.max(410, size.maxHeight), child: body))));
   }
 
-  Widget card(Json book) {
+  Widget card(Json book, bool mobile) {
     final cover = book['coverUrl'] as String?;
     final direct = cover != null && RegExp(r'^(https?:|data:|blob:)').hasMatch(cover) && !RegExp(r',\s*\{').hasMatch(cover);
     final proxy = service.cover(cover ?? book['bookUrl']);
     Widget image(String src) => Image.network(src, width: 82, height: 110, fit: BoxFit.cover,
       webHtmlElementStrategy: WebHtmlElementStrategy.prefer, excludeFromSemantics: true,
       errorBuilder: (_, _, _) => src != proxy ? image(proxy) : const SizedBox(width: 82));
+    final muted = Color(night ? 0xff8b93a3 : 0xff646a73);
     Widget line(String label, {bool title = false, double size = 13}) =>
-      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: title ? primary : secondary,
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: title ? primary : size == 12 ? secondary : muted,
         fontSize: title ? 16 : size, fontWeight: title ? FontWeight.bold : FontWeight.normal));
     final author = book['author'] ?? '';
-    return Material(color: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: border)), child: InkWell(onTap: () => open(book),
-      child: Padding(padding: const EdgeInsets.all(17), child: Row(children: [
+    final active = hovered == book;
+    final radius = BorderRadius.circular(12);
+    final tags = (book['kind'] as String?)?.split(',').take(2) ?? const <String>[];
+    return AnimatedContainer(duration: const Duration(milliseconds: 200), curve: Curves.ease,
+      transform: Matrix4.translationValues(0, active ? -2 : 0, 0),
+      decoration: BoxDecoration(borderRadius: radius,
+        boxShadow: active ? [BoxShadow(color: Color(night ? 0x73000000 : 0x1a0f172a),
+          offset: const Offset(0, 8), blurRadius: 20)] : const []),
+      child: Material(color: surface, shape: RoundedRectangleBorder(borderRadius: radius,
+      side: BorderSide(color: active ? accent : border)), child: InkWell(onTap: () => open(book),
+      onHover: (inside) => setState(() => hovered = inside ? book : null), hoverColor: Colors.transparent,
+      child: Padding(padding: mobile ? const EdgeInsets.symmetric(horizontal: 15, vertical: 13) : const EdgeInsets.all(17),
+        child: Row(children: [
         Container(clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6),
           boxShadow: [BoxShadow(color: const Color(0x24000000), blurRadius: night ? 12 : 9.53,
             offset: const Offset(0, 4))]),
@@ -350,15 +366,30 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
           mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             line(book['name'], title: true),
             if (results == null) ...[
-              line('$author  ·  共${book['totalChapterNum']}章  ·  ${dateLabel(book['lastCheckTime'] ?? 0)}', size: 12),
+              Row(children: [
+                Flexible(child: line(author, size: 12)),
+                for (final value in ['共${book['totalChapterNum']}章', dateLabel(book['lastCheckTime'] ?? 0)]) ...[
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: line('·', size: 12)),
+                  line(value, size: 12),
+                ],
+              ]),
               line('已读：${book['durChapterTitle'] ?? ''}'),
             ] else ...[
-              line('$author  ${(book['kind'] as String? ?? '').split(',').take(2).join(' ')}', size: 12),
+              LayoutBuilder(builder: (_, size) => Row(children: [
+                Expanded(child: line(author, size: 12)),
+                for (final tag in tags) Container(
+                  constraints: BoxConstraints(maxWidth: size.maxWidth / 3),
+                  margin: const EdgeInsets.only(left: 4), padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(color: Color(night ? 0xff1e2845 : 0xffe8f0ff),
+                    border: Border.all(color: Color(night ? 0xffd1deff : 0xffc0d6ff)), borderRadius: BorderRadius.circular(4)),
+                  child: Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, height: 18/12, color: accent))),
+              ])),
               line(book['intro'] ?? ''),
             ],
             line('最新：${book['latestChapterTitle'] ?? ''}'),
           ])),
-      ]))));
+      ])))));
   }
 
   @override
@@ -366,16 +397,18 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
     final mobile = MediaQuery.sizeOf(context).width <= 750;
     final list = results ?? books.where((b) => ['name', 'author'].any(
         (k) => (b[k] as String? ?? '').contains(search.text))).toList();
+    final inset = mobile ? 0.0 : 4.0;
     final grid = LayoutBuilder(builder: (_, size) => GridView.builder(
+      padding: EdgeInsets.all(inset),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: math.max(1, (size.maxWidth + 16) ~/ 336),
-        mainAxisExtent: 144, crossAxisSpacing: 16, mainAxisSpacing: 16),
-      itemCount: list.length, itemBuilder: (_, i) => card(list[i])));
+        crossAxisCount: mobile ? 1 : math.max(1, (size.maxWidth - 2 * inset + 16) ~/ 336),
+        mainAxisExtent: mobile ? 136 : 144, crossAxisSpacing: 16, mainAxisSpacing: mobile ? 10 : 16),
+      itemCount: list.length, itemBuilder: (_, i) => card(list[i], mobile)));
     return Title(title: '书架', color: primary, child: Scaffold(
       backgroundColor: Color(night ? 0xff12151d : 0xfff6f7fb),
       body: Flex(direction: mobile ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [navigation(mobile), Expanded(child: Padding(
-          padding: EdgeInsets.symmetric(vertical: mobile ? 16 : 36, horizontal: mobile ? 18 : 40),
+          padding: EdgeInsets.symmetric(vertical: mobile ? 12 : 32, horizontal: mobile ? 14 : 36),
           child: loading ? const Center(child: CircularProgressIndicator())
             : error != null ? Center(child: TextButton(onPressed: () => load(settings: true), child: Text(error!)))
             : list.isEmpty ? Center(child: Text(results == null ? '书架空空如也，试试搜索添加书籍' : '未搜索到相关书籍',

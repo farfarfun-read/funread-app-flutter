@@ -408,6 +408,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         update = redraw;
         final size = MediaQuery.sizeOf(ctx);
         final enabled = recording == null;
+        final disabled = Color(night ? 0xff6c6e72 : 0xffa8abb2);
         return PopScope<void>(
           canPop: enabled,
           onPopInvokedWithResult: (popped, _) {
@@ -428,7 +429,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                   bindings = draft;
                   Navigator.pop(ctx);
                 }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line),
-                  visualDensity: VisualDensity.standard,
+                  disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
                   minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(WebIcons.circleCheckFilled, size: 14), label: const Text('保存')),
               ]),
@@ -455,7 +456,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                   recording = i;
                   notify('按ESC键或者点击空白处结束录入', info: true);
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
-                  visualDensity: VisualDensity.standard,
+                  disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
                   minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(WebIcons.edit, size: 14), label: const Text('编辑')),
               ]),

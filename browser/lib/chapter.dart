@@ -23,6 +23,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   final session = web.window.sessionStorage;
   final scroll = ScrollController(keepScrollOffset: false);
   final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
+  int? failedChapter;
   bool appending = false, jumping = false;
   int lastSync = 0;
   List<Json> chapters = [];
@@ -90,6 +91,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       appending = true;
       if (lines.last.chapter == index) save();
     } else {
+      if (failedChapter != null) dismissNotice();
       setState(() {
         loading = true;
         appending = false;
@@ -103,24 +105,38 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       }
       if (chapter < 0 || chapter >= chapters.length) throw const FormatException('未找到章节');
       final row = chapters[chapter]['index'] as int;
-      final text = await service.request('getBookContent?url=$url&index=$row') as String;
+      String? text;
+      String? failure;
+      try {
+        text = await service.request('getBookContent?url=$url&index=$row') as String;
+      } catch (e) {
+        failure = '获取章节内容失败！${e.toString().replaceFirst('Exception: ', '')}';
+      }
       if (!mounted || id != generation) return;
+      failedChapter = failure == null ? null : chapter;
       if (!append) {
         lines.clear();
         index = chapter;
-        pos = position;
+        pos = math.max(0, position);
       }
       lines.add((chapter: chapter, end: 0, key: GlobalKey(), text: null));
-      var offset = -1;
-      for (final paragraph in text.split(RegExp(r'\n+'))) {
-        offset += paragraph.replaceAll(images, ' ').length + 1;
-        lines.add((chapter: chapter, end: offset, key: GlobalKey(), text: paragraph));
+      if (failure != null) {
+        // Keep the catalog and page controls available without saving the error as reading progress.
+        lines.add((chapter: chapter, end: 0, key: GlobalKey(), text: failure));
+        notify(failure);
+      } else {
+        var offset = -1;
+        for (final paragraph in text!.split(RegExp(r'\n+'))) {
+          offset += paragraph.replaceAll(images, ' ').length + 1;
+          lines.add((chapter: chapter, end: offset, key: GlobalKey(), text: paragraph));
+        }
+        if (!append && pos > offset) pos = 0;
       }
       setState(() {
         loading = false;
         appending = false;
       });
-      if (!append) {
+      if (!append && failure == null) {
         persist();
         if (sync) save();
       }
@@ -131,7 +147,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
           checkBottom();
           return;
         }
-        final target = lines.indexWhere((line) => line.end >= position);
+        final target = lines.indexWhere((line) => line.end >= pos);
         if (target > 0) {
           final anchor = lines[target].key.currentContext;
           if (anchor != null) Scrollable.ensureVisible(anchor);
@@ -191,7 +207,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   }
 
   void checkBottom() {
-    if (loading || appending || !scroll.hasClients || lines.isEmpty ||
+    if (loading || appending || failedChapter != null || !scroll.hasClients || lines.isEmpty ||
         service.config['infiniteLoading'] != true) return;
     final next = lines.last.chapter + 1;
     if (next < chapters.length && scroll.position.extentAfter <= scroll.position.viewportDimension * .2 + 64) {
@@ -200,6 +216,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   }
 
   void persist() {
+    if (failedChapter == index) return;
     selectBook({
       'name': name, 'author': session.getItem('bookAuthor'), 'bookUrl': session.getItem('bookUrl'),
       'isSeachBook': session.getItem('isSeachBook') == 'true', 'chapterIndex': index, 'chapterPos': pos,
@@ -222,7 +239,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     }
     if (low > 0 || scroll.offset == 0) {
       final line = lines[low > 0 ? low - 1 : 0];
-      if (index != line.chapter || pos != line.end) {
+      if (failedChapter != line.chapter && (index != line.chapter || pos != line.end)) {
         if (index != line.chapter) setState(() => index = line.chapter);
         pos = line.end;
         persist();
@@ -237,7 +254,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   }
 
   void save() {
-    if (loading || error != null || title.isEmpty) return;
+    if (loading || error != null || title.isEmpty || index == failedChapter) return;
     web.window.navigator.sendBeacon(service.base.resolve('saveBookProgress').toString(), jsonEncode({
       'name': name, 'author': session.getItem('bookAuthor'), 'durChapterIndex': index,
       'durChapterTitle': title, 'durChapterPos': pos, 'durChapterTime': DateTime.now().millisecondsSinceEpoch,
@@ -310,7 +327,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
 
   Future<void> catalog() async {
     final target = await showDialog<int>(context: context,
-      barrierColor: MediaQuery.sizeOf(context).width < 776 ? Colors.black54 : Colors.transparent,
+      barrierColor: MediaQuery.sizeOf(context).width < 776 ? const Color(0x80000000) : Colors.transparent,
       builder: (_) => Catalog(chapters: chapters, current: index));
     if (target != null && mounted) await load(target, sync: true);
   }
@@ -324,7 +341,9 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   }
 
   void settings() {
-    showDialog<void>(context: context, barrierColor: Colors.transparent, builder: (_) =>
+    showDialog<void>(context: context,
+      barrierColor: MediaQuery.sizeOf(context).width < 776 ? const Color(0x80000000) : Colors.transparent,
+      builder: (_) =>
       ReadingSettings(changed: () {
         if (!mounted) return;
         setState(() {});
@@ -371,11 +390,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final contentBorder = BorderSide(color: night ? const Color(0xff2b313d) : Colors.black.withValues(alpha: .08));
     BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
       color: Color(colors[theme]),
-      border: kind == 'content' && !mobile ? Border.symmetric(vertical: contentBorder) : null,
+      border: kind == 'content' ? Border.symmetric(vertical: contentBorder) : null,
       image: theme == 4 ? null : DecorationImage(
         image: AssetImage('textures/${kind}_$theme.png'),
         // CSS repeats the 50px paper under the border, starting at the padding edge.
-        alignment: kind == 'content' && !mobile ? Alignment(-1 + 2 / (width + 2 - 50), -1) : Alignment.topLeft,
+        alignment: kind == 'content' ? Alignment(-1 + 2 / ((mobile ? screen : width + 2) - 50), -1) : Alignment.topLeft,
         fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
     );
     final background = paper('body', [0xffebe5d8, 0xffe8dec4, 0xffd8e7d6, 0xffd8e6ec, 0xffebcece, 0xffdcdde0, 0xff111318]);
@@ -391,6 +410,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
               child: Text(chapters[line.chapter]['title'], style: TextStyle(height: 1.4,
                 fontFamily: family, fontFamilyFallback: fallbacks,
                 fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
+            else if (failedChapter == line.chapter) Column(key: line.key, children: [
+              Text(line.text!, style: TextStyle(color: color, fontSize: font)),
+              TextButton(onPressed: () => load(line.chapter, position: index == line.chapter ? pos : 0, sync: true),
+                child: const Text('重试加载章节')),
+            ])
             else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
               child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
                 leadingDistribution: TextLeadingDistribution.even,
@@ -400,7 +424,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     BoxDecoration toolEdges({bool last = false}) =>
       BoxDecoration(border: Border(left: edge, right: edge, bottom: last ? edge : seam));
     Widget glyph(int code) => readerGlyph(code, night ? color : const Color(0xff1f2329));
-    Widget tool(String label, int icon, VoidCallback action, {bool last = false}) => Container(width: 60, height: 61,
+    Widget tool(String label, int icon, VoidCallback action, {bool last = false}) => Container(
+      width: mobile ? math.min(screen / 5, 78.0) : 60, height: mobile ? 63 : 61,
       foregroundDecoration: mobile ? null : toolEdges(last: last),
       child: InkWell(onTap: action, child: Padding(padding: const EdgeInsets.only(top: 13),
         child: Column(children: [
@@ -418,7 +443,9 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         for (final step in [-1, 1]) TextButton(onPressed: () => turn(step),
-          child: Row(children: [
+          style: TextButton.styleFrom(minimumSize: const Size(92, 67),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
+          child: Row(spacing: 6, children: [
             if (step < 0) glyph(58920),
             Text(step < 0 ? '上一章' : '下一章', style: TextStyle(color: color)),
             if (step > 0) glyph(58913),
@@ -431,7 +458,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       ]);
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
       offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
-      child: Material(elevation: 4, child: Ink(decoration: popup, child: child))));
+      child: AnimatedOpacity(opacity: showTools ? 1 : 0, duration: const Duration(milliseconds: 220),
+        child: Material(elevation: 4, child: Ink(decoration: popup, child: child)))));
     return PopScope(canPop: !temporary, onPopInvokedWithResult: (popped, _) {
       if (popped) {
         if (!leaving) save();

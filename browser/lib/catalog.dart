@@ -94,7 +94,7 @@ class _CatalogState extends State<Catalog> {
                     decoration: InputDecoration(
                       hintText: '筛选章节', hintStyle: TextStyle(color: muted),
                       filled: true, fillColor: Color(night ? 0xff1a1f2b : 0xffffffff),
-                      isDense: true, contentPadding: EdgeInsets.zero,
+                      isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 4),
                       enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(night ? 0xff4b5262 : 0xffdcdfe6))),
                       focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: Color(0xff409eff))),
                       prefixIconConstraints: const BoxConstraints.tightFor(width: 27),
