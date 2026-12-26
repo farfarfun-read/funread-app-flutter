@@ -62,9 +62,16 @@ for mode in modes:
             if f"upgrade {panel} changed " not in text:
                 problems.append(f"{mode} missing comparison for {panel}")
     if mode.startswith("screens-"):
-        passed = re.search(r"^OK \((\d+) tests?\)", read(f"{mode}.txt"), re.M)
+        log = read(f"{mode}.txt")
+        passed = re.search(r"^OK \((\d+) tests?\)", log, re.M)
+        failed = re.search(r"^Tests run: (\d+),\s+Failures: (\d+)", log, re.M)
         if passed:
             tests += int(passed[1])
+        elif failed:
+            tests += int(failed[1]) - int(failed[2])
+            problems.append(f"{mode} failed {failed[2]}/{failed[1]}")
+        else:
+            problems.append(f"{mode} missing test result")
 
 if "screens-0" in modes:
     for case in sorted(clean):

@@ -1,4 +1,9 @@
 pluginManagement {
+    // AGP 8.13 bundles D8 8.13.19, which cannot rewrite Kotlin 2.4 metadata.
+    buildscript {
+        repositories { google() }
+        dependencies { classpath 'com.android.tools:r8:9.1.57' }
+    }
     def props = new Properties()
     if (file('local.properties').exists()) {
         file('local.properties').withInputStream { props.load(it) }

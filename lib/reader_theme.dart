@@ -84,7 +84,7 @@ class ReaderSearchField extends StatelessWidget {
               }, tooltip: config['labels']['clear'],
               constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
               icon: Icon(Icons.close, color: fg, size: 18)),
-            if (onSubmitted != null) IconButton(
+            if (onSubmitted != null && config['labels']['search'] != null) IconButton(
               onPressed: () => onSubmitted!(value.text), tooltip: config['labels']['search'],
               constraints: const BoxConstraints.tightFor(width: 28), padding: EdgeInsets.zero,
               icon: Icon(Icons.arrow_forward, color: fg, size: 18)),

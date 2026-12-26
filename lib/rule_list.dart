@@ -371,7 +371,8 @@ class _RuleListState extends State<RuleListScreen> {
     return AppBar(
       primary: !picker, automaticallyImplyLeading: false, titleSpacing: picker ? 16 : 0,
       leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
-      title: ReaderSearchField(config: config, controller: _search, hint: _hint, onChanged: filter),
+      title: ReaderSearchField(config: config, controller: _search, hint: _hint,
+        onChanged: filter, onSubmitted: picker ? apply : null),
       actions: [
         if (config['sortActions'] != null) PopupMenuButton<int>(
           tooltip: config['sortLabel'], icon: ImageIcon(MemoryImage(config['sortIcon'])),

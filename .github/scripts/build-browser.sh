@@ -64,7 +64,7 @@ for family in ["Sans", "Serif"]:
     next(f for f in fonts if f["name"].getDebugName(6) == name).save(f"fonts/{name}.otf")
 PY
 cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter analyze --no-pub
 flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
 python3 - <<'PY'

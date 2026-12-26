@@ -54,6 +54,15 @@ def exercise(origin, fixture):
         browser = driver.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
 
+        if phase != "original":
+            # Concurrent multi-megabyte font downloads can drop the emulator's ADB transport.
+            network = page.context.new_cdp_session(page)
+            network.send("Network.enable")
+            network.send("Network.emulateNetworkConditions", {
+                "offline": False, "latency": 0,
+                "downloadThroughput": 12 * 1024 * 1024, "uploadThroughput": -1,
+            })
+
         def intercept(route):
             if route.request.url.startswith(origin + "/"):
                 path = urlsplit(route.request.url).path

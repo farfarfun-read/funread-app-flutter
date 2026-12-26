@@ -200,6 +200,11 @@ void main() {
     expect(find.byType(BackButton), findsNothing);
     await tester.enterText(find.byType(TextField), '雪');
     expect(calls.removeLast().arguments, {'query': '雪'});
+    // Re-submit the current controller value even if the keyboard skipped onChanged.
+    tester.widget<TextField>(find.byType(TextField)).controller!.text = '雪3';
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(calls.removeLast().arguments, {'query': '雪3'});
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delay'));
