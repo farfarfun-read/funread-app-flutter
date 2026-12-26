@@ -4,6 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/wait.dart';
 
 void main() {
+  testWidgets('opening a file shows the compact spinner and a loading label', (tester) async {
+    const channel = MethodChannel('funread/fileLoading');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => {
+      'labels': {'loading': '加载中'}, 'accent': 0xff224466,
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Center(child: FileLoading())));
+    await tester.pump();
+    expect(find.bySemanticsLabel('加载中'), findsOneWidget);
+    expect(tester.getSize(find.byType(FileLoading)), const Size.square(36));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shelf link keeps its metadata space and handles cancel once', (tester) async {
     const channel = MethodChannel('funread/shelfLink');
     final messenger = tester.binding.defaultBinaryMessenger;

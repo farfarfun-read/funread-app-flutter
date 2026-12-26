@@ -4,6 +4,7 @@ import android.content.Context
 import com.farfarfun.funread.data.entities.SearchBook
 import io.flutter.plugin.common.MethodCall
 import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.drawable.toBitmap
 import com.bumptech.glide.Glide
@@ -28,25 +29,30 @@ internal suspend fun Context.readerImage(
     val future = (if (fitCenter) request.fitCenter() else request.centerCrop())
         .submit((width * scale).toInt(), (height * scale).toInt())
     try {
-        val drawable = runInterruptible { future.get() }
-        if (drawable is GifDrawable) {
-            // Copy the source before releasing Glide's drawable. Flutter decodes all frames.
-            val data = drawable.buffer.duplicate()
-            data.rewind()
-            return@withContext ByteArray(data.remaining()).also { data.get(it) }
-        }
-        val bytes = ByteArrayOutputStream()
-        check(drawable.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, bytes))
-        bytes.toByteArray()
+        runInterruptible { future.get() }.readerBytes()
     } finally {
         Glide.with(applicationContext).clear(future)
     }
 }
 
-internal fun Context.drawableBytes(id: Int): ByteArray {
+internal fun Drawable.readerBytes(): ByteArray {
+    if (this is GifDrawable) {
+        // Copy all frames before the Glide target is released.
+        val data = buffer.duplicate()
+        data.rewind()
+        return ByteArray(data.remaining()).also { data.get(it) }
+    }
+    val bytes = ByteArrayOutputStream()
+    check(toBitmap().compress(Bitmap.CompressFormat.PNG, 100, bytes))
+    return bytes.toByteArray()
+}
+
+internal fun Context.drawableBytes(id: Int, sizeDp: Int? = null): ByteArray {
     val icon = requireNotNull(AppCompatResources.getDrawable(this, id))
     val output = ByteArrayOutputStream()
-    icon.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, output)
+    val px = sizeDp?.let { (it * resources.displayMetrics.density + 0.5f).toInt() }
+    val bitmap = if (px == null) icon.toBitmap() else icon.toBitmap(px, px)
+    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
     return output.toByteArray()
 }
 

@@ -189,134 +189,83 @@ class UpgradeParityTest {
     fun checkUpgrade() {
         assumeTrue(phase in listOf("original", "repeat", "warm", "upgrade"))
         val readerUrl = "https://offline.invalid/reader"
-        if (phase == "original") check(directory.mkdir())
         val suite = InstrumentationRegistry.getArguments().getString("suite")
-        if (phase != "original" && suite in listOf("full", "sources")) verifyRetainedCache()
-        if (phase == "upgrade" && suite in listOf("full", "sources")) checkRuleWrites()
-        when (suite) {
-            "reader" -> {
-                checkFixtures(listOf(
-                    runCatching { directory.resolve("$phase-webdav.txt").writeText(offlineWebDav()) },
-                    runCatching { offlineReading(readerUrl) }
-                ))
-                return
-            }
-            "dialogs" -> return checkFixtures(dialogs())
-            "sources" -> {
-                val fixtures = listOf(
-                    runCatching { sourceListFixture(::screenshot) },
-                    runCatching { rssListFixture(::screenshot) },
-                    runCatching { sourceEditorsFixture(::screenshot, ::changeField) },
-                    runCatching { webLoginFixture(::screenshot) },
-                    runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) },
-                    runCatching { openUrlFixture(::screenshot) },
-                    runCatching { filePickerFixture(::screenshot) },
-                    runCatching { importFixture(::screenshot) },
-                    runCatching { directory.resolve("$phase-source.txt").writeText(offlineSource()) }
-                )
-                checkFixtures(fixtures)
-                return
-            }
+        if (phase == "original") check(directory.mkdir())
+        fun report(name: String, content: () -> String) = runCatching {
+            directory.resolve("$phase-$name.txt").writeText(content())
         }
-        val stamp = 1700000000000L
-        val records = arrayOf(
-            ReadRecord("A", "雪国", 60000, stamp),
-            ReadRecord("B", "雪国", 1000, stamp)
-        )
-        val bookmark = Bookmark(
-            time = stamp, bookName = "雪国", bookAuthor = "Author",
-            chapterIndex = 3, chapterPos = 17, chapterName = "Chapter 4",
-            bookText = "正文 😀", content = "笔记"
-        )
-        val star = RssStar(
-            origin = "https://example.invalid", link = "local", starTime = stamp,
-            title = "Offline feed", group = "News", pubDate = "2023-11-14"
-        )
-        val pref = "readRecordSort"
-        val history = listOf(
-            RssReadRecord("https://example.invalid/first", "Recent 雪😀", stamp),
-            RssReadRecord("https://example.invalid/older", "Older article", stamp - 1),
-            RssReadRecord("offline", null, null)
-        )
-        if (phase == "original") {
-            appDb.readRecordDao.insert(*records)
-            appDb.bookmarkDao.insert(bookmark)
-            appDb.rssStarDao.insert(star)
-            appDb.rssReadRecordDao.insertRecord(*history.reversed().toTypedArray())
-            appDb.dictRuleDao.insert(
-                DictRule("词典 雪😀", sortNumber = -100),
-                DictRule("Disabled dictionary", "https://dict.invalid/{{key}}", "@CSS:span@text",
-                    enabled = false, sortNumber = -99)
+        val results = when (suite) {
+            "reader" -> listOf(
+                runCatching { duplicateTitleCases() },
+                runCatching { offlineReading(readerUrl) },
+                report("web") { offlineWeb(readerUrl, phase == "original") },
+                report("sockets") { offlineSockets() },
+                report("webdav") { offlineWebDav() },
+                report("provider") { offlineProvider(readerUrl) }
             )
-            appDb.ruleSubDao.insert(*(0..2).map {
-                RuleSub(id = stamp + it, name = "Fixture $it 雪", url = "https://offline.invalid/rule/$it",
-                    type = it, customOrder = it - 100)
-            }.toTypedArray())
-            check(LocalConfig.edit().putInt(pref, 2).commit())
+            "sources" -> listOf(
+                runCatching { if (phase != "original") verifyRetainedCache() },
+                runCatching { if (phase == "upgrade") checkRuleWrites() },
+                runCatching { sourceListFixture(::screenshot) },
+                runCatching { rssListFixture(::screenshot) },
+                runCatching { sourceEditorsFixture(::screenshot, ::changeField) },
+                runCatching { webLoginFixture(::screenshot) },
+                runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) },
+                runCatching { checkSourceFixture(::screenshot) },
+                report("source") { offlineSource() }
+            )
+            "imports" -> listOf(
+                runCatching { filePickerFixture(::screenshot) },
+                runCatching { importFixture(::screenshot) },
+                report("shared") { sharedTextFixture() },
+                runCatching { openUrlFixture(::screenshot) }
+            )
+            "dialogs" -> dialogs() + listOf(
+                runCatching { verificationFixture(::screenshot, ::changeField) },
+                runCatching { browserFixture(::screenshot) },
+                runCatching { toastFixture() },
+                runCatching { searchScopeFixture(::screenshot) },
+                runCatching { bookmarkEditorFixture(::screenshot, ::changeField) },
+                runCatching { mangaSettingsFixture(::screenshot) },
+                runCatching { audioFixture(::screenshot) }
+            )
+            "settings" -> listOf(
+                runCatching { launchFixture(::screenshot) },
+                runCatching { permissionFixture(::screenshot) },
+                runCatching { associationFixture(::screenshot) },
+                runCatching { replaceListFixture(::screenshot) },
+                runCatching { replaceEditorFixture(::screenshot, ::changeField) },
+                runCatching { ttsEditorFixture(::screenshot, ::changeField) },
+                runCatching { serverEditorFixture(::screenshot, ::changeField, original = phase != "upgrade") },
+                runCatching { themesFixture(::screenshot) },
+                runCatching { coverConfigFixture(::screenshot) },
+                runCatching { welcomeFixture(::screenshot) },
+                runCatching { maintenanceFixture(::screenshot) },
+                runCatching { uploadRuleFixture(::screenshot) },
+                runCatching { restoreIgnoreFixture(::screenshot) },
+                runCatching { serversFixture(::screenshot) },
+                runCatching { bookFilesFixture(false, ::screenshot) },
+                runCatching { bookFilesFixture(true, ::screenshot) },
+                runCatching { fileManagerFixture(::screenshot) }
+            )
+            "library" -> library() + listOf(
+                runCatching { dictionaryFixture { screenshot("lookup") } },
+                runCatching { tocRulesFixture(::screenshot, ::changeField) },
+                runCatching { shelfManageFixture(::screenshot) },
+                runCatching { renameOfflineBook() },
+                report("encoding") { offlineScript() },
+                report("scriptHttp") { offlineScriptHttp() },
+                report("archives") { offlineArchives() },
+                report("manga") { mangaPositions() },
+                report("local") { localText() }
+            ) + upgradeChecks()
+            else -> error("Unknown device suite $suite")
         }
-        assertEquals(2, LocalConfig.getInt(pref, -1))
-        for (record in records) {
-            assertEquals(record.readTime, appDb.readRecordDao.getReadTime(record.deviceId, record.bookName))
-        }
-        assertEquals(bookmark, appDb.bookmarkDao.all.single { it.time == stamp })
-        assertEquals(star, appDb.rssStarDao.get(star.origin, star.link))
-        assertEquals(history, appDb.rssReadRecordDao.getRecords())
-        appDb.readRecordDao.deleteByName("Offline Reader")
-        capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒")
-        capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记")
-        ActivityScenario.launch(RssFavoritesActivity::class.java).use { scenario ->
-            expectVisible("Offline feed")
-            screenshot("favorites")
-            val dialog = ReadRecordDialog()
-            scenario.onActivity { dialog.show(it.supportFragmentManager, "history") }
-            expectVisible("Recent 雪😀", "Older article", "offline")
-            screenshot("rssHistory")
-            scenario.onActivity { dialog.dismissNow() }
-        }
-        capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
-        val export = runCatching {
-            cacheBooksFixture { panel ->
-                screenshot(panel)
-                if (panel == "cache") directory.resolve("$phase-export.txt").writeText(offlineExport())
-            }
-        }
-        ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
-            expectVisible("词典 雪😀", "Disabled dictionary")
-            screenshot("dictionary")
-            val editor = DictRuleEditDialog("Disabled dictionary")
-            scenario.onActivity { editor.show(it.supportFragmentManager, "dictionaryEditor") }
-            expectVisible("Disabled dictionary", "dict.invalid", "@CSS:span@text")
-            screenshot("dictEdit")
-            renameDictionary(editor)
-        }
-        val windows = dialogs()
-        val lookup = runCatching { dictionaryFixture { screenshot("lookup") } }
-        val tocRules = runCatching { tocRulesFixture(::screenshot, ::changeField) }
-        val sources = runCatching { sourceListFixture(::screenshot) }
-        val rssList = runCatching { rssListFixture(::screenshot) }
-        val replaceList = runCatching { replaceListFixture(::screenshot) }
-        val replaceEdit = runCatching { replaceEditorFixture(::screenshot, ::changeField) }
-        val sourceEditors = runCatching { sourceEditorsFixture(::screenshot, ::changeField) }
-        val ttsEditor = runCatching { ttsEditorFixture(::screenshot, ::changeField) }
-        val serverEditor = runCatching {
-            serverEditorFixture(::screenshot, ::changeField, original = phase != "upgrade")
-        }
-        val webLogin = runCatching { webLoginFixture(::screenshot) }
-        val sourceLogin = runCatching { sourceLoginFixture(phase != "upgrade", ::screenshot) }
-        val themes = runCatching { themesFixture(::screenshot) }
-        val covers = runCatching { coverConfigFixture(::screenshot) }
-        val welcome = runCatching { welcomeFixture(::screenshot) }
-        val maintenance = runCatching { maintenanceFixture(::screenshot) }
-        val uploadRule = runCatching { uploadRuleFixture(::screenshot) }
-        val restoreIgnore = runCatching { restoreIgnoreFixture(::screenshot) }
-        val checkSource = runCatching { checkSourceFixture(::screenshot) }
-        val servers = runCatching { serversFixture(::screenshot) }
-        val localFiles = runCatching { bookFilesFixture(false, ::screenshot) }
-        val remoteFiles = runCatching { bookFilesFixture(true, ::screenshot) }
-        val fileManager = runCatching { fileManagerFixture(::screenshot) }
-        val filePicker = runCatching { filePickerFixture(::screenshot) }
-        val audio = runCatching { audioFixture(::screenshot) }
-        val upgradeChecks = if (phase == "upgrade") listOf(
+        checkFixtures(results)
+    }
+
+    private fun upgradeChecks(): List<Result<*>> =
+        if (phase == "upgrade") listOf(
             runCatching { checkSourceTransaction() },
             runCatching { checkBackupFailures() },
             runCatching { checkVerificationSessions() },
@@ -338,51 +287,88 @@ class UpgradeParityTest {
             runCatching { checkBookSearch() },
             runCatching { checkRssArticles() }
         ) else emptyList()
-        val imports = runCatching { importFixture(::screenshot) }
-        val shared = runCatching {
-            directory.resolve("$phase-shared.txt").writeText(sharedTextFixture())
+
+    private fun library(): List<Result<*>> {
+        val stamp = 1700000000000L
+        val records = arrayOf(
+            ReadRecord("A", "雪国", 60000, stamp),
+            ReadRecord("B", "雪国", 1000, stamp)
+        )
+        val bookmark = Bookmark(
+            time = stamp, bookName = "雪国", bookAuthor = "Author",
+            chapterIndex = 3, chapterPos = 17, chapterName = "Chapter 4",
+            bookText = "正文 😀", content = "笔记"
+        )
+        val star = RssStar(
+            origin = "https://example.invalid", link = "local", starTime = stamp,
+            title = "Offline feed", group = "News", pubDate = "2023-11-14"
+        )
+        val pref = "readRecordSort"
+        val history = listOf(
+            RssReadRecord("https://example.invalid/first", "Recent 雪😀", stamp),
+            RssReadRecord("https://example.invalid/older", "Older article", stamp - 1),
+            RssReadRecord("offline", null, null)
+        )
+        val stored = runCatching {
+            if (phase == "original") {
+                appDb.readRecordDao.insert(*records)
+                appDb.bookmarkDao.insert(bookmark)
+                appDb.rssStarDao.insert(star)
+                appDb.rssReadRecordDao.insertRecord(*history.reversed().toTypedArray())
+                appDb.dictRuleDao.insert(
+                    DictRule("词典 雪😀", sortNumber = -100),
+                    DictRule("Disabled dictionary", "https://dict.invalid/{{key}}", "@CSS:span@text",
+                        enabled = false, sortNumber = -99)
+                )
+                appDb.ruleSubDao.insert(*(0..2).map {
+                    RuleSub(id = stamp + it, name = "Fixture $it 雪", url = "https://offline.invalid/rule/$it",
+                        type = it, customOrder = it - 100)
+                }.toTypedArray())
+                check(LocalConfig.edit().putInt(pref, 2).commit())
+            }
+            assertEquals(2, LocalConfig.getInt(pref, -1))
+            for (record in records) {
+                assertEquals(record.readTime, appDb.readRecordDao.getReadTime(record.deviceId, record.bookName))
+            }
+            assertEquals(bookmark, appDb.bookmarkDao.all.single { it.time == stamp })
+            assertEquals(star, appDb.rssStarDao.get(star.origin, star.link))
+            assertEquals(history, appDb.rssReadRecordDao.getRecords())
+            appDb.readRecordDao.deleteByName("Offline Reader")
         }
-        val openUrl = runCatching { openUrlFixture(::screenshot) }
-        val verification = runCatching { verificationFixture(::screenshot, ::changeField) }
-        val browser = runCatching { browserFixture(::screenshot) }
-        val toasts = runCatching { toastFixture() }
-        val scopes = runCatching { searchScopeFixture(::screenshot) }
-        val shelf = runCatching { shelfManageFixture(::screenshot) }
-        val markEditor = runCatching { bookmarkEditorFixture(::screenshot, ::changeField) }
-        val manga = runCatching { mangaSettingsFixture(::screenshot) }
-        val encoding = runCatching {
-            directory.resolve("$phase-encoding.txt").writeText(offlineScript())
+        val reading = runCatching { capture(ReadRecordActivity::class.java, "records", "雪国", "1分钟1秒") }
+        val marks = runCatching { capture(AllBookmarkActivity::class.java, "bookmarks", "Chapter 4", "正文", "笔记") }
+        val favorites = runCatching {
+            ActivityScenario.launch(RssFavoritesActivity::class.java).use { scenario ->
+                expectVisible("Offline feed")
+                screenshot("favorites")
+                val dialog = ReadRecordDialog()
+                scenario.onActivity { dialog.show(it.supportFragmentManager, "history") }
+                expectVisible("Recent 雪😀", "Older article", "offline")
+                screenshot("rssHistory")
+                scenario.onActivity { dialog.dismissNow() }
+            }
         }
-        val titles = runCatching { duplicateTitleCases() }
-        val reading = runCatching { offlineReading(readerUrl) }
-        val editor = runCatching { renameOfflineBook() }
-        val web = runCatching {
-            directory.resolve("$phase-web.txt").writeText(offlineWeb(readerUrl, phase == "original"))
+        val subscriptions = runCatching {
+            capture(RuleSubActivity::class.java, "subscriptions", "Fixture 0", "Fixture 1", "Fixture 2")
         }
-        val sockets = runCatching {
-            directory.resolve("$phase-sockets.txt").writeText(offlineSockets())
+        val export = runCatching {
+            cacheBooksFixture { panel ->
+                screenshot(panel)
+                if (panel == "cache") directory.resolve("$phase-export.txt").writeText(offlineExport())
+            }
         }
-        val dav = runCatching {
-            directory.resolve("$phase-webdav.txt").writeText(offlineWebDav())
+        val dictionary = runCatching {
+            ActivityScenario.launch(DictRuleActivity::class.java).use { scenario ->
+                expectVisible("词典 雪😀", "Disabled dictionary")
+                screenshot("dictionary")
+                val editor = DictRuleEditDialog("Disabled dictionary")
+                scenario.onActivity { editor.show(it.supportFragmentManager, "dictionaryEditor") }
+                expectVisible("Disabled dictionary", "dict.invalid", "@CSS:span@text")
+                screenshot("dictEdit")
+                renameDictionary(editor)
+            }
         }
-        val provider = runCatching {
-            directory.resolve("$phase-provider.txt").writeText(offlineProvider(readerUrl))
-        }
-        val scriptHttp = runCatching {
-            directory.resolve("$phase-scriptHttp.txt").writeText(offlineScriptHttp())
-        }
-        val archives = runCatching {
-            directory.resolve("$phase-archives.txt").writeText(offlineArchives())
-        }
-        val images = runCatching {
-            directory.resolve("$phase-manga.txt").writeText(mangaPositions())
-        }
-        directory.resolve("$phase-local.txt").writeText(localText())
-        directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(windows + upgradeChecks + listOf(lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
-            sourceEditors, ttsEditor, serverEditor, audio, imports, openUrl, verification, browser, shelf, manga,
-            toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
-            web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))
+        return listOf(stored, reading, marks, favorites, subscriptions, export, dictionary)
     }
 
     private fun checkSourceEdits() = kotlinx.coroutines.runBlocking {

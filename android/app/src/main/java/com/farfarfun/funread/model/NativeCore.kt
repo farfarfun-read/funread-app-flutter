@@ -258,6 +258,11 @@ internal object NativeCore {
     external fun speechStep(position: Int, length: Int, offset: Int, forward: Boolean): Int
     external fun changeSpeechOnCall(state: Int, paused: Boolean, pending: Boolean): Boolean
     external fun timerMinutes(minutes: Int, add: Boolean, paused: Boolean): Int
+    external fun audioStart(
+        resume: Boolean, restart: Boolean, fresh: Boolean, occupied: Boolean,
+        loading: Boolean, valid: Boolean, playing: Boolean
+    ): Int
+    external fun playbackEvent(state: Int, play: Boolean): Int
     external fun audioAction(status: Int, ready: Boolean, navigation: Int): Int
     external fun nextAudioMode(mode: Int): Int
     external fun audioMillis(value: Long, fallback: Int): Int
@@ -380,11 +385,14 @@ internal object NativeCore {
     external fun exportScope(input: ByteArray): Boolean
     // Row zero identifies reversed input ranges for logging. Remaining rows are chapter indices per volume.
     external fun exportPlan(input: ByteArray, count: Int, size: Int): Array<IntArray>?
+    external fun exportImages(text: CharArray): IntArray?
+    external fun exportProgress(chapters: Int, selected: Int, completed: Int, count: Int, total: Int, written: Int): Int
     external fun epubHtml(model: CharArray, fields: Array<CharArray>, unicode: Boolean): ByteArray?
     external fun mergeSearch(
         query: String, precision: Boolean, previous: Int, rows: Array<Array<String>>
     ): IntArray?
     external fun checkGroups(stage: Int, search: Boolean, passed: Boolean): String?
+    external fun validationDepth(info: Boolean, toc: Boolean, content: Boolean, sourceType: Int): Int
     external fun checkTime(elapsed: Long, timeout: Long, passed: Boolean): Long
     external fun invalidGroups(names: CharArray): CharArray?
     external fun mainSourceFilter(discovery: Boolean, query: CharArray): Int

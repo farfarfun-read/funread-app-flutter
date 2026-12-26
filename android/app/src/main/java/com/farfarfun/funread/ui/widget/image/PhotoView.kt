@@ -1,84 +1,45 @@
 package com.farfarfun.funread.ui.widget.image
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.ScaleGestureDetector.OnScaleGestureListener
-import android.view.View
-import android.view.ViewGroup
-import android.view.ViewParent
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.Interpolator
-import android.widget.ImageView
+import android.widget.FrameLayout
 import android.widget.OverScroller
 import android.widget.Scroller
-import androidx.appcompat.widget.AppCompatImageView
-import com.farfarfun.funread.ui.widget.image.photo.Info
-import com.farfarfun.funread.ui.widget.image.photo.OnRotateListener
-import com.farfarfun.funread.ui.widget.image.photo.RotateGestureDetector
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@Suppress("UNUSED_PARAMETER", "unused", "MemberVisibilityCanBePrivate", "PropertyName")
-class PhotoView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null
-) : AppCompatImageView(context, attrs) {
-    val MIN_ROTATE = 35
-    val ANIMA_DURING = 340
-    val MAX_SCALE = 2.5f
+// Android supplies the device's touch thresholds and fling physics. Flutter paints the image.
+class PhotoView(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+    private val mAnimaDuring = 340
+    private val mMaxScale = 2.5f
+    private val MAX_FLING_OVER_SCROLL = (resources.displayMetrics.density * 30).toInt()
+    private val MAX_OVER_RESISTANCE = (resources.displayMetrics.density * 140).toInt()
+    val isRotateEnable = false
+    fun getAnimDuring() = mAnimaDuring
 
-    private var mMinRotate = 0
-    var mAnimaDuring = 0
-    private var mMaxScale = 0f
-
-    var MAX_OVER_SCROLL = 0
-    var MAX_FLING_OVER_SCROLL = 0
-    var MAX_OVER_RESISTANCE = 0
-    var MAX_ANIM_FROM_WAITE = 500
-
-    private val mBaseMatrix: Matrix = Matrix()
-    private val mAnimMatrix: Matrix = Matrix()
-    private val mSynthesisMatrix: Matrix = Matrix()
-    private val mTmpMatrix: Matrix = Matrix()
-
-    private val mRotateDetector: RotateGestureDetector
-    private val mDetector: GestureDetector
-    private val mScaleDetector: ScaleGestureDetector
-    private var mClickListener: OnClickListener? = null
-
-    private var mScaleType: ScaleType? = null
-
+    val imageMatrix = Matrix()
+    internal var onMatrix: ((DoubleArray) -> Unit)? = null
+    private var imgW = 0
+    private var imgH = 0
+    private val mDetector = GestureDetector(context, GestureListener())
+    private val mScaleDetector = ScaleGestureDetector(context, ScaleGestureListener())
+    private val mBaseMatrix = Matrix()
+    private val mAnimMatrix = Matrix()
+    private val mTmpMatrix = Matrix()
     private var hasMultiTouch = false
-    private var hasDrawable = false
-    private var isKnowSize = false
     private var hasOverTranslate = false
-
-    //缩放
-    var isEnable = true
-
-    //旋转
-    var isRotateEnable = false
-    private var isInit = false
-    private var mAdjustViewBounds = false
-
-    // 当前是否处于放大状态
-    private var isZoonUp = false
-    private var canRotate = false
-
+    private var zoomed = false
     private var imgLargeWidth = false
     private var imgLargeHeight = false
-
-    private var mRotateFlag = 0f
     private var mDegrees = 0f
     private var mScale = 1.0f
     private var mTranslateX = 0
@@ -99,169 +60,34 @@ class PhotoView @JvmOverloads constructor(
 
     private val mTranslate: Transform = Transform()
 
-    private var mClip: RectF? = null
-    private var mFromInfo: Info? = null
-    private var mInfoTime: Long = 0
-    private var mCompleteCallBack: Runnable? = null
-
-    private var mLongClick: OnLongClickListener? = null
-
-    private val mRotateListener = RotateListener()
-    private val mGestureListener = GestureListener()
-    private val mScaleListener = ScaleGestureListener()
-
-    init {
-        super.setScaleType(ScaleType.MATRIX)
-        if (mScaleType == null) mScaleType = ScaleType.CENTER_INSIDE
-        mRotateDetector = RotateGestureDetector(mRotateListener)
-        mDetector = GestureDetector(context, mGestureListener)
-        mScaleDetector = ScaleGestureDetector(context, mScaleListener)
-        val density = resources.displayMetrics.density
-        MAX_OVER_SCROLL = (density * 30).toInt()
-        MAX_FLING_OVER_SCROLL = (density * 30).toInt()
-        MAX_OVER_RESISTANCE = (density * 140).toInt()
-        mMinRotate = MIN_ROTATE
-        mAnimaDuring = ANIMA_DURING
-        mMaxScale = MAX_SCALE
-    }
-
-    /**
-     * 获取默认的动画持续时间
-     */
-    fun getDefaultAnimDuring(): Int {
-        return ANIMA_DURING
-    }
-
-    override fun setOnClickListener(l: OnClickListener?) {
-        super.setOnClickListener(l)
-        mClickListener = l
-    }
-
-    override fun setScaleType(scaleType: ScaleType) {
-        if (scaleType == ScaleType.MATRIX) return
-        if (scaleType != mScaleType) {
-            mScaleType = scaleType
-            if (isInit) {
-                initBase()
-            }
-        }
-    }
-
-    override fun setOnLongClickListener(l: OnLongClickListener?) {
-        mLongClick = l
-    }
-
-    /**
-     * 设置动画的插入器
-     */
-    fun setInterpolator(interpolator: Interpolator?) {
-        mTranslate.setInterpolator(interpolator)
-    }
-
-    /**
-     * 获取动画持续时间
-     */
-    fun getAnimDuring(): Int {
-        return mAnimaDuring
-    }
-
-    /**
-     * 设置动画的持续时间
-     */
-    fun setAnimDuring(during: Int) {
-        mAnimaDuring = during
-    }
-
-    /**
-     * 设置最大可以缩放的倍数
-     */
-    fun setMaxScale(maxScale: Float) {
-        mMaxScale = maxScale
-    }
-
-    /**
-     * 获取最大可以缩放的倍数
-     */
-    fun getMaxScale(): Float {
-        return mMaxScale
-    }
-
-    /**
-     */
-    fun setMaxAnimFromWaiteTime(wait: Int) {
-        MAX_ANIM_FROM_WAITE = wait
-    }
-
-    @SuppressLint("UseCompatLoadingForDrawables")
-    override fun setImageResource(resId: Int) {
-        val drawable: Drawable? = kotlin.runCatching {
-            resources.getDrawable(resId, null)
-        }.getOrNull()
-        setImageDrawable(drawable)
-    }
-
-    override fun setImageDrawable(drawable: Drawable?) {
-        super.setImageDrawable(drawable)
-        if (drawable == null) {
-            hasDrawable = false
-            return
-        }
-        if (!hasSize(drawable)) return
-        if (!hasDrawable) {
-            hasDrawable = true
-        }
+    internal fun setPhotoSize(width: Int, height: Int) {
+        imgW = width
+        imgH = height
         initBase()
     }
 
-    private fun hasSize(d: Drawable): Boolean {
-        return !((d.intrinsicHeight <= 0 || d.intrinsicWidth <= 0)
-                && (d.minimumWidth <= 0 || d.minimumHeight <= 0)
-                && (d.bounds.width() <= 0 || d.bounds.height() <= 0))
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        mWidgetRect.set(0f, 0f, w.toFloat(), h.toFloat())
+        mScreenCenter.set(w / 2f, h / 2f)
+        initBase()
     }
 
-    private fun getDrawableWidth(d: Drawable): Int {
-        var width = d.intrinsicWidth
-        if (width <= 0) width = d.minimumWidth
-        if (width <= 0) width = d.bounds.width()
-        return width
-    }
-
-    private fun getDrawableHeight(d: Drawable): Int {
-        var height = d.intrinsicHeight
-        if (height <= 0) height = d.minimumHeight
-        if (height <= 0) height = d.bounds.height()
-        return height
+    override fun onDetachedFromWindow() {
+        mTranslate.stop()
+        super.onDetachedFromWindow()
     }
 
     private fun initBase() {
-        if (!hasDrawable) return
-        if (!isKnowSize) return
-        mBaseMatrix.reset()
+        if (imgW <= 0 || imgH <= 0 || width <= 0 || height <= 0) return
+        mTranslate.stop()
+        zoomed = false
+        mScale = 1f
+        mDegrees = 0f
         mAnimMatrix.reset()
-        isZoonUp = false
-        val img = drawable
-        val w = width
-        val h = height
-        val imgW = getDrawableWidth(img)
-        val imgH = getDrawableHeight(img)
-        mBaseRect[0f, 0f, imgW.toFloat()] = imgH.toFloat()
-
-        // 以图片中心点居中位移
-        val tx = (w - imgW) / 2
-        val ty = (h - imgH) / 2
-        var sx = 1f
-        var sy = 1f
-
-        // 缩放，默认不超过屏幕大小
-        if (imgW > w) {
-            sx = w.toFloat() / imgW
-        }
-        if (imgH > h) {
-            sy = h.toFloat() / imgH
-        }
-        val scale = if (sx < sy) sx else sy
-        mBaseMatrix.reset()
-        mBaseMatrix.postTranslate(tx.toFloat(), ty.toFloat())
+        mBaseRect.set(0f, 0f, imgW.toFloat(), imgH.toFloat())
+        val scale = minOf(1f, width.toFloat() / imgW, height.toFloat() / imgH)
+        mBaseMatrix.setTranslate(((width - imgW) / 2).toFloat(), ((height - imgH) / 2).toFloat())
         mBaseMatrix.postScale(scale, scale, mScreenCenter.x, mScreenCenter.y)
         mBaseMatrix.mapRect(mBaseRect)
         mHalfBaseRectWidth = mBaseRect.width() / 2
@@ -269,227 +95,29 @@ class PhotoView @JvmOverloads constructor(
         mScaleCenter.set(mScreenCenter)
         mRotateCenter.set(mScaleCenter)
         executeTranslate()
-        when (mScaleType) {
-            ScaleType.CENTER -> initCenter()
-            ScaleType.CENTER_CROP -> initCenterCrop()
-            ScaleType.CENTER_INSIDE -> initCenterInside()
-            ScaleType.FIT_CENTER -> initFitCenter()
-            ScaleType.FIT_START -> initFitStart()
-            ScaleType.FIT_END -> initFitEnd()
-            ScaleType.FIT_XY -> initFitXY()
-            else -> {
-            }
-        }
-        isInit = true
-        mFromInfo?.let {
-            if (System.currentTimeMillis() - mInfoTime < MAX_ANIM_FROM_WAITE) {
-                animaFrom(it)
-            }
-        }
-        mFromInfo = null
-    }
-
-    private fun initCenter() {
-        if (!hasDrawable) return
-        if (!isKnowSize) return
-        val img = drawable
-        val imgW = getDrawableWidth(img)
-        val imgH = getDrawableHeight(img)
-        if (imgW > mWidgetRect.width() || imgH > mWidgetRect.height()) {
-            val scaleX = imgW / mImgRect.width()
-            val scaleY = imgH / mImgRect.height()
-            mScale = if (scaleX > scaleY) scaleX else scaleY
-            mAnimMatrix.postScale(mScale, mScale, mScreenCenter.x, mScreenCenter.y)
-            executeTranslate()
-            resetBase()
-        }
-    }
-
-    private fun initCenterCrop() {
-        if (mImgRect.width() < mWidgetRect.width() || mImgRect.height() < mWidgetRect.height()) {
-            val scaleX = mWidgetRect.width() / mImgRect.width()
-            val scaleY = mWidgetRect.height() / mImgRect.height()
-            mScale = if (scaleX > scaleY) scaleX else scaleY
-            mAnimMatrix.postScale(mScale, mScale, mScreenCenter.x, mScreenCenter.y)
-            executeTranslate()
-            resetBase()
-        }
-    }
-
-    private fun initCenterInside() {
-        if (mImgRect.width() > mWidgetRect.width() || mImgRect.height() > mWidgetRect.height()) {
-            val scaleX = mWidgetRect.width() / mImgRect.width()
-            val scaleY = mWidgetRect.height() / mImgRect.height()
-            mScale = if (scaleX < scaleY) scaleX else scaleY
-            mAnimMatrix.postScale(mScale, mScale, mScreenCenter.x, mScreenCenter.y)
-            executeTranslate()
-            resetBase()
-        }
-    }
-
-    private fun initFitCenter() {
-        if (mImgRect.width() < mWidgetRect.width()) {
-            mScale = mWidgetRect.width() / mImgRect.width()
-            mAnimMatrix.postScale(mScale, mScale, mScreenCenter.x, mScreenCenter.y)
-            executeTranslate()
-            resetBase()
-        }
-    }
-
-    private fun initFitStart() {
-        initFitCenter()
-        val ty = -mImgRect.top
-        mAnimMatrix.postTranslate(0f, ty)
-        executeTranslate()
-        resetBase()
-        mTranslateY += ty.toInt()
-    }
-
-    private fun initFitEnd() {
-        initFitCenter()
-        val ty = mWidgetRect.bottom - mImgRect.bottom
-        mTranslateY += ty.toInt()
-        mAnimMatrix.postTranslate(0f, ty)
-        executeTranslate()
-        resetBase()
-    }
-
-    private fun initFitXY() {
-        val scaleX = mWidgetRect.width() / mImgRect.width()
-        val scaleY = mWidgetRect.height() / mImgRect.height()
-        mAnimMatrix.postScale(scaleX, scaleY, mScreenCenter.x, mScreenCenter.y)
-        executeTranslate()
-        resetBase()
-    }
-
-    private fun resetBase() {
-        val img = drawable
-        val imgW = getDrawableWidth(img)
-        val imgH = getDrawableHeight(img)
-        mBaseRect[0f, 0f, imgW.toFloat()] = imgH.toFloat()
-        mBaseMatrix.set(mSynthesisMatrix)
-        mBaseMatrix.mapRect(mBaseRect)
-        mHalfBaseRectWidth = mBaseRect.width() / 2
-        mHalfBaseRectHeight = mBaseRect.height() / 2
-        mScale = 1f
-        mTranslateX = 0
-        mTranslateY = 0
-        mAnimMatrix.reset()
     }
 
     private fun executeTranslate() {
-        mSynthesisMatrix.set(mBaseMatrix)
-        mSynthesisMatrix.postConcat(mAnimMatrix)
-        imageMatrix = mSynthesisMatrix
+        imageMatrix.setConcat(mAnimMatrix, mBaseMatrix)
+        val values = FloatArray(9)
+        imageMatrix.getValues(values)
+        onMatrix?.invoke(DoubleArray(6) { values[it].toDouble() })
         mAnimMatrix.mapRect(mImgRect, mBaseRect)
         imgLargeWidth = mImgRect.width() > mWidgetRect.width()
         imgLargeHeight = mImgRect.height() > mWidgetRect.height()
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (!hasDrawable) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
-        val d = drawable
-        val drawableW = getDrawableWidth(d)
-        val drawableH = getDrawableHeight(d)
-        val pWidth = MeasureSpec.getSize(widthMeasureSpec)
-        val pHeight = MeasureSpec.getSize(heightMeasureSpec)
-        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
-        val heightMode = MeasureSpec.getMode(heightMeasureSpec)
-        var width: Int
-        var height: Int
-        var p = layoutParams
-        if (p == null) {
-            p = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        width = if (p.width == ViewGroup.LayoutParams.MATCH_PARENT) {
-            if (widthMode == MeasureSpec.UNSPECIFIED) {
-                drawableW
-            } else {
-                pWidth
-            }
-        } else {
-            if (widthMode == MeasureSpec.EXACTLY) {
-                pWidth
-            } else if (widthMode == MeasureSpec.AT_MOST) {
-                if (drawableW > pWidth) pWidth else drawableW
-            } else {
-                drawableW
-            }
-        }
-        height = if (p.height == ViewGroup.LayoutParams.MATCH_PARENT) {
-            if (heightMode == MeasureSpec.UNSPECIFIED) {
-                drawableH
-            } else {
-                pHeight
-            }
-        } else {
-            if (heightMode == MeasureSpec.EXACTLY) {
-                pHeight
-            } else if (heightMode == MeasureSpec.AT_MOST) {
-                if (drawableH > pHeight) pHeight else drawableH
-            } else {
-                drawableH
-            }
-        }
-        if (mAdjustViewBounds && drawableW.toFloat() / drawableH != width.toFloat() / height) {
-            val hScale = height.toFloat() / drawableH
-            val wScale = width.toFloat() / drawableW
-            val scale = if (hScale < wScale) hScale else wScale
-            width =
-                if (p.width == ViewGroup.LayoutParams.MATCH_PARENT) width else (drawableW * scale).toInt()
-            height =
-                if (p.height == ViewGroup.LayoutParams.MATCH_PARENT) height else (drawableH * scale).toInt()
-        }
-        setMeasuredDimension(width, height)
-    }
-
-    override fun setAdjustViewBounds(adjustViewBounds: Boolean) {
-        super.setAdjustViewBounds(adjustViewBounds)
-        mAdjustViewBounds = adjustViewBounds
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        mWidgetRect[0f, 0f, w.toFloat()] = h.toFloat()
-        mScreenCenter[w / 2.toFloat()] = h / 2.toFloat()
-        if (!isKnowSize) {
-            isKnowSize = true
-            initBase()
-        }
-    }
-
-    override fun draw(canvas: Canvas) {
-        mClip?.let {
-            canvas.clipRect(it)
-            mClip = null
-        }
-        super.draw(canvas)
-    }
-
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        return if (isEnable) {
-            val action = event.actionMasked
-            if (event.pointerCount >= 2) hasMultiTouch = true
-            mDetector.onTouchEvent(event)
-            if (isRotateEnable) {
-                mRotateDetector.onTouchEvent(event)
-            }
-            mScaleDetector.onTouchEvent(event)
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) onUp()
-            true
-        } else {
-            super.dispatchTouchEvent(event)
-        }
+        if (imgW == 0) return true
+        if (event.pointerCount >= 2) hasMultiTouch = true
+        mDetector.onTouchEvent(event)
+        mScaleDetector.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) onUp()
+        return true
     }
 
     private fun settleRotation() {
-        if (!canRotate && mDegrees % 90 == 0f) return
+        if (mDegrees % 90 == 0f) return
         val target = photoRotation(mDegrees)
         mTranslate.withRotate(mDegrees.toInt(), target.toInt())
         mDegrees = target
@@ -527,7 +155,7 @@ class PhotoView @JvmOverloads constructor(
         val ty = resetOffset(imgRect.top, imgRect.bottom, mWidgetRect.height())
         if (tx != 0 || ty != 0) {
             if (!mTranslate.mFlingScroller.isFinished) mTranslate.mFlingScroller.abortAnimation()
-            mTranslate.withTranslate(mTranslateX, mTranslateY, -tx, -ty)
+            mTranslate.withTranslate(-tx, -ty)
         }
     }
 
@@ -559,10 +187,6 @@ class PhotoView @JvmOverloads constructor(
         }
     }
 
-    private val mClickRunnable = Runnable {
-        mClickListener?.onClick(this)
-    }
-
     fun canScrollHorizontallySelf(direction: Float): Boolean =
         canScroll(mImgRect.left, mImgRect.right, mWidgetRect.width(), direction)
 
@@ -577,52 +201,18 @@ class PhotoView @JvmOverloads constructor(
         return if (hasMultiTouch) true else canScrollVerticallySelf(direction.toFloat())
     }
 
-    private inner class InterpolatorProxy : Interpolator {
-        private var mTarget: Interpolator?
-
-        init {
-            mTarget = DecelerateInterpolator()
-        }
-
-        fun setTargetInterpolator(interpolator: Interpolator?) {
-            mTarget = interpolator
-        }
-
-        override fun getInterpolation(input: Float): Float {
-            return mTarget?.getInterpolation(input) ?: input
-        }
-
-    }
-
     private inner class Transform : Runnable {
         var isRunning = false
-        var mTranslateScroller: OverScroller
-        var mFlingScroller: OverScroller
-        var mScaleScroller: Scroller
-        var mClipScroller: Scroller
-        var mRotateScroller: Scroller
-        var c: ClipCalculate? = null
+        private val easing = DecelerateInterpolator()
+        private val mTranslateScroller = OverScroller(context, easing)
+        val mFlingScroller = OverScroller(context, easing)
+        private val mScaleScroller = Scroller(context, easing)
+        private val mRotateScroller = Scroller(context, easing)
         var mLastFlingX = 0
         var mLastFlingY = 0
         var mLastTranslateX = 0
         var mLastTranslateY = 0
-        var mClipRect = RectF()
-        var mInterpolatorProxy = InterpolatorProxy()
-
-        fun setInterpolator(interpolator: Interpolator?) {
-            mInterpolatorProxy.setTargetInterpolator(interpolator)
-        }
-
-        init {
-            val ctx: Context = context
-            mTranslateScroller = OverScroller(ctx, mInterpolatorProxy)
-            mScaleScroller = Scroller(ctx, mInterpolatorProxy)
-            mFlingScroller = OverScroller(ctx, mInterpolatorProxy)
-            mClipScroller = Scroller(ctx, mInterpolatorProxy)
-            mRotateScroller = Scroller(ctx, mInterpolatorProxy)
-        }
-
-        fun withTranslate(startX: Int, startY: Int, deltaX: Int, deltaY: Int) {
+        fun withTranslate(deltaX: Int, deltaY: Int) {
             mLastTranslateX = 0
             mLastTranslateY = 0
             mTranslateScroller.startScroll(0, 0, deltaX, deltaY, mAnimaDuring)
@@ -638,30 +228,8 @@ class PhotoView @JvmOverloads constructor(
             )
         }
 
-        fun withClip(
-            fromX: Float,
-            fromY: Float,
-            deltaX: Float,
-            deltaY: Float,
-            d: Int,
-            c: ClipCalculate?
-        ) {
-            mClipScroller.startScroll(
-                (fromX * 10000).toInt(),
-                (fromY * 10000).toInt(),
-                (deltaX * 10000).toInt(),
-                (deltaY * 10000).toInt(),
-                d
-            )
-            this.c = c
-        }
-
         fun withRotate(fromDegrees: Int, toDegrees: Int) {
             mRotateScroller.startScroll(fromDegrees, 0, toDegrees - fromDegrees, 0, mAnimaDuring)
-        }
-
-        fun withRotate(fromDegrees: Int, toDegrees: Int, during: Int) {
-            mRotateScroller.startScroll(fromDegrees, 0, toDegrees - fromDegrees, 0, during)
         }
 
         fun withFling(velocityX: Float, velocityY: Float) {
@@ -717,7 +285,6 @@ class PhotoView @JvmOverloads constructor(
 
         override fun run() {
 
-            // if (!isRuning) return;
             var endAnima = true
             if (mScaleScroller.computeScrollOffset()) {
                 mScale = mScaleScroller.currX / 10000f
@@ -744,26 +311,6 @@ class PhotoView @JvmOverloads constructor(
             if (mRotateScroller.computeScrollOffset()) {
                 mDegrees = mRotateScroller.currX.toFloat()
                 endAnima = false
-            }
-            if (mClipScroller.computeScrollOffset() || mClip != null) {
-                val sx = mClipScroller.currX / 10000f
-                val sy = mClipScroller.currY / 10000f
-                mTmpMatrix.setScale(
-                    sx,
-                    sy,
-                    (mImgRect.left + mImgRect.right) / 2,
-                    c!!.calculateTop()
-                )
-                mTmpMatrix.mapRect(mClipRect, mImgRect)
-                if (sx == 1f) {
-                    mClipRect.left = mWidgetRect.left
-                    mClipRect.right = mWidgetRect.right
-                }
-                if (sy == 1f) {
-                    mClipRect.top = mWidgetRect.top
-                    mClipRect.bottom = mWidgetRect.bottom
-                }
-                mClip = mClipRect
             }
             if (!endAnima) {
                 applyAnima()
@@ -792,11 +339,6 @@ class PhotoView @JvmOverloads constructor(
                 if (needFix) {
                     applyAnima()
                 }
-                invalidate()
-                mCompleteCallBack?.let {
-                    it.run()
-                    mCompleteCallBack = null
-                }
             }
         }
 
@@ -812,212 +354,9 @@ class PhotoView @JvmOverloads constructor(
         }
 
         private fun postExecute() {
-            if (isRunning) post(this)
+            if (isRunning) postOnAnimation(this)
         }
 
-    }
-
-    fun getInfo(): Info {
-        val rect = RectF()
-        val p = IntArray(2)
-        getLocation(this, p)
-        rect[p[0] + mImgRect.left, p[1] + mImgRect.top, p[0] + mImgRect.right] =
-            p[1] + mImgRect.bottom
-        return Info(
-            rect,
-            mImgRect,
-            mWidgetRect,
-            mBaseRect,
-            mScreenCenter,
-            mScale,
-            mDegrees,
-            mScaleType
-        )
-    }
-
-    fun getImageViewInfo(imgView: ImageView): Info {
-        val p = IntArray(2)
-        getLocation(imgView, p)
-        val drawable: Drawable = imgView.drawable
-        val matrix: Matrix = imgView.imageMatrix
-        val width = getDrawableWidth(drawable)
-        val height = getDrawableHeight(drawable)
-        val imgRect = RectF(0F, 0F, width.toFloat(), height.toFloat())
-        matrix.mapRect(imgRect)
-        val rect = RectF(
-            p[0] + imgRect.left,
-            p[1] + imgRect.top,
-            p[0] + imgRect.right,
-            p[1] + imgRect.bottom
-        )
-        val widgetRect = RectF(0F, 0F, imgView.width.toFloat(), imgView.height.toFloat())
-        val baseRect = RectF(widgetRect)
-        val screenCenter = PointF(widgetRect.width() / 2, widgetRect.height() / 2)
-        return Info(
-            rect,
-            imgRect,
-            widgetRect,
-            baseRect,
-            screenCenter,
-            1F,
-            0F,
-            imgView.scaleType
-        )
-    }
-
-    private fun getLocation(target: View, position: IntArray) {
-        position[0] += target.left
-        position[1] += target.top
-        var viewParent: ViewParent = target.parent
-        while (viewParent is View) {
-            val view: View = viewParent
-            if (view.id == android.R.id.content) return
-            position[0] -= view.scrollX
-            position[1] -= view.scrollY
-            position[0] += view.left
-            position[1] += view.top
-            viewParent = view.parent
-        }
-        position[0] = (position[0] + 0.5f).toInt()
-        position[1] = (position[1] + 0.5f).toInt()
-    }
-
-    private fun reset() {
-        mAnimMatrix.reset()
-        executeTranslate()
-        mScale = 1f
-        mTranslateX = 0
-        mTranslateY = 0
-    }
-
-    interface ClipCalculate {
-        fun calculateTop(): Float
-    }
-
-    inner class START : ClipCalculate {
-        override fun calculateTop(): Float {
-            return mImgRect.top
-        }
-    }
-
-    inner class END : ClipCalculate {
-        override fun calculateTop(): Float {
-            return mImgRect.bottom
-        }
-    }
-
-    inner class OTHER : ClipCalculate {
-        override fun calculateTop(): Float {
-            return (mImgRect.top + mImgRect.bottom) / 2
-        }
-    }
-
-    /**
-     * 在PhotoView内部还没有图片的时候同样可以调用该方法
-     *
-     *
-     * 此时并不会播放动画，当给PhotoView设置图片后会自动播放动画。
-     *
-     *
-     * 若等待时间过长也没有给控件设置图片，则会忽略该动画，若要再次播放动画则需要重新调用该方法
-     * (等待的时间默认500毫秒，可以通过setMaxAnimFromWaiteTime(int)设置最大等待时间)
-     */
-    fun animaFrom(info: Info) {
-        if (isInit) {
-            reset()
-            val mine = getInfo()
-            val scaleX = info.mImgRect.width() / mine.mImgRect.width()
-            val scaleY = info.mImgRect.height() / mine.mImgRect.height()
-            val scale = if (scaleX < scaleY) scaleX else scaleY
-            val ocx = info.mRect.left + info.mRect.width() / 2
-            val ocy = info.mRect.top + info.mRect.height() / 2
-            val mcx = mine.mRect.left + mine.mRect.width() / 2
-            val mcy = mine.mRect.top + mine.mRect.height() / 2
-            mAnimMatrix.reset()
-            // mAnimaMatrix.postTranslate(-mBaseRect.left, -mBaseRect.top);
-            mAnimMatrix.postTranslate(ocx - mcx, ocy - mcy)
-            mAnimMatrix.postScale(scale, scale, ocx, ocy)
-            mAnimMatrix.postRotate(info.mDegrees, ocx, ocy)
-            executeTranslate()
-            mScaleCenter[ocx] = ocy
-            mRotateCenter[ocx] = ocy
-            mTranslate.withTranslate(0, 0, (-(ocx - mcx)).toInt(), (-(ocy - mcy)).toInt())
-            mTranslate.withScale(scale, 1F)
-            mTranslate.withRotate(info.mDegrees.toInt(), 0)
-            if (info.mWidgetRect.width() < info.mImgRect.width() || info.mWidgetRect.height() < info.mImgRect.height()) {
-                var clipX = info.mWidgetRect.width() / info.mImgRect.width()
-                var clipY = info.mWidgetRect.height() / info.mImgRect.height()
-                clipX = if (clipX > 1) 1F else clipX
-                clipY = if (clipY > 1) 1F else clipY
-                val c =
-                    if (info.mScaleType == ScaleType.FIT_START) START() else if (info.mScaleType == ScaleType.FIT_END) END() else OTHER()
-                mTranslate.withClip(clipX, clipY, 1 - clipX, 1 - clipY, mAnimaDuring / 3, c)
-                mTmpMatrix.setScale(
-                    clipX,
-                    clipY,
-                    (mImgRect.left + mImgRect.right) / 2,
-                    c.calculateTop()
-                )
-                mTmpMatrix.mapRect(mTranslate.mClipRect, mImgRect)
-                mClip = mTranslate.mClipRect
-            }
-            mTranslate.start()
-        } else {
-            mFromInfo = info
-            mInfoTime = System.currentTimeMillis()
-        }
-    }
-
-    fun animaTo(
-        info: Info,
-        completeCallBack: Runnable
-    ) {
-        if (isInit) {
-            mTranslate.stop()
-            mTranslateX = 0
-            mTranslateY = 0
-            val tcx = info.mRect.left + info.mRect.width() / 2
-            val tcy = info.mRect.top + info.mRect.height() / 2
-            mScaleCenter[mImgRect.left + mImgRect.width() / 2] =
-                mImgRect.top + mImgRect.height() / 2
-            mRotateCenter.set(mScaleCenter)
-
-            // 将图片旋转回正常位置，用以计算
-            mAnimMatrix.postRotate(-mDegrees, mScaleCenter.x, mScaleCenter.y)
-            mAnimMatrix.mapRect(mImgRect, mBaseRect)
-
-            // 缩放
-            val scaleX = info.mImgRect.width() / mBaseRect.width()
-            val scaleY = info.mImgRect.height() / mBaseRect.height()
-            val scale = if (scaleX > scaleY) scaleX else scaleY
-            mAnimMatrix.postRotate(mDegrees, mScaleCenter.x, mScaleCenter.y)
-            mAnimMatrix.mapRect(mImgRect, mBaseRect)
-            mDegrees %= 360
-            mTranslate.withTranslate(
-                0,
-                0,
-                (tcx - mScaleCenter.x).toInt(),
-                (tcy - mScaleCenter.y).toInt()
-            )
-            mTranslate.withScale(mScale, scale)
-            mTranslate.withRotate(mDegrees.toInt(), info.mDegrees.toInt(), mAnimaDuring * 2 / 3)
-            if (info.mWidgetRect.width() < info.mRect.width() || info.mWidgetRect.height() < info.mRect.height()) {
-                var clipX = info.mWidgetRect.width() / info.mRect.width()
-                var clipY = info.mWidgetRect.height() / info.mRect.height()
-                clipX = if (clipX > 1) 1F else clipX
-                clipY = if (clipY > 1) 1F else clipY
-                val cx = clipX
-                val cy = clipY
-                val c =
-                    if (info.mScaleType == ScaleType.FIT_START) START() else if (info.mScaleType == ScaleType.FIT_END) END() else OTHER()
-                postDelayed(
-                    { mTranslate.withClip(1F, 1F, -1 + cx, -1 + cy, mAnimaDuring / 2, c) },
-                    mAnimaDuring / 2.toLong()
-                )
-            }
-            mCompleteCallBack = completeCallBack
-            mTranslate.start()
-        }
     }
 
     fun rotate(degrees: Float) {
@@ -1028,35 +367,10 @@ class PhotoView @JvmOverloads constructor(
         executeTranslate()
     }
 
-    inner class RotateListener : OnRotateListener {
-        override fun onRotate(
-            degrees: Float,
-            focusX: Float,
-            focusY: Float
-        ) {
-            mRotateFlag += degrees
-            if (canRotate) {
-                mDegrees += degrees
-                mAnimMatrix.postRotate(degrees, focusX, focusY)
-            } else {
-                if (abs(mRotateFlag) >= mMinRotate) {
-                    canRotate = true
-                    mRotateFlag = 0f
-                }
-            }
-        }
-    }
-
-    inner class GestureListener : SimpleOnGestureListener() {
-        override fun onLongPress(e: MotionEvent) {
-            mLongClick?.onLongClick(this@PhotoView)
-        }
-
+    private inner class GestureListener : SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             hasOverTranslate = false
             hasMultiTouch = false
-            canRotate = false
-            removeCallbacks(mClickRunnable)
             return false
         }
 
@@ -1142,11 +456,6 @@ class PhotoView @JvmOverloads constructor(
             return true
         }
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            postDelayed(mClickRunnable, 250)
-            return false
-        }
-
         override fun onDoubleTap(e: MotionEvent): Boolean {
             mTranslate.stop()
             val from: Float
@@ -1157,7 +466,7 @@ class PhotoView @JvmOverloads constructor(
             mRotateCenter[imgCx] = imgCy
             mTranslateX = 0
             mTranslateY = 0
-            if (isZoonUp) {
+            if (zoomed) {
                 from = mScale
                 to = 1f
             } else {
@@ -1174,19 +483,18 @@ class PhotoView @JvmOverloads constructor(
             mTmpMatrix.postTranslate(mTranslateX.toFloat(), mTranslateY.toFloat())
             mTmpMatrix.mapRect(mTmpRect, mBaseRect)
             doTranslateReset(mTmpRect)
-            isZoonUp = !isZoonUp
+            zoomed = !zoomed
             mTranslate.withScale(from, to)
             mTranslate.start()
             return false
         }
     }
 
-    inner class ScaleGestureListener : OnScaleGestureListener {
+    private inner class ScaleGestureListener : OnScaleGestureListener {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             val scaleFactor = detector.scaleFactor
             if (java.lang.Float.isNaN(scaleFactor) || java.lang.Float.isInfinite(scaleFactor)) return false
             mScale *= scaleFactor
-            //mScaleCenter.set(detector.getFocusX(), detector.getFocusY());
             mAnimMatrix.postScale(
                 scaleFactor,
                 scaleFactor,

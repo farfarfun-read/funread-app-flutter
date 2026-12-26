@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import cn.hutool.core.util.HexUtil
 import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.RFC3986
+import com.farfarfun.funread.api.epubImageLinks
+import com.farfarfun.funread.api.forEachExportImage
 import com.farfarfun.funread.api.chapterResource
 import com.farfarfun.funread.api.publicResource
 import com.farfarfun.funread.constant.AppPattern
@@ -99,6 +101,34 @@ class EncodingParityTest {
                 assertEquals(text, text.split(spaces).any(pattern::matches),
                     NativeCore.shareHasLink(text.toCharArray(), unicode))
             }
+        }
+    }
+
+    @Test
+    fun exportProcessesImagesInOriginalLineOrderAndPreservesNewlines() {
+        val rows = listOf("", "\r\n", "😀<img src='a'> x a <img src='b'>", "<img src='a'> a",
+            "a", "\uD800<img data-src=\"a\">", "<img\nsrc='a'>", "<img src='a'>\n", "<img src='a'>\r\nb")
+        for (first in rows) for (last in rows) {
+            val input = "$first\n$last"
+            val images = mutableListOf<Pair<Int, String>>()
+            val expected = buildString {
+                input.split('\n').forEachIndexed { index, raw ->
+                    var line = raw
+                    for (image in AppPattern.images(raw)) {
+                        images.add(index to image.src)
+                        line = line.replace(image.src, "../Images/" + image.src)
+                    }
+                    appendLine(line)
+                }
+            }
+            val actual = mutableListOf<Pair<Int, String>>()
+            input.forEachExportImage { line, _, _, src -> actual.add(line to src) }
+            assertEquals(images, actual)
+            assertEquals(expected, input.epubImageLinks { it to "Images/$it" })
+        }
+        for (written in 0..19) {
+            val expected = (101 * (7 + 13 * (1.0 + written / 19.0) / 2) / 20).toInt()
+            assertEquals(expected, NativeCore.exportProgress(101, 20, 7, 13, 19, written))
         }
     }
 

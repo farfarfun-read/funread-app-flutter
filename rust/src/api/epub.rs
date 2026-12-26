@@ -57,6 +57,38 @@ pub(crate) fn render(model: &str, fields: &[String], unicode: bool) -> Option<St
     }
 }
 
+// Only tags contained in one source line participate in TXT and EPUB export.
+pub(crate) fn export_images(text: &[u16]) -> Vec<i32> {
+    let mut result = Vec::new();
+    let mut start = 0;
+    for (number, line) in text.split(|&u| u == 10).enumerate() {
+        let end = start + line.len() as i32;
+        for &[_, _, from, to] in super::html::image_ranges(line).as_chunks::<4>().0 {
+            result.extend([number as i32, start, end, start + from, start + to]);
+        }
+        start = end.saturating_add(1);
+    }
+    result
+}
+
+// The first half of each volume is chapter generation, the second half is ZIP writing.
+pub(crate) fn export_progress(
+    chapters: i32,
+    selected: i32,
+    completed: i32,
+    count: i32,
+    total: i32,
+    written: i32,
+) -> i32 {
+    let ratio = if total > 0 {
+        f64::from(written) / f64::from(total)
+    } else {
+        0.0
+    };
+    let done = f64::from(completed) + f64::from(count) * (1.0 + ratio) / 2.0;
+    (f64::from(chapters) * done / f64::from(selected)) as i32
+}
+
 fn export_range(item: &str) -> Option<(&str, &str)> {
     let (start, end) = item.split_once('-').unwrap_or((item, item));
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -109,6 +141,17 @@ pub(crate) fn plan(text: &str, count: i32, size: i32) -> Option<ExportPlan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exported_image_offsets_are_per_line_and_use_utf16() {
+        let text: Vec<_> = "😀\n\n<img src='x'>\n<img\n src='y'>"
+            .encode_utf16()
+            .collect();
+        assert_eq!(export_images(&text), [2, 4, 17, 14, 15]);
+        assert_eq!(export_progress(5, 3, 0, 2, 0, 0), 1);
+        assert_eq!(export_progress(5, 3, 0, 2, 10, 10), 3);
+        assert_eq!(export_progress(5, 3, 2, 1, 10, 10), 5);
+    }
 
     #[test]
     fn custom_export_clips_and_merges_before_materializing_ranges() {

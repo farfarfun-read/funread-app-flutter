@@ -259,6 +259,22 @@ pub(crate) fn download_name(raw: &[u16]) -> bool {
     let Ok(name) = String::from_utf16(raw) else {
         return false;
     };
+    let mut candidate = name;
+    loop {
+        if !valid_component(&candidate) {
+            return false;
+        }
+        let Some(decoded) = crate::encoding::unescape_component(&candidate) else {
+            return true;
+        };
+        if decoded.encode_utf16().count() >= candidate.encode_utf16().count() {
+            return true;
+        }
+        candidate = decoded;
+    }
+}
+
+fn valid_component(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 255
         && name.trim() == name
@@ -350,6 +366,19 @@ mod tests {
     fn system_download_names_are_single_utf8_components() {
         let valid = |name: &str| download_name(&name.encode_utf16().collect::<Vec<_>>());
         assert!(valid("雪 + 😀 100%.epub"));
+        assert!(valid("+100%+%zz.epub"));
+        assert!(valid("%E9%9B%AA%20%F0%9F%98%80.txt"));
+        for escaped in [
+            "%00a",
+            "%20x",
+            "%2e%2e",
+            "%255c",
+            "a%25252Fb",
+            "a%E2%80%AE.txt",
+            "a%FF%2fb",
+        ] {
+            assert!(!valid(escaped), "{escaped}");
+        }
         assert!(valid(&"雪".repeat(85)));
         assert!(!valid(&"雪".repeat(86)));
         assert!(!download_name(&[0xd800]));

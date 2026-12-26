@@ -2,7 +2,7 @@ use crate::api::epub::render;
 use crate::content::read;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jbyteArray};
+use jni::sys::{jboolean, jbyteArray, jint, jintArray};
 use std::ptr;
 
 // String.getBytes() replaces unpaired UTF-16 surrogates with a question mark.
@@ -10,6 +10,29 @@ fn utf8(units: Vec<u16>) -> String {
     char::decode_utf16(units)
         .map(|unit| unit.unwrap_or('?'))
         .collect()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportImages(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+) -> jintArray {
+    crate::rules::ranges(env, text, crate::api::epub::export_images)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportProgress(
+    _env: JNIEnv,
+    _object: JObject,
+    chapters: jint,
+    selected: jint,
+    completed: jint,
+    count: jint,
+    total: jint,
+    written: jint,
+) -> jint {
+    crate::api::epub::export_progress(chapters, selected, completed, count, total, written)
 }
 
 #[unsafe(no_mangle)]

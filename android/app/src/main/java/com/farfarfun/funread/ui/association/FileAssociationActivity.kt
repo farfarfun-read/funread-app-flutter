@@ -1,6 +1,10 @@
 package com.farfarfun.funread.ui.association
 
 import android.os.Bundle
+import android.view.View
+import com.farfarfun.funread.base.ReaderPane
+import io.flutter.embedding.android.TransparencyMode
+import io.flutter.plugin.common.MethodCall
 import androidx.activity.viewModels
 import androidx.core.view.postDelayed
 import com.farfarfun.funread.R
@@ -30,30 +34,46 @@ class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, File
         viewModel.open(storage)
     }
 
+    class Loading : ReaderPane("fileLoading") {
+        override fun shouldAttachEngineToActivity() = false
+        override fun getTransparencyMode() = TransparencyMode.transparent
+        override val labels = mapOf("loading" to R.string.loading)
+        override suspend fun handle(call: MethodCall) = Unit
+    }
+
+    private fun hideLoading() {
+        binding.fileLoading.visibility = View.GONE
+        supportFragmentManager.findFragmentById(R.id.file_loading)?.let {
+            supportFragmentManager.beginTransaction().remove(it).commitAllowingStateLoss()
+        }
+    }
+
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         val data = intent.data ?: return finish()
         if (!data.isContentScheme() && !data.isFileScheme()) {
             startActivity<OnLineImportActivity> { this.data = data }
             return finish()
         }
-        binding.rotateLoading.visible()
+        if (supportFragmentManager.findFragmentById(R.id.file_loading) == null) {
+            supportFragmentManager.beginTransaction().add(R.id.file_loading, Loading()).commitNow()
+        }
         viewModel.successLive.observe(this) {
-            binding.rotateLoading.gone()
+            hideLoading()
             showImport(it.first, it.second)
         }
         viewModel.errorLive.observe(this) {
-            binding.rotateLoading.gone()
+            hideLoading()
             toastOnUi(it)
             binding.root.postDelayed(2000) { finish() }
         }
         viewModel.openBook.observe(this) {
-            binding.rotateLoading.gone()
+            hideLoading()
             startActivityForBook(it)
             finish()
         }
         viewModel.confirm.observe(this) { name ->
             if (name == null) return@observe
-            binding.rotateLoading.gone()
+            hideLoading()
             readerConfirmation(R.string.draw, getString(R.string.file_not_supported, name), R.string.yes) {
                 if (it == true) viewModel.accept() else finish()
             }

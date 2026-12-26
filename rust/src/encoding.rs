@@ -38,19 +38,16 @@ pub(crate) fn encode(bytes: &[u8], mode: Encoding) -> Vec<u8> {
     output
 }
 
+fn hex_pair(hi: u8, lo: u8) -> Option<u8> {
+    Some((char::from(hi).to_digit(16)? * 16 + char::from(lo).to_digit(16)?) as u8)
+}
+
 pub(crate) fn decode(hex: &[u8]) -> Option<Vec<u8>> {
     let (pairs, rest) = hex.as_chunks::<2>();
     if !rest.is_empty() {
         return None;
     }
-    pairs
-        .iter()
-        .map(|pair| {
-            let hi = char::from(pair[0]).to_digit(16)?;
-            let lo = char::from(pair[1]).to_digit(16)?;
-            Some((hi * 16 + lo) as u8)
-        })
-        .collect()
+    pairs.iter().map(|&[hi, lo]| hex_pair(hi, lo)).collect()
 }
 
 pub(crate) fn query_value(value: &str) -> Option<String> {
@@ -59,16 +56,34 @@ pub(crate) fn query_value(value: &str) -> Option<String> {
     while let Some(byte) = bytes.next() {
         decoded.push(match byte {
             b'+' => b' ',
-            b'%' => {
-                let hi = char::from(bytes.next()?).to_digit(16)?;
-                let lo = char::from(bytes.next()?).to_digit(16)?;
-                (hi * 16 + lo) as u8
-            }
+            b'%' => hex_pair(bytes.next()?, bytes.next()?)?,
             _ => byte,
         });
     }
     // Malformed escapes and UTF-8 go through the device's URLDecoder.
     String::from_utf8(decoded).ok()
+}
+
+// URI path components keep plus signs and literal percent signs, unlike form values.
+pub(crate) fn unescape_component(input: &str) -> Option<String> {
+    if !input.contains('%') {
+        return None;
+    }
+    let mut bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(input.len());
+    while let Some((&unit, rest)) = bytes.split_first() {
+        if unit == b'%'
+            && let [hi, lo, tail @ ..] = rest
+            && let Some(decoded) = hex_pair(*hi, *lo)
+        {
+            output.push(decoded);
+            bytes = tail;
+        } else {
+            output.push(unit);
+            bytes = rest;
+        }
+    }
+    (output.len() < input.len()).then(|| String::from_utf8_lossy(&output).into_owned())
 }
 
 pub(crate) fn encoded_field(mut field: &[u8], query: bool) -> bool {

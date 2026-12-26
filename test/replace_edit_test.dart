@@ -1,9 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/replace_edit.dart';
+
+import 'cover_fixture.dart';
 
 void main() {
   testWidgets('replacement draft, keyboard toolbar and pasted fields', (tester) async {
@@ -18,9 +18,8 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444, 'text': 0xff111111,
-          'labels': {for (final key in [...draft.keys, 'help']) key: key},
-          'help': base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+          'labels': {for (final key in [...draft.keys, 'help', 'save', 'editor', 'copy', 'paste', 'more']) key: key},
+          'help': coverFixture()['image'], 'saveIcon': coverFixture()['image'],
         };
       }
       if (call.method == 'ready') return draft;
@@ -57,14 +56,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.text, 'a雪😀d');
     expect(controller.selection.baseOffset, 4);
-    await send('draft', false);
+    await tester.tap(find.byTooltip('more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('copy'));
+    await tester.pumpAndSettle();
     expect(calls.last.method, 'submit');
     expect(calls.last.arguments, {...draft, 'pattern': 'a雪😀d', 'title': true, 'save': false});
+    await tester.tap(find.byTooltip('more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('paste'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'paste');
     await send('fill', {...draft, 'session': 2, 'regex': false, 'name': 'Pasted'});
     await send('fill', draft);
     expect(find.text('Pasted'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '9a00');
-    await send('draft', true);
+    await tester.tap(find.byTooltip('save'));
+    await tester.pumpAndSettle();
     expect(calls.last.arguments, {...draft, 'session': 2, 'regex': false, 'name': 'Pasted', 'timeout': '900', 'save': true});
   });
 }

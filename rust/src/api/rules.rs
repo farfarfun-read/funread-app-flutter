@@ -510,16 +510,16 @@ pub(crate) fn script_parts(
         }
     };
     let mut start = usize::from(skip_colon && input.first() == Some(&58));
-    for part in js_ranges(input, fold_long_s).chunks_exact(3) {
-        literal(&mut parts, start, part[0] as usize);
-        parts.extend([1, part[0] + 4, part[1]]);
-        start = part[2] as usize;
+    for [begin, body_end, end] in js_ranges(input, fold_long_s) {
+        literal(&mut parts, start, begin as usize);
+        parts.extend([1, begin + 4, body_end]);
+        start = end as usize;
     }
     literal(&mut parts, start, input.len());
     parts
 }
 
-fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<i32> {
+fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<[i32; 3]> {
     let starts = |i: usize, pattern: &[u8]| {
         input[i..]
             .iter()
@@ -538,13 +538,13 @@ fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<i32> {
     let mut tags = true;
     while pos < input.len() {
         if input[pos] == 64 && starts(pos, b"@js:") {
-            ranges.extend([pos as i32, input.len() as i32, input.len() as i32]);
+            ranges.push([pos as i32, input.len() as i32, input.len() as i32]);
             break;
         }
         if tags && input[pos] == 60 && starts(pos, b"<js>") {
             let end = (pos + 4..input.len()).find(|&i| input[i] == 60 && starts(i, b"</js>"));
             if let Some(end) = end {
-                ranges.extend([pos as i32, end as i32, (end + 5) as i32]);
+                ranges.push([pos as i32, end as i32, (end + 5) as i32]);
                 pos = end + 5;
                 continue;
             }
@@ -843,10 +843,10 @@ mod tests {
     #[test]
     fn scripts_match_the_first_end_tag_and_consume_inline_tail() {
         let input: Vec<_> = "😀<Js>@js:</JS><js>@JS:".encode_utf16().collect();
-        assert_eq!(js_ranges(&input, false), [2, 10, 15, 19, 23, 23]);
+        assert_eq!(js_ranges(&input, false), [[2, 10, 15], [19, 23, 23]]);
         let tag: Vec<_> = "@jſ:body".encode_utf16().collect();
         assert!(js_ranges(&tag, false).is_empty());
-        assert_eq!(js_ranges(&tag, true), [0, 8, 8]);
+        assert_eq!(js_ranges(&tag, true), [[0, 8, 8]]);
     }
 
     #[test]

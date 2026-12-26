@@ -5,6 +5,38 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_audioStart(
+    _env: JNIEnv,
+    _object: JObject,
+    resume: jboolean,
+    restart: jboolean,
+    fresh: jboolean,
+    occupied: jboolean,
+    loading: jboolean,
+    valid: jboolean,
+    playing: jboolean,
+) -> jint {
+    audio_start(
+        (resume != 0, restart != 0),
+        fresh != 0,
+        occupied != 0,
+        loading != 0,
+        valid != 0,
+        playing != 0,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_playbackEvent(
+    _env: JNIEnv,
+    _object: JObject,
+    state: jint,
+    play: jboolean,
+) -> jint {
+    playback_event(state, play != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_audioAction(
     _env: JNIEnv,
     _object: JObject,

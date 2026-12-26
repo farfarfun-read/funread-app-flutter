@@ -72,8 +72,11 @@ internal fun checkSystemDownloads() {
     }
     for (bad in listOf(
         null, "", " ", ".", "..", "../x", "\\a", "x/y", "x\u0000y", "x\r", "abc\u202e.txt",
-        "%2e%2e", "%2Fone", "..%255Csecret", "a%00b", "a%0a", "雪".repeat(86), "\uD800"
+        "%2e%2e", "%2Fone", "..%255Csecret", "%25252f", "a%E2%80%AE.txt", "a%00b", "a%0a", "雪".repeat(86), "\uD800"
     )) check(downloadFile(url, bad) == null)
+    for (escaped in listOf("+100%.txt", "%E9%9B%AA+%20%E9%9B%AA.txt", "100%zz")) {
+        check(downloadFile(url, escaped)?.name == escaped)
+    }
     check(downloadFile(url, "雪".repeat(85)) != null)
     val running = DownloadRow(file, DownloadManager.STATUS_RUNNING, 5L shl 30, 8L shl 30)
     check(running.state(false) == DownloadState(DownloadPhase.RUNNING, 62))

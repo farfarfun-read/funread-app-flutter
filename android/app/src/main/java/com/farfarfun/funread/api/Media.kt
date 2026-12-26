@@ -26,6 +26,16 @@ internal fun mediaButton(
 internal fun focusAction(change: Int, paused: Boolean, resume: Boolean, ignore: Boolean) =
     NativeCore.focusAction(change, paused, resume, ignore)
 
+internal enum class AudioStart { Ignore, Stop, Resume, Play, Restart }
+internal enum class PlaybackEvent { Wait, Playing, Paused, Ended }
+
+internal fun audioStart(
+    resume: Boolean, restart: Boolean, fresh: Boolean, occupied: Boolean, loading: Boolean,
+    valid: Boolean, playing: Boolean
+) = AudioStart.entries[NativeCore.audioStart(resume, restart, fresh, occupied, loading, valid, playing)]
+
+internal fun playbackEvent(state: Int, play: Boolean) = PlaybackEvent.entries[NativeCore.playbackEvent(state, play)]
+
 internal fun audioAction(status: Int, ready: Boolean, navigation: Int) =
     AudioAction.entries[NativeCore.audioAction(status, ready, navigation)]
 

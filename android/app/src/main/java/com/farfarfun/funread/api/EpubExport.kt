@@ -18,6 +18,35 @@ internal fun publicResource(
     name: String, author: String, intro: String?, kind: String?, words: String?, model: String, href: String
 ): Resource = render(model, href, name, author, intro.orEmpty(), kind.orEmpty(), words.orEmpty())
 
+internal inline fun String.forEachExportImage(visit: (line: Int, start: Int, end: Int, src: String) -> Unit) {
+    if ("<img" !in this) return
+    val ranges = checkNotNull(NativeCore.exportImages(toCharArray()))
+    for (i in ranges.indices step 5) {
+        visit(ranges[i], ranges[i + 1], ranges[i + 2], substring(ranges[i + 3], ranges[i + 4]))
+    }
+}
+
+internal fun String.epubImageLinks(resolve: (String) -> Pair<String, String>): String = buildString {
+    var start = -1
+    var end = 0
+    var line = ""
+    this@epubImageLinks.forEachExportImage { _, from, to, raw ->
+        if (from != start) {
+            append(line)
+            append(this@epubImageLinks, end, from)
+            start = from
+            end = to
+            line = this@epubImageLinks.substring(start, end)
+        }
+        // Match resolved URLs on the evolving line, in the order of tags in the original.
+        val (src, href) = resolve(raw)
+        line = line.replace(src, "../$href")
+    }
+    append(line)
+    append(this@epubImageLinks, end, this@epubImageLinks.length)
+    append('\n')
+}
+
 private fun scopeBytes(text: String): ByteArray {
     if (!AppPattern.unicodeDigits || text.all { it.code < 128 }) return text.toByteArray()
     return ByteArray(text.length) { i ->

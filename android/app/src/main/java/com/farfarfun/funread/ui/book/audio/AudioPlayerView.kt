@@ -109,7 +109,13 @@ abstract class AudioPlayerView :
                 "pause" to R.drawable.ic_pause_24dp, "chapters" to R.drawable.ic_chapter_list) +
                 AudioPlay.PlayMode.entries.associate { it.name to it.iconRes }
             ready = true
-            return mapOf("icons" to icons.mapValues { host.drawableBytes(it.value) },
+            return mapOf("icons" to icons.mapValues { (key, id) ->
+                val size = when (key) {
+                    "changeSource", "play", "pause" -> 24
+                    else -> 36
+                }
+                host.drawableBytes(id, size)
+            },
                 "card" to host.getColor(R.color.background_card),
                 "values" to host.values.toMap())
         }

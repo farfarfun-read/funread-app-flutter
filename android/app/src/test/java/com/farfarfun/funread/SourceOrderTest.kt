@@ -236,6 +236,22 @@ class SourceOrderTest {
     }
 
     @Test
+    fun disabledChecksAndDownloadOnlySourcesStopAtTheOriginalStage() {
+        for (kind in 0..3) for (mask in 0..7) {
+            val info = mask and 1 != 0
+            val toc = mask and 2 != 0
+            val content = mask and 4 != 0
+            val expected = when {
+                !info -> 0
+                !toc || kind == com.farfarfun.funread.constant.BookSourceType.file -> 1
+                !content -> 2
+                else -> 3
+            }
+            assertEquals(expected, NativeCore.validationDepth(info, toc, content, kind))
+        }
+    }
+
+    @Test
     fun invalidGroupsPreserveHashSetOrderAndTheOriginalFailureMessage() {
         val values = listOf("搜索链接规则为空", "发现规则为空", "校验超时", "校验超时中", "失效", "失效😀",
             "搜索目录失效", "发现正文失效", "\ud800失效\udfff", "失 效", "js失效", " ")

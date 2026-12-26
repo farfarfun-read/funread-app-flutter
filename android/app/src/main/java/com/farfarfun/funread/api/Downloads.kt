@@ -6,21 +6,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal data class DownloadFile(val url: String, val name: String)
 
-private val literalPercent = Regex("%(?![a-fA-F0-9]{2})")
-
 // Keep the displayed name verbatim. Only decode escapes to check for hidden delimiters.
 internal fun downloadFile(url: String?, name: String?): DownloadFile? {
     if (url == null || name == null || name.length !in 1..255 || url.any { it.isISOControl() }) return null
     if (Uri.parse(url).host.isNullOrBlank()) return null
     val target = url.toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build() ?: return null
-    var candidate: String = name
-    while (true) {
-        if (!validDownloadName(candidate)) return null
-        if ('%' !in candidate) break
-        val decoded = Uri.decode(literalPercent.replace(candidate, "%25"))
-        if (decoded.length >= candidate.length) break
-        candidate = decoded
-    }
+    if (!validDownloadName(name)) return null
     return DownloadFile(target.toString(), name)
 }
 

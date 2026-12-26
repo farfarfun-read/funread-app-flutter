@@ -40,10 +40,6 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
         editor?.send("fill", fields)
     }
 
-    protected fun requestDraft(save: Boolean) {
-        if (viewModel.replaceRule != null) editor?.send("draft", save)
-    }
-
     override fun sendText(text: String) {
         if (text.isNotBlank()) editor?.send("insert", text)
     }
@@ -73,6 +69,8 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
         private var ready = false
         override fun shouldAttachEngineToActivity() = true
         override val labels = mapOf(
+            "editor" to R.string.replace_rule_edit, "save" to R.string.action_save,
+            "copy" to R.string.copy_rule, "paste" to R.string.paste_rule, "more" to R.string.more_menu,
             "name" to R.string.replace_rule_summary, "group" to R.string.group,
             "pattern" to R.string.replace_rule, "regex" to R.string.use_regex,
             "help" to R.string.help, "replacement" to R.string.replace_to,
@@ -80,7 +78,10 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
             "scope" to R.string.replace_scope, "exclude" to R.string.replace_exclude_scope,
             "timeout" to R.string.timeout_millisecond
         )
-        override fun settings() = mapOf("help" to requireContext().drawableBytes(R.drawable.ic_help))
+        override fun settings() = mapOf(
+            "help" to requireContext().drawableBytes(R.drawable.ic_help),
+            "saveIcon" to requireContext().drawableBytes(R.drawable.ic_save)
+        )
 
         fun send(method: String, value: Any?) {
             if (ready) channel.invokeMethod(method, value)
@@ -98,6 +99,8 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
                     watchKeys()
                     return host.fields
                 }
+                "back" -> host.finish()
+                "paste" -> host.viewModel.pasteRule(host::upReplaceView)
                 "submit" -> host.draft(call)
                 "keyboardHelp" -> keyboardHelp()
                 "help" -> host.showHelp("regexHelp")

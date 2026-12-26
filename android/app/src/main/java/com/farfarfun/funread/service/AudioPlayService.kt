@@ -34,6 +34,10 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.model.AudioPlay
+import com.farfarfun.funread.api.AudioStart
+import com.farfarfun.funread.api.PlaybackEvent
+import com.farfarfun.funread.api.audioStart
+import com.farfarfun.funread.api.playbackEvent
 import com.farfarfun.funread.api.AudioTrack
 import com.farfarfun.funread.api.audioMillis
 import com.farfarfun.funread.api.audioSeek
@@ -152,32 +156,32 @@ class AudioPlayService : BaseService(),
         intent.action?.let { action ->
             val request = intent.getLongExtra("playRequest", AudioPlay.playRequest)
             val revision = intent.getLongExtra("track", AudioPlay.revision)
-            if (action == IntentAction.play || action == IntentAction.playNew || action == IntentAction.resume) {
-                if (request != AudioPlay.playRequest || revision != AudioPlay.revision) {
-                    if (track == null && !AudioPlay.loadingTrack) stopSelf(startId)
-                    return@let
-                }
-            }
             when (action) {
-                IntentAction.play, IntentAction.playNew -> {
+                IntentAction.play, IntentAction.playNew, IntentAction.resume -> {
                     val book = AudioPlay.book
                     val chapter = AudioPlay.durChapter
                     val sourceUrl = AudioPlay.durPlayUrl
-                    if (book == null || chapter == null || sourceUrl.isEmpty() ||
-                        chapter.index != AudioPlay.durChapterIndex || chapter.bookUrl != book.bookUrl) {
-                        if (track == null) stopSelf(startId)
-                        return@let
+                    val valid = book != null && chapter != null && sourceUrl.isNotEmpty() &&
+                        chapter.index == AudioPlay.durChapterIndex && chapter.bookUrl == book.bookUrl
+                    val start = audioStart(action == IntentAction.resume, action == IntentAction.playNew,
+                        request == AudioPlay.playRequest && revision == AudioPlay.revision, track != null,
+                        AudioPlay.loadingTrack, valid, currentTrack() && !pause)
+                    when (start) {
+                        AudioStart.Ignore -> Unit
+                        AudioStart.Stop -> stopSelf(startId)
+                        AudioStart.Resume -> resume()
+                        AudioStart.Play, AudioStart.Restart -> {
+                            track = null
+                            preparing?.cancel()
+                            upPlayProgressJob?.cancel()
+                            exoPlayer.stop()
+                            position = if (start == AudioStart.Restart) 0 else AudioPlay.durChapterPos
+                            this.revision = revision
+                            track = AudioTrack(checkNotNull(book), checkNotNull(chapter), sourceUrl)
+                            url = sourceUrl
+                            play()
+                        }
                     }
-                    if (currentTrack() && !pause && action == IntentAction.play) return@let
-                    track = null
-                    preparing?.cancel()
-                    upPlayProgressJob?.cancel()
-                    exoPlayer.stop()
-                    position = if (action == IntentAction.playNew) 0 else AudioPlay.durChapterPos
-                    this.revision = revision
-                    track = AudioTrack(book, chapter, sourceUrl)
-                    url = sourceUrl
-                    play()
                 }
 
                 IntentAction.stopPlay -> {
@@ -191,8 +195,7 @@ class AudioPlayService : BaseService(),
                     upPlayProgressJob?.cancel()
                     exoPlayer.stop()
                     abandonFocus()
-                    AudioPlay.status = Status.STOP
-                    postEvent(EventBus.AUDIO_STATE, Status.STOP)
+                    publishStatus(Status.STOP)
                     upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
                     notifications.refresh()
                 }
@@ -201,7 +204,6 @@ class AudioPlayService : BaseService(),
                     if (!intent.hasExtra("playRequest")) AudioPlay.cancelLoading()
                     pause()
                 }
-                IntentAction.resume -> resume()
                 IntentAction.prev -> AudioPlay.prev()
                 IntentAction.next -> AudioPlay.next()
                 IntentAction.adjustSpeed -> upSpeed(intent.getFloatExtra("adjust", 1f))
@@ -240,8 +242,7 @@ class AudioPlayService : BaseService(),
         exoPlayer.removeListener(this)
         exoPlayer.release()
         unregisterReceiver(broadcastReceiver)
-        AudioPlay.status = Status.STOP
-        postEvent(EventBus.AUDIO_STATE, Status.STOP)
+        publishStatus(Status.STOP)
         AudioPlay.unregisterService()
         notifications.close()
         super.onDestroy()
@@ -257,8 +258,7 @@ class AudioPlayService : BaseService(),
             locks.playing = false
             pause = true
             AudioPlay.upLoading(false)
-            AudioPlay.status = Status.PAUSE
-            postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
+            publishStatus(Status.PAUSE)
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
             notifications.refresh()
             return
@@ -272,8 +272,7 @@ class AudioPlayService : BaseService(),
         preparing?.cancel()
         preparing = lifecycleScope.launch {
             if (!currentTrack()) return@launch
-            AudioPlay.status = Status.STOP
-            postEvent(EventBus.AUDIO_STATE, Status.STOP)
+            publishStatus(Status.STOP)
             upPlayProgressJob?.cancel()
             try {
                 val media = withContext(IO) {
@@ -320,8 +319,7 @@ class AudioPlayService : BaseService(),
             if (exoPlayer.playWhenReady) exoPlayer.pause()
             AudioPlay.upLoading(false)
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
-            AudioPlay.status = Status.PAUSE
-            postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
+            publishStatus(Status.PAUSE)
             notifications.refresh()
         } catch (e: Exception) {
             e.printOnDebug()
@@ -351,8 +349,7 @@ class AudioPlayService : BaseService(),
             }
             upPlayProgress()
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
-            AudioPlay.status = Status.PLAY
-            postEvent(EventBus.AUDIO_STATE, Status.PLAY)
+            publishStatus(Status.PLAY)
             notifications.refresh()
         } catch (e: Exception) {
             e.printOnDebug()
@@ -389,35 +386,27 @@ class AudioPlayService : BaseService(),
     /**
      * 播放状态监控
      */
+    private fun publishStatus(status: Int) {
+        AudioPlay.status = status
+        postEvent(EventBus.AUDIO_STATE, status)
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
         if (!currentTrack()) return
-        when (playbackState) {
-            Player.STATE_IDLE -> {
-                // 空闲
-            }
-
-            Player.STATE_BUFFERING -> {
-                // 缓冲中
-            }
-
-            Player.STATE_READY -> {
-                // 准备好
+        val event = playbackEvent(playbackState, exoPlayer.playWhenReady)
+        when (event) {
+            PlaybackEvent.Wait -> Unit
+            PlaybackEvent.Playing, PlaybackEvent.Paused -> {
                 AudioPlay.upLoading(false)
-                if (exoPlayer.playWhenReady) {
-                    AudioPlay.status = Status.PLAY
-                    postEvent(EventBus.AUDIO_STATE, Status.PLAY)
-                } else {
-                    AudioPlay.status = Status.PAUSE
-                    postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
-                }
+                publishStatus(if (event == PlaybackEvent.Playing) Status.PLAY else Status.PAUSE)
                 postEvent(EventBus.AUDIO_SIZE, audioMillis(exoPlayer.duration, AudioPlay.durAudioSize))
                 upMediaMetadata()
                 if (exoPlayer.playWhenReady) upPlayProgress()
                 AudioPlay.saveDurChapter(exoPlayer.duration)
             }
 
-            Player.STATE_ENDED -> {
+            PlaybackEvent.Ended -> {
                 locks.playing = false
                 // 结束
                 upPlayProgressJob?.cancel()
@@ -453,8 +442,7 @@ class AudioPlayService : BaseService(),
         abandonFocus()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         notifications.refresh()
-        AudioPlay.status = Status.STOP
-        postEvent(EventBus.AUDIO_STATE, Status.STOP)
+        publishStatus(Status.STOP)
         AudioPlay.upLoading(false)
         val errorMsg = "音频播放出错\n${error.errorCodeName} ${error.errorCode}"
         AppLog.put(errorMsg, error)

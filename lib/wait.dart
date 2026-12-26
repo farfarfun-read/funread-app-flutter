@@ -93,8 +93,24 @@ class _WaitPanelState extends State<WaitPanel> {
   );
 }
 
+class FileLoading extends StatelessWidget {
+  const FileLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: const MethodChannel('funread/fileLoading').invokeMapMethod('config'),
+    builder: (_, snapshot) {
+      final config = snapshot.data;
+      if (config == null) return const SizedBox.shrink();
+      return Semantics(label: config['labels']['loading'],
+        child: _RotatingArcs(Color(config['accent']), compact: true));
+    },
+  );
+}
+
 class _RotatingArcs extends StatefulWidget {
-  const _RotatingArcs(this.color);
+  const _RotatingArcs(this.color, {this.compact = false});
+  final bool compact;
   final Color color;
 
   @override
@@ -131,19 +147,21 @@ class _RotatingArcsState extends State<_RotatingArcs> with SingleTickerProviderS
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(48), painter: _ArcsPainter(widget.color, angle, sweep));
+    size: Size.square(widget.compact ? 36 : 48),
+    painter: _ArcsPainter(widget.color, angle, sweep, widget.compact ? 2 : 6));
 }
 
 class _ArcsPainter extends CustomPainter {
-  _ArcsPainter(this.color, this.angle, this.sweep);
+  _ArcsPainter(this.color, this.angle, this.sweep, this.stroke);
+  final double stroke;
   final Color color;
   final int angle;
   final int sweep;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ring = (Offset.zero & size).deflate(12);
-    final brush = Paint()..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round;
+    final ring = (Offset.zero & size).deflate(2 * stroke);
+    final brush = Paint()..style = PaintingStyle.stroke..strokeWidth = stroke..strokeCap = StrokeCap.round;
     for (final start in [angle, angle + 180]) {
       canvas.drawArc(ring.shift(const Offset(2, 2)), start * pi / 180, sweep * pi / 180, false,
         brush..color = const Color(0x1a000000));
@@ -154,5 +172,5 @@ class _ArcsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ArcsPainter old) => color != old.color || angle != old.angle || sweep != old.sweep;
+  bool shouldRepaint(_ArcsPainter old) => color != old.color || stroke != old.stroke || angle != old.angle || sweep != old.sweep;
 }

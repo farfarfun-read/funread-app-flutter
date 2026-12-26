@@ -1,3 +1,41 @@
+// AudioStart ordinals. Only a stale request with no pending replacement may stop an idle service.
+pub(crate) fn audio_start(
+    command: (bool, bool),
+    fresh: bool,
+    occupied: bool,
+    loading: bool,
+    valid: bool,
+    playing: bool,
+) -> i32 {
+    let (resume, restart) = command;
+    if !fresh {
+        return i32::from(!occupied && !loading);
+    }
+    if resume {
+        return 2;
+    }
+    if !valid {
+        return i32::from(!occupied);
+    }
+    if restart {
+        4
+    } else if playing {
+        0
+    } else {
+        3
+    }
+}
+
+// Media3 READY and ENDED callbacks are shared by spoken paragraphs and audio tracks.
+pub(crate) fn playback_event(state: i32, play: bool) -> i32 {
+    match state {
+        3 if play => 1,
+        3 => 2,
+        4 => 3,
+        _ => 0,
+    }
+}
+
 // Status.PLAY and Status.PAUSE take priority over the cached URL.
 pub(crate) fn audio_action(status: i32, ready: bool, navigation: i32) -> i32 {
     match status {
@@ -548,6 +586,22 @@ mod tests {
         assert_eq!(audio_navigation(0, 2, 120000, 120000), 2);
         assert_eq!(audio_navigation(1, 2, 120000, 120000), 5);
         assert_eq!(audio_navigation(1, 2, 12345, 120000), 1);
+    }
+
+    #[test]
+    fn stale_playback_never_replaces_or_stops_an_active_track() {
+        let plain = (false, false);
+        assert_eq!(audio_start(plain, false, false, true, true, false), 0);
+        assert_eq!(audio_start(plain, false, true, false, true, false), 0);
+        assert_eq!(audio_start(plain, false, false, false, true, false), 1);
+        assert_eq!(audio_start(plain, true, true, false, true, true), 0);
+        assert_eq!(audio_start((false, true), true, true, false, true, true), 4);
+        assert_eq!(
+            audio_start((true, false), true, true, false, false, false),
+            2
+        );
+        assert_eq!(playback_event(3, false), 2);
+        assert_eq!(playback_event(4, false), 3);
     }
 
     #[test]

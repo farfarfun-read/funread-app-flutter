@@ -1,42 +1,8 @@
 package com.farfarfun.funread.utils
 
 import android.app.Dialog
-import android.view.WindowManager
-import androidx.appcompat.app.AlertDialog
-import androidx.core.view.forEach
 import androidx.fragment.app.DialogFragment
-import com.farfarfun.funread.lib.theme.Selector
-import com.farfarfun.funread.lib.theme.ThemeStore
-import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.theme.filletBackground
 import splitties.systemservices.windowManager
-
-fun AlertDialog.applyTint(): AlertDialog {
-    window?.setBackgroundDrawable(context.filletBackground)
-    val colorStateList = Selector.colorBuild()
-        .setDefaultColor(ThemeStore.accentColor(context))
-        .setPressedColor(ColorUtils.darkenColor(ThemeStore.accentColor(context)))
-        .create()
-    if (getButton(AlertDialog.BUTTON_NEGATIVE) != null) {
-        getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorStateList)
-    }
-    if (getButton(AlertDialog.BUTTON_POSITIVE) != null) {
-        getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colorStateList)
-    }
-    if (getButton(AlertDialog.BUTTON_NEUTRAL) != null) {
-        getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(colorStateList)
-    }
-    window?.decorView?.post {
-        listView?.forEach {
-            it.applyTint(context.accentColor)
-        }
-    }
-    return this
-}
-
-fun AlertDialog.requestInputMethod() {
-    window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-}
 
 fun DialogFragment.setLayout(widthMix: Float, heightMix: Float) {
     dialog?.setLayout(widthMix, heightMix)

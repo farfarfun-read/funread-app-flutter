@@ -7,6 +7,12 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.FileProvider
+import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.lib.permission.PermissionActivity
+import com.farfarfun.funread.ui.association.FileAssociationActivity
+import com.farfarfun.funread.ui.welcome.WelcomeActivity
+import java.io.File
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,6 +40,77 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
+
+internal fun launchFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val saved = LocalConfig.privacyPolicyOk
+    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+    try {
+        LocalConfig.privacyPolicyOk = false
+        context.startActivity(Intent(context, WelcomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val main = checkNotNull(monitor.waitForActivityWithTimeout(15000))
+        expectVisible(context.getString(R.string.privacy_policy))
+        capture("privacy")
+        clickLabel(context.getString(R.string.refuse), ignoreCase = true)
+        val end = SystemClock.elapsedRealtime() + 5000
+        while (!main.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+        check(main.isDestroyed && !LocalConfig.privacyPolicyOk)
+        assertEquals(1, monitor.hits)
+    } finally {
+        instrumentation.runOnMainSync { monitor.lastActivity?.finish() }
+        instrumentation.removeMonitor(monitor)
+        LocalConfig.privacyPolicyOk = saved
+    }
+}
+
+internal fun permissionFixture(capture: (String) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val rationale = "CI camera permission 雪"
+    val permission = android.Manifest.permission.CAMERA
+    val before = context.checkSelfPermission(permission)
+    val intent = Intent(context, PermissionActivity::class.java)
+        .putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS, arrayOf(permission))
+        .putExtra(PermissionActivity.KEY_RATIONALE, rationale)
+    ActivityScenario.launch<PermissionActivity>(intent).use { scenario ->
+        expectVisible(rationale)
+        capture("permission")
+        clickLabel(context.getString(R.string.dialog_cancel), ignoreCase = true)
+        awaitClose(scenario, "Permission rationale")
+    }
+    assertEquals(before, context.checkSelfPermission(permission))
+}
+
+internal fun associationFixture(capture: (String) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val file = File(context.cacheDir, "CI 雪.unknown")
+    check(file.createNewFile())
+    try {
+        val content = "unrecognized file 😀"
+        file.writeText(content)
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileProvider", file)
+        val open = Intent(context, FileAssociationActivity::class.java)
+            .setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ActivityScenario.launch<FileAssociationActivity>(open).use { scenario ->
+            expectVisible(file.name)
+            capture("association")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            awaitClose(scenario, "File association")
+        }
+        assertEquals(content, file.readText())
+    } finally {
+        check(file.delete())
+    }
+}
+
+private fun awaitClose(scenario: ActivityScenario<*>, description: String) {
+    val end = SystemClock.elapsedRealtime() + 5000
+    while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
+        SystemClock.sleep(100)
+    }
+    assertEquals(description, Lifecycle.State.DESTROYED, scenario.state)
+}
 
 internal fun sharedTextFixture(): String = buildString {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -224,11 +301,7 @@ internal fun importFixture(capture: (String) -> Unit) {
     fun launch(link: String, source: String?, action: () -> Unit) {
         ActivityScenario.launch<OnLineImportActivity>(linkIntent(link, source)).use { scenario ->
             action()
-            val end = SystemClock.elapsedRealtime() + 5000
-            while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.elapsedRealtime() < end) {
-                SystemClock.sleep(100)
-            }
-            assertEquals(link, Lifecycle.State.DESTROYED, scenario.state)
+            awaitClose(scenario, link)
         }
     }
     fun count(selected: Int, total: Int) = context.getString(
@@ -274,6 +347,7 @@ internal fun importFixture(capture: (String) -> Unit) {
         fun preview(link: String, content: String, label: String) {
             launch(link, content) {
                 expectVisible(label, "新增", count(1, 1))
+                if (link.startsWith("import/")) capture(link.substringAfter('/').plus("Preview"))
                 if (link == "import/rssSource") {
                     clickLabel(context.getString(R.string.open), ignoreCase = true)
                     val save = context.getString(R.string.action_save)
@@ -303,6 +377,7 @@ internal fun importFixture(capture: (String) -> Unit) {
         val toc = """{"name":"CI import","id":$ruleId,"rule":"^Part","example":"Part 1"}"""
         launch("import/textTocRule", toc) {
             expectVisible("CI import", "新增", count(1, 1))
+            capture("tocPreview")
             clickLabel(context.getString(R.string.ok))
         }
         assertEquals("^Part", rules.get(ruleId)?.rule)

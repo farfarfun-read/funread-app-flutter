@@ -710,6 +710,7 @@ internal fun rssListFixture(capture: (String) -> Unit) {
             val dialog = RssGroups()
             scenario.onActivity { dialog.show(it.supportFragmentManager, "rssGroups") }
             expectVisible(context.getString(R.string.group_manage), context.getString(R.string.ok), "南", "北")
+            capture("rssGroups")
             clickLabel(context.getString(R.string.ok))
             expectVisible("CI RSS B (南)", context.getString(R.string.select_all_count, 1, 2))
         }
@@ -754,6 +755,7 @@ internal fun replaceListFixture(capture: (String) -> Unit) {
             val dialog = RuleGroups()
             scenario.onActivity { dialog.show(it.supportFragmentManager, "ruleGroups") }
             expectVisible(context.getString(R.string.group_manage), context.getString(R.string.edit))
+            capture("ruleGroups")
             scenario.onActivity { dialog.dismissAllowingStateLoss() }
         }
     } finally {

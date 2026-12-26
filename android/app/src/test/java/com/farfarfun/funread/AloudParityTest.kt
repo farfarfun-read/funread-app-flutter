@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import androidx.media3.common.Player
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.telephony.TelephonyManager
@@ -24,6 +25,28 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AloudParityTest {
+    @Test
+    fun serviceStartsAndMediaCallbacksIgnoreSupersededRequests() {
+        for (flags in 0..127) {
+            fun bit(index: Int) = flags and (1 shl index) != 0
+            val expected = when {
+                !bit(2) -> if (!bit(3) && !bit(4)) 1 else 0
+                bit(0) -> 2
+                !bit(5) -> if (!bit(3)) 1 else 0
+                bit(1) -> 4
+                bit(6) -> 0
+                else -> 3
+            }
+            assertEquals(expected, NativeCore.audioStart(bit(0), bit(1), bit(2), bit(3), bit(4), bit(5), bit(6)))
+        }
+        for (play in listOf(false, true)) {
+            assertEquals(0, NativeCore.playbackEvent(Player.STATE_IDLE, play))
+            assertEquals(0, NativeCore.playbackEvent(Player.STATE_BUFFERING, play))
+            assertEquals(if (play) 1 else 2, NativeCore.playbackEvent(Player.STATE_READY, play))
+            assertEquals(3, NativeCore.playbackEvent(Player.STATE_ENDED, play))
+        }
+    }
+
     @Test
     fun onlyMediaKeyDownRoutesToChaptersParagraphsOrPlayback() {
         val codes = listOf(KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT,

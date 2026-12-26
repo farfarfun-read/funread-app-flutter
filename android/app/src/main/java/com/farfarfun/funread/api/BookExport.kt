@@ -4,7 +4,7 @@ import com.bumptech.glide.Glide
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -148,19 +148,12 @@ private class BookExport(
                 chineseConvert = false,
                 reSegment = false
             ).toString()
-        if (pictures) {
-            //txt导出图片文件
-            val srcList = arrayListOf<SrcData>()
-            content?.split("\n")?.forEachIndexed { index, text ->
-                for (image in AppPattern.images(text)) {
-                    val src = NetworkUtils.getAbsoluteURL(chapter.url, image.src)
-                    srcList.add(SrcData(chapter.title, index, src))
-                }
-            }
-            return Pair("\n\n$content1", srcList)
-        } else {
-            return Pair("\n\n$content1", null)
+        if (!pictures || content == null) return "\n\n$content1" to null
+        val images = arrayListOf<SrcData>()
+        content.forEachExportImage { index, _, _, raw ->
+            images.add(SrcData(chapter.title, index, NetworkUtils.getAbsoluteURL(chapter.url, raw)))
         }
+        return "\n\n$content1" to images
     }
 
     private suspend fun exportEpub(temp: File, chapters: List<BookChapter>): List<File> {
@@ -200,7 +193,8 @@ private class BookExport(
                     parent != null -> epub.addSection(parent, title, resource)
                     else -> epub.addSection(title, resource)
                 }
-                progress(if (split) (book.totalChapterNum * (completed + (index + 1) / 2.0) / selected).toInt() else index)
+                progress(if (split) NativeCore.exportProgress(book.totalChapterNum, selected, completed,
+                    index + 1, 0, 0) else index)
             }
             val file = File(temp, names[volume])
             file.outputStream().buffered().use { out ->
@@ -209,8 +203,8 @@ private class BookExport(
                     override fun onProgressing(total: Int, progress: Int) {
                         context.ensureActive()
                         if (split && total > 0) {
-                            val done = completed + indices.size * (1.0 + progress.toDouble() / total) / 2
-                            this@BookExport.progress((book.totalChapterNum * done / selected).toInt())
+                            this@BookExport.progress(NativeCore.exportProgress(book.totalChapterNum, selected,
+                                completed, indices.size, total, progress))
                         }
                     }
                 })
@@ -372,27 +366,16 @@ private class BookExport(
         content: String,
         chapter: BookChapter
     ): Pair<String, ArrayList<Resource>> {
-        val data = StringBuilder("")
         val resources = arrayListOf<Resource>()
-        content.split("\n").forEach { text ->
-            var text1 = text
-            for (image in AppPattern.images(text)) {
-                val src = NetworkUtils.getAbsoluteURL(chapter.url, image.src)
-                val originalHref =
-                    "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                val href =
-                    "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                val vFile = BookHelp.getImage(book, src)
-                val fp = FileResourceProvider(vFile.parent)
-                if (vFile.exists()) {
-                    val img = LazyResource(fp, href, originalHref)
-                    resources.add(img)
-                }
-                text1 = text1.replace(src, "../${href}")
-            }
-            data.append(text1).append("\n")
+        val data = content.epubImageLinks { raw ->
+            val src = NetworkUtils.getAbsoluteURL(chapter.url, raw)
+            val name = "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
+            val href = "Images/$name"
+            val file = BookHelp.getImage(book, src)
+            if (file.exists()) resources.add(LazyResource(FileResourceProvider(file.parent), href, name))
+            src to href
         }
-        return data.toString() to resources
+        return data to resources
     }
 
     private fun setEpubMetadata(epubBook: EpubBook) {

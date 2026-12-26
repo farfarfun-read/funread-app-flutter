@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$(adb shell getprop ro.boot.qemu | tr -d '\r')" == 1 ]]
+mode=$1
+out="$RUNNER_TEMP/comparison"
+mkdir -p "$out"
 app=com.farfarfun.funread.debug
 # Retain host resource readings in the Actions log even if the runner is stopped.
 while true; do
@@ -11,7 +14,7 @@ while true; do
 done >&2 &
 monitor=$!
 trap 'kill "$monitor" 2>/dev/null || true' EXIT
-if [[ "${1:-}" == screens ]]; then
+if [[ "$mode" == screens-* ]]; then
     adb install -t build/app/outputs/apk/app/debug/*.apk
 else
     adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
@@ -20,7 +23,7 @@ adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 # Only the disposable emulator opens a camera preview for the gallery round trip.
-if [[ "${1:-}" != reader && "${1:-}" != dialogs ]]; then
+if [[ "$mode" == imports || "$mode" == screens-* ]]; then
     adb shell pm grant "$app" android.permission.CAMERA
 fi
 # The v1.3.1 local importer checks this even for its private test directory.
@@ -70,7 +73,7 @@ maintenance() {
     return 1
 }
 
-if [[ "${1:-}" == browser ]]; then
+if [[ "$mode" == browser ]]; then
     failed=0
     python3 .github/scripts/browser-device.py original || failed=1
     adb install -r -t build/app/outputs/apk/app/debug/*.apk
@@ -78,21 +81,29 @@ if [[ "${1:-}" == browser ]]; then
     exit "$failed"
 fi
 
-if [[ "${1:-}" == screens ]]; then
+if [[ "$mode" == screens-* ]]; then
     failed=0
-    python3 .github/scripts/browser-device.py || failed=1
-    for shard in 0 1; do
-        log="$RUNNER_TEMP/screens-$shard.txt"
-        adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
-            -e numShards 2 -e shardIndex "$shard" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
-        grep -Eq '^OK \([1-9][0-9]* tests\)' "$log" || failed=1
-    done
-    maintenance "$RUNNER_TEMP/maintenance.txt" || failed=1
+    shard=${mode#screens-}
+    if [[ "$shard" == 0 ]]; then
+        python3 .github/scripts/browser-device.py || failed=1
+    fi
+    adb shell run-as "$app" mkdir -p files/clean-captures
+    log="$out/$mode.txt"
+    adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
+        -e numShards 2 -e shardIndex "$shard" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
+    grep -Eq '^OK \([1-9][0-9]* tests?\)' "$log" || failed=1
+    adb shell run-as "$app" ls files/clean-captures > "$out/$mode-captures.txt" || failed=1
+    while read -r name; do
+        name=${name%$'\r'}
+        [[ "$name" =~ ^[a-zA-Z]+\.png$ ]] || { failed=1; continue; }
+        adb exec-out run-as "$app" cat "files/clean-captures/$name" > "$out/clean-$name" || failed=1
+    done < "$out/$mode-captures.txt"
+    if [[ "$shard" == 1 ]]; then
+        maintenance "$out/maintenance.txt" || failed=1
+    fi
     exit "$failed"
 fi
 suite=com.farfarfun.funread.UpgradeParityTest
-out="$RUNNER_TEMP/comparison"
-mkdir -p "$out"
 # Keep the clock stable without cropping any status bar pixels.
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
@@ -108,92 +119,73 @@ compare_room() {
 
 # Keep the schema comparison independent of any screen or permission failure.
 failed=0
-mode=${1:-full}
-reader_panels=(grid readerMenu readerBrowser readerChapter readerCloud readerCache readerSimulation auto pageAnimation imageStyle playback playbackTimer keys readerSearch readerStyle fontList systemFont readerIndent readerBackground readerStyleName readerSettings keepLight padding tips aloudConfig aloudEnabled aloudDisabled effective chapterEditor chapterTitle)
-dialog_panels=(about update markdown crashes plainText textList photo photoZoom waitProgress speechEngines speechEnginesLater)
-source_panels=(openUrl deleteSource sourceList changeBook changeChapter changeToc changeCover sourceLogin webLogin sourceEdit rssEdit sourceVariable rssVariable bookVariable urlOption sourceGroups sourceGroupName pickSource rssList rssReading rssShelfLink rssReopened rssFavoriteEdit filePicker fileActions qrScan manualPath folderPicker importSources importGroup importCode shelfLink)
-if [[ "$mode" == full ]]; then
-    compare_room original || failed=1
-fi
-for phase in original repeat warm upgrade; do
-    if [[ "$phase" == upgrade ]]; then
-        adb install -r -t build/app/outputs/apk/app/debug/*.apk
-    fi
-    adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$phase-version.txt"
-    adb shell am instrument -w -e class "$suite" -e phase "$phase" -e suite "$mode" \
-        "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$phase-test.txt" || failed=1
-    if [[ "$mode" == sources ]]; then
-        files=(source.txt "${source_panels[@]/%/.png}")
-    elif [[ "$mode" == dialogs ]]; then
-        files=("${dialog_panels[@]/%/.png}")
-    else
-        files=(info.png chapters.png reader.png positions.txt webdav.txt)
-    fi
-    if [[ "$mode" == full ]]; then
-        files+=(records.png bookmarks.png bookmarkEditor.png bookmarkEditorLater.png favorites.png rssHistory.png subscriptions.png cache.png exportType.png exportName.png exportCharset.png exportSection.png exportSectionReopened.png export.txt dictionary.png dictionaryLater.png dictEdit.png "${dialog_panels[@]/%/.png}" lookup.png tocRules.png tocRulesLater.png tocEdit.png tocPicker.png "${source_panels[@]/%/.png}" replaceList.png replaceEdit.png ttsEditor.png serverEditor.png servers.png checkSource.png restoreIgnore.png backupSettings.png webDavDevice.png uploadRule.png coverConfig.png coverRule.png themes.png themeSettings.png iconPicker.png fontScale.png backgroundActions.png backgroundBlur.png themeName.png welcomeConfig.png welcomeImage.png cleanCache.png otherSettings.png languagePicker.png clearWebViewData.png shrinkDatabase.png localFiles.png remoteFiles.png fileManager.png audio.png audioTimer.png verification.png browser.png scopeGroups.png scopeSources.png searchHistory.png shelfManage.png bookGroups.png bookGroupSelect.png bookGroupEdit.png mangaInk.png mangaColor.png mangaFooter.png encoding.txt scriptHttp.txt archives.txt manga.txt edit.png edited.png source.txt local.txt web.txt shared.txt sockets.txt provider.txt)
-    fi
-    if [[ "$mode" == dialogs || "$mode" == full ]]; then
-        files+=(photo.txt photoZoom.txt components.txt)
-    fi
-    for file in "${files[@]}"; do
-        adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$out/$phase-$file" || failed=1
-    done
-    if [[ ("$mode" == dialogs || "$mode" == full) && "$phase" != original ]]; then
-        diff -u "$out/original-components.txt" "$out/$phase-components.txt" > "$out/$phase-components.diff" || failed=1
-    fi
-    if [[ "$mode" != sources && "$mode" != dialogs && "$phase" != original ]]; then
-        for report in selection curl tips; do
-            adb exec-out run-as "$app" cat "files/comparison/$phase-$report.txt" > "$out/$phase-$report.txt" || failed=1
-            if [[ "$phase" != repeat ]]; then
-                diff -u "$out/repeat-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
+if [[ "$mode" != storage ]]; then
+    case "$mode" in
+        reader) reports=(positions webdav web sockets provider) ;;
+        sources) reports=(source) ;;
+        imports) reports=(shared) ;;
+        dialogs) reports=(components) ;;
+        settings) reports=() ;;
+        library) reports=(export local encoding scriptHttp archives manga) ;;
+        *) exit 2 ;;
+    esac
+    panels=$(python3 .github/scripts/panels.py "$mode")
+    read -ra screens <<< "$panels"
+    for phase in original repeat warm upgrade; do
+        if [[ "$phase" == upgrade ]]; then
+            adb install -r -t build/app/outputs/apk/app/debug/*.apk
+        fi
+        log="$out/$mode-$phase-test.txt"
+        adb shell dumpsys package "$app" | grep -E 'version(Name|Code)=' | tee "$out/$mode-$phase-version.txt"
+        adb shell am instrument -w -e class "$suite" -e phase "$phase" -e suite "$mode" \
+            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
+        grep -Fq 'OK (1 test)' "$log" || failed=1
+        files=("${screens[@]/%/.png}" "${reports[@]/%/.txt}")
+        if [[ "$mode" == dialogs ]]; then
+            files+=(photo.txt photoZoom.txt)
+        elif [[ "$mode" == reader ]]; then
+            if [[ "$phase" == original ]]; then
+                files=(info.png chapters.png reader.png "${reports[@]/%/.txt}")
+            else
+                files+=(selection.txt curl.txt tips.txt)
+            fi
+        fi
+        for file in "${files[@]}"; do
+            dest="$out/$phase-$file"
+            if ! adb exec-out run-as "$app" cat "files/comparison/$phase-$file" > "$dest" || [[ ! -s "$dest" ]]; then
+                echo "::error::Missing $phase-$file"
+                failed=1
             fi
         done
-        for panel in "${reader_panels[@]}"; do
-            adb exec-out run-as "$app" cat "files/comparison/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
+        if [[ "$phase" == original ]]; then continue; fi
+        for report in "${reports[@]}"; do
+            if ! diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff"; then
+                head -60 "$out/$phase-$report.diff"
+                failed=1
+            fi
         done
-    fi
-    grep -Fq 'OK (1 test)' "$out/$phase-test.txt" || failed=1
-done
-if [[ "$mode" == dialogs ]]; then
-    python3 .github/scripts/pixels.py "$out" "${dialog_panels[@]}" | tee "$out/pixels.txt" || failed=1
-    exit "$failed"
-fi
-if [[ "$mode" == sources ]]; then
-    python3 .github/scripts/pixels.py "$out" "${source_panels[@]}" | tee "$out/pixels.txt" || failed=1
-    for phase in repeat warm upgrade; do
-        diff -u "$out/original-source.txt" "$out/$phase-source.txt" > "$out/$phase-source.diff" || failed=1
-    done
-    exit "$failed"
-fi
-adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt" || failed=1
-if [[ "$mode" == reader ]]; then
-    python3 .github/scripts/pixels.py "$out" info chapters reader "${reader_panels[@]}" | tee "$out/pixels.txt" || failed=1
-    for phase in repeat warm upgrade; do
-        for report in positions webdav; do
-            diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
-        done
-    done
-    progress_write upgrade || failed=1
-    maintenance "$out/maintenance-upgrade.txt" || failed=1
-    adb uninstall "$app"
-    adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
-    progress_write original || failed=1
-    diff -u "$out/dav-original.txt" "$out/dav-upgrade.txt" > "$out/dav-upload.diff" || failed=1
-    maintenance "$out/maintenance-original.txt" || failed=1
-    exit "$failed"
-fi
-python3 .github/scripts/pixels.py "$out" | tee "$out/pixels.txt" || failed=1
-for phase in repeat warm upgrade; do
-    for report in export local web webdav shared sockets source encoding scriptHttp archives manga positions provider; do
-        if diff -u "$out/original-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff"; then
-            echo "$phase $report matched"
-        else
-            head -60 "$out/$phase-$report.diff"
-            failed=1
+        if [[ "$mode" == reader && "$phase" != repeat ]]; then
+            for report in selection curl tips; do
+                diff -u "$out/repeat-$report.txt" "$out/$phase-$report.txt" > "$out/$phase-$report.diff" || failed=1
+            done
         fi
     done
-done
+    python3 .github/scripts/pixels.py "$out" "${screens[@]}" 2>&1 | tee "$out/$mode-pixels.txt" || failed=1
+    if [[ "$mode" == reader ]]; then
+        adb exec-out run-as "$app" cat files/comparison/saved-position.txt > "$out/saved-position.txt" || failed=1
+        progress_write upgrade || failed=1
+        maintenance "$out/reader-maintenance-upgrade.txt" || failed=1
+        adb uninstall "$app"
+        adb install -t "$RUNNER_TEMP"/original/android/app/build/outputs/apk/app/debug/*universal.apk
+        progress_write original || failed=1
+        diff -u "$out/dav-original.txt" "$out/dav-upgrade.txt" > "$out/dav-upload.diff" || failed=1
+        maintenance "$out/reader-maintenance-original.txt" || failed=1
+    fi
+    exit "$failed"
+fi
 
+compare_room original || failed=1
+adb install -r -t build/app/outputs/apk/app/debug/*.apk
 compare_room upgrade || failed=1
 adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || failed=1
 diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || failed=1
@@ -261,6 +253,6 @@ for phase in original repeat warm upgrade; do
         adb exec-out run-as "$app" cat "files/$phase-$panel.png" > "$out/$phase-$panel.png" || failed=1
     done
 done
-python3 .github/scripts/pixels.py "$out" mangaView mangaTint mangaMenu | tee "$out/manga-pixels.txt" || failed=1
+python3 .github/scripts/pixels.py "$out" mangaView mangaTint mangaMenu 2>&1 | tee "$out/storage-pixels.txt" || failed=1
 maintenance "$out/maintenance-upgrade.txt" || failed=1
 exit "$failed"

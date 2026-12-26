@@ -99,6 +99,19 @@ pub(crate) fn score(total: i32, previous: i32, next: i32) -> i32 {
     total.wrapping_add(next.wrapping_sub(previous))
 }
 
+// Validation stops at the first disabled stage, unlike candidate discovery.
+pub(crate) fn validation_depth(info: bool, toc: bool, content: bool, source_type: i32) -> i32 {
+    if !info {
+        0
+    } else if !toc || source_type == 3 {
+        1
+    } else if !content {
+        2
+    } else {
+        3
+    }
+}
+
 pub(crate) fn check_time(elapsed: i64, timeout: i64, passed: bool) -> i64 {
     if passed {
         elapsed
@@ -485,6 +498,15 @@ mod tests {
         assert_eq!(candidate_cache(30_000, 300, 120), 29_820);
         assert_eq!(candidate_cache(10, 0, i32::MAX), -1);
         assert_eq!(candidate_cache(5, 6, 1), -1);
+    }
+
+    #[test]
+    fn validation_requires_every_parent_stage_and_stops_at_file_details() {
+        assert_eq!(validation_depth(false, true, true, 0), 0);
+        assert_eq!(validation_depth(true, false, true, 0), 1);
+        assert_eq!(validation_depth(true, true, true, 3), 1);
+        assert_eq!(validation_depth(true, true, false, 0), 2);
+        assert_eq!(validation_depth(true, true, true, 1), 3);
     }
 
     #[test]

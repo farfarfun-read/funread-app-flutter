@@ -32,6 +32,7 @@ import 'logs.dart';
 import 'manga_footer.dart';
 import 'manga_status.dart';
 import 'confirmation.dart';
+import 'photo.dart';
 import 'page_keys.dart';
 import 'wait.dart';
 import 'welcome.dart';
@@ -165,6 +166,8 @@ class FunRead extends StatelessWidget {
       "/audio" => const AudioScreen(),
       "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
+      "/photo" => const PhotoPanel(),
+      "/fileLoading" => const FileLoading(),
       "/wait" => const WaitPanel(),
       "/shelfLink" => const WaitPanel(shelfLink: true),
       "/readerBackground" => const ReaderBackground(),

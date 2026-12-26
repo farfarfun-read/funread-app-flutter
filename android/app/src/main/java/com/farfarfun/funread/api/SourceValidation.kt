@@ -1,9 +1,10 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.constant.BookSourceType
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.contentSample
 import com.farfarfun.funread.exception.ContentEmptyException
@@ -77,27 +78,13 @@ internal class SourceValidation(selected: List<BookSourcePart>) {
     private suspend fun doCheckSource(source: BookSource) {
         source.removeInvalidGroups()
         source.removeErrorComment()
-        //校验搜索书籍
         if (checkSearch) {
             val searchWord = source.getCheckKeyword(keyword)
-            if (SourceCheck.Rule.update(source, true, !source.searchUrl.isNullOrBlank())) {
-                val books = WebBook.searchBookAwait(source, searchWord)
-                if (SourceCheck.List.update(source, true, books.isNotEmpty())) {
-                    checkBook(books.first().toBook(), source)
-                }
-            }
+            checkList(source, true, source.searchUrl) { WebBook.searchBookAwait(source, searchWord) }
         }
-        //校验发现书籍
         if (checkDiscovery && !source.exploreUrl.isNullOrBlank()) {
-            val url = source.exploreKinds().firstOrNull {
-                !it.url.isNullOrBlank()
-            }?.url
-            if (SourceCheck.Rule.update(source, false, !url.isNullOrBlank())) {
-                val books = WebBook.exploreBookAwait(source, checkNotNull(url))
-                if (SourceCheck.List.update(source, false, books.isNotEmpty())) {
-                    checkBook(books.first().toBook(), source, false)
-                }
-            }
+            val url = source.exploreKinds().firstOrNull { !it.url.isNullOrBlank() }?.url
+            checkList(source, false, url) { WebBook.exploreBookAwait(source, checkNotNull(url)) }
         }
         val finalCheckMessage = source.getInvalidGroupNames()
         if (finalCheckMessage.isNotBlank()) {
@@ -105,28 +92,25 @@ internal class SourceValidation(selected: List<BookSourcePart>) {
         }
     }
 
-    /**
-     *校验书源的详情目录正文
-     */
-    private suspend fun checkBook(book: Book, source: BookSource, isSearchBook: Boolean = true) {
+    private suspend fun checkList(
+        source: BookSource, search: Boolean, url: String?, load: suspend () -> List<SearchBook>
+    ) {
+        if (!SourceCheck.Rule.update(source, search, !url.isNullOrBlank())) return
+        val books = load()
+        if (SourceCheck.List.update(source, search, books.isNotEmpty())) {
+            checkBook(books.first().toBook(), source, search)
+        }
+    }
+
+    private suspend fun checkBook(book: Book, source: BookSource, isSearchBook: Boolean) {
         kotlin.runCatching {
-            if (!checkInfo) {
-                return
-            }
-            //校验详情
-            if (book.tocUrl.isBlank()) {
-                WebBook.getBookInfoAwait(source, book)
-            }
-            if (!checkCategory || source.bookSourceType == BookSourceType.file) {
-                return
-            }
-            //校验目录
+            if (checkInfo && book.tocUrl.isBlank()) WebBook.getBookInfoAwait(source, book)
+            // A details script may have changed the source type.
+            val depth = NativeCore.validationDepth(checkInfo, checkCategory, checkContent, source.bookSourceType)
+            if (depth < 2) return
             val toc = WebBook.getChapterListAwait(source, book).getOrThrow().contentSample()
-            val nextChapterUrl = toc.getOrNull(1)?.url ?: toc.first().url
-            if (!checkContent) {
-                return
-            }
-            //校验正文
+            val nextChapterUrl = toc.last().url
+            if (depth < 3) return
             WebBook.getContentAwait(
                 bookSource = source,
                 book = book,

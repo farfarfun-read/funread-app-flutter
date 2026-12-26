@@ -109,6 +109,21 @@ import org.junit.runner.RunWith
 
 private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
+private fun cleanCapture(name: String) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val folder = instrumentation.targetContext.filesDir.resolve("clean-captures")
+    check(folder.isDirectory || folder.mkdir())
+    instrumentation.waitForIdleSync()
+    val frame = checkNotNull(automation.takeScreenshot())
+    try {
+        folder.resolve("$name.png").outputStream().use {
+            check(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    } finally {
+        frame.recycle()
+    }
+}
+
 internal fun visibleText(node: AccessibilityNodeInfo): String = buildString {
     appendLine(node.text)
     appendLine(node.contentDescription)
@@ -653,6 +668,9 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             }
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             instrumentation.waitForIdleSync()
+            if (InstrumentationRegistry.getArguments().getString("phase") in listOf(null, "upgrade")) {
+                expectVisible(instrumentation.targetContext.getString(R.string.preview_image_by_click))
+            }
             fun bounds() = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()).also {
                 photo.imageMatrix.mapRect(it)
             }
@@ -810,6 +828,7 @@ internal fun logDialogsFixture(capture: (String) -> Unit) {
             AppLog.putNotSave("https://example.invalid/log")
             scenario.onActivity { logs.show(it.supportFragmentManager, "app-log") }
             expectVisible("CI failure 雪", "example.invalid/log")
+            capture("appLogs")
             val crashes = CrashLogsDialog()
             scenario.onActivity {
                 logs.dismissNow()
@@ -1064,6 +1083,15 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
 
 @RunWith(AndroidJUnit4::class)
 class ReaderScreensTest {
+    @Test
+    fun launchAndDeclinePrivacyPolicy() = launchFixture {}
+
+    @Test
+    fun dismissPermissionRationale() = permissionFixture {}
+
+    @Test
+    fun cancelUnknownFileImport() = associationFixture {}
+
     @Test
     fun chooseSearchScope() {
         checkBookSearch()
@@ -1647,6 +1675,7 @@ class ReaderScreensTest {
             appDb.bookDao.insert(book)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 expectVisible("CI-Shelf", "Local Author", "Offline Chapter", absent = "37")
+                cleanCapture("mainShelf")
                 for (save in listOf(false, true)) {
                     scenario.onActivity { activity ->
                         val pane = activity.supportFragmentManager.fragments.filterIsInstance<MainPane>().single()
@@ -1672,12 +1701,15 @@ class ReaderScreensTest {
                 expectVisible(context.getString(R.string.discovery), context.getString(R.string.my))
                 clickLabel(context.getString(R.string.discovery))
                 expectVisible("CI-Discovery")
+                cleanCapture("mainExplore")
                 clickLabel(context.getString(R.string.rss))
                 expectVisible("CI-Feed")
+                cleanCapture("mainRss")
                 appDb.rssSourceDao.update(source.copy(sourceName = "CI-Edited"))
                 expectVisible("CI-Edited")
                 clickLabel(context.getString(R.string.my))
                 expectVisible(context.getString(R.string.book_source_manage), context.getString(R.string.theme_mode))
+                cleanCapture("mainMy")
                 clickLabel(context.getString(R.string.rss))
                 expectVisible("CI-Edited", absent = "CI-Shelf")
                 scenario.recreate()
@@ -1938,6 +1970,7 @@ class ReaderScreensTest {
                 expectVisible("Part 1(1/1)", context.getString(R.string.bookmark))
                 clickLabel(context.getString(R.string.bookmark))
                 expectVisible("Test note")
+                cleanCapture("tocBookmarks")
                 clickLabel(context.getString(R.string.chapter_list))
                 expectVisible("Part 1(1/1)")
             }
@@ -1945,6 +1978,7 @@ class ReaderScreensTest {
                 .putExtra("bookUrl", book.bookUrl).putExtra("searchWord", "snow")
             ActivityScenario.launch<SearchContentActivity>(search).use {
                 expectVisible("offline", context.getString(R.string.search_content_size) + ": 2")
+                cleanCapture("searchContent")
             }
         } finally {
             BookHelp.delContent(book, chapter)
@@ -1988,6 +2022,7 @@ class ReaderScreensTest {
             val intent = Intent(context, RssSortActivity::class.java).putExtra("url", url)
             ActivityScenario.launch<RssSortActivity>(intent).use { scenario ->
                 expectVisible(feed.sourceName, "RSS-Alpha", "RSS-Beta", context.getString(R.string.bottom_line))
+                cleanCapture("articles")
                 val deadline = SystemClock.elapsedRealtime() + 5000
                 while (requests.size < 5 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
                 val (images, pages) = requests.partition { it.endsWith(".png") }
@@ -2053,10 +2088,12 @@ class ReaderScreensTest {
                 expectVisible("Fixture", "Local::/one")
                 clickLabel("Fixture")
                 expectVisible("开始搜索关键字:Fixture", "开始解析搜索页")
+                cleanCapture("debugBook")
             }
             val rss = Intent(context, RssSourceDebugActivity::class.java).putExtra("key", feed.sourceUrl)
             ActivityScenario.launch<RssSourceDebugActivity>(rss).use {
                 expectVisible("开始解析", "列表页解析成功，为空")
+                cleanCapture("debugRss")
             }
         } finally {
             server.stop()
@@ -2091,6 +2128,7 @@ class ReaderScreensTest {
                 .putExtra("exploreUrl", "$base/{{page}}")
             ActivityScenario.launch<ExploreShowActivity>(intent).use {
                 expectVisible("CI-Discover", "First fixture", "Last fixture", context.getString(R.string.bottom_line))
+                cleanCapture("discovery")
                 assertEquals(listOf("/1", "/2", "/3"), requests.toList())
             }
         } finally {

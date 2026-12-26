@@ -14,7 +14,6 @@ import splitties.systemservices.powerManager
 internal class Request : OnRequestPermissionsResultCallback {
 
     internal val requestTime: Long = System.currentTimeMillis()
-    private var requestCode: Int = TYPE_REQUEST_PERMISSION
     private var permissions: ArrayList<String> = ArrayList()
     private var grantedCallback: OnPermissionsGrantedCallback? = null
     private var deniedCallback: OnPermissionsDeniedCallback? = null
@@ -71,7 +70,6 @@ internal class Request : OnRequestPermissionsResultCallback {
             else -> appCtx.startActivity<PermissionActivity> {
                 putExtra(PermissionActivity.KEY_RATIONALE, rationale)
                 putExtra(PermissionActivity.KEY_INPUT_REQUEST_TYPE, TYPE_REQUEST_PERMISSION)
-                putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS_CODE, requestCode)
                 putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS, deniedPermissions)
             }
         }
@@ -145,7 +143,6 @@ internal class Request : OnRequestPermissionsResultCallback {
         appCtx.startActivity<PermissionActivity> {
             putExtra(PermissionActivity.KEY_RATIONALE, rationale)
             putExtra(PermissionActivity.KEY_INPUT_REQUEST_TYPE, TYPE_MANAGE_ALL_FILES_ACCESS)
-            putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS_CODE, requestCode)
             putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS, deniedPermissions)
         }
     }
@@ -154,7 +151,6 @@ internal class Request : OnRequestPermissionsResultCallback {
         appCtx.startActivity<PermissionActivity> {
             putExtra(PermissionActivity.KEY_RATIONALE, rationale)
             putExtra(PermissionActivity.KEY_INPUT_REQUEST_TYPE, TYPE_REQUEST_NOTIFICATIONS)
-            putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS_CODE, requestCode)
             putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS, deniedPermissions)
         }
     }
@@ -166,7 +162,6 @@ internal class Request : OnRequestPermissionsResultCallback {
                 PermissionActivity.KEY_INPUT_REQUEST_TYPE,
                 TYPE_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
             )
-            putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS_CODE, requestCode)
             putExtra(PermissionActivity.KEY_INPUT_PERMISSIONS, deniedPermissions)
         }
     }

@@ -40,16 +40,16 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
           _fill(call.arguments);
         case 'insert':
           _insert(call.arguments as String);
-        case 'draft':
-          await _channel.invokeMethod<void>('submit', {
-            'save': call.arguments, 'session': _session,
-            for (final field in _fields.entries) field.key: field.value.text,
-            ..._flags,
-          });
       }
     });
     _load();
   }
+
+  Future<void> _submit(bool save) => _channel.invokeMethod<void>('submit', {
+    'save': save, 'session': _session,
+    for (final field in _fields.entries) field.key: field.value.text,
+    ..._flags,
+  });
 
   Future<void> _load() async {
     try {
@@ -137,7 +137,30 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
       ])));
     }
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-      child: Column(children: [Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(10), child: Column(children: [
+      child: Column(children: [
+        SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top, child: AppBar(
+          leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
+          titleSpacing: 4,
+          title: Text(labels['editor'], maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(tooltip: labels['save'], icon: ImageIcon(MemoryImage(config['saveIcon'])),
+              onPressed: () => _submit(true)),
+            PopupMenuButton<String>(
+              tooltip: labels['more'],
+              onSelected: (action) {
+                if (action == 'paste') {
+                  _channel.invokeMethod<void>('paste');
+                } else {
+                  _submit(false);
+                }
+              },
+              itemBuilder: (_) => [
+                for (final key in ['copy', 'paste']) PopupMenuItem(value: key, child: Text(labels[key])),
+              ],
+            ),
+          ],
+        )),
+        Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(10), child: Column(children: [
         field('name'), field('group'), field('pattern'),
         Row(children: [
           Expanded(child: check('regex')),

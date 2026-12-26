@@ -9,7 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import com.farfarfun.funread.base.readerConfirmation
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
@@ -20,8 +20,6 @@ import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.launch
 
 class PermissionActivity : AppCompatActivity() {
-
-    private var rationaleDialog: AlertDialog? = null
 
     private val settingActivityResult =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -38,7 +36,6 @@ class PermissionActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val rationale = intent.getStringExtra(KEY_RATIONALE)
-        val requestCode = intent.getIntExtra(KEY_INPUT_PERMISSIONS_CODE, 1000)
         val permissions = intent.getStringArrayExtra(KEY_INPUT_PERMISSIONS)!!
         when (intent.getIntExtra(KEY_INPUT_REQUEST_TYPE, Request.TYPE_REQUEST_PERMISSION)) {
             //权限请求
@@ -186,38 +183,24 @@ class PermissionActivity : AppCompatActivity() {
         rationale: CharSequence?,
         onOk: () -> Unit
     ) {
-        rationaleDialog?.dismiss()
         if (rationale.isNullOrEmpty()) {
             finish()
             return
         }
-        rationaleDialog = AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_title)
-            .setMessage(rationale)
-            .setPositiveButton(R.string.dialog_setting) { _, _ ->
-                onOk.invoke()
-            }
-            .setNegativeButton(R.string.dialog_cancel) { _, _ ->
-                RequestPlugins.sRequestCallback?.onRequestPermissionsResult(
-                    permissions,
-                    IntArray(0)
-                )
-                finish()
-            }.setOnCancelListener {
-                RequestPlugins.sRequestCallback?.onRequestPermissionsResult(
-                    permissions,
-                    IntArray(0)
-                )
+        readerConfirmation(R.string.dialog_title, rationale.toString(), R.string.dialog_setting, R.string.dialog_cancel) {
+            if (it == true) {
+                onOk()
+            } else {
+                RequestPlugins.sRequestCallback?.onRequestPermissionsResult(permissions, IntArray(0))
                 finish()
             }
-            .show()
+        }
     }
 
     companion object {
 
         const val KEY_RATIONALE = "KEY_RATIONALE"
         const val KEY_INPUT_REQUEST_TYPE = "KEY_INPUT_REQUEST_TYPE"
-        const val KEY_INPUT_PERMISSIONS_CODE = "KEY_INPUT_PERMISSIONS_CODE"
         const val KEY_INPUT_PERMISSIONS = "KEY_INPUT_PERMISSIONS"
     }
 }

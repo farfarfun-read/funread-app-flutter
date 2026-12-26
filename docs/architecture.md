@@ -599,8 +599,18 @@ WelcomeActivity 负责窗口、背景、桌面重复启动和原来的 600 毫�
 
 ## 阅读、来源和网页服务
 
-RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 负责点击与横滑，Android 只为当前分类及其相邻分类注册带版本和位置的通道，按名称和地址恢复选中项。菜单、纯文本、Markdown 和 HTML 文档由 Flutter 显示。帮助和更新说明共用可选择、可滚动的文档视图。Flutter 处理表格、内嵌图片和锚点，外部链接只向 Android 交付 HTTP、HTTPS 和邮件操作。文档禁止加载设备文件或应用资源。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图、原图缩放和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
+RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 负责点击与横滑，Android 只为当前分类及其相邻分类注册带版本和位置的通道，按名称和地址恢复选中项。菜单、纯文本、Markdown 和 HTML 文档由 Flutter 显示。帮助和更新说明共用可选择、可滚动的文档视图。Flutter 处理表格、内嵌图片和锚点，外部链接只向 Android 交付 HTTP、HTTPS 和邮件操作。文档禁止加载设备文件或应用资源。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
 
 SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
 
 局域网服务由 Android 提供 HTTP 和 WebSocket，Flutter Web 负责网页。旧 Vue 地址和上传页书签转到新客户端，离线帮助与 Android 共用 Markdown 原文。原版和修复启动顺序的 Vue 参考版只在 Actions 中从固定提交提取，不随应用发布。
+
+### 图片预览、授权和文件关联
+
+预览窗口复用图片缓存、书内文件和带来源的 Glide 加载。Android 的 PhotoView 只接收系统触摸事件、计算手势与滚动惯性，回弹和旋转边界使用 Rust。Flutter 的 PhotoPanel 按设备密度换算平移，在原图尺寸下绘制缩放画面和 GIF。图片只交付一次，手势帧只传六个矩阵分量。加载失败保留本地错误图或默认封面。
+
+授权理由复用 Flutter 确认窗口，用户接受后才进入系统授权。文件关联的等待动画复用加书窗口的 Flutter 画笔。净化编辑器的返回、保存、复制、粘贴和表单位于同一 Flutter 页面，保存仍校验编辑会话。音频操作按钮按目标尺寸取图。
+
+### 下载、导出、书源校验与播放
+
+Rust 按 UTF-16 行边界一次扫描整章图片，TXT 和 EPUB 复用行号和来源区间。分卷生成和 ZIP 写入共用进度函数。系统下载名会逐层检查百分号转义，保留字面加号，拒绝路径分隔符和方向控制字符。搜索与发现共用校验流程，Rust 根据开关及来源类型决定最深检查步骤。有声书开始、重播、过期请求和两类播放器回调由 Rust 决策，Media3 会话和通知继续由 Android 持有。

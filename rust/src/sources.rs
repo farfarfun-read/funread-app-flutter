@@ -101,6 +101,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkGroups(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_validationDepth(
+    _env: JNIEnv,
+    _object: JObject,
+    info: jboolean,
+    toc: jboolean,
+    content: jboolean,
+    source_type: jint,
+) -> jint {
+    validation_depth(info != 0, toc != 0, content != 0, source_type)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkTime(
     _env: JNIEnv,
     _object: JObject,

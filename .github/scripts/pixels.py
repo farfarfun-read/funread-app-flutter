@@ -3,12 +3,12 @@ from pathlib import Path
 import sys
 
 from PIL import Image, ImageChops
+from panels import reader_panels, panels
 
 root = Path(sys.argv[1])
 failures = []
-reader_panels = ("reader", "grid", "readerMenu", "readerBrowser", "readerChapter", "readerCloud", "readerCache", "readerSimulation", "auto", "pageAnimation", "imageStyle", "playback", "playbackTimer", "keys", "readerSearch", "readerStyle", "fontList", "systemFont", "readerIndent", "readerBackground", "readerStyleName", "readerSettings", "keepLight", "padding", "tips", "aloudConfig", "aloudEnabled", "aloudDisabled", "effective", "chapterEditor", "chapterTitle")
-screens = ("records", "bookmarks", "bookmarkEditor", "bookmarkEditorLater", "favorites", "rssHistory", "subscriptions", "cache", "exportType", "exportName", "exportCharset", "exportSection", "exportSectionReopened", "dictionary", "dictionaryLater", "dictEdit", "about", "update", "markdown", "crashes", "plainText", "textList", "photo", "photoZoom", "waitProgress", "lookup", "tocRules", "tocRulesLater", "tocEdit", "tocPicker", "sourceList", "changeBook", "changeChapter", "changeToc", "changeCover", "sourceLogin", "webLogin", "sourceGroups", "sourceGroupName", "pickSource", "rssList", "rssReading", "rssShelfLink", "rssReopened", "rssFavoriteEdit", "replaceList", "replaceEdit", "sourceEdit", "rssEdit", "sourceVariable", "rssVariable", "bookVariable", "urlOption", "ttsEditor", "serverEditor", "servers", "checkSource", "restoreIgnore", "backupSettings", "webDavDevice", "uploadRule", "coverConfig", "coverRule", "themes", "themeSettings", "iconPicker", "fontScale", "backgroundActions", "backgroundBlur", "themeName", "welcomeConfig", "welcomeImage", "cleanCache", "otherSettings", "languagePicker", "clearWebViewData", "shrinkDatabase", "localFiles", "remoteFiles", "fileManager", "filePicker", "fileActions", "qrScan", "manualPath", "folderPicker", "speechEngines", "speechEnginesLater", "audio", "audioTimer", "importSources", "importGroup", "importCode", "shelfLink", "openUrl", "deleteSource", "verification", "browser", "scopeGroups", "scopeSources", "searchHistory", "shelfManage", "bookGroups", "bookGroupSelect", "bookGroupEdit", "mangaInk", "mangaColor", "mangaFooter", "info", "chapters", *reader_panels, "edit", "edited")
-for screen in sys.argv[2:] or screens:
+
+for screen in sys.argv[2:] or " ".join(panels.values()).split():
     # The reader's first launch includes the touch guide. Later launches resume on page two.
     # The editor alternates between the old and renamed title each time it saves.
     for phase in ("repeat", "warm", "upgrade"):
@@ -23,7 +23,8 @@ for screen in sys.argv[2:] or screens:
             failures.append(f"{phase} missing or unreadable {screen}: {error}")
             continue
         if other.size != original.size:
-            raise ValueError(f"{screen} size changed from {original.size} to {other.size}")
+            failures.append(f"{phase} {screen} size changed from {original.size} to {other.size}")
+            continue
         diff = ImageChops.difference(original, other)
         diff.save(root / f"{phase}-{screen}-diff.png")
         r, g, b = diff.split()

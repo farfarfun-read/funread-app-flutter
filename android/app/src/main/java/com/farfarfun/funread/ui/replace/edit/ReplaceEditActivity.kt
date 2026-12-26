@@ -3,12 +3,8 @@ package com.farfarfun.funread.ui.replace.edit
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showHelp
@@ -49,22 +45,6 @@ class ReplaceEditActivity : ReplaceEditForm() {
         super.onNewIntent(intent)
         setIntent(intent)
         viewModel.initData(intent, ::upReplaceView)
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.replace_edit, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_save -> requestDraft(save = true)
-            R.id.menu_copy_rule -> requestDraft(save = false)
-            R.id.menu_paste_rule -> viewModel.pasteRule {
-                upReplaceView(it)
-            }
-        }
-        return true
     }
 
     override fun submit(rule: ReplaceRule, save: Boolean) {

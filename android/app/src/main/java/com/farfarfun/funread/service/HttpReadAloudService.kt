@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.PlaybackEvent
+import com.farfarfun.funread.api.playbackEvent
 import com.farfarfun.funread.api.SpeechAudio
 import com.farfarfun.funread.api.SpeechDownloads
 import com.farfarfun.funread.api.SpeechMove
@@ -311,24 +313,13 @@ class HttpReadAloudService : BaseReadAloudService(),
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
         if (batch == null || textChapter !== ReadBook.curTextChapter) return
-        when (playbackState) {
-            Player.STATE_IDLE -> {
-                // 空闲
-            }
-
-            Player.STATE_BUFFERING -> {
-                // 缓冲中
-            }
-
-            Player.STATE_READY -> {
-                // 准备好
-                if (pause) return
+        when (playbackEvent(playbackState, !pause)) {
+            PlaybackEvent.Wait, PlaybackEvent.Paused -> Unit
+            PlaybackEvent.Playing -> {
                 exoPlayer.play()
                 upPlayPos()
             }
-
-            Player.STATE_ENDED -> {
-                // 结束
+            PlaybackEvent.Ended -> {
                 playErrorNo = 0
                 moveSpeech(SpeechMove.HTTP_DONE)
                 exoPlayer.stop()
