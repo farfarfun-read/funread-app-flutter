@@ -26,7 +26,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
 import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
-import splitties.systemservices.inputMethodManager
 import androidx.core.view.updatePadding
 import java.lang.reflect.Field
 
@@ -44,12 +43,12 @@ val View.activity: AppCompatActivity?
     get() = getCompatActivity(context)
 
 fun View.hideSoftInput() = run {
-    inputMethodManager.hideSoftInputFromWindow(this.windowToken, 0)
+    context.requireSystemService<InputMethodManager>().hideSoftInputFromWindow(this.windowToken, 0)
 }
 
 fun EditText.showSoftInput() = run {
     requestFocus()
-    inputMethodManager.showSoftInput(this, InputMethodManager.RESULT_SHOWN)
+    context.requireSystemService<InputMethodManager>().showSoftInput(this, InputMethodManager.RESULT_SHOWN)
 }
 
 fun View.disableAutoFill() = run {

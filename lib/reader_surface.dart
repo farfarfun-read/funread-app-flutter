@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
@@ -17,7 +18,7 @@ class ReaderSurface extends StatefulWidget {
   State<ReaderSurface> createState() => _ReaderSurfaceState();
 }
 
-class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProviderStateMixin {
+class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateMixin {
   static const _channel = MethodChannel('funread/readerSurface');
   Map? _frame;
   int _font = 0;
@@ -30,6 +31,76 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
 
   late final _release = AnimationController(vsync: this);
   int? _turnId;
+
+  late final _scroll = createTicker(_scrollTick);
+  late final _automatic = createTicker(_autoTick);
+  final _progress = Float64List(3);
+  final _reveal = ValueNotifier(0);
+  int _lastTick = 0;
+  int _lastOffset = 0;
+  Timer? _ink;
+  List? _manual;
+  List? _paging;
+
+  void _syncMotion(Map data) {
+    final manual = data['scroll'] as List?;
+    if (!listEquals(manual, _manual)) {
+      _scroll.stop();
+      _lastOffset = 0;
+      _manual = manual;
+      if (manual != null) _scroll.start();
+    }
+
+    final paging = data['automatic'] as List?;
+    if (listEquals(paging, _paging)) return;
+    if (_paging?[1] != paging?[1]) {
+      _progress.fillRange(0, 3, 0);
+      _reveal.value = 0;
+    }
+    _paging = paging;
+    _ink?.cancel();
+    _automatic.stop();
+    _lastTick = 0;
+    if (paging == null) return;
+    // AutoPageState is shared with the Rust state machine.
+    if (paging[2] == 1) {
+      _automatic.start();
+    } else if (paging[2] == 3) {
+      _ink = Timer(Duration(seconds: paging[4]), () {
+        _channel.invokeMethod<void>('automatic', [paging.first, 0]);
+      });
+    }
+  }
+
+  void _autoTick(Duration elapsed) {
+    final paging = _paging!;
+    final delta = elapsed.inMilliseconds - _lastTick;
+    _lastTick = elapsed.inMilliseconds;
+    final scroll = paging[5] == true;
+    final done = autoPageStep(_progress, paging[3], paging[4], delta, scroll);
+    if (done) _automatic.stop();
+    if (!scroll) _reveal.value = _progress[2].toInt();
+    if (done || (scroll && _progress[1] > 0)) {
+      _channel.invokeMethod<void>('automatic', [paging.first, scroll ? _progress[1].toInt() : 0]);
+    }
+    _progress[1] = 0;
+  }
+
+  void _scrollTick(Duration elapsed) {
+    final manual = _manual!;
+    final duration = manual[1] as int;
+    final distance = manual[2] as int;
+    final t = duration <= 0 ? 1.0 : (elapsed.inMilliseconds / duration).clamp(0.0, 1.0);
+    final fling = manual[3] == true;
+    final offset = fling ? flingPixels(t, distance)
+        : (const Cubic(.22, 1, .36, 1).transform(t) * distance + .5).floor();
+    final done = t >= 1 || (fling && offset == distance);
+    if (done) _scroll.stop();
+    if (done || offset != _lastOffset) {
+      _lastOffset = offset;
+      _channel.invokeMethod<void>('scroll', [manual.first, offset, done]);
+    }
+  }
 
   void _syncRelease(Map? turn) {
     final release = turn?['release'] as List?;
@@ -101,6 +172,9 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (kDebugMode && call.method == 'motion') {
+        return [_paging?.first, _ink?.isActive == true, _automatic.isActive];
+      }
       if (kDebugMode && call.method == 'curlFrames') {
         return [for (final sample in call.arguments as List) curlGeometry(sample)];
       }
@@ -142,6 +216,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
         });
       }
       final font = data['font'] as int;
+      _syncMotion(data);
       _syncRelease(data['turn'] as Map?);
       setState(() => _frame = data);
       if (font == _font) return null;
@@ -166,6 +241,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _ink?.cancel();
+    _automatic.dispose();
+    _scroll.dispose();
+    _reveal.dispose();
     _release.dispose();
     _syncImages(const []);
     super.dispose();
@@ -216,7 +295,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
       body: data == null ? const SizedBox.expand() : CustomPaint(
-        painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release),
+        painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
         child: Stack(fit: StackFit.expand, children: [
           for (final handle in data['handles'] ?? const []) _handle(handle, scale),
         ]),
@@ -226,8 +305,9 @@ class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProvider
 }
 
 class ReaderTextPainter extends CustomPainter {
-  ReaderTextPainter(this.data, this.family, this.scale, this.images, this.imageRevision, this.release)
-      : super(repaint: release);
+  ReaderTextPainter(this.data, this.family, this.scale, this.images, this.imageRevision, this.release, this.reveal)
+      : super(repaint: Listenable.merge([release, reveal]));
+  final ValueListenable<int> reveal;
   final Animation<double> release;
   final Map data;
   final String family;
@@ -283,10 +363,9 @@ class ReaderTextPainter extends CustomPainter {
         () => _paintPage(canvas, size, data, 0), () => _paintPage(canvas, size, neighbor, 0));
       return;
     }
-    final reveal = turn['reveal'] as int?;
-    if (reveal != null) {
+    if (turn['reveal'] == true) {
       _paintPage(canvas, size, data, 0);
-      final bottom = reveal / scale;
+      final bottom = reveal.value / scale;
       canvas.save();
       canvas.clipRect(Rect.fromLTWH(0, 0, size.width, bottom));
       _paintPage(canvas, size, neighbor, 0);

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.constant
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -10,7 +11,6 @@ import com.farfarfun.funread.help.update.AppVariant
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import splitties.init.appCtx
 
 // Use the device calendar and timezone, with ASCII digits for scripted values and filenames.
 internal fun localTimestamp(pattern: String): (Long) -> String {

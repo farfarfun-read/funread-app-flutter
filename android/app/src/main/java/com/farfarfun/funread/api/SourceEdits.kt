@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
@@ -12,7 +13,6 @@ import com.farfarfun.funread.help.source.clearExploreKindsCache
 import com.farfarfun.funread.help.source.removeSortCache
 import com.farfarfun.funread.model.SharedJsScope
 import kotlinx.coroutines.CancellationException
-import splitties.init.appCtx
 
 internal fun editorSourceGroups() = appDb.bookSourceDao.allGroups()
 internal fun editedBookSource(key: String) = appDb.bookSourceDao.getBookSource(key)

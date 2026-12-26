@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.appDb
@@ -13,7 +14,6 @@ import com.farfarfun.funread.utils.toastOnUi
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import splitties.init.appCtx
 
 // One ordered query supplies both lists. A chapter keeps the same snapshot through title removal,
 // replacement and reattaching the heading, even if a rule is edited in another window.

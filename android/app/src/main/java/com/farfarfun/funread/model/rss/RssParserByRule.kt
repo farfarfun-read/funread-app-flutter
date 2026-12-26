@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.rss
 
+import com.farfarfun.funread.appCtx
 import androidx.annotation.Keep
 import com.farfarfun.funread.api.sourceListRule
 import com.farfarfun.funread.R
@@ -12,7 +13,6 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutin
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setRuleData
 import com.farfarfun.funread.model.analyzeRule.RuleData
 import com.farfarfun.funread.utils.NetworkUtils
-import splitties.init.appCtx
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 

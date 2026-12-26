@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.book
 
+import com.farfarfun.funread.appCtx
 import android.os.Build
 import com.farfarfun.funread.api.ContentRules
 import com.farfarfun.funread.api.applyToReading
@@ -12,7 +13,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 import java.lang.ref.WeakReference
 
 class ContentProcessor private constructor(

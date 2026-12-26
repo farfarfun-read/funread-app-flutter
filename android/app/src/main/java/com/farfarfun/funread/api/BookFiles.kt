@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern.FileKind
@@ -34,7 +35,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 
 internal class WebFile(val bookUrl: String, val url: String, val name: String) {
     val kind = fileKind(name)

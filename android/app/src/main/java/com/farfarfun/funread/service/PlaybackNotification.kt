@@ -1,5 +1,8 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
+import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -12,7 +15,6 @@ import com.farfarfun.funread.constant.AppLog
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import splitties.systemservices.notificationManager
 
 // Session state and artwork are updated on the main thread. Coalesce callbacks before posting
 // so a slower notification for the previous chapter cannot replace the current controls.
@@ -53,7 +55,7 @@ internal class PlaybackNotification(
         pending?.cancel()
         pending = service.lifecycleScope.launch(Main) {
             try {
-                notificationManager.notify(id, build().build())
+                appCtx.requireSystemService<NotificationManager>().notify(id, build().build())
             } catch (error: Exception) {
                 AppLog.put("更新播放通知出错", error, true)
             }
@@ -65,6 +67,6 @@ internal class PlaybackNotification(
         closed = true
         pending?.cancel()
         pending = null
-        notificationManager.cancel(id)
+        appCtx.requireSystemService<NotificationManager>().cancel(id)
     }
 }

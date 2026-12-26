@@ -1,11 +1,11 @@
 package com.farfarfun.funread.ui.book.search
 
+import com.farfarfun.funread.appCtx
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.AppConfig
-import splitties.init.appCtx
 
 class SearchScope(scope: String) {
     // Identity distinguishes two separate choices of the same scope.

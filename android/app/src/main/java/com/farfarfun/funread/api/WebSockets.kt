@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
@@ -14,7 +15,6 @@ import com.farfarfun.funread.web.webDebugFrame
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 
 private const val SEARCH_FINISH = "Search finish"
 private const val DEBUG_FINISH = "调试结束"

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.config
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.os.Bundle
 import android.view.View
@@ -37,7 +38,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 
 class BackupConfigFragment : SettingsFragment(R.xml.pref_config_backup, R.string.backup_restore) {
 

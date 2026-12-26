@@ -1,11 +1,11 @@
 package com.farfarfun.funread.help.storage
 
+import com.farfarfun.funread.appCtx
 import android.content.SharedPreferences
 import android.util.Xml
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import org.xmlpull.v1.XmlPullParser
-import splitties.init.appCtx
 import java.io.File
 
 // Keep the SharedPreferences wire format without redirecting the application's preferences directory.

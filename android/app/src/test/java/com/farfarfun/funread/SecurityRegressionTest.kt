@@ -71,6 +71,8 @@ class SecurityRegressionTest {
         assertFalse(RhinoClassShutter.visibleToScripts("org.mozilla.javascript.NativeJavaClass"))
         assertFalse(RhinoClassShutter.visibleToScripts("sun.reflect.Reflection"))
         assertFalse(RhinoClassShutter.visibleToScripts("java.nio.file.spi.FileSystemProvider"))
+        assertFalse(RhinoClassShutter.visibleToScripts("com.farfarfun.funread.AppKt"))
+        assertFalse(RhinoClassShutter.visibleToScripts("com.farfarfun.funread.utils.EventBusExtensionsKt"))
         assertFalse(RhinoClassShutter.visibleToScripts("com.farfarfun.funread.utils.FileUtils"))
         assertFalse(RhinoClassShutter.visibleToScripts("com.farfarfun.funread.help.AppWebDav"))
         assertFalse(RhinoClassShutter.visibleToScripts("com.farfarfun.funread.help.config.LocalConfig"))

@@ -1,10 +1,10 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.utils.putPrefInt
-import splitties.init.appCtx
 
 internal fun numberSetting(key: String) = with(AppConfig) {
     when (key) {

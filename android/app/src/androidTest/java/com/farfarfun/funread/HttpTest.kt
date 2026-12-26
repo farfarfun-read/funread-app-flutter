@@ -10,8 +10,6 @@ import com.farfarfun.funread.utils.runOnUI
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
-import splitties.init.appCtx
-import splitties.systemservices.downloadManager
 
 class HttpTest {
 
@@ -22,7 +20,7 @@ class HttpTest {
 
     private fun webViewDownloadTest() {
         runOnUI {
-            val webView = WebView(appCtx)
+            val webView = WebView(fixtureApp)
             val settings = webView.settings
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -38,6 +36,7 @@ class HttpTest {
     }
 
     private fun downloadManagerTest() {
+        val downloadManager = checkNotNull(fixtureApp.getSystemService(DownloadManager::class.java))
         runBlocking {
             val request =
                 DownloadManager.Request(Uri.parse("https://example.com/test.bin"))
@@ -60,15 +59,15 @@ class HttpTest {
                         val progress = cursor.getInt(progressIndex)
                         val max = cursor.getInt(fileSizeIndex)
                         val status = when (cursor.getInt(statusIndex)) {
-                            DownloadManager.STATUS_PAUSED -> appCtx.getString(R.string.pause)
-                            DownloadManager.STATUS_PENDING -> appCtx.getString(R.string.wait_download)
-                            DownloadManager.STATUS_RUNNING -> appCtx.getString(R.string.downloading)
+                            DownloadManager.STATUS_PAUSED -> fixtureApp.getString(R.string.pause)
+                            DownloadManager.STATUS_PENDING -> fixtureApp.getString(R.string.wait_download)
+                            DownloadManager.STATUS_RUNNING -> fixtureApp.getString(R.string.downloading)
                             DownloadManager.STATUS_SUCCESSFUL -> {
-                                appCtx.getString(R.string.download_success)
+                                fixtureApp.getString(R.string.download_success)
                             }
 
-                            DownloadManager.STATUS_FAILED -> appCtx.getString(R.string.download_error)
-                            else -> appCtx.getString(R.string.unknown_state)
+                            DownloadManager.STATUS_FAILED -> fixtureApp.getString(R.string.download_error)
+                            else -> fixtureApp.getString(R.string.unknown_state)
                         }
                         print(status)
                         delay(1000)

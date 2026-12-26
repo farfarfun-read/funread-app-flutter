@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.util.AtomicFile
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.utils.MD5Utils
@@ -7,7 +8,6 @@ import com.farfarfun.funread.utils.externalFiles
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 import java.io.File
 import java.io.FileNotFoundException
 

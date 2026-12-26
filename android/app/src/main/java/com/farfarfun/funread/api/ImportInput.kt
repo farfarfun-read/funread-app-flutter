@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
@@ -22,7 +23,6 @@ import com.google.gson.stream.JsonToken
 import java.io.InputStream
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 
 internal suspend fun importResponse(address: String) = okHttpClient.newCallResponseBody {
     val suffix = "#requestWithoutUA"

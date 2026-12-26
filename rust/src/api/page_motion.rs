@@ -113,6 +113,59 @@ pub(crate) fn curl_y(height: i32, start: f32, y: f32, direction: i32) -> f32 {
     }
 }
 
+// Android Scroller uses the same physical scale for every density, then clips the destination.
+pub(crate) fn fling(y: i32, velocity: i32, height: i32, density: f32, friction: f32) -> [i32; 2] {
+    let scale = friction * (9.80665_f32 * 39.37 * (density * 160.0) * 0.84);
+    if velocity == 0 || scale <= 0.0 || height <= 0 {
+        return [0, 0];
+    }
+    let rate = (0.78_f64.ln() / 0.9_f64.ln()) as f32 as f64;
+    let exponent = ((0.35 * (velocity as f32).abs() / scale) as f64).ln() / (rate - 1.0);
+    let duration = (1000.0 * exponent.exp()) as i32;
+    let distance = scale as f64 * (rate * exponent).exp() * velocity.signum() as f64;
+    let limit = height.saturating_mul(10);
+    let end = y
+        .saturating_add((distance + 0.5).floor() as i32)
+        .clamp(-limit, limit);
+    [duration, end.saturating_sub(y)]
+}
+
+pub(crate) fn fling_pixels(time: f32, distance: i32) -> i32 {
+    // Sample the platform's cubic fling at each percent before interpolating between samples.
+    static POSITIONS: std::sync::LazyLock<[f32; 101]> = std::sync::LazyLock::new(|| {
+        let mut left = 0.0_f32;
+        std::array::from_fn(|i| {
+            if i == 100 {
+                return 1.0;
+            }
+            let mut right = 1.0;
+            let target = i as f32 / 100.0;
+            loop {
+                let t = left + (right - left) * 0.5;
+                let blend = 3.0 * t * (1.0 - t);
+                let time = blend * ((1.0 - t) * 0.175 + t * (1.0 - (1.0 - 0.35))) + t * t * t;
+                if (time - target).abs() < 1.0e-5 {
+                    break blend * ((1.0 - t) * 0.5 + t) + t * t * t;
+                }
+                if time > target {
+                    right = t;
+                } else {
+                    left = t;
+                }
+            }
+        })
+    });
+    let i = (time * 100.0) as usize;
+    if i >= 100 {
+        return distance;
+    }
+    let start = i as f32 / 100.0;
+    let end = (i + 1) as f32 / 100.0;
+    let slope = (POSITIONS[i + 1] - POSITIONS[i]) / (end - start);
+    let progress = POSITIONS[i] + (time - start) * slope;
+    (progress * distance as f32 + 0.5).floor() as i32
+}
+
 pub(crate) fn scroll_offset(
     forward: bool,
     full_page: bool,
@@ -359,6 +412,24 @@ mod tests {
         );
         assert_eq!(turn_layers(300, 301.0, false, true), Some([0.0, 0.0, -1.0]));
         assert_eq!(turn_layers(300, 40.0, true, true), None);
+    }
+
+    #[test]
+    fn fling_respects_density_boundaries_and_rounding_in_both_directions() {
+        assert_eq!(fling(30, 0, 640, 1., 0.015), [0, 0]);
+        for velocity in [-10000, -800, 800, 10000] {
+            let [ms, dy] = fling(20, velocity, 640, 1., 0.015);
+            assert!(ms > 0 && dy.signum() == velocity.signum());
+            assert!((-6400..=6400).contains(&(dy + 20)));
+            assert!(fling(20, velocity, 640, 2., 0.015)[0] < ms);
+            let mut last = 0;
+            for tick in 0..=ms {
+                let next = fling_pixels(tick as f32 / ms as f32, dy);
+                assert!(next.abs() >= last);
+                last = next.abs();
+            }
+            assert_eq!(last, dy.abs());
+        }
     }
 
     #[test]

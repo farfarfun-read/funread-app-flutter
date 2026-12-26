@@ -1,10 +1,10 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RuleSub
 import java.util.concurrent.Callable
-import splitties.init.appCtx
 
 internal fun ruleSubscriptionChanges() = appDb.ruleSubDao.flowAll()
 internal fun ruleSubscriptions() = appDb.ruleSubDao.all

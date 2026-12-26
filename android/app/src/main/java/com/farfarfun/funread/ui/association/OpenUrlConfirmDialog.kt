@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.association
 
+import com.farfarfun.funread.appCtx
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -7,7 +8,6 @@ import androidx.core.net.toUri
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 class OpenUrlConfirmDialog() : OpenUrlPrompt() {
 

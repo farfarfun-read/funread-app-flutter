@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.resolveSearchSources
 import com.farfarfun.funread.api.searchSource
 import com.farfarfun.funread.api.storeSearchResults
@@ -25,7 +26,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import splitties.init.appCtx
 
 class SearchModel(private val scope: CoroutineScope, private val callBack: CallBack) {
     private class Request(val id: Long, val key: String, val scope: SearchScope) {

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.web
 
+import com.farfarfun.funread.appCtx
 import android.graphics.Bitmap
 import androidx.annotation.Keep
 import com.farfarfun.funread.api.webRead
@@ -16,7 +17,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import splitties.init.appCtx
 import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
 import java.io.OutputStream

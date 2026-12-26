@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.http
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.net.http.SslError
 import android.os.Handler
@@ -23,7 +24,6 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import splitties.init.appCtx
 import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException

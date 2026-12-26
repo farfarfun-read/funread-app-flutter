@@ -1,5 +1,6 @@
 package com.farfarfun.funread.data
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.icu.text.Collator
 import com.farfarfun.funread.data.dao.*
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.json.JSONArray
-import splitties.init.appCtx
 import java.util.Locale
 import java.util.concurrent.Callable
 

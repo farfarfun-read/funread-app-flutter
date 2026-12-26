@@ -1,11 +1,11 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.farfarfun.funread.R
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 @Suppress("unused")
 object IntentHelp {

@@ -1,9 +1,9 @@
 package com.farfarfun.funread.help.config
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.tipLayout
-import splitties.init.appCtx
 
 @Suppress("ConstPropertyName")
 object ReadTipConfig {

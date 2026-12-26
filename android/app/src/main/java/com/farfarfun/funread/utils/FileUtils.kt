@@ -1,7 +1,7 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.webkit.MimeTypeMap
-import splitties.init.appCtx
 import java.io.File
 import java.io.IOException
 

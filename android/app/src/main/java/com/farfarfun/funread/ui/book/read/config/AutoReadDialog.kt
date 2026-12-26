@@ -88,6 +88,7 @@ class AutoReadDialog : ReaderBottomDialog(129) {
             when (call.method) {
                 "speed" -> {
                     ReadBookConfig.autoReadSpeed = (call.arguments as Int).coerceIn(1, 120)
+                    reader.findViewById<View>(R.id.read_view)?.invalidate()
                     dialog.updateSpeechRate()
                 }
                 "menu" -> {

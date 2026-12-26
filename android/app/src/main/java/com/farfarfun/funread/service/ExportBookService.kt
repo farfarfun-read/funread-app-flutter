@@ -1,5 +1,8 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
+import android.app.NotificationManager
 import com.farfarfun.funread.api.ExportConfig
 import com.farfarfun.funread.api.exportBook
 import android.annotation.SuppressLint
@@ -24,8 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
-import splitties.systemservices.notificationManager
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -69,7 +70,7 @@ class ExportBookService : BaseService() {
 
             IntentAction.stop -> {
                 exportJob?.cancel()
-                notificationManager.cancel(NotificationId.ExportBook)
+                appCtx.requireSystemService<NotificationManager>().cancel(NotificationId.ExportBook)
                 stopSelf()
             }
         }
@@ -114,7 +115,7 @@ class ExportBookService : BaseService() {
                 servicePendingIntent<ExportBookService>(IntentAction.stop)
             )
         }
-        notificationManager.notify(NotificationId.ExportBook, notification.build())
+        appCtx.requireSystemService<NotificationManager>().notify(NotificationId.ExportBook, notification.build())
     }
 
     private fun export() {

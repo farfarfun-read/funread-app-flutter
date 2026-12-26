@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.markProgressSynced
@@ -24,7 +25,6 @@ import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
-import splitties.init.appCtx
 import java.io.File
 
 /**

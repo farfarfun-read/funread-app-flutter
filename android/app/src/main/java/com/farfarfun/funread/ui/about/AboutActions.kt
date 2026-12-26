@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.about
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.fragment.app.DialogFragment
@@ -27,7 +28,6 @@ import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.sendMail
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.delay
-import splitties.init.appCtx
 import java.io.File
 
 internal class AboutActions(

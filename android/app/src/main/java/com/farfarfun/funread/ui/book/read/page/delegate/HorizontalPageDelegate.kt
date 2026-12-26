@@ -16,10 +16,6 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
     private var cornerY = 1
     private var release: List<Number>? = null
 
-    private companion object {
-        var sequence = 0L
-    }
-
     override fun onTouch(event: MotionEvent) {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -106,7 +102,7 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
             finish()
             return
         }
-        release = listOf(++sequence, duration, touchX.toInt(), touchY.toInt(), delta[0], delta[1], startX)
+        release = listOf(++PageDelegate.sequence, duration, touchX.toInt(), touchY.toInt(), delta[0], delta[1], startX)
         isStarted = true
         isRunning = true
         readView.invalidate()

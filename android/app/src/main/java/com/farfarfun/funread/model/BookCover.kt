@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -20,7 +21,6 @@ import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import kotlinx.coroutines.currentCoroutineContext
-import splitties.init.appCtx
 import java.io.File
 
 @Keep

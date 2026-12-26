@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.sourceLines
 import com.farfarfun.funread.api.sourcePages
 import com.farfarfun.funread.R
@@ -17,7 +18,6 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setNextChap
 import com.farfarfun.funread.utils.HtmlFormatter
 import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.utils.unescapeHtml4
-import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
 
 /**

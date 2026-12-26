@@ -1141,6 +1141,7 @@ class ReaderScreensTest {
 
     @Test
     fun resumeAudio() {
+        checkServiceEvents()
         checkBookVariables()
         checkReaderProgressWrites()
         audioFixture {}

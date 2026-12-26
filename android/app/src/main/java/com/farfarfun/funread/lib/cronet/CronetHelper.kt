@@ -3,6 +3,7 @@
 
 package com.farfarfun.funread.lib.cronet
 
+import com.farfarfun.funread.appCtx
 import androidx.annotation.Keep
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.http.CookieManager.cookieJarHeader
@@ -17,7 +18,6 @@ import org.chromium.net.ExperimentalCronetEngine
 import org.chromium.net.UploadDataProvider
 import org.chromium.net.UrlRequest
 import org.json.JSONObject
-import splitties.init.appCtx
 
 internal const val BUFFER_SIZE = 32 * 1024
 

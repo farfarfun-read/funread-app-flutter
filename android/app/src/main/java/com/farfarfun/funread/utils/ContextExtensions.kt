@@ -2,6 +2,8 @@
 
 package com.farfarfun.funread.utils
 
+import android.app.UiModeManager
+import android.content.ClipboardManager
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.PendingIntent
@@ -44,9 +46,6 @@ import com.farfarfun.funread.help.IntentHelp
 import com.farfarfun.funread.ui.book.audio.AudioPlayActivity
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
-import splitties.systemservices.clipboardManager
-import splitties.systemservices.connectivityManager
-import splitties.systemservices.uiModeManager
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.exitProcess
@@ -155,6 +154,8 @@ fun Context.startForegroundServiceCompat(intent: Intent) {
         ContextCompat.startForegroundService(this, intent)
     }
 }
+
+inline fun <reified T : Any> Context.requireSystemService(): T = checkNotNull(getSystemService(T::class.java))
 
 val Context.defaultSharedPreferences: SharedPreferences
     get() = getSharedPreferences("${packageName}_preferences", Context.MODE_PRIVATE)
@@ -306,12 +307,12 @@ fun Context.shareWithQr(
 
 fun Context.sendToClip(text: String) {
     val clipData = ClipData.newPlainText(null, text)
-    clipboardManager.setPrimaryClip(clipData)
+    this.requireSystemService<ClipboardManager>().setPrimaryClip(clipData)
     longToastOnUi(R.string.copy_complete)
 }
 
 fun Context.getClipText(): String? {
-    clipboardManager.primaryClip?.let {
+    this.requireSystemService<ClipboardManager>().primaryClip?.let {
         if (it.itemCount > 0) {
             return it.getItemAt(0).text.toString().trim()
         }
@@ -384,7 +385,7 @@ fun Context.openFileUri(uri: Uri, type: String? = null) {
 val Context.isWifiConnect: Boolean
     @SuppressLint("MissingPermission")
     get() {
-        val info = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI)
+        val info = this.requireSystemService<ConnectivityManager>().getNetworkInfo(ConnectivityManager.TYPE_WIFI)
         return info?.isConnected == true
     }
 
@@ -394,7 +395,7 @@ val Context.isPad: Boolean
     }
 
 val Context.isTv: Boolean
-    get() = uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    get() = this.requireSystemService<UiModeManager>().currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 
 val Context.channel: String
     get() {

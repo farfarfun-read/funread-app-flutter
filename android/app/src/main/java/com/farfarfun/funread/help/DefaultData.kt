@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.data.entities.RssSource
@@ -10,7 +11,6 @@ import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
-import splitties.init.appCtx
 
 object DefaultData {
 

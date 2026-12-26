@@ -1,11 +1,11 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.AppPattern.fileKind
 import com.farfarfun.funread.utils.compress.LibArchiveUtils
-import splitties.init.appCtx
 import java.io.File
 
 /* 自动判断压缩文件后缀 然后再调用具体的实现 */

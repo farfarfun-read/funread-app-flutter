@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.exoplayer
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -22,7 +23,6 @@ import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.externalCache
 import okhttp3.CacheControl
-import splitties.init.appCtx
 import java.io.File
 import java.util.concurrent.TimeUnit
 

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.appCtx
 import android.text.TextUtils
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
@@ -15,7 +16,6 @@ import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.StringUtils.wordCountFormat
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
 
 

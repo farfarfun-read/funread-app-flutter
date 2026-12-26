@@ -2,6 +2,7 @@
 
 package com.farfarfun.funread.utils
 
+import android.view.LayoutInflater
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
@@ -9,7 +10,6 @@ import androidx.fragment.app.Fragment
 import com.farfarfun.funread.databinding.ViewToastBinding
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
-import splitties.systemservices.layoutInflater
 
 private var toast: Toast? = null
 
@@ -25,7 +25,7 @@ fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT
             toast?.cancel()
             toast = Toast(this)
             val isLight = ColorUtils.isColorLight(bottomBackground)
-            ViewToastBinding.inflate(layoutInflater).run {
+            ViewToastBinding.inflate(LayoutInflater.from(this)).run {
                 toast?.view = root
                 cvToast.setCardBackgroundColor(bottomBackground)
                 tvText.setTextColor(getPrimaryTextColor(isLight))

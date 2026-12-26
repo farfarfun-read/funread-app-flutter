@@ -35,6 +35,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import android.os.Bundle
+import com.farfarfun.funread.model.NativeCore
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -1068,27 +1069,52 @@ class UpgradeParityTest {
         }
     }
 
-    private fun checkInkTimer(activity: ReadBookActivity) {
-        if (android.os.Build.VERSION.SDK_INT < 29) return
-        val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
-        val pager = view.autoPager
-        val handler = checkNotNull(view.handler)
+    private fun checkInkTimer(scenario: ActivityScenario<ReadBookActivity>) {
         val ink = AppConfig.isEInkMode
-        check(!pager.isRunning)
+        val context = instrumentation.targetContext
+        val density = context.resources.displayMetrics.density
+        for (velocity in listOf(-18000, -2500, -52, 0, 53, 2048, 19000)) {
+            val reference = android.widget.Scroller(context)
+            reference.fling(0, 125, 0, velocity, 0, 0, -6400, 6400)
+            val result = checkNotNull(NativeCore.readerFling(125, velocity, 640, density,
+                android.view.ViewConfiguration.getScrollFriction()))
+            assertEquals(reference.duration, result[0])
+            assertEquals(reference.finalY, 125 + result[1])
+        }
+        fun change(running: Boolean, timer: Boolean, action: (com.farfarfun.funread.ui.book.read.page.AutoPager) -> Unit) {
+            var revision: Int? = null
+            scenario.onActivity { activity ->
+                val pager = checkNotNull(activity.findViewById<ReadView>(R.id.read_view)).autoPager
+                action(pager)
+                assertEquals(running, pager.isRunning)
+                if (running) revision = pager.revision
+            }
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            do {
+                val result = java.util.concurrent.CompletableFuture<List<*>>()
+                scenario.onActivity { activity ->
+                    val pane = checkNotNull(activity.supportFragmentManager.findFragmentById(R.id.read_view))
+                    inspectFlutter(pane, "readerSurface", "motion", null, result)
+                }
+                val status = result.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                if (status.first() == revision) {
+                    assertEquals(listOf(revision, timer, false), status)
+                    return
+                }
+                SystemClock.sleep(30)
+            } while (SystemClock.elapsedRealtime() < deadline)
+            error("Flutter timer did not reach revision " + revision)
+        }
         try {
             AppConfig.isEInkMode = true
-            pager.start()
-            check(handler.hasCallbacks(pager))
-            pager.pause()
-            pager.reset()
-            check(pager.isRunning && !handler.hasCallbacks(pager))
-            pager.resume()
-            check(handler.hasCallbacks(pager))
-            pager.stop()
-            pager.resume()
-            check(!pager.isRunning && !handler.hasCallbacks(pager))
+            change(true, true) { check(!it.isRunning); it.start() }
+            change(true, false) { it.pause(); it.reset() }
+            change(true, true) { it.resume() }
+            change(false, false) { it.stop(); it.resume() }
         } finally {
-            pager.stop()
+            scenario.onActivity { activity ->
+                checkNotNull(activity.findViewById<ReadView>(R.id.read_view)).autoPager.stop()
+            }
             AppConfig.isEInkMode = ink
         }
     }
@@ -1408,7 +1434,7 @@ class UpgradeParityTest {
                 val prefs = context.defaultSharedPreferences
                 pageKeys(it)
                 hardwareTurns(it)
-                if (phase == "upgrade") it.onActivity { activity -> checkInkTimer(activity) }
+                if (phase == "upgrade") checkInkTimer(it)
                 val auto = AutoReadDialog()
                 it.onActivity { activity -> auto.show(activity.supportFragmentManager, "auto") }
                 expectVisible(context.getString(R.string.auto_page_speed), context.getString(R.string.stop))

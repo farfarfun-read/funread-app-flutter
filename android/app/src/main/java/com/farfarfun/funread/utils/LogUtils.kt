@@ -2,6 +2,7 @@
 
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
@@ -11,7 +12,6 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.globalExecutor
-import splitties.init.appCtx
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.logging.FileHandler

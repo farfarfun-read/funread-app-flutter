@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.file
 
+import com.farfarfun.funread.appCtx
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -25,7 +26,6 @@ import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import splitties.init.appCtx
 import java.io.File
 
 class HandleFileActivity :

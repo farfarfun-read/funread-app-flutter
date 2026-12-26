@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
@@ -31,7 +32,6 @@ import com.farfarfun.funread.utils.GSON
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import splitties.init.appCtx
 import java.nio.charset.Charset
 import kotlin.coroutines.coroutineContext
 import com.farfarfun.funread.utils.normalizeFileName

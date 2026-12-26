@@ -1,5 +1,7 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
 import android.content.Context
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -11,7 +13,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.focusAction
-import splitties.systemservices.audioManager
 
 object MediaHelp {
 
@@ -57,7 +58,7 @@ object MediaHelp {
      * @return 音频焦点
      */
     fun requestFocus(focusRequest: AudioFocusRequestCompat): Boolean {
-        val request = AudioManagerCompat.requestAudioFocus(audioManager, focusRequest)
+        val request = AudioManagerCompat.requestAudioFocus(appCtx.requireSystemService<AudioManager>(), focusRequest)
         return request == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 

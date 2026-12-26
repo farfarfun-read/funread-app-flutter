@@ -24,7 +24,6 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import splitties.init.appCtx
 import java.util.concurrent.TimeUnit
 
 @SuppressLint("UnsafeOptInUsageError")
@@ -51,7 +50,7 @@ private fun checkSpeechDownloads(audio: SpeechAudio) {
     check(runCatching { source.open(spec.setPosition(4).build()) }.exceptionOrNull() is EOFException)
     source.close()
     check(closed == 4)
-    val folder = File(appCtx.cacheDir, "ci-speech-${System.nanoTime()}")
+    val folder = File(fixtureApp.cacheDir, "ci-speech-${System.nanoTime()}")
     check(folder.mkdir())
     try {
         val downloads = SpeechDownloads(audio, folder) { bytes.inputStream() }
@@ -81,7 +80,7 @@ internal fun checkSpeechEngines() {
         header = "X-Test: private", enabledCookieJar = true, jsLib = "var x=1", concurrentRate = null)
     val other = first.copy(id = 4611686018427387132L)
     val system = GSON.toJson(SelectItem("系统默认", ""))
-    val prefs = appCtx.defaultSharedPreferences
+    val prefs = fixtureApp.defaultSharedPreferences
     val initial = prefs.all
     fun stored() = checkNotNull(books.getBook(key))
     check(!books.has(key) && books.getBook(book.name, book.author) == null)

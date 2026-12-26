@@ -1,12 +1,12 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
 import com.farfarfun.funread.R
 import com.farfarfun.funread.ui.welcome.*
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 /**
  * Created by GKF on 2018/2/27.

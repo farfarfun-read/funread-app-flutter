@@ -1,9 +1,9 @@
 package com.farfarfun.funread.help.config
 
+import com.farfarfun.funread.appCtx
 import android.content.Context.MODE_PRIVATE
 import androidx.core.content.edit
 import com.farfarfun.funread.model.sourceScore
-import splitties.init.appCtx
 
 object SourceConfig {
     private val sp = appCtx.getSharedPreferences("SourceConfig", MODE_PRIVATE)

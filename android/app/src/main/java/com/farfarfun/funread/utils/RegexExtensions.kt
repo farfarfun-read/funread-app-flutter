@@ -1,5 +1,6 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.exception.RegexTimeoutException
@@ -12,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
-import splitties.init.appCtx
 import java.util.regex.Matcher
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException

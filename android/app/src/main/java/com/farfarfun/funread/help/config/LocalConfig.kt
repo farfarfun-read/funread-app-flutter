@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.config
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -8,7 +9,6 @@ import com.farfarfun.funread.utils.putBoolean
 import com.farfarfun.funread.utils.putLong
 import com.farfarfun.funread.utils.putString
 import com.farfarfun.funread.utils.remove
-import splitties.init.appCtx
 
 @Suppress("ConstPropertyName")
 object LocalConfig : SharedPreferences

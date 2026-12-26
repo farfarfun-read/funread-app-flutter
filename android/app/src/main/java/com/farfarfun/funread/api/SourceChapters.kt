@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -14,7 +15,6 @@ import com.farfarfun.funread.model.webBook.uniqueByUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 
 /** The source may list the newest chapter first, independently of the reader's reverse setting. */
 internal suspend fun sourceDirectory(

@@ -9,15 +9,14 @@ import com.farfarfun.funread.help.storage.readPreferences
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import kotlinx.coroutines.Job
-import splitties.init.appCtx
 import java.io.File
 import kotlin.coroutines.EmptyCoroutineContext
 
 internal fun checkBackupFailures() {
-    val dir = File(appCtx.cacheDir, "backup-test-${System.nanoTime()}")
+    val dir = File(fixtureApp.cacheDir, "backup-test-${System.nanoTime()}")
     check(dir.mkdir())
     val key = "ciBackup-${dir.name}"
-    val prefs = appCtx.defaultSharedPreferences
+    val prefs = fixtureApp.defaultSharedPreferences
     val book = Book(bookUrl = "https://backup.invalid/$key", origin = "https://backup.invalid", name = key, author = "Fixture")
     val records = appDb.bookDao
     try {

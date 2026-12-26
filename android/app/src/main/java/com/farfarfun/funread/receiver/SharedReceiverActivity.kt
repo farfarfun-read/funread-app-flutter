@@ -1,5 +1,6 @@
 package com.farfarfun.funread.receiver
 
+import com.farfarfun.funread.appCtx
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -7,7 +8,6 @@ import com.farfarfun.funread.ui.association.shareHasLink
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.utils.startActivity
-import splitties.init.appCtx
 
 class SharedReceiverActivity : AppCompatActivity() {
 

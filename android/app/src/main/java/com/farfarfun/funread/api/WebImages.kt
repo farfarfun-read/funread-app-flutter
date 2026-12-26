@@ -1,12 +1,12 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ImageProvider
-import splitties.init.appCtx
 import java.io.File
 import java.util.WeakHashMap
 import kotlinx.coroutines.CancellationException

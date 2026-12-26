@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.PagePreview
 import com.farfarfun.funread.api.pageAvailable
@@ -9,7 +10,6 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
 import com.farfarfun.funread.ui.book.read.page.api.PageFactory
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
-import splitties.init.appCtx
 
 class TextPageFactory(dataSource: DataSource) : PageFactory<TextPage>(dataSource) {
 

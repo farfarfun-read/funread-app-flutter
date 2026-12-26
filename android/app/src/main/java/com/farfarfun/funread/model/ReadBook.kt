@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.ReaderSession
 import com.farfarfun.funread.api.sameContentSource
 import com.farfarfun.funread.api.readerChapter
@@ -57,7 +58,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 import java.util.concurrent.ConcurrentHashMap
 
 

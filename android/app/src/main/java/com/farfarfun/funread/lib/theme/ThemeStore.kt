@@ -1,5 +1,6 @@
 package com.farfarfun.funread.lib.theme
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
@@ -11,7 +12,6 @@ import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.LogUtils
-import splitties.init.appCtx
 
 /**
  * @author Aidan Follestad (afollestad), Karim Abou Zeid (kabouzeid)

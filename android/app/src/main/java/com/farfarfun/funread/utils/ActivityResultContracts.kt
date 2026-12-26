@@ -1,5 +1,6 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
-import splitties.init.appCtx
 
 fun <T> ActivityResultLauncher<T?>.launch() {
     launch(null)

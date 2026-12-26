@@ -1,9 +1,9 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.book.BookHelp
-import splitties.init.appCtx
 import java.io.File
 import java.util.concurrent.TimeUnit
 

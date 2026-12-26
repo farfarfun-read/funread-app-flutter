@@ -10,6 +10,10 @@ import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 
 abstract class PageDelegate(protected val readView: ReadView) {
 
+    companion object {
+        internal var sequence = 0L
+    }
+
     //起始点
     protected val startX: Float get() = readView.startX
     protected val startY: Float get() = readView.startY
@@ -48,8 +52,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
         viewWidth = width
         viewHeight = height
     }
-
-    open fun computeScroll() = Unit
 
     open fun onScroll() = Unit
 

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -23,7 +24,6 @@ import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.runOnUI
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.writeText
-import splitties.init.appCtx
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat

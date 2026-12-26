@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.source
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.SourceVerification
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -8,7 +9,6 @@ import com.farfarfun.funread.ui.browser.WebViewActivity
 import com.farfarfun.funread.utils.isMainThread
 import com.farfarfun.funread.utils.startActivity
 import com.script.rhino.rhinoContextOrNull
-import splitties.init.appCtx
 import kotlin.coroutines.EmptyCoroutineContext
 
 object SourceVerificationHelp {

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.config
 
+import com.farfarfun.funread.appCtx
 import android.content.SharedPreferences
 import android.os.Build
 import com.farfarfun.funread.BuildConfig
@@ -17,7 +18,6 @@ import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.sysConfiguration
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 @Suppress("MemberVisibilityCanBePrivate", "ConstPropertyName")
 object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {

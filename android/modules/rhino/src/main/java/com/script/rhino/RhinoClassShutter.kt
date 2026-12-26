@@ -108,6 +108,8 @@ object RhinoClassShutter : ClassShutter {
             "com.farfarfun.funread.lib.webdav",
             "kotlin.io",
             "androidx.core.content.FileProvider",
+            "com.farfarfun.funread.AppKt",
+            "com.farfarfun.funread.utils.EventBusExtensionsKt",
             "splitties.init.AppCtxKt",
             "okio.JvmSystemFileSystem",
             "okio.JvmFileHandle",

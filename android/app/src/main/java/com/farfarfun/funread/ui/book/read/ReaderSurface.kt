@@ -22,6 +22,7 @@ import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
+import com.farfarfun.funread.ui.book.read.page.delegate.ScrollPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
@@ -103,6 +104,15 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 pendingNotice?.let { notice(it) }
                 pendingNotice = null
                 reader?.invalidate()
+            }
+            "scroll" -> {
+                val args = call.arguments as List<*>
+                (reader?.pageDelegate as? ScrollPageDelegate)?.advance(
+                    (args[0] as Number).toLong(), args[1] as Int, args[2] == true)
+            }
+            "automatic" -> {
+                val args = call.arguments as List<*>
+                reader?.autoPager?.advance(args[0] as Int, args[1] as Int)
             }
             "settled" -> (reader?.pageDelegate as? HorizontalPageDelegate)?.settled((call.arguments as Number).toLong())
             "painted" -> {
@@ -195,15 +205,16 @@ class ReaderSurface : ReaderPane("readerSurface") {
         }
         var turn = emptyMap<String, Any>()
         val delegate = reader.pageDelegate
-        val reveal = reader.autoPager.revealHeight
+        (delegate as? ScrollPageDelegate)?.motion?.let { frame["scroll"] = it }
+        if (reader.autoPager.isRunning) frame["automatic"] = reader.autoPager.frame()
         var neighbor: TurnPage? = null
         if (delegate is HorizontalPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE &&
             delegate.animated) {
             neighbor = if (delegate.mDirection == PageDirection.NEXT) reader.nextPage else reader.prevPage
             turn = delegate.frame()
-        } else if (reveal != null) {
+        } else if (reader.autoPager.revealing) {
             neighbor = reader.nextPage
-            turn = mapOf("reveal" to reveal)
+            turn = mapOf("reveal" to true)
         }
         if (neighbor != null) {
             frame["neighbor"] = pageFrame(text, visible, neighbor)

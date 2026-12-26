@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
@@ -14,7 +15,6 @@ import com.farfarfun.funread.utils.EncoderUtils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 internal object SourceRegistry {
 

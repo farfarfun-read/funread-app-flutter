@@ -1,15 +1,15 @@
 package com.farfarfun.funread.utils
 
+import android.view.WindowManager
 import android.app.Dialog
 import androidx.fragment.app.DialogFragment
-import splitties.systemservices.windowManager
 
 fun DialogFragment.setLayout(widthMix: Float, heightMix: Float) {
     dialog?.setLayout(widthMix, heightMix)
 }
 
 fun Dialog.setLayout(widthMix: Float, heightMix: Float) {
-    val dm = context.windowManager.windowSize
+    val dm = context.requireSystemService<WindowManager>().windowSize
     window?.setLayout(
         (dm.widthPixels * widthMix).toInt(),
         (dm.heightPixels * heightMix).toInt()
@@ -21,7 +21,7 @@ fun DialogFragment.setLayout(width: Int, heightMix: Float) {
 }
 
 fun Dialog.setLayout(width: Int, heightMix: Float) {
-    val dm = context.windowManager.windowSize
+    val dm = context.requireSystemService<WindowManager>().windowSize
     window?.setLayout(
         width,
         (dm.heightPixels * heightMix).toInt()
@@ -33,7 +33,7 @@ fun DialogFragment.setLayout(widthMix: Float, height: Int) {
 }
 
 fun Dialog.setLayout(widthMix: Float, height: Int) {
-    val dm = context.windowManager.windowSize
+    val dm = context.requireSystemService<WindowManager>().windowSize
     window?.setLayout(
         (dm.widthPixels * widthMix).toInt(),
         height

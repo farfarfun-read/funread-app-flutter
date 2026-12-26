@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.nextAudio
 import com.farfarfun.funread.api.nextAudioMode
 import com.farfarfun.funread.api.AudioAction
@@ -39,7 +40,6 @@ import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineStart
-import splitties.init.appCtx
 
 @SuppressLint("StaticFieldLeak")
 @Suppress("unused")

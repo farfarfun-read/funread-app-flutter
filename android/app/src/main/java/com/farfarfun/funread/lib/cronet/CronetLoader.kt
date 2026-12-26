@@ -1,5 +1,6 @@
 package com.farfarfun.funread.lib.cronet
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -15,7 +16,6 @@ import com.farfarfun.funread.utils.printOnDebug
 import okhttp3.Request
 import org.chromium.net.CronetEngine
 import org.json.JSONObject
-import splitties.init.appCtx
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileInputStream

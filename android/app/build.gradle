@@ -187,16 +187,11 @@ dependencies {
     // For loading data using the OkHttp network stack
     implementation(libs.media3.datasource.okhttp)
 
-    //Splitties
-    implementation(libs.splitties.appctx)
-    implementation(libs.splitties.systemservices)
-
     androidTestImplementation(libs.sqlite.framework)
     androidTestImplementation(libs.room.runtime)
     androidTestImplementation(libs.room.testing)
 
-    //liveEventBus
-    implementation(libs.liveeventbus)
+    androidTestImplementation(libs.liveeventbus)
 
     //规则相关
     implementation(libs.jsoup)

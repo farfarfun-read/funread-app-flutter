@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.storage
 
+import com.farfarfun.funread.appCtx
 import com.jayway.jsonpath.DocumentContext
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
@@ -8,7 +9,6 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.*
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.utils.*
-import splitties.init.appCtx
 import java.util.regex.Pattern
 
 object ImportOldData {

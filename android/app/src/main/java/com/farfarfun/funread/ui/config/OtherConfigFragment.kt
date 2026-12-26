@@ -1,12 +1,12 @@
 package com.farfarfun.funread.ui.config
 
+import com.farfarfun.funread.appCtx
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.postDelayed
 import androidx.fragment.app.activityViewModels
-import com.jeremyliao.liveeventbus.LiveEventBus
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
@@ -26,7 +26,6 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.restart
 import com.farfarfun.funread.utils.showDialogFragment
-import splitties.init.appCtx
 
 /**
  * 其它设置
@@ -91,7 +90,6 @@ class OtherConfigFragment : SettingsFragment(R.xml.pref_config_other, R.string.o
                 AppConfig.recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)
                 LogUtils.upLevel()
                 LogUtils.logDeviceInfo()
-                LiveEventBus.config().enableLogger(AppConfig.recordLog)
                 AppFreezeMonitor.init(appCtx)
                 DispatchersMonitor.init()
             }

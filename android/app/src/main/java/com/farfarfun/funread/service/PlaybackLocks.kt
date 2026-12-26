@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
 import android.annotation.SuppressLint
 import android.net.wifi.WifiManager
 import android.os.PowerManager
@@ -7,18 +9,16 @@ import androidx.lifecycle.LifecycleService
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.observeSharedPreferences
-import splitties.systemservices.powerManager
-import splitties.systemservices.wifiManager
 
 internal class PlaybackLocks(service: LifecycleService, key: String, tag: String) {
     private val cpu by lazy {
-        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag).apply {
+        appCtx.requireSystemService<PowerManager>().newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag).apply {
             setReferenceCounted(false)
         }
     }
     private val wifi by lazy {
         @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, tag)?.apply {
+        appCtx.getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, tag)?.apply {
             setReferenceCounted(false)
         }
     }

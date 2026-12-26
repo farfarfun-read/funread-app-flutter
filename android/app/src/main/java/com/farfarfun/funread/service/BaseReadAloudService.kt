@@ -2,6 +2,8 @@
 
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
 import android.annotation.SuppressLint
 import android.view.KeyEvent
 import com.farfarfun.funread.api.MediaCommand
@@ -58,9 +60,6 @@ import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.launch
-import splitties.init.appCtx
-import splitties.systemservices.audioManager
-import splitties.systemservices.telephonyManager
 
 /**
  * 朗读服务
@@ -363,7 +362,7 @@ abstract class BaseReadAloudService : BaseService(),
      * 放弃音频焦点
      */
     private fun abandonFocus() {
-        AudioManagerCompat.abandonAudioFocusRequest(audioManager, mFocusRequest)
+        AudioManagerCompat.abandonAudioFocusRequest(appCtx.requireSystemService<AudioManager>(), mFocusRequest)
     }
 
     /**
@@ -577,7 +576,7 @@ abstract class BaseReadAloudService : BaseService(),
     private fun unregisterPhoneStateListener(l: PhoneStateListener) {
         if (registeredPhoneStateListener) {
             withReadPhoneStatePermission {
-                telephonyManager.listen(l, PhoneStateListener.LISTEN_NONE)
+                appCtx.requireSystemService<TelephonyManager>().listen(l, PhoneStateListener.LISTEN_NONE)
                 registeredPhoneStateListener = false
             }
         }
@@ -585,7 +584,7 @@ abstract class BaseReadAloudService : BaseService(),
 
     private fun registerPhoneStateListener(l: PhoneStateListener) {
         withReadPhoneStatePermission {
-            telephonyManager.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
+            appCtx.requireSystemService<TelephonyManager>().listen(l, PhoneStateListener.LISTEN_CALL_STATE)
             registeredPhoneStateListener = true
         }
     }

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.localBook
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
@@ -58,7 +59,6 @@ import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toReadPfd
 import kotlinx.coroutines.runBlocking
 import com.farfarfun.funread.utils.unescapeHtml4
-import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException

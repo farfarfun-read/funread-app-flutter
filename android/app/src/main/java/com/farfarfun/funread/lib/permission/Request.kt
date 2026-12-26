@@ -1,5 +1,8 @@
 package com.farfarfun.funread.lib.permission
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
@@ -7,8 +10,6 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.farfarfun.funread.utils.startActivity
-import splitties.init.appCtx
-import splitties.systemservices.powerManager
 
 @Suppress("MemberVisibilityCanBePrivate")
 internal class Request : OnRequestPermissionsResultCallback {
@@ -99,7 +100,7 @@ internal class Request : OnRequestPermissionsResultCallback {
                 }
 
                 Permissions.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS -> {
-                    if (!powerManager.isIgnoringBatteryOptimizations(appCtx.packageName)) {
+                    if (!appCtx.requireSystemService<PowerManager>().isIgnoringBatteryOptimizations(appCtx.packageName)) {
                         deniedPermissionList.add(permission)
                     }
                 }

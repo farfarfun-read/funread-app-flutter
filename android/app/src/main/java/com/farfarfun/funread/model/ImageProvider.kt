@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.saveReaderOptions
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,7 +25,6 @@ import com.farfarfun.funread.utils.SvgUtils
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 import java.io.File
 import java.io.FileOutputStream
 import com.farfarfun.funread.api.imageCacheMb

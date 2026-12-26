@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.storage
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import android.util.AtomicFile
@@ -7,7 +8,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
-import splitties.init.appCtx
 
 /**
  * 备份配置

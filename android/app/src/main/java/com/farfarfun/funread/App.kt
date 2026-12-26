@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.utils.requireSystemService
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,8 +11,6 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.StrictMode
-import com.jeremyliao.liveeventbus.LiveEventBus
-import com.jeremyliao.liveeventbus.logger.DefaultLogger
 import com.script.rhino.ReadOnlyJavaObject
 import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.RhinoWrapFactory
@@ -60,10 +59,10 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.isDebuggable
 import kotlinx.coroutines.launch
 import org.chromium.base.ThreadUtils
-import splitties.init.appCtx
-import splitties.systemservices.notificationManager
 import java.net.URL
-import java.util.logging.Level
+
+lateinit var appCtx: Context
+    private set
 
 class App : Application() {
 
@@ -102,11 +101,6 @@ class App : Application() {
             LogUtils.d("App", "onCreate")
             LogUtils.logDeviceInfo()
             createNotificationChannels()
-            LiveEventBus.config()
-                .lifecycleObserverAlwaysActive(true)
-                .autoClear(false)
-                .enableLogger(BuildConfig.DEBUG || AppConfig.recordLog)
-                .setLogger(EventLogger())
             launch {
                 for (rules in DefaultRules.entries) {
                     runCatching { rules.upgrade() }.onFailure { AppLog.put("更新内置规则失败 $rules", it) }
@@ -166,6 +160,7 @@ class App : Application() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppContextWrapper.wrap(base))
+        appCtx = this
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -249,7 +244,7 @@ class App : Application() {
         }
 
         //向notification manager 提交channel
-        notificationManager.createNotificationChannels(
+        this.requireSystemService<NotificationManager>().createNotificationChannels(
             listOf(
                 downloadChannel,
                 readAloudChannel,
@@ -269,23 +264,6 @@ class App : Application() {
         RhinoWrapFactory.register(ContentRule::class.java, ReadOnlyJavaObject.factory)
         RhinoWrapFactory.register(BookChapter::class.java, ReadOnlyJavaObject.factory)
         RhinoWrapFactory.register(Book.ReadConfig::class.java, ReadOnlyJavaObject.factory)
-    }
-
-    class EventLogger : DefaultLogger() {
-
-        override fun log(level: Level, msg: String) {
-            super.log(level, msg)
-            LogUtils.d(TAG, msg)
-        }
-
-        override fun log(level: Level, msg: String, th: Throwable?) {
-            super.log(level, msg, th)
-            LogUtils.d(TAG, "$msg\n${th?.stackTraceToString()}")
-        }
-
-        companion object {
-            private const val TAG = "[LiveEventBus]"
-        }
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help
 
+import com.farfarfun.funread.appCtx
 import androidx.annotation.Keep
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
@@ -12,7 +13,6 @@ import com.farfarfun.funread.api.packFiles
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
-import splitties.init.appCtx
 import java.io.File
 import kotlin.coroutines.coroutineContext
 

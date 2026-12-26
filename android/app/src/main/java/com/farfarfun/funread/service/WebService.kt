@@ -1,5 +1,7 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.content.Context
@@ -30,9 +32,6 @@ import com.farfarfun.funread.utils.startForegroundServiceCompat
 import com.farfarfun.funread.utils.startService
 import com.farfarfun.funread.utils.stopService
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
-import splitties.systemservices.powerManager
-import splitties.systemservices.wifiManager
 import java.io.IOException
 
 class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -86,8 +85,8 @@ class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeList
     private fun updateLocks() {
         if (session.port != null && getPrefBoolean(PreferKey.webServiceWakeLock, false)) {
             if (wakeLock == null) {
-                wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:WebService")
-                wifiLock = wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "funread:WebService")
+                wakeLock = appCtx.requireSystemService<PowerManager>().newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "funread:WebService")
+                wifiLock = appCtx.getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "funread:WebService")
             }
             wakeLock?.let { if (!it.isHeld) it.acquire() }
             wifiLock?.let { if (!it.isHeld) it.acquire() }

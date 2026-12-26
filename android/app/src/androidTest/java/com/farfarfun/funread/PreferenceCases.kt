@@ -10,7 +10,6 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
 import org.junit.Assert.assertEquals
-import splitties.init.appCtx
 
 // Literal v1.3.1 XML names keep renamed constants from silently changing the test.
 private class PreferenceCase(val key: String, val default: Any?, val value: Any, val read: () -> Any?)
@@ -18,8 +17,8 @@ private class PreferenceCase(val key: String, val default: Any?, val value: Any,
 internal const val syntheticPassword = "fixture-雪-😀"
 
 private fun colorCase(key: String, stored: String, defaultColor: Int, sample: Int): PreferenceCase {
-    val color = appCtx.getCompatColor(defaultColor)
-    return PreferenceCase(key, color, sample) { appCtx.getPrefInt(stored, color) }
+    val color = fixtureApp.getCompatColor(defaultColor)
+    return PreferenceCase(key, color, sample) { fixtureApp.getPrefInt(stored, color) }
 }
 
 private val theme = listOf(
@@ -27,56 +26,56 @@ private val theme = listOf(
     colorCase("colorAccent", PreferKey.cAccent, R.color.funread_accent, -102),
     colorCase("colorBackground", PreferKey.cBackground, R.color.funread_bg_day, -103),
     colorCase("colorBottomBackground", PreferKey.cBBackground, R.color.funread_bottom_bg_day, -104),
-    PreferenceCase("backgroundImage", null, "day-雪.png") { appCtx.getPrefString(PreferKey.bgImage) },
-    PreferenceCase("backgroundImageBlurring", 0, 7) { appCtx.getPrefInt(PreferKey.bgImageBlurring) },
+    PreferenceCase("backgroundImage", null, "day-雪.png") { fixtureApp.getPrefString(PreferKey.bgImage) },
+    PreferenceCase("backgroundImageBlurring", 0, 7) { fixtureApp.getPrefInt(PreferKey.bgImageBlurring) },
     colorCase("colorPrimaryNight", PreferKey.cNPrimary, R.color.funread_primary_night, -201),
     colorCase("colorAccentNight", PreferKey.cNAccent, R.color.funread_accent_night, -202),
     colorCase("colorBackgroundNight", PreferKey.cNBackground, R.color.funread_bg_night, 0xff132435.toInt()),
     colorCase("colorBottomBackgroundNight", PreferKey.cNBBackground, R.color.funread_bottom_bg_night, -204),
-    PreferenceCase("backgroundImageNight", null, "night-😀.png") { appCtx.getPrefString(PreferKey.bgImageN) },
-    PreferenceCase("backgroundImageNightBlurring", 0, 12) { appCtx.getPrefInt(PreferKey.bgImageNBlurring) },
+    PreferenceCase("backgroundImageNight", null, "night-😀.png") { fixtureApp.getPrefString(PreferKey.bgImageN) },
+    PreferenceCase("backgroundImageNightBlurring", 0, 12) { fixtureApp.getPrefInt(PreferKey.bgImageNBlurring) },
 )
 
 private val cases = listOf(
-    PreferenceCase("checkSource", null, "37s 搜索 详情 目录") { appCtx.getPrefString(PreferKey.checkSource) },
-    PreferenceCase("language", null, "tw") { appCtx.getPrefString(PreferKey.language) },
-    PreferenceCase("themeMode", "0", "2") { appCtx.getPrefString(PreferKey.themeMode, "0") },
-    PreferenceCase("userAgent", null, "CI/1.3.1") { appCtx.getPrefString(PreferKey.userAgent) },
-    PreferenceCase("recordLog", false, true) { appCtx.getPrefBoolean(PreferKey.recordLog) },
-    PreferenceCase("process_text", true, false) { appCtx.getPrefBoolean(PreferKey.processText, true) },
-    PreferenceCase("fontFolder", null, "content://ci.invalid/font") { appCtx.getPrefString(PreferKey.fontFolder) },
-    PreferenceCase("webService", false, true) { appCtx.getPrefBoolean(PreferKey.webService) },
-    PreferenceCase("web_dav_url", null, "http://127.0.0.1:1/") { appCtx.getPrefString(PreferKey.webDavUrl) },
-    PreferenceCase("web_dav_account", null, "CI Reader") { appCtx.getPrefString(PreferKey.webDavAccount) },
-    PreferenceCase("web_dav_password", null, syntheticPassword) { appCtx.getPrefString(PreferKey.webDavPassword) },
-    PreferenceCase("launcherIcon", null, "CI") { appCtx.getPrefString(PreferKey.launcherIcon) },
+    PreferenceCase("checkSource", null, "37s 搜索 详情 目录") { fixtureApp.getPrefString(PreferKey.checkSource) },
+    PreferenceCase("language", null, "tw") { fixtureApp.getPrefString(PreferKey.language) },
+    PreferenceCase("themeMode", "0", "2") { fixtureApp.getPrefString(PreferKey.themeMode, "0") },
+    PreferenceCase("userAgent", null, "CI/1.3.1") { fixtureApp.getPrefString(PreferKey.userAgent) },
+    PreferenceCase("recordLog", false, true) { fixtureApp.getPrefBoolean(PreferKey.recordLog) },
+    PreferenceCase("process_text", true, false) { fixtureApp.getPrefBoolean(PreferKey.processText, true) },
+    PreferenceCase("fontFolder", null, "content://ci.invalid/font") { fixtureApp.getPrefString(PreferKey.fontFolder) },
+    PreferenceCase("webService", false, true) { fixtureApp.getPrefBoolean(PreferKey.webService) },
+    PreferenceCase("web_dav_url", null, "http://127.0.0.1:1/") { fixtureApp.getPrefString(PreferKey.webDavUrl) },
+    PreferenceCase("web_dav_account", null, "CI Reader") { fixtureApp.getPrefString(PreferKey.webDavAccount) },
+    PreferenceCase("web_dav_password", null, syntheticPassword) { fixtureApp.getPrefString(PreferKey.webDavPassword) },
+    PreferenceCase("launcherIcon", null, "CI") { fixtureApp.getPrefString(PreferKey.launcherIcon) },
     PreferenceCase("readBodyToLh", true, false) { ReadBookConfig.readBodyToLh },
-    PreferenceCase("defaultCover", null, "cover-day.png") { appCtx.getPrefString(PreferKey.defaultCover) },
-    PreferenceCase("defaultCoverDark", null, "cover-night.png") { appCtx.getPrefString(PreferKey.defaultCoverDark) },
-    PreferenceCase("Cronet", false, true) { appCtx.getPrefBoolean(PreferKey.cronet) },
-    PreferenceCase("antiAlias", false, true) { appCtx.getPrefBoolean(PreferKey.antiAlias) },
+    PreferenceCase("defaultCover", null, "cover-day.png") { fixtureApp.getPrefString(PreferKey.defaultCover) },
+    PreferenceCase("defaultCoverDark", null, "cover-night.png") { fixtureApp.getPrefString(PreferKey.defaultCoverDark) },
+    PreferenceCase("Cronet", false, true) { fixtureApp.getPrefBoolean(PreferKey.cronet) },
+    PreferenceCase("antiAlias", false, true) { fixtureApp.getPrefBoolean(PreferKey.antiAlias) },
     PreferenceCase("useZhLayout", false, true) { ReadBookConfig.useZhLayout },
-    PreferenceCase("customWelcome", false, true) { appCtx.getPrefBoolean(PreferKey.customWelcome) },
-    PreferenceCase("optimizeRender", false, true) { appCtx.getPrefBoolean(PreferKey.optimizeRender) },
-    PreferenceCase("fontScale", 0, 12) { appCtx.getPrefInt(PreferKey.fontScale) },
-    PreferenceCase("precisionSearch", false, true) { appCtx.getPrefBoolean(PreferKey.precisionSearch) },
-    PreferenceCase("readAloudByPage", false, true) { appCtx.getPrefBoolean(PreferKey.readAloudByPage) },
+    PreferenceCase("customWelcome", false, true) { fixtureApp.getPrefBoolean(PreferKey.customWelcome) },
+    PreferenceCase("optimizeRender", false, true) { fixtureApp.getPrefBoolean(PreferKey.optimizeRender) },
+    PreferenceCase("fontScale", 0, 12) { fixtureApp.getPrefInt(PreferKey.fontScale) },
+    PreferenceCase("precisionSearch", false, true) { fixtureApp.getPrefBoolean(PreferKey.precisionSearch) },
+    PreferenceCase("readAloudByPage", false, true) { fixtureApp.getPrefBoolean(PreferKey.readAloudByPage) },
     PreferenceCase("enableReview", false, true) { AppConfig.enableReview },
-    PreferenceCase("keep_light", null, "5") { appCtx.getPrefString(PreferKey.keepLight) },
+    PreferenceCase("keep_light", null, "5") { fixtureApp.getPrefString(PreferKey.keepLight) },
     PreferenceCase("textFullJustify", true, false) { ReadBookConfig.textFullJustify },
     PreferenceCase("textBottomJustify", true, false) { ReadBookConfig.textBottomJustify },
     PreferenceCase("barElevation", AppConst.sysElevation, 9) { AppConfig.elevation },
-    PreferenceCase("showBrightnessView", true, false) { appCtx.getPrefBoolean(PreferKey.showBrightnessView, true) },
-    PreferenceCase("autoClearExpired", true, false) { appCtx.getPrefBoolean(PreferKey.autoClearExpired, true) },
-    PreferenceCase("defaultToRead", false, true) { appCtx.getPrefBoolean(PreferKey.defaultToRead) },
+    PreferenceCase("showBrightnessView", true, false) { fixtureApp.getPrefBoolean(PreferKey.showBrightnessView, true) },
+    PreferenceCase("autoClearExpired", true, false) { fixtureApp.getPrefBoolean(PreferKey.autoClearExpired, true) },
+    PreferenceCase("defaultToRead", false, true) { fixtureApp.getPrefBoolean(PreferKey.defaultToRead) },
     PreferenceCase("exportCharset", "UTF-8", "GB18030") { AppConfig.exportCharset },
-    PreferenceCase("brightness", 100, 43) { appCtx.getPrefInt(PreferKey.brightness, 100) },
-    PreferenceCase("nightBrightness", 100, 27) { appCtx.getPrefInt(PreferKey.nightBrightness, 100) },
-    PreferenceCase("expandTextMenu", false, true) { appCtx.getPrefBoolean(PreferKey.expandTextMenu) },
-    PreferenceCase("localBookImportSort", 0, 2) { appCtx.getPrefInt(PreferKey.localBookImportSort) },
+    PreferenceCase("brightness", 100, 43) { fixtureApp.getPrefInt(PreferKey.brightness, 100) },
+    PreferenceCase("nightBrightness", 100, 27) { fixtureApp.getPrefInt(PreferKey.nightBrightness, 100) },
+    PreferenceCase("expandTextMenu", false, true) { fixtureApp.getPrefBoolean(PreferKey.expandTextMenu) },
+    PreferenceCase("localBookImportSort", 0, 2) { fixtureApp.getPrefInt(PreferKey.localBookImportSort) },
     PreferenceCase("sourceEditMaxLine", Int.MAX_VALUE, 17) { AppConfig.sourceEditMaxLine },
-    PreferenceCase("webServiceWakeLock", false, true) { appCtx.getPrefBoolean(PreferKey.webServiceWakeLock) },
-    PreferenceCase("readAloudWakeLock", false, true) { appCtx.getPrefBoolean(PreferKey.readAloudWakeLock) },
+    PreferenceCase("webServiceWakeLock", false, true) { fixtureApp.getPrefBoolean(PreferKey.webServiceWakeLock) },
+    PreferenceCase("readAloudWakeLock", false, true) { fixtureApp.getPrefBoolean(PreferKey.readAloudWakeLock) },
     PreferenceCase("showLastUpdateTime", false, true) { AppConfig.showLastUpdateTime },
     PreferenceCase("showWaitUpCount", false, true) { AppConfig.showWaitUpCount },
     PreferenceCase("selectText", true, false) { AppConfig.textSelectAble },

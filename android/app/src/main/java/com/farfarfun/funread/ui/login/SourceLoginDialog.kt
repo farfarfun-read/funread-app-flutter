@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.login
 
+import com.farfarfun.funread.appCtx
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -28,7 +29,6 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 
 
 class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {

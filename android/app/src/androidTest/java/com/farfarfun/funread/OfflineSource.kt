@@ -6,7 +6,6 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.about.AboutActivity
-import com.farfarfun.funread.utils.eventObservable
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import com.farfarfun.funread.data.entities.Book
@@ -329,7 +328,7 @@ private fun checkService(
         setupSourceChecks(30000L, List(5) { true })
         ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
             scenario.onActivity { host ->
-                eventObservable<Int>(EventBus.CHECK_SOURCE_DONE).observe(host) { done.add(it) }
+                host.fixtureEvent<Int>(EventBus.CHECK_SOURCE_DONE) { done.add(it) }
             }
             fun runCheck(search: String?, explore: String?, paths: List<String>, groups: Set<String>) {
                 val input = source.copy(

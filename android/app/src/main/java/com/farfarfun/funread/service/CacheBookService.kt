@@ -1,5 +1,8 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
+import android.app.NotificationManager
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.farfarfun.funread.api.CacheRequests
@@ -22,8 +25,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import splitties.init.appCtx
-import splitties.systemservices.notificationManager
 import java.util.concurrent.Executors
 
 /**
@@ -119,7 +120,7 @@ class CacheBookService : BaseService() {
     private fun upCacheBookNotification() {
         notificationBuilder.setContentText(notificationContent)
         val notification = notificationBuilder.build()
-        notificationManager.notify(NotificationId.CacheBookService, notification)
+        appCtx.requireSystemService<NotificationManager>().notify(NotificationId.CacheBookService, notification)
     }
 
     /**

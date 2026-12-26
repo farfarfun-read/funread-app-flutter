@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.sourceListRule
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.Book
@@ -24,7 +25,6 @@ import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.StringUtils.wordCountFormat
 import com.farfarfun.funread.utils.fromJsonArray
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
 
 /**

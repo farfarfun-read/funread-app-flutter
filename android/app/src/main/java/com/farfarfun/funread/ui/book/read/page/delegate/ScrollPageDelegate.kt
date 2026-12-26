@@ -1,7 +1,7 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
-import android.widget.Scroller
-import androidx.core.view.animation.PathInterpolatorCompat
+import android.view.ViewConfiguration
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.turnDuration
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -22,12 +22,22 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
     var noAnim: Boolean = false
 
-    private val scroller = Scroller(readView.context, PathInterpolatorCompat.create(0.22f, 1f, 0.36f, 1f))
+    internal var motion: List<Any>? = null
+        private set
+    private var origin = 0
 
-    private fun startMotion() {
+    private fun startMotion(duration: Int, distance: Int, fling: Boolean) {
+        origin = touchY.toInt()
+        motion = listOf(++PageDelegate.sequence, duration, distance, fling)
         isRunning = true
         isStarted = true
         readView.invalidate()
+    }
+
+    internal fun advance(id: Long, offset: Int, done: Boolean) {
+        if (motion?.first() != id) return
+        readView.setTouchPoint(0f, (origin + offset).toFloat(), false)
+        if (done && isStarted) finish()
     }
 
     override fun onTouch(event: MotionEvent) {
@@ -56,9 +66,9 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
                 readView.onScrollAnimStart()
-                scroller.fling(0, touchY.toInt(), 0, mVelocity.yVelocity.toInt(),
-                    0, 0, -10 * viewHeight, 10 * viewHeight)
-                startMotion()
+                val result = checkNotNull(NativeCore.readerFling(touchY.toInt(), mVelocity.yVelocity.toInt(),
+                    viewHeight, readView.resources.displayMetrics.density, ViewConfiguration.getScrollFriction()))
+                startMotion(result[0], result[1], true)
             }
         }
     }
@@ -88,34 +98,23 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         }
     }
 
-    override fun computeScroll() {
-        if (scroller.computeScrollOffset()) {
-            readView.setTouchPoint(scroller.currX.toFloat(), scroller.currY.toFloat(), false)
-        } else if (isStarted) {
-            readView.onScrollAnimStop()
-            isStarted = false
-            isMoved = false
-            isRunning = false
-            readView.invalidate()
-        }
-    }
-
     override fun onDestroy() {
-        super.onDestroy()
+        if (isStarted) finish()
         mVelocity.recycle()
     }
 
     override fun abortAnim() {
+        readView.isAbortAnim = isStarted
+        finish()
+    }
+
+    private fun finish() {
+        motion = null
         readView.onScrollAnimStop()
         isStarted = false
         isMoved = false
         isRunning = false
-        if (!scroller.isFinished) {
-            readView.isAbortAnim = true
-            scroller.abortAnimation()
-        } else {
-            readView.isAbortAnim = false
-        }
+        readView.invalidate()
     }
 
     override fun nextPageByAnim(animationSpeed: Int) = turn(true, animationSpeed)
@@ -133,8 +132,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
             return
         }
         readView.setStartPoint(0f, 0f, false)
-        scroller.startScroll(0, 0, 0, dy, turnDuration(speed, viewWidth, viewHeight, 0, dy))
-        startMotion()
+        startMotion(turnDuration(speed, viewWidth, viewHeight, 0, dy), dy, false)
     }
 
     /**

@@ -1,11 +1,11 @@
 package com.farfarfun.funread.constant
 
+import com.farfarfun.funread.appCtx
 import android.util.Log
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 object AppLog {
 

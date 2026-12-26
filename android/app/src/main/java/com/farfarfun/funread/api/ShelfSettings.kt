@@ -1,11 +1,11 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import androidx.core.content.edit
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import splitties.init.appCtx
 
 internal fun shelfSettings(draft: IntArray? = null): IntArray {
     val before = with(AppConfig) {

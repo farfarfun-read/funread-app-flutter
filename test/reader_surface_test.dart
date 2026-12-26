@@ -188,12 +188,47 @@ void main() {
     expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2, 3]);
     await turn({...cover, 'release': [4, 100, 180, 50, -260, 0, 220.0]});
     await messenger.handlePlatformMessage(channel.name,
-      const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', {'reveal': 80})), (_) {});
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', {'reveal': true})), (_) {});
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2, 3]);
+    Future<void> motion(List? automatic, [List? scroll]) async {
+      await messenger.handlePlatformMessage(channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('frame', {
+          ...frame, 'turn': {'reveal': true}, 'automatic': automatic, 'scroll': scroll,
+        })), (_) {});
+      await tester.pump();
+    }
+    await motion([1, 0, 1, 400, 1, false]);
+    await tester.pump(const Duration(milliseconds: 200));
+    await motion([2, 0, 2, 400, 1, false]);
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls.where((call) => call.method == 'automatic'), isEmpty);
+    final painter = tester.widget<CustomPaint>(painted).painter as ReaderTextPainter;
+    expect(painter.reveal.value, 80);
     expect(painted, paints
       ..rect(color: const Color(0xffeeeeee))
       ..rect(color: const Color(0xff998877))
       ..rect(color: const Color(0xff990000)));
+    await motion([3, 0, 1, 400, 1, false]);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(seconds: 2));
+    await motion([4, 1, 1, 400, 1, true]);
+    await tester.pump(const Duration(milliseconds: 100));
+    await motion([5, 2, 3, 400, 1, false]);
+    await tester.pump(const Duration(milliseconds: 500));
+    await motion([6, 2, 4, 400, 1, false]);
+    await tester.pump(const Duration(seconds: 2));
+    await motion([7, 2, 3, 400, 1, false]);
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls.where((c) => c.method == 'automatic').map((c) => c.arguments),
+      [[3, 0], [4, 40], [7, 0]]);
+    await motion(null, [8, 500, -300, true]);
+    await tester.pump(const Duration(milliseconds: 250));
+    await motion(null, [8, 500, -300, true]);
+    await tester.pump(const Duration(milliseconds: 250));
+    await motion(null, [9, 0, 400, false]);
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'scroll').map((c) => c.arguments),
+      [[8, flingPixels(.5, -300), false], [8, -300, true], [9, 400, true]]);
   });
 }

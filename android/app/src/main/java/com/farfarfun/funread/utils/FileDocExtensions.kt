@@ -2,6 +2,7 @@
 
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.app.DownloadManager
 import android.content.Context
 import android.database.Cursor
@@ -11,8 +12,6 @@ import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.exception.NoStackTraceException
-import splitties.init.appCtx
-import splitties.systemservices.downloadManager
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -92,7 +91,7 @@ data class FileDoc(
                 } else if (uri.host == "downloads") {
                     val query = DownloadManager.Query()
                     query.setFilterById(uri.lastPathSegment!!.toLong())
-                    downloadManager.query(query).use {
+                    appCtx.requireSystemService<DownloadManager>().query(query).use {
                         if (it.moveToFirst()) {
                             val lUriColum = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
                             val lUri = it.getString(lUriColum)

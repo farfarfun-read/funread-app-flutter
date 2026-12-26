@@ -1,7 +1,7 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.model.NativeCore
-import splitties.init.appCtx
 
 object ChineseUtils {
     fun s2t(content: String) = convert(content, true)

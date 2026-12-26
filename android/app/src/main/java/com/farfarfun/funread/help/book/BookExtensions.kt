@@ -2,6 +2,7 @@
 
 package com.farfarfun.funread.help.book
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import androidx.core.net.toUri
 import com.script.buildScriptBindings
@@ -22,7 +23,6 @@ import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.model.NativeCore
-import splitties.init.appCtx
 import java.io.File
 import java.time.LocalDate
 import com.farfarfun.funread.api.visibleChapters

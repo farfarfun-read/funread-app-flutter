@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
+import com.farfarfun.funread.appCtx
 import android.text.Layout
 import android.text.StaticLayout
 import androidx.annotation.Keep
@@ -14,7 +15,6 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
-import splitties.init.appCtx
 import java.text.DecimalFormat
 import kotlin.math.min
 

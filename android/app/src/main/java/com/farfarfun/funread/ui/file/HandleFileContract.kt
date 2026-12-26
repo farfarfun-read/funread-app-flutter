@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.file
 
+import com.farfarfun.funread.appCtx
 import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,6 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.utils.RealPathUtil
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.putJson
-import splitties.init.appCtx
 
 @Suppress("unused")
 class HandleFileContract :

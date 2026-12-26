@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.config
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.R
@@ -24,7 +25,6 @@ import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 import java.io.FileOutputStream
 
 

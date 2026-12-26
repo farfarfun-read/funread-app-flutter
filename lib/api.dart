@@ -70,6 +70,18 @@ Float32List curlGeometry(Map turn) {
   return output;
 }
 
+@Native<Int32 Function(Float, Int32)>(symbol: 'funread_fling_pixels', isLeaf: true)
+external int flingPixels(double time, int distance);
+
+@Native<Bool Function(Pointer<Double>, Int32, Int32, Int64, Bool)>(
+  symbol: 'funread_auto_page_step', isLeaf: true)
+external bool _autoPageStep(Pointer<Double> motion, int height, int seconds, int elapsed, bool scroll);
+
+bool autoPageStep(Float64List motion, int height, int seconds, int elapsed, bool scroll) {
+  if (motion.length != 3) throw ArgumentError.value(motion.length, 'length');
+  return _autoPageStep(motion.address, height, seconds, elapsed, scroll);
+}
+
 @Native<Bool Function(Int32, Float, Bool, Bool, Pointer<Float>)>(
   symbol: 'funread_turn_layers', isLeaf: true)
 external bool _turnLayers(int width, double offset, bool forward, bool cover, Pointer<Float> output);

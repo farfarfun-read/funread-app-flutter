@@ -2,11 +2,11 @@
 
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import splitties.init.appCtx
 
 fun SharedPreferences.getString(key: String): String? {
     return getString(key, null)

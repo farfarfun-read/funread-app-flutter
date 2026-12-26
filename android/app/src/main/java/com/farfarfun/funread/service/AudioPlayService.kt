@@ -1,6 +1,8 @@
 package com.farfarfun.funread.service
 
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -61,8 +63,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import splitties.init.appCtx
-import splitties.systemservices.audioManager
 
 /**
  * 音频播放服务
@@ -650,7 +650,7 @@ class AudioPlayService : BaseService(),
      * 放弃音频焦点
      */
     private fun abandonFocus() {
-        AudioManagerCompat.abandonAudioFocusRequest(audioManager, mFocusRequest)
+        AudioManagerCompat.abandonAudioFocusRequest(appCtx.requireSystemService<AudioManager>(), mFocusRequest)
     }
 
 }

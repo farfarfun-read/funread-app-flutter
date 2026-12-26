@@ -68,15 +68,9 @@ cn.hutool.core.util.**{*;}
 -keep class okio.*{*;}
 -keep class com.jayway.jsonpath.*{*;}
 
-# LiveEventBus
--keepclassmembers class androidx.lifecycle.LiveData {
-    *** mObservers;
-    *** mActiveCount;
-}
--keepclassmembers class androidx.arch.core.internal.SafeIterableMap {
-    *** size();
-    *** putIfAbsent(...);
-}
+# Keep the class names used by the script sandbox.
+-keepnames class com.farfarfun.funread.AppKt
+-keepnames class com.farfarfun.funread.utils.EventBusExtensionsKt
 
 # MenuExtensions applyOpenTint
 -keepnames class androidx.appcompat.view.menu.SubMenuBuilder

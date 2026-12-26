@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import com.farfarfun.funread.api.SourceValidation
 import com.farfarfun.funread.R
@@ -10,7 +11,6 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.service.CheckSourceService
 import com.farfarfun.funread.utils.startService
-import splitties.init.appCtx
 
 internal enum class SourceCheck {
     Rule, List, Toc, Content;

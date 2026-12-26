@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import com.farfarfun.funread.utils.runOnUI
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.data.entities.BookProgress
@@ -106,7 +107,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
         addView(curPage)
         if (!isInEditMode) {
             upBg()
-            setWillNotDraw(false)
             upPageAnim()
             upPageSlopSquare()
         }
@@ -124,11 +124,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
     // Android captures the scroll child directly. Normal frames come from the Flutter surface.
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
         child !== curPage && super.drawChild(canvas, child, drawingTime)
-
-    override fun computeScroll() {
-        pageDelegate?.computeScroll()
-        autoPager.computeOffset()
-    }
 
     private var draggingHandle = false
 
@@ -322,6 +317,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 销毁事件
      */
     fun onDestroy() {
+        autoPager.stop()
         pageDelegate?.onDestroy()
         curPage.cancelSelect()
     }
@@ -349,6 +345,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upPageAnim() {
         val mode = ReadBook.pageAnim()
+        if (isScroll != (mode == PageAnim.scrollPageAnim)) autoPager.reset()
         isScroll = mode == PageAnim.scrollPageAnim
         ChapterProvider.upLayout()
         if (isScroll) {
@@ -448,7 +445,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         autoPager.resume()
     }
 
-    fun onPageChange() {
+    fun onPageChange() = runOnUI {
         autoPager.reset()
         postInvalidateOnAnimation()
     }

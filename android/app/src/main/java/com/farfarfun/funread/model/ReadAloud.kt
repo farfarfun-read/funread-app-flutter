@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -16,7 +17,6 @@ import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.startForegroundServiceCompat
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 
 object ReadAloud {
     @Volatile private var aloudClass: Class<*> = TTSReadAloudService::class.java

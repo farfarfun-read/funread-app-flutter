@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -10,7 +11,6 @@ import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.openInputStream
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 import java.io.File
 import java.security.DigestInputStream
 import java.security.MessageDigest

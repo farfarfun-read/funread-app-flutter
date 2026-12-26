@@ -1,5 +1,6 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.net.Uri
@@ -65,7 +66,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import splitties.init.appCtx
 
 /**
  * 在线朗读

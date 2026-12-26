@@ -22,7 +22,6 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.model.CacheBook
 import com.farfarfun.funread.service.CacheBookService
 import com.farfarfun.funread.ui.about.AboutActivity
-import com.farfarfun.funread.utils.eventObservable
 import fi.iki.elonen.NanoHTTPD
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -91,7 +90,7 @@ internal fun offlineCache(): String = buildString {
             ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
                 val stopped = LinkedBlockingQueue<Boolean>()
                 scenario.onActivity { host ->
-                    eventObservable<String>(EventBus.UP_DOWNLOAD).observe(host) {
+                    host.fixtureEvent<String>(EventBus.UP_DOWNLOAD) {
                         if (it.isEmpty() && !CacheBookService.isRun) stopped.add(true)
                     }
                 }

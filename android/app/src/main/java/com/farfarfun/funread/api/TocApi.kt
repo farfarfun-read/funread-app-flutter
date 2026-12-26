@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.appCtx
 import android.net.Uri
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
@@ -30,7 +31,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import splitties.init.appCtx
 
 internal fun activeTextRules(): List<TxtTocRule> {
     val dao = appDb.txtTocRuleDao

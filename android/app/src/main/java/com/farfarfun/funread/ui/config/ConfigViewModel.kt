@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.config
 
+import com.farfarfun.funread.appCtx
 import android.app.Application
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
@@ -8,7 +9,6 @@ import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.utils.restart
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.delay
-import splitties.init.appCtx
 
 class ConfigViewModel(application: Application) : BaseViewModel(application) {
 

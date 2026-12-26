@@ -1,10 +1,11 @@
 package com.farfarfun.funread.utils
 
+import com.farfarfun.funread.appCtx
+import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import cn.hutool.core.lang.Validator
 import com.farfarfun.funread.constant.AppLog
 import okhttp3.internal.publicsuffix.PublicSuffixDatabase
-import splitties.systemservices.connectivityManager
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
@@ -18,8 +19,9 @@ object NetworkUtils {
      * 判断是否联网
      */
     fun isAvailable(): Boolean {
-        val network = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        val manager = appCtx.requireSystemService<ConnectivityManager>()
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
         return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||

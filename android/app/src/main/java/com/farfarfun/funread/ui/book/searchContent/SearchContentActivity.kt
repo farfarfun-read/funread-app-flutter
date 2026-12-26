@@ -10,7 +10,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
-import com.farfarfun.funread.utils.eventObservable
+import com.farfarfun.funread.utils.observeEvent
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 
@@ -28,7 +28,7 @@ class SearchContentActivity : ReaderFlutterActivity("searchContent") {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        eventObservable<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT).observe(this) { (book, chapter) ->
+        observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (book, chapter) ->
             model.downloaded(book, chapter)
         }
         model.progress.observe(this) { channel.invokeMethod("progress", it) }

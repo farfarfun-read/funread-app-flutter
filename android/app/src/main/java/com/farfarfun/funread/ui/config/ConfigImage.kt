@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.config
 
+import com.farfarfun.funread.appCtx
 import androidx.fragment.app.Fragment
 import android.net.Uri
 import com.farfarfun.funread.constant.PreferKey
@@ -11,7 +12,6 @@ import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.toastOnUi
-import splitties.init.appCtx
 import java.io.FileOutputStream
 
 internal fun Fragment.setConfigImage(preferenceKey: String, uri: Uri) {

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.appCtx
 import android.text.TextUtils
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
@@ -19,7 +20,6 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutin
 import com.farfarfun.funread.utils.isTrue
 import kotlinx.coroutines.ensureActive
 import org.mozilla.javascript.Context
-import splitties.init.appCtx
 import kotlin.coroutines.coroutineContext
 
 /**

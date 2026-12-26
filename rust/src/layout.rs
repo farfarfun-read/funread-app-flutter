@@ -248,6 +248,41 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scrollStep(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerFling(
+    env: JNIEnv,
+    _object: JObject,
+    y: jint,
+    velocity: jint,
+    height: jint,
+    density: jfloat,
+    friction: jfloat,
+) -> jintArray {
+    crate::output_ints(
+        &env,
+        &page_motion::fling(y, velocity, height, density, friction),
+    )
+    .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_fling_pixels(time: f32, distance: i32) -> i32 {
+    page_motion::fling_pixels(time, distance)
+}
+
+/// # Safety
+/// Flutter keeps the three doubles of the motion buffer pinned for this leaf call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn funread_auto_page_step(
+    motion: *mut [f64; 3],
+    height: i32,
+    seconds: i32,
+    elapsed: i64,
+    scroll: bool,
+) -> bool {
+    crate::api::auto_page::step(unsafe { &mut *motion }, height, seconds, elapsed, scroll)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDuration(
     _env: JNIEnv,
     _object: JObject,

@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.widget.text
 
-import splitties.init.appCtx
+import com.farfarfun.funread.appCtx
 
 data class EditEntity(
     var key: String,

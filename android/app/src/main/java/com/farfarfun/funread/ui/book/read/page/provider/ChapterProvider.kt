@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
+import com.farfarfun.funread.appCtx
 import android.graphics.Paint.FontMetrics
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -28,7 +29,6 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.spToPx
 import com.farfarfun.funread.utils.textHeight
 import kotlinx.coroutines.CoroutineScope
-import splitties.init.appCtx
 
 /**
  * 解析内容生成章节和页面

@@ -19,7 +19,6 @@ import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.help.storage.Restore
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import splitties.init.appCtx
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -149,7 +148,7 @@ class BackupParityTest {
             val extracted = File(Backup.backupPath, "config.xml")
             "Preference import failed. XML bytes ${extracted.length()}, " +
                 "password in XML ${extracted.readText().contains("web_dav_password")}, " +
-                "password in app ${appCtx.defaultSharedPreferences.contains("web_dav_password")}"
+                "password in app ${fixtureApp.defaultSharedPreferences.contains("web_dav_password")}"
         }
     }
 

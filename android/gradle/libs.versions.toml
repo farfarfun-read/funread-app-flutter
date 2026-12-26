@@ -19,7 +19,6 @@ nanoHttpd = "2.3.1"
 okhttp = "5.3.2"
 quickChineseTransfer = "0.2.16"
 
-splitties = "3.0.0"
 desugar = "2.1.5"
 
 collection = "1.5.0"
@@ -101,8 +100,6 @@ room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 
 androidsvg = { module = "com.caverock:androidsvg-aar", version = "1.4" }
 
-splitties-appctx = { module = "com.louiscad.splitties:splitties-appctx", version.ref = "splitties" }
-splitties-systemservices = { module = "com.louiscad.splitties:splitties-systemservices", version.ref = "splitties" }
 
 androidx-runner = { module = "androidx.test:runner", version = "1.6.2" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }

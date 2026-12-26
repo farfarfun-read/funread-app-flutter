@@ -1,5 +1,8 @@
 package com.farfarfun.funread.service
 
+import com.farfarfun.funread.appCtx
+import com.farfarfun.funread.utils.requireSystemService
+import android.app.NotificationManager
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
@@ -27,8 +30,6 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import splitties.init.appCtx
-import splitties.systemservices.notificationManager
 
 /**
  * 校验书源
@@ -76,7 +77,7 @@ class CheckSourceService : BaseService() {
         super.onDestroy()
         Debug.finishChecking()
         postEvent(EventBus.CHECK_SOURCE_DONE, 0)
-        notificationManager.cancel(NotificationId.CheckSourceService)
+        appCtx.requireSystemService<NotificationManager>().cancel(NotificationId.CheckSourceService)
     }
 
     private fun check(batch: SourceValidation) {
@@ -109,7 +110,7 @@ class CheckSourceService : BaseService() {
         notificationBuilder.setContentText(notificationMsg)
         notificationBuilder.setProgress(originSize, finishCount, false)
         postEvent(EventBus.CHECK_SOURCE, notificationMsg)
-        notificationManager.notify(NotificationId.CheckSourceService, notificationBuilder.build())
+        appCtx.requireSystemService<NotificationManager>().notify(NotificationId.CheckSourceService, notificationBuilder.build())
     }
 
     /**

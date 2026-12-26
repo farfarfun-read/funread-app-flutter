@@ -1,5 +1,6 @@
 package com.farfarfun.funread.data.entities
 
+import com.farfarfun.funread.appCtx
 import android.os.Parcelable
 import android.text.TextUtils
 import com.farfarfun.funread.R
@@ -7,7 +8,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.exception.NoStackTraceException
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
-import splitties.init.appCtx
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 

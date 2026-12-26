@@ -21,7 +21,6 @@ import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
-import com.farfarfun.funread.utils.eventObservable
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -170,7 +169,7 @@ internal fun mangaSettingsFixture(capture: (String) -> Unit) {
             AppConfig.mangaFooterConfig = ""
             val options = MangaFooterSettingDialog()
             scenario.onActivity { activity ->
-                eventObservable<MangaFooterConfig>(EventBus.UP_MANGA_CONFIG).observe(activity) {
+                activity.fixtureEvent<MangaFooterConfig>(EventBus.UP_MANGA_CONFIG) {
                     changes.add(it.copy())
                 }
                 options.show(activity.supportFragmentManager, "mangaFooter")

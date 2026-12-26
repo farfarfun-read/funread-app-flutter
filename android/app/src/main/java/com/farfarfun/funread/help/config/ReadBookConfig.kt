@@ -1,5 +1,6 @@
 package com.farfarfun.funread.help.config
 
+import com.farfarfun.funread.appCtx
 import android.graphics.Color
 import android.util.AtomicFile
 import android.graphics.drawable.BitmapDrawable
@@ -32,7 +33,6 @@ import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.putPrefInt
 import com.farfarfun.funread.utils.resizeAndRecycle
-import splitties.init.appCtx
 import java.io.File
 
 /**
