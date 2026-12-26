@@ -1,5 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
+import com.farfarfun.funread.api.withContentVariables
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -310,6 +311,19 @@ object WebBook {
             Debug.log(bookSource.bookSourceUrl, "⇒一级目录正文不解析规则")
             return bookChapter.tag ?: ""
         }
+        if (!needSave) return loadContent(bookSource, book, bookChapter, nextChapterUrl, false)
+        return withContentVariables(bookSource, book, bookChapter) {
+            loadContent(bookSource, book, bookChapter, nextChapterUrl, true)
+        }
+    }
+
+    private suspend fun loadContent(
+        bookSource: BookSource,
+        book: Book,
+        bookChapter: BookChapter,
+        nextChapterUrl: String?,
+        needSave: Boolean
+    ): String {
         return if (bookChapter.url == book.bookUrl && !book.tocHtml.isNullOrEmpty()) {
             BookContent.analyzeContent(
                 bookSource = bookSource,

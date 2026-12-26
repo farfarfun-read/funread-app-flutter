@@ -1055,6 +1055,7 @@ class ReaderScreensTest {
 
     @Test
     fun resumeAudio() {
+        checkBookVariables()
         checkReaderProgressWrites()
         audioFixture {}
     }
@@ -1684,6 +1685,70 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun reversingTocMovesDuplicateTitlesAndRollsBackCacheConflicts() {
+        val key = "toc-${System.nanoTime()}"
+        val book = Book(bookUrl = key, name = key, origin = "https://toc.invalid", totalChapterNum = 4)
+        val rows = listOf("Same", "Other", "Third", "Same").mapIndexed { index, title ->
+            BookChapter(url = "$key/$index", bookUrl = key, title = title, index = index)
+        }
+        val dao = appDb.bookChapterDao
+        fun current() = dao.getChapterList(key)
+        fun contents() = current().map { BookHelp.getContent(book, it) }
+        appDb.bookDao.insert(book)
+        try {
+            dao.insert(*rows.toTypedArray())
+            val bodies = rows.map { "Offline ${it.index}" }
+            rows.forEachIndexed { i, row -> BookHelp.saveText(book, row, bodies[i]) }
+            BookHelp.setRemoveSameTitle(book, rows.first(), false)
+            val folder = File(BookHelp.cachePath, book.getFolderName())
+            BookHelp.saveText(book, rows.first(), "")
+            assertEquals(bodies, contents())
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val pending = File(folder, rows.first().getFileName() + ".new")
+                check(pending.mkdir())
+                check(runCatching { BookHelp.saveText(book, rows.first(), "replacement") }.isFailure)
+                check(pending.delete())
+                assertEquals(bodies, contents())
+            }
+            val complete = File(folder, rows.first().getFileName())
+            check(complete.renameTo(File(complete.path + ".bak")))
+            check(rows.first().getFileName() in BookHelp.getChapterFiles(book))
+            complete.writeText("partial")
+            assertEquals(bodies, contents())
+            val blocker = File(folder, rows[2].copy(index = 1).getFileName())
+            check(blocker.createNewFile())
+            blocker.writeText("unrelated")
+            check(runCatching { reverseDirectory(book) }.isFailure)
+            assertEquals("unrelated", blocker.readText())
+            assertEquals(bodies, contents())
+            check(!BookHelp.removeSameTitle(book, rows.first()))
+            check(blocker.delete())
+            val backup = File(blocker.path + ".bak")
+            backup.writeText("unrelated backup")
+            check(runCatching { reverseDirectory(book) }.isFailure)
+            assertEquals("unrelated backup", backup.readText())
+            assertEquals(bodies, contents())
+            check(backup.delete())
+            check(complete.renameTo(File(complete.path + ".bak")))
+            val reversed = reverseDirectory(book)
+            assertEquals(bodies.reversed(), contents())
+            check(BookHelp.removeSameTitle(reversed, current().first()))
+            check(!BookHelp.removeSameTitle(reversed, current().last()))
+            check(BookHelp.getContent(book, rows.first()) == null)
+            check(runCatching { BookHelp.saveText(book, rows.first(), "late") }.isFailure)
+            check(runCatching { BookHelp.setRemoveSameTitle(book, rows.first(), false) }.isFailure)
+            BookHelp.delContent(book, rows.first())
+            assertEquals(bodies.reversed(), contents())
+            reverseDirectory(reversed)
+            assertEquals(bodies, contents())
+            check(!BookHelp.removeSameTitle(book, rows.first()))
+        } finally {
+            BookHelp.clearCache(book)
+            appDb.bookDao.delete(book)
+        }
+    }
+
+    @Test
     fun tocWritesRetainProgressRejectOldResultsAndRollBackInvalidRules() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("toc", ".txt", context.cacheDir)
@@ -1704,7 +1769,16 @@ class ReaderScreensTest {
             val split = rebuildDirectory(book, null, false)
             check(!split.getSplitLongChapter() && book.getSplitLongChapter())
             assertEquals(listOf("Part 1", "Part 2", "Part 3"), titles())
-            val reversed = reverseDirectory(split)
+            fun first() = checkNotNull(chapters.getChapter(book.bookUrl, 0))
+            val oldFirst = first()
+            BookHelp.saveText(split, oldFirst, "edited first")
+            val merged = rebuildDirectory(split, "^Part [13]", null)
+            assertEquals(listOf("Part 1", "Part 3"), titles())
+            check("Part 2" in checkNotNull(BookHelp.getContent(merged, first())))
+            check(runCatching { BookHelp.saveText(split, oldFirst, "late") }.isFailure)
+            val restored = rebuildDirectory(merged, book.tocUrl, null)
+            assertEquals("edited first", BookHelp.getContent(restored, first()))
+            val reversed = reverseDirectory(restored)
             assertEquals(listOf("Part 3", "Part 2", "Part 1"), titles())
             val stored = checkNotNull(appDb.bookDao.getBook(book.bookUrl))
             check(stored.getReverseToc() && !stored.getSplitLongChapter())
@@ -1722,6 +1796,7 @@ class ReaderScreensTest {
             check(runCatching { reverseDirectory(reversed) }.isFailure)
             check(!appDb.bookDao.has(book.bookUrl))
         } finally {
+            BookHelp.clearCache(book)
             appDb.bookDao.delete(book)
             file.delete()
         }

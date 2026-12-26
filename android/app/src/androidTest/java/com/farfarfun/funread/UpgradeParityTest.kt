@@ -301,6 +301,7 @@ class UpgradeParityTest {
             audioFixture(::screenshot)
             if (phase == "upgrade") checkSourceTransaction()
             if (phase == "upgrade") checkReaderProgressWrites()
+            if (phase == "upgrade") checkBookVariables()
         }
         val imports = runCatching { importFixture(::screenshot) }
         val shared = runCatching {
@@ -1566,10 +1567,10 @@ class UpgradeParityTest {
                     expectVisible("甲😀乙𠮷", "Offline text")
                     if (!cancel) {
                         screenshot("chapterEditor")
-                        // The original cache key includes the title. Seed both names before reloading.
+                        // v1.3.1 requires both files. The upgraded editor must move the original itself.
                         val renamed = chapter.copy(title = "CI New Title 😀")
                         check(!BookHelp.hasContent(saved, renamed))
-                        BookHelp.saveText(saved, renamed, text)
+                        if (phase != "upgrade") BookHelp.saveText(saved, renamed, text)
                         try {
                             for ((old, new) in listOf(chapter to renamed, renamed to chapter)) {
                                 clickLabel(old.title)
@@ -1581,6 +1582,10 @@ class UpgradeParityTest {
                                 clickLabel(context.getString(android.R.string.ok), ignoreCase = true)
                                 expectVisible(new.title, "甲😀乙𠮷")
                                 assertEquals(new.title, appDb.bookChapterDao.getChapter(url, 0)?.title)
+                                if (phase == "upgrade") {
+                                    assertEquals(text, BookHelp.getContent(saved, new))
+                                    check(!java.io.File(BookHelp.cachePath, saved.getFolderName() + "/" + old.getFileName()).exists())
+                                }
                             }
                         } finally {
                             appDb.bookChapterDao.update(chapter)

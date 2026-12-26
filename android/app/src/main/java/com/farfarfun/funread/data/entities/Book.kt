@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import com.farfarfun.funread.api.contentVariables
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.PageAnim
@@ -130,6 +131,12 @@ data class Book(
     override fun hashCode(): Int {
         return bookUrl.hashCode()
     }
+
+    override fun putVariable(key: String, value: String?): Boolean =
+        contentVariables()?.put(key, value) ?: super<BaseBook>.putVariable(key, value)
+
+    override fun getVariable(key: String): String =
+        contentVariables()?.get(key) ?: super<BaseBook>.getVariable(key)
 
     @delegate:Transient
     @delegate:Ignore

@@ -46,3 +46,6 @@ internal fun cachedChapterUrls(chapters: List<BookChapter>, files: Set<String>, 
     )
     checkNotNull(matches).mapTo(output) { chapters[it].url }
 }
+
+internal fun reverseChapterText(text: String): String =
+    checkNotNull(NativeCore.reverseChapterText(text.toCharArray())).concatToString()

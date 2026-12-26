@@ -25,12 +25,14 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   int _revision = -1;
   String? _error;
   bool _menuOpen = false;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'loading') setState(() => _loading = call.arguments as bool);
       if (call.method == 'content') _display(call.arguments);
       if (call.method == 'title') setState(() => _config!['chapterTitle'] = call.arguments);
       if (call.method == 'dismissPicker' && _menuOpen) Navigator.pop(context);
@@ -47,7 +49,10 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         _error = null;
       });
       final initial = await _channel.invokeMapMethod('ready');
-      if (mounted && initial != null) _display(initial);
+      if (mounted && initial != null) {
+        if (_revision < 0) setState(() => _loading = initial['loading'] == true);
+        _display(initial);
+      }
     } on PlatformException catch (error) {
       if (mounted) setState(() => _error = error.message ?? error.code);
     }
@@ -132,20 +137,23 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     if (config == null) return const SizedBox.shrink();
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
-      child: Column(children: [
-        _toolbar(config),
-        if (_revision >= 0) Expanded(child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 9), child: TextField(
-            key: _field, controller: _controller, scrollController: _scroll,
-            minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
-            style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
-            decoration: InputDecoration(isCollapsed: true,
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
-                color: Color(config['text']).withAlpha(128))),
-              contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 3)),
-            textAlignVertical: TextAlignVertical.top,
-            onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
-        ))),
+      child: Stack(fit: StackFit.expand, children: [
+        AbsorbPointer(absorbing: _loading, child: Column(children: [
+          _toolbar(config),
+          if (_revision >= 0) Expanded(child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 9), child: TextField(
+              key: _field, controller: _controller, scrollController: _scroll,
+              readOnly: _loading, minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
+              style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
+              decoration: InputDecoration(isCollapsed: true,
+                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
+                  color: Color(config['text']).withAlpha(128))),
+                contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 3)),
+              textAlignVertical: TextAlignVertical.top,
+              onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
+          ))),
+        ])),
+        if (_loading) Center(child: CircularProgressIndicator(color: Color(config['accent']))),
       ]),
     ));
   }

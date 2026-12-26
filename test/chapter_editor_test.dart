@@ -88,6 +88,13 @@ void main() {
         channel.codec.encodeMethodCall(MethodCall('content', data)), (_) {});
       await tester.pumpAndSettle();
     }
+    for (final loading in [true, false]) {
+      await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(MethodCall('loading', loading)), (_) {});
+      await tester.pump();
+      expect(tester.widget<TextField>(field).readOnly, loading);
+      expect(find.byType(CircularProgressIndicator), loading ? findsOneWidget : findsNothing);
+    }
     await reload(2, '重置');
     await reload(1, 'old');
     expect(editor.controller!.text, '重置');

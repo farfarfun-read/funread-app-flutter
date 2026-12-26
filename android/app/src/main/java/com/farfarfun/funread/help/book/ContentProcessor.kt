@@ -52,11 +52,11 @@ class ContentProcessor private constructor(
 
     private val titleReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
     private val contentReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
-    val removeSameTitleCache = hashSetOf<String>()
+    val removeSameTitleCache = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     init {
         upReplaceRules()
-        upRemoveSameTitle()
+        appDb.bookDao.getBookByOrigin(bookName, bookOrigin)?.let(::upRemoveSameTitle)
     }
 
     fun upReplaceRules() {
@@ -70,8 +70,7 @@ class ContentProcessor private constructor(
         }
     }
 
-    private fun upRemoveSameTitle() {
-        val book = appDb.bookDao.getBookByOrigin(bookName, bookOrigin) ?: return
+    internal fun upRemoveSameTitle(book: Book) {
         removeSameTitleCache.clear()
         val files = BookHelp.getChapterFiles(book).filter {
             it.endsWith("nr")

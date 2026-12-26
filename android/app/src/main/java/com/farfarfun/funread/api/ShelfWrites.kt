@@ -5,6 +5,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.localBook.LocalBook
 
 internal fun setShelfUpdates(urls: List<String>, enabled: Boolean) {
@@ -35,7 +36,7 @@ internal fun setShelfOrder(changes: Map<String, Int>) {
 
 private inline fun Book.updateActive(change: (Book) -> Unit) {
     change(this)
-    for (active in listOf(ReadBook.book, AudioPlay.book)) {
+    for (active in listOf(ReadBook.book, AudioPlay.book, ReadManga.book)) {
         if (active != null && active !== this && active.bookUrl == bookUrl) change(active)
     }
 }
@@ -62,13 +63,20 @@ internal fun Book.saveShelfVariable(value: String?) {
     val dao = appDb.bookDao
     appDb.runInTransaction {
         val current = checkNotNull(dao.getBook(bookUrl)) { "书籍已删除" }
+        check(current.sameSourceBook(this)) { "书籍已变更" }
         current.putCustomVariable(value)
         dao.setBookVariables(bookUrl, current.variable)
-        updateActive {
-            it.variableMap.clear()
-            it.variableMap.putAll(current.variableMap)
-            it.variable = current.variable
-        }
+        current.markVariableChanges(listOf("custom"))
+        publishVariables(current)
+    }
+}
+
+internal fun Book.publishVariables(current: Book) {
+    updateActive {
+        if (!it.sameSourceBook(current)) return@updateActive
+        it.variableMap.clear()
+        it.variableMap.putAll(current.variableMap)
+        it.variable = current.variable
     }
 }
 

@@ -190,6 +190,7 @@ internal object NativeCore {
     external fun mergeDialogue(text: CharArray, quotes: IntArray, modes: IntArray, breaks: IntArray): CharArray?
     external fun splitCandidates(text: CharArray, minimum: Int, trigger: Int): IntArray?
     external fun reduceDialogue(text: CharArray): CharArray?
+    external fun reverseChapterText(text: CharArray): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKeyAction(
         code: Int, prev: Boolean, next: Boolean, volume: Boolean, release: Boolean, repeat: Boolean,

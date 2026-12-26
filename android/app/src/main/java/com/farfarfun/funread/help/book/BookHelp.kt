@@ -2,6 +2,7 @@ package com.farfarfun.funread.help.book
 
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
+import android.util.AtomicFile
 import androidx.documentfile.provider.DocumentFile
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.constant.AppLog
@@ -44,7 +45,10 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.coroutines.coroutineContext
 
 @Suppress("unused", "ConstPropertyName")
@@ -56,11 +60,19 @@ object BookHelp {
     private val downloadImages = ConcurrentHashMap<String, Mutex>()
 
     val cachePath = FileUtils.getPath(downloadDir, cacheFolderName)
+    internal val chapterLock = ReentrantReadWriteLock()
 
+    private fun currentChapter(book: Book, chapter: BookChapter): Boolean {
+        if (chapter.bookUrl != book.bookUrl) return false
+        val dao = appDb.bookChapterDao
+        val row = dao.getChapter(book.bookUrl, chapter.index) ?: return dao.getChapterCount(book.bookUrl) == 0
+        return row.url == chapter.url && row.title == chapter.title &&
+            (!book.isLocalTxt || (row.start == chapter.start && row.end == chapter.end))
+    }
 
     fun clearCache(book: Book) {
         val filePath = FileUtils.getPath(downloadDir, cacheFolderName, book.getFolderName())
-        FileUtils.delete(filePath)
+        chapterLock.write { FileUtils.delete(filePath) }
     }
 
     fun updateCacheFolder(oldBook: Book, newBook: Book) {
@@ -77,7 +89,7 @@ object BookHelp {
             cacheFolderName,
             newFolderName
         )
-        FileUtils.move(oldFolderPath, newFolderPath)
+        chapterLock.write { FileUtils.move(oldFolderPath, newFolderPath) }
     }
 
     /**
@@ -167,17 +179,28 @@ object BookHelp {
         content: String
     ) {
         if (content.isEmpty()) return
-        //保存文本
-        FileUtils.createFileIfNotExist(
-            downloadDir,
-            cacheFolderName,
-            book.getFolderName(),
-            bookChapter.getFileName(),
-        ).writeText(content)
-        if (book.isOnLineTxt && AppConfig.tocCountWords) {
-            val wordCount = StringUtils.wordCountFormat(content.length)
-            bookChapter.wordCount = wordCount
-            appDb.bookChapterDao.upWordCount(bookChapter.bookUrl, bookChapter.url, wordCount)
+        val bytes = content.toByteArray()
+        val target = downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())
+        appDb.runInTransaction {
+            check(currentChapter(book, bookChapter)) { "目录已变化，不能覆盖其他章节" }
+            chapterLock.write {
+                check(!target.exists() || target.isFile) { "无效的章节缓存路径" }
+                val file = AtomicFile(target)
+                val output = file.startWrite()
+                try {
+                    output.write(bytes)
+                    file.finishWrite(output)
+                } catch (error: Throwable) {
+                    file.failWrite(output)
+                    throw error
+                }
+                check(file.readFully().contentEquals(bytes)) { "保存章节缓存失败" }
+            }
+            if (book.isOnLineTxt && AppConfig.tocCountWords) {
+                val wordCount = StringUtils.wordCountFormat(content.length)
+                bookChapter.wordCount = wordCount
+                appDb.bookChapterDao.upWordCount(bookChapter.bookUrl, bookChapter.url, wordCount)
+            }
         }
     }
 
@@ -307,18 +330,18 @@ object BookHelp {
         }
     }
 
-    fun getChapterFiles(book: Book): HashSet<String> {
-        val fileNames = hashSetOf<String>()
-        if (book.isLocalTxt) {
-            return fileNames
+    fun getChapterFiles(book: Book): HashSet<String> = chapterLock.read {
+        val localText = book.isLocalTxt
+        File(cachePath, book.getFolderName()).list().orEmpty().mapNotNullTo(hashSetOf()) {
+            when {
+                it.startsWith(".toc-") -> null
+                it.endsWith(".nr") -> it
+                localText -> null
+                it.endsWith(".nb.bak") -> it.removeSuffix(".bak")
+                it.endsWith(".nb") -> it
+                else -> null
+            }
         }
-        FileUtils.createFolderIfNotExist(
-            downloadDir,
-            subDirs = arrayOf(cacheFolderName, book.getFolderName())
-        ).list()?.let {
-            fileNames.addAll(it)
-        }
-        return fileNames
     }
 
     /**
@@ -330,11 +353,9 @@ object BookHelp {
         ) {
             true
         } else {
-            downloadDir.exists(
-                cacheFolderName,
-                book.getFolderName(),
-                bookChapter.getFileName()
-            )
+            val file = downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())
+            chapterLock.read { file.isFile || File(file.path + ".bak").isFile } &&
+                currentChapter(book, bookChapter)
         }
     }
 
@@ -378,24 +399,34 @@ object BookHelp {
         return true
     }
 
+    private fun readCache(file: File): String? {
+        val backup = File(file.path + ".bak")
+        chapterLock.read {
+            if (!backup.isFile) return if (file.isFile) file.readText() else null
+        }
+        // AtomicFile may restore an interrupted write. Recheck after switching to the exclusive lock.
+        return chapterLock.write {
+            if (backup.isFile) AtomicFile(file).openRead().bufferedReader().use { it.readText() }
+            else if (file.isFile) file.readText() else null
+        }
+    }
+
     /**
      * 读取章节内容
      */
-    fun getContent(book: Book, bookChapter: BookChapter): String? {
+    fun getContent(book: Book, bookChapter: BookChapter): String? = getContent(book, bookChapter, strict = false)
+
+    fun getContent(book: Book, bookChapter: BookChapter, strict: Boolean): String? {
         val file = downloadDir.getFile(
             cacheFolderName,
             book.getFolderName(),
             bookChapter.getFileName()
         )
-        if (file.exists()) {
-            val string = file.readText()
-            if (string.isEmpty()) {
-                return null
-            }
-            return string
-        }
+        val cached = readCache(file)
+        if ((cached != null || book.isLocal) && !currentChapter(book, bookChapter)) return null
+        if (cached != null) return cached.takeIf { it.isNotEmpty() }
         if (book.isLocal) {
-            val string = LocalBook.getContent(book, bookChapter)
+            val string = LocalBook.getContent(book, bookChapter, strict)
             if (string != null && book.isEpub) {
                 saveText(book, bookChapter, string)
             }
@@ -408,12 +439,11 @@ object BookHelp {
      * 删除章节内容
      */
     fun delContent(book: Book, bookChapter: BookChapter) {
-        FileUtils.createFileIfNotExist(
-            downloadDir,
-            cacheFolderName,
-            book.getFolderName(),
-            bookChapter.getFileName()
-        ).delete()
+        appDb.runInTransaction {
+            if (currentChapter(book, bookChapter)) chapterLock.write {
+                AtomicFile(downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())).delete()
+            }
+        }
     }
 
     /**
@@ -421,38 +451,27 @@ object BookHelp {
      */
     fun setRemoveSameTitle(book: Book, bookChapter: BookChapter, removeSameTitle: Boolean) {
         val fileName = bookChapter.getFileName("nr")
-        val contentProcessor = ContentProcessor.get(book)
-        if (removeSameTitle) {
-            val path = FileUtils.getPath(
-                downloadDir,
-                cacheFolderName,
-                book.getFolderName(),
-                fileName
-            )
-            contentProcessor.removeSameTitleCache.remove(fileName)
-            File(path).delete()
-        } else {
-            FileUtils.createFileIfNotExist(
-                downloadDir,
-                cacheFolderName,
-                book.getFolderName(),
-                fileName
-            )
-            contentProcessor.removeSameTitleCache.add(fileName)
+        val file = downloadDir.getFile(cacheFolderName, book.getFolderName(), fileName)
+        appDb.runInTransaction {
+            check(currentChapter(book, bookChapter)) { "目录已变化，不能覆盖其他章节" }
+            val markers = ContentProcessor.get(book).removeSameTitleCache
+            chapterLock.write {
+                if (removeSameTitle) {
+                    check(!file.exists() || file.delete()) { "无法删除章节标记" }
+                    markers.remove(fileName)
+                } else {
+                    file.createFileIfNotExist()
+                    markers.add(fileName)
+                }
+            }
         }
     }
 
     /**
      * 获取是否去除重复标题
      */
-    fun removeSameTitle(book: Book, bookChapter: BookChapter): Boolean {
-        val path = FileUtils.getPath(
-            downloadDir,
-            cacheFolderName,
-            book.getFolderName(),
-            bookChapter.getFileName("nr")
-        )
-        return !File(path).exists()
+    fun removeSameTitle(book: Book, bookChapter: BookChapter): Boolean = chapterLock.read {
+        !downloadDir.exists(cacheFolderName, book.getFolderName(), bookChapter.getFileName("nr"))
     }
 
     /**

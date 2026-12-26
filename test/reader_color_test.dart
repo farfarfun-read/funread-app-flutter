@@ -38,6 +38,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNWidgets(3));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'FEECEB');
+    await tester.enterText(find.byType(TextField), '#ff0000');
+    await tester.pump();
+    final hue = tester.getSemantics(find.bySemanticsLabel('色相'));
+    expect(hue.increasedValue, '1%');
+    expect(hue.decreasedValue, '0%');
     await tester.enterText(find.byType(TextField), '#123abc');
     await tester.pumpAndSettle();
     expect(calls, isEmpty);

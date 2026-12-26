@@ -18,6 +18,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleFlag(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reverseChapterText(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jcharArray {
+    transform(env, input, reverse_chapter_text)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_contentRanges(
     env: JNIEnv,
     _object: JObject,

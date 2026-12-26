@@ -22,6 +22,10 @@ class ChapterEditor(private val field: EditText, private val toolbar: Toolbar) {
         }
     }
 
+    fun loading(dialog: ContentEditDialog, value: Boolean) {
+        if (value) dialog.binding.rlLoading.visible() else dialog.binding.rlLoading.gone()
+    }
+
     fun updateTitle(value: String) {
         toolbar.title = value
     }

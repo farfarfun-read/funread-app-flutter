@@ -124,7 +124,9 @@ internal class MangaDownloads {
                 val chapter = checkNotNull(readerChapter(book.bookUrl, index)) { "目录已变更" }
                 val content = BookHelp.getContent(book, chapter) ?: run {
                     val origin = checkNotNull(source?.takeIf { it.bookSourceUrl == book.origin }) { "加载内容失败 没有书源" }
-                    suspend fun fetch() = WebBook.getContentAwait(origin, book, chapter, needSave = false)
+                    suspend fun fetch() = withContentVariables(origin, book, chapter) {
+                        WebBook.getContentAwait(origin, book, chapter, needSave = false)
+                    }
                     val body = if (prefetch) permits.withPermit { fetch() } else fetch()
                     ensureActive()
                     check(readerChapter(book.bookUrl, index)?.url == chapter.url) { "目录已变更" }

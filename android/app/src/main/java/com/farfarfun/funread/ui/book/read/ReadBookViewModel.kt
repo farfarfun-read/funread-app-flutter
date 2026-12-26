@@ -36,7 +36,8 @@ import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.mapParallelSafe
 import com.farfarfun.funread.utils.postEvent
-import com.farfarfun.funread.utils.toStringArray
+import com.farfarfun.funread.api.ChapterEdit
+import com.farfarfun.funread.api.readerChapter
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -338,65 +339,33 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun refreshContentDur(book: Book) {
-        execute {
-            appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                ?.let { chapter ->
-                    BookHelp.delContent(book, chapter)
-                    ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
-                }
-        }
+    private fun editChapter(book: Book, following: Boolean = false, operation: ChapterEdit.() -> Unit) {
+        val index = ReadBook.durChapterIndex
+        val chapter = ReadBook.curTextChapter?.chapter?.takeIf { it.bookUrl == book.bookUrl && it.index == index }?.copy()
+        val snapshot = book.copy()
+        executeLazy {
+            val row = chapter ?: checkNotNull(readerChapter(snapshot.bookUrl, index)) { "章节已删除" }
+            ChapterEdit(snapshot, row).operation()
+        }.onSuccess {
+            if (ReadBook.book === book && ReadBook.durChapterIndex == index) {
+                if (following) ReadBook.loadContent(false) else ReadBook.loadContent(index, resetPageOffset = false)
+            }
+        }.onError { AppLog.put("修改章节失败", it, true) }.start()
     }
 
-    fun refreshContentAfter(book: Book) {
-        execute {
-            appDb.bookChapterDao.getChapterList(
-                book.bookUrl,
-                ReadBook.durChapterIndex,
-                book.totalChapterNum
-            ).forEach { chapter ->
-                BookHelp.delContent(book, chapter)
-            }
-            ReadBook.loadContent(false)
-        }
-    }
+    fun refreshContentDur(book: Book) = editChapter(book) { refresh(false) }
+
+    fun refreshContentAfter(book: Book) = editChapter(book, following = true) { refresh(true) }
 
     fun refreshContentAll(book: Book) {
-        execute {
-            BookHelp.clearCache(book)
-            ReadBook.loadContent(false)
-        }
+        executeLazy { BookHelp.clearCache(book) }.onSuccess {
+            if (ReadBook.book === book) ReadBook.loadContent(false)
+        }.start()
     }
 
-    /**
-     * 保存内容
-     */
-    fun saveContent(book: Book, content: String) {
-        execute {
-            appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                ?.let { chapter ->
-                    BookHelp.saveText(book, chapter, content)
-                    ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
-                }
-        }
-    }
+    fun saveContent(book: Book, content: String) = editChapter(book) { save(content) }
 
-    /**
-     * 反转内容
-     */
-    fun reverseContent(book: Book) {
-        execute {
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                ?: return@execute
-            val content = BookHelp.getContent(book, chapter) ?: return@execute
-            val stringBuilder = StringBuilder()
-            content.toStringArray().forEach {
-                stringBuilder.insert(0, it)
-            }
-            BookHelp.saveText(book, chapter, stringBuilder.toString())
-            ReadBook.loadContent(ReadBook.durChapterIndex, resetPageOffset = false)
-        }
-    }
+    fun reverseContent(book: Book) = editChapter(book) { reverse() }
 
     /**
      * 内容搜索跳转

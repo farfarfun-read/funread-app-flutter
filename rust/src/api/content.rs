@@ -1,5 +1,22 @@
 use crate::codec::kotlin_space;
 
+pub(crate) fn reverse_chapter_text(input: &[u16]) -> Vec<u16> {
+    let mut output = Vec::with_capacity(input.len());
+    let mut end = input.len();
+    while end > 0 {
+        let mut start = end - 1;
+        if start > 0
+            && (0xdc00..=0xdfff).contains(&input[start])
+            && (0xd800..=0xdbff).contains(&input[start - 1])
+        {
+            start -= 1;
+        }
+        output.extend_from_slice(&input[start..end]);
+        end = start;
+    }
+    output
+}
+
 fn trim_unit(c: u16, before_rules: bool) -> bool {
     if !before_rules {
         return c <= 0x20 || c == 0x3000;
@@ -487,6 +504,14 @@ pub(crate) fn search_ranges(text: &[u16], query: &[u16]) -> Vec<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverse_chapter_preserves_pairs_and_unmatched_surrogates() {
+        let text = [0xd800, 10, 0xd83d, 0xde00, 0x7532, 0xdc00];
+        let expected = [0xdc00, 0x7532, 0xd83d, 0xde00, 10, 0xd800];
+        assert_eq!(reverse_chapter_text(&text), expected);
+        assert!(reverse_chapter_text(&[]).is_empty());
+    }
 
     #[test]
     fn duplicate_title_preserves_literal_spaces_after_title_rules() {

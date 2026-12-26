@@ -156,7 +156,9 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     final pure = HSVColor.fromAHSV(1, _hsv.hue, 1, 1).toColor();
     Widget axis(String name, double value, ValueChanged<double> change, List<Color> colors) {
       void set(double v) => change(v.clamp(0.0, 1.0));
-      return Semantics(label: label(name), value: '${(value * 100).round()}%',
+      String percent(double v) => '${(v.clamp(0.0, 1.0) * 100).round()}%';
+      return Semantics(label: label(name), value: percent(value), slider: true, excludeSemantics: true,
+        increasedValue: percent(value + .01), decreasedValue: percent(value - .01),
         onIncrease: () => set(value + .01), onDecrease: () => set(value - .01),
         child: SizedBox(height: 38, child: Stack(alignment: Alignment.center, children: [
           Container(height: 16, decoration: BoxDecoration(gradient: LinearGradient(colors: colors))),

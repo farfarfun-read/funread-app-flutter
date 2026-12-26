@@ -45,3 +45,5 @@ internal fun cachedChapterUrls(chapters: List<BookChapter>, files: Set<String>, 
     if (files.isEmpty()) return
     chapters.filter { it.isVolume || it.getFileName() in files }.mapTo(output) { it.url }
 }
+
+internal fun reverseChapterText(text: String) = text.reversed()

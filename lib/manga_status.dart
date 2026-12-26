@@ -72,7 +72,7 @@ class _MangaStatusState extends State<MangaStatusPanel> {
             if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows, state: state),
             if (!state['hidden']) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(config, state)),
-            Visibility(visible: state['menu'] == true, maintainState: true,
+            Visibility(key: const ValueKey('menu'), visible: state['menu'] == true, maintainState: true,
               child: const ReaderMenuPanel()),
           ],
         ));
@@ -80,7 +80,7 @@ class _MangaStatusState extends State<MangaStatusPanel> {
       final message = state['message'] as String?;
       return Material(
         color: Color(config['background']),
-        textStyle: TextStyle(color: Color(config['text']), fontSize: 14),
+        textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Color(config['text']), fontSize: 14),
         child: Center(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (message == null) ...[
             if (!config['ink']) const SizedBox.square(
