@@ -197,7 +197,7 @@ fn numeral(unit: u16) -> Option<i32> {
     })
 }
 
-pub(crate) fn chinese_number(text: &[u16]) -> Option<i32> {
+fn chinese_number(text: &[u16]) -> Option<i32> {
     // Preserve Java Int overflow and the abbreviated final digit in e.g. 一千二.
     let (mut section, mut digits, mut high) = (0i32, 0i32, 0i32);
     let mut previous = 0;
@@ -352,6 +352,15 @@ fn strip_title_notes(text: &[TitleChar]) -> &[TitleChar] {
     &text[start..end]
 }
 
+fn title_units(input: &[u16], unicode_spaces: bool) -> impl Iterator<Item = u16> + '_ {
+    input.iter().filter_map(move |&unit| match unit {
+        0x3000 => None,
+        0xff01..=0xff5e => Some(unit - 0xfee0),
+        _ if super::content::regex_space(unit, unicode_spaces) => None,
+        _ => Some(unit),
+    })
+}
+
 pub(crate) fn chapter_title(
     input: &[u16],
     unicode_spaces: bool,
@@ -359,12 +368,7 @@ pub(crate) fn chapter_title(
     unicode_words: bool,
     mut classify: impl FnMut(char) -> Option<(i32, i32, bool)>,
 ) -> Option<(i32, Vec<u16>)> {
-    let normalized = input.iter().filter_map(|&unit| match unit {
-        0x3000 => None,
-        0xff01..=0xff5e => Some(unit - 0xfee0),
-        _ if super::content::regex_space(unit, unicode_spaces) => None,
-        _ => Some(unit),
-    });
+    let normalized = title_units(input, unicode_spaces);
     let mut text = Vec::with_capacity(input.len());
     for value in char::decode_utf16(normalized) {
         // Lone surrogates cannot be numerals, delimiters or retained word characters.
@@ -400,33 +404,38 @@ pub(crate) fn chapter_title(
 }
 
 // JsExtensions uses the first (第)(.+?)(章) match and discards the surrounding title.
-pub(crate) fn script_chapter(text: &[u16]) -> Option<String> {
-    let mut start = None;
-    for (i, &unit) in text.iter().enumerate() {
-        match unit {
-            0x0b | 0x0c => return None, // JVM and Android line terminators differ.
-            10 | 13 | 0x85 | 0x2028 | 0x2029 => start = None,
-            0x7b2c if start.is_none() => start = Some(i + 1),
-            0x7ae0 if start.is_some_and(|first| first < i) => {
-                let mut digits = Vec::new();
-                for &c in &text[start?..i] {
-                    match c {
-                        9 | 32 | 0x3000 => continue,
-                        0xff01..=0xff5e => digits.push(c - 0xfee0),
-                        _ => digits.push(c),
-                    }
+pub(crate) fn script_chapter(
+    text: &[u16],
+    unicode_spaces: bool,
+    extra_breaks: bool,
+    mut digit: impl FnMut(u16) -> Option<i32>,
+) -> Option<String> {
+    for line in text.split(|&c| super::content::regex_line_end(c, extra_breaks)) {
+        let Some(open) = line.iter().position(|&c| c == '第' as u16) else {
+            continue;
+        };
+        let token = &line[open + 1..];
+        let Some(close) = token.iter().skip(1).position(|&c| c == '章' as u16) else {
+            continue;
+        };
+        let mut units: Vec<_> = title_units(&token[..=close], unicode_spaces).collect();
+        let number = if let Some(n) = chinese_number(&units) {
+            n
+        } else {
+            // Integer.parseInt reads digits one UTF-16 unit at a time, including after a sign.
+            for c in units.iter_mut().filter(|c| **c > 127) {
+                let d = digit(*c)?;
+                if d < 0 {
+                    return Some("第-1章".into());
                 }
-                let number = if digits.iter().all(|&c| c < 128) && !digits.is_empty() {
-                    let plain = String::from_utf16(&digits).ok()?;
-                    plain.parse::<i32>().unwrap_or(-1)
-                } else {
-                    // Non-ASCII decimal digits and whitespace use the platform character tables.
-                    chinese_number(&digits)?
-                };
-                return Some(format!("第{number}章"));
+                *c = 48 + d as u16;
             }
-            _ => {}
-        }
+            String::from_utf16(&units)
+                .ok()?
+                .parse::<i32>()
+                .unwrap_or(-1)
+        };
+        return Some(format!("第{number}章"));
     }
     Some(String::new())
 }
@@ -580,11 +589,19 @@ mod tests {
 
     #[test]
     fn script_chapter_uses_the_first_nonempty_token_on_one_line() {
-        let parse = |s: &str| script_chapter(&s.encode_utf16().collect::<Vec<_>>());
+        let parse = |s: &str| {
+            script_chapter(&s.encode_utf16().collect::<Vec<_>>(), true, true, |c| {
+                Some(if c == '١' as u16 { 1 } else { -1 })
+            })
+        };
         assert_eq!(parse("第章").as_deref(), Some(""));
         assert_eq!(parse("第一\n第３ ０章 续").as_deref(), Some("第30章"));
         assert_eq!(parse("序 第二千三章 第四章").as_deref(), Some("第2300章"));
-        assert_eq!(parse("第١章"), None);
+        assert_eq!(parse("第١章").as_deref(), Some("第1章"));
+        assert_eq!(parse("第章章").as_deref(), Some("第-1章"));
+        assert_eq!(parse("第　章").as_deref(), Some("第0章"));
+        assert_eq!(parse("第１\x0b２章第-١章").as_deref(), Some("第-1章"));
+        assert_eq!(parse("第𝟙章").as_deref(), Some("第-1章"));
     }
 
     #[test]

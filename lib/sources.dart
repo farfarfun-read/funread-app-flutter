@@ -5,7 +5,6 @@ import 'explore.dart';
 import 'reader_theme.dart';
 
 const _rssChannel = MethodChannel('funread/rss');
-const _drawables = 'android/app/src/main/res/drawable';
 
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, required this.explore});
@@ -215,7 +214,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
                 ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox.square(
                   dimension: 50,
                   child: item == null
-                      ? Image.asset('$_drawables/image_funread.png', fit: BoxFit.cover, excludeFromSemantics: true)
+                      ? Image.asset('assets/image_funread.png', fit: BoxFit.cover, excludeFromSemantics: true)
                       : _Icon(key: ValueKey((item['key'], item['icon'])), item: item),
                 )),
                 const SizedBox(height: 16),
@@ -252,7 +251,7 @@ class _IconState extends State<_Icon> {
     builder: (_, snapshot) {
       final data = snapshot.data;
       if (data == null) {
-        return Image.asset('$_drawables/image_rss.jpg', fit: BoxFit.cover, excludeFromSemantics: true);
+        return Image.asset('assets/image_rss.jpg', fit: BoxFit.cover, excludeFromSemantics: true);
       }
       return Image.memory(data, fit: BoxFit.cover, excludeFromSemantics: true);
     },

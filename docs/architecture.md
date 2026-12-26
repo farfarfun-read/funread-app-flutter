@@ -133,7 +133,7 @@ CI 的核心任务汇总 Rust 检查、Flutter 分析和组件测试结果。And
 
 ### 正文、目录与播放
 
-Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/api/chapters.rs 处理表单空值、缓存区间、模拟更新、章节换源窗口、标题清理、序号和相似度。模拟更新沿用 v1.3.1 的 Period.days 月余天数，历史数据缺少起始日期时按当日计算。正文、漫画和音频在未启用模拟时使用数据库实际目录数。Android 仍负责 Room、取本地日期并提供设备的字符类别和数字值。
+Flutter 的离线缓存和模拟阅读共用 chapterOptions 表单。rust/src/api/chapters.rs 处理表单空值、缓存区间、模拟更新、章节换源窗口、标题清理、序号和相似度。模拟更新沿用 v1.3.1 的 Period.days 月余天数，历史数据缺少起始日期时按当日计算。书源脚本 toNumChapter 与换源共用半角转换和空白规则。脚本取同一行第一个非空的“第…章”并转为整数，数字和中文数词都无法解析时沿用 -1。正文、漫画和音频在未启用模拟时使用数据库实际目录数。Android 仍负责 Room、取本地日期并提供设备的字符类别和数字值。
 
 rust/src/api/content.rs、segment.rs 和 reflow.rs 管理正文边界、字面替换、搜索摘要、对白拆分和重排。JNI 传递 UTF-16、设备字符类别及随机数。正文重排失败时保留原文并记录日志。Rust 按空白和标点、书名、标题的顺序识别正文中重复的章节名，复用设备字符分类。在标点开头的书名有多种匹配方式时，每个 UTF-16 位置只检查一次。重排、标题、换源和中文数词的参照算法只用于 JVM 测试。
 
@@ -155,7 +155,7 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 
 ### 本地文件解析
 
-rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
+rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。搜索、详情和本地文件的字数统一由 api/books.rs 解析。超过一万字时保留原有的浮点换算精度，Android 负责本地化小数显示。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
 
 Rust 识别导入扩展名，按四种命名格式从文件名提取书名与作者的 UTF-16 范围，清理署名，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
 
@@ -517,7 +517,7 @@ MainViewModel 将刷新请求交给 ShelfRefresh，队列由主线程串行修�
 
 ### 设置页面宿主
 
-独立设置页面由 Flutter 绘制顶栏，阅读设置复用无顶栏的列表。主题、备份和其他设置直接使用 ReaderPane，不再创建不可见的原生列表或子引擎。保留 AndroidX PreferenceManager 的 XML 默认值、依赖和变更通知，挂接和释放与视图同生命周期。主题和备份按钮仅允许当前页面菜单声明的动作。
+独立设置页面由 Flutter 绘制顶栏，阅读设置复用无顶栏的列表。主题、备份和其他设置直接使用 ReaderPane，不再创建不可见的原生列表或子引擎。设置条目、分组和编辑框由 Flutter 绘制，删除已停用的 Android 布局和绑定。保留 AndroidX PreferenceManager 的 XML 默认值、依赖和变更通知，挂接和释放与视图同生命周期。主题和备份按钮仅允许当前页面菜单声明的动作。
 
 ### 主题与阅读器选色
 

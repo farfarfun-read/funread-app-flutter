@@ -10,7 +10,7 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeState extends State<WelcomeScreen> {
   static const _channel = MethodChannel('funread/welcome');
-  static const _logo = AssetImage('android/app/src/main/res/drawable/image_funread.png');
+  static const _logo = AssetImage('assets/image_funread.png');
   Map? _config;
 
   @override

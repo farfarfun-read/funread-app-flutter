@@ -132,6 +132,7 @@ android {
                 'META-INF/LGPL2.1',
                 'META-INF/DEPENDENCIES',
                 'META-INF/INDEX.LIST',
+                'google/protobuf/*.proto',
                 'META-INF/CHANGES',
                 'META-INF/README.md',
                 'META-INF/io.netty.versions.properties',
@@ -150,8 +151,8 @@ android {
     }
 
     sourceSets {
-        // Adds exported schema location as test app assets.
-        androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+        // The same test APK supplies identical cover samples to both installed apps.
+        androidTest.assets.srcDirs += files("schemas", "../../assets")
     }
     lint {
         checkDependencies = true
@@ -181,7 +182,7 @@ dependencies {
     implementation(libs.appcompat.appcompat)
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)
-    implementation(libs.preference.ktx)
+    implementation(libs.preference)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.webkit)

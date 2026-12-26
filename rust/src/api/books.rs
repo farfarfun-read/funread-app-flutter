@@ -5,6 +5,40 @@ const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum WordCount {
+    Original,
+    Overflow,
+    Label(String),
+    Scaled(f64, &'static str),
+}
+
+pub(crate) fn word_count(words: i32, raw: Option<&[u8]>) -> WordCount {
+    let count = if let Some(text) = raw {
+        // Validate the entire source before parsing. An oversized number followed
+        // by a unit is a literal label, while a bare oversized number must fail.
+        let digits = text.strip_prefix(b"-").unwrap_or(text);
+        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+            return WordCount::Original;
+        }
+        let Some(value) = std::str::from_utf8(text)
+            .ok()
+            .and_then(|s| s.parse::<i32>().ok())
+        else {
+            return WordCount::Overflow;
+        };
+        value
+    } else {
+        words
+    };
+    match count {
+        ..=0 => WordCount::Label(String::new()),
+        1..=10_000 => WordCount::Label(format!("{count}字")),
+        // Kotlin multiplied by 1.0f before widening to Double for division.
+        _ => WordCount::Scaled(f64::from(count as f32) / 10_000.0, "万字"),
+    }
+}
+
 // Skipped entries still advance the progress counter but consume no delay.
 pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -> i64 {
     if local || same_source {
@@ -106,6 +140,50 @@ pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn word_counts_validate_the_whole_ascii_number_before_overflow() {
+        use WordCount::*;
+        let parse = |s: &str| word_count(0, Some(s.as_bytes()));
+        for text in [
+            "",
+            "-",
+            "+1",
+            "１",
+            "١",
+            "1\n",
+            " 1",
+            "1万字",
+            "2147483648字",
+        ] {
+            assert_eq!(parse(text), Original);
+        }
+        assert_eq!(parse("2147483648"), Overflow);
+        assert_eq!(parse("-2147483649"), Overflow);
+        assert_eq!(parse("-2147483648"), Label(String::new()));
+        assert_eq!(parse("-0"), Label(String::new()));
+        assert_eq!(
+            parse(&format!("{}123", "0".repeat(4096))),
+            Label("123字".into())
+        );
+        assert_eq!(parse(&"9".repeat(4096)), Overflow);
+    }
+
+    #[test]
+    fn word_counts_keep_the_unit_threshold_and_float_conversion() {
+        use WordCount::*;
+        assert_eq!(word_count(0, None), Label(String::new()));
+        assert_eq!(word_count(10_000, None), Label("10000字".into()));
+        assert_eq!(word_count(10_001, None), Scaled(1.0001, "万字"));
+        assert_eq!(word_count(16_777_499, None), Scaled(1677.75, "万字"));
+        assert_eq!(word_count(i32::MAX, None), Scaled(214748.3648, "万字"));
+        for n in [i32::MIN, -1, 0, 1, 10_000, 10_001, i32::MAX] {
+            assert_eq!(
+                word_count(n, None),
+                word_count(0, Some(n.to_string().as_bytes()))
+            );
+        }
+    }
 
     #[test]
     fn refresh_preserves_media_and_membership_flags() {

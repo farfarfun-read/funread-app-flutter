@@ -458,10 +458,20 @@ def replay(browser, version, checkout):
         text = page.locator("#app").inner_text()
         assert text.strip()
         snapshots[name] = dict(title=page.title(), route=route, text=text)
+        path = out / f"{version}-{name}.png"
         if name == "shelf":
-            # Let Chrome retire the initial loading layer before sampling rounded borders.
-            page.wait_for_timeout(400)
-        page.screenshot(path=out / f"{version}-{name}.png", animations="disabled", caret="hide")
+            # Rounded borders can repaint after the loading layer leaves the compositor.
+            previous = page.screenshot(animations="disabled", caret="hide")
+            stable = 0
+            for _ in range(8):
+                page.wait_for_timeout(400)
+                frame = page.screenshot(path=path, animations="disabled", caret="hide")
+                stable = stable + 1 if frame == previous else 0
+                if stable == 2:
+                    return
+                previous = frame
+            raise AssertionError(f"{version} shelf did not settle")
+        page.screenshot(path=path, animations="disabled", caret="hide")
 
     try:
         if flutter:

@@ -194,10 +194,6 @@
         <attr name="isBottomBackground" />
     </declare-styleable>
 
-    <declare-styleable name="Preference">
-        <attr name="isBottomBackground" />
-    </declare-styleable>
-
     <!--斜角标签-->
     <declare-styleable name="BevelLabelView">
         <!--背景颜色-->

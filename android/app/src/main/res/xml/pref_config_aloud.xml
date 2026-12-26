@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <com.farfarfun.funread.lib.prefs.PreferenceCategory
-        android:title="@string/aloud_config"
-        app:allowDividerAbove="false"
-        app:allowDividerBelow="false"
-        app:iconSpaceReserved="false">
+    <androidx.preference.PreferenceCategory
+        android:title="@string/aloud_config">
 
         <com.farfarfun.funread.lib.prefs.SwitchPreference
             android:defaultValue="false"
@@ -24,49 +20,42 @@
             android:defaultValue="false"
             android:title="@string/read_aloud_wake_lock"
             android:summary="@string/read_aloud_wake_lock_summary"
-            android:key="readAloudWakeLock"
-            app:iconSpaceReserved="false" />
+            android:key="readAloudWakeLock" />
 
         <com.farfarfun.funread.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/system_media_control_compatibility_change"
             android:summary="@string/system_media_control_compatibility_change_summary"
-            android:key="systemMediaControlCompatibilityChange"
-            app:iconSpaceReserved="false" />
+            android:key="systemMediaControlCompatibilityChange" />
 
         <com.farfarfun.funread.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/pref_media_button_per_next"
             android:summary="@string/pref_media_button_per_next_summary"
-            android:key="mediaButtonPerNext"
-            app:iconSpaceReserved="false" />
+            android:key="mediaButtonPerNext" />
 
         <com.farfarfun.funread.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/read_aloud_by_page"
             android:summary="@string/read_aloud_by_page_summary"
-            android:key="readAloudByPage"
-            app:iconSpaceReserved="false" />
+            android:key="readAloudByPage" />
 
         <com.farfarfun.funread.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/stream_read_aloud_audio"
             android:summary="@string/stream_read_aloud_audio_summary"
-            android:key="streamReadAloudAudio"
-            app:iconSpaceReserved="false" />
+            android:key="streamReadAloudAudio" />
 
         <com.farfarfun.funread.lib.prefs.Preference
             android:title="@string/speak_engine"
             android:summary="TTS"
-            android:key="appTtsEngine"
-            app:iconSpaceReserved="false" />
+            android:key="appTtsEngine" />
 
         <com.farfarfun.funread.lib.prefs.Preference
             android:title="@string/sys_tts_config"
             android:summary="@string/sys_tts_config_summary"
-            android:key="sysTtsConfig"
-            app:iconSpaceReserved="false" />
+            android:key="sysTtsConfig" />
 
-    </com.farfarfun.funread.lib.prefs.PreferenceCategory>
+    </androidx.preference.PreferenceCategory>
 
 </androidx.preference.PreferenceScreen>

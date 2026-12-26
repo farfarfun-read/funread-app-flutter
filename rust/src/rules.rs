@@ -203,23 +203,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
     input: JCharArray,
     unicode_digits: jboolean,
 ) -> jintArray {
-    use jni::objects::JValue;
     let result = (|| {
         let units = crate::content::read(&env, &input)?;
         let offsets = rule_params(&units, |c| {
             if unicode_digits == 0 {
                 return Some(-1);
             }
-            let digit = env
-                .call_static_method(
-                    "java/lang/Character",
-                    "digit",
-                    "(II)I",
-                    &[JValue::Int(c as i32), JValue::Int(10)],
-                )
-                .ok()?
-                .i()
-                .ok()?;
+            let digit = crate::content::decimal_digit(&mut env, c as i32)?;
             // ICU matches supplementary decimals, but String.toInt reads individual UTF-16 units.
             if digit >= 0 && c.len_utf16() > 1 {
                 let _ = env.throw_new("java/lang/NumberFormatException", c.to_string());

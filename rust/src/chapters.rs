@@ -260,22 +260,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unreadChapter
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chineseNumber(
-    env: JNIEnv,
-    _object: JObject,
-    input: JCharArray,
-) -> jint {
-    let Ok(len) = env.get_array_length(&input) else {
-        return -1;
-    };
-    let mut text = vec![0; len as usize];
-    if env.get_char_array_region(&input, 0, &mut text).is_err() {
-        return -1;
-    }
-    chinese_number(&text).unwrap_or(-1)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitle(
     mut env: JNIEnv,
     _object: JObject,
@@ -301,15 +285,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitle(
                 let class = character.as_ref()?;
                 let kind = crate::content::character_type(&mut env, class, c)?;
                 let digit = if kind == 9 && unicode_digits != 0 && c.len_utf16() == 1 {
-                    env.call_static_method(
-                        class,
-                        "digit",
-                        "(II)I",
-                        &[JValue::Int(c as i32), JValue::Int(10)],
-                    )
-                    .ok()?
-                    .i()
-                    .ok()?
+                    crate::content::decimal_digit(&mut env, c as i32)?
                 } else {
                     -1
                 };
@@ -334,14 +310,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitle(
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptChapter(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    unicode_spaces: jboolean,
+    extra_breaks: jboolean,
 ) -> jstring {
     let result = (|| {
-        let mut text = vec![0; env.get_array_length(&input).ok()? as usize];
-        env.get_char_array_region(&input, 0, &mut text).ok()?;
-        Some(env.new_string(script_chapter(&text)?).ok()?.into_raw())
+        let text = crate::content::read(&env, &input)?;
+        let chapter = script_chapter(&text, unicode_spaces != 0, extra_breaks != 0, |unit| {
+            crate::content::decimal_digit(&mut env, i32::from(unit))
+        })?;
+        Some(env.new_string(chapter).ok()?.into_raw())
     })();
     result.unwrap_or(std::ptr::null_mut())
 }

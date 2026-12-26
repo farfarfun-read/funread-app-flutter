@@ -1,7 +1,7 @@
 use crate::api::update;
 use crate::content::read;
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JLongArray, JObject, JObjectArray, JValue};
+use jni::objects::{JCharArray, JLongArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
 use std::ptr;
 
@@ -16,16 +16,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_releaseVersio
     let result = (|| {
         let remote = read(&env, &remote)?;
         let local = read(&env, &local)?;
-        let character = env.find_class("java/lang/Character").ok()?;
         Some(update::version(&remote, &local, offer != 0, |unit| {
-            env.call_static_method(
-                &character,
-                "digit",
-                "(CI)I",
-                &[JValue::Char(unit), JValue::Int(10)],
-            )
-            .and_then(|value| value.i())
-            .unwrap_or(-1)
+            crate::content::decimal_digit(&mut env, i32::from(unit)).unwrap_or(-1)
         }))
     })();
     result.unwrap_or(i32::MIN)

@@ -60,6 +60,18 @@ pub(crate) fn transform(env: JNIEnv, input: JCharArray, f: fn(&[u16]) -> Vec<u16
     result.unwrap_or(ptr::null_mut())
 }
 
+pub(crate) fn decimal_digit(env: &mut JNIEnv, code_point: i32) -> Option<i32> {
+    env.call_static_method(
+        "java/lang/Character",
+        "digit",
+        "(II)I",
+        &[JValue::Int(code_point), JValue::Int(10)],
+    )
+    .ok()?
+    .i()
+    .ok()
+}
+
 pub(crate) fn character_type(env: &mut JNIEnv, character: &JClass, c: char) -> Option<i32> {
     env.call_static_method(character, "getType", "(I)I", &[JValue::Int(c as i32)])
         .ok()?

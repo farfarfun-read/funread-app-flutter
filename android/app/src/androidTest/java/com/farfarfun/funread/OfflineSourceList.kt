@@ -150,8 +150,9 @@ private fun changeCoverFixture(candidates: List<SearchBook>, capture: (String) -
     val files = listOf(File(context.cacheDir, "CI first.png"), File(context.cacheDir, "CI second.jpg"))
     check(files.none { it.exists() } && appDb.bookDao.getBook(book.bookUrl) == null)
     try {
-        listOf(R.drawable.image_funread, R.drawable.image_rss).forEachIndexed { i, res ->
-            context.resources.openRawResource(res).use { input ->
+        val samples = InstrumentationRegistry.getInstrumentation().context.assets
+        listOf("image_funread.png", "image_rss.jpg").forEachIndexed { i, name ->
+            samples.open(name).use { input ->
                 files[i].outputStream().use { input.copyTo(it) }
             }
         }

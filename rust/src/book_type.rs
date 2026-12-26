@@ -1,7 +1,43 @@
 use crate::api::books;
 use jni::JNIEnv;
-use jni::objects::JObject;
-use jni::sys::{jboolean, jint, jlong};
+use jni::objects::{JDoubleArray, JObject, JString};
+use jni::sys::{jboolean, jint, jlong, jstring};
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_wordCount(
+    mut env: JNIEnv,
+    _object: JObject,
+    words: jint,
+    raw: JString,
+    scaled: JDoubleArray,
+) -> jstring {
+    let result = (|| {
+        let count = if raw.is_null() {
+            books::word_count(words, None)
+        } else {
+            let text = env.get_string(&raw).ok()?;
+            books::word_count(words, Some(text.to_bytes()))
+        };
+        match count {
+            // Preserve all UTF-16 code units, including unpaired surrogates.
+            books::WordCount::Original => Some(raw.into_raw()),
+            books::WordCount::Overflow => {
+                let text = env.get_string(&raw).ok()?;
+                let value = std::str::from_utf8(text.to_bytes()).ok()?;
+                let message = format!("For input string: \"{value}\"");
+                drop(text);
+                let _ = env.throw_new("java/lang/NumberFormatException", message);
+                None
+            }
+            books::WordCount::Label(label) => Some(env.new_string(label).ok()?.into_raw()),
+            books::WordCount::Scaled(value, unit) => {
+                env.set_double_array_region(&scaled, 0, &[value]).ok()?;
+                Some(env.new_string(unit).ok()?.into_raw())
+            }
+        }
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_batchSourceDelay(

@@ -37,7 +37,6 @@ import com.farfarfun.funread.help.source.decodeRuleMap
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.JsURL
 import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.compress.LibArchiveUtils
 import com.farfarfun.funread.utils.createFileReplace
@@ -952,13 +951,9 @@ interface JsExtensions : JsEncodeUtils {
      */
     fun toNumChapter(s: String?): String? {
         s ?: return null
-        NativeCore.scriptChapter(s.toCharArray())?.let { return it.ifEmpty { s } }
-        val matcher = AppPattern.titleNumPattern.matcher(s)
-        if (matcher.find()) {
-            val intStr = StringUtils.stringToInt(matcher.group(2))
-            return "${matcher.group(1)}${intStr}${matcher.group(3)}"
-        }
-        return s
+        return checkNotNull(NativeCore.scriptChapter(
+            s.toCharArray(), AppPattern.unicodeSpaces, AppPattern.extraBreaks
+        )).ifEmpty { s }
     }
 
 

@@ -137,6 +137,13 @@ jobs:
             echo "Unexpected renderer or debug symbols in the APK" >&2
             exit 1
           fi
+          for file in image_funread.png image_rss.jpg; do
+            grep -Fx "assets/flutter_assets/assets/$file" "$RUNNER_TEMP/apk.txt"
+            if grep -Eq "^res/drawable[^/]*/$file$" "$RUNNER_TEMP/apk.txt"; then
+              echo "Duplicate Android drawable $file" >&2
+              exit 1
+            fi
+          done
           if grep -Fq '/libVkLayer_khronos_validation.so' "$RUNNER_TEMP/apk.txt"; then
             echo "Unexpected Vulkan validation layer in the debug APK" >&2
             exit 1

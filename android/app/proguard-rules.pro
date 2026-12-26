@@ -81,11 +81,6 @@ cn.hutool.core.util.**{*;}
     *** putIfAbsent(...);
 }
 
-## ChangeBookSourceDialog initNavigationView
--keepclassmembers class androidx.appcompat.widget.Toolbar {
-    *** mNavButtonView;
-}
-
 # MenuExtensions applyOpenTint
 -keepnames class androidx.appcompat.view.menu.SubMenuBuilder
 -keep class androidx.appcompat.view.menu.MenuBuilder {

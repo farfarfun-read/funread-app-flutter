@@ -15,7 +15,7 @@ import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.lookupPagePosition
 import com.farfarfun.funread.api.visibleChapters
-import com.farfarfun.funread.utils.StringUtils
+import com.farfarfun.funread.help.book.originalHalfWidth
 import com.farfarfun.funread.utils.fastBinarySearchBy
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -357,21 +357,19 @@ class ChapterParityTest {
     @Test
     fun scriptChaptersMatchTheFirstNonemptyGroup() {
         val regex = Regex("(第)(.+?)(章)")
-        var native = 0
         for (prefix in listOf("", "雪😀", "第一章", "第", "第章", "第无\n", "第\u2028"))
             for (number in listOf("", " ", "００３", "一千二", "壹亿", "－９", "+1", "1\t2",
-                "   4", "十", "2147483648", "-2147483648", "１　２", "A", "123\n456", "二章三"))
+                "   4", "十", "١", "-٢", "𝟙", "1\u000b2", "1\u000c2", "1\u00a02", "2147483648", "-2147483648", "１　２", "A", "123\n456", "二章三"))
                 for (suffix in listOf("", " 后", "章", "第六章", "\n第七章")) {
                     val text = "${prefix}第${number}章$suffix"
-                    val result = NativeCore.scriptChapter(text.toCharArray()) ?: continue
-                    native++
+                    val result = NativeCore.scriptChapter(text.toCharArray(), false, false)
                     val group = regex.find(text)?.groupValues?.get(2)
-                    val value = group?.let { StringUtils.fullToHalf(it).replace(Regex("\\s+"), "") }
+                    val value = group?.let { originalHalfWidth(it).replace(Regex("\\s+"), "") }
                     val n = value?.let { it.toIntOrNull() ?: originalChineseNumber(it) }
                     assertEquals(text, if (n == null) "" else "第${n}章", result)
                 }
-        assertTrue(native > 300)
-        assertEquals(null, NativeCore.scriptChapter("第١章".toCharArray()))
+        assertEquals("第12章", NativeCore.scriptChapter("第١\u00a0２章".toCharArray(), true, true))
+        assertEquals("第3章", NativeCore.scriptChapter("第1\u000b２章第三章".toCharArray(), true, true))
     }
 
     @Test
@@ -383,7 +381,9 @@ class ChapterParityTest {
         )
         for (a in parts) for (b in parts) for (c in listOf("", "二", "亿")) {
             val text = a + b + c
-            assertEquals(text, originalChineseNumber(text), StringUtils.chineseNumToInt(text))
+            val n = originalHalfWidth(text).toIntOrNull() ?: originalChineseNumber(text)
+            val expected = if (text.isEmpty()) "" else "第${n}章"
+            assertEquals(text, expected, NativeCore.scriptChapter("第${text}章".toCharArray(), false, false))
         }
     }
 

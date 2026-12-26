@@ -34,6 +34,7 @@ internal object NativeCore {
     external fun refreshType(current: Int, success: Boolean): Int
     external fun updateType(current: Int, enabled: Boolean): Int
     external fun detailType(current: Int, action: Int): Int
+    external fun wordCount(words: Int, raw: String?, scaled: DoubleArray): String?
     external fun assignGroups(current: Long, chosen: Long, append: Boolean): Long
     external fun batchSourceDelay(local: Boolean, sameSource: Boolean, seconds: Int): Long
     external fun sourceChoice(current: Int, next: Int, sameUrl: Boolean): Int
@@ -403,8 +404,7 @@ internal object NativeCore {
         text: CharArray, numbers: IntArray, index: Int,
         unicodeSpaces: Boolean, unicodeDigits: Boolean, unicodeWords: Boolean
     ): CharArray?
-    external fun chineseNumber(text: CharArray): Int
-    external fun scriptChapter(text: CharArray): String?
+    external fun scriptChapter(text: CharArray, unicodeSpaces: Boolean, extraBreaks: Boolean): String?
     external fun layoutUpdate(offset: Int, index: Int, start: Int, length: Int, position: Int,
         available: Boolean, scrollPage: Int): Int
     external fun chapterStep(current: Int, total: Int, forward: Boolean, position: Int,

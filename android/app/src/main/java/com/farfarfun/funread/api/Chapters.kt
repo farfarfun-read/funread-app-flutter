@@ -36,8 +36,6 @@ internal fun visibleChapters(total: Int, first: Int, daily: Int, start: LocalDat
         today.year, today.monthValue, today.dayOfMonth
     )
 
-internal fun chineseNumber(text: String) = NativeCore.chineseNumber(text.toCharArray())
-
 internal fun cachedChapterUrls(chapters: List<BookChapter>, files: Set<String>, output: MutableSet<String>) {
     val matches = NativeCore.cachedChapters(
         files.toTypedArray(),

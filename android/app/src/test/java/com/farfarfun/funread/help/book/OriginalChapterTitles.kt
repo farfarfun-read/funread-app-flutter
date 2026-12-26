@@ -1,8 +1,15 @@
 package com.farfarfun.funread.help.book
 
-import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.api.originalChineseNumber
 import java.util.regex.Pattern
+
+internal fun originalHalfWidth(input: String) = buildString {
+    for (c in input) append(when (c) {
+        '\u3000' -> ' '
+        in '\uFF01'..'\uFF5E' -> c - 65248
+        else -> c
+    })
+}
 
 // Original regexes run independently of the native title and Chinese numeral parsers.
 internal class OriginalChapterTitles(unicode: Boolean = false) {
@@ -26,7 +33,7 @@ internal class OriginalChapterTitles(unicode: Boolean = false) {
 
     fun number(chapterName: String?): Int {
         chapterName ?: return -1
-        val chapterName1 = StringUtils.fullToHalf(chapterName).replace(chapterSpaces, "")
+        val chapterName1 = originalHalfWidth(chapterName).replace(chapterSpaces, "")
         val digits = (chapterNamePattern1.matcher(chapterName1).takeIf { it.find() }
             ?: chapterNamePattern2.matcher(chapterName1).takeIf { it.find() })?.group(1) ?: return -1
         return runCatching { Integer.parseInt(digits) }.getOrElse { originalChineseNumber(digits) }
@@ -50,7 +57,7 @@ internal class OriginalChapterTitles(unicode: Boolean = false) {
     }
 
     fun name(chapterName: String?): String {
-        return if (chapterName == null) "" else StringUtils.fullToHalf(chapterName)
+        return if (chapterName == null) "" else originalHalfWidth(chapterName)
             .replace(chapterSpaces, "")
             .replace(regexB, "")
             .replace(regexC, "")

@@ -52,7 +52,6 @@ object AppPattern {
         return checkNotNull(NativeCore.stripCredit(text.toCharArray(), author, unicodeSpaces, extraBreaks)).concatToString()
     }
     val splitGroupRegex = Regex("[,;，；]")
-    val titleNumPattern: Pattern = Pattern.compile("(第)(.+?)(章)")
 
     //书源调试信息中的各种符号
     val debugMessageSymbolRegex = Regex("[⇒◇┌└≡]")

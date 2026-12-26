@@ -2,10 +2,9 @@ package me.ag2s.epublib.util;
 
 import java.io.CharArrayWriter;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.BitSet;
 import java.util.Objects;
-
-import kotlin.text.Charsets;
 
 public class URLEncodeUtil {
 
@@ -112,7 +111,7 @@ public class URLEncodeUtil {
     }
 
     public static String encode(String s) {
-        return encode(s, Charsets.UTF_8);
+        return encode(s, StandardCharsets.UTF_8);
     }
 
 }
