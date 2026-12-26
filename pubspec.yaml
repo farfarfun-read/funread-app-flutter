@@ -13,6 +13,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   camera: ^0.12.2
+  # Camera2 does not return a CameraX provider across a closing engine.
+  camera_android: ^0.10.13
   flutter_widget_from_html_core: ^0.18.0
   markdown: ^7.4.0
   ffi: ^2.2.0
