@@ -11,7 +11,7 @@ void main() {
     const channel = MethodChannel('funread/photo');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') return {'background': 0xffffffff, 'labels': {'preview': '预览'}};
+      if (call.method == 'config') return {'labels': {'preview': '预览'}};
       return {'width': 640, 'height': 240, 'bytes': coverFixture()['image']};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));

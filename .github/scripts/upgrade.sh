@@ -23,7 +23,7 @@ adb install -t build/app/outputs/apk/androidTest/app/debug/*.apk
 # Web requests start a foreground service. Keep its permission dialog off the panel captures.
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 # Only the disposable emulator opens a camera preview for the gallery round trip.
-if [[ "$mode" == imports || "$mode" == screens-* ]]; then
+if [[ "$mode" == links || "$mode" == screens-* ]]; then
     adb shell pm grant "$app" android.permission.CAMERA
 fi
 # The v1.3.1 local importer checks this even for its private test directory.
@@ -90,7 +90,7 @@ if [[ "$mode" == screens-* ]]; then
     adb shell run-as "$app" mkdir -p files/clean-captures
     log="$out/$mode.txt"
     adb shell am instrument -w -e class com.farfarfun.funread.ReaderScreensTest -e fixture clean \
-        -e numShards 2 -e shardIndex "$shard" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
+        -e numShards 3 -e shardIndex "$shard" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || failed=1
     grep -Eq '^OK \([1-9][0-9]* tests?\)' "$log" || failed=1
     adb shell run-as "$app" ls files/clean-captures > "$out/$mode-captures.txt" || failed=1
     while read -r name; do
@@ -123,9 +123,9 @@ if [[ "$mode" != storage ]]; then
     case "$mode" in
         reader) reports=(positions webdav web sockets provider) ;;
         sources) reports=(source) ;;
-        imports) reports=(shared) ;;
+        links) reports=(shared) ;;
         dialogs) reports=(components) ;;
-        settings) reports=() ;;
+        imports|settings) reports=() ;;
         library) reports=(export local encoding scriptHttp archives manga) ;;
         *) exit 2 ;;
     esac

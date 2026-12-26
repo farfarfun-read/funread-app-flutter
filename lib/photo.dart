@@ -49,14 +49,14 @@ class _PhotoState extends State<PhotoPanel> {
       final transform = Matrix4.identity()
         ..setEntry(0, 0, m[0])..setEntry(0, 1, m[1])..setEntry(0, 3, m[2] / ratio)
         ..setEntry(1, 0, m[3])..setEntry(1, 1, m[4])..setEntry(1, 3, m[5] / ratio);
-      return ColoredBox(color: Color(data['background']), child: ClipRect(child: Stack(children: [
+      return ClipRect(child: Stack(children: [
         Positioned(left: 0, top: 0, width: data['width'] / ratio, height: data['height'] / ratio,
           child: Transform(transform: transform, child: Image.memory(data['bytes'],
             fit: BoxFit.fill, filterQuality: FilterQuality.low, excludeFromSemantics: true,
             frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
                 : Semantics(image: true, label: data['labels']['preview'], child: child),
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)))),
-      ])));
+      ]));
     },
   );
 }

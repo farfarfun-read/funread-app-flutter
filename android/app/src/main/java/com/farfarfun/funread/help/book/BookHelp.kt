@@ -79,21 +79,30 @@ object BookHelp {
         chapterLock.write { FileUtils.move(oldFolderPath, newFolderPath) }
     }
 
-    suspend fun clearInvalidCache() = clearUnusedBookCaches()
+    suspend fun clearInvalidCache(before: Long = System.currentTimeMillis()) = clearUnusedBookCaches(before)
 
-    internal fun retainImages(book: Book, names: Set<String>) {
-        downloadDir.getFile(cacheFolderName, book.getFolderName(), cacheImageFolderName)
-            .listFiles()?.forEach { if (it.name !in names) it.delete() }
-    }
-
-    internal fun retainFolders(books: Set<String>, epubs: Set<String>) {
-        fun retain(root: String, names: Set<String>) {
-            downloadDir.getFile(root).listFiles()?.forEach {
-                if (it.name !in names) FileUtils.delete(it.absolutePath)
+    internal fun retainImages(book: Book, names: Set<String>, eligible: LongRange) {
+        val images = downloadDir.getFile(cacheFolderName, book.getFolderName(), cacheImageFolderName)
+        for (file in images.listFiles() ?: return) {
+            if (file.name !in names) synchronized(this) {
+                if (file.lastModified() in eligible) file.delete()
             }
         }
-        chapterLock.write { retain(cacheFolderName, books) }
-        retain(cacheEpubFolderName, epubs)
+    }
+
+    internal fun cacheFolders(epub: Boolean): List<File> =
+        downloadDir.getFile(if (epub) cacheEpubFolderName else cacheFolderName).listFiles()?.toList().orEmpty()
+
+    internal fun detachUnused(files: List<File>, keep: Set<String>, eligible: LongRange): List<File> =
+        chapterLock.write {
+            files.mapNotNull { file ->
+                if (file.name in keep || file.lastModified() !in eligible) return@mapNotNull null
+                val detached = File(file.parentFile, ".discard-${java.util.UUID.randomUUID()}")
+                detached.takeIf { file.renameTo(it) }
+            }
+        }
+
+    internal fun clearTemporaryFiles() {
         FileUtils.delete(ArchiveUtils.TEMP_PATH)
         for (file in listOf("shareBookSource.json", "shareRssSource.json", "books.json")) {
             FileUtils.delete(File(appCtx.filesDir, file).absolutePath)

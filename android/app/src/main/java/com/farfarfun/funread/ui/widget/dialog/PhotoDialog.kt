@@ -8,6 +8,7 @@ import com.bumptech.glide.Glide
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.readerBytes
 import com.farfarfun.funread.ui.widget.image.PhotoView
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runInterruptible
@@ -55,7 +56,7 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
     class PhotoPanel : ReaderPane("photo") {
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("preview" to R.string.preview_image_by_click)
-        override fun settings() = mapOf("background" to requireContext().getColor(R.color.background))
+        override fun getTransparencyMode() = TransparencyMode.transparent
 
         override suspend fun handle(call: MethodCall): Any {
             require(call.method == "image")

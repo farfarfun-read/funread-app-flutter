@@ -12,7 +12,8 @@ panels = {
     "sources": "sourceList changeBook changeChapter changeToc changeCover sourceLogin webLogin sourceEdit rssEdit "
                "sourceVariable rssVariable bookVariable urlOption sourceGroups sourceGroupName pickSource rssList rssGroups "
                "rssReading rssShelfLink rssReopened rssFavoriteEdit checkSource",
-    "imports": "openUrl deleteSource filePicker fileActions qrScan manualPath folderPicker importSources importGroup "
+    "links": "openUrl deleteSource filePicker fileActions qrScan manualPath folderPicker",
+    "imports": "importSources importGroup "
                "importCode shelfLink rssSourcePreview replaceRulePreview httpTTSPreview dictRulePreview themePreview tocPreview",
     "dialogs": "about update markdown appLogs crashes plainText textList photo photoZoom waitProgress speechEngines "
                "speechEnginesLater audio audioTimer verification browser scopeGroups scopeSources searchHistory "
@@ -26,11 +27,11 @@ panels = {
 if __name__ == "__main__":
     if sys.argv[1] == "matrix":
         options = json.loads(os.environ["OPTIONS"])
-        modes = ["screens-0", "screens-1"]
+        modes = ["screens-0", "screens-1", "screens-2"]
         if options["upgrade"]:
             selected = [name for name in ("browser", "reader", "sources", "dialogs") if options[name]]
             if "sources" in selected:
-                selected.append("imports")
+                selected.extend(("imports", "links"))
             modes = selected or [*panels, "browser", *modes]
         print("modes=" + json.dumps(modes))
     else:

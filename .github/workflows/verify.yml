@@ -173,7 +173,7 @@ jobs:
         id: app
         if: ${{ !cancelled() && steps.packaged.outcome == 'success' }}
         with:
-          compression-level: 0
+          compression-level: 1
           name: funread-debug
           overwrite: true
           path: build/app/outputs/apk/app/debug/*.apk

@@ -205,6 +205,10 @@ class UpgradeParityTest {
             )
             "sources" -> listOf(
                 runCatching { if (phase != "original") verifyRetainedCache() },
+                runCatching { if (phase == "upgrade") checkDetailWrites() },
+                runCatching { if (phase == "upgrade") checkBookEdits() },
+                runCatching { if (phase == "upgrade") checkAnimatedCover() },
+                runCatching { if (phase == "upgrade") checkSourceEdits() },
                 runCatching { if (phase == "upgrade") checkRuleWrites() },
                 runCatching { sourceListFixture(::screenshot) },
                 runCatching { rssListFixture(::screenshot) },
@@ -214,9 +218,9 @@ class UpgradeParityTest {
                 runCatching { checkSourceFixture(::screenshot) },
                 report("source") { offlineSource() }
             )
-            "imports" -> listOf(
+            "imports" -> listOf(runCatching { importFixture(::screenshot) })
+            "links" -> listOf(
                 runCatching { filePickerFixture(::screenshot) },
-                runCatching { importFixture(::screenshot) },
                 report("shared") { sharedTextFixture() },
                 runCatching { openUrlFixture(::screenshot) }
             )
@@ -459,9 +463,26 @@ class UpgradeParityTest {
         }
         check(!from.exists() && !target.exists() && !conflict.exists())
         try {
+            val started = System.currentTimeMillis()
             check(from.mkdirs())
             from.resolve("chapter").writeText("原文")
+            // A pending import may write its files before its Room row becomes visible.
+            kotlinx.coroutines.runBlocking { BookHelp.clearInvalidCache(started) }
+            check(from.resolve("chapter").readText() == "原文")
             dao.insert(book.copy(durChapterPos = 23), other)
+            check(conflict.mkdirs())
+            val old = started - 60_000
+            check(conflict.setLastModified(old) && from.setLastModified(old))
+            kotlinx.coroutines.runBlocking { BookHelp.clearInvalidCache(started) }
+            check(!conflict.exists() && from.resolve("chapter").readText() == "原文")
+            val image = BookHelp.getImage(book, "https://ci.invalid/recent.png")
+            check(image.parentFile!!.mkdirs())
+            image.writeText("new")
+            val stale = image.resolveSibling("stale.png")
+            stale.writeText("old")
+            check(stale.setLastModified(old))
+            BookHelp.retainImages(book, emptySet(), 1L until started)
+            check(image.readText() == "new" && !stale.exists())
             val edit = BookEdit(other.name, book.author, 0, "cover", "intro")
             check(runCatching { saveBookEdit(book, edit) }.isFailure)
             check(from.resolve("chapter").readText() == "原文" && !conflict.exists())
@@ -525,10 +546,6 @@ class UpgradeParityTest {
     }
 
     private fun checkRuleWrites() {
-        checkDetailWrites()
-        checkBookEdits()
-        checkAnimatedCover()
-        checkSourceEdits()
         val replacements = appDb.replaceRuleDao
         val replacement = ReplaceRule(id = -9007199254741001L, name = "CI stale rule")
         check(replacements.findById(replacement.id) == null)
@@ -1621,10 +1638,11 @@ class UpgradeParityTest {
                     }
                     val modified = "$text\n手工编辑😀" + if (cancel) "取消" else ""
                     try {
-                        // Opening the IME rebuilds accessibility nodes for a scrollable text field.
-                        focusField("甲😀乙𠮷")
-                        instrumentation.uiAutomation.waitForIdle(300, 5000)
-                        changeField("甲😀乙𠮷", modified)
+                        // ACTION_SET_TEXT can update accessibility before Flutter receives the edit.
+                        changeFieldAndWait("甲😀乙𠮷", modified)
+                        if (phase == "upgrade") {
+                            it.onActivity { assertEquals(modified, editor.viewModel.content) }
+                        }
                         if (cancel) {
                             it.onActivity { editor.requireDialog().cancel() }
                         } else {

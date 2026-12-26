@@ -72,6 +72,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val startedAt = System.currentTimeMillis()
         CrashHandler(this)
         if (isDebuggable) {
             ThreadUtils.setThreadAssertsDisabledForTesting(true)
@@ -124,7 +125,7 @@ class App : Application() {
             }
             launch {
                 RuleFiles.clearInvalid()
-                BookHelp.clearInvalidCache()
+                BookHelp.clearInvalidCache(startedAt)
                 Backup.clearStartupCache()
                 ReadBookConfig.clearBgAndCache()
                 ThemeConfig.clearBg()

@@ -16,19 +16,33 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.Callable
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isLocal
 import kotlinx.coroutines.flow.map
 
-internal suspend fun clearUnusedBookCaches() = withContext(IO) {
-    val folders = hashSetOf<String>()
-    val epubs = hashSetOf<String>()
-    for (book in appDb.bookDao.all) {
+internal suspend fun clearUnusedBookCaches(before: Long) = withContext(IO) {
+    // External storage can round modification times down to whole seconds.
+    val eligible = 1L until (before / 1000 * 1000)
+    val folders = BookHelp.cacheFolders(epub = false)
+    val epubs = BookHelp.cacheFolders(epub = true)
+    ensureActive()
+    // Serialize the ownership check and rename with Room writes. Delete large trees after commit.
+    val discarded = mutableListOf<File>()
+    val books = appDb.runInTransaction(Callable {
+        val rows = appDb.bookDao.all
+        discarded += BookHelp.detachUnused(folders, rows.mapTo(hashSetOf()) { it.getFolderName() }, eligible)
+        discarded += BookHelp.detachUnused(epubs, rows.filter { it.isEpub }.mapTo(hashSetOf()) { it.originName }, eligible)
+        rows
+    })
+    for (file in discarded) {
         ensureActive()
-        folders.add(book.getFolderName())
-        if (book.isEpub) epubs.add(book.originName)
+        file.deleteRecursively()
+    }
+    for (book in books) {
+        ensureActive()
         val retain = AppConfig.imageRetainNum
         if (!book.isImage || retain == 0) continue
         // Keep the last viewed chapters and the same inclusive prefetch range as the reader.
@@ -42,9 +56,9 @@ internal suspend fun clearUnusedBookCaches() = withContext(IO) {
                 images.add(BookHelp.getImage(book, absolute).name)
             }
         }
-        BookHelp.retainImages(book, images)
+        BookHelp.retainImages(book, images, eligible)
     }
-    BookHelp.retainFolders(folders, epubs)
+    BookHelp.clearTemporaryFiles()
 }
 
 internal fun cacheBooks(group: Long, sort: Int) = shelfBooks(group, sort).map { books ->
