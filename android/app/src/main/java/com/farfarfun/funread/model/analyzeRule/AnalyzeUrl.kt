@@ -138,9 +138,7 @@ class AnalyzeUrl(
     private fun replaceKeyPageJs() { //先替换内嵌规则再替换页数规则，避免内嵌规则中存在大于小于号时，规则被切错
         //js
         if (ruleUrl.contains("{{") && ruleUrl.contains("}}")) {
-            val analyze = RuleAnalyzer(ruleUrl) //创建解析
-            //替换所有内嵌{{js}}
-            val url = analyze.innerRule("{{", "}}") {
+            val url = expandRule(ruleUrl, false) {
                 val jsEval = evalJS(it) ?: ""
                 when {
                     jsEval is String -> jsEval

@@ -35,10 +35,7 @@ class AnalyzeByJSonPath(json: Any) {
         val rules = ruleAnalyzes.splitRule("&&", "||")
 
         if (rules.size == 1) {
-
-            ruleAnalyzes.reSetPos() //将pos重置为0，复用解析器
-
-            result = ruleAnalyzes.innerRule("{$.") { getString(it) } //替换所有{$.rule...}
+            result = expandRule(rule, true, ::getString) //替换所有{$.rule...}
 
             if (result.isEmpty()) { //st为空，表明无成功替换的内嵌规则
                 try {
@@ -75,8 +72,7 @@ class AnalyzeByJSonPath(json: Any) {
         val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
 
         if (rules.size == 1) {
-            ruleAnalyzes.reSetPos() //将pos重置为0，复用解析器
-            val st = ruleAnalyzes.innerRule("{$.") { getString(it) } //替换所有{$.rule...}
+            val st = expandRule(rule, true, ::getString) //替换所有{$.rule...}
             if (st.isEmpty()) { //st为空，表明无成功替换的内嵌规则
                 try {
                     val obj = ctx.read<Any>(rule)

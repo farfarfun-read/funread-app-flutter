@@ -207,30 +207,42 @@ pub(crate) fn rule_prefix(units: &[u16], json: bool) -> i32 {
 }
 
 // Offset units must match Kotlin substring, including unpaired surrogates.
-pub(crate) fn delimiters(input: &[u16], mode: i32, code: bool) -> Option<Vec<i32>> {
+pub(crate) fn delimiters(input: &[u16], mode: i32, code: bool) -> Result<Vec<i32>, usize> {
     let mut offsets = Vec::new();
     let mut chosen = None;
     let mut pos = 0;
+    let mut start = 0;
+    let width = if mode == 1 { 1 } else { 2 };
+    let operator = |i: usize, chosen: Option<u8>| {
+        let ch = ascii(input[i]);
+        if mode == 1 {
+            return ch == b'@';
+        }
+        chosen.map_or_else(
+            || matches!(ch, b'&' | b'|') || mode == 3 && ch == b'%',
+            |op| op == ch,
+        ) && input.get(i + 1) == Some(&input[i])
+    };
     while pos < input.len() {
         let ch = ascii(input[pos]);
         if matches!(ch, b'[' | b'(') {
-            pos = balanced_end(input, pos, code)?;
-            continue;
-        }
-        let matches = if mode == 1 {
-            ch == b'@'
-        } else {
-            (matches!(ch, b'&' | b'|') || mode == 3 && ch == b'%')
-                && input.get(pos + 1) == Some(&input[pos])
-        };
-        if matches && *chosen.get_or_insert(ch) == ch {
+            let end = balanced_end(input, pos, code);
+            // v1.3.1 only checked groups while looking for a candidate separator.
+            let candidate = (pos..end.unwrap_or(input.len())).any(|i| operator(i, chosen));
+            if candidate {
+                start = end.ok_or(start)?;
+            }
+            pos = end.unwrap_or(input.len());
+        } else if operator(pos, chosen) {
+            chosen = Some(ch);
             offsets.push(pos as i32);
-            pos += if mode == 1 { 1 } else { 2 };
+            pos += width;
+            start = pos;
         } else {
             pos += 1;
         }
     }
-    Some(offsets)
+    Ok(offsets)
 }
 
 fn ascii(unit: u16) -> u8 {
@@ -317,25 +329,49 @@ pub(crate) fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     }
 }
 
-pub(crate) fn inner_rules(input: &[u16], json: bool) -> Vec<i32> {
+pub(crate) fn inner_rules(
+    input: &[u16],
+    json: bool,
+    mut resolve: impl FnMut(&[u16]) -> Option<Vec<u16>>,
+) -> Option<Vec<u16>> {
     let marker: &[u16] = if json { &[123, 36, 46] } else { &[123, 123] };
-    let mut found = Vec::new();
+    let skip = if json { 1 } else { 2 };
+    let mut output = Vec::new();
+    let mut tail = 0;
     let mut pos = 0;
-    while let Some(i) = input[pos..].windows(marker.len()).position(|s| s == marker) {
+    while let Some(i) = input
+        .get(pos..)?
+        .windows(marker.len())
+        .position(|s| s == marker)
+    {
         let start = pos + i;
         let end = if json {
-            balanced_end(input, start, true)
+            let Some(end) = balanced_end(input, start, true) else {
+                pos = start + marker.len();
+                continue;
+            };
+            end
         } else {
-            input[start + 2..]
-                .windows(2)
-                .position(|s| s == [125, 125])
-                .map(|i| start + i + 4)
+            let Some(i) = input[start + 2..].windows(2).position(|s| s == [125, 125]) else {
+                break;
+            };
+            start + i + 4
         };
-        let Some(end) = end else { break };
-        found.extend([start as i32, end as i32]);
+        let value = resolve(&input[start + skip..end - skip])?;
+        if json && value.is_empty() {
+            // Empty results skip another marker's width, including overlapping expressions.
+            pos = (end + marker.len()).min(input.len());
+            continue;
+        }
+        output.extend_from_slice(&input[tail..start]);
+        output.extend(value);
+        tail = end;
         pos = end;
     }
-    found
+    if tail != 0 || !json {
+        output.extend_from_slice(&input[tail..]);
+    }
+    Some(output)
 }
 
 pub(crate) fn put_ranges(input: &[u16]) -> Vec<i32> {
@@ -587,53 +623,86 @@ fn selector_number(part: &[u16]) -> Option<i32> {
     Some(value.map_or(i32::MIN, |n| if negative { -n } else { n }))
 }
 
-// Prefix end, operator, then triples in the reverse order consumed by selector_indexes.
-pub(crate) fn selector_specs(rule: &[u16]) -> Option<Vec<i32>> {
-    if let Some(input) = rule.strip_suffix(&[93]) {
-        let open = input.iter().rposition(|&c| c == 91)?;
-        let mut start = open + 1;
-        while input.get(start) == Some(&32) {
-            start += 1;
-        }
-        let exclude = input.get(start) == Some(&33);
-        let mut specs = vec![open as i32, if exclude { 33 } else { 46 }];
-        for item in input[start + usize::from(exclude)..].rsplit(|&c| c == 44) {
-            let mut fields = item.split(|&c| c == 58);
-            let left = selector_number(fields.next()?)?;
-            if let Some(next) = fields.next() {
-                let right = selector_number(next)?;
-                let step = match fields.next() {
-                    None => 1,
-                    Some(part) => selector_number(part)?,
-                };
-                if fields.next().is_some() || step == i32::MIN {
-                    return None;
-                }
-                specs.extend([left, right, step]);
-            } else if left != i32::MIN {
-                specs.extend([left, left, 1]);
-            } else {
-                return None;
-            }
-        }
-        return Some(specs);
-    }
-    let open = rule.iter().rposition(|&c| matches!(c, 33 | 46))?;
-    let mut specs = vec![open as i32, i32::from(rule[open])];
-    for item in rule[open + 1..].rsplit(|&c| c == 58) {
-        let value = selector_number(item)?;
-        if value == i32::MIN {
-            return None;
-        }
-        specs.extend([value, value, 1]);
-    }
-    Some(specs)
+#[derive(Debug, PartialEq)]
+pub(crate) enum SelectorError {
+    Empty,
+    MissingPrefix,
+    Number,
+    MissingStep,
+    EmptyRange,
 }
 
-pub(crate) fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option<Vec<i32>> {
+// v1.3.1 consumes the suffix from right to left. CSS attributes and dotted
+// class names stay intact unless the scan reaches an index boundary.
+pub(crate) fn selector_specs(rule: &[u16]) -> Result<Vec<i32>, SelectorError> {
+    use SelectorError::*;
+    let bracket = *rule.last().ok_or(Empty)? == 93;
+    let mut pos = rule.len() - usize::from(bracket);
+    let mut specs = vec![0, 46];
+    let mut fields = Vec::new();
+    loop {
+        let end = pos;
+        while pos > 0 && matches!(rule[pos - 1], 32 | 45 | 48..=57) {
+            pos -= 1;
+        }
+        pos = pos.checked_sub(1).ok_or(MissingPrefix)?;
+        let mut op = ascii(rule[pos]);
+        if !bracket && !matches!(op, b'.' | b'!' | b':') {
+            break;
+        }
+        let number = selector_number(&rule[pos + 1..end]).ok_or(Number)?;
+        if bracket && op == b':' {
+            fields.push(number);
+            continue;
+        }
+        if let Some(&right) = fields.last() {
+            let stride = if fields.len() == 2 { fields[0] } else { 1 };
+            specs.extend([number, right, stride]);
+            fields.clear();
+        } else if number != i32::MIN {
+            specs.extend([number, number, 1]);
+        } else if bracket {
+            break;
+        } else {
+            return Err(Number);
+        }
+
+        if bracket {
+            if op == b'!' {
+                specs[1] = 33;
+                loop {
+                    pos = pos.checked_sub(1).ok_or(MissingPrefix)?;
+                    op = ascii(rule[pos]);
+                    if pos == 0 || op != b' ' {
+                        break;
+                    }
+                }
+            }
+            if op == b',' {
+                continue;
+            }
+            if op != b'[' {
+                break;
+            }
+        } else if op == b':' {
+            continue;
+        } else {
+            specs[1] = i32::from(op);
+        }
+        specs[0] = pos as i32;
+        return Ok(specs);
+    }
+    Ok(vec![rule.len() as i32, 32])
+}
+
+pub(crate) fn selector_indexes(
+    len: i32,
+    specs: &[i32],
+    exclude: bool,
+) -> Result<Vec<i32>, SelectorError> {
     let (parts, remainder) = specs.as_chunks::<3>();
-    if len <= 0 || !remainder.is_empty() {
-        return None;
+    if len < 0 || !remainder.is_empty() {
+        return Err(SelectorError::Number);
     }
     let bound = |value, default| match value {
         i32::MIN => default,
@@ -643,10 +712,16 @@ pub(crate) fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option
     let mut selected = Vec::new();
     let mut seen = vec![false; len as usize];
     for &[left, right, stride] in parts.iter().rev() {
+        if stride == i32::MIN {
+            return Err(SelectorError::MissingStep);
+        }
         let start = bound(left, 0);
         let end = bound(right, len - 1);
         if (start < 0 && end < 0) || (start >= len && end >= len) {
             continue;
+        }
+        if len == 0 {
+            return Err(SelectorError::EmptyRange);
         }
         let start = start.clamp(0, len - 1);
         let end = end.clamp(0, len - 1);
@@ -671,7 +746,7 @@ pub(crate) fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Option
     if exclude {
         selected.extend((0..len).filter(|&i| !seen[i as usize]));
     }
-    Some(selected)
+    Ok(selected)
 }
 
 fn trim_ascii(node: &[u16]) -> &[u16] {
@@ -784,6 +859,30 @@ mod tests {
     }
 
     #[test]
+    fn index_suffix_handles_css_omitted_bounds_and_invalid_numbers() {
+        let parse = |s: &str| selector_specs(&s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(parse("😀[x=123]").unwrap(), [9, 32]);
+        assert_eq!(parse("tag.p!0:-1").unwrap(), [5, 33, -1, -1, 1, 0, 0, 1]);
+        assert_eq!(
+            parse("p[ !:-2:3,-1]").unwrap(),
+            [1, 33, -1, -1, 1, i32::MIN, -2, 3]
+        );
+        assert_eq!(parse("[1:2:3:4]").unwrap(), [0, 46, 1, 2, 1]);
+        assert_eq!(parse("x[-2147483648]"), Err(SelectorError::Number));
+        assert_eq!(parse("2]"), Err(SelectorError::MissingPrefix));
+        assert_eq!(parse(""), Err(SelectorError::Empty));
+        assert!(selector_indexes(0, &[0, 0, 1], false).unwrap().is_empty());
+        assert_eq!(
+            selector_indexes(0, &[-1, 0, 1], false),
+            Err(SelectorError::EmptyRange)
+        );
+        assert_eq!(
+            selector_indexes(2, &[0, 1, i32::MIN], false),
+            Err(SelectorError::MissingStep)
+        );
+    }
+
+    #[test]
     fn selector_order_is_stable_and_exclusion_keeps_document_order() {
         let specs = [i32::MIN, 2, 1, -1, 0, 2, 9, 10, 1];
         assert_eq!(selector_indexes(5, &specs, false).unwrap(), [4, 2, 0, 1]);
@@ -861,11 +960,34 @@ mod tests {
     }
 
     #[test]
+    fn lazy_group_validation_reports_the_original_cursor_and_respects_the_chosen_operator() {
+        let split = |s: &str| delimiters(&s.encode_utf16().collect::<Vec<_>>(), 3, false);
+        assert_eq!(split("x[y"), Ok(vec![]));
+        assert_eq!(split("x&&y[||"), Ok(vec![1]));
+        assert_eq!(split("😀&&y[&&"), Err(4));
+        assert_eq!(split("[||]a(%%"), Err(4));
+        let input: Vec<_> = "a{$.no}{$.skip}{$.bad{$.ok}".encode_utf16().collect();
+        let actual = inner_rules(&input, true, |s| {
+            Some(if s == [36, 46, 110, 111] {
+                Vec::new()
+            } else {
+                s.to_vec()
+            })
+        })
+        .unwrap();
+        assert_eq!(
+            String::from_utf16(&actual).unwrap(),
+            "a{$.no}{$.skip}{$.bad$.ok"
+        );
+        assert!(inner_rules(&input, true, |_| None).is_none());
+    }
+
+    #[test]
     fn offsets_use_utf16_and_ignore_nested_operators() {
         let text = "😀[a='||']||乙&&丙||";
         let units: Vec<_> = text.encode_utf16().collect();
-        assert_eq!(delimiters(&units, 3, false), Some(vec![10, 16]));
-        assert_eq!(delimiters(&units, 1, false), Some(vec![]));
-        assert_eq!(delimiters(&units[..8], 3, false), None);
+        assert_eq!(delimiters(&units, 3, false), Ok(vec![10, 16]));
+        assert_eq!(delimiters(&units, 1, false), Ok(vec![]));
+        assert_eq!(delimiters(&units[..8], 3, false), Err(0));
     }
 }

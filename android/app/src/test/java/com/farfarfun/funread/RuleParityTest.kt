@@ -1,10 +1,11 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.model.analyzeRule.expandRule
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.interleave
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
-import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup.ElementsSingle
+import com.farfarfun.funread.model.analyzeRule.selectElements
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.renderRule
 import com.farfarfun.funread.model.analyzeRule.parseRuleParams
@@ -220,15 +221,14 @@ class RuleParityTest {
                         else -> "[$path]"
                     }
                 }
-                val analyzer = RuleAnalyzer(input, true)
                 val value = if (original) {
-                    analyzer.innerRule("{$.", 0, 0) { resolve(it.drop(1).dropLast(1)) }
-                } else analyzer.innerRule("{$.", fr = ::resolve)
+                    OriginalRuleAnalyzer(input, true).innerRule("{$.", fr = ::resolve)
+                } else expandRule(input, true, ::resolve)
                 return value to calls
             }
             assertEquals(input, json(true), json(false))
             val expected = blocks.replace(input) { if (it.groupValues[1].isEmpty()) "null" else "[${it.groupValues[1]}]" }
-            val actual = RuleAnalyzer(input).innerRule("{{", "}}") { if (it.isEmpty()) null else "[$it]" }
+            val actual = expandRule(input, false) { if (it.isEmpty()) null else "[$it]" }
             assertEquals(input, expected, actual)
         }
     }
@@ -395,14 +395,32 @@ class RuleParityTest {
         for (size in listOf(1, 2, 3, 5, 8, 11, 32)) {
             val root = Jsoup.parse((0 until size).joinToString("") { "<p>$it</p>" })
             for (rule in rules) {
-                val selector = ElementsSingle().apply { findIndexSet(rule) }
-                val expected = selector.filterOriginal(root.select("p")).map { it.text().toInt() }
-                assertEquals("$rule length $size", expected, selector.nativeIndexes(size)?.toList())
+                val selector = OriginalSelector()
+                val expected = selector.getElementsSingle(root, rule).map { it.text().toInt() }
                 val specs = checkNotNull(NativeCore.selectorSpecs(rule.toCharArray()))
                 assertEquals(rule, selector.beforeRule, rule.take(specs[0]))
                 assertEquals(rule, selector.split, specs[1].toChar())
-                val actual = ElementsSingle().getElementsSingle(root, rule)
+                val indices = NativeCore.selectorIndexes(size, specs)
+                assertEquals("$rule length $size", expected, indices?.toList())
+                val actual = selectElements(root, rule)
                 assertEquals("$rule length $size", expected, actual.map { it.text().toInt() })
+            }
+        }
+    }
+
+    @Test
+    fun invalidAndUnindexedSelectorsMatchTheOriginal() {
+        val suffixes = listOf("", " ", ".", "!", "0", "[", "]", "[]", "[-1:0]", "[!1:]", "[1:0:]",
+            "[:0:2:3]", "[:::]", "[0,,2]", "[-]", "[!- 2,0]", "[0,1", ".0:1", ".1::2", ".1-2",
+            "[-2147483648]", ".2147483648", ".2147483647", "[x=12]", "[x]", ".a", "[ ! 0 , -1:0 ]")
+        for (count in listOf(0, 1, 4)) {
+            val root = Jsoup.parse((0 until count).joinToString("") { "<p x=12>$it</p>" })
+            for (prefix in listOf("", "tag.p", "p", "p.a", "😀")) for (suffix in suffixes) {
+                val rule = prefix + suffix
+                val expected = runCatching { OriginalSelector().getElementsSingle(root, rule).map { it.text() } }
+                val actual = runCatching { selectElements(root, rule).map { it.text() } }
+                assertEquals("$rule length $count", expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
+                assertEquals("$rule length $count", expected.getOrNull(), actual.getOrNull())
             }
         }
     }
@@ -543,6 +561,22 @@ class RuleParityTest {
     }
 
     @Test
+    fun lazyUnbalancedSelectorsPreserveTheOriginalErrorAndOperator() {
+        val samples = listOf("😀x", "a[", "x((a)", "a[b]", "[&&]", "a('x||')", "@", "||", "%%", "&&", "x(\\)")
+        for (code in listOf(false, true)) {
+            for (ops in listOf(arrayOf("@"), arrayOf("&&", "||"), arrayOf("&&", "||", "%%"))) {
+                for (a in samples) for (b in samples) for (c in samples) {
+                    val input = a + b + c
+                    val expected = runCatching { OriginalRuleAnalyzer(input, code).splitRule(*ops) }
+                    val actual = runCatching { RuleAnalyzer(input, code).splitRule(*ops) }
+                    assertEquals(input, expected.getOrNull(), actual.getOrNull())
+                    assertEquals(input, expected.exceptionOrNull()?.message, actual.exceptionOrNull()?.message)
+                }
+            }
+        }
+    }
+
+    @Test
     fun compareNativeAndOriginal() {
         val expressions = listOf(
             "div.title@text", "span[data='a||b']@text", "a:not([href='a@b'])",
@@ -553,10 +587,10 @@ class RuleParityTest {
             for (ops in listOf(arrayOf("@"), arrayOf("&&", "||"), arrayOf("&&", "||", "%%"))) {
                 for (left in expressions) for (right in expressions) for (op in ops) {
                     val rule = left + op + right + ops.first() + "末"
-                    val original = RuleAnalyzer(rule, code)
+                    val original = OriginalRuleAnalyzer(rule, code)
                     val native = RuleAnalyzer(rule, code)
                     assertNotNull(rule, NativeCore.offsets(rule.toCharArray(), ops.size, code))
-                    assertEquals(rule, original.splitOriginal(*ops), native.splitRule(*ops))
+                    assertEquals(rule, original.splitRule(*ops), native.splitRule(*ops))
                     assertEquals(rule, original.elementsType, native.elementsType)
                 }
             }

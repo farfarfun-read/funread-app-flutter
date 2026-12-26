@@ -157,25 +157,45 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_offsets(
     mode: jint,
     code: jboolean,
 ) -> jintArray {
-    let result = (|| {
-        let mut units = vec![0; env.get_array_length(&input).ok()? as usize];
-        env.get_char_array_region(&input, 0, &mut units).ok()?;
-        let offsets = delimiters(&units, mode, code != 0)?;
-        let result = env.new_int_array(offsets.len() as i32).ok()?;
-        env.set_int_array_region(&result, 0, &offsets).ok()?;
-        Some(result.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+    ranges(env, input, |rule| {
+        delimiters(rule, mode, code != 0).unwrap_or_else(|at| vec![!(at as i32)])
+    })
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_innerRules(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
     json: jboolean,
-) -> jintArray {
-    ranges(env, input, |rule| inner_rules(rule, json != 0))
+    resolve: JObject,
+) -> jcharArray {
+    let result = (|| {
+        let units = crate::content::read(&env, &input)?;
+        let text = inner_rules(&units, json != 0, |part| {
+            let data = env.auto_local(env.new_char_array(part.len().try_into().ok()?).ok()?);
+            env.set_char_array_region(&data, 0, part).ok()?;
+            let value = env
+                .call_method(
+                    &resolve,
+                    "invoke",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[jni::objects::JValue::Object(&data)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if value.is_null() {
+                return None;
+            }
+            let chars = env.auto_local(JCharArray::from(value));
+            crate::content::read(&env, &chars)
+        })?;
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
@@ -281,13 +301,33 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_interleave(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn selector_output(mut env: JNIEnv, parsed: Result<Vec<i32>, SelectorError>) -> jintArray {
+    match parsed {
+        Ok(values) => crate::output_ints(&env, &values).unwrap_or(ptr::null_mut()),
+        Err(error) => {
+            let class = match error {
+                SelectorError::Empty => "java/util/NoSuchElementException",
+                SelectorError::MissingPrefix => "java/lang/StringIndexOutOfBoundsException",
+                SelectorError::Number => "java/lang/NumberFormatException",
+                SelectorError::MissingStep => "java/lang/NullPointerException",
+                SelectorError::EmptyRange => "java/lang/IndexOutOfBoundsException",
+            };
+            let _ = env.throw_new(class, format!("Invalid selector index: {error:?}"));
+            ptr::null_mut()
+        }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorSpecs(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
 ) -> jintArray {
-    ranges(env, input, |rule| selector_specs(rule).unwrap_or_default())
+    let Some(rule) = crate::content::read(&env, &input) else {
+        return ptr::null_mut();
+    };
+    selector_output(env, selector_specs(&rule))
 }
 
 #[unsafe(no_mangle)]
@@ -337,15 +377,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectorIndex
     _object: JObject,
     len: jint,
     specs: jni::objects::JIntArray,
-    exclude: jboolean,
 ) -> jintArray {
-    let result = (|| {
-        let mut values = vec![0; env.get_array_length(&specs).ok()? as usize];
-        env.get_int_array_region(&specs, 0, &mut values).ok()?;
-        let indexes = selector_indexes(len, &values, exclude != 0)?;
-        let output = env.new_int_array(indexes.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &indexes).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+    let Some(values) = crate::ints(&env, &specs) else {
+        return ptr::null_mut();
+    };
+    let [_, op, items @ ..] = values.as_slice() else {
+        return ptr::null_mut();
+    };
+    selector_output(env, selector_indexes(len, items, *op == 33))
 }

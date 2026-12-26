@@ -165,7 +165,15 @@ internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolea
         }
         return false
     }
-    check(click(checkNotNull(automation.rootInActiveWindow))) { "Missing button: $label" }
+    // A dialog may replace its accessibility nodes between a screenshot and the tap.
+    val deadline = SystemClock.elapsedRealtime() + 5000
+    do {
+        val root = automation.rootInActiveWindow
+        if (root != null && click(root)) return
+        if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache()
+        SystemClock.sleep(100)
+    } while (SystemClock.elapsedRealtime() < deadline)
+    error("Missing button: $label in " + automation.rootInActiveWindow?.let(::visibleText))
 }
 
 internal fun tocRulesFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
@@ -813,6 +821,9 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 assertEquals(photo.height / 2f, rect.centerY(), 1f)
                 check(rect.right > photo.width)
             }
+            instrumentation.sendStatus(2, android.os.Bundle().apply {
+                putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom bounds=" + bounds() + "\n")
+            })
             captureView("photoZoom")
             doubleTap()
             centered()

@@ -31,6 +31,7 @@ class ReaderCover extends StatefulWidget {
   final MethodChannel channel;
   final Map settings;
   final String? path;
+  final ValueChanged<Uint8List>? onImage;
   final Map? request;
   final String name;
   final String? author;

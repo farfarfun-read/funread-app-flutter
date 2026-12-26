@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.model.analyzeRule.expandRule
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -29,8 +30,7 @@ class RuleAnalyzerTest {
 
     @Test
     fun innerRule_replacesBalancedEmbeddedExpressions() {
-        val analyzer = RuleAnalyzer("https://example.com/book/{{id}}/{{page}}", code = true)
-        val rendered = analyzer.innerRule("{{", "}}") { key ->
+        val rendered = expandRule("https://example.com/book/{{id}}/{{page}}", false) { key ->
             when (key) {
                 "id" -> "42"
                 "page" -> "3"

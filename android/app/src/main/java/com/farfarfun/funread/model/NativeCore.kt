@@ -121,7 +121,7 @@ internal object NativeCore {
     external fun cookieRanges(input: CharArray): IntArray?
 
     external fun rulePrefix(input: CharArray, json: Boolean): Int
-    external fun innerRules(rule: CharArray, json: Boolean): IntArray?
+    external fun innerRules(rule: CharArray, json: Boolean, resolve: (CharArray) -> CharArray): CharArray?
     external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
     external fun ruleParams(input: CharArray, unicodeDigits: Boolean): IntArray?
@@ -129,7 +129,7 @@ internal object NativeCore {
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?
     external fun selectorAttributes(values: Array<CharArray>): IntArray?
-    external fun selectorIndexes(size: Int, specs: IntArray, exclude: Boolean): IntArray?
+    external fun selectorIndexes(size: Int, specs: IntArray): IntArray?
     external fun interleave(lengths: IntArray): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int, imageClasses: CharArray): String?
     external fun debugTarget(input: CharArray): Int
