@@ -566,13 +566,18 @@ def replay(browser, version, checkout):
             responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(22))
             page.goto(base + "/flutter/#/chapter")
             expect(page).to_have_title("离线山海 | 第一章")
-            page.wait_for_timeout(450)
-            with page.expect_request(lambda r: "/getBookContent?" in r.url and "index=1" in r.url):
-                page.keyboard.press("ArrowDown")
-            page.wait_for_timeout(400)
+            # Both chapters have the same body. Wait for each copy to be laid out,
+            # since the next page turn is clamped to the current scroll extent.
+            last_line = page.get_by_text(responses["/getBookContent"].splitlines()[-1], exact=True)
+            expect(last_line).to_have_count(1)
+            with page.expect_response(base + "/saveBookProgress") as progress:
+                with page.expect_request(lambda r: "/getBookContent?" in r.url and "index=1" in r.url):
+                    page.keyboard.press("ArrowDown")
+            expect(last_line).to_have_count(2)
             recent = "JSON.parse(localStorage.readingRecent)"
             first = page.evaluate(recent)
             assert first["chapterIndex"] == 0 and first["chapterPos"] > 0, first
+            assert json.loads(progress.value.request.post_data)["durChapterPos"] == first["chapterPos"]
             ends = []
             pos = -1
             for line in responses["/getBookContent"].splitlines():
@@ -582,7 +587,10 @@ def replay(browser, version, checkout):
             assert writes[-1][0] == "/saveBookProgress" and writes[-1][1]["durChapterIndex"] == 0
             # The first turn stops at the old bottom. The second leaves 100px of overlap.
             page.keyboard.press("ArrowDown")
-            page.wait_for_timeout(200)
+            page.wait_for_function("""previous => {
+                const current = JSON.parse(localStorage.readingRecent)
+                return current.chapterIndex !== previous.chapterIndex || current.chapterPos > previous.chapterPos
+            }""", arg=first)
             page.keyboard.press("ArrowDown")
             page.wait_for_function(recent + ".chapterIndex === 1")
             expect(page).to_have_title("离线山海 | 第二章")
