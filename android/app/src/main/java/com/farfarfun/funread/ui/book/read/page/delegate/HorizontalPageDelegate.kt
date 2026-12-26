@@ -8,14 +8,6 @@ import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 
 abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
-    override fun setDirection(direction: PageDirection) {
-        super.setDirection(direction)
-        setBitmap()
-    }
-
-    open fun setBitmap() = Unit
-    open fun upRecorder() = Unit
-
     override fun onTouch(event: MotionEvent) {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {

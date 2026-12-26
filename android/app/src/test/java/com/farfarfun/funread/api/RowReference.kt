@@ -5,6 +5,9 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun curlGeometry(
+        width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray
+    ): Boolean
     external fun zhLines(words: IntArray, widths: FloatArray, width: Int, chinese: Float, indent: Int): IntArray?
     external fun clusterEnds(text: CharArray, widths: FloatArray, start: Int, splitJoiners: Boolean): IntArray?
     external fun paragraphPlan(

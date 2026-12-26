@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.read.page
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
 import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -24,7 +23,6 @@ import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
 import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.NoAnimPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.ScrollPageDelegate
@@ -128,12 +126,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
             upBg()
             callBack.upSystemUiVisibility()
         }
-    }
-
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        pageDelegate?.onDraw(canvas)
-        autoPager.onDraw(canvas)
     }
 
     override fun computeScroll() {
@@ -354,7 +346,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     /**
      * 更新翻页动画
      */
-    fun upPageAnim(upRecorder: Boolean = false) {
+    fun upPageAnim() {
         isScroll = ReadBook.pageAnim() == 3
         ChapterProvider.upLayout()
         when (ReadBook.pageAnim()) {
@@ -379,16 +371,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
             }
         }
         (pageDelegate as? ScrollPageDelegate)?.noAnim = AppConfig.noAnimScrollPage
-        if (upRecorder) {
-            (pageDelegate as? HorizontalPageDelegate)?.upRecorder()
-            autoPager.releaseOverlay()
-        }
         pageDelegate?.setViewSize(width, height)
-        if (isScroll) {
-            curPage.setAutoPager(autoPager)
-        } else {
-            curPage.setAutoPager(null)
-        }
         curPage.setIsScroll(isScroll)
     }
 
@@ -449,18 +432,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upBg() {
         ReadBookConfig.upBg(width, height)
-        curPage.upBg()
-        prevPage.upBg()
-        nextPage.upBg()
-    }
-
-    /**
-     * 更新背景透明度
-     */
-    fun upBgAlpha() {
-        curPage.upBgAlpha()
-        prevPage.upBgAlpha()
-        nextPage.upBgAlpha()
+        setBackgroundColor(ReadBookConfig.bgMeanColor)
+        invalidate()
     }
 
     /**

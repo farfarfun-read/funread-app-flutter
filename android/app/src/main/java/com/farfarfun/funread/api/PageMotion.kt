@@ -19,10 +19,6 @@ internal fun turnDelta(
     next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
 ) = checkNotNull(NativeCore.turnDelta(width, height, start, x, y, next, cancel, simulation, right, bottom))
 
-internal fun curlGeometry(width: Int, cx: Int, cy: Int, x: Float, y: Float, output: FloatArray) {
-    check(NativeCore.curlGeometry(width, cx, cy, x, y, output))
-}
-
 internal fun Touch.handle(event: TouchEvent, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean) =
     Touch.entries[NativeCore.readerTouch(ordinal, event.ordinal, dx, dy, slop, selected, dragged)]
 

@@ -5,7 +5,8 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
-import com.farfarfun.funread.ui.widget.BatteryView
+import android.widget.TextView
+import androidx.test.platform.app.InstrumentationRegistry
 
 internal fun tipsReport(view: ReadView) = buildString {
     val page = PageView(view.context)
@@ -14,10 +15,15 @@ internal fun tipsReport(view: ReadView) = buildString {
         ReadTipConfig::tipFooterLeft, ReadTipConfig::tipFooterMiddle, ReadTipConfig::tipFooterRight,
         ReadTipConfig::headerMode, ReadTipConfig::footerMode
     )
-    val slots = listOf(
-        R.id.tv_header_left, R.id.tv_header_middle, R.id.tv_header_right,
-        R.id.tv_footer_left, R.id.tv_footer_middle, R.id.tv_footer_right
-    ).map { checkNotNull(page.findViewById<BatteryView>(it)) }
+    val original = InstrumentationRegistry.getArguments().getString("phase") != "upgrade"
+    fun originalView(id: String): View {
+        val res = view.resources.getIdentifier(id, "id", view.context.packageName)
+        return checkNotNull(page.findViewById(res))
+    }
+    val widgets = if (!original) emptyList() else listOf(
+        "tv_header_left", "tv_header_middle", "tv_header_right",
+        "tv_footer_left", "tv_footer_middle", "tv_footer_right"
+    ).map { originalView(it) as TextView }
     val saved = settings.map { it.get() }
     val hidden = ReadBookConfig.hideStatusBar
     try {
@@ -35,17 +41,26 @@ internal fun tipsReport(view: ReadView) = buildString {
                 page.upBattery(47)
                 page.setProgress(view.curPage.textPage)
                 append("$hide $values")
-                for (id in listOf(R.id.ll_header, R.id.ll_footer)) {
-                    append(" ${checkNotNull(page.findViewById<View>(id)).visibility}")
-                }
-                for (slot in slots) {
-                    append(" | ${slot.visibility} ${slot.tag} ${slot.isBattery} ${slot.textSize}")
-                    when (slot.tag) {
+                fun slot(visibility: Int, tag: Any?, battery: Boolean, size: Float, text: String) {
+                    append(" | $visibility $tag $battery $size")
+                    when (tag) {
                         null, ReadTipConfig.time -> Unit
                         ReadTipConfig.timeBattery, ReadTipConfig.timeBatteryPercentage ->
-                            append(" " + slot.text.toString().substringAfterLast(' '))
-                        else -> append(" ${slot.text}")
+                            append(" " + text.substringAfterLast(' '))
+                        else -> append(" $text")
                     }
+                }
+                if (original) {
+                    for (name in listOf("ll_header", "ll_footer")) append(" " + originalView(name).visibility)
+                    for (widget in widgets) {
+                        val battery = widget.javaClass.getMethod("isBattery").invoke(widget) as Boolean
+                        slot(widget.visibility, widget.tag, battery, widget.textSize, widget.text.toString())
+                    }
+                } else {
+                    for (shown in listOf(page.showHeader, page.showFooter)) {
+                        append(" " + if (shown) View.VISIBLE else View.GONE)
+                    }
+                    for (tip in page.slots) slot(tip.visibility, tip.tag, tip.isBattery, tip.textSize, tip.text)
                 }
                 appendLine()
             }

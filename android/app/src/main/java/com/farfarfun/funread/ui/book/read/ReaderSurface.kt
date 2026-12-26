@@ -1,7 +1,9 @@
 package com.farfarfun.funread.ui.book.read
 
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
+import android.view.TextureView
+import android.view.ViewGroup
+import androidx.core.view.descendants
 import android.view.ViewTreeObserver
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
@@ -20,7 +22,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.LinearPageDelegate
@@ -56,7 +57,6 @@ class ReaderSurface : ReaderPane("readerSurface") {
     private var beforeDraw: ViewTreeObserver.OnPreDrawListener? = null
     private var background: Bitmap? = null
     private var backgroundId = 0
-    private var painted = false
     private var lastTurn = emptyMap<String, Any>()
     private var lastFrame: Map<String, Any>? = null
     private var ready = false
@@ -75,15 +75,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
         handles = listOf(R.id.cursor_left, R.id.cursor_right).map {
             checkNotNull(requireActivity().findViewById<View>(it))
         }
-        view.alpha = 0f
         val listener = ViewTreeObserver.OnPreDrawListener {
-            val show = ready && !text.longScreenshot && text.width > 0 && text.height > 0
-            if (show) drawPage(reader, text)
-            val active = show && painted
-            if (reader.curPage.flutterPaints != active) {
-                reader.curPage.flutterPaints = active
-                view.alpha = if (active) 1f else 0f
-            }
+            if (ready && text.width > 0 && text.height > 0) drawPage(reader, text)
             true
         }
         beforeDraw = listener
@@ -93,13 +86,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onDestroyView() {
         reader?.let { owner ->
             beforeDraw?.let { owner.viewTreeObserver.removeOnPreDrawListener(it) }
-            owner.curPage.flutterPaints = false
+            owner.curPage.contentView.surface = null
         }
         reader = null
         handles = emptyList()
         beforeDraw = null
         background = null
-        painted = false
         imageIds.clear()
         imageBook = null
         lastFrame = null
@@ -122,7 +114,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 reader?.invalidate()
             }
             "painted" -> {
-                painted = true
+                reader?.curPage?.contentView?.surface =
+                    (view as? ViewGroup)?.descendants?.filterIsInstance<TextureView>()?.firstOrNull()
                 reader?.invalidate()
             }
             "numbers" -> {
@@ -169,33 +162,14 @@ class ReaderSurface : ReaderPane("readerSurface") {
     }
 
     private fun pageDecor(page: PageView): Map<String, Any> {
-        fun bounds(view: View): Rect = Rect(0, 0, view.width, view.height).also {
-            page.offsetDescendantRectToMyCoords(view, it)
-        }
-        val slots = page.slots.mapNotNull { slot ->
-            if (!slot.isVisible || !(slot.parent as View).isVisible || slot.tag == null) return@mapNotNull null
-            val rect = bounds(slot)
-            mapOf(
-                "value" to slot.text.toString(), "battery" to slot.isBattery, "size" to slot.textSize,
-                "color" to slot.currentTextColor, "x" to rect.left + slot.paddingLeft,
-                "top" to rect.top, "bottom" to rect.bottom, "base" to rect.top + slot.baseline,
-                "width" to (slot.width - slot.paddingLeft - slot.paddingRight).coerceAtLeast(0)
-            )
-        }
-        val rules = listOf(R.id.vw_top_divider, R.id.vw_bottom_divider).mapNotNull { id ->
-            val divider = page.findViewById<View>(id) ?: return@mapNotNull null
-            if (!divider.isVisible) return@mapNotNull null
-            val rect = bounds(divider)
-            listOf(rect.left, rect.top, rect.right, rect.bottom, (divider.background as ColorDrawable).color)
-        }
         val bitmap = (ReadBookConfig.bg as? BitmapDrawable)?.bitmap
         if (background !== bitmap) {
             background = bitmap
             backgroundId = if (bitmap == null) 0 else ++nextImage
         }
-        return mapOf(
-            "slots" to slots, "rules" to rules, "paper" to ReadBookConfig.bgMeanColor,
-            "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.bg?.alpha ?: 255),
+        return page.decor() + mapOf(
+            "paper" to ReadBookConfig.bgMeanColor,
+            "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.bgAlpha / 100f * 255).toInt(),
             "inset" to 2.dpToPx(), "border" to 1f.dpToPx()
         )
     }
@@ -224,11 +198,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
         } else if (delegate is LinearPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
             val forward = delegate.mDirection == PageDirection.NEXT
             val cover = delegate is CoverPageDelegate
-            val layers = NativeCore.turnLayers(reader.width, reader.touchX - reader.startX, forward, cover)
-            if (layers != null) {
-                neighbor = if (forward) reader.nextPage else reader.prevPage
-                turn = mapOf("layers" to layers.asList(), "forward" to forward, "cover" to cover)
-            }
+            neighbor = if (forward) reader.nextPage else reader.prevPage
+            turn = mapOf("offset" to reader.touchX - reader.startX, "width" to reader.width,
+                "forward" to forward, "cover" to cover)
         }
         if (neighbor != null) {
             val other = neighbor.contentView
@@ -250,6 +222,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
     ): Map<String, Any> {
         val origin = Rect(0, 0, text.width, text.height)
         owner.offsetDescendantRectToMyCoords(text, origin)
+        origin.offset(0, text.scrollY)
         val clip = ChapterProvider.visibleRect
         val lines = ArrayList<Map<String, Any>>()
         val images = ArrayList<Map<String, Any>>()
@@ -308,7 +281,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
             "color" to ReadBookConfig.textColor, "accent" to ThemeStore.accentColor,
-            "selection" to text.selectedPaint.color, "stroke" to 1.dpToPx(),
+            "antiAlias" to AppConfig.useAntiAlias, "selection" to text.selectionColor, "stroke" to 1.dpToPx(),
             "font" to if (font.isEmpty()) 0 else fontId, "system" to AppConfig.systemTypefaces,
             "halfSpacing" to (Build.VERSION.SDK_INT >= 35)
         )

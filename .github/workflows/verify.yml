@@ -74,6 +74,20 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           overwrite: true
+      - &rust-dependencies
+        name: Restore Cargo dependencies for native tests and Flutter hooks
+        if: ${{ !inputs.refresh_packages }}
+        uses: actions/cache@v5
+        with:
+          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart', 'android/app/build.gradle') }}
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            rust/target
+            .dart_tool/hooks_runner/**/out/target
+            !**/target/**/incremental
+            !**/target/**/libfunread_core*
+            !**/target/**/funread_core-*
       - name: Rust unit tests and lints
         if: ${{ !inputs.refresh_packages }}
         working-directory: rust
@@ -131,6 +145,7 @@ jobs:
         with:
           path: browser/build/web
           key: offline-web-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('browser/**', 'android/app/src/main/assets/web/help/md/**', '.github/scripts/build-browser.sh', '.github/scripts/browser-fonts.sh') }}
+      - *rust-dependencies
       - name: Prepare Android SDK, host library and offline browser together
         env:
           WEB_CACHE: ${{ steps.offline.outputs.cache-hit }}

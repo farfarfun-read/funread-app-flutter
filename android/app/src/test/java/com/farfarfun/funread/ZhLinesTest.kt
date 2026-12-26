@@ -8,7 +8,6 @@ import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.api.scrollStep
 import com.farfarfun.funread.api.turnDuration
 import com.farfarfun.funread.api.scrollOffset
-import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.model.NativeCore
@@ -234,7 +233,7 @@ class ZhLinesTest {
             val cy = if (index and 2 == 0) random.nextInt(1, 4097) else 0
             val x = if (index % 17 == 0) cx.toFloat() else (random.nextFloat() * 2 - 1) * width
             val y = if (index % 13 == 0) cy.toFloat() else random.nextFloat() * 4096
-            curlGeometry(width, cx, cy, x, y, frame)
+            check(RowReference.curlGeometry(width, cx, cy, x, y, frame))
             val a = frame[7]
             val b = frame[10]
             val fx = abs(((frame[3] + a) / 2).toInt() - a)

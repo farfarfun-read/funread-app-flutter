@@ -185,12 +185,8 @@ internal object NativeCore {
     external fun readerTouch(previous: Int, event: Int, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Int
     external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
     external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean
-    external fun turnLayers(width: Int, offset: Float, forward: Boolean, cover: Boolean): FloatArray?
     external fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int): Int
     external fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, lineEdge: Float): Int
-    external fun curlGeometry(
-        width: Int, cornerX: Int, cornerY: Int, x: Float, y: Float, output: FloatArray
-    ): Boolean
     external fun turnDelta(
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean

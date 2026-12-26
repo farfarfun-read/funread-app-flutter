@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_curl.dart';
 import 'reader_decor.dart';
 
@@ -80,6 +83,9 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (kDebugMode && call.method == 'curlFrames') {
+        return [for (final sample in call.arguments as List) curlGeometry(sample)];
+      }
       if (call.method == 'notice') {
         final message = call.arguments as String?;
         final messenger = ScaffoldMessenger.of(context);
@@ -201,7 +207,7 @@ class ReaderTextPainter extends CustomPainter {
       _paintPage(canvas, size, data, 0);
       return;
     }
-    if (turn['curl'] != null) {
+    if (turn['corner'] != null) {
       paintReaderCurl(canvas, size, scale, turn, Color(data['decor']['paper']),
         () => _paintPage(canvas, size, data, 0), () => _paintPage(canvas, size, neighbor, 0));
       return;
@@ -218,12 +224,16 @@ class ReaderTextPainter extends CustomPainter {
         Paint()..color = Color(data['accent']));
       return;
     }
-    final layers = turn['layers'] as List;
+    final layers = turnLayers(turn['width'], turn['offset'], turn['forward'], turn['cover']);
+    if (layers == null) {
+      _paintPage(canvas, size, data, 0);
+      return;
+    }
     final under = turn['cover'] == true && turn['forward'] == true;
     if (under) _paintPage(canvas, size, neighbor, layers[1]);
     _paintPage(canvas, size, data, layers[0]);
     if (!under) _paintPage(canvas, size, neighbor, layers[1]);
-    final shadow = layers[2] as double;
+    final shadow = layers[2];
     if (shadow >= 0) {
       final rect = Rect.fromLTWH(shadow / scale, 0, 30 / scale, size.height);
       canvas.drawRect(rect, Paint()..shader = ui.Gradient.linear(rect.centerLeft, rect.centerRight,
@@ -251,7 +261,9 @@ class ReaderTextPainter extends CustomPainter {
       if (image == null) continue;
       final source = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
       final target = imageRect(item, source.size);
-      canvas.drawImageRect(image, source, target, Paint()..filterQuality = FilterQuality.low);
+      canvas.drawImageRect(image, source, target, Paint()
+        ..isAntiAlias = data['antiAlias'] == true
+        ..filterQuality = FilterQuality.low);
     }
     for (final line in data['lines'] as List) {
       final title = line['title'] == true;
@@ -310,6 +322,20 @@ class ReaderTextPainter extends CustomPainter {
     final drawn = item['block'] == true ? height : width / source.width * source.height;
     return Rect.fromLTWH(item['left'], item['top'] + (height - drawn) / 2, width, drawn);
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final slots = data['decor']?['slots'] as List? ?? const [];
+    return [
+      for (final slot in slots)
+        if ((slot['value'] as String).isNotEmpty && slot['width'] > 0)
+          CustomPainterSemantics(
+            rect: Rect.fromLTWH((slot['x'] + slot['width'] * (slot['index'] % 3) / 3) / scale,
+              slot['top'] / scale, slot['width'] / 3 / scale, (slot['bottom'] - slot['top']) / scale),
+            properties: SemanticsProperties(label: slot['value'], textDirection: TextDirection.ltr),
+          ),
+    ];
+  };
 
   @override
   bool shouldRepaint(ReaderTextPainter oldDelegate) =>

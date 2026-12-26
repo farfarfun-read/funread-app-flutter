@@ -840,9 +840,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         loadStates = false
     }
 
-    override fun upPageAnim(upRecorder: Boolean) {
+    override fun upPageAnim() {
         lifecycleScope.launch {
-            binding.readView.upPageAnim(upRecorder)
+            binding.readView.upPageAnim()
         }
     }
 
@@ -1368,7 +1368,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                     0 -> upSystemUiVisibility()
                     1 -> readView.upBg()
                     2 -> readView.upStyle()
-                    3 -> readView.upBgAlpha()
+                    3 -> readView.invalidate()
                     4 -> readView.upPageSlopSquare()
                     5 -> if (isInitFinish) ReadBook.loadContent(resetPageOffset = false)
                     6 -> readView.upContent(resetPageOffset = false)

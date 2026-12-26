@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.book.read.page
 
 import android.annotation.SuppressLint
 import android.os.Build
-import com.farfarfun.funread.help.PaintPool
+import android.graphics.Paint
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -28,7 +28,7 @@ internal fun TextLine.drawStyle(): LineStyle {
 @delegate:SuppressLint("NewApi")
 private val wordSpacingWorking by lazy {
     // issue 3785 3846
-    val paint = PaintPool.obtain()
+    val paint = Paint()
     val text = "一二 三"
     val width1 = paint.measureText(text)
     try {
@@ -37,7 +37,5 @@ private val wordSpacingWorking by lazy {
         width2 - width1 == 10f
     } catch (e: NoSuchMethodError) {
         false
-    } finally {
-        PaintPool.recycle(paint)
     }
 }

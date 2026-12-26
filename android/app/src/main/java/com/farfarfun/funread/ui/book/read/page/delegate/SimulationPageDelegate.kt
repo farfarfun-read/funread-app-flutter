@@ -1,8 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
-import android.graphics.Canvas
 import android.view.MotionEvent
-import com.farfarfun.funread.api.curlGeometry
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
@@ -36,8 +34,6 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         }
     }
 
-    override fun onDraw(canvas: Canvas) = Unit
-
     private fun calcCornerXY(x: Float, y: Float) = updateCorner(x, y, PageDirection.NONE)
 
     private fun updateCorner(x: Float, y: Float, direction: PageDirection) {
@@ -48,12 +44,9 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     }
 
     internal fun frame() = mapOf(
-        "curl" to calcPoints().asList(),
+        "width" to viewWidth, "x" to touchX, "y" to touchY,
         "corner" to listOf(mCornerX, mCornerY),
         "forward" to (mDirection == PageDirection.NEXT)
     )
 
-    private fun calcPoints() = FloatArray(23).also {
-        curlGeometry(viewWidth, mCornerX, mCornerY, touchX, touchY, it)
-    }
 }

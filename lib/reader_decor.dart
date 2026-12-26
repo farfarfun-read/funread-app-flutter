@@ -15,8 +15,15 @@ void paintReaderDecor(Canvas canvas, Size size, Map decor, String family, ui.Ima
     canvas.drawRect(Rect.fromLTRB(rule[0].toDouble(), rule[1].toDouble(),
       rule[2].toDouble(), rule[3].toDouble()), paper);
   }
-  for (final slot in decor['slots'] as List) {
-    final width = (slot['width'] as int).toDouble();
+  // Measure the trailing label before constraining the title. The middle
+  // label stays centered in its own row, regardless of the title length.
+  final reserved = [0.0, 0.0];
+  for (final slot in (decor['slots'] as List).reversed) {
+    final index = slot['index'] as int;
+    final column = index % 3;
+    final row = index ~/ 3;
+    final available = (slot['width'] as int).toDouble();
+    final width = available - (column == 0 ? reserved[row] : 0);
     final text = slot['value'] as String;
     if (width <= 0 || text.isEmpty) continue;
     final battery = slot['battery'] == true;
@@ -28,7 +35,9 @@ void paintReaderDecor(Canvas canvas, Size size, Map decor, String family, ui.Ima
         fontSize: slot['size']))
       ..addText(text);
     final paragraph = builder.build()..layout(ui.ParagraphConstraints(width: width));
-    final x = (slot['x'] as int).toDouble();
+    final measured = paragraph.maxIntrinsicWidth.ceilToDouble().clamp(0.0, width).toDouble();
+    if (column == 2) reserved[row] = measured + (decor['gap'] as int);
+    final x = (slot['x'] as int).toDouble() + ((available - measured) * column / 2).roundToDouble();
     final y = (slot['base'] as int) - paragraph.alphabeticBaseline;
     canvas.drawParagraph(paragraph, Offset(x, y));
     if (battery) {

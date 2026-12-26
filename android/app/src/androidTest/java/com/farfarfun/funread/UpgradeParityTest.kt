@@ -1256,7 +1256,8 @@ class UpgradeParityTest {
                 if (auto.isAdded) auto.dismissNow()
                 book.setImageStyle(style)
                 book.setPageAnim(previous)
-                activity.upPageAnim(false)
+                if (phase == "upgrade") activity.upPageAnim()
+                else activity.javaClass.getMethod("upPageAnim", Boolean::class.javaPrimitiveType).invoke(activity, false)
                 ReadBook.loadContent(false)
             }
         }
@@ -1382,12 +1383,15 @@ class UpgradeParityTest {
                 savedPosition.writeText(second.toString())
             } else {
                 lateinit var selection: String
-                lateinit var curl: String
+                lateinit var curl: java.util.concurrent.CompletableFuture<String>
                 lateinit var bindings: String
                 it.onActivity { activity ->
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
                     selection = selectionReport(view)
-                    curl = curlReport(view)
+                    val pane = if (phase == "upgrade") {
+                        checkNotNull(activity.supportFragmentManager.findFragmentById(R.id.read_view))
+                    } else null
+                    curl = curlReport(view, pane)
                     bindings = tipsReport(view)
                     check(view.fillPage(PageDirection.PREV))
                     assertEquals(0, ReadBook.durChapterPos)
@@ -1397,7 +1401,7 @@ class UpgradeParityTest {
                     assertEquals(expectedPosition, ReadBook.durChapterPos)
                 }
                 directory.resolve("$phase-selection.txt").writeText(selection)
-                directory.resolve("$phase-curl.txt").writeText(curl)
+                directory.resolve("$phase-curl.txt").writeText(curl.get(10, java.util.concurrent.TimeUnit.SECONDS))
                 directory.resolve("$phase-tips.txt").writeText(bindings)
                 val context = instrumentation.targetContext
                 val prefs = context.defaultSharedPreferences

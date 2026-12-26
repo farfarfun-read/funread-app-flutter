@@ -4,14 +4,20 @@ import android.graphics.PointF
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate
 
+import java.util.concurrent.CompletableFuture
+import androidx.fragment.app.Fragment
+
 // Pair the original Android control points with the Rust frame used by Flutter.
-internal fun curlReport(view: ReadView) = buildString {
+internal fun curlReport(view: ReadView, pane: Fragment?): CompletableFuture<String> {
+    val samples = mutableListOf<Map<String, Any>>()
+    val lines = mutableListOf<String>()
+    val reference = StringBuilder()
     val curl = SimulationPageDelegate(view)
     val type = curl.javaClass
     val corner = type.getDeclaredMethod("calcCornerXY", Float::class.java, Float::class.java)
         .apply { isAccessible = true }
-    val calculate = type.getDeclaredMethod("calcPoints").apply { isAccessible = true }
-    val frame = calculate.returnType == FloatArray::class.java
+    val frame = pane != null
+    val calculate = if (frame) null else type.getDeclaredMethod("calcPoints").apply { isAccessible = true }
     val scalars = if (frame) emptyList() else listOf("mTouchX", "mTouchY", "mTouchToCornerDis").map {
         type.getDeclaredField(it).apply { isAccessible = true }
     }
@@ -31,18 +37,20 @@ internal fun curlReport(view: ReadView) = buildString {
                     for (y in listOf(-1f, 0f, 1f, h / 3, h / 2, h - .1f, h, h + 1)) {
                         view.touchX = x
                         view.touchY = y
-                        val values = calculate.invoke(curl) as? FloatArray
-                        append("$width $height $cx $cy $x $y:")
+                        val prefix = "$width $height $cx $cy $x $y:"
                         if (frame) {
-                            val geometry = checkNotNull(values)
-                            for (i in 0 until 19) append(" ${geometry[i].toBits()}")
+                            samples.add(curl.frame())
+                            lines.add(prefix)
+                            continue
                         }
-                        for (field in scalars) append(" ${field.getFloat(curl).toBits()}")
+                        checkNotNull(calculate).invoke(curl)
+                        reference.append(prefix)
+                        for (field in scalars) reference.append(" ${field.getFloat(curl).toBits()}")
                         for (field in points) {
                             val point = field.get(curl) as PointF
-                            append(" ${point.x.toBits()} ${point.y.toBits()}")
+                            reference.append(" ${point.x.toBits()} ${point.y.toBits()}")
                         }
-                        appendLine()
+                        reference.appendLine()
                     }
                 }
             }
@@ -51,5 +59,20 @@ internal fun curlReport(view: ReadView) = buildString {
         view.touchX = originalX
         view.touchY = originalY
         curl.onDestroy()
+    }
+    if (pane == null) return CompletableFuture.completedFuture(reference.toString())
+    val response = CompletableFuture<List<*>>()
+    inspectFlutter(pane, "readerSurface", "curlFrames", samples, response)
+    return response.thenApply { rows ->
+        check(rows.size == lines.size)
+        buildString {
+            for ((i, row) in rows.withIndex()) {
+                val values = row as FloatArray
+                check(values.size == 23)
+                append(lines[i])
+                for (j in 0 until 19) append(" ${values[j].toBits()}")
+                appendLine()
+            }
+        }
     }
 }

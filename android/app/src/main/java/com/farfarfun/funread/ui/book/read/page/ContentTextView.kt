@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.book.read.page
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
+import android.view.TextureView
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -36,12 +36,8 @@ import kotlin.math.min
  */
 class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var selectAble = AppConfig.textSelectAble
-    val selectedPaint by lazy {
-        Paint().apply {
-            color = context.getCompatColor(R.color.btn_bg_press_2)
-            style = Paint.Style.FILL
-        }
-    }
+    internal val selectionColor by lazy { context.getCompatColor(R.color.btn_bg_press_2) }
+    internal var surface: TextureView? = null
     private var callBack: CallBack
     private val visibleRect = ChapterProvider.visibleRect
     val selectStart = TextPos(0, -1, -1)
@@ -58,15 +54,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private val pageDelegate get() = callBack.pageDelegate
     private val scrollResult = IntArray(3)
     private var pageOffset = 0
-    private var autoPager: AutoPager? = null
     private var isScroll = false
-
-    //绘制图片的paint
-    val imagePaint by lazy {
-        Paint().apply {
-            isAntiAlias = AppConfig.useAntiAlias
-        }
-    }
 
     init {
         callBack = activity as CallBack
@@ -93,14 +81,21 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        autoPager?.onDraw(canvas)
-        if (longScreenshot) {
-            canvas.translate(0f, scrollY.toFloat())
+        // Android can request the scrollable child alone for a long screenshot.
+        // Copy the displayed Flutter page, including the actual font and images.
+        val layer = surface ?: return
+        val image = layer.bitmap ?: return
+        val target = IntArray(2)
+        val source = IntArray(2)
+        getLocationInWindow(target)
+        layer.getLocationInWindow(source)
+        try {
+            canvas.clipRect(0, scrollY, width, scrollY + height)
+            canvas.drawBitmap(image, (source[0] - target[0]).toFloat(),
+                (source[1] - target[1] + scrollY).toFloat(), null)
+        } finally {
+            if (!canvas.isHardwareAccelerated) image.recycle()
         }
-        check(!visibleRect.isEmpty) { "visibleRect 为空" }
-        canvas.clipRect(visibleRect)
-        visitPages { page, offset -> page.draw(this, canvas, offset) }
     }
 
     internal fun visitPages(draw: (TextPage, Float) -> Unit) {
@@ -113,11 +108,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         if (!pageFactory.hasNextPlus()) return
         offset += next.height
         if (offset < ChapterProvider.visibleHeight) draw(relativePage(2), offset)
-    }
-
-    override fun computeScroll() {
-        pageDelegate?.computeScroll()
-        autoPager?.computeOffset()
     }
 
     /**
@@ -445,10 +435,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
     }
 
-    fun setAutoPager(autoPager: AutoPager?) {
-        this.autoPager = autoPager
-    }
-
     fun setIsScroll(value: Boolean) {
         isScroll = value
     }
@@ -464,7 +450,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 scrollY = 0
             }
 
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
                 longScreenshot = false
                 scrollY = 0
             }

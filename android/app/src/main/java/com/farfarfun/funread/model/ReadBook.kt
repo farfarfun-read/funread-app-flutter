@@ -735,7 +735,7 @@ object ReadBook : CoroutineScope by MainScope() {
 
         fun contentLoadFinish()
 
-        fun upPageAnim(upRecorder: Boolean = false)
+        fun upPageAnim()
 
         fun notifyBookChanged()
 

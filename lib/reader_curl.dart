@@ -3,14 +3,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'api.dart';
+
 void paintReaderCurl(Canvas canvas, Size size, double scale, Map turn, Color paper,
     VoidCallback current, VoidCallback neighbor) {
-  final values = (turn['curl'] as List).cast<double>();
+  final values = curlGeometry(turn);
   final forward = turn['forward'] == true;
   final front = forward ? current : neighbor;
   final back = forward ? neighbor : current;
   // A touch exactly on a corner produces singular intersections in the original geometry.
-  if (values.length != 23 || values.any((v) => !v.isFinite)) {
+  if (values.any((v) => !v.isFinite)) {
     current();
     return;
   }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
@@ -53,3 +54,24 @@ external int photoOffset(double start, double end, double extent);
 
 @Native<Float Function(Float, Float, Float, Float, Int32)>(symbol: 'funread_photo_drag', isLeaf: true)
 external double photoDrag(double start, double end, double extent, double delta, int limit);
+
+@Native<Void Function(Float, Float, Float, Float, Float, Pointer<Float>)>(
+  symbol: 'funread_curl_geometry', isLeaf: true)
+external void _curlGeometry(double width, double cx, double cy, double x, double y, Pointer<Float> output);
+
+Float32List curlGeometry(Map turn) {
+  final output = Float32List(23);
+  final corner = turn['corner'] as List;
+  _curlGeometry(turn['width'].toDouble(), corner[0].toDouble(), corner[1].toDouble(),
+    turn['x'], turn['y'], output.address);
+  return output;
+}
+
+@Native<Bool Function(Int32, Float, Bool, Bool, Pointer<Float>)>(
+  symbol: 'funread_turn_layers', isLeaf: true)
+external bool _turnLayers(int width, double offset, bool forward, bool cover, Pointer<Float> output);
+
+Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
+  final output = Float32List(3);
+  return _turnLayers(width, offset, forward, cover, output.address) ? output : null;
+}

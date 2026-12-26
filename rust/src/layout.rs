@@ -260,19 +260,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDuration(
     page_motion::turn_duration(speed, [width, height], [dx, dy])
 }
 
+/// # Safety
+/// Flutter supplies writable, aligned storage for 23 floats during this leaf call.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlGeometry(
-    env: JNIEnv,
-    _object: JObject,
-    width: jint,
-    cx: jint,
-    cy: jint,
-    x: jfloat,
-    y: jfloat,
-    output: JFloatArray,
-) -> jboolean {
-    let frame = page_motion::curl_geometry(width as f32, cx as f32, cy as f32, x, y);
-    env.set_float_array_region(&output, 0, &frame).is_ok() as jboolean
+pub unsafe extern "C" fn funread_curl_geometry(
+    width: f32,
+    cx: f32,
+    cy: f32,
+    x: f32,
+    y: f32,
+    output: *mut [f32; 23],
+) {
+    unsafe { output.write(page_motion::curl_geometry(width, cx, cy, x, y)) };
 }
 
 #[unsafe(no_mangle)]
@@ -574,22 +573,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paperColor(
     crate::api::images::paper_color(&colors)
 }
 
+/// # Safety
+/// Flutter supplies writable, aligned storage for three floats during this leaf call.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnLayers(
-    env: JNIEnv,
-    _object: JObject,
-    width: jint,
-    offset: jfloat,
-    forward: jboolean,
-    cover: jboolean,
-) -> jfloatArray {
-    let result = (|| {
-        let layers = page_motion::turn_layers(width, offset, forward != 0, cover != 0)?;
-        let out = env.new_float_array(3).ok()?;
-        env.set_float_array_region(&out, 0, &layers).ok()?;
-        Some(out.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
+pub unsafe extern "C" fn funread_turn_layers(
+    width: i32,
+    offset: f32,
+    forward: bool,
+    cover: bool,
+    output: *mut [f32; 3],
+) -> bool {
+    let Some(layers) = page_motion::turn_layers(width, offset, forward, cover) else {
+        return false;
+    };
+    unsafe { output.write(layers) };
+    true
 }
 
 fn measured_text(
@@ -843,6 +841,21 @@ mod row_reference {
     use super::*;
     use crate::api::typography::{append_shifts, cluster_ends, column_edges, zh_lines};
     use jni::objects::JByteArray;
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_curlGeometry(
+        env: JNIEnv,
+        _object: JObject,
+        width: jint,
+        cx: jint,
+        cy: jint,
+        x: jfloat,
+        y: jfloat,
+        output: JFloatArray,
+    ) -> jboolean {
+        let frame = page_motion::curl_geometry(width as f32, cx as f32, cy as f32, x, y);
+        env.set_float_array_region(&output, 0, &frame).is_ok() as jboolean
+    }
 
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_zhLines(

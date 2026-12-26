@@ -26,6 +26,7 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
   Offset _tap = Offset.zero;
   double? _span;
   Duration? _firstPinch;
+  int _sampling = 0;
   double _scale = 1;
   double _degrees = 0;
   double _ratio = 1;
@@ -46,6 +47,10 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
     if (kDebugMode) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'rotate') _degrees += call.arguments as double;
+        if (call.method == 'sampling') {
+          setState(() => _sampling = (call.arguments as double).toInt());
+          await WidgetsBinding.instance.endOfFrame;
+        }
         if (call.method == 'bounds') await WidgetsBinding.instance.endOfFrame;
         final r = _bounds(_center, _scale, _degrees);
         return [r.left, r.top, r.right, r.bottom, _duration.inMilliseconds, false];
@@ -187,6 +192,18 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
           ..rotateZ(_degrees * math.pi / 180)
           ..scaleByDouble(_scale * _fit, _scale * _fit, 1, 1)
           ..translateByDouble(-_pixels.width / ratio / 2, -_pixels.height / ratio / 2, 0, 1);
+        final direct = kDebugMode && _sampling >= 5 && _degrees == 0;
+        final quality = switch (kDebugMode ? _sampling : 0) {
+          2 || 3 || 7 => FilterQuality.medium,
+          4 => FilterQuality.high,
+          _ => FilterQuality.low,
+        };
+        final image = Image.memory(data['bytes'], fit: BoxFit.fill, filterQuality: quality,
+          isAntiAlias: kDebugMode && (_sampling == 1 || _sampling == 3 || _sampling == 6),
+          excludeFromSemantics: true,
+          frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
+              : Semantics(image: true, label: data['labels']['preview'], child: child),
+          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTapDown: (event) => _tap = event.localPosition * ratio,
@@ -195,12 +212,13 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
             behavior: HitTestBehavior.opaque, onPointerDown: _start, onPointerMove: _move,
             onPointerUp: _end, onPointerCancel: _end,
             child: ClipRect(child: Stack(children: [
-              Positioned(left: 0, top: 0, width: _pixels.width / ratio, height: _pixels.height / ratio,
-                child: Transform(transform: transform, child: Image.memory(data['bytes'],
-                  fit: BoxFit.fill, filterQuality: FilterQuality.low, excludeFromSemantics: true,
-                  frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
-                      : Semantics(image: true, label: data['labels']['preview'], child: child),
-                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)))),
+              if (direct)
+                Positioned.fromRect(rect: Rect.fromCenter(center: _center / ratio,
+                  width: _pixels.width * _scale * _fit / ratio,
+                  height: _pixels.height * _scale * _fit / ratio), child: image)
+              else
+                Positioned(left: 0, top: 0, width: _pixels.width / ratio, height: _pixels.height / ratio,
+                  child: Transform(transform: transform, child: image)),
             ])),
           ),
         );

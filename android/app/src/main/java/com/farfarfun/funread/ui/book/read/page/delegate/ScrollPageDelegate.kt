@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
-import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import com.farfarfun.funread.data.entities.Book
@@ -65,10 +64,6 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
     override fun onScroll() {
         curPage.scroll((touchY - lastY).toInt())
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        // nothing
     }
 
     private fun onScroll(event: MotionEvent) {

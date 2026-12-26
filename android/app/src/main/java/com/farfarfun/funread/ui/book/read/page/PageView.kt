@@ -1,22 +1,20 @@
 package com.farfarfun.funread.ui.book.read.page
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.drawable.LayerDrawable
-import android.view.LayoutInflater
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.View
+import com.farfarfun.funread.utils.navigationBarHeight
+import kotlin.math.roundToInt
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toDrawable
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isGone
-import androidx.core.view.isInvisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.pageTips
 import com.farfarfun.funread.constant.AppConst.timeFormat
 import com.farfarfun.funread.data.entities.Bookmark
-import com.farfarfun.funread.databinding.ViewBookPageBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
@@ -26,14 +24,9 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
-import com.farfarfun.funread.ui.widget.BatteryView
 import com.farfarfun.funread.utils.activity
-import com.farfarfun.funread.utils.applyNavigationBarPadding
-import com.farfarfun.funread.utils.applyStatusBarPadding
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import com.farfarfun.funread.utils.setTextIfNotEqual
 import java.util.Date
 
 /**
@@ -41,175 +34,138 @@ import java.util.Date
  */
 class PageView(context: Context) : FrameLayout(context) {
 
-    private val binding = ViewBookPageBinding.inflate(LayoutInflater.from(context), this, true)
+    internal val contentView = ContentTextView(context, null)
     private val readBookActivity get() = activity as? ReadBookActivity
     private var battery = 100
-    internal val slots = with(binding) {
-        arrayOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight, tvFooterLeft, tvFooterMiddle, tvFooterRight)
+    private var insets = WindowInsetsCompat.CONSUMED
+    private val numbers by lazy { Typeface.createFromAsset(context.assets, "font/number.ttf") }
+    private fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+
+    // The body must be measured before pagination. Flutter lays out the three
+    // labels horizontally and draws the text, battery and dividers.
+    internal inner class Slot {
+        var tag: Int? = null
+        var visibility = View.VISIBLE
+        var isBattery = false
+        var text = ""
+        var textSize = sp(12f)
+        var height = 0
+        var baseline = 0
     }
-    private val tips = arrayOfNulls<BatteryView>(ReadTipConfig.tipValues.size)
+
+    internal val slots = List(6) { Slot() }
+    private val tips = arrayOfNulls<Slot>(ReadTipConfig.tipValues.size)
+    private var layout = IntArray(8)
+    internal val showHeader get() = layout[6] != 0
+    internal val showFooter get() = layout[7] != 0
     private var isMainView = false
     var isScroll = false
-
-    val headerHeight: Int
-        get() {
-            val h1 = if (binding.vwStatusBar.isGone) 0 else binding.vwStatusBar.height
-            val h2 = if (binding.llHeader.isGone) 0 else binding.llHeader.height
-            return h1 + h2 + binding.vwRoot.paddingTop
-        }
+    var headerHeight = 0
+        private set
+    private var topRule = 0
+    private var bottomRule = 0
+    private var headerStart = 0
+    private var footerEnd = 0
+    private var headerRow = 0
+    private var footerRow = 0
 
     init {
-        if (!isInEditMode) {
-            upStyle()
-            binding.vwStatusBar.applyStatusBarPadding()
-            binding.vwNavigationBar.applyNavigationBarPadding()
-        }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        upBg()
-    }
-
-    fun upStyle() = binding.run {
-        upTipStyle()
-        ReadBookConfig.let {
-            val textColor = it.textColor
-            val tipColor = with(ReadTipConfig) {
-                if (tipColor == 0) textColor else tipColor
-            }
-            val tipDividerColor = with(ReadTipConfig) {
-                when (tipDividerColor) {
-                    -1 -> ContextCompat.getColor(context, R.color.divider)
-                    0 -> textColor
-                    else -> tipDividerColor
-                }
-            }
-            slots.forEach { slot -> slot.setColor(tipColor) }
-            vwTopDivider.setBackgroundColor(tipDividerColor)
-            vwBottomDivider.setBackgroundColor(tipDividerColor)
+        addView(contentView)
+        setOnApplyWindowInsetsListenerCompat { _, value ->
+            insets = value
             upStatusBar()
-            upNavigationBar()
-            upPaddingDisplayCutouts()
-            llHeader.setPadding(
-                it.headerPaddingLeft.dpToPx(),
-                it.headerPaddingTop.dpToPx(),
-                it.headerPaddingRight.dpToPx(),
-                it.headerPaddingBottom.dpToPx()
-            )
-            llFooter.setPadding(
-                it.footerPaddingLeft.dpToPx(),
-                it.footerPaddingTop.dpToPx(),
-                it.footerPaddingRight.dpToPx(),
-                it.footerPaddingBottom.dpToPx()
-            )
-            vwTopDivider.gone(llHeader.isGone || !it.showHeaderLine)
-            vwBottomDivider.gone(llFooter.isGone || !it.showFooterLine)
+            value
         }
-        upTime()
-        upBattery(battery)
+        upStyle()
     }
 
-    /**
-     * 显示状态栏时隐藏header
-     */
-    fun upStatusBar() = with(binding.vwStatusBar) {
-//        setPadding(paddingLeft, context.statusBarHeight, paddingRight, paddingBottom)
-        isGone = ReadBookConfig.hideStatusBar || readBookActivity?.isInMultiWindow == true
-    }
-
-    fun upNavigationBar() {
-        binding.vwNavigationBar.isGone = ReadBookConfig.hideNavigationBar
-    }
-
-    fun upPaddingDisplayCutouts() {
-        if (AppConfig.paddingDisplayCutouts) {
-            binding.vwRoot.setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
-                val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                binding.vwRoot.setPadding(
-                    insets.left,
-                    if (binding.vwStatusBar.isGone) insets.top else 0,
-                    insets.right,
-                    insets.bottom
-                )
-                windowInsets
-            }
-        } else {
-            ViewCompat.setOnApplyWindowInsetsListener(binding.vwRoot, null)
-            binding.vwRoot.setPadding(0, 0, 0, 0)
-        }
-    }
-
-    /**
-     * 更新阅读信息
-     */
-    private fun upTipStyle() = binding.run {
-        val layout = ReadTipConfig.layout()
-        llHeader.isGone = layout[6] == 0
-        llFooter.isGone = layout[7] == 0
+    fun upStyle() {
+        layout = ReadTipConfig.layout()
         tips.fill(null)
-        slots.forEachIndexed { index, slot ->
-            val tip = layout[index]
-            val empty = tip == ReadTipConfig.none
-            if (slot === tvFooterLeft) slot.isInvisible = empty else slot.isGone = empty
+        val paint = Paint()
+        slots.forEachIndexed { i, slot ->
+            val tip = layout[i]
+            slot.visibility = when {
+                tip != 0 -> View.VISIBLE
+                i == 3 -> View.INVISIBLE
+                else -> View.GONE
+            }
             slot.tag = tip.takeIf { it > 0 }
             if (tip > 0) {
                 tips[tip] = slot
                 slot.isBattery = tip == ReadTipConfig.battery || tip == ReadTipConfig.timeBattery
-                if (!slot.isBattery) slot.typeface = ChapterProvider.typeface
-                slot.textSize = if (slot.isBattery) 11f else 12f
+                slot.textSize = sp(if (slot.isBattery) 11f else 12f)
             }
+            paint.typeface = if (slot.isBattery) numbers else ChapterProvider.typeface
+            paint.textSize = slot.textSize
+            val metrics = paint.fontMetricsInt
+            slot.height = if (slot.visibility == View.GONE) 0 else metrics.bottom - metrics.top + 2 * 3.dpToPx()
+            slot.baseline = 3.dpToPx() - metrics.top
+        }
+        upStatusBar()
+        upTime()
+        invalidate()
+    }
+
+    fun upStatusBar() {
+        val cut = if (AppConfig.paddingDisplayCutouts) insets.getInsets(WindowInsetsCompat.Type.displayCutout()) else null
+        val hidden = ReadBookConfig.hideStatusBar || readBookActivity?.isInMultiWindow == true
+        val status = if (hidden) cut?.top ?: 0 else insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        val navigation = if (ReadBookConfig.hideNavigationBar) 0 else insets.navigationBarHeight
+        val rule = 0.5f.dpToPx().roundToInt().coerceAtLeast(1)
+        with(ReadBookConfig) {
+            headerRow = if (showHeader) slots.take(3).maxOf { it.height } else 0
+            footerRow = if (showFooter) slots.drop(3).maxOf { it.height } else 0
+            topRule = if (showHeader && showHeaderLine) rule else 0
+            bottomRule = if (showFooter && showFooterLine) rule else 0
+            headerStart = status + if (showHeader) headerPaddingTop.dpToPx() else 0
+            footerEnd = navigation + (cut?.bottom ?: 0) + if (showFooter) footerPaddingBottom.dpToPx() else 0
+            headerHeight = headerStart + headerRow + if (showHeader) headerPaddingBottom.dpToPx() else 0
+            val footer = footerEnd + footerRow + if (showFooter) footerPaddingTop.dpToPx() else 0
+            setPadding(cut?.left ?: 0, headerHeight + topRule, cut?.right ?: 0, footer + bottomRule)
         }
     }
 
-    /**
-     * 更新背景
-     */
-    fun upBg() {
-        binding.vwRoot.background = LayerDrawable(
-            arrayOf(
-                ReadBookConfig.bgMeanColor.toDrawable(),
-                ReadBookConfig.bg
-            )
-        )
-        upBgAlpha()
+    internal fun decor(): Map<String, Any> {
+        val color = ReadTipConfig.tipColor.takeUnless { it == 0 } ?: ReadBookConfig.textColor
+        val divider = when (val value = ReadTipConfig.tipDividerColor) {
+            -1 -> ContextCompat.getColor(context, R.color.divider)
+            0 -> ReadBookConfig.textColor
+            else -> value
+        }
+        val rows = slots.mapIndexedNotNull { i, slot ->
+            val header = i < 3
+            if (slot.tag == null || (if (header) !showHeader else !showFooter)) return@mapIndexedNotNull null
+            val row = if (header) headerRow else footerRow
+            val start = if (header) headerStart else height - footerEnd - row
+            val top = start + (row - slot.height + 1) / 2
+            val left = if (header) ReadBookConfig.headerPaddingLeft else ReadBookConfig.footerPaddingLeft
+            val right = if (header) ReadBookConfig.headerPaddingRight else ReadBookConfig.footerPaddingRight
+            val x = paddingLeft + left.dpToPx() + 4.dpToPx()
+            mapOf("index" to i, "value" to slot.text, "battery" to slot.isBattery,
+                "size" to slot.textSize, "color" to color, "x" to x, "top" to top,
+                "bottom" to top + slot.height, "base" to top + slot.baseline,
+                "width" to (width - paddingRight - right.dpToPx() - 6.dpToPx() - x).coerceAtLeast(0))
+        }
+        val rules = buildList {
+            if (topRule > 0) add(listOf(paddingLeft, headerHeight, width - paddingRight, paddingTop, divider))
+            if (bottomRule > 0) add(listOf(paddingLeft, height - paddingBottom, width - paddingRight,
+                height - paddingBottom + bottomRule, divider))
+        }
+        return mapOf("slots" to rows, "rules" to rules, "gap" to 3.dpToPx() + 4.dpToPx() + 6.dpToPx())
     }
 
-    /**
-     * 更新背景透明度
-     */
-    fun upBgAlpha() {
-        ReadBookConfig.bg?.alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
-        binding.vwRoot.invalidate()
-    }
+    fun upTime() = upBattery(battery)
 
-    /**
-     * 更新时间信息
-     */
-    fun upTime() {
-        tips[ReadTipConfig.time]?.text = timeFormat.format(Date(System.currentTimeMillis()))
-        upTimeBattery()
-    }
-
-    /**
-     * 更新电池信息
-     */
-    @SuppressLint("SetTextI18n")
     fun upBattery(battery: Int) {
         this.battery = battery
-        tips[ReadTipConfig.battery]?.setBattery(battery)
-        tips[ReadTipConfig.batteryPercentage]?.text = "$battery%"
-        upTimeBattery()
-    }
-
-    /**
-     * 更新电池信息
-     */
-    @SuppressLint("SetTextI18n")
-    private fun upTimeBattery() {
         val time = timeFormat.format(Date(System.currentTimeMillis()))
-        tips[ReadTipConfig.timeBattery]?.setBattery(battery, time)
+        tips[ReadTipConfig.time]?.text = time
+        tips[ReadTipConfig.battery]?.text = battery.toString()
+        tips[ReadTipConfig.batteryPercentage]?.text = "$battery%"
+        tips[ReadTipConfig.timeBattery]?.text = "$time  $battery"
         tips[ReadTipConfig.timeBatteryPercentage]?.text = "$time $battery%"
+        invalidate()
     }
 
     /**
@@ -226,79 +182,66 @@ class PageView(context: Context) : FrameLayout(context) {
         if (resetPageOffset) {
             resetPageOffset()
         }
-        binding.contentTextView.setContent(textPage)
+        contentView.setContent(textPage)
     }
 
-    internal var flutterPaints = false
-        set(value) {
-            if (field == value) return
-            field = value
-            if (!value) invalidateContentView()
-            invalidate()
-        }
+    internal val flutterPaints get() = contentView.surface?.isAvailable == true
 
-    override fun dispatchDraw(canvas: Canvas) {
-        if (!flutterPaints) super.dispatchDraw(canvas)
-    }
+    // Keep the scroll target and its accessibility text without drawing over Flutter.
+    override fun dispatchDraw(canvas: Canvas) = Unit
 
     fun invalidateContentView() {
-        binding.contentTextView.invalidate()
+        contentView.invalidate()
     }
 
     /**
      * 设置无障碍文本
      */
     fun setContentDescription(content: String) {
-        binding.contentTextView.contentDescription = content
+        contentView.contentDescription = content
     }
 
     /**
      * 重置滚动位置
      */
     fun resetPageOffset() {
-        binding.contentTextView.resetPageOffset()
+        contentView.resetPageOffset()
     }
 
     /**
      * 设置进度
      */
-    @SuppressLint("SetTextI18n")
     fun setProgress(textPage: TextPage) = textPage.apply {
-        tips[ReadTipConfig.bookName]?.setTextIfNotEqual(ReadBook.book?.name)
-        tips[ReadTipConfig.chapterTitle]?.setTextIfNotEqual(textPage.title)
+        tips[ReadTipConfig.bookName]?.text = ReadBook.book?.name.orEmpty()
+        tips[ReadTipConfig.chapterTitle]?.text = textPage.title
         val readProgress = readProgress
-        tips[ReadTipConfig.totalProgress]?.setTextIfNotEqual(readProgress)
+        tips[ReadTipConfig.totalProgress]?.text = readProgress
         val (chapter, page, combined) = pageTips(
             chapterIndex, chapterSize, index, pageSize, textChapter.isCompleted, readProgress
         )
-        tips[ReadTipConfig.totalProgress1]?.setTextIfNotEqual(chapter)
-        tips[ReadTipConfig.page]?.setTextIfNotEqual(page)
-        tips[ReadTipConfig.pageAndTotal]?.setTextIfNotEqual(combined)
+        tips[ReadTipConfig.totalProgress1]?.text = chapter
+        tips[ReadTipConfig.page]?.text = page
+        tips[ReadTipConfig.pageAndTotal]?.text = combined
+        this@PageView.invalidate()
     }
-
-    fun setAutoPager(autoPager: AutoPager?) {
-        binding.contentTextView.setAutoPager(autoPager)
-    }
-
-    internal val contentView get() = binding.contentTextView
 
     fun setIsScroll(value: Boolean) {
         isScroll = value
-        binding.contentTextView.setIsScroll(value)
+        contentView.setIsScroll(value)
     }
 
     /**
      * 滚动事件
      */
     fun scroll(offset: Int) {
-        binding.contentTextView.scroll(offset)
+        contentView.scroll(offset)
     }
 
     /**
      * 更新是否开启选择功能
      */
     fun upSelectAble(selectAble: Boolean) {
-        binding.contentTextView.selectAble = selectAble
+        contentView.selectAble = selectAble
     }
 
     /**
@@ -306,7 +249,7 @@ class PageView(context: Context) : FrameLayout(context) {
      * @return true:已处理, false:未处理
      */
     fun onClick(x: Float, y: Float): Boolean {
-        return binding.contentTextView.click(x, y - headerHeight)
+        return contentView.click(x, y - headerHeight)
     }
 
     /**
@@ -316,7 +259,7 @@ class PageView(context: Context) : FrameLayout(context) {
         x: Float, y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        return binding.contentTextView.longPress(x, y - headerHeight, select)
+        return contentView.longPress(x, y - headerHeight, select)
     }
 
     /**
@@ -326,24 +269,24 @@ class PageView(context: Context) : FrameLayout(context) {
         x: Float, y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        return binding.contentTextView.selectText(x, y - headerHeight, select)
+        return contentView.selectText(x, y - headerHeight, select)
     }
 
     fun getCurVisiblePage(): TextPage {
-        return binding.contentTextView.getCurVisiblePage()
+        return contentView.getCurVisiblePage()
     }
 
     fun getReadAloudPos(): Pair<Int, TextLine>? {
-        return binding.contentTextView.getReadAloudPos()
+        return contentView.getReadAloudPos()
     }
 
     fun markAsMainView() {
         isMainView = true
-        binding.contentTextView.isMainView = true
+        contentView.isMainView = true
     }
 
     fun moveCursor(start: Boolean, x: Float, y: Float) {
-        binding.contentTextView.moveCursor(start, x, y - headerHeight)
+        contentView.moveCursor(start, x, y - headerHeight)
     }
 
     fun selectStartMoveIndex(
@@ -351,11 +294,11 @@ class PageView(context: Context) : FrameLayout(context) {
         lineIndex: Int,
         charIndex: Int
     ) {
-        binding.contentTextView.selectStartMoveIndex(relativePagePos, lineIndex, charIndex)
+        contentView.selectStartMoveIndex(relativePagePos, lineIndex, charIndex)
     }
 
     fun selectStartMoveIndex(textPos: TextPos) {
-        binding.contentTextView.selectStartMoveIndex(textPos)
+        contentView.selectStartMoveIndex(textPos)
     }
 
     fun selectEndMoveIndex(
@@ -363,44 +306,44 @@ class PageView(context: Context) : FrameLayout(context) {
         lineIndex: Int,
         charIndex: Int
     ) {
-        binding.contentTextView.selectEndMoveIndex(relativePagePos, lineIndex, charIndex)
+        contentView.selectEndMoveIndex(relativePagePos, lineIndex, charIndex)
     }
 
     fun selectEndMoveIndex(textPos: TextPos) {
-        binding.contentTextView.selectEndMoveIndex(textPos)
+        contentView.selectEndMoveIndex(textPos)
     }
 
     fun getReverseStartCursor(): Boolean {
-        return binding.contentTextView.reverseStartCursor
+        return contentView.reverseStartCursor
     }
 
     fun getReverseEndCursor(): Boolean {
-        return binding.contentTextView.reverseEndCursor
+        return contentView.reverseEndCursor
     }
 
     fun isLongScreenShot(): Boolean {
-        return binding.contentTextView.longScreenshot
+        return contentView.longScreenshot
     }
 
     fun resetReverseCursor() {
-        binding.contentTextView.resetReverseCursor()
+        contentView.resetReverseCursor()
     }
 
     fun cancelSelect(clearSearchResult: Boolean = false) {
-        binding.contentTextView.cancelSelect(clearSearchResult)
+        contentView.cancelSelect(clearSearchResult)
     }
 
     fun createBookmark(): Bookmark? {
-        return binding.contentTextView.createBookmark()
+        return contentView.createBookmark()
     }
 
     fun relativePage(relativePagePos: Int): TextPage {
-        return binding.contentTextView.relativePage(relativePagePos)
+        return contentView.relativePage(relativePagePos)
     }
 
-    val textPage get() = binding.contentTextView.textPage
+    val textPage get() = contentView.textPage
 
-    val selectedText: String get() = binding.contentTextView.getSelectedText()
+    val selectedText: String get() = contentView.getSelectedText()
 
-    internal fun selection() = binding.contentTextView.selection()
+    internal fun selection() = contentView.selection()
 }

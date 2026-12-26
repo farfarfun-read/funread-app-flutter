@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/reader_surface.dart';
 import 'package:funread_app_flutter/reader_curl.dart';
 
@@ -11,16 +12,20 @@ void main() {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     final order = <int>[];
-    final points = <double>[240, 60, 100, 226.25, 0, 320, 125, 257.5, 0, 320, 83,
-      250, 30, 280, 72, 248, 7.5, 310, 91, 15, .28, .96, -.28];
+    var x = 240.0;
+    expect(curlGeometry({'width': 320, 'corner': [320, 0], 'x': x, 'y': 60.0}).take(5),
+      [240, 60, 100, 226.25, 0]);
+    expect(turnLayers(300, -40, true, true), [-40, 0, 260]);
+    expect(turnLayers(300, 40, true, true), isNull);
+    expect(turnLayers(300, 40, false, false), [40, -260, -1]);
     void draw(bool forward) {
       paintReaderCurl(canvas, const Size(320, 640), 1,
-        {'curl': points, 'forward': forward, 'corner': [320, 0]}, Colors.white,
+        {'width': 320, 'x': x, 'y': 60.0, 'forward': forward, 'corner': [320, 0]}, Colors.white,
         () => order.add(0), () => order.add(1));
     }
     draw(true);
     draw(false);
-    points[7] = double.nan;
+    x = 320;
     draw(true);
     expect(order, [0, 1, 0, 1, 0, 1, 0]);
     recorder.endRecording().dispose();
@@ -107,16 +112,21 @@ void main() {
     frame['decor'] = {
       'paper': 0xffeeeeee, 'backgroundId': 0, 'rules': [[0, 29, 300, 30, 0xff222222]],
       'slots': [
-        {'x': 5, 'top': 0, 'bottom': 28, 'base': 21, 'width': 200, 'value': '10:50  80',
-          'size': 12.0, 'color': 0xff111111, 'battery': true},
+        for (var i = 0; i < 3; i++)
+          {'index': i, 'x': 5, 'top': 0, 'bottom': 28, 'base': 21, 'width': 270,
+          'value': ['书名', '第十章', '10:50  80'][i],
+          'size': 12.0, 'color': 0xff111111, 'battery': i == 2},
       ],
-      'inset': 2, 'border': 1.0,
+      'inset': 2, 'border': 1.0, 'gap': 13,
     };
     await send();
     expect(painted, paints
       ..rect(color: const Color(0xffeeeeee))
       ..rect(rect: const Rect.fromLTRB(0, 29, 300, 30))
       ..rect(style: PaintingStyle.stroke, color: const Color(0xff111111)));
+    for (final label in ['书名', '第十章', '10:50  80']) {
+      expect(find.semantics.byLabel(label).evaluate(), hasLength(1));
+    }
     expect(calls.last.method, 'numbers');
     frame['handles'] = [[0, 24.0, 40.0, 48, 48], [1, 96.0, 40.0, 48, 48]];
     await send();
@@ -137,7 +147,7 @@ void main() {
     frame['decor'] = {...frame['decor'] as Map, 'rules': [], 'slots': []};
     final other = {...frame, 'decor': {...frame['decor'] as Map, 'paper': 0xff998877}};
     frame['neighbor'] = other;
-    frame['turn'] = {'forward': true, 'cover': true, 'layers': [-40.0, 0.0, 260.0]};
+    frame['turn'] = {'forward': true, 'cover': true, 'width': 300, 'offset': -40.0};
     await send();
     expect(painted, paints
       ..rect(color: const Color(0xff998877))

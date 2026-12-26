@@ -100,7 +100,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
             "renderer" -> {
                 AppConfig.optimizeRender = prefs.getBoolean(key, false)
                 ChapterProvider.upStyle()
-                ReadBook.callBack?.upPageAnim(true)
+                ReadBook.callBack?.upPageAnim()
                 ReadBook.loadContent(false)
             }
             "insets" -> postEvent(EventBus.UP_CONFIG, arrayListOf(2))

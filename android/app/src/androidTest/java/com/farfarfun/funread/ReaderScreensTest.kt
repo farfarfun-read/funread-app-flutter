@@ -825,6 +825,13 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom bounds=" + bounds() + "\n")
             })
             captureView("photoZoom")
+            if (InstrumentationRegistry.getArguments().getString("phase") == "upgrade") {
+                for (sample in 1..7) {
+                    readPhoto("sampling", sample.toFloat())
+                    captureView("photoZoom$sample")
+                }
+                readPhoto("sampling", 0f)
+            }
             doubleTap()
             centered()
             fun rotate(degrees: Float) = animate {

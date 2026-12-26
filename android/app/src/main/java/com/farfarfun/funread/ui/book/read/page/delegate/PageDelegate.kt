@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
 import android.content.Context
-import android.graphics.Canvas
 import android.view.MotionEvent
 import android.widget.Scroller
 import androidx.annotation.CallSuper
@@ -103,8 +102,6 @@ abstract class PageDelegate(protected val readView: ReadView) {
     abstract fun abortAnim()
 
     abstract fun onAnimStart(animationSpeed: Int) //scroller start
-
-    abstract fun onDraw(canvas: Canvas) //绘制
 
     abstract fun onAnimStop() //scroller finish
 
