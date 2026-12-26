@@ -17,3 +17,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "multipart", "ws"] }
+form_urlencoded = "1.2.2"
+percent-encoding = "2.3.2"
+tempfile = "3.27"
+tokio = { version = "1.53", features = ["io-util", "fs", "time", "macros", "sync"] }
+tokio-stream = { version = "0.1.19", default-features = false }
