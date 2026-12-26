@@ -18,13 +18,15 @@ class _ScopeState extends State<SearchScopePanel> {
   List<Map> _sources = [];
   Map? _source, _config;
   bool _single = false, _searching = false;
+  int _request = 0;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'sources' && _single && call.arguments['query'] == _filter.text) {
+      if (mounted && call.method == 'sources' && _single &&
+          call.arguments['request'] == _request && call.arguments['query'] == _filter.text) {
         setState(() => _sources = List<Map>.from(call.arguments['items']));
       }
     });
@@ -53,9 +55,13 @@ class _ScopeState extends State<SearchScopePanel> {
     super.dispose();
   }
 
-  void _query() => _channel.invokeMethod('query', _single ? _filter.text : null);
+  void _query() {
+    setState(() => _sources = []);
+    _channel.invokeMethod('query', {'query': _single ? _filter.text : null, 'request': ++_request});
+  }
 
   void _finish(String key) {
+    _request++;
     if (key == 'cancel') {
       _channel.invokeMethod('cancel');
     } else if (key == 'all' || _single) {

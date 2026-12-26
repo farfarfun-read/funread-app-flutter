@@ -14,7 +14,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.detailChapters
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.databinding.ActivitySearchContentBinding
@@ -31,7 +31,6 @@ import com.farfarfun.funread.utils.applyNavigationBarMargin
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.showSoftInput
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
@@ -65,7 +64,7 @@ class SearchContentActivity :
         binding.tvCurrentSearchInfo.setTextColor(btc)
         binding.ivSearchContentTop.setColorFilter(btc)
         binding.ivSearchContentBottom.setColorFilter(btc)
-        val searchResultList = IntentData.get<List<SearchResult>>("searchResultList")
+        val searchResultList = IntentData.get<List<SearchResult>>(intent.getStringExtra("resultKey"))
         val position = intent.getIntExtra("searchResultIndex", 0)
         val noSearchResult = searchResultList == null
         initSearchView(noSearchResult)
@@ -199,7 +198,7 @@ class SearchContentActivity :
         searchJob = lifecycleScope.launch(IO) {
             initJob?.join()
             kotlin.runCatching {
-                appDb.bookChapterDao.getChapterList(viewModel.bookUrl).forEach { bookChapter ->
+                detailChapters(viewModel.bookUrl).forEach { bookChapter ->
                     ensureActive()
                     val searchResults = if (isLocalBook
                         || viewModel.cacheChapterNames.contains(bookChapter.getFileName())
@@ -240,11 +239,8 @@ class SearchContentActivity :
 
     override fun openSearchResult(searchResult: SearchResult, index: Int) {
         searchJob?.cancel()
-        postEvent(EventBus.SEARCH_RESULT, viewModel.searchResultList as List<SearchResult>)
         val searchData = Intent()
-        val key = System.currentTimeMillis()
-        IntentData.put("searchResult$key", searchResult)
-        IntentData.put("searchResultList$key", viewModel.searchResultList)
+        val key = IntentData.put("searchResult${System.nanoTime()}", viewModel.searchResultList.toList())
         searchData.putExtra("key", key)
         searchData.putExtra("index", index)
         setResult(RESULT_OK, searchData)

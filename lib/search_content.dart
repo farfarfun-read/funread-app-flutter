@@ -32,8 +32,9 @@ class _SearchContentScreenState extends State<SearchContentScreen> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method != 'progress') return;
+      if (!mounted || call.method != 'progress') return;
       final data = call.arguments;
+      if ((data['revision'] as int) < _revision) return;
       setState(() {
         if (_revision != data['revision']) _position = 0;
         _revision = data['revision'];
@@ -55,9 +56,13 @@ class _SearchContentScreenState extends State<SearchContentScreen> {
         _failed = false;
         _config = config;
         _input.text = data['query'];
-        _count = data['size'];
-        _position = (data['position'] as int).clamp(0, _count);
-        _revision = data['revision'];
+        if (_revision <= data['revision']) {
+          _count = data['size'];
+          _position = (data['position'] as int).clamp(0, _count);
+          _revision = data['revision'];
+          _running = data['running'] == true;
+          _empty = data['empty'] == true;
+        }
         _replace = data['replace'];
       });
       if (data['fresh']) {
@@ -185,6 +190,7 @@ class _SearchContentScreenState extends State<SearchContentScreen> {
     Widget hit(int index) => _SearchHit(
       key: ValueKey((_revision, index)), index: index, revision: _revision,
       color: color('text'), retry: label('retry'),
+      accent: color('accent'), ink: _config!['ink'] == true,
       open: () => _send('open', {'revision': _revision, 'index': index}),
     );
     return CustomScrollView(
@@ -202,7 +208,9 @@ class _SearchContentScreenState extends State<SearchContentScreen> {
 
 class _SearchHit extends StatefulWidget {
   const _SearchHit({super.key, required this.index, required this.revision, required this.color,
-    required this.retry, required this.open});
+    required this.retry, required this.open, required this.ink, required this.accent});
+  final bool ink;
+  final Color accent;
   final int index;
   final int revision;
   final String retry;
@@ -228,16 +236,22 @@ class _SearchHitState extends State<_SearchHit> {
       }
       final row = snapshot.data;
       if (row == null) return const SizedBox(height: 64);
+      final text = row['text'] as String;
+      final start = row['start'] as int;
+      final end = start + (row['length'] as int);
+      final mark = widget.ink
+          ? const TextStyle(decoration: TextDecoration.underline)
+          : TextStyle(color: widget.accent);
       return InkWell(onTap: widget.open, child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.all(12), child: Text.rich(TextSpan(
             style: TextStyle(fontSize: 14, color: widget.color,
                 fontWeight: row['current'] ? FontWeight.bold : FontWeight.normal),
             children: [
-              for (final run in row['runs']) TextSpan(text: run[0], style: TextStyle(
-                color: run[1] == null ? null : Color(run[1]),
-                decoration: run[2] ? TextDecoration.underline : TextDecoration.none,
-              )),
+              TextSpan(text: row['title'], style: mark),
+              TextSpan(text: '\n${text.substring(0, start)}'),
+              TextSpan(text: text.substring(start, end), style: mark),
+              TextSpan(text: text.substring(end)),
             ],
           ))),
           const ReaderDivider(),

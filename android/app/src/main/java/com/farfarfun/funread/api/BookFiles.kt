@@ -13,6 +13,7 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
+import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
@@ -20,10 +21,10 @@ import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.find
-import java.util.concurrent.Callable
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
 
 internal class WebFile(val bookUrl: String, val url: String, val name: String) {
     val kind = fileKind(name)
@@ -53,23 +54,19 @@ internal fun archiveBooks(uri: Uri) = archiveBooks(FileDoc.fromUri(uri, false))
 
 internal fun shelfFile(name: String, local: FileDoc? = null): Book? {
     val dao = appDb.bookDao
-    return appDb.runInTransaction(Callable {
-        val path = local?.toString()
-        if (local != null) {
-            require(!local.isDir && local.name == name)
-            val current = dao.getBook(local.toString())
-            if (current != null) {
-                check(current.isLocal && current.originName == name) { "文件地址已被其他书籍使用" }
-                return@Callable current
-            }
+    if (local != null) {
+        require(!local.isDir && local.name == name)
+        val current = dao.getBook(local.toString())
+        if (current != null) {
+            check(current.isLocal && current.originName == name) { "文件地址已被其他书籍使用" }
+            return current
         }
-        val book = dao.getBookByFileName(name)?.takeIf { it.isLocal } ?: return@Callable null
-        if (path != null) {
-            book.bookUrl = path
-            dao.insert(book)
-        }
-        book
-    })
+    }
+    val original = dao.getBookByFileName(name)?.takeIf { it.isLocal } ?: return null
+    if (local == null) return original
+    val saved = runBlocking { reloadLocalDirectory(original, original.copy(bookUrl = local.toString())) }
+    ReadBook.onChapterListUpdated(saved, previous = original)
+    return saved
 }
 
 internal fun downloadedArchive(name: String): FileDoc? {

@@ -9,13 +9,16 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.cacheLocalUri
+import com.farfarfun.funread.help.book.checkLocalTarget
 import com.farfarfun.funread.help.book.getLocalUri
 import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isEpub
+import com.farfarfun.funread.help.book.isArchive
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.help.book.removeLocalUriCache
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
+import com.farfarfun.funread.help.book.usesLocalUri
 import com.farfarfun.funread.lib.webdav.ObjectNotFoundException
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
@@ -66,7 +69,7 @@ private fun editDirectory(
     val stored = currentToc(original)
     val before = detailChapters(stored.bookUrl)
     val current = if (replacement == null) stored else {
-        replacement.checkAvailable(original)
+        original.checkLocalTarget(replacement.uri)
         stored.copy(bookUrl = replacement.toString()).also { appDb.bookDao.replace(stored, it) }
     }
     val after = update(current, before)
@@ -105,7 +108,7 @@ internal suspend fun refreshLocalDetails(original: Book): Book {
             if (remote == null) {
                 request.origin = BookType.localTag
             } else if (remote.lastModify > original.lastCheckTime) {
-                request.bookUrl = FileDoc.fromUri(dav.downloadRemoteBook(remote), false).toString()
+                request.bookUrl = FileDoc.fromUri(dav.downloadRemoteBook(remote, original), false).toString()
                 request.lastCheckTime = remote.lastModify
             }
         } catch (_: ObjectNotFoundException) {
@@ -118,23 +121,20 @@ internal suspend fun refreshLocalDetails(original: Book): Book {
     return parseDirectory(original, request, null, refreshInfo = true)
 }
 
-private fun FileDoc.checkAvailable(original: Book) {
-    for (path in setOf(toString(), uri.toString())) {
-        check(path == original.bookUrl || !appDb.bookDao.has(path)) { "目标书籍已存在" }
-    }
-}
-
 private fun replacementFile(original: Book, url: String): FileDoc? {
     val uri = when {
-        url == original.bookUrl -> original.getLocalUri()
+        url == original.bookUrl -> {
+            if (original.isArchive || original.getRemoteUrl() != null) LocalBook.getBookInputStream(original).close()
+            original.getLocalUri()
+        }
         url.startsWith("/") -> Uri.fromFile(File(url))
         else -> Uri.parse(url)
     }
     require(uri.scheme == "file" || uri.scheme == "content") { "无效的本地书籍路径" }
-    if (uri.toString() == original.bookUrl || (uri.scheme == "file" && uri.path == original.bookUrl)) return null
+    if (original.usesLocalUri(uri)) return null
     val file = FileDoc.fromUri(uri, false)
     require(file.name == original.originName) { "请选择原书籍文件" }
-    file.checkAvailable(original)
+    original.checkLocalTarget(file.uri)
     uri.inputStream(appCtx).getOrThrow().close()
     return file
 }

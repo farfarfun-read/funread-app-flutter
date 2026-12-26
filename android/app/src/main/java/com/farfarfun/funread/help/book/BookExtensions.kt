@@ -15,6 +15,7 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.GSON
@@ -83,11 +84,23 @@ val Book.archiveName: String
         if (!isArchive) throw NoStackTraceException("Book is not deCompressed from archive")
         // local_book::archive.rar
         // webDav::https://...../archive.rar
-        return origin.substringAfter("::").substringAfterLast("/")
+        return if (origin.startsWith(BookType.webDavTag)) {
+            Uri.parse(CustomUrl(origin.removePrefix(BookType.webDavTag)).getUrl()).lastPathSegment.orEmpty()
+        } else origin.substringAfter("::").substringAfterLast("/")
     }
 
 private val localUriCache by lazy {
     ConcurrentHashMap<String, Uri>()
+}
+
+internal fun Book.usesLocalUri(uri: Uri): Boolean =
+    uri.toString() == bookUrl || (uri.scheme == "file" && uri.path == bookUrl)
+
+internal fun Book.checkLocalTarget(uri: Uri) {
+    val keys = if (uri.scheme == "file") listOfNotNull(uri.path, uri.toString()) else listOf(uri.toString())
+    for (key in keys) {
+        check(key == bookUrl || !appDb.bookDao.has(key)) { "目标书籍已存在" }
+    }
 }
 
 fun Book.getLocalUri(): Uri {
@@ -122,8 +135,9 @@ fun Book.getLocalUri(): Uri {
         } else {
             val fileDoc = treeFileDoc.find(originName, 5, 100)
             if (fileDoc != null) {
-                localUriCache[bookUrl] = fileDoc.uri
                 // Keep lookups read-only. The directory transaction moves the book and its cache together.
+                checkLocalTarget(fileDoc.uri)
+                localUriCache[bookUrl] = fileDoc.uri
                 return fileDoc.uri
             }
         }
@@ -139,6 +153,7 @@ fun Book.getLocalUri(): Uri {
         val treeFileDoc = FileDoc.fromUri(treeUri, true)
         val fileDoc = treeFileDoc.find(originName, 5, 100)
         if (fileDoc != null) {
+            checkLocalTarget(fileDoc.uri)
             localUriCache[bookUrl] = fileDoc.uri
             return fileDoc.uri
         }
@@ -250,7 +265,10 @@ fun Book.getBookSource(): BookSource? {
 }
 
 fun Book.isLocalModified(): Boolean {
-    return isLocal && LocalBook.getLastModified(this).getOrDefault(0L) > latestChapterTime
+    if (!isLocal) return false
+    val resolved = localUriCache[bookUrl]
+    return (resolved != null && !usesLocalUri(resolved)) ||
+        LocalBook.getLastModified(this).getOrDefault(0L) > latestChapterTime
 }
 
 fun Book.releaseHtmlData() {

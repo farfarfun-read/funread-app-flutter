@@ -1,162 +1,163 @@
 package com.farfarfun.funread.ui.book.search
 
 import android.app.Application
-import android.os.Handler
-import android.os.Looper
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.farfarfun.funread.api.clearSearchHistory
+import com.farfarfun.funread.api.recordSearch
+import com.farfarfun.funread.api.removeSearchWord
+import com.farfarfun.funread.api.searchShelfKeys
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.data.entities.SearchKeyword
-import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.webBook.SearchModel
-import com.farfarfun.funread.utils.ConflateLiveData
 import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.mapLatest
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(application: Application) : BaseViewModel(application) {
-    val handler = Handler(Looper.getMainLooper())
-    val bookshelf: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val historyDispatcher = IO.limitedParallelism(1)
+    private var bookshelf = emptySet<String>()
     val upAdapterLiveData = MutableLiveData<String>()
-    var searchBookLiveData = ConflateLiveData<List<SearchBook>>(1000)
-    val searchScope: SearchScope = SearchScope(AppConfig.searchScope)
-    var searchFinishLiveData = MutableLiveData<Boolean>()
-    var isSearchLiveData = MutableLiveData<Boolean>()
-    var searchKey: String = ""
-    var hasMore = true
-    private var searchID = 0L
-    private val searchModel = SearchModel(viewModelScope, object : SearchModel.CallBack {
-
-        override fun getSearchScope(): SearchScope {
-            return searchScope
-        }
-
-        override fun onSearchStart() {
-            isSearchLiveData.postValue(true)
-        }
-
-        override fun onSearchSuccess(searchBooks: List<SearchBook>) {
-            searchBookLiveData.postValue(searchBooks)
-        }
-
-        override fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean) {
-            this@SearchViewModel.hasMore = hasMore
-            isSearchLiveData.postValue(false)
-            searchFinishLiveData.postValue(isEmpty)
-        }
-
-        override fun onSearchCancel(exception: Throwable?) {
-            isSearchLiveData.postValue(false)
-            exception?.let {
-                context.toastOnUi(it.localizedMessage)
-            }
-        }
-
-    })
+    val searchBookLiveData = MutableLiveData<List<SearchBook>>()
+    val searchScope = SearchScope(AppConfig.searchScope)
+    val searchFinishLiveData = MutableLiveData<Boolean>()
+    val isSearchLiveData = MutableLiveData<Boolean>()
+    var searchKey = ""
+    var hasMore = false
+        private set
+    private var searchId = 0L
+    private var current: Search? = null
+    private var paused = false
 
     init {
-        execute {
-            appDb.bookDao.flowAll().mapLatest { books ->
-                val keys = arrayListOf<String>()
-                books.filterNot { it.isNotShelf }
-                    .forEach {
-                        keys.add("${it.name}-${it.author}")
-                        keys.add(it.name)
-                        keys.add(it.bookUrl)
-                    }
-                keys
-            }.catch {
+        viewModelScope.launch {
+            searchShelfKeys().catch {
                 AppLog.put("搜索界面获取书籍列表失败\n${it.localizedMessage}", it)
             }.collect {
-                bookshelf.clear()
-                bookshelf.addAll(it)
-                upAdapterLiveData.postValue("isInBookshelf")
+                bookshelf = it
+                upAdapterLiveData.value = "isInBookshelf"
             }
-        }.onError {
-            AppLog.put("加载书架数据失败", it)
         }
     }
 
     fun isInBookShelf(book: SearchBook): Boolean {
-        val name = book.name
-        val author = book.author
-        val bookUrl = book.bookUrl
-        val key = if (author.isNotBlank()) "$name-$author" else name
-        return bookshelf.contains(key) || bookshelf.contains(bookUrl)
+        val key = if (book.author.isNotBlank()) "${book.name}-${book.author}" else book.name
+        return key in bookshelf || book.bookUrl in bookshelf
     }
 
-    /**
-     * 开始搜索
-     */
-    fun search(key: String) {
-        execute {
-            if ((searchKey == key) || key.isNotEmpty()) {
-                searchModel.cancelSearch()
-                searchID = System.currentTimeMillis()
-                searchBookLiveData.postValue(emptyList())
-                searchKey = key
-                hasMore = true
+    // The network and the main queue can both outlive a cancelled search.
+    private inner class Search : SearchModel.CallBack {
+        val model = SearchModel(viewModelScope, this)
+        private var pending: List<SearchBook>? = null
+        private var refresh: Job? = null
+
+        override fun getSearchScope() = searchScope
+        override fun onSearchStart() = Unit
+
+        override fun onSearchSuccess(searchBooks: List<SearchBook>) {
+            viewModelScope.launch {
+                if (current !== this@Search || searchBooks.isEmpty()) return@launch
+                if (searchBookLiveData.value.isNullOrEmpty()) {
+                    searchBookLiveData.value = searchBooks
+                } else if (searchBooks !== searchBookLiveData.value) {
+                    pending = searchBooks
+                    if (refresh == null) refresh = viewModelScope.launch {
+                        delay(1000)
+                        if (current === this@Search) flush()
+                    }
+                }
             }
-            if (searchKey.isEmpty()) {
-                return@execute
+        }
+
+        private fun flush() {
+            refresh?.cancel()
+            refresh = null
+            pending?.let { searchBookLiveData.value = it }
+            pending = null
+        }
+
+        override fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean) {
+            viewModelScope.launch {
+                if (current !== this@Search) return@launch
+                flush()
+                this@SearchViewModel.hasMore = hasMore
+                isSearchLiveData.value = false
+                searchFinishLiveData.value = isEmpty
             }
-            searchModel.search(searchID, searchKey)
+        }
+
+        override fun onSearchCancel(exception: Throwable?) {
+            viewModelScope.launch {
+                if (current !== this@Search) return@launch
+                stop()
+                exception?.let { context.toastOnUi(it.localizedMessage) }
+            }
+        }
+
+        fun close() {
+            model.close()
+            refresh?.cancel()
         }
     }
 
-    /**
-     * 停止搜索
-     */
+    fun search(key: String) {
+        if (key.isNotEmpty()) {
+            current?.close()
+            current = Search().also { if (paused) it.model.pause() }
+            searchId++
+            searchKey = key
+            searchBookLiveData.value = emptyList()
+        } else if (!hasMore || searchKey.isEmpty() || isSearchLiveData.value == true) {
+            return
+        }
+        val worker = current ?: return
+        hasMore = false
+        searchFinishLiveData.value = false
+        isSearchLiveData.value = true
+        worker.model.search(searchId, searchKey)
+    }
+
     fun stop() {
-        searchModel.cancelSearch()
+        current?.close()
+        current = null
+        hasMore = false
+        searchFinishLiveData.value = false
+        isSearchLiveData.value = false
     }
 
     fun pause() {
-        searchModel.pause()
+        paused = true
+        current?.model?.pause()
     }
 
     fun resume() {
-        searchModel.resume()
+        paused = false
+        current?.model?.resume()
     }
 
-    /**
-     * 保存搜索关键字
-     */
     fun saveSearchKey(key: String) {
-        execute {
-            appDb.searchKeywordDao.get(key)?.let {
-                it.usage += 1
-                it.lastUseTime = System.currentTimeMillis()
-                appDb.searchKeywordDao.update(it)
-            } ?: appDb.searchKeywordDao.insert(SearchKeyword(key, 1))
-        }
+        execute(context = historyDispatcher) { recordSearch(key) }
     }
 
-    /**
-     * 清楚搜索关键字
-     */
     fun clearHistory() {
-        execute {
-            appDb.searchKeywordDao.deleteAll()
-        }
+        execute(context = historyDispatcher) { clearSearchHistory() }
     }
 
     fun deleteHistory(searchKeyword: SearchKeyword) {
-        execute {
-            appDb.searchKeywordDao.delete(searchKeyword)
-        }
+        execute(context = historyDispatcher) { removeSearchWord(searchKeyword) }
     }
 
     override fun onCleared() {
+        current?.close()
+        current = null
         super.onCleared()
-        searchModel.close()
     }
-
 }

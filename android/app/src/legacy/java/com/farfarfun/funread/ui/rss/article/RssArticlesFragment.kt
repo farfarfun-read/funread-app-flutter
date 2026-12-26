@@ -14,7 +14,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseFragment
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.databinding.FragmentRssArticlesBinding
 import com.farfarfun.funread.databinding.ViewLoadMoreBinding
@@ -62,7 +61,7 @@ class RssArticlesFragment() : VMBaseFragment<RssArticlesViewModel>(R.layout.frag
         get() = activityViewModel.isGridLayout
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.init(arguments)
+        viewModel.init(arguments, activityViewModel.feed)
         initView()
         initData()
     }
@@ -108,20 +107,20 @@ class RssArticlesFragment() : VMBaseFragment<RssArticlesViewModel>(R.layout.frag
     }
 
     private fun initData() {
-        val rssUrl = activityViewModel.url ?: return
+        val feed = activityViewModel.feed ?: return
         articlesFlowJob?.cancel()
         articlesFlowJob = viewLifecycleOwner.lifecycleScope.launch {
-            appDb.rssArticleDao.flowByOriginSort(rssUrl, viewModel.sortName).catch {
+            feed.rows(viewModel.sortName).catch {
                 AppLog.put("订阅文章界面获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).collect {
-                adapter.setItems(it)
+                if (activityViewModel.feed === feed) adapter.setItems(it)
             }
         }
     }
 
     private fun loadArticles() {
-        activityViewModel.rssSource?.let {
-            viewModel.loadArticles(it)
+        activityViewModel.feed?.let {
+            viewModel.load(it, refresh = true)
         }
     }
 
@@ -129,30 +128,31 @@ class RssArticlesFragment() : VMBaseFragment<RssArticlesViewModel>(R.layout.frag
         if (viewModel.isLoading) return
         if ((loadMoreView.hasMore && adapter.getActualItemCount() > 0) || forceLoad) {
             loadMoreView.hasMore()
-            activityViewModel.rssSource?.let {
-                viewModel.loadMore(it)
+            activityViewModel.feed?.let {
+                viewModel.load(it, refresh = false)
             }
         }
     }
 
     override fun observeLiveBus() {
-        viewModel.loadErrorLiveData.observe(viewLifecycleOwner) {
-            loadMoreView.error(it)
-        }
-        viewModel.loadFinallyLiveData.observe(viewLifecycleOwner) { hasMore ->
+        viewModel.state.observe(viewLifecycleOwner) { state ->
+            if (state.loading) return@observe
             binding.refreshLayout.isRefreshing = false
-            if (!hasMore) {
-                loadMoreView.noMore()
+            when {
+                state.error != null -> loadMoreView.error(state.error)
+                !state.more -> loadMoreView.noMore()
+                else -> loadMoreView.stopLoad()
             }
         }
     }
 
     override fun readRss(rssArticle: RssArticle) {
-        activityViewModel.read(rssArticle)
-        startActivity<ReadRssActivity> {
-            putExtra("title", rssArticle.title)
-            putExtra("origin", rssArticle.origin)
-            putExtra("link", rssArticle.link)
+        activityViewModel.read(rssArticle) {
+            if (isResumed) startActivity<ReadRssActivity> {
+                putExtra("title", rssArticle.title)
+                putExtra("origin", rssArticle.origin)
+                putExtra("link", rssArticle.link)
+            }
         }
     }
 }

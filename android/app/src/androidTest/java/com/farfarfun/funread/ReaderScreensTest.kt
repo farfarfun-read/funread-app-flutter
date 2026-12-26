@@ -866,6 +866,20 @@ internal fun cacheBooksFixture(capture: (String) -> Unit) {
                 context.getString(R.string.download_count, 0, 7))
             check(audio.name !in visibleText(checkNotNull(automation.rootInActiveWindow)))
             capture("cache")
+            val phase = InstrumentationRegistry.getArguments().getString("phase")
+            if (phase == null || phase == "upgrade") {
+                val old = AppConfig.exportUseReplace
+                val toggle = context.getString(R.string.replace_purify)
+                try {
+                    clickLabel(context.getString(R.string.more_menu))
+                    expectVisible(toggle)
+                    clickLabel(toggle)
+                    expectVisible(network.name, absent = toggle)
+                    assertEquals(!old, AppConfig.exportUseReplace)
+                } finally {
+                    AppConfig.exportUseReplace = old
+                }
+            }
             exportOptionsFixture(it, capture)
         }
     } finally {
@@ -1050,6 +1064,7 @@ internal fun searchScopeFixture(capture: (String) -> Unit) {
 class ReaderScreensTest {
     @Test
     fun chooseSearchScope() {
+        checkBookSearch()
         searchScopeFixture({})
     }
 
@@ -1749,6 +1764,11 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun searchOnlyCachedChaptersAndRejectStaleHits() {
+        checkContentSearch()
+    }
+
+    @Test
     fun reloadLocalBooksAndRestoreDirectoryAccess() {
         checkLocalDirectories()
     }
@@ -1854,6 +1874,7 @@ class ReaderScreensTest {
 
     @Test
     fun rssArticleListLoadsAcrossPages() {
+        checkRssArticles()
         val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = object : NanoHTTPD("127.0.0.1", 0) {
             override fun serve(session: IHTTPSession): Response {

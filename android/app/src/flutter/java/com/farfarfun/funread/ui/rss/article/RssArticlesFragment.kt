@@ -10,7 +10,6 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
 import com.farfarfun.funread.utils.getCompatColor
@@ -34,8 +33,6 @@ class RssArticlesFragment() : ReaderPane("articles") {
     private var items = emptyList<RssArticle>()
     private var ready = false
     private var initial = true
-    private var more = true
-    private var errorMessage: String? = null
 
     override fun shouldAttachEngineToActivity() = false
     override val labels = mapOf("end" to R.string.bottom_line, "error" to R.string.error)
@@ -48,11 +45,13 @@ class RssArticlesFragment() : ReaderPane("articles") {
     }
 
     private fun rows() = items.map {
-        mapOf("link" to it.link, "title" to it.title, "date" to it.pubDate.orEmpty(),
+        mapOf("origin" to it.origin, "link" to it.link, "title" to it.title, "date" to it.pubDate.orEmpty(),
             "image" to it.image?.takeIf(String::isNotBlank), "read" to it.read)
     }
 
-    private fun state() = mapOf("loading" to (more && model.isLoading), "more" to more, "error" to errorMessage)
+    private fun state() = checkNotNull(model.state.value).let {
+        mapOf("loading" to it.loading, "more" to it.more, "error" to it.error)
+    }
 
     private fun publish() {
         if (ready) channel.invokeMethod("state", state())
@@ -60,20 +59,14 @@ class RssArticlesFragment() : ReaderPane("articles") {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        model.init(arguments)
-        model.loadFinallyLiveData.observe(viewLifecycleOwner) {
-            more = it
-            publish()
-        }
-        model.loadErrorLiveData.observe(viewLifecycleOwner) {
-            errorMessage = it
-            publish()
-        }
-        host.url?.let { origin ->
+        model.init(arguments, host.feed)
+        model.state.observe(viewLifecycleOwner) { publish() }
+        host.feed?.let { feed ->
             viewLifecycleOwner.lifecycleScope.launch {
-                appDb.rssArticleDao.flowByOriginSort(origin, model.sortName).catch {
+                feed.rows(model.sortName).catch {
                     AppLog.put("订阅文章界面获取数据失败\n${it.localizedMessage}", it)
                 }.flowOn(IO).collect {
+                    if (host.feed !== feed) return@collect
                     items = it
                     if (ready) channel.invokeMethod("rows", rows())
                 }
@@ -95,12 +88,7 @@ class RssArticlesFragment() : ReaderPane("articles") {
     }
 
     private fun refresh() {
-        host.rssSource?.let {
-            errorMessage = null
-            more = true
-            model.loadArticles(it)
-            publish()
-        }
+        host.feed?.let { model.load(it, refresh = true) }
     }
 
     override suspend fun handle(call: MethodCall): Any? {
@@ -111,26 +99,25 @@ class RssArticlesFragment() : ReaderPane("articles") {
             }
             "refresh" -> refresh()
             "more" -> {
-                if (!model.isLoading && (more || call.arguments == true)) {
-                    host.rssSource?.let {
-                        errorMessage = null
-                        more = true
-                        model.loadMore(it)
-                    }
-                }
-                publish()
+                if (!model.isLoading && (model.state.value?.more == true || call.arguments == true)) {
+                    host.feed?.let { model.load(it, refresh = false) }
+                } else publish()
             }
             "read", "image" -> {
-                val item = items.firstOrNull { it.link == call.argument<String>("link") } ?: return null
+                val origin = call.argument<String>("origin")
+                if (origin != host.rssSource?.sourceUrl) return null
+                val item = items.firstOrNull { it.origin == origin && it.link == call.argument<String>("link") }
+                    ?: return null
                 if (call.method == "image") {
                     return requireContext().readerImage(item.origin, item.image,
                         call.argument<Int>("width")!!, call.argument<Int>("height")!!)
                 }
-                host.read(item)
-                startActivity<ReadRssActivity> {
-                    putExtra("title", item.title)
-                    putExtra("origin", item.origin)
-                    putExtra("link", item.link)
+                host.read(item) {
+                    if (isResumed) startActivity<ReadRssActivity> {
+                        putExtra("title", item.title)
+                        putExtra("origin", item.origin)
+                        putExtra("link", item.link)
+                    }
                 }
             }
             else -> error("Unknown RSS article action")

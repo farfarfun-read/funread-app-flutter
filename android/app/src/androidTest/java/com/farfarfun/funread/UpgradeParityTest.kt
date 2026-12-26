@@ -297,13 +297,16 @@ class UpgradeParityTest {
         val remoteFiles = runCatching { bookFilesFixture(true, ::screenshot) }
         val fileManager = runCatching { fileManagerFixture(::screenshot) }
         val filePicker = runCatching { filePickerFixture(::screenshot) }
-        val audio = runCatching {
-            audioFixture(::screenshot)
-            if (phase == "upgrade") checkSourceTransaction()
-            if (phase == "upgrade") checkReaderProgressWrites()
-            if (phase == "upgrade") checkBookVariables()
-            if (phase == "upgrade") checkLocalDirectories()
-        }
+        val audio = runCatching { audioFixture(::screenshot) }
+        val upgradeChecks = if (phase == "upgrade") listOf(
+            runCatching { checkSourceTransaction() },
+            runCatching { checkReaderProgressWrites() },
+            runCatching { checkBookVariables() },
+            runCatching { checkLocalDirectories() },
+            runCatching { checkContentSearch() },
+            runCatching { checkBookSearch() },
+            runCatching { checkRssArticles() }
+        ) else emptyList()
         val imports = runCatching { importFixture(::screenshot) }
         val shared = runCatching {
             directory.resolve("$phase-shared.txt").writeText(sharedTextFixture())
@@ -345,7 +348,7 @@ class UpgradeParityTest {
         }
         directory.resolve("$phase-local.txt").writeText(localText())
         directory.resolve("$phase-source.txt").writeText(offlineSource())
-        checkFixtures(windows + listOf(lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
+        checkFixtures(windows + upgradeChecks + listOf(lookup, tocRules, sources, rssList, replaceList, replaceEdit, markEditor,
             sourceEditors, ttsEditor, serverEditor, audio, imports, openUrl, verification, browser, shelf, manga,
             toasts, scopes, webLogin, sourceLogin, themes, covers, welcome, maintenance, uploadRule, restoreIgnore, checkSource, servers, localFiles, remoteFiles, fileManager, filePicker, export, titles, reading, editor,
             web, sockets, dav, shared, provider, encoding, scriptHttp, archives, images))

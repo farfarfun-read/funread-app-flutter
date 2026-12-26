@@ -167,11 +167,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     private val searchContentActivity =
         registerForActivityResult(StartActivityContract(SearchContentActivity::class.java)) {
             val data = it.data ?: return@registerForActivityResult
-            val key = data.getLongExtra("key", System.currentTimeMillis())
-            val index = data.getIntExtra("index", 0)
-            val searchResult = IntentData.get<SearchResult>("searchResult$key")
-            val searchResultList = IntentData.get<List<SearchResult>>("searchResultList$key")
-            if (searchResult != null && searchResultList != null) {
+            val index = data.getIntExtra("index", -1)
+            val searchResultList = IntentData.get<List<SearchResult>>(data.getStringExtra("key"))
+                ?: return@registerForActivityResult
+            val searchResult = searchResultList.getOrNull(index) ?: return@registerForActivityResult
+            val book = ReadBook.book ?: return@registerForActivityResult
+            if (searchResult.belongsTo(book)) {
+                viewModel.searchResultList = searchResultList
                 viewModel.searchContentQuery = searchResult.query
                 binding.searchMenu.upSearchResultList(searchResultList)
                 isShowingSearchResult = true
@@ -992,12 +994,13 @@ class ReadBookActivity : BaseReadBookActivity(),
         val book = ReadBook.book ?: return
         searchContentActivity.launch {
             putExtra("bookUrl", book.bookUrl)
-            putExtra("searchWord", searchWord ?: viewModel.searchContentQuery)
-            putExtra("searchResultIndex", viewModel.searchResultIndex)
-            viewModel.searchResultList?.first()?.let {
-                if (it.query == viewModel.searchContentQuery) {
-                    IntentData.put("searchResultList", viewModel.searchResultList)
-                }
+            val query = searchWord ?: viewModel.searchContentQuery
+            putExtra("searchWord", query)
+            val previous = viewModel.searchResultList
+            val first = previous?.firstOrNull()
+            if (first != null && first.belongsTo(book) && first.query == query) {
+                putExtra("searchResultIndex", viewModel.searchResultIndex)
+                putExtra("resultKey", IntentData.put("searchPrevious${System.nanoTime()}", previous))
             }
         }
     }
@@ -1300,6 +1303,8 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     /* 全文搜索跳转 */
     private fun skipToSearch(searchResult: SearchResult) {
+        val book = ReadBook.book ?: return
+        if (!searchResult.belongsTo(book)) return
         if (searchResult.chapterIndex != ReadBook.durChapterIndex) {
             viewModel.openChapter(searchResult.chapterIndex) {
                 jumpToPosition(searchResult)
@@ -1313,7 +1318,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         lifecycleScope.launch {
             val chapter = ReadBook.curTextChapter ?: return@launch
             fun current() = isShowingSearchResult && ReadBook.curTextChapter === chapter &&
-                chapter.position == searchResult.chapterIndex && binding.searchMenu.selectedSearchResult === searchResult
+                searchResult.matchesChapter(chapter.chapter) && binding.searchMenu.selectedSearchResult === searchResult
             if (!current() || !chapter.awaitPages() || !current()) return@launch
             binding.searchMenu.updateSearchInfo()
             val (page, line, column, more, tail) = viewModel.searchResultPositions(chapter, searchResult)
@@ -1458,9 +1463,6 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
         observeEvent<String>(PreferKey.showBrightnessView) {
             readMenu.upBrightnessState()
-        }
-        observeEvent<List<SearchResult>>(EventBus.SEARCH_RESULT) {
-            viewModel.searchResultList = it
         }
         observeEvent<Boolean>(EventBus.UPDATE_READ_ACTION_BAR) {
             readMenu.reset()

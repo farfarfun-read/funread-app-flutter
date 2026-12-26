@@ -107,6 +107,7 @@ class RssFragment() : ReaderTab("rss") {
             startActivity<ReadRssActivity> {
                 putExtra("title", source.sourceName)
                 putExtra("origin", target.url)
+                putExtra("sourceUrl", source.sourceUrl)
             }
         } else {
             context?.openUrl(target.url)

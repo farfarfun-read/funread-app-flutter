@@ -1,6 +1,6 @@
 package com.farfarfun.funread.ui.book.cache
 
-import android.view.View
+import androidx.appcompat.widget.PopupMenu
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -15,8 +15,13 @@ class CacheAdapter(private val host: CacheActivity) {
     private val panel get() = host.supportFragmentManager.findFragmentById(R.id.cache_body) as? Books
     private var rows = emptyList<Book>()
 
+    internal val nativeToolbar = false
+
+    internal fun toolbar(subtitle: String) {
+        panel?.toolbar(subtitle)
+    }
+
     fun attach(binding: ActivityCacheBookBinding) {
-        binding.recyclerView.visibility = View.GONE
         if (panel == null) {
             host.supportFragmentManager.beginTransaction().add(R.id.cache_body, Books()).commitNow()
         }
@@ -55,11 +60,33 @@ class CacheAdapter(private val host: CacheActivity) {
         private var ready = false
         override fun getRenderMode() = RenderMode.surface
         override fun shouldAttachEngineToActivity() = true
-        override val labels = mapOf("start" to R.string.start, "stop" to R.string.stop, "export" to R.string.export)
+        override val labels = mapOf(
+            "title" to R.string.offline_cache, "more" to R.string.more_menu, "group" to R.string.group,
+            "download" to R.string.action_download, "after" to R.string.menu_download_after,
+            "all" to R.string.menu_download_all, "start" to R.string.start, "stop" to R.string.stop,
+            "export" to R.string.export
+        )
         override fun settings() = mapOf(
             "start" to host.drawableBytes(R.drawable.ic_play_24dp),
             "stop" to host.drawableBytes(R.drawable.ic_stop_black_24dp)
         )
+
+        private val menu by lazy {
+            PopupMenu(host, host.window.decorView).apply { inflate(R.menu.book_cache) }.menu
+        }
+
+        private fun actions() = menu.let { choices ->
+            host.prepareCacheMenu(choices)
+            (0 until choices.size()).map { choices.getItem(it) }.filter {
+                it.isVisible && it.isEnabled && it.itemId != R.id.menu_download && it.itemId != R.id.menu_book_group
+            }
+        }
+
+        private fun header(subtitle: String) = mapOf("subtitle" to subtitle, "running" to CacheBook.isRun)
+
+        fun toolbar(subtitle: String) {
+            if (ready) channel.invokeMethod("header", header(subtitle))
+        }
 
         private fun snapshot() = adapter.rows.map { adapter.item(it) }
 
@@ -70,9 +97,24 @@ class CacheAdapter(private val host: CacheActivity) {
         }
 
         override suspend fun handle(call: MethodCall): Any? {
-            if (call.method == "ready") {
-                ready = true
-                return snapshot()
+            when (call.method) {
+                "ready" -> {
+                    ready = true
+                    return header(host.subtitle) + ("rows" to snapshot())
+                }
+                "back" -> return host.supportFinishAfterTransition()
+                "menu" -> return actions().map {
+                    mapOf("id" to it.itemId, "title" to it.title.toString(),
+                        "checkable" to it.isCheckable, "checked" to it.isChecked)
+                }
+                "action" -> {
+                    val item = actions().firstOrNull { it.itemId == call.arguments } ?: return null
+                    host.onCompatOptionsItemSelected(item)
+                    return null
+                }
+                "groups" -> return host.groupList.map { mapOf("id" to it.groupId, "title" to it.groupName) }
+                "group" -> return host.changeGroup((call.arguments as Number).toLong())
+                "download" -> return host.download(call.arguments as Boolean)
             }
             val index = adapter.rows.indexOfFirst { it.bookUrl == call.arguments }
             val book = adapter.getItem(index) ?: return null

@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.rss.source.edit
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -122,18 +123,17 @@ class RssSourceEditActivity :
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_save -> viewModel.save(getRssSource()) {
-                setResult(RESULT_OK)
+            R.id.menu_save -> saveSource {
                 finish()
             }
 
-            R.id.menu_debug_source -> viewModel.save(getRssSource()) { source ->
+            R.id.menu_debug_source -> saveSource { source ->
                 startActivity<RssSourceDebugActivity> {
                     putExtra("key", source.sourceUrl)
                 }
             }
 
-            R.id.menu_login -> viewModel.save(getRssSource()) {
+            R.id.menu_login -> saveSource {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "rssSource")
                     putExtra("key", it.sourceUrl)
@@ -244,8 +244,15 @@ class RssSourceEditActivity :
         sourceEntities.draftFields(), listEntities.draftFields(), webViewEntities.draftFields()
     )
 
+    private fun saveSource(success: (RssSource) -> Unit) {
+        viewModel.save(getRssSource()) { saved ->
+            setResult(RESULT_OK, Intent().putExtra("sourceUrl", saved.sourceUrl))
+            success(saved)
+        }
+    }
+
     private fun setSourceVariable() {
-        viewModel.save(getRssSource()) { source ->
+        saveSource { source ->
             lifecycleScope.launch {
                 val comment =
                     source.getDisplayVariableComment("源变量可在js中通过source.getVariable()获取")

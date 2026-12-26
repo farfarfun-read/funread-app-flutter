@@ -2,15 +2,16 @@ package com.farfarfun.funread.ui.book.search
 
 import android.os.Bundle
 import android.view.View
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.enabledSourceGroups
+import com.farfarfun.funread.api.searchScopeRows
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.lib.theme.primaryTextColor
-import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -18,9 +19,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
     interface Callback {
@@ -52,28 +54,32 @@ class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             val host = requireParentFragment() as SearchScopeDialog
             if (answered) return null
             when (call.method) {
-                "groups" -> return withContext(IO) { appDb.bookSourceDao.allEnabledGroups() }
+                "groups" -> return enabledSourceGroups().first()
                 "query" -> {
                     job?.cancel()
-                    val query = call.arguments as? String ?: return null
+                    val query = call.argument<String>("query") ?: return null
+                    val request = call.argument<Int>("request") ?: return null
                     job = viewLifecycleOwner.lifecycleScope.launch {
-                        val dao = appDb.bookSourceDao
-                        val rows = if (query.isEmpty()) dao.flowAll() else dao.flowSearch(query)
-                        rows.flowWithLifecycleAndDatabaseChange(
-                            viewLifecycleOwner.lifecycle, table = AppDatabase.BOOK_SOURCE_TABLE_NAME
-                        ).catch {
-                            AppLog.put("多分组/书源界面更新书源出错", it)
-                        }.flowOn(IO).conflate().collect { data ->
-                            channel.invokeMethod("sources", mapOf("query" to query, "items" to data.map {
+                        searchScopeRows(query).map { data ->
+                            data.map {
                                 mapOf("name" to it.bookSourceName, "key" to SearchScope(it).toString(),
                                     "url" to it.bookSourceUrl)
-                            }))
-                            delay(500)
-                        }
+                            }
+                        }.catch {
+                            AppLog.put("多分组/书源界面更新书源出错", it)
+                        }.flowOn(IO).flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
+                            .conflate().collect { rows ->
+                                if (answered) return@collect
+                                channel.invokeMethod("sources", mapOf(
+                                    "request" to request, "query" to query, "items" to rows
+                                ))
+                                delay(500)
+                            }
                     }
                 }
                 "cancel", "ok" -> {
                     answered = true
+                    job?.cancel()
                     if (call.method == "ok") {
                         val scope = call.argument<List<String>>("groups")?.let { SearchScope(it) }
                             ?: SearchScope(call.argument<String>("source").orEmpty())

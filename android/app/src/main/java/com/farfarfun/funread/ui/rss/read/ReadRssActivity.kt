@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.rss.read
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
@@ -27,6 +28,7 @@ import androidx.core.view.size
 import androidx.lifecycle.lifecycleScope
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.RssDocument
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
@@ -89,6 +91,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     override val binding by viewBinding(ActivityRssReadBinding::inflate)
     override val viewModel by viewModels<ReadRssViewModel>()
 
+    private var clearPreviousPage = false
     private var starMenuItem: MenuItem? = null
     private var ttsMenuItem: MenuItem? = null
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -118,6 +121,21 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             )
             if (!handled) finish()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        supportFragmentManager.fragments.filterIsInstance<RssFavoritesDialog>()
+            .forEach { it.dismissAllowingStateLoss() }
+        viewModel.tts?.stop()
+        customWebViewCallback?.onCustomViewHidden()
+        clearPreviousPage = true
+        binding.webView.stopLoading()
+        binding.webView.loadUrl("about:blank")
+        binding.webView.clearHistory()
+        updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
+        viewModel.initData(intent)
     }
 
     @Suppress("DEPRECATION")
@@ -278,34 +296,29 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initLiveData() {
-        viewModel.contentLiveData.observe(this) { content ->
-            viewModel.rssArticle?.let {
-                upJavaScriptEnable()
-                val url = NetworkUtils.getAbsoluteURL(it.origin, it.link)
-                val html = viewModel.clHtml(content)
-                binding.webView.settings.userAgentString =
-                    viewModel.headerMap[AppConst.UA_NAME] ?: AppConfig.userAgent
-                if (viewModel.rssSource?.loadWithBaseUrl == true) {
-                    binding.webView
-                        .loadDataWithBaseURL(url, html, "text/html", "utf-8", url)//不想用baseUrl进else
-                } else {
-                    binding.webView
-                        .loadDataWithBaseURL(null, html, "text/html;charset=utf-8", "utf-8", url)
+        viewModel.document.observe(this) { document ->
+            document ?: return@observe
+            val page = viewModel.page ?: return@observe
+            val web = binding.webView
+            web.settings.javaScriptEnabled = viewModel.rssSource?.enableJs == true
+            when (document) {
+                is RssDocument.Html -> {
+                    val url = NetworkUtils.getAbsoluteURL(page.origin, page.link)
+                    val html = viewModel.clHtml(document.text)
+                    web.settings.userAgentString = viewModel.headerMap[AppConst.UA_NAME] ?: AppConfig.userAgent
+                    if (viewModel.rssSource?.loadWithBaseUrl == true) {
+                        web.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
+                    } else {
+                        web.loadDataWithBaseURL(null, html, "text/html;charset=utf-8", "utf-8", url)
+                    }
+                }
+                is RssDocument.Link -> {
+                    val request = document.request
+                    CookieManager.applyToWebView(request.url)
+                    web.settings.userAgentString = request.getUserAgent()
+                    web.loadUrl(request.url, request.headerMap)
                 }
             }
-        }
-        viewModel.urlLiveData.observe(this) {
-            upJavaScriptEnable()
-            CookieManager.applyToWebView(it.url)
-            binding.webView.settings.userAgentString = it.getUserAgent()
-            binding.webView.loadUrl(it.url, it.headerMap)
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun upJavaScriptEnable() {
-        if (viewModel.rssSource?.enableJs == true) {
-            binding.webView.settings.javaScriptEnabled = true
         }
     }
 
@@ -314,7 +327,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     internal fun favoriteArticle() {
-        viewModel.addFavorite()
+        if (!viewModel.isFavorite) viewModel.addFavorite()
         viewModel.rssArticle?.let { showDialogFragment(RssFavoritesDialog(it)) }
     }
 
@@ -350,8 +363,10 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             viewModel.tts?.stop()
             upTtsMenu(false)
         } else {
+            val page = viewModel.page ?: return
             binding.webView.settings.javaScriptEnabled = true
             binding.webView.evaluateJavascript("document.documentElement.outerHTML") {
+                if (page !== viewModel.page) return@evaluateJavascript
                 val html = webViewContent(it)
                 viewModel.readAloud(
                     Jsoup.parse(html)
@@ -385,6 +400,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         }
 
         override fun onHideCustomView() {
+            customWebViewCallback = null
             binding.customWebView.removeAllViews()
             binding.llView.visible()
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -450,6 +466,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
+            if (viewModel.document.value == null || view.url != url) return
+            if (clearPreviousPage) {
+                view.clearHistory()
+                clearPreviousPage = false
+            }
             view.title?.let { title ->
                 if (WebPage.RSS.useTitle(title, url, view.url)) {
                     updateBrowserTitle(binding.titleBar, title)

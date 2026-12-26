@@ -28,6 +28,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
     super.initState();
     _scroll.addListener(_bottom);
     _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
       if (call.method == 'rows') {
         setState(() => _rows = call.arguments);
       } else if (call.method == 'state') {
@@ -76,13 +77,24 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
   void _loadMore(bool force) {
     if (_loading) return;
     setState(() => _loading = true);
-    _channel.invokeMethod('more', force);
+    unawaited(_request('more', force));
   }
 
   Future<void> _reload() {
-    final pending = _pending ??= Completer<void>();
-    _channel.invokeMethod('refresh');
+    if (_pending != null) return _pending!.future;
+    final pending = Completer<void>();
+    _pending = pending;
+    setState(() => _loading = true);
+    unawaited(_request('refresh'));
     return pending.future;
+  }
+
+  Future<void> _request(String method, [Object? argument]) async {
+    try {
+      await _channel.invokeMethod<void>(method, argument);
+    } on PlatformException catch (error) {
+      if (mounted) _apply({'loading': false, 'more': false, 'error': error.message ?? error.code});
+    }
   }
 
   @override
@@ -95,18 +107,19 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
 
   Future<void> _footerTap(BuildContext context) async {
     final labels = _config!['labels'];
-    if (_error != null) {
+    final error = _error;
+    if (error != null) {
       final retry = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(labels['error']),
-          content: SingleChildScrollView(child: Text(_error!)),
+          content: SingleChildScrollView(child: Text(error)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, true), child: Text(labels['retry'])),
           ],
         ),
       );
-      if (retry != true || !mounted) return;
+      if (retry != true || !mounted || _error != error) return;
     }
     _loadMore(true);
   }
@@ -118,7 +131,8 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
     final grid = config['style'] == 2;
     final count = grid ? (_rows.length + 1) ~/ 2 : _rows.length;
     Widget item(int index) => _Article(
-      key: ValueKey((_rows[index]['link'], _rows[index]['image'])), row: _rows[index], config: config,
+      key: ValueKey((_rows[index]['origin'], _rows[index]['link'], _rows[index]['image'])),
+      row: _rows[index], config: config,
     );
     return ReaderTheme(config: config, child: Material(
       color: Color(config['background']),
@@ -178,7 +192,7 @@ class _ArticleState extends State<_Article> {
     if (_width != width) {
       _width = width;
       _image = widget.row['image'] == null ? null : _channel.invokeMethod<Uint8List>('image', {
-        'link': widget.row['link'], 'width': width, 'height': height,
+        'origin': widget.row['origin'], 'link': widget.row['link'], 'width': width, 'height': height,
       });
     }
     return FutureBuilder<Uint8List?>(
@@ -206,7 +220,7 @@ class _ArticleState extends State<_Article> {
     final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: compact ? 12 : 11, color: Color(config['secondary'])));
     return InkWell(
-      onTap: () => _channel.invokeMethod('read', {'link': row['link']}),
+      onTap: () => _channel.invokeMethod('read', {'origin': row['origin'], 'link': row['link']}),
       child: compact
           ? SizedBox(height: 100, child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

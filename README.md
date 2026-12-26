@@ -9,10 +9,10 @@
 
 ## 局域网阅读
 
-GitHub Actions 构建的调试 APK 同时打包原版网页和 Flutter Web。启动应用的 Web 服务后，可从同一局域网访问服务地址下的 `/flutter/`，原版路径为 `/vue/`。Flutter 版的 CanvasKit、中文字体、表情字体、主题纹理和源表单配置随包提供。网页仍需能连到设备服务。原版随包网页在当前 Chrome 对照环境中有启动白屏问题，Flutter 页面的行为和截图仍在校准。
+GitHub Actions 构建的调试 APK 同时打包从源码构建的兼容版 Vue 和 Flutter Web。启动应用的 Web 服务后，可从同一局域网访问服务地址下的 `/flutter/`，兼容版路径为 `/vue/`。Flutter 版的 CanvasKit、中文字体、表情字体、主题纹理和源表单配置随包提供。网页仍需能连到设备服务。原版随包网页在当前 Chrome 对照环境中有启动白屏问题，兼容版已修复。Flutter 页面仍在做交互与截图对照。
 
 ## 验证
 
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。编译、测试、打包均在 GitHub Actions 执行。调试包使用独立的 .debug 应用 ID。
 
-默认 Android 构建面向 API 24 及以上。原版的「我的 → 阅读记录」入口启动 Flutter 页面。Dart 通过原生资源构建钩子调用 Rust，平台通道保留 Room 的读写、设置、资源和书籍跳转。API 21–23 保留单独的 `-Plegacy` 原生构建，未完成 Flutter 迁移。
+默认 Android 构建面向 API 24 及以上。书架、搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理目录、搜索、进度、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。API 21–23 保留单独的 `-Plegacy` 原生构建，未完成 Flutter 迁移。

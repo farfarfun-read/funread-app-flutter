@@ -18,9 +18,10 @@ void main() {
       calls.add(call);
       return null;
     });
-    Future<void> rows(String query, List<String> urls) async {
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> rows(String query, int request, List<String> urls) async {
       await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-        MethodCall('sources', {'query': query, 'items': [
+        MethodCall('sources', {'query': query, 'request': request, 'items': [
           for (final url in urls) {'url': url, 'name': 'Duplicate', 'key': 'Duplicate::$url'},
         ]})), null);
       await tester.pump();
@@ -33,16 +34,22 @@ void main() {
     await tester.tap(find.text('雪'));
     await tester.tap(find.text('source'));
     await tester.pumpAndSettle();
-    expect(calls.last.arguments, '');
+    expect(calls.last.arguments, {'query': '', 'request': 1});
     expect(find.byIcon(Icons.search), findsOneWidget);
-    await rows('', ['a', 'b']);
+    await rows('', 1, ['a', 'b']);
     await tester.tap(find.text('Duplicate').last);
     await tester.tap(find.byTooltip('filter'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'a');
-    expect(calls.last.arguments, 'a');
-    await rows('a', ['a']);
-    await rows('', ['a', 'b']);
+    expect(calls.last.arguments, {'query': 'a', 'request': 2});
+    await tester.pump();
+    expect(find.text('Duplicate'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'ab');
+    await tester.enterText(find.byType(TextField), 'a');
+    expect(calls.last.arguments, {'query': 'a', 'request': 4});
+    await rows('a', 4, ['a']);
+    await rows('a', 2, ['a', 'b']);
+    await rows('', 1, ['a', 'b']);
     expect(find.text('Duplicate'), findsOneWidget);
     await tester.tap(find.text('ok'));
     expect(calls.last.arguments, {'source': 'Duplicate::b'});

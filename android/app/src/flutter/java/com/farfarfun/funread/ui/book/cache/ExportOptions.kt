@@ -25,9 +25,9 @@ internal fun CacheActivity.alertExportFileName() {
     }
 }
 
-internal fun CacheActivity.configExportSection(path: String, position: Int) {
+internal fun CacheActivity.configExportSection(path: String, url: String) {
     ExportSectionDialog().apply {
-        arguments = bundleOf("path" to path, "position" to position)
+        arguments = bundleOf("path" to path, "url" to url)
     }.show(supportFragmentManager, "exportSection")
 }
 
@@ -61,7 +61,7 @@ class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
         override suspend fun handle(call: MethodCall): Any? {
             val activity = requireActivity() as CacheActivity
             val args = host.requireArguments()
-            val position = args.getInt("position")
+            val url = requireNotNull(args.getString("url"))
             when (call.method) {
                 "preview", "blur" -> {
                     val script = call.arguments as? String ?: return null
@@ -71,9 +71,9 @@ class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
                         }
                         return null
                     }
-                    val book = activity.adapter.getItem(position)
+                    val book = activity.adapter.getItems().firstOrNull { it.bookUrl == url }
                     if (book == null) {
-                        AppLog.put("未找到书籍，position is $position")
+                        AppLog.put("未找到书籍，url is $url")
                         return "Error"
                     }
                     if (!tryParesExportFileName(script) || script.isEmpty()) return "Error"
@@ -83,7 +83,7 @@ class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
                     val scope = call.argument<String>("scope")
                     if (scope != null && !verificationField(scope)) return false
                     val size = call.argument<String>("size")?.toIntOrNull() ?: 1
-                    activity.startExport(requireNotNull(args.getString("path")), position, scope, size)
+                    activity.startExport(requireNotNull(args.getString("path")), url, scope, size)
                 }
                 "cancel" -> Unit
                 else -> return null

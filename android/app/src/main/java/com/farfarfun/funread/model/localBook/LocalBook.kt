@@ -23,6 +23,8 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.addType
 import com.farfarfun.funread.help.book.archiveName
+import com.farfarfun.funread.help.book.cacheLocalUri
+import com.farfarfun.funread.help.book.checkLocalTarget
 import com.farfarfun.funread.help.book.getArchiveUri
 import com.farfarfun.funread.help.book.getLocalUri
 import com.farfarfun.funread.help.book.getRemoteUrl
@@ -51,6 +53,7 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isDataUrl
 import com.farfarfun.funread.utils.printOnDebug
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.text.StringEscapeUtils
 import splitties.init.appCtx
@@ -79,28 +82,42 @@ object LocalBook {
     @Throws(FileNotFoundException::class, SecurityException::class)
     fun getBookInputStream(book: Book): InputStream {
         val uri = book.getLocalUri()
-        val inputStream = uri.inputStream(appCtx).getOrNull()
-            ?: let {
-                book.removeLocalUriCache()
-                val localArchiveUri = book.getArchiveUri()
-                val webDavUrl = book.getRemoteUrl()
-                if (localArchiveUri != null) {
-                    // 重新导入对应的压缩包
-                    importArchiveFile(localArchiveUri, book.originName) {
-                        it.contains(book.originName)
-                    }.firstOrNull()?.let {
-                        getBookInputStream(it)
-                    }
-                } else if (webDavUrl != null && downloadRemoteBook(book)) {
-                    // 下载远程链接
-                    getBookInputStream(book)
-                } else {
-                    null
-                }
-            }
-        if (inputStream != null) return inputStream
+        uri.inputStream(appCtx).getOrNull()?.let { return it }
         book.removeLocalUriCache()
+        // Recovery only resolves the file. Reimporting here would delete the user's directory and edits.
+        val archive = book.getArchiveUri()
+        val restored = when {
+            archive != null -> restoreArchiveEntry(book, archive)
+            book.getRemoteUrl() != null -> downloadRemoteBook(book)
+            else -> null
+        }
+        if (restored != null) {
+            restored.inputStream(appCtx).getOrNull()?.let {
+                book.cacheLocalUri(restored)
+                return it
+            }
+        }
         throw FileNotFoundException("${uri.path} 文件不存在")
+    }
+
+    private fun restoreArchiveEntry(book: Book, archive: Uri): Uri {
+        val matches = ArchiveUtils.getArchiveFilesName(archive) { File(it).name == book.originName }
+        val entry = matches.firstOrNull { it == book.originName } ?: matches.singleOrNull()
+            ?: throw FileNotFoundException("无法确定压缩包中的原书籍 ${book.originName}")
+        val temp = File(appCtx.cacheDir, "restore-${UUID.randomUUID()}")
+        check(temp.mkdir()) { "无法创建解压目录" }
+        try {
+            val file = ArchiveUtils.deCompress(archive, temp.path) { it == entry }.single()
+            return saveBookFile(file.inputStream(), book.originName, book)
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
+
+    internal fun restoreBookFile(book: Book, input: InputStream): Uri = if (book.isArchive) {
+        restoreArchiveEntry(book, saveBookFile(input, book.archiveName, book))
+    } else {
+        saveBookFile(input, book.originName, book)
     }
 
     fun getLastModified(book: Book): Result<Long> {
@@ -393,7 +410,9 @@ object LocalBook {
     fun saveBookFile(
         inputStream: InputStream,
         fileName: String
-    ): Uri {
+    ): Uri = saveBookFile(inputStream, fileName, null)
+
+    private fun saveBookFile(inputStream: InputStream, fileName: String, owner: Book?): Uri {
         inputStream.use {
             val defaultBookTreeUri = AppConfig.defaultBookTreeUri
             if (defaultBookTreeUri.isNullOrBlank()) throw NoBooksDirException()
@@ -403,16 +422,24 @@ object LocalBook {
                 throw SecurityException("非法文件名")
             }
             return if (treeUri.isContentScheme()) {
-                val treeDoc = DocumentFile.fromTreeUri(appCtx, treeUri)
-                var doc = treeDoc!!.findFile(safeFileName)
-                if (doc == null) {
-                    doc = treeDoc.createFile(FileUtils.getMimeType(safeFileName), safeFileName)
-                        ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
+                val treeDoc = DocumentFile.fromTreeUri(appCtx, treeUri)!!
+                fun target() = treeDoc.findFile(safeFileName)
+                    ?: treeDoc.createFile(FileUtils.getMimeType(safeFileName), safeFileName)
+                    ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
+                if (owner == null) {
+                    val doc = target()
+                    appCtx.contentResolver.openOutputStream(doc.uri)!!.use { output -> it.copyTo(output) }
+                    doc.uri
+                } else {
+                    stageBookFile(it, appCtx.cacheDir) { staged ->
+                        val doc = target()
+                        owner.checkLocalTarget(doc.uri)
+                        appCtx.contentResolver.openOutputStream(doc.uri, "wt")!!.use { output ->
+                            staged.inputStream().use { input -> input.copyTo(output) }
+                        }
+                        doc.uri
+                    }
                 }
-                appCtx.contentResolver.openOutputStream(doc.uri)!!.use { oStream ->
-                    it.copyTo(oStream)
-                }
-                doc.uri
             } else {
                 try {
                     val treeFile = File(treeUri.path!!)
@@ -421,8 +448,15 @@ object LocalBook {
                     if (!file.canonicalPath.startsWith(canonicalRoot)) {
                         throw SecurityException("非法文件路径")
                     }
-                    FileOutputStream(file).use { oStream ->
-                        it.copyTo(oStream)
+                    if (owner == null) {
+                        FileOutputStream(file).use { output -> it.copyTo(output) }
+                    } else {
+                        val uri = Uri.fromFile(file)
+                        owner.checkLocalTarget(uri)
+                        stageBookFile(it, treeFile) { staged ->
+                            owner.checkLocalTarget(uri)
+                            check(staged.renameTo(file)) { "无法替换本地书籍" }
+                        }
                     }
                     Uri.fromFile(file)
                 } catch (e: FileNotFoundException) {
@@ -431,6 +465,16 @@ object LocalBook {
                     }
                 }
             }
+        }
+    }
+
+    private inline fun <T> stageBookFile(input: InputStream, dir: File, publish: (File) -> T): T {
+        val staged = File.createTempFile("book-recovery", ".tmp", dir)
+        try {
+            staged.outputStream().use { check(input.copyTo(it) > 0) { "下载书籍为空" } }
+            return publish(staged)
+        } finally {
+            staged.delete()
         }
     }
 
@@ -452,8 +496,7 @@ object LocalBook {
         return localBook
     }
 
-    //下载book对应的远程文件 并更新Book
-    private fun downloadRemoteBook(localBook: Book): Boolean {
+    private fun downloadRemoteBook(localBook: Book): Uri? {
         val webDavUrl = localBook.getRemoteUrl()
         if (webDavUrl.isNullOrBlank()) throw NoStackTraceException("Book file is not webDav File")
         try {
@@ -469,27 +512,11 @@ object LocalBook {
             val inputStream = runBlocking {
                 webdav.downloadInputStream()
             }
-            inputStream.use {
-                if (localBook.isArchive) {
-                    // 压缩包
-                    val archiveUri = saveBookFile(it, localBook.archiveName)
-                    val newBook = importArchiveFile(archiveUri, localBook.originName) { name ->
-                        name.contains(localBook.originName)
-                    }.first()
-                    localBook.origin = newBook.origin
-                    localBook.bookUrl = newBook.bookUrl
-                } else {
-                    // txt epub pdf umd
-                    val fileUri = saveBookFile(it, localBook.originName)
-                    localBook.bookUrl = FileDoc.fromUri(fileUri, false).toString()
-                    localBook.save()
-                }
-            }
-            return true
+            return restoreBookFile(localBook, inputStream)
         } catch (e: Exception) {
             e.printOnDebug()
             AppLog.put("自动下载webDav书籍失败", e)
-            return false
+            return null
         }
     }
 

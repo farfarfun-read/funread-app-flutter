@@ -19,11 +19,17 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'text': 0xff111111, 'secondary': 0xff555555, 'start': pixel, 'stop': pixel,
-          'labels': {'start': 'Start', 'stop': 'Stop', 'export': 'Export'},
+          'text': 0xff111111, 'secondary': 0xff555555, 'groupIcon': pixel, 'start': pixel, 'stop': pixel,
+          'labels': {'start': 'Start', 'stop': 'Stop', 'export': 'Export',
+            'download': 'Download', 'after': 'Remaining', 'all': 'Everything',
+            'group': 'Group', 'more': 'Options', 'title': 'Offline'},
         };
       }
-      if (call.method == 'ready') return [web, local];
+      if (call.method == 'ready') return {'subtitle': 'Default', 'running': false, 'rows': [web, local]};
+      if (call.method == 'groups') return [{'id': 1 << 53, 'title': 'Fiction'}];
+      if (call.method == 'menu') {
+        return [{'id': 17, 'title': 'Purify', 'checkable': true, 'checked': true}];
+      }
       calls.add(call);
       return null;
     });
@@ -35,7 +41,33 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: CacheScreen()));
     await tester.pumpAndSettle();
     expect(find.text('雪'), findsNWidgets(2));
-    expect(find.byType(ImageIcon), findsOneWidget);
+    expect(find.byType(ImageIcon), findsNWidgets(3));
+    expect(find.text('Default'), findsOneWidget);
+    await tester.longPress(find.byTooltip('Download'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Everything'));
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'download');
+    expect(calls.single.arguments, true);
+    await tester.tap(find.byTooltip('Group'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fiction'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'group');
+    expect(calls.last.arguments, 1 << 53);
+    await send('header', {'subtitle': 'Fiction', 'running': true});
+    expect(find.text('Fiction'), findsOneWidget);
+    await tester.tap(find.byTooltip('Stop'));
+    expect(calls.last.method, 'download');
+    expect(calls.last.arguments, false);
+    await send('header', {'subtitle': 'Fiction', 'running': false});
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Purify'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'action');
+    expect(calls.last.arguments, 17);
+    calls.clear();
     await tester.tap(find.byTooltip('Start'));
     expect(calls.single.method, 'toggle');
     expect(calls.single.arguments, 'web');

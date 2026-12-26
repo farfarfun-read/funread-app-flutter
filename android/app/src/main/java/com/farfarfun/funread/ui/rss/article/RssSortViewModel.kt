@@ -1,75 +1,64 @@
 package com.farfarfun.funread.ui.rss.article
 
 import android.app.Application
-import android.content.Intent
 import androidx.lifecycle.MutableLiveData
-import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.RssArticle
+import androidx.lifecycle.viewModelScope
+import com.farfarfun.funread.api.RssFeed
 import com.farfarfun.funread.api.RssHistoryApi
-import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.help.source.removeSortCache
-
+import com.farfarfun.funread.api.SourceRequests
+import com.farfarfun.funread.base.BaseViewModel
+import com.farfarfun.funread.data.entities.RssArticle
+import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
 
 class RssSortViewModel(application: Application) : BaseViewModel(application) {
-    var url: String? = null
-    var rssSource: RssSource? = null
-    val titleLiveData = MutableLiveData<String>()
-    var order = System.currentTimeMillis()
+    internal var feed: RssFeed? = null
+        private set
+    val rssSource get() = feed?.source
+    val tabs = MutableLiveData<List<Pair<String, String>>>()
     val isGridLayout get() = rssSource?.articleStyle == 2
+    private val requests = SourceRequests()
+    private val writes = IO.limitedParallelism(1)
 
-    fun initData(intent: Intent, finally: () -> Unit) {
-        execute {
-            url = intent.getStringExtra("url")
-            url?.let { url ->
-                rssSource = appDb.rssSourceDao.getByKey(url)
-                rssSource?.let {
-                    titleLiveData.postValue(it.sourceName)
-                } ?: let {
-                    rssSource = RssSource(sourceUrl = url)
-                }
-            }
-        }.onFinally {
-            finally()
+    fun initData(origin: String?, refresh: Boolean = false) {
+        origin ?: return
+        if (feed != null && rssSource?.sourceUrl != origin) {
+            feed?.invalidate()
+            feed = null
+            tabs.value = emptyList()
+        }
+        requests.start(viewModelScope, {
+            val selected = RssFeed.open(origin)
+            selected to selected.tabs(refresh)
+        }) { result ->
+            result.onSuccess { (source, sorts) ->
+                feed?.invalidate()
+                feed = source
+                tabs.value = sorts
+            }.onFailure { context.toastOnUi(it.localizedMessage) }
         }
     }
 
     fun switchLayout() {
-        rssSource?.let {
-            if (it.articleStyle < 2) {
-                it.articleStyle += 1
-            } else {
-                it.articleStyle = 0
-            }
-            execute {
-                appDb.rssSourceDao.update(it)
-            }
-        }
+        val selected = feed ?: return
+        executeLazy(context = writes) { selected.cycleStyle() }.onSuccess {
+            if (feed !== selected) return@onSuccess
+            selected.source.articleStyle = it
+            tabs.value?.let { sorts -> tabs.value = sorts }
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
-    fun read(rssArticle: RssArticle) {
-        execute {
-            RssHistoryApi.record(rssArticle.link, rssArticle.title)
-        }
+    fun read(article: RssArticle, open: () -> Unit) {
+        val selected = feed ?: return
+        executeLazy(context = writes) { selected.markRead(article) }.onSuccess {
+            if (feed === selected && it) open()
+        }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     fun clearArticles() {
-        execute {
-            url?.let {
-                appDb.rssArticleDao.delete(it)
-            }
-            order = System.currentTimeMillis()
-        }.onSuccess {
-
-        }
-    }
-
-    fun clearSortCache(onFinally: () -> Unit) {
-        execute {
-            rssSource?.removeSortCache()
-        }.onFinally {
-            onFinally.invoke()
-        }
+        val selected = feed ?: return
+        executeLazy(context = writes) { selected.clear() }
+            .onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     internal fun getRecords() = RssHistoryApi.rows()

@@ -184,6 +184,7 @@ class RssFragment() : VMBaseFragment<RssViewModel>(R.layout.fragment_rss),
                     startActivity<ReadRssActivity> {
                         putExtra("title", rssSource.sourceName)
                         putExtra("origin", url)
+                        putExtra("sourceUrl", rssSource.sourceUrl)
                     }
                 } else {
                     context?.openUrl(url)

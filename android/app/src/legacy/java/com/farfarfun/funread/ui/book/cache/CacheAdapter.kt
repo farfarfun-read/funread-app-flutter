@@ -22,7 +22,15 @@ import com.farfarfun.funread.utils.visible
 class CacheAdapter(private val callBack: CacheActivity) :
     DiffRecyclerAdapter<Book, ItemDownloadBinding>(callBack) {
 
+    internal val nativeToolbar = true
+    private lateinit var binding: ActivityCacheBookBinding
+
+    internal fun toolbar(subtitle: String) {
+        if (::binding.isInitialized) binding.titleBar.subtitle = subtitle
+    }
+
     fun attach(binding: ActivityCacheBookBinding) {
+        this.binding = binding
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
         binding.recyclerView.adapter = this
         binding.recyclerView.applyNavigationBarPadding()

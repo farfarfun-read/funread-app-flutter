@@ -2,17 +2,18 @@ package com.farfarfun.funread.ui.book.search
 
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.R
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.AppConfig
 import splitties.init.appCtx
 
-/**
- * 搜索范围
- */
-@Suppress("unused")
-data class SearchScope(private var scope: String) {
+class SearchScope(scope: String) {
+    // Identity distinguishes two separate choices of the same scope.
+    internal class Selection(val value: String)
+
+    @Volatile
+    internal var selection = Selection(scope)
+        private set
 
     constructor(groups: List<String>) : this(groups.joinToString(","))
 
@@ -24,119 +25,48 @@ data class SearchScope(private var scope: String) {
         "${source.bookSourceName.replace(":", "")}::${source.bookSourceUrl}"
     )
 
-    override fun toString(): String {
-        return scope
-    }
+    override fun toString() = selection.value
 
     val stateLiveData = MutableLiveData(scope)
 
+    @Synchronized
     fun update(scope: String, postValue: Boolean = true) {
-        this.scope = scope
+        selection = Selection(scope)
+        save()
         if (postValue) stateLiveData.postValue(scope)
-        save()
     }
 
-    fun update(groups: List<String>) {
-        scope = groups.joinToString(",")
-        stateLiveData.postValue(scope)
-        save()
-    }
+    fun update(groups: List<String>) = update(groups.joinToString(","))
 
-    fun update(source: BookSource) {
-        scope = "${source.bookSourceName}::${source.bookSourceUrl}"
-        stateLiveData.postValue(scope)
-        save()
-    }
+    fun update(source: BookSource) = update(SearchScope(source).toString())
 
-    fun isSource(): Boolean {
-        return scope.contains("::")
-    }
+    fun isSource() = "::" in selection.value
+    fun isAll() = selection.value.isEmpty()
 
     val display: String
-        get() {
-            if (scope.contains("::")) {
-                return scope.substringBefore("::")
-            }
-            if (scope.isEmpty()) {
-                return appCtx.getString(R.string.all_source)
-            }
-            return scope
-        }
+        get() = selection.value.substringBefore("::").ifEmpty { appCtx.getString(R.string.all_source) }
 
-    /**
-     * 搜索范围显示
-     */
     val displayNames: List<String>
-        get() = scopeNames(scope)
+        get() = scopeNames(selection.value)
 
+    @Synchronized
     fun remove(scope: String) {
-        if (isSource()) {
-            this.scope = ""
-        } else {
-            val stringBuilder = StringBuilder()
-            this.scope.split(",").forEach {
-                if (it != scope) {
-                    if (stringBuilder.isNotEmpty()) {
-                        stringBuilder.append(",")
-                    }
-                    stringBuilder.append(it)
-                }
-            }
-            this.scope = stringBuilder.toString()
-        }
-        stateLiveData.postValue(this.scope)
+        if (isSource()) update("") else update(displayNames.filterNot { it == scope })
     }
 
-    /**
-     * 搜索范围书源
-     */
-    fun getBookSourceParts(): List<BookSourcePart> {
-        val list = hashSetOf<BookSourcePart>()
-        if (scope.isEmpty()) {
-            list.addAll(appDb.bookSourceDao.allEnabledPart)
-        } else {
-            if (scope.contains("::")) {
-                scope.substringAfter("::").let {
-                    appDb.bookSourceDao.getBookSourcePart(it)?.let { source ->
-                        list.add(source)
-                    }
-                }
-            } else {
-                val oldScope = displayNames
-                val newScope = oldScope.filter {
-                    val bookSources = appDb.bookSourceDao.getEnabledPartByGroup(it)
-                    list.addAll(bookSources)
-                    bookSources.isNotEmpty()
-                }
-                if (oldScope.size != newScope.size) {
-                    update(newScope)
-                    stateLiveData.postValue(scope)
-                }
-            }
-            if (list.isEmpty()) {
-                scope = ""
-                appDb.bookSourceDao.allEnabledPart.let {
-                    if (it.isNotEmpty()) {
-                        stateLiveData.postValue(scope)
-                        list.addAll(it)
-                    }
-                }
-            }
-        }
-        return list.sortedBy { it.customOrder }
+    // The running search already uses the resolved list. Re-submitting would count the word twice.
+    @Synchronized
+    internal fun normalize(before: Selection, resolved: String): Selection {
+        if (selection !== before || before.value == resolved) return before
+        selection = Selection(resolved)
+        if (AppConfig.searchScope == before.value) save()
+        return selection
     }
 
-    fun isAll(): Boolean {
-        return scope.isEmpty()
-    }
-
+    @Synchronized
     fun save() {
-        AppConfig.searchScope = scope
-        if (isAll() || isSource() || scope.contains(",")) {
-            AppConfig.searchGroup = ""
-        } else {
-            AppConfig.searchGroup = scope
-        }
+        val value = selection.value
+        AppConfig.searchScope = value
+        AppConfig.searchGroup = if ("::" in value || "," in value) "" else value
     }
-
 }

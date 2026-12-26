@@ -26,6 +26,8 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _more = false;
   bool _precise = false;
   bool _failed = false;
+  int _request = 0;
+  int _historyTapId = 0;
 
   String label(String key) => _config!['labels'][key] as String;
   Color color(String key) => Color(_config![key] as int);
@@ -47,20 +49,29 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!_loading && _more && _scroll.position.atEdge && _scroll.offset > 0) _next();
     });
     _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'intent') {
+        _intent(call.arguments);
+        return;
+      }
+      final request = _request;
+      if (call.arguments['request'] != request) return;
       switch (call.method) {
         case 'suggest':
           _suggest(call.arguments);
         case 'scopeChanged':
-          if (!_help) _submit();
-        case 'intent':
-          _intent(call.arguments);
+          if (_help) {
+            _type(_input.text);
+          } else {
+            _submit();
+          }
         case 'status':
           setState(() {
             _loading = call.arguments['loading'];
             _more = call.arguments['more'];
           });
         case 'results':
-          final rows = call.arguments as List;
+          final rows = call.arguments['items'] as List;
           if (rows.firstOrNull?['key'] != _results.firstOrNull?['key'] && _scroll.hasClients) {
             _scroll.jumpTo(0);
           }
@@ -69,6 +80,7 @@ class _SearchScreenState extends State<SearchScreen> {
           final precise = call.arguments['precision'] as bool;
           final action = precise ? '关闭精准搜索' : '切换到全部分组';
           if (await _confirm('搜索结果为空', '${call.arguments['scope']}分组搜索结果为空，是否$action？')) {
+            if (request != _request) return;
             if (precise) {
               await _precision(false);
             } else {
@@ -87,10 +99,11 @@ class _SearchScreenState extends State<SearchScreen> {
       _failed = false;
       _config = config;
       _precise = config['precision'];
+      final request = _request;
       final suggestions = (await _channel.invokeMapMethod('ready'))!;
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       _suggest(suggestions);
-      _intent(config['key']);
+      _intent(suggestions['key'] ?? config['key'], initial: true);
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }
@@ -113,18 +126,22 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<dynamic> _send(String method, [Object? value]) async {
+    final request = _request;
     try {
       return await _channel.invokeMethod(method, value);
     } on PlatformException catch (error) {
-      if (mounted) {
+      if (mounted && request == _request) {
+        if (method == 'submit' || method == 'next') setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? error.code)));
       }
       return null;
     }
   }
 
-  void _intent(String key) {
+  void _intent(String key, {bool initial = false}) {
+    _input.text = key;
     if (key.trim().isEmpty) {
+      if (!initial) _type('');
       // Attach the editor first, then show the IME once its input connection is live.
       void focus() {
         if (!mounted || !_help) return;
@@ -139,8 +156,6 @@ class _SearchScreenState extends State<SearchScreen> {
         focus();
       }
     } else {
-      _input.text = key;
-      _type(key);
       _submit();
     }
   }
@@ -148,9 +163,13 @@ class _SearchScreenState extends State<SearchScreen> {
   void _type(String text) {
     setState(() {
       _help = true;
+      _loading = false;
       _more = false;
+      _books = [];
+      _history = [];
+      _results = [];
     });
-    _send('query', text);
+    _send('query', {'key': text, 'request': ++_request});
   }
 
   void _submit() {
@@ -159,29 +178,49 @@ class _SearchScreenState extends State<SearchScreen> {
     _focus.unfocus();
     setState(() {
       _help = false;
+      _loading = true;
       _more = false;
+      _books = [];
+      _history = [];
       _results = [];
     });
-    _send('submit', key);
+    _send('submit', {'key': key, 'request': ++_request});
   }
 
   void _next() {
-    setState(() => _more = false);
-    _send('next');
+    if (_loading || !_more) return;
+    setState(() {
+      _loading = true;
+      _more = false;
+    });
+    _send('next', _request);
+  }
+
+  void _stop() {
+    setState(() {
+      _loading = false;
+      _more = false;
+    });
+    _send('stop', {'key': _input.text, 'request': ++_request});
   }
 
   Future<void> _historyTap(String word) async {
-    final before = _input.text;
-    final submit = before == word || await _send('hasLocal', word) == false;
-    if (!mounted || before != _input.text) return;
+    final request = _request;
+    final tap = ++_historyTapId;
+    final submit = _input.text == word || await _send('hasLocal', word) == false;
+    if (!mounted || request != _request || tap != _historyTapId) return;
     _input.text = word;
-    _type(word);
-    if (submit) _submit();
+    if (submit) {
+      _submit();
+    } else {
+      _type(word);
+    }
   }
 
   Future<void> _precision(bool checked) async {
+    final request = _request;
     await _send('precision', checked);
-    if (!mounted) return;
+    if (!mounted || request != _request) return;
     setState(() => _precise = checked);
     _submit();
   }
@@ -201,8 +240,9 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _menu() async {
+    final request = _request;
     final data = await _send('menu');
-    if (!mounted || data == null) return;
+    if (!mounted || request != _request || data == null) return;
     final selected = List<String>.from(data['selected']);
     final groups = List<String>.from(data['groups']);
     final action = await showMenu<(String, String?)>(
@@ -220,7 +260,7 @@ class _SearchScreenState extends State<SearchScreen> {
         PopupMenuItem(value: ('log', null), child: Text(label('log'))),
       ],
     );
-    if (action == null || !mounted) return;
+    if (action == null || !mounted || request != _request) return;
     if (action.$1 == 'precision') {
       await _precision(!_precise);
     } else {
@@ -309,7 +349,7 @@ class _SearchScreenState extends State<SearchScreen> {
           floatingActionButton: _help || !(_loading || _more) ? null : FloatingActionButton(
             mini: true,
             backgroundColor: color('accent'),
-            onPressed: _loading ? () => _send('stop') : _next,
+            onPressed: _loading ? _stop : _next,
             child: Icon(_loading ? Icons.stop : Icons.play_arrow),
           ),
         ),

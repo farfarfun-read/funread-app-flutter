@@ -4,89 +4,45 @@ import android.app.Application
 import android.os.Bundle
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.farfarfun.funread.api.RssFeed
+import com.farfarfun.funread.api.RssPage
+import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.RssArticle
-import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.model.rss.Rss
 import com.farfarfun.funread.utils.stackTraceStr
-import kotlinx.coroutines.Dispatchers.IO
-
 
 class RssArticlesViewModel(application: Application) : BaseViewModel(application) {
-    val loadFinallyLiveData = MutableLiveData<Boolean>()
-    val loadErrorLiveData = MutableLiveData<String>()
-    var isLoading = true
-    var order = System.currentTimeMillis()
-    private var nextPageUrl: String? = null
-    var sortName: String = ""
-    var sortUrl: String = ""
-    var page = 1
+    data class State(val loading: Boolean, val more: Boolean, val error: String? = null)
 
-    fun init(bundle: Bundle?) {
-        bundle?.let {
-            sortName = it.getString("sortName") ?: ""
-            sortUrl = it.getString("sortUrl") ?: ""
-        }
+    val state = MutableLiveData(State(loading = true, more = true))
+    val isLoading get() = state.value?.loading == true
+    private val requests = SourceRequests()
+    private var cursor: RssPage? = null
+    var sortName = ""
+        private set
+    private var sortUrl = ""
+
+    private var selected: RssFeed? = null
+
+    internal fun init(bundle: Bundle?, feed: RssFeed?) {
+        selected = feed
+        sortName = bundle?.getString("sortName").orEmpty()
+        sortUrl = bundle?.getString("sortUrl").orEmpty()
     }
 
-    fun loadArticles(rssSource: RssSource) {
-        isLoading = true
-        page = 1
-        order = System.currentTimeMillis()
-        Rss.getArticles(viewModelScope, sortName, sortUrl, rssSource, page).onSuccess(IO) {
-            nextPageUrl = it.second
-            val articles = it.first
-            articles.forEach { rssArticle ->
-                rssArticle.order = order--
-            }
-            appDb.rssArticleDao.insert(*articles.toTypedArray())
-            if (!rssSource.ruleNextPage.isNullOrEmpty()) {
-                appDb.rssArticleDao.clearOld(rssSource.sourceUrl, sortName, order)
-            }
-            val hasMore = articles.isNotEmpty() && !rssSource.ruleNextPage.isNullOrEmpty()
-            isLoading = false
-            loadFinallyLiveData.postValue(hasMore)
-        }.onError {
-            loadFinallyLiveData.postValue(false)
-            AppLog.put("rss获取内容失败", it)
-            loadErrorLiveData.postValue(it.stackTraceStr)
+    internal fun load(feed: RssFeed, refresh: Boolean) {
+        if (feed !== selected || !refresh && isLoading) return
+        if (refresh) cursor = null
+        val after = cursor
+        state.value = State(loading = true, more = true)
+        requests.start(viewModelScope, { feed.load(sortName, sortUrl, after) }) { result ->
+            state.value = result.fold({ page ->
+                cursor = page
+                State(loading = false, more = page.next != null)
+            }, { error ->
+                AppLog.put("rss获取内容失败", error)
+                State(loading = false, more = false, error = error.stackTraceStr)
+            })
         }
     }
-
-    fun loadMore(rssSource: RssSource) {
-        isLoading = true
-        page++
-        val pageUrl = nextPageUrl
-        if (pageUrl.isNullOrEmpty()) {
-            loadFinallyLiveData.postValue(false)
-            return
-        }
-        Rss.getArticles(viewModelScope, sortName, pageUrl, rssSource, page).onSuccess(IO) {
-            nextPageUrl = it.second
-            val appended = loadMoreSuccess(it.first)
-            isLoading = false
-            loadFinallyLiveData.postValue(appended)
-        }.onError {
-            loadFinallyLiveData.postValue(false)
-            AppLog.put("rss获取内容失败", it)
-            loadErrorLiveData.postValue(it.stackTraceStr)
-        }
-    }
-
-    private fun loadMoreSuccess(articles: MutableList<RssArticle>): Boolean {
-        if (articles.isEmpty()) return false
-        val firstArticle = articles.first()
-        val dbFirstArticle = appDb.rssArticleDao.get(firstArticle.origin, firstArticle.link)
-        val lastArticle = articles.last()
-        val dbLastArticle = appDb.rssArticleDao.get(lastArticle.origin, lastArticle.link)
-        if (dbFirstArticle != null && dbLastArticle != null) return false
-        articles.forEach {
-            it.order = order--
-        }
-        appDb.rssArticleDao.append(*articles.toTypedArray())
-        return true
-    }
-
 }

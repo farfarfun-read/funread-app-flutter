@@ -36,11 +36,11 @@ internal fun CacheActivity.alertExportFileName() {
  * 配置自定义导出对话框
  *
  * @param path  导出路径
- * @param position  book位置
+ * @param url 书籍地址
  * @author Discut
  * @since 1.0.0
  */
-internal fun CacheActivity.configExportSection(path: String, position: Int) {
+internal fun CacheActivity.configExportSection(path: String, url: String) {
 
     val alertBinding = DialogSelectSectionExportBinding.inflate(layoutInflater)
         .apply {
@@ -52,7 +52,7 @@ internal fun CacheActivity.configExportSection(path: String, position: Int) {
             fun enableLyEtEpubFilenameIcon() {
                 lyEtEpubFilename.endIconMode = TextInputLayout.END_ICON_CUSTOM
                 lyEtEpubFilename.setEndIconOnClickListener {
-                    adapter.getItem(position)?.run {
+                    adapter.getItems().firstOrNull { it.bookUrl == url }?.run {
                         lyEtEpubFilename.helperText =
                             if (verifyExportFileNameJsStr(etEpubFilename.text.toString()))
                                 "${resources.getString(R.string.result_analyzed)}: ${
@@ -65,7 +65,7 @@ internal fun CacheActivity.configExportSection(path: String, position: Int) {
                             else "Error"
                     } ?: run {
                         lyEtEpubFilename.helperText = "Error"
-                        AppLog.put("未找到书籍，position is $position")
+                        AppLog.put("未找到书籍，url is $url")
                     }
                 }
             }
@@ -129,7 +129,7 @@ internal fun CacheActivity.configExportSection(path: String, position: Int) {
     alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         alertBinding.apply {
             if (cbAllExport.isChecked) {
-                startExport(path, position)
+                startExport(path, url)
                 alertDialog.hide()
                 return@apply
             }
@@ -140,7 +140,7 @@ internal fun CacheActivity.configExportSection(path: String, position: Int) {
             }
             etInputScope.error = null
             val epubSize = etEpubSize.text.toString().toIntOrNull() ?: 1
-            startExport(path, position, epubScope, epubSize)
+            startExport(path, url, epubScope, epubSize)
             alertDialog.hide()
         }
 

@@ -2,10 +2,10 @@
 
 package com.farfarfun.funread.ui.rss.article
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.view.ViewGroup
 import androidx.activity.viewModels
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentStatePagerAdapter
@@ -13,7 +13,6 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.databinding.ActivityRssArtivlesBinding
-import com.farfarfun.funread.help.source.sortUrls
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
@@ -32,14 +31,12 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     override val viewModel by viewModels<RssSortViewModel>()
     private val adapter by lazy { TabFragmentPageAdapter() }
     private val sortList = mutableListOf<Pair<String, String>>()
-    private val fragmentMap = hashMapOf<String, Fragment>()
     private val editSourceResult = registerForActivityResult(
         StartActivityContract(RssSourceEditActivity::class.java)
     ) {
         if (it.resultCode == RESULT_OK) {
-            viewModel.initData(intent) {
-                upFragments()
-            }
+            it.data?.getStringExtra("sourceUrl")?.let { origin -> intent.putExtra("url", origin) }
+            viewModel.initData(intent.getStringExtra("url"))
         }
     }
 
@@ -47,12 +44,23 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         binding.viewPager.adapter = adapter
         binding.tabLayout.setupWithViewPager(binding.viewPager)
         binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
-        viewModel.titleLiveData.observe(this) {
-            binding.titleBar.title = it
+        viewModel.tabs.observe(this) { tabs ->
+            binding.titleBar.title = viewModel.rssSource?.sourceName
+            val selected = sortList.getOrNull(binding.viewPager.currentItem)
+            sortList.clear()
+            sortList.addAll(tabs)
+            binding.tabLayout.gone(tabs.size <= 1)
+            adapter.notifyDataSetChanged()
+            val index = selected?.let { tabs.indexOf(it) } ?: -1
+            if (index >= 0) binding.viewPager.setCurrentItem(index, false)
         }
-        viewModel.initData(intent) {
-            upFragments()
-        }
+        if (viewModel.feed == null) viewModel.initData(intent.getStringExtra("url"))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.initData(intent.getStringExtra("url"))
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
@@ -73,7 +81,7 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 putExtra("key", viewModel.rssSource?.sourceUrl)
             }
 
-            R.id.menu_refresh_sort -> viewModel.clearSortCache { upFragments() }
+            R.id.menu_refresh_sort -> viewModel.initData(intent.getStringExtra("url"), refresh = true)
             R.id.menu_set_source_variable -> setSourceVariable()
             R.id.menu_edit_source -> viewModel.rssSource?.sourceUrl?.let {
                 editSourceResult.launch {
@@ -81,37 +89,14 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 }
             }
 
-            R.id.menu_clear -> {
-                viewModel.url?.let {
-                    viewModel.clearArticles()
-                }
-            }
-
-            R.id.menu_switch_layout -> {
-                viewModel.switchLayout()
-                upFragments()
-            }
+            R.id.menu_clear -> viewModel.clearArticles()
+            R.id.menu_switch_layout -> viewModel.switchLayout()
 
             R.id.menu_read_record -> {
                 showDialogFragment<ReadRecordDialog>()
             }
         }
         return super.onCompatOptionsItemSelected(item)
-    }
-
-    private fun upFragments() {
-        lifecycleScope.launch {
-            viewModel.rssSource?.sortUrls()?.let {
-                sortList.clear()
-                sortList.addAll(it)
-            }
-            if (sortList.size == 1) {
-                binding.tabLayout.gone()
-            } else {
-                binding.tabLayout.visible()
-            }
-            adapter.notifyDataSetChanged()
-        }
     }
 
     private fun setSourceVariable() {
@@ -158,12 +143,5 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         override fun getCount(): Int {
             return sortList.size
         }
-
-        override fun instantiateItem(container: ViewGroup, position: Int): Any {
-            val fragment = super.instantiateItem(container, position) as Fragment
-            fragmentMap[sortList[position].first] = fragment
-            return fragment
-        }
     }
-
 }

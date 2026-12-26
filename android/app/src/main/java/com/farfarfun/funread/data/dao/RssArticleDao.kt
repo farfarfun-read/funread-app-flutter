@@ -15,18 +15,24 @@ interface RssArticleDao {
             t1.description, t1.image, t1.`group`, t1.pubDate, t1.variable, ifNull(t2.read, 0) as read
         from rssArticles as t1 left join rssReadRecords as t2
         on t1.link = t2.record  where origin = :origin and sort = :sort
-        order by `order` desc"""
+        order by t1.`order` desc, t1.link"""
     )
     fun flowByOriginSort(origin: String, sort: String): Flow<List<RssArticle>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg rssArticle: RssArticle)
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun append(vararg rssArticle: RssArticle)
+    @Query("select * from rssArticles where origin = :origin and link in (:links)")
+    fun existing(origin: String, links: List<String>): List<RssArticle>
 
-    @Query("delete from rssArticles where origin = :origin and sort = :sort and `order` < :order")
-    fun clearOld(origin: String, sort: String, order: Long)
+    @Query("select max(`order`) from rssArticles where origin = :origin and sort = :sort")
+    fun newestOrder(origin: String, sort: String): Long?
+
+    @Query("delete from rssArticles where origin = :origin and sort = :sort")
+    fun deleteSort(origin: String, sort: String)
+
+    @Query("update rssArticles set description = :body, variable = :variable where origin = :origin and link = :link")
+    fun updateBody(origin: String, link: String, body: String, variable: String?)
 
     @Update
     fun update(vararg rssArticle: RssArticle)

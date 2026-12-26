@@ -5,18 +5,28 @@ import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.api.reloadLocalDirectory
 import com.farfarfun.funread.api.refreshLocalDetails
+import com.farfarfun.funread.api.shelfFile
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.help.book.isLocalModified
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.utils.FileDoc
 import kotlinx.coroutines.runBlocking
 import me.ag2s.umdlib.domain.UmdBook
 import org.junit.Assert.assertEquals
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal fun checkLocalDirectories() = runBlocking {
     val root = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    checkArchiveRecovery(root)
     val source = File.createTempFile("local-toc", ".txt", root)
     val folder = File(root, source.name + "-new")
     check(folder.mkdir())
@@ -95,7 +105,10 @@ internal fun checkLocalDirectories() = runBlocking {
         sample.cover.coverData = byteArrayOf(-1, -40, -1, -32, 0, 2, -1, -39)
         sample.chapters.addChapter("A", "alpha")
         sample.chapters.addChapter("B", "beta")
-        umd.outputStream().use { sample.buildUmd(it); it.write(0) }
+        umd.outputStream().use {
+            sample.buildUmd(it)
+            it.write(0)
+        }
         books.insert(novel)
         val saved = refreshLocalDetails(novel)
         assertEquals(listOf("B", "A"), rows(saved).map { it.title })
@@ -112,12 +125,15 @@ internal fun checkLocalDirectories() = runBlocking {
     val pages = Book(bookUrl = pdf.path, name = pdf.name, originName = pdf.name,
         type = BookType.local or BookType.image).apply { setReverseToc(true) }
     fun writePages(count: Int) {
-        PdfDocument().use { document ->
+        val document = PdfDocument()
+        try {
             repeat(count) { index ->
                 val info = PdfDocument.PageInfo.Builder(128, 128, index + 1).create()
                 document.finishPage(document.startPage(info))
             }
             pdf.outputStream().use { document.writeTo(it) }
+        } finally {
+            document.close()
         }
     }
     try {
@@ -134,5 +150,61 @@ internal fun checkLocalDirectories() = runBlocking {
         books.delete(pages)
         File(LocalBook.getCoverPath(pages)).delete()
         pdf.delete()
+    }
+}
+
+private suspend fun checkArchiveRecovery(root: File) {
+    val oldFolder = AppConfig.defaultBookTreeUri
+    val dir = File(root, "restore-${System.nanoTime()}")
+    check(dir.mkdir())
+    val archive = File(dir, "fixture.zip")
+    val target = File(dir, "${dir.name}.txt")
+    val moved = File(dir, "new/${target.name}")
+    val source = Book(bookUrl = File(root, target.name).path, name = target.name,
+        originName = target.name, origin = "${BookType.localTag}::${archive.name}",
+        type = BookType.local or BookType.text or BookType.archive, tocUrl = "^Part 1", charset = "UTF-8")
+    val expected = "Part 1\n正文😀"
+    val row = BookChapter(bookUrl = source.bookUrl, url = "old", title = "Part 1",
+        start = 0L, end = expected.toByteArray().size.toLong())
+    val books = appDb.bookDao
+    val chapters = appDb.bookChapterDao
+    try {
+        AppConfig.defaultBookTreeUri = Uri.fromFile(dir).toString()
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            for (entry in listOf("other/${target.name}", target.name)) {
+                zip.putNextEntry(ZipEntry(entry))
+                zip.write((if (entry == target.name) expected else "wrong").toByteArray())
+                zip.closeEntry()
+            }
+        }
+        books.insert(source)
+        chapters.insert(row)
+        BookHelp.saveText(source, row, "edited")
+        assertEquals(expected, LocalBook.getBookInputStream(source).bufferedReader().use { it.readText() })
+        check(source.isLocalModified() && books.has(source.bookUrl) && !books.has(target.path))
+        assertEquals("edited", BookHelp.getContent(source, row))
+        val restored = reloadLocalDirectory(source, source)
+        assertEquals(target.path, restored.bookUrl)
+        assertEquals("edited", BookHelp.getContent(restored, chapters.getChapterList(target.path).single()))
+
+        val remote = restored.copy(type = BookType.local or BookType.text)
+        val broken = object : InputStream() {
+            override fun read(): Int = throw IOException("interrupted")
+        }
+        check(runCatching { LocalBook.restoreBookFile(remote, broken) }.isFailure)
+        val other = remote.copy(bookUrl = source.bookUrl)
+        check(runCatching { LocalBook.restoreBookFile(other, "unrelated".byteInputStream()) }.isFailure)
+        assertEquals(expected, target.readText())
+        check(moved.parentFile!!.mkdir() && target.renameTo(moved))
+        val reopened = checkNotNull(shelfFile(target.name, FileDoc.fromFile(moved)))
+        check(!books.has(target.path) && books.has(moved.path))
+        assertEquals("edited", BookHelp.getContent(reopened, chapters.getChapterList(moved.path).single()))
+    } finally {
+        AppConfig.defaultBookTreeUri = oldFolder
+        for (item in listOf(source, source.copy(bookUrl = target.path), source.copy(bookUrl = moved.path))) {
+            BookHelp.clearCache(item)
+            books.delete(item)
+        }
+        dir.deleteRecursively()
     }
 }

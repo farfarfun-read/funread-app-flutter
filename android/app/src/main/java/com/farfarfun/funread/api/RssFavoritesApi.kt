@@ -40,7 +40,8 @@ internal object RssFavoritesApi {
         return true
     }
 
-    fun updateBody(origin: String, link: String, body: String) = dao.updateBody(origin, link, body)
+    fun updateBody(origin: String, link: String, body: String, variable: String? = null) =
+        dao.updateBody(origin, link, body, variable)
 
     fun delete(origin: String, link: String) = dao.delete(origin, link)
     fun deleteGroup(group: String) = dao.deleteByGroup(group)
