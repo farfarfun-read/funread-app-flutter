@@ -23,8 +23,6 @@ desugar = "2.1.5"
 
 collection = "1.5.0"
 
-zxingLite = "3.3.0"
-
 #不要更新版本
 #noinspection NewerVersionAvailable
 hutool = "5.8.22"
@@ -120,7 +118,7 @@ material = { module = "com.google.android.material:material", version.ref = "mat
 
 mozilla-rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 
-zxing-lite = { module = "com.github.jenly1314:zxing-lite", version.ref = "zxingLite" }
+zxing = { module = "com.google.zxing:core", version = "3.5.4" }
 
 [bundles]
 coroutines = ["kotlinx-coroutines-core", "kotlinx-coroutines-android"]

@@ -471,6 +471,7 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="debug_source">Nguồn gỡ lỗi</string>
     <string name="import_by_qr_code">Nhập từ mã QR</string>
     <string name="share_selected_source">Chia sẻ nguồn đã chọn</string>
+    <string name="scan_torch">Đèn pin</string>
     <string name="scan_qr_code">Quét mã QR</string>
     <string name="click_on_selected_show_menu">Chạm để hiển thị Menu khi được chọn</string>
     <string name="theme">Chủ đề</string>

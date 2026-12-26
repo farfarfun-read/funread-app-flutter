@@ -822,3 +822,5 @@
 | [a4abd88f 设备结果](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52012060959) | 设备通过 10/12 组，阅读位置、实触翻页和书库通过。原版图片选择器的列表触摸未命中，放大图仍有差异 | 在原版等待弹窗行位置稳定，增加放大图窗口与系统合成前后对照 |
 | [59fe9cfe 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52013050339) | Rust 292 项、Flutter 177 项及静态检查通过。按键回放的 Kotlin 局部函数与下一行逻辑取反发生语法歧义，未生成测试 APK | 显式声明函数返回类型和函数体 |
 | 压缩包导入与脚本 | 删除 Kotlin 归档读写工具与 libarchive Java 依赖，Rust 直接使用已有原生格式库，统一文件、内存输入、取消与目录替换 | 对原版 ZIP 隔项空指针和 7z 内存不可定位错误单独断言，新版对应条目必须读出正确原文。增加路径、链接、CRC、覆盖、取消、中文名测试。待合批验证 |
+| [b1c6306a 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52014475553) | Rust 293 项、Flutter 177 项及静态检查通过。Android 的文件名解码同时借用了 JNI 环境，Rust 编译未通过。独立 Kotlin 编译通过，覆盖主程序、宿主测试和设备测试 | JNI 构造字符串后再管理局部引用。未运行设备回放 |
+| 扫码和分享 | [远端锁文件](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52014662756) 解析 camera 0.12.2 和 rxing 0.9.4。Flutter 相机和相册配合 Rust 条码识别，移除 zxing-lite、原生扫码 Fragment 和旧二维码工具 | 补充相机行步幅、反色、条码、空图片、UTF-8 两档纠错及跨实现对照，检查 APK 无录音权限。待合批验证 |

@@ -23,7 +23,14 @@ import com.farfarfun.funread.ui.book.import.remote.RemoteBookViewModel
 import com.farfarfun.funread.ui.file.FileManageActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
-import com.farfarfun.funread.utils.QRCodeUtils
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.EncodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import com.google.zxing.qrcode.QRCodeWriter
+import com.farfarfun.funread.model.NativeCore
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -157,7 +164,19 @@ internal fun filePickerFixture(capture: (String) -> Unit) {
                 bitmap.recycle()
             }
         }
-        val image = writePng("CI.png", checkNotNull(QRCodeUtils.createQRCode(payload, 360)))
+        // The scan input comes from a different encoder than the installed Flutter app.
+        val bits = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 360, 360,
+            mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.ERROR_CORRECTION to "H", EncodeHintType.MARGIN to 1))
+        val pixels = IntArray(360 * 360) { if (bits[it % 360, it / 360]) Color.BLACK else Color.WHITE }
+        val image = writePng("CI.png", Bitmap.createBitmap(pixels, 360, 360, Bitmap.Config.ARGB_8888))
+        if (InstrumentationRegistry.getArguments().getString("phase") in listOf(null, "upgrade")) {
+            for (high in listOf(true, false)) {
+                val shared = checkNotNull(NativeCore.shareQr(payload, high))
+                check(shared.size == 640 * 640)
+                val bitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(640, 640, shared)))
+                check(QRCodeReader().decode(bitmap).text == payload)
+            }
+        }
         val blank = writePng("No QR.png", Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.WHITE)
         })

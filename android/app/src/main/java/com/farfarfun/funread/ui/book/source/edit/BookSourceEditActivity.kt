@@ -11,7 +11,6 @@ import com.farfarfun.funread.api.bookSourceDraft
 import com.farfarfun.funread.base.draftFields
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.api.editorSourceGroups
@@ -136,7 +135,7 @@ class BookSourceEditActivity :
             R.id.menu_share_qr -> shareWithQr(
                 GSON.toJson(getSource()),
                 getString(R.string.share_book_source),
-                ErrorCorrectionLevel.L
+                highCorrection = false
             )
 
             R.id.menu_help -> showHelp("ruleHelp")

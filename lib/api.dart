@@ -13,6 +13,26 @@ external Pointer<Utf8> _run(int operation, Pointer<Utf8> input);
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'funread_free')
 external void _free(Pointer<Utf8> output);
 
+@Native<Pointer<Utf8> Function(Pointer<Uint8>, Size, Uint32, Uint32, Size, Bool)>(symbol: 'funread_scan')
+external Pointer<Utf8> _scan(Pointer<Uint8> bytes, int length, int width, int height, int stride, bool gallery);
+
+String? scanCode(Uint8List bytes, int width, int height, int stride, {required bool gallery}) {
+  if (bytes.isEmpty || width <= 0 || height <= 0 || stride <= 0) return null;
+  final data = malloc<Uint8>(bytes.length);
+  try {
+    data.asTypedList(bytes.length).setAll(0, bytes);
+    final output = _scan(data, bytes.length, width, height, stride, gallery);
+    if (output == nullptr) return null;
+    try {
+      return jsonDecode(output.toDartString()) as String;
+    } finally {
+      _free(output);
+    }
+  } finally {
+    malloc.free(data);
+  }
+}
+
 Object? ruleData(String input) => _process<Object?>(13, jsonEncode(input));
 
 Map<String, dynamic> recordPage(String json) => _process(0, json);

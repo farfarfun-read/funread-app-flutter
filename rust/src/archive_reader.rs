@@ -66,14 +66,14 @@ fn decode(env: &mut JNIEnv, bytes: &[u8]) -> io::Result<String> {
         env.new_string(crate::charset::detect(bytes))
             .map_err(interrupted)?,
     );
-    let name = env.auto_local(JString::from(
-        env.new_object(
+    let name = env
+        .new_object(
             "java/lang/String",
             "([BLjava/lang/String;)V",
             &[JValue::Object(&raw), JValue::Object(&charset)],
         )
-        .map_err(interrupted)?,
-    ));
+        .map_err(interrupted)?;
+    let name = env.auto_local(JString::from(name));
     Ok(env.get_string(&name).map_err(interrupted)?.into())
 }
 

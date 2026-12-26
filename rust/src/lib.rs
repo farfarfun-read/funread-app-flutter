@@ -3,6 +3,7 @@ mod api;
 #[cfg(target_os = "android")]
 mod archive_reader;
 mod backup;
+mod barcode;
 #[cfg(target_os = "android")]
 mod bitmap;
 mod book_type;

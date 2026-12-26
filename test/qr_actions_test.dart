@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/qr_actions.dart';
 
 void main() {
-  testWidgets('scanner leaves camera preview to Android and routes gallery and back', (tester) async {
+  test('rejects truncated frame and invalid stride before scanning', () {
+    final bytes = Uint8List(90);
+    expect(scanCode(bytes, 10, 10, 10, gallery: false), isNull);
+    expect(scanCode(bytes, 10, 2, 10, gallery: true), isNull);
+    expect(scanCode(bytes, 10, -1, 10, gallery: false), isNull);
+  });
+
+  testWidgets('scanner routes gallery cancellation and back without a camera', (tester) async {
     const channel = MethodChannel('funread/qrActions');
     final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <String>[];
@@ -25,6 +33,7 @@ void main() {
     expect(tester.widget<BackButton>(find.byType(BackButton)).color, Colors.black54);
     expect(tester.widget<Text>(title).style!.fontWeight, FontWeight.w600);
     await tester.tap(find.text('GALLERY'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(actions, ['gallery', 'back']);

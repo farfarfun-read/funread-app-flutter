@@ -1,60 +1,51 @@
 package com.farfarfun.funread.ui.qrcode
 
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import com.google.zxing.Result
+import android.net.Uri
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseActivity
-import com.farfarfun.funread.databinding.ActivityQrcodeCaptureBinding
+import com.farfarfun.funread.base.ReaderFlutterActivity
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.QRCodeUtils
-import com.farfarfun.funread.utils.readBytes
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
+import com.farfarfun.funread.utils.inputStream
+import io.flutter.plugin.common.MethodCall
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.withContext
 
-class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultCallback {
+class QrCodeActivity : ReaderFlutterActivity("qrActions") {
+    override val labels = mapOf(
+        "title" to R.string.scan_qr_code, "gallery" to R.string.gallery, "permission" to R.string.qr_per,
+        "torch" to R.string.scan_torch
+    )
+    override fun settings() = mapOf("ink" to AppConfig.isEInkMode)
 
-    override val binding by viewBinding(ActivityQrcodeCaptureBinding::inflate)
+    private var pending: CompletableDeferred<Uri?>? = null
+    private val selectImage = registerForActivityResult(HandleFileContract()) {
+        pending?.complete(it.uri)
+    }
 
-    private val selectQrImage = registerForActivityResult(HandleFileContract()) {
-        it.uri?.readBytes(this)?.let { bytes ->
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            onScanResultCallback(QRCodeUtils.parseCodeResult(bitmap))
+    private suspend fun gallery(): ByteArray? {
+        check(pending == null)
+        val selection = CompletableDeferred<Uri?>()
+        pending = selection
+        return try {
+            selectImage.launch { mode = HandleFileContract.IMAGE }
+            val uri = selection.await() ?: return null
+            withContext(IO) {
+                uri.inputStream(this@QrCodeActivity).getOrThrow().use { it.readBytes() }
+            }
+        } finally {
+            pending = null
         }
     }
 
-    override fun onActivityCreated(savedInstanceState: Bundle?) {
-        attachQrActions(binding)
-        val fTag = "qrCodeFragment"
-        val qrCodeFragment = QrCodeFragment()
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fl_content, qrCodeFragment, fTag)
-            .commit()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.qr_code_scan, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_choose_from_gallery -> chooseQrImage()
+    override suspend fun handle(call: MethodCall): Any? = when (call.method) {
+        "back" -> finish()
+        "gallery" -> gallery()
+        "result" -> {
+            setResult(RESULT_OK, Intent().putExtra("result", call.arguments as String?))
+            finish()
         }
-        return super.onCompatOptionsItemSelected(item)
+        else -> error("Unknown QR action")
     }
-
-    internal fun chooseQrImage() {
-        selectQrImage.launch { mode = HandleFileContract.IMAGE }
-    }
-
-    override fun onScanResultCallback(result: Result?) {
-        val intent = Intent()
-        intent.putExtra("result", result?.text)
-        setResult(RESULT_OK, intent)
-        finish()
-    }
-
 }

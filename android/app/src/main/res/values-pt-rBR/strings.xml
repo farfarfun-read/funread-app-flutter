@@ -471,6 +471,7 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="debug_source">Fonte de depuração</string>
     <string name="import_by_qr_code">Importar de código QR</string>
     <string name="share_selected_source">Compartilhar fontes selecionadas</string>
+    <string name="scan_torch">Lanterna</string>
     <string name="scan_qr_code">Digitalizar código QR</string>
     <string name="click_on_selected_show_menu">Toque para exibir o menu quando for selecionado</string>
     <string name="theme">Tema</string>

@@ -36,7 +36,7 @@ import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.api.ReaderTarget
@@ -276,32 +276,32 @@ fun Context.share(file: File, type: String = "text/*") {
     )
 }
 
-@SuppressLint("SetWorldReadable")
 fun Context.shareWithQr(
     text: String,
     title: String = getString(R.string.share),
-    errorCorrectionLevel: ErrorCorrectionLevel = ErrorCorrectionLevel.H,
+    highCorrection: Boolean = true,
 ) {
-    val bitmap = QRCodeUtils.createQRCode(text, errorCorrectionLevel = errorCorrectionLevel)
-    if (bitmap == null) {
+    val pixels = NativeCore.shareQr(text, highCorrection)
+    if (pixels == null) {
         toastOnUi(R.string.text_too_long_qr_error)
-    } else {
-        try {
-            val file = File(externalCacheDir, "qr.png")
-            val fOut = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fOut)
-            fOut.flush()
-            fOut.close()
-            file.setReadable(true, false)
-            val contentUri = FileProvider.getUriForFile(this, AppConst.authority, file)
-            val intent = Intent(Intent.ACTION_SEND)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            intent.putExtra(Intent.EXTRA_STREAM, contentUri)
-            intent.type = "image/png"
-            startActivity(Intent.createChooser(intent, title))
-        } catch (e: Exception) {
-            toastOnUi(e.localizedMessage ?: "ERROR")
+        return
+    }
+    val bitmap = Bitmap.createBitmap(pixels, 640, 640, Bitmap.Config.ARGB_8888)
+    try {
+        val file = File(externalCacheDir, "qr.png")
+        FileOutputStream(file).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val uri = FileProvider.getUriForFile(this, AppConst.authority, file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(title, uri)
         }
+        startActivity(Intent.createChooser(intent, title))
+    } catch (e: Exception) {
+        toastOnUi(e.localizedMessage ?: "ERROR")
+    } finally {
+        bitmap.recycle()
     }
 }
 

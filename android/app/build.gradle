@@ -235,9 +235,8 @@ dependencies {
     androidTestImplementation(libs.nanohttpd.nanohttpd)
     androidTestImplementation(libs.nanohttpd.websocket)
 
-    //二维码
-    //noinspection GradleDependency
-    implementation(libs.zxing.lite)
+    // Independent QR encoder/decoder for the installed app comparison.
+    androidTestImplementation(libs.zxing)
 
     add(archiveCodecs.name, libs.libarchive)
 
