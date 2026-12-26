@@ -1,8 +1,5 @@
 package com.farfarfun.funread.data.entities
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.jayway.jsonpath.DocumentContext
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.jsonPath
@@ -13,23 +10,18 @@ import com.farfarfun.funread.utils.readString
 /**
  * 在线朗读引擎
  */
-@Entity(tableName = "httpTTS")
 data class HttpTTS(
-    @PrimaryKey
     val id: Long = System.currentTimeMillis(),
     var name: String = "",
     var url: String = "",
     var contentType: String? = null,
-    @ColumnInfo(defaultValue = "0")
     override var concurrentRate: String? = "0",
     override var loginUrl: String? = null,
     override var loginUi: String? = null,
     override var header: String? = null,
     override var jsLib: String? = null,
-    @ColumnInfo(defaultValue = "0")
     override var enabledCookieJar: Boolean? = false,
     var loginCheckJs: String? = null,
-    @ColumnInfo(defaultValue = "0")
     var lastUpdateTime: Long = System.currentTimeMillis()
 ) : BaseSource {
 

@@ -1,8 +1,5 @@
 package com.farfarfun.funread.data.entities
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
@@ -11,15 +8,11 @@ import kotlin.coroutines.coroutineContext
 /**
  * 字典规则
  */
-@Entity(tableName = "dictRules")
 data class DictRule(
-    @PrimaryKey
     var name: String = "",
     var urlRule: String = "",
     var showRule: String = "",
-    @ColumnInfo(defaultValue = "1")
     var enabled: Boolean = true,
-    @ColumnInfo(defaultValue = "0")
     var sortNumber: Int = 0
 ) {
 

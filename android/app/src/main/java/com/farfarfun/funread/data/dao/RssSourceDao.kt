@@ -1,11 +1,6 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.Dao
-import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Update
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.utils.cnCompare
@@ -15,171 +10,68 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-@Dao
 interface RssSourceDao {
+    val database: AppDatabase
 
-    @Query("select * from rssSources where sourceUrl = :key")
-    fun getByKey(key: String): RssSource?
+    fun getByKey(key: String): RssSource? = database.first("RssSource.getByKey", key, read = Row::readRssSource)
 
-    @Query("select * from rssSources where sourceUrl in (:sourceUrls)")
-    fun getRssSources(vararg sourceUrls: String): List<RssSource>
+    fun getRssSources(vararg sourceUrls: String): List<RssSource> = database.rows("RssSource.getRssSources", *sourceUrls, read = Row::readRssSource)
 
-    @get:Query(
-        """SELECT * FROM rssSources
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    val all: List<RssSource>
+    val all: List<RssSource> get() = database.rows("RssSource.all", read = Row::readRssSource)
 
-    @get:Query("select count(sourceUrl) from rssSources")
-    val size: Int
+    val size: Int get() = database.int("RssSource.size")
 
-    @Query(
-        """SELECT * FROM rssSources
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowAll(): Flow<List<RssSource>>
+    fun flowAll(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowAll", read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources
-        where sourceName like '%' || :key || '%' 
-        or sourceUrl like '%' || :key || '%' 
-        or sourceGroup like '%' || :key || '%'
-        or sourceComment like '%' || :key || '%'
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowSearch(key: String): Flow<List<RssSource>>
+    fun flowSearch(key: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowSearch", key, key, key, key, read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources 
-        where (sourceGroup = :key
-        or sourceGroup like :key || ',%' 
-        or sourceGroup like  '%,' || :key
-        or sourceGroup like  '%,' || :key || ',%')
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowGroupSearch(key: String): Flow<List<RssSource>>
+    fun flowGroupSearch(key: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowGroupSearch", key, key, key, key, read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources where enabled = 1
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowEnabled(): Flow<List<RssSource>>
+    fun flowEnabled(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabled", read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources where enabled = 0
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowDisabled(): Flow<List<RssSource>>
+    fun flowDisabled(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowDisabled", read = Row::readRssSource) }
 
-    @Query("select * from rssSources where loginUrl is not null and loginUrl != ''")
-    fun flowLogin(): Flow<List<RssSource>>
+    fun flowLogin(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowLogin", read = Row::readRssSource) }
 
-    @Query("select * from rssSources where sourceGroup is null or sourceGroup = '' or sourceGroup like '%未分组%'")
-    fun flowNoGroup(): Flow<List<RssSource>>
+    fun flowNoGroup(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowNoGroup", read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources 
-        where enabled = 1 
-        and (sourceName like '%' || :searchKey || '%' 
-            or sourceGroup like '%' || :searchKey || '%' 
-            or sourceUrl like '%' || :searchKey || '%'
-            or sourceComment like '%' || :searchKey || '%') 
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowEnabled(searchKey: String): Flow<List<RssSource>>
+    fun flowEnabled(searchKey: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledBySearchKey", searchKey, searchKey, searchKey, searchKey, read = Row::readRssSource) }
 
-    @Query(
-        """SELECT * FROM rssSources 
-        where enabled = 1 and (sourceGroup = :searchKey
-        or sourceGroup like :searchKey || ',%' 
-        or sourceGroup like  '%,' || :searchKey
-        or sourceGroup like  '%,' || :searchKey || ',%') 
-        order by case
-            when sourceUrl like 'https://farfarfun-read.github.io/funread-cache/%' then 0
-            when lower(coalesce(sourceGroup, '')) = 'funread' then 1
-            else 2
-        end, customOrder"""
-    )
-    fun flowEnabledByGroup(searchKey: String): Flow<List<RssSource>>
+    fun flowEnabledByGroup(searchKey: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledByGroup", searchKey, searchKey, searchKey, searchKey, read = Row::readRssSource) }
 
-    @Query("select distinct sourceGroup from rssSources where trim(sourceGroup) <> ''")
-    fun flowGroupsUnProcessed(): Flow<List<String>>
+    fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("rssSources") { database.rows("RssSource.flowGroupsUnProcessed", read = Row::text) }
 
-    @Query("select distinct sourceGroup from rssSources where trim(sourceGroup) <> '' and enabled = 1")
-    fun flowEnabledGroupsUnProcessed(): Flow<List<String>>
+    fun flowEnabledGroupsUnProcessed(): Flow<List<String>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledGroupsUnProcessed", read = Row::text) }
 
-    @get:Query("select distinct sourceGroup from rssSources where trim(sourceGroup) <> ''")
-    val allGroupsUnProcessed: List<String>
+    val allGroupsUnProcessed: List<String> get() = database.rows("RssSource.allGroupsUnProcessed", read = Row::text)
 
-    @get:Query("select min(customOrder) from rssSources")
-    val minOrder: Int
+    val minOrder: Int get() = database.int("RssSource.minOrder")
 
-    @get:Query("select max(customOrder) from rssSources")
-    val maxOrder: Int
+    val maxOrder: Int get() = database.int("RssSource.maxOrder")
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg rssSource: RssSource)
+    fun insert(vararg rssSource: RssSource) { database.batch("rssSources.insert", rssSource, ::bindRssSource) }
 
-    @Query("UPDATE rssSources SET articleStyle = :style WHERE sourceUrl = :url")
-    fun updateArticleStyle(url: String, style: Int)
+    fun updateArticleStyle(url: String, style: Int) { database.execute("RssSource.updateArticleStyle", style, url) }
 
-    @Query("UPDATE rssSources SET customOrder = :value WHERE sourceUrl = :url")
-    fun upOrder(url: String, value: Int)
+    fun upOrder(url: String, value: Int) { database.execute("RssSource.upOrder", value, url) }
 
-    @Query("UPDATE rssSources SET sourceGroup = :value WHERE sourceUrl = :key")
-    fun upGroup(key: String, value: String)
+    fun upGroup(key: String, value: String) { database.execute("RssSource.upGroup", value, key) }
 
-    @Update
-    fun update(vararg rssSource: RssSource)
+    fun update(vararg rssSource: RssSource) { database.batch("rssSources.update", rssSource, ::bindRssSource) }
 
-    @Delete
-    fun delete(vararg rssSource: RssSource)
+    fun delete(vararg rssSource: RssSource) { database.batch("rssSources.delete", rssSource) { arrayOf(it.sourceUrl) } }
 
-    @Query("delete from rssSources where sourceUrl = :sourceUrl")
-    fun delete(sourceUrl: String)
+    fun delete(sourceUrl: String) { database.execute("RssSource.delete", sourceUrl) }
 
-    @Query("delete from rssSources where sourceGroup like 'funread'")
-    fun deleteDefault()
+    fun deleteDefault() { database.execute("RssSource.deleteDefault") }
 
-    @get:Query("select * from rssSources where sourceGroup is null or sourceGroup = ''")
-    val noGroup: List<RssSource>
+    val noGroup: List<RssSource> get() = database.rows("RssSource.noGroup", read = Row::readRssSource)
 
-    @Query("select * from rssSources where sourceGroup like '%' || :group || '%'")
-    fun getByGroup(group: String): List<RssSource>
+    fun getByGroup(group: String): List<RssSource> = database.rows("RssSource.getByGroup", group, read = Row::readRssSource)
 
-    @Query("select exists(select 1 from rssSources where sourceUrl = :key)")
-    fun has(key: String): Boolean
+    fun has(key: String): Boolean = database.boolean("RssSource.has", key)
 
-    @Query("update rssSources set enabled = :enable where sourceUrl = :sourceUrl")
-    fun enable(sourceUrl: String, enable: Boolean)
+    fun enable(sourceUrl: String, enable: Boolean) { database.execute("RssSource.enable", enable, sourceUrl) }
 
     private fun dealGroups(list: List<String>): List<String> {
         val groups = linkedSetOf<String>()

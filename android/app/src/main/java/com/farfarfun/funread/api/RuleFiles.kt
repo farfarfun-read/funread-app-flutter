@@ -84,7 +84,7 @@ internal object RuleFiles {
                 ensureActive()
                 if (dir.canonicalFile != File(root.canonicalFile, dir.name)) continue
                 val marker = File(dir, if (root == books) "bookUrl.txt" else "origin.txt")
-                // Acquire Room before the file lock, like a chapter variable commit.
+                // Acquire SQLite before the file lock, like a chapter variable commit.
                 appDb.runInTransaction {
                     synchronized(RuleFiles) {
                         val id = if (dir.isDirectory) read(marker) else null

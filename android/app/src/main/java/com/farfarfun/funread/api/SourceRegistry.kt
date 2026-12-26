@@ -66,7 +66,7 @@ internal object SourceRegistry {
         }
     }
 
-    // Validate the entire selection before deletion. Preferences cannot take part in a Room rollback.
+    // Validate the entire selection before deletion. Preferences cannot take part in a SQLite rollback.
     fun remove(keys: List<String>, @SourceType.Type type: Int, verify: () -> Unit = {}) {
         if (keys.isEmpty()) return
         val urls = keys.distinct()

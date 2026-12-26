@@ -1,26 +1,20 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Cookie
 
-@Dao
 interface CookieDao {
+    val database: AppDatabase
 
-    @Query("SELECT * FROM cookies Where url = :url")
-    fun get(url: String): Cookie?
+    fun get(url: String): Cookie? = database.first("Cookie.get", url, read = Row::readCookie)
 
-    @Query("select * from cookies where url like '%|%'")
-    fun getOkHttpCookies(): List<Cookie>
+    fun getOkHttpCookies(): List<Cookie> = database.rows("Cookie.getOkHttpCookies", read = Row::readCookie)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg cookie: Cookie)
+    fun insert(vararg cookie: Cookie) { database.batch("cookies.insert", cookie, ::bindCookie) }
 
-    @Update
-    fun update(vararg cookie: Cookie)
+    fun update(vararg cookie: Cookie) { database.batch("cookies.update", cookie, ::bindCookie) }
 
-    @Query("delete from cookies where url = :url")
-    fun delete(url: String)
+    fun delete(url: String) { database.execute("Cookie.delete", url) }
 
-    @Query("delete from cookies where url like '%|%'")
-    fun deleteOkHttp()
+    fun deleteOkHttp() { database.execute("Cookie.deleteOkHttp") }
 }

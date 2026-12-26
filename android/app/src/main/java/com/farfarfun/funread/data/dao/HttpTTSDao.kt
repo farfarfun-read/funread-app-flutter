@@ -1,36 +1,27 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.HttpTTS
 import kotlinx.coroutines.flow.Flow
 
-@Dao
 interface HttpTTSDao {
+    val database: AppDatabase
 
-    @get:Query("select * from httpTTS order by name")
-    val all: List<HttpTTS>
+    val all: List<HttpTTS> get() = database.rows("HttpTTS.all", read = Row::readHttpTTS)
 
-    @Query("select * from httpTTS order by name")
-    fun flowAll(): Flow<List<HttpTTS>>
+    fun flowAll(): Flow<List<HttpTTS>> = database.observe("httpTTS") { database.rows("HttpTTS.flowAll", read = Row::readHttpTTS) }
 
-    @get:Query("select count(*) from httpTTS")
-    val count: Int
+    val count: Int get() = database.int("HttpTTS.count")
 
-    @Query("select * from httpTTS where id = :id")
-    fun get(id: Long): HttpTTS?
+    fun get(id: Long): HttpTTS? = database.first("HttpTTS.get", id, read = Row::readHttpTTS)
 
-    @Query("select name from httpTTS where id = :id")
-    fun getName(id: Long): String?
+    fun getName(id: Long): String? = database.text("HttpTTS.getName", id)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg httpTTS: HttpTTS)
+    fun insert(vararg httpTTS: HttpTTS) { database.batch("httpTTS.insert", httpTTS, ::bindHttpTTS) }
 
-    @Delete
-    fun delete(vararg httpTTS: HttpTTS)
+    fun delete(vararg httpTTS: HttpTTS) { database.batch("httpTTS.delete", httpTTS) { arrayOf(it.id) } }
 
-    @Update
-    fun update(vararg httpTTS: HttpTTS)
+    fun update(vararg httpTTS: HttpTTS) { database.batch("httpTTS.update", httpTTS, ::bindHttpTTS) }
 
-    @Query("delete from httpTTS where id < 0")
-    fun deleteDefault()
+    fun deleteDefault() { database.execute("HttpTTS.deleteDefault") }
 }

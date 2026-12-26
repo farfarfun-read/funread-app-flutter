@@ -1,13 +1,6 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.Dao
-import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.Update
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.data.entities.BookSource
@@ -15,36 +8,27 @@ import com.farfarfun.funread.help.book.isNotShelf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-@Dao
 interface BookDao {
+    val database: AppDatabase
 
-    @Query("SELECT type FROM books WHERE bookUrl = :url")
-    fun currentType(url: String): Int?
+    fun currentType(url: String): Int? = database.nullableInt("Book.currentType", url)
 
-    @Query("SELECT `group` FROM books WHERE bookUrl = :url")
-    fun currentGroups(url: String): Long?
+    fun currentGroups(url: String): Long? = database.nullableLong("Book.currentGroups", url)
 
-    @Query("UPDATE books SET canUpdate = :enabled, type = :type WHERE bookUrl = :url")
-    fun setUpdates(url: String, enabled: Boolean, type: Int)
+    fun setUpdates(url: String, enabled: Boolean, type: Int) { database.execute("Book.setUpdates", enabled, type, url) }
 
-    @Query("UPDATE books SET `group` = :groups WHERE bookUrl = :url")
-    fun setGroups(url: String, groups: Long)
+    fun setGroups(url: String, groups: Long) { database.execute("Book.setGroups", groups, url) }
 
-    @Query("UPDATE books SET `order` = :value WHERE bookUrl = :url")
-    fun setOrder(url: String, value: Int)
+    fun setOrder(url: String, value: Int) { database.execute("Book.setOrder", value, url) }
 
 
-    @Query("UPDATE books SET customCoverUrl = :cover WHERE bookUrl = :url")
-    fun setCover(url: String, cover: String?)
+    fun setCover(url: String, cover: String?) { database.execute("Book.setCover", cover, url) }
 
-    @Query("UPDATE books SET variable = :value WHERE bookUrl = :url")
-    fun setBookVariables(url: String, value: String?)
+    fun setBookVariables(url: String, value: String?) { database.execute("Book.setBookVariables", value, url) }
 
-    @Query("UPDATE books SET durChapterIndex = :chapter, durChapterPos = :pos WHERE bookUrl = :url")
-    fun setTocPosition(url: String, chapter: Int, pos: Int)
+    fun setTocPosition(url: String, chapter: Int, pos: Int) { database.execute("Book.setTocPosition", chapter, pos, url) }
 
-    @Query("UPDATE books SET `order` = :value, durChapterTime = :time WHERE bookUrl = :url")
-    fun setTop(url: String, value: Int, time: Long)
+    fun setTop(url: String, value: Int, time: Long) { database.execute("Book.setTop", value, time, url) }
 
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
@@ -61,176 +45,98 @@ interface BookDao {
         }
     }
 
-    @Query(
-        """
-        select * from books where type & ${BookType.text} > 0
-        and type & ${BookType.local} = 0
-        and (($GROUP_MASK_SQL) & `group`) = 0
-        and (select show from book_groups where groupId = ${BookGroup.IdNetNone}) != 1
-        """
-    )
-    fun flowRoot(): Flow<List<Book>>
+    fun flowRoot(): Flow<List<Book>> = database.observe("books", "book_groups") { database.rows("Book.flowRoot", read = Row::readBook) }
 
-    @Query("SELECT * FROM books order by durChapterTime desc")
-    fun flowAll(): Flow<List<Book>>
+    fun flowAll(): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowAll", read = Row::readBook) }
 
-    @Query("SELECT * FROM books WHERE type & ${BookType.audio} > 0")
-    fun flowAudio(): Flow<List<Book>>
+    fun flowAudio(): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowAudio", read = Row::readBook) }
 
-    @Query("SELECT * FROM books WHERE type & ${BookType.local} > 0")
-    fun flowLocal(): Flow<List<Book>>
+    fun flowLocal(): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowLocal", read = Row::readBook) }
 
-    @Query(
-        """
-        select * from books where type & ${BookType.audio} = 0 and type & ${BookType.local} = 0
-        and (($GROUP_MASK_SQL) & `group`) = 0
-        """
-    )
-    fun flowNetNoGroup(): Flow<List<Book>>
+    fun flowNetNoGroup(): Flow<List<Book>> = database.observe("books", "book_groups") { database.rows("Book.flowNetNoGroup", read = Row::readBook) }
 
-    @Query(
-        """
-        select * from books where type & ${BookType.local} > 0
-        and (($GROUP_MASK_SQL) & `group`) = 0
-        """
-    )
-    fun flowLocalNoGroup(): Flow<List<Book>>
+    fun flowLocalNoGroup(): Flow<List<Book>> = database.observe("books", "book_groups") { database.rows("Book.flowLocalNoGroup", read = Row::readBook) }
 
-    @Query("SELECT * FROM books WHERE (`group` & :group) != 0")
-    fun flowByUserGroup(group: Long): Flow<List<Book>>
+    fun flowByUserGroup(group: Long): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowByUserGroup", group, read = Row::readBook) }
 
-    @Query("SELECT * FROM books WHERE name like '%'||:key||'%' or author like '%'||:key||'%'")
-    fun flowSearch(key: String): Flow<List<Book>>
+    fun flowSearch(key: String): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowSearch", key, key, read = Row::readBook) }
 
-    @Query("SELECT * FROM books where type & ${BookType.updateError} > 0 order by durChapterTime desc")
-    fun flowUpdateError(): Flow<List<Book>>
+    fun flowUpdateError(): Flow<List<Book>> = database.observe("books") { database.rows("Book.flowUpdateError", read = Row::readBook) }
 
-    @Query("SELECT * FROM books WHERE (`group` & :group) != 0")
-    fun getBooksByGroup(group: Long): List<Book>
+    fun getBooksByGroup(group: Long): List<Book> = database.rows("Book.getBooksByGroup", group, read = Row::readBook)
 
-    @Query("SELECT * FROM books WHERE `name` in (:names)")
-    fun findByName(vararg names: String): List<Book>
+    fun findByName(vararg names: String): List<Book> = database.rows("Book.findByName", *names, read = Row::readBook)
 
-    @Query("select * from books where originName = :fileName")
-    fun getBookByFileName(fileName: String): Book?
+    fun getBookByFileName(fileName: String): Book? = database.first("Book.getBookByFileName", fileName, read = Row::readBook)
 
-    @Query("""SELECT * FROM books WHERE originName = :fileName AND ((type & ${BookType.local}) != 0 OR
-        (type = 0 AND (origin = '${BookType.localTag}' OR origin GLOB '${BookType.webDavTag}*'))) LIMIT 2""")
-    fun localFileCandidates(fileName: String): List<Book>
+    fun localFileCandidates(fileName: String): List<Book> = database.rows("Book.localFileCandidates", fileName, read = Row::readBook)
 
-    @Query("SELECT * FROM books WHERE (type & ${BookType.archive}) != 0")
-    fun archiveFiles(): List<Book>
+    fun archiveFiles(): List<Book> = database.rows("Book.archiveFiles", read = Row::readBook)
 
-    @Query("SELECT * FROM books WHERE bookUrl = :bookUrl")
-    fun getBook(bookUrl: String): Book?
+    fun getBook(bookUrl: String): Book? = database.first("Book.getBook", bookUrl, read = Row::readBook)
 
-    @Query("SELECT * FROM books WHERE name = :name and author = :author")
-    fun getBook(name: String, author: String): Book?
+    fun getBook(name: String, author: String): Book? = database.first("Book.getBookByNameAndAuthor", name, author, read = Row::readBook)
 
-    @Query("""select distinct bs.* from books, book_sources bs 
-        where origin == bookSourceUrl and origin not like '${BookType.localTag}%' 
-        and origin not like '${BookType.webDavTag}%'""")
-    fun getAllUseBookSource(): List<BookSource>
+    fun getAllUseBookSource(): List<BookSource> = database.rows("Book.getAllUseBookSource", read = Row::readBookSource)
 
-    @Query("SELECT * FROM books WHERE name = :name and origin = :origin")
-    fun getBookByOrigin(name: String, origin: String): Book?
+    fun getBookByOrigin(name: String, origin: String): Book? = database.first("Book.getBookByOrigin", name, origin, read = Row::readBook)
 
-    @get:Query(
-        "select count(bookUrl) from books where (($GROUP_MASK_SQL) & `group`) = 0"
-    )
-    val noGroupSize: Int
+    val noGroupSize: Int get() = database.int("Book.noGroupSize")
 
-    @get:Query("SELECT * FROM books where type & ${BookType.local} = 0")
-    val webBooks: List<Book>
+    val webBooks: List<Book> get() = database.rows("Book.webBooks", read = Row::readBook)
 
-    @get:Query("SELECT * FROM books where type & ${BookType.local} = 0 and canUpdate = 1")
-    val hasUpdateBooks: List<Book>
+    val hasUpdateBooks: List<Book> get() = database.rows("Book.hasUpdateBooks", read = Row::readBook)
 
-    @get:Query("SELECT * FROM books")
-    val all: List<Book>
+    val all: List<Book> get() = database.rows("Book.all", read = Row::readBook)
 
-    @Query("SELECT * FROM books where type & :type > 0 and type & ${BookType.local} = 0")
-    fun getByTypeOnLine(type: Int): List<Book>
+    fun getByTypeOnLine(type: Int): List<Book> = database.rows("Book.getByTypeOnLine", type, read = Row::readBook)
 
-    @get:Query("SELECT * FROM books where type & ${BookType.text} > 0 ORDER BY durChapterTime DESC limit 1")
-    val lastReadBook: Book?
+    val lastReadBook: Book? get() = database.first("Book.lastReadBook", read = Row::readBook)
 
-    @get:Query("SELECT bookUrl FROM books")
-    val allBookUrls: List<String>
+    val allBookUrls: List<String> get() = database.rows("Book.allBookUrls", read = Row::text)
 
-    @get:Query("SELECT COUNT(*) FROM books")
-    val allBookCount: Int
+    val allBookCount: Int get() = database.int("Book.allBookCount")
 
-    @get:Query("select min(`order`) from books")
-    val minOrder: Int
+    val minOrder: Int get() = database.int("Book.minOrder")
 
-    @get:Query("select max(`order`) from books")
-    val maxOrder: Int
+    val maxOrder: Int get() = database.int("Book.maxOrder")
 
-    @Query("select exists(select 1 from books where bookUrl = :bookUrl)")
-    fun has(bookUrl: String): Boolean
+    fun has(bookUrl: String): Boolean = database.boolean("Book.has", bookUrl)
 
-    @Query("select exists(select 1 from books where name = :name and author = :author)")
-    fun has(name: String, author: String): Boolean
+    fun has(name: String, author: String): Boolean = database.boolean("Book.hasByNameAndAuthor", name, author)
 
-    @Query(
-        """select exists(select 1 from books where type & ${BookType.local} > 0 
-        and (originName = :fileName or (origin != '${BookType.localTag}' and origin like '%' || :fileName)))"""
-    )
-    fun hasFile(fileName: String): Boolean
+    fun hasFile(fileName: String): Boolean = database.boolean("Book.hasFile", fileName, fileName)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg book: Book)
+    fun insert(vararg book: Book) { database.batch("books.insert", book, ::bindBook) }
 
-    @Update
-    fun update(vararg book: Book)
+    fun update(vararg book: Book) { database.batch("books.update", book, ::bindBook) }
 
-    @Delete
-    fun delete(vararg book: Book)
+    fun delete(vararg book: Book) { database.batch("books.delete", book) { arrayOf(it.bookUrl) } }
 
-    @Transaction
-    fun replace(oldBook: Book, newBook: Book) {
+    fun replace(oldBook: Book, newBook: Book): Unit = database.runInTransaction {
         delete(oldBook)
         insert(newBook)
     }
 
-    @Query("""UPDATE books SET lastCheckCount = 0, durChapterTime = :time,
-        durChapterIndex = :chapter, durChapterPos = :pos,
-        durChapterTitle = COALESCE(:title, durChapterTitle)
-        WHERE bookUrl = :url AND origin = :source AND (type & ${BookType.allBookTypeLocal}) = :bookType
-        AND durChapterTime <= :time AND :pos >= 0 AND :chapter >= 0
-        AND (:chapterUrl IS NULL OR EXISTS (SELECT 1 FROM chapters
-            WHERE bookUrl = :url AND `index` = :chapter AND url = :chapterUrl))""")
     fun saveReaderProgress(
         url: String, source: String, time: Long, chapter: Int, pos: Int, title: String?, chapterUrl: String?, bookType: Int
-    ): Int
+    ): Int = database.execute("Book.saveReaderProgress", time, chapter, pos, title, url, source, bookType, time, pos, chapter, chapterUrl, url, chapter, chapterUrl)
 
-    @Query("""UPDATE books SET durChapterIndex = :chapter, durChapterPos = :pos,
-        durChapterTitle = :title, durChapterTime = :time, syncTime = MAX(syncTime, COALESCE(:synced, syncTime))
-        WHERE bookUrl = :url AND origin = :source AND name = :name AND author = :author
-        AND :chapter >= 0 AND :pos >= 0""")
     fun setExternalProgress(
         url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
         title: String?, time: Long, synced: Long?
-    ): Int
+    ): Int = database.execute("Book.setExternalProgress", chapter, pos, title, time, synced, url, source, name, author, chapter, pos)
 
-    @Query("""UPDATE books SET syncTime = :synced WHERE bookUrl = :url AND origin = :source
-        AND name = :name AND author = :author AND durChapterTitle IS :title
-        AND durChapterIndex = :chapter AND durChapterPos = :pos AND durChapterTime = :time AND syncTime <= :synced""")
     fun markProgressSynced(
         url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
         title: String?, time: Long, synced: Long
-    ): Int
+    ): Int = database.execute("Book.markProgressSynced", synced, url, source, name, author, title, chapter, pos, time, synced)
 
-    @Query("update books set durChapterPos = :pos where bookUrl = :bookUrl")
-    fun upProgress(bookUrl: String, pos: Int)
+    fun upProgress(bookUrl: String, pos: Int) { database.execute("Book.upProgress", pos, bookUrl) }
 
-    @Query("update books set `group` = :newGroupId where `group` = :oldGroupId")
-    fun upGroup(oldGroupId: Long, newGroupId: Long)
+    fun upGroup(oldGroupId: Long, newGroupId: Long) { database.execute("Book.upGroup", newGroupId, oldGroupId) }
 
-    @Query("update books set `group` = `group` & ~:group where (`group` & :group) != 0")
-    fun removeGroup(group: Long)
+    fun removeGroup(group: Long) { database.execute("Book.removeGroup", group, group) }
 
-    @Query("delete from books where type & ${BookType.notShelf} > 0")
-    fun deleteNotShelfBook()
+    fun deleteNotShelfBook() { database.execute("Book.deleteNotShelfBook") }
 }

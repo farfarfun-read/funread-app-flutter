@@ -65,11 +65,8 @@ pub extern "C" fn funread_photo_drag(
     if photo_scroll(start, end, extent, -delta) {
         return delta.clamp(extent - end, -start);
     }
-    let over = if delta > 0.0 {
-        start.max(0.0)
-    } else {
-        (end - extent).min(0.0)
-    };
+    // The first move crossing an edge still starts inside the viewport.
+    let over = if delta > 0.0 { start } else { end - extent };
     photo_resistance(over, delta, limit)
 }
 

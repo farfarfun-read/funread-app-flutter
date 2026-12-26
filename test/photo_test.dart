@@ -54,13 +54,15 @@ void main() {
     await drag.moveTo(const Offset(80, 130));
     await tester.pump();
     final over = tester.getTopLeft(image).dx;
-    expect(over, greaterThan(0));
+    const expectedOver = -48 + 128 * (280 - 48) / 280;
+    expect(over, closeTo(expectedOver / 2, .001));
     await drag.moveBy(const Offset(15, 0));
     await tester.pump();
-    expect(tester.getTopLeft(image).dx - over, inExclusiveRange(0, 15));
+    const dragged = expectedOver + 30 * (280 - expectedOver) / 280;
+    expect(tester.getTopLeft(image).dx, closeTo(dragged / 2, .001));
     await drag.up();
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(image).dx, closeTo(0, 0.5));
+    expect(tester.getTopLeft(image).dx, closeTo((dragged - dragged.truncate()) / 2, .001));
     await zoom();
     expect(tester.getTopLeft(image).dx, closeTo(0, 0.5));
 

@@ -2,16 +2,10 @@ package com.farfarfun.funread.data.entities
 
 import android.os.Parcelable
 import com.farfarfun.funread.model.editGroups
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
-@Entity(tableName = "rssSources", indices = [(Index(value = ["sourceUrl"], unique = false))])
 data class RssSource(
-    @PrimaryKey
     var sourceUrl: String = "",
     // 名称
     var sourceName: String = "",
@@ -28,7 +22,6 @@ data class RssSource(
     // js库
     override var jsLib: String? = null,
     // 启用okhttp CookieJAr 自动保存每次请求的cookie
-    @ColumnInfo(defaultValue = "0")
     override var enabledCookieJar: Boolean? = true,
     /**并发率**/
     override var concurrentRate: String? = null,
@@ -48,7 +41,6 @@ data class RssSource(
     var singleUrl: Boolean = false,
     /*列表规则*/
     /**列表样式,0,1,2**/
-    @ColumnInfo(defaultValue = "0")
     var articleStyle: Int = 0,
     /**列表规则**/
     var ruleArticles: String? = null,
@@ -78,17 +70,13 @@ data class RssSource(
     var shouldOverrideUrlLoading: String? = null,
     /**webView样式**/
     var style: String? = null,
-    @ColumnInfo(defaultValue = "1")
     var enableJs: Boolean = true,
-    @ColumnInfo(defaultValue = "1")
     var loadWithBaseUrl: Boolean = true,
     /**注入js**/
     var injectJs: String? = null,
     /*其它规则*/
     /**最后更新时间，用于排序**/
-    @ColumnInfo(defaultValue = "0")
     var lastUpdateTime: Long = 0,
-    @ColumnInfo(defaultValue = "0")
     var customOrder: Int = 0
 ) : Parcelable, BaseSource {
 

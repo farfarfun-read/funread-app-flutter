@@ -135,7 +135,7 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
     if (_down != null && delta.distance < kTouchSlop * _ratio) return;
     _down = null;
     final r = _bounds(_center, _scale, _degrees);
-    final limit = (140 * _ratio).round();
+    final limit = (140 * _ratio).toInt();
     setState(() => _center += Offset(
       photoDrag(r.left, r.right, _view.width, delta.dx, limit),
       photoDrag(r.top, r.bottom, _view.height, delta.dy, limit),

@@ -1,66 +1,33 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Bookmark
 import kotlinx.coroutines.flow.Flow
 
 
-@Dao
 interface BookmarkDao {
+    val database: AppDatabase
 
-    @get:Query(
-        """
-        select * from bookmarks order by bookName collate localized, bookAuthor collate localized, chapterIndex, chapterPos
-    """
-    )
-    val all: List<Bookmark>
+    val all: List<Bookmark> get() = database.rows("Bookmark.all", read = Row::readBookmark)
 
-    @Query("select * from bookmarks order by bookName collate localized, bookAuthor collate localized, chapterIndex, chapterPos")
-    fun flowAll(): Flow<List<Bookmark>>
+    fun flowAll(): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowAll", read = Row::readBookmark) }
 
-    @Query(
-        """select * from bookmarks 
-        where bookName = :bookName and bookAuthor = :bookAuthor 
-        order by chapterIndex"""
-    )
-    fun flowByBook(bookName: String, bookAuthor: String): Flow<List<Bookmark>>
+    fun flowByBook(bookName: String, bookAuthor: String): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowByBook", bookName, bookAuthor, read = Row::readBookmark) }
 
-    @Query(
-        """SELECT * FROM bookmarks 
-        where bookName = :bookName and bookAuthor = :bookAuthor 
-        and (chapterName like '%'||:key||'%' or content like '%'||:key||'%')
-        order by chapterIndex"""
-    )
-    fun flowSearch(bookName: String, bookAuthor: String, key: String): Flow<List<Bookmark>>
+    fun flowSearch(bookName: String, bookAuthor: String, key: String): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowSearch", bookName, bookAuthor, key, key, read = Row::readBookmark) }
 
-    @Query(
-        """select * from bookmarks 
-        where bookName = :bookName and bookAuthor = :bookAuthor 
-        order by chapterIndex"""
-    )
-    fun getByBook(bookName: String, bookAuthor: String): List<Bookmark>
+    fun getByBook(bookName: String, bookAuthor: String): List<Bookmark> = database.rows("Bookmark.getByBook", bookName, bookAuthor, read = Row::readBookmark)
 
-    @Query(
-        """SELECT * FROM bookmarks 
-        where bookName = :bookName and bookAuthor = :bookAuthor 
-        and (chapterName like '%'||:key||'%' or content like '%'||:key||'%')
-        order by chapterIndex"""
-    )
-    fun search(bookName: String, bookAuthor: String, key: String): List<Bookmark>
+    fun search(bookName: String, bookAuthor: String, key: String): List<Bookmark> = database.rows("Bookmark.search", bookName, bookAuthor, key, key, read = Row::readBookmark)
 
-    @Query("update bookmarks set bookText = :text, content = :note where time = :time")
-    fun updateText(time: Long, text: String, note: String): Int
+    fun updateText(time: Long, text: String, note: String): Int = database.execute("Bookmark.updateText", text, note, time)
 
-    @Query("delete from bookmarks where time = :time")
-    fun deleteByTime(time: Long): Int
+    fun deleteByTime(time: Long): Int = database.execute("Bookmark.deleteByTime", time)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg bookmark: Bookmark)
+    fun insert(vararg bookmark: Bookmark) { database.batch("bookmarks.insert", bookmark, ::bindBookmark) }
 
-    @Update
-    fun update(bookmark: Bookmark)
+    fun update(bookmark: Bookmark) { database.batch("bookmarks.update", arrayOf(bookmark), ::bindBookmark) }
 
-    @Delete
-    fun delete(vararg bookmark: Bookmark)
+    fun delete(vararg bookmark: Bookmark) { database.batch("bookmarks.delete", bookmark) { arrayOf(it.time) } }
 
 }

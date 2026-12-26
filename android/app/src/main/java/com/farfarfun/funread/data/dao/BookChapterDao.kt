@@ -1,50 +1,33 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Update
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.BookChapter
 
-@Dao
 interface BookChapterDao {
+    val database: AppDatabase
 
-    @Query("SELECT * FROM chapters where bookUrl = :bookUrl and title like '%'||:key||'%' order by `index`")
-    fun search(bookUrl: String, key: String): List<BookChapter>
+    fun search(bookUrl: String, key: String): List<BookChapter> = database.rows("BookChapter.search", bookUrl, key, read = Row::readBookChapter)
 
-    @Query("SELECT * FROM chapters where bookUrl = :bookUrl and `index` >= :start and `index` <= :end and title like '%'||:key||'%' order by `index`")
-    fun search(bookUrl: String, key: String, start: Int, end: Int): List<BookChapter>
+    fun search(bookUrl: String, key: String, start: Int, end: Int): List<BookChapter> = database.rows("BookChapter.searchByBookUrlAndKeyAndStartAndEnd", bookUrl, start, end, key, read = Row::readBookChapter)
 
-    @Query("select * from chapters where bookUrl = :bookUrl order by `index`")
-    fun getChapterList(bookUrl: String): List<BookChapter>
+    fun getChapterList(bookUrl: String): List<BookChapter> = database.rows("BookChapter.getChapterList", bookUrl, read = Row::readBookChapter)
 
-    @Query("select * from chapters where bookUrl = :bookUrl and `index` >= :start and `index` <= :end order by `index`")
-    fun getChapterList(bookUrl: String, start: Int, end: Int): List<BookChapter>
+    fun getChapterList(bookUrl: String, start: Int, end: Int): List<BookChapter> = database.rows("BookChapter.getChapterListByBookUrlAndStartAndEnd", bookUrl, start, end, read = Row::readBookChapter)
 
-    @Query("select * from chapters where bookUrl = :bookUrl and `index` = :index")
-    fun getChapter(bookUrl: String, index: Int): BookChapter?
+    fun getChapter(bookUrl: String, index: Int): BookChapter? = database.first("BookChapter.getChapter", bookUrl, index, read = Row::readBookChapter)
 
-    @Query("select * from chapters where bookUrl = :bookUrl and `title` = :title")
-    fun getChapter(bookUrl: String, title: String): BookChapter?
+    fun getChapter(bookUrl: String, title: String): BookChapter? = database.first("BookChapter.getChapterByBookUrlAndTitle", bookUrl, title, read = Row::readBookChapter)
 
-    @Query("select count(url) from chapters where bookUrl = :bookUrl")
-    fun getChapterCount(bookUrl: String): Int
+    fun getChapterCount(bookUrl: String): Int = database.int("BookChapter.getChapterCount", bookUrl)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg bookChapter: BookChapter)
+    fun insert(vararg bookChapter: BookChapter) { database.batch("chapters.insert", bookChapter, ::bindBookChapter) }
 
-    @Update
-    fun update(vararg bookChapter: BookChapter)
+    fun update(vararg bookChapter: BookChapter) { database.batch("chapters.update", bookChapter, ::bindBookChapter) }
 
-    @Query("delete from chapters where bookUrl = :bookUrl")
-    fun delByBook(bookUrl: String)
+    fun delByBook(bookUrl: String) { database.execute("BookChapter.delByBook", bookUrl) }
 
-    @Query("""UPDATE chapters SET `end` = :duration WHERE bookUrl = :url
-        AND `index` = :index AND url = :key AND :duration >= 0""")
-    fun setAudioDuration(url: String, index: Int, key: String, duration: Long): Int
+    fun setAudioDuration(url: String, index: Int, key: String, duration: Long): Int = database.execute("BookChapter.setAudioDuration", duration, url, index, key, duration)
 
-    @Query("update chapters set wordCount = :wordCount where bookUrl = :bookUrl and url = :url")
-    fun upWordCount(bookUrl: String, url: String, wordCount: String)
+    fun upWordCount(bookUrl: String, url: String, wordCount: String) { database.execute("BookChapter.upWordCount", wordCount, bookUrl, url) }
 
 }

@@ -1,79 +1,37 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.SearchBook
 
-@Dao
 interface SearchBookDao {
+    val database: AppDatabase
 
-    @Query("select * from searchBooks where bookUrl = :bookUrl")
-    fun getSearchBook(bookUrl: String): SearchBook?
+    fun getSearchBook(bookUrl: String): SearchBook? = database.first("SearchBook.getSearchBook", bookUrl, read = Row::readSearchBook)
 
-    @Query("select * from searchBooks where name = :name and author = :author and origin in (select bookSourceUrl from book_sources) order by originOrder limit 1")
-    fun getFirstByNameAuthor(name: String, author: String): SearchBook?
+    fun getFirstByNameAuthor(name: String, author: String): SearchBook? = database.first("SearchBook.getFirstByNameAuthor", name, author, read = Row::readSearchBook)
 
-    @Query(
-        """select t1.name, t1.author, t1.origin, t1.originName, t1.coverUrl, t1.bookUrl, 
-        t1.type, t1.time, t1.intro, t1.kind, t1.latestChapterTitle, t1.tocUrl, t1.variable, 
-        t1.wordCount, t2.customOrder as originOrder, t1.chapterWordCountText, t1.respondTime, t1.chapterWordCount
-        from searchBooks as t1 inner join book_sources as t2 
-        on t1.origin = t2.bookSourceUrl 
-        where t1.name = :name and t1.author like '%'||:author||'%' 
-        and t2.enabled = 1 and t2.bookSourceGroup like '%'||:sourceGroup||'%'
-        order by t2.customOrder"""
-    )
-    fun changeSourceByGroup(name: String, author: String, sourceGroup: String): List<SearchBook>
+    fun changeSourceByGroup(name: String, author: String, sourceGroup: String): List<SearchBook> = database.rows("SearchBook.changeSourceByGroup", name, author, sourceGroup, read = Row::readSearchBook)
 
-    @Query(
-        """select t1.name, t1.author, t1.origin, t1.originName, t1.coverUrl, t1.bookUrl, 
-        t1.type, t1.time, t1.intro, t1.kind, t1.latestChapterTitle, t1.tocUrl, t1.variable, 
-        t1.wordCount, t2.customOrder as originOrder, t1.chapterWordCountText, t1.respondTime, t1.chapterWordCount
-        from searchBooks as t1 inner join book_sources as t2 
-        on t1.origin = t2.bookSourceUrl 
-        where t1.name = :name and t1.author like '%'||:author||'%'
-        and t2.bookSourceGroup like '%'||:sourceGroup||'%'
-        and (originName like '%'||:key||'%' or t1.latestChapterTitle like '%'||:key||'%')
-        and t2.enabled = 1 
-        order by t2.customOrder"""
-    )
     fun changeSourceSearch(
         name: String,
         author: String,
         key: String,
         sourceGroup: String
-    ): List<SearchBook>
+    ): List<SearchBook> = database.rows("SearchBook.changeSourceSearch", name, author, sourceGroup, key, key, read = Row::readSearchBook)
 
-    @Query(
-        """
-        select t1.name, t1.author, t1.origin, t1.originName, t1.coverUrl, t1.bookUrl, 
-        t1.type, t1.time, t1.intro, t1.kind, t1.latestChapterTitle, t1.tocUrl, t1.variable, 
-        t1.wordCount, t2.customOrder as originOrder, t1.chapterWordCountText, t1.respondTime, t1.chapterWordCount
-        from searchBooks as t1 inner join book_sources as t2 
-        on t1.origin = t2.bookSourceUrl 
-        where t1.name = :name and t1.author = :author and t1.coverUrl is not null and t1.coverUrl <> '' and t2.enabled = 1
-        order by t2.customOrder
-        """
-    )
-    fun getEnableHasCover(name: String, author: String): List<SearchBook>
+    fun getEnableHasCover(name: String, author: String): List<SearchBook> = database.rows("SearchBook.getEnableHasCover", name, author, read = Row::readSearchBook)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg searchBook: SearchBook): List<Long>
+    fun insert(vararg searchBook: SearchBook): List<Long> = database.batch("searchBooks.insert", searchBook, ::bindSearchBook)
 
-    @Query("delete from searchBooks where bookUrl = :url and origin = :origin and time = :time")
-    fun deleteCandidate(url: String, origin: String, time: Long)
+    fun deleteCandidate(url: String, origin: String, time: Long) { database.execute("SearchBook.deleteCandidate", url, origin, time) }
 
-    @Query("delete from searchBooks where name = :name and author = :author")
-    fun clear(name: String, author: String)
+    fun clear(name: String, author: String) { database.execute("SearchBook.clear", name, author) }
 
-    @Query("delete from searchBooks where time < :time")
-    fun clearExpired(time: Long)
+    fun clearExpired(time: Long) { database.execute("SearchBook.clearExpired", time) }
 
-    @Query("UPDATE searchBooks SET originOrder = :value WHERE origin = :key")
-    fun upOrder(key: String, value: Int)
+    fun upOrder(key: String, value: Int) { database.execute("SearchBook.upOrder", value, key) }
 
-    @Update
-    fun update(vararg searchBook: SearchBook)
+    fun update(vararg searchBook: SearchBook) { database.batch("searchBooks.update", searchBook, ::bindSearchBook) }
 
-    @Delete
-    fun delete(vararg searchBook: SearchBook)
+    fun delete(vararg searchBook: SearchBook) { database.batch("searchBooks.delete", searchBook) { arrayOf(it.bookUrl) } }
 }

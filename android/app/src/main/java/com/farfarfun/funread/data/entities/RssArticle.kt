@@ -1,16 +1,9 @@
 package com.farfarfun.funread.data.entities
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.Ignore
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
 
-@Entity(
-    tableName = "rssArticles",
-    primaryKeys = ["origin", "link"]
-)
 data class RssArticle(
     override var origin: String = "",
     var sort: String = "",
@@ -21,7 +14,6 @@ data class RssArticle(
     var description: String? = null,
     var content: String? = null,
     var image: String? = null,
-    @ColumnInfo(defaultValue = "默认分组")
     var group: String = "默认分组",
     var read: Boolean = false,
     override var variable: String? = null
@@ -35,7 +27,6 @@ data class RssArticle(
     }
 
     @delegate:Transient
-    @delegate:Ignore
     @IgnoredOnParcel
     override val variableMap: HashMap<String, String> by lazy {
         GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()

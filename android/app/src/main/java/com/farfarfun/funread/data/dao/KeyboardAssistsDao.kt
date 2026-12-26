@@ -1,34 +1,26 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.KeyboardAssist
 import kotlinx.coroutines.flow.Flow
 
-@Dao
 interface KeyboardAssistsDao {
+    val database: AppDatabase
 
-    @get:Query("select * from keyboardAssists order by serialNo")
-    val all: List<KeyboardAssist>
+    val all: List<KeyboardAssist> get() = database.rows("KeyboardAssists.all", read = Row::readKeyboardAssist)
 
-    @Query("select * from keyboardAssists where type = :type order by serialNo")
-    fun getByType(type: Int): List<KeyboardAssist>
+    fun getByType(type: Int): List<KeyboardAssist> = database.rows("KeyboardAssists.getByType", type, read = Row::readKeyboardAssist)
 
-    @get:Query("select * from keyboardAssists order by serialNo")
-    val flowAll: Flow<List<KeyboardAssist>>
+    val flowAll: Flow<List<KeyboardAssist>> get() = database.observe("keyboardAssists") { database.rows("KeyboardAssists.flowAll", read = Row::readKeyboardAssist) }
 
-    @Query("select * from keyboardAssists where type = :type order by serialNo")
-    fun flowByType(type: Int): Flow<List<KeyboardAssist>>
+    fun flowByType(type: Int): Flow<List<KeyboardAssist>> = database.observe("keyboardAssists") { database.rows("KeyboardAssists.flowByType", type, read = Row::readKeyboardAssist) }
 
-    @get:Query("select max(serialNo) from keyboardAssists order by serialNo")
-    val maxSerialNo: Int
+    val maxSerialNo: Int get() = database.int("KeyboardAssists.maxSerialNo")
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg keyboardAssist: KeyboardAssist)
+    fun insert(vararg keyboardAssist: KeyboardAssist) { database.batch("keyboardAssists.insert", keyboardAssist, ::bindKeyboardAssist) }
 
-    @Update
-    fun update(vararg keyboardAssist: KeyboardAssist)
+    fun update(vararg keyboardAssist: KeyboardAssist) { database.batch("keyboardAssists.update", keyboardAssist, ::bindKeyboardAssist) }
 
-    @Delete
-    fun delete(vararg keyboardAssist: KeyboardAssist)
+    fun delete(vararg keyboardAssist: KeyboardAssist) { database.batch("keyboardAssists.delete", keyboardAssist) { arrayOf(it.type, it.key) } }
 
 }

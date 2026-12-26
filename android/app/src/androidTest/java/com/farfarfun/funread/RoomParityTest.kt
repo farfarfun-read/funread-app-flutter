@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.content.ContentValues
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.RoomDatabase
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,7 +97,10 @@ class RoomParityTest {
     }
 
     private fun snapshot(name: String, seed: Boolean) = buildString {
-        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        val room = if (InstrumentationRegistry.getArguments().getString("roomPhase") == "original") {
+            val reference = AppDatabase::class.java.asSubclass(RoomDatabase::class.java)
+            checkNotNull(AppDatabase::class.java.cast(Room.databaseBuilder(context, reference, name).build()))
+        } else AppDatabase(context, name, false)
         try {
             val db = room.openHelper.writableDatabase
             assertEquals(75, db.version)
@@ -177,6 +181,7 @@ class RoomParityTest {
             val fresh = snapshot("fixture-new.db", true)
             File(context.filesDir, "room-fresh.txt").writeText(fresh)
             assertEquals(fresh, report)
+            verifyStore(context)
         }
     }
 }

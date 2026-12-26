@@ -2,10 +2,6 @@ package com.farfarfun.funread.data.entities
 
 import android.annotation.SuppressLint
 import android.os.Parcelable
-import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Ignore
-import androidx.room.Index
 import com.farfarfun.funread.api.RuleFiles
 import com.farfarfun.funread.api.readerTitle
 import com.farfarfun.funread.api.volumePlaceholder
@@ -19,18 +15,6 @@ import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
-@Entity(
-    tableName = "chapters",
-    primaryKeys = ["url", "bookUrl"],
-    indices = [(Index(value = ["bookUrl"], unique = false)),
-        (Index(value = ["bookUrl", "index"], unique = true))],
-    foreignKeys = [(ForeignKey(
-        entity = Book::class,
-        parentColumns = ["bookUrl"],
-        childColumns = ["bookUrl"],
-        onDelete = ForeignKey.CASCADE
-    ))]
-)    // 删除书籍时自动删除章节
 data class BookChapter(
     var url: String = "",               // 章节地址
     var title: String = "",             // 章节标题
@@ -51,13 +35,11 @@ data class BookChapter(
 ) : Parcelable, RuleDataInterface {
 
     @delegate:Transient
-    @delegate:Ignore
     @IgnoredOnParcel
     override val variableMap: HashMap<String, String> by lazy {
         GSON.fromJsonObject<HashMap<String, String>>(variable).getOrNull() ?: hashMapOf()
     }
 
-    @Ignore
     @IgnoredOnParcel
     var titleMD5: String? = null
 

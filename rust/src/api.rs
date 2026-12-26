@@ -8,6 +8,7 @@ pub(crate) mod cache;
 pub(crate) mod chapters;
 pub(crate) mod complete;
 pub(crate) mod content;
+mod database;
 mod dav;
 pub(crate) mod epub;
 pub(crate) mod epub_read;
@@ -72,7 +73,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         8 => return keyboard::edit(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
-        11 if bytes.is_empty() => serde_json::to_string(&DATABASE_OPEN),
+        11 if bytes.is_empty() => return database::catalog(),
         _ => return None,
     }
     .ok()

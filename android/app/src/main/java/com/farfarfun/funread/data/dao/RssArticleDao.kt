@@ -1,46 +1,30 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.RssArticle
 import kotlinx.coroutines.flow.Flow
 
-@Dao
 interface RssArticleDao {
+    val database: AppDatabase
 
-    @Query("select * from rssArticles where origin = :origin and link = :link")
-    fun get(origin: String, link: String): RssArticle?
+    fun get(origin: String, link: String): RssArticle? = database.first("RssArticle.get", origin, link, read = Row::readRssArticle)
 
-    @Query(
-        """select t1.link, t1.sort, t1.origin, t1.`order`, t1.title, t1.content, 
-            t1.description, t1.image, t1.`group`, t1.pubDate, t1.variable, ifNull(t2.read, 0) as read
-        from rssArticles as t1 left join rssReadRecords as t2
-        on t1.link = t2.record  where origin = :origin and sort = :sort
-        order by t1.`order` desc, t1.link"""
-    )
-    fun flowByOriginSort(origin: String, sort: String): Flow<List<RssArticle>>
+    fun flowByOriginSort(origin: String, sort: String): Flow<List<RssArticle>> = database.observe("rssArticles", "rssReadRecords") { database.rows("RssArticle.flowByOriginSort", origin, sort, read = Row::readRssArticle) }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg rssArticle: RssArticle)
+    fun insert(vararg rssArticle: RssArticle) { database.batch("rssArticles.insert", rssArticle, ::bindRssArticle) }
 
-    @Query("select * from rssArticles where origin = :origin and link in (:links)")
-    fun existing(origin: String, links: List<String>): List<RssArticle>
+    fun existing(origin: String, links: List<String>): List<RssArticle> = database.rows("RssArticle.existing", origin, *links.toTypedArray(), read = Row::readRssArticle)
 
-    @Query("select max(`order`) from rssArticles where origin = :origin and sort = :sort")
-    fun newestOrder(origin: String, sort: String): Long?
+    fun newestOrder(origin: String, sort: String): Long? = database.nullableLong("RssArticle.newestOrder", origin, sort)
 
-    @Query("delete from rssArticles where origin = :origin and sort = :sort")
-    fun deleteSort(origin: String, sort: String)
+    fun deleteSort(origin: String, sort: String) { database.execute("RssArticle.deleteSort", origin, sort) }
 
-    @Query("update rssArticles set description = :body, variable = :variable where origin = :origin and link = :link")
-    fun updateBody(origin: String, link: String, body: String, variable: String?)
+    fun updateBody(origin: String, link: String, body: String, variable: String?) { database.execute("RssArticle.updateBody", body, variable, origin, link) }
 
-    @Update
-    fun update(vararg rssArticle: RssArticle)
+    fun update(vararg rssArticle: RssArticle) { database.batch("rssArticles.update", rssArticle, ::bindRssArticle) }
 
-    @Query("update rssArticles set origin = :origin where origin = :oldOrigin")
-    fun updateOrigin(origin: String, oldOrigin: String)
+    fun updateOrigin(origin: String, oldOrigin: String) { database.execute("RssArticle.updateOrigin", origin, oldOrigin) }
 
-    @Query("delete from rssArticles where origin = :origin")
-    fun delete(origin: String)
+    fun delete(origin: String) { database.execute("RssArticle.delete", origin) }
 
 }

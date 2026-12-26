@@ -29,7 +29,7 @@ internal suspend fun clearUnusedBookCaches(before: Long) = withContext(IO) {
     val folders = BookHelp.cacheFolders(epub = false)
     val epubs = BookHelp.cacheFolders(epub = true)
     ensureActive()
-    // Serialize the ownership check and rename with Room writes. Delete large trees after commit.
+    // Serialize the ownership check and rename with SQLite writes. Delete large trees after commit.
     val discarded = mutableListOf<File>()
     val books = appDb.runInTransaction(Callable {
         val rows = appDb.bookDao.all

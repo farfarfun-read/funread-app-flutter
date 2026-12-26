@@ -35,7 +35,7 @@ internal fun saveBookEdit(original: Book, edit: BookEdit): Book {
         appDb.runInTransaction(Callable {
             val current = checkNotNull(editedBook(original.bookUrl)) { "书籍已删除" }
             val updated = current.withEdit(original, edit)
-            // Let Room reject duplicate names before changing any files.
+            // Let SQLite reject duplicate names before changing any files.
             appDb.bookDao.update(updated)
             val from = File(BookHelp.cachePath, current.getFolderNameNoCache())
             val destination = File(BookHelp.cachePath, updated.getFolderNameNoCache())

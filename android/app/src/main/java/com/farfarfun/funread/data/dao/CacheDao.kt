@@ -1,35 +1,21 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Cache
 
-@Dao
 interface CacheDao {
+    val database: AppDatabase
 
-    @Query("select * from caches where `key` = :key")
-    fun get(key: String): Cache?
+    fun get(key: String): Cache? = database.first("Cache.get", key, read = Row::readCache)
 
-    @Query("select value from caches where `key` = :key and (deadline = 0 or deadline > :now)")
-    fun get(key: String, now: Long): String?
+    fun get(key: String, now: Long): String? = database.text("Cache.getByKeyAndNow", key, now)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg cache: Cache)
+    fun insert(vararg cache: Cache) { database.batch("caches.insert", cache, ::bindCache) }
 
-    @Query("delete from caches where `key` = :key")
-    fun delete(key: String)
+    fun delete(key: String) { database.execute("Cache.delete", key) }
 
-    @Query(
-        """delete from caches where substr(`key`, 1, length(:key) + 3) = 'v_' || :key || '_'
-        or `key` = 'userInfo_' || :key
-        or `key` = 'loginHeader_' || :key
-        or `key` = 'sourceVariable_' || :key"""
-    )
-    fun deleteSourceVariables(key: String)
+    fun deleteSourceVariables(key: String) { database.execute("Cache.deleteSourceVariables", key, key, key, key, key) }
 
-    @Query("delete from caches where deadline > 0 and deadline < :now")
-    fun clearDeadline(now: Long)
+    fun clearDeadline(now: Long) { database.execute("Cache.clearDeadline", now) }
 
 }

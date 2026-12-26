@@ -2,7 +2,6 @@ plugins {
     alias libs.plugins.android.application
     alias libs.plugins.kotlin.android
     alias libs.plugins.kotlin.parcelize
-    alias libs.plugins.room
     alias libs.plugins.ksp
     id 'dev.flutter.flutter-gradle-plugin'
 }
@@ -108,16 +107,6 @@ android {
         }
     }
 
-    room {
-        schemaDirectory "$projectDir/schemas"
-    }
-    // 设定Room的KSP参数
-    ksp {
-        arg("room.incremental", "true")
-        arg("room.expandProjection", "true")
-        arg("room.generateKotlin", "false")
-    }
-
     compileOptions {
         // Flag to enable support for the new language APIs
         coreLibraryDesugaringEnabled = true
@@ -206,8 +195,8 @@ dependencies {
     implementation(libs.splitties.appctx)
     implementation(libs.splitties.systemservices)
 
-    implementation(libs.room.runtime)
-    ksp(libs.room.compiler)
+    implementation(libs.sqlite.framework)
+    androidTestImplementation(libs.room.runtime)
     androidTestImplementation(libs.room.testing)
 
     //liveEventBus

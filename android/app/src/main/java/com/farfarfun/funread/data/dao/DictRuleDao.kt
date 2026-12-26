@@ -1,38 +1,29 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.DictRule
 import kotlinx.coroutines.flow.Flow
 
 
-@Dao
 interface DictRuleDao {
+    val database: AppDatabase
 
-    @get:Query("select * from dictRules order by sortNumber")
-    val all: List<DictRule>
+    val all: List<DictRule> get() = database.rows("DictRule.all", read = Row::readDictRule)
 
-    @get:Query("select * from dictRules where enabled = 1 order by sortNumber")
-    val enabled: List<DictRule>
+    val enabled: List<DictRule> get() = database.rows("DictRule.enabled", read = Row::readDictRule)
 
-    @Query("select * from dictRules order by sortNumber")
-    fun flowAll(): Flow<List<DictRule>>
+    fun flowAll(): Flow<List<DictRule>> = database.observe("dictRules") { database.rows("DictRule.flowAll", read = Row::readDictRule) }
 
-    @Query("select * from dictRules where name = :name")
-    fun getByName(name: String): DictRule?
+    fun getByName(name: String): DictRule? = database.first("DictRule.getByName", name, read = Row::readDictRule)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg dictRule: DictRule)
+    fun insert(vararg dictRule: DictRule) { database.batch("dictRules.insert", dictRule, ::bindDictRule) }
 
-    @Query("UPDATE dictRules SET enabled = :value WHERE name = :name")
-    fun enable(name: String, value: Boolean)
+    fun enable(name: String, value: Boolean) { database.execute("DictRule.enable", value, name) }
 
-    @Query("UPDATE dictRules SET sortNumber = :value WHERE name = :name")
-    fun upOrder(name: String, value: Int)
+    fun upOrder(name: String, value: Int) { database.execute("DictRule.upOrder", value, name) }
 
-    @Query("UPDATE dictRules SET name = :name, urlRule = :url, showRule = :show WHERE name = :original")
-    fun edit(original: String, name: String, url: String, show: String)
+    fun edit(original: String, name: String, url: String, show: String) { database.execute("DictRule.edit", name, url, show, original) }
 
-    @Delete
-    fun delete(vararg dictRule: DictRule)
+    fun delete(vararg dictRule: DictRule) { database.batch("dictRules.delete", dictRule) { arrayOf(it.name) } }
 
 }

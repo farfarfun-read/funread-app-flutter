@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
+import androidx.room.RoomDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -34,7 +35,7 @@ class MigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
-        AppDatabase::class.java.canonicalName,
+        checkNotNull(AppDatabase::class.java.canonicalName),
         FrameworkSQLiteOpenHelperFactory()
     )
 
@@ -112,12 +113,13 @@ class MigrationTest {
             else -> null
         }
         val before = if (expected != null) snapshot(version) else null
-        val builder = Room.databaseBuilder(context, AppDatabase::class.java, name)
-        if (original) {
-            builder.fallbackToDestructiveMigrationFrom(false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        val room = if (original) {
+            val type = AppDatabase::class.java.asSubclass(RoomDatabase::class.java)
+            val builder = Room.databaseBuilder(context, type, name)
+                .fallbackToDestructiveMigrationFrom(false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
                 .addMigrations(*reference)
-        }
-        val room = builder.build()
+            checkNotNull(AppDatabase::class.java.cast(builder.build()))
+        } else AppDatabase(context, name, false)
         try {
             val db = try {
                 room.openHelper.writableDatabase

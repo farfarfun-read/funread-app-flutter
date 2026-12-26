@@ -1,12 +1,6 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.Dao
-import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.Update
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
@@ -17,310 +11,134 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-@Dao
 interface BookSourceDao {
+    val database: AppDatabase
 
-    @Query("select * from book_sources_part order by customOrder asc")
-    fun flowAll(): Flow<List<BookSourcePart>>
+    fun flowAll(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowAll", read = Row::readBookSourcePart) }
 
-    @Query(
-        """select bp.*
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
-        where b.bookSourceName like '%' || :searchKey || '%'
-        or b.bookSourceGroup like '%' || :searchKey || '%'
-        or b.bookSourceUrl like '%' || :searchKey || '%'
-        or b.bookSourceComment like '%' || :searchKey || '%' 
-        order by b.customOrder asc"""
-    )
-    fun flowSearch(searchKey: String): Flow<List<BookSourcePart>>
+    fun flowSearch(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources 
-        where bookSourceName like '%' || :searchKey || '%'
-        or bookSourceGroup like '%' || :searchKey || '%'
-        or bookSourceUrl like '%' || :searchKey || '%'
-        or bookSourceComment like '%' || :searchKey || '%' 
-        order by customOrder asc"""
-    )
-    fun search(searchKey: String): List<BookSource>
+    fun search(searchKey: String): List<BookSource> = database.rows("BookSource.search", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSource)
 
-    @Query(
-        """select bp.*
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
-        where b.enabled = 1 
-        and (b.bookSourceName like '%' || :searchKey || '%' 
-        or b.bookSourceGroup like '%' || :searchKey || '%' 
-        or b.bookSourceUrl like '%' || :searchKey || '%'  
-        or b.bookSourceComment like '%' || :searchKey || '%')
-        order by b.customOrder asc"""
-    )
-    fun flowSearchEnabled(searchKey: String): Flow<List<BookSourcePart>>
+    fun flowSearchEnabled(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowSearchEnabled", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources_part 
-        where bookSourceGroup = :searchKey
-        or bookSourceGroup like :searchKey || ',%' 
-        or bookSourceGroup like  '%,' || :searchKey
-        or bookSourceGroup like  '%,' || :searchKey || ',%' 
-        order by customOrder asc"""
-    )
-    fun flowGroupSearch(searchKey: String): Flow<List<BookSourcePart>>
+    fun flowGroupSearch(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowGroupSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources 
-        where bookSourceGroup = :searchKey
-        or bookSourceGroup like :searchKey || ',%' 
-        or bookSourceGroup like  '%,' || :searchKey
-        or bookSourceGroup like  '%,' || :searchKey || ',%' 
-        order by customOrder asc"""
-    )
-    fun groupSearch(searchKey: String): List<BookSource>
+    fun groupSearch(searchKey: String): List<BookSource> = database.rows("BookSource.groupSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSource)
 
-    @Query("select * from book_sources_part where enabled = 1 order by customOrder asc")
-    fun flowEnabled(): Flow<List<BookSourcePart>>
+    fun flowEnabled(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowEnabled", read = Row::readBookSourcePart) }
 
-    @Query("select * from book_sources_part where enabled = 0 order by customOrder asc")
-    fun flowDisabled(): Flow<List<BookSourcePart>>
+    fun flowDisabled(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabled", read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources_part 
-        where enabledExplore = 1 and hasExploreUrl = 1 order by customOrder asc"""
-    )
-    fun flowExplore(): Flow<List<BookSourcePart>>
+    fun flowExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowExplore", read = Row::readBookSourcePart) }
 
-    @Query("select * from book_sources_part where hasLoginUrl = 1 order by customOrder asc")
-    fun flowLogin(): Flow<List<BookSourcePart>>
+    fun flowLogin(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowLogin", read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources_part 
-        where bookSourceGroup is null or bookSourceGroup = '' or bookSourceGroup like '%未分组%'
-        order by customOrder asc"""
-    )
-    fun flowNoGroup(): Flow<List<BookSourcePart>>
+    fun flowNoGroup(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowNoGroup", read = Row::readBookSourcePart) }
 
-    @Query("select * from book_sources_part where enabledExplore = 1 order by customOrder asc")
-    fun flowEnabledExplore(): Flow<List<BookSourcePart>>
+    fun flowEnabledExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowEnabledExplore", read = Row::readBookSourcePart) }
 
-    @Query("select * from book_sources_part where enabledExplore = 0 order by customOrder asc")
-    fun flowDisabledExplore(): Flow<List<BookSourcePart>>
+    fun flowDisabledExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabledExplore", read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources_part 
-        where enabledExplore = 1 
-        and hasExploreUrl = 1 
-        and (bookSourceGroup like '%' || :key || '%' 
-            or bookSourceName like '%' || :key || '%') 
-        order by customOrder asc"""
-    )
-    fun flowExplore(key: String): Flow<List<BookSourcePart>>
+    fun flowExplore(key: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowExploreByKey", key, key, read = Row::readBookSourcePart) }
 
-    @Query(
-        """select * from book_sources_part 
-        where enabledExplore = 1 
-        and hasExploreUrl = 1 
-        and (bookSourceGroup = :key
-            or bookSourceGroup like :key || ',%' 
-            or bookSourceGroup like  '%,' || :key
-            or bookSourceGroup like  '%,' || :key || ',%') 
-        order by customOrder asc"""
-    )
-    fun flowGroupExplore(key: String): Flow<List<BookSourcePart>>
+    fun flowGroupExplore(key: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowGroupExplore", key, key, key, key, read = Row::readBookSourcePart) }
 
-    @Query("select distinct bookSourceGroup from book_sources where trim(bookSourceGroup) <> ''")
-    fun flowGroupsUnProcessed(): Flow<List<String>>
+    fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowGroupsUnProcessed", read = Row::text) }
 
-    @Query(
-        """select distinct bookSourceGroup from book_sources 
-        where enabled = 1 and trim(bookSourceGroup) <> ''"""
-    )
-    fun flowEnabledGroupsUnProcessed(): Flow<List<String>>
+    fun flowEnabledGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowEnabledGroupsUnProcessed", read = Row::text) }
 
-    @Query(
-        """select distinct bookSourceGroup from book_sources 
-        where enabledExplore = 1 
-        and trim(exploreUrl) <> '' 
-        and trim(bookSourceGroup) <> ''
-        order by customOrder"""
-    )
-    fun flowExploreGroupsUnProcessed(): Flow<List<String>>
+    fun flowExploreGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowExploreGroupsUnProcessed", read = Row::text) }
 
-    @Query(
-        """select * from book_sources 
-        where bookSourceGroup like '%' || :group || '%' order by customOrder asc"""
-    )
-    fun getByGroup(group: String): List<BookSource>
+    fun getByGroup(group: String): List<BookSource> = database.rows("BookSource.getByGroup", group, read = Row::readBookSource)
 
-    @Query(
-        """select * from book_sources 
-        where enabled = 1 
-        and (bookSourceGroup = :group
-            or bookSourceGroup like :group || ',%' 
-            or bookSourceGroup like  '%,' || :group
-            or bookSourceGroup like  '%,' || :group || ',%')
-        order by customOrder asc"""
-    )
-    fun getEnabledByGroup(group: String): List<BookSource>
+    fun getEnabledByGroup(group: String): List<BookSource> = database.rows("BookSource.getEnabledByGroup", group, group, group, group, read = Row::readBookSource)
 
-    @Query(
-        """select * from book_sources_part 
-        where enabled = 1 
-        and (bookSourceGroup = :group
-            or bookSourceGroup like :group || ',%' 
-            or bookSourceGroup like  '%,' || :group
-            or bookSourceGroup like  '%,' || :group || ',%')
-        order by customOrder asc"""
-    )
-    fun getEnabledPartByGroup(group: String): List<BookSourcePart>
+    fun getEnabledPartByGroup(group: String): List<BookSourcePart> = database.rows("BookSource.getEnabledPartByGroup", group, group, group, group, read = Row::readBookSourcePart)
 
-    @Query(
-        """select * from book_sources 
-        where bookUrlPattern != 'NONE' and bookSourceType = :type order by customOrder asc"""
-    )
-    fun getEnabledByType(type: Int): List<BookSource>
+    fun getEnabledByType(type: Int): List<BookSource> = database.rows("BookSource.getEnabledByType", type, read = Row::readBookSource)
 
-    @Query("select * from book_sources where enabled = 1 and bookSourceUrl = :baseUrl")
-    fun getBookSourceAddBook(baseUrl: String): BookSource?
+    fun getBookSourceAddBook(baseUrl: String): BookSource? = database.first("BookSource.getBookSourceAddBook", baseUrl, read = Row::readBookSource)
 
-    @get:Query(
-        """select bp.* 
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl
-        where b.enabled = 1 
-        and trim(b.bookUrlPattern) <> '' 
-        and trim(b.bookUrlPattern) <> 'NONE' 
-        order by b.customOrder"""
-    )
-    val hasBookUrlPattern: List<BookSourcePart>
+    val hasBookUrlPattern: List<BookSourcePart> get() = database.rows("BookSource.hasBookUrlPattern", read = Row::readBookSourcePart)
 
-    @get:Query("select * from book_sources where bookSourceGroup is null or bookSourceGroup = ''")
-    val noGroup: List<BookSource>
+    val noGroup: List<BookSource> get() = database.rows("BookSource.noGroup", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources order by customOrder asc")
-    val all: List<BookSource>
+    val all: List<BookSource> get() = database.rows("BookSource.all", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources_part order by customOrder asc")
-    val allPart: List<BookSourcePart>
+    val allPart: List<BookSourcePart> get() = database.rows("BookSource.allPart", read = Row::readBookSourcePart)
 
-    @get:Query("select * from book_sources where enabled = 1 order by customOrder")
-    val allEnabled: List<BookSource>
+    val allEnabled: List<BookSource> get() = database.rows("BookSource.allEnabled", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources_part where enabled = 1 order by customOrder asc")
-    val allEnabledPart: List<BookSourcePart>
+    val allEnabledPart: List<BookSourcePart> get() = database.rows("BookSource.allEnabledPart", read = Row::readBookSourcePart)
 
-    @get:Query("select * from book_sources where enabled = 0 order by customOrder")
-    val allDisabled: List<BookSource>
+    val allDisabled: List<BookSource> get() = database.rows("BookSource.allDisabled", read = Row::readBookSource)
 
-    @get:Query(
-        """select * from book_sources 
-        where bookSourceGroup is null or bookSourceGroup = '' or bookSourceGroup like '%未分组%'"""
-    )
-    val allNoGroup: List<BookSource>
+    val allNoGroup: List<BookSource> get() = database.rows("BookSource.allNoGroup", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources where enabledExplore = 1 order by customOrder")
-    val allEnabledExplore: List<BookSource>
+    val allEnabledExplore: List<BookSource> get() = database.rows("BookSource.allEnabledExplore", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources where enabledExplore = 0 order by customOrder")
-    val allDisabledExplore: List<BookSource>
+    val allDisabledExplore: List<BookSource> get() = database.rows("BookSource.allDisabledExplore", read = Row::readBookSource)
 
-    @get:Query("select * from book_sources where loginUrl is not null and loginUrl != ''")
-    val allLogin: List<BookSource>
+    val allLogin: List<BookSource> get() = database.rows("BookSource.allLogin", read = Row::readBookSource)
 
-    @get:Query(
-        """select bp.*
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
-        where b.enabled = 1 and b.bookSourceType = 0 order by b.customOrder"""
-    )
-    val allTextEnabledPart: List<BookSourcePart>
+    val allTextEnabledPart: List<BookSourcePart> get() = database.rows("BookSource.allTextEnabledPart", read = Row::readBookSourcePart)
 
-    @get:Query(
-        """select distinct bookSourceGroup from book_sources 
-        where trim(bookSourceGroup) <> ''"""
-    )
-    val allGroupsUnProcessed: List<String>
+    val allGroupsUnProcessed: List<String> get() = database.rows("BookSource.allGroupsUnProcessed", read = Row::text)
 
-    @get:Query(
-        """select distinct bookSourceGroup from book_sources 
-        where enabled = 1 and trim(bookSourceGroup) <> ''"""
-    )
-    val allEnabledGroupsUnProcessed: List<String>
+    val allEnabledGroupsUnProcessed: List<String> get() = database.rows("BookSource.allEnabledGroupsUnProcessed", read = Row::text)
 
-    @Query("select * from book_sources where bookSourceUrl = :key")
-    fun getBookSource(key: String): BookSource?
+    fun getBookSource(key: String): BookSource? = database.first("BookSource.getBookSource", key, read = Row::readBookSource)
 
-    @Query("select * from book_sources_part where bookSourceUrl = :key")
-    fun getBookSourcePart(key: String): BookSourcePart?
+    fun getBookSourcePart(key: String): BookSourcePart? = database.first("BookSource.getBookSourcePart", key, read = Row::readBookSourcePart)
 
-    @Query("select * from book_sources_part where bookSourceUrl in (:urls)")
-    fun getBookSourceParts(urls: List<String>): List<BookSourcePart>
+    fun getBookSourceParts(urls: List<String>): List<BookSourcePart> = database.rows("BookSource.getBookSourceParts", *urls.toTypedArray(), read = Row::readBookSourcePart)
 
-    @Query("select count(*) from book_sources")
-    fun allCount(): Int
+    fun allCount(): Int = database.int("BookSource.allCount")
 
-    @Query("SELECT EXISTS(select 1 from book_sources where bookSourceUrl = :key)")
-    fun has(key: String): Boolean
+    fun has(key: String): Boolean = database.boolean("BookSource.has", key)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg bookSource: BookSource)
+    fun insert(vararg bookSource: BookSource) { database.batch("book_sources.insert", bookSource, ::bindBookSource) }
 
-    @Update
-    fun update(vararg bookSource: BookSource)
+    fun update(vararg bookSource: BookSource) { database.batch("book_sources.update", bookSource, ::bindBookSource) }
 
-    @Delete
-    fun delete(vararg bookSource: BookSource)
+    fun delete(vararg bookSource: BookSource) { database.batch("book_sources.delete", bookSource) { arrayOf(it.bookSourceUrl) } }
 
-    @Query("delete from book_sources where bookSourceUrl = :key")
-    fun delete(key: String)
+    fun delete(key: String) { database.execute("BookSource.delete", key) }
 
-    @Transaction
-    fun delete(bookSources: List<BookSourcePart>) {
+    fun delete(bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
         for (bs in bookSources) {
             delete(bs.bookSourceUrl)
         }
     }
 
-    @get:Query("select min(customOrder) from book_sources")
-    val minOrder: Int
+    val minOrder: Int get() = database.int("BookSource.minOrder")
 
-    @get:Query("select max(customOrder) from book_sources")
-    val maxOrder: Int
+    val maxOrder: Int get() = database.int("BookSource.maxOrder")
 
-    @get:Query(
-        """select exists (select 1 
-        from book_sources group by customOrder having count(customOrder) > 1)"""
-    )
-    val hasDuplicateOrder: Boolean
+    val hasDuplicateOrder: Boolean get() = database.boolean("BookSource.hasDuplicateOrder")
 
-    @Query("""update book_sources set bookSourceGroup = :groups, bookSourceComment = :notes,
-        respondTime = :elapsed where bookSourceUrl = :url""")
-    fun saveValidation(url: String, groups: String?, notes: String?, elapsed: Long)
+    fun saveValidation(url: String, groups: String?, notes: String?, elapsed: Long) { database.execute("BookSource.saveValidation", groups, notes, elapsed, url) }
 
-    @Query("update book_sources set enabled = :enable where bookSourceUrl = :bookSourceUrl")
-    fun enable(bookSourceUrl: String, enable: Boolean)
+    fun enable(bookSourceUrl: String, enable: Boolean) { database.execute("BookSource.enable", enable, bookSourceUrl) }
 
-    @Transaction
-    fun enable(enable: Boolean, bookSources: List<BookSourcePart>) {
+    fun enable(enable: Boolean, bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
         for (bs in bookSources) {
             enable(bs.bookSourceUrl, enable)
         }
     }
 
-    @Query("update book_sources set enabledExplore = :enable where bookSourceUrl = :bookSourceUrl")
-    fun enableExplore(bookSourceUrl: String, enable: Boolean)
+    fun enableExplore(bookSourceUrl: String, enable: Boolean) { database.execute("BookSource.enableExplore", enable, bookSourceUrl) }
 
-    @Transaction
-    fun enableExplore(enable: Boolean, bookSources: List<BookSourcePart>) {
+    fun enableExplore(enable: Boolean, bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
         for (bs in bookSources) {
             enableExplore(bs.bookSourceUrl, enable)
         }
     }
 
-    @Query(
-        """update book_sources 
-        set customOrder = :customOrder where bookSourceUrl = :bookSourceUrl"""
-    )
-    fun upOrder(bookSourceUrl: String, customOrder: Int)
+    fun upOrder(bookSourceUrl: String, customOrder: Int) { database.execute("BookSource.upOrder", customOrder, bookSourceUrl) }
 
-    @Transaction
-    fun upOrder(bookSources: List<BookSourcePart>) {
+    fun upOrder(bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
         for (bs in bookSources) {
             upOrder(bs.bookSourceUrl, bs.customOrder)
         }
@@ -330,14 +148,9 @@ interface BookSourceDao {
         upOrder(bookSource.bookSourceUrl, bookSource.customOrder)
     }
 
-    @Query(
-        """update book_sources 
-        set bookSourceGroup = :bookSourceGroup where bookSourceUrl = :bookSourceUrl"""
-    )
-    fun upGroup(bookSourceUrl: String, bookSourceGroup: String)
+    fun upGroup(bookSourceUrl: String, bookSourceGroup: String) { database.execute("BookSource.upGroup", bookSourceGroup, bookSourceUrl) }
 
-    @Transaction
-    fun upGroup(bookSources: List<BookSourcePart>) {
+    fun upGroup(bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
         for (bs in bookSources) {
             bs.bookSourceGroup?.let { upGroup(bs.bookSourceUrl, it) }
         }

@@ -2,27 +2,19 @@ package com.farfarfun.funread.data.entities
 
 import android.content.Context
 import android.os.Parcelable
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.farfarfun.funread.R
 import com.farfarfun.funread.help.config.AppConfig
 import kotlinx.parcelize.Parcelize
 
 @Suppress("ConstPropertyName")
 @Parcelize
-@Entity(tableName = "book_groups")
 data class BookGroup(
-    @PrimaryKey
     val groupId: Long = 0b1,
     var groupName: String = "",
     var cover: String? = null,
     var order: Int = 0,
-    @ColumnInfo(defaultValue = "1")
     var enableRefresh: Boolean = true,
-    @ColumnInfo(defaultValue = "1")
     var show: Boolean = true,
-    @ColumnInfo(defaultValue = "-1")
     var bookSort: Int = -1
 ) : Parcelable {
 

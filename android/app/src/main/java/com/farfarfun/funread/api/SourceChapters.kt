@@ -97,7 +97,7 @@ internal class SourceChapter(private val book: Book, private val chapter: BookCh
             }
             if (!request.currentSource()) throw CancellationException("书源已变更")
         }
-        // Check the revision under the Room transaction for each write, including title-only fetches.
+        // Check the revision under the SQLite transaction for each write, including title-only fetches.
         val edit = rename
         edit?.rename(chapter.title, ::verify)
         if (save) ChapterCache(book, chapter).downloaded(content, ::verify)

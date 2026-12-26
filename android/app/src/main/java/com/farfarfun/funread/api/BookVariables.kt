@@ -40,7 +40,7 @@ private val pending = mutableSetOf<ContentVariables>()
 
 internal fun Book.contentVariables() = active.get()?.takeIf { it.owner === this }
 
-// Called by both shelf edits and chapter requests under the Room write transaction.
+// Called by both shelf edits and chapter requests under the SQLite write transaction.
 // A changed file-backed key may have no JSON entry before or after a write.
 internal fun Book.markVariableChanges(keys: Collection<String>) {
     synchronized(pending) {

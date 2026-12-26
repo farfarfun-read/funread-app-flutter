@@ -23,7 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 
-/** Cache identity follows the stored directory. Always enter Room before taking the write lock. */
+/** Cache identity follows the stored directory. Always enter SQLite before taking the write lock. */
 internal class ChapterCache(private val book: Book, private val chapter: BookChapter) {
     private fun file(suffix: String = "nb") =
         File(File(BookHelp.cachePath, book.getFolderName()), chapter.getFileName(suffix))

@@ -1,11 +1,7 @@
 package com.farfarfun.funread.data.entities
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "ruleSubs")
 data class RuleSub(
-    @PrimaryKey
     val id: Long = System.currentTimeMillis(),
     var name: String = "",
     var url: String = "",

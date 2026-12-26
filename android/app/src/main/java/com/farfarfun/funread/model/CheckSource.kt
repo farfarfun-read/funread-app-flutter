@@ -19,7 +19,7 @@ internal enum class SourceCheck {
 
     fun update(source: BookSource, search: Boolean, passed: Boolean): Boolean {
         val names = groups(search, passed)
-        // Each removal rebuilds the JVM HashSet, which affects group order in Room.
+        // Each removal rebuilds the JVM HashSet, which affects group order in SQLite.
         if (passed) names.split(',').forEach { source.removeGroup(it) } else source.addGroup(names)
         return passed
     }

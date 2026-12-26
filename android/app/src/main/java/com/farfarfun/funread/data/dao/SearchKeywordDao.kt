@@ -1,38 +1,29 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.SearchKeyword
 import kotlinx.coroutines.flow.Flow
 
 
-@Dao
 interface SearchKeywordDao {
+    val database: AppDatabase
 
-    @get:Query("SELECT * FROM search_keywords")
-    val all: List<SearchKeyword>
+    val all: List<SearchKeyword> get() = database.rows("SearchKeyword.all", read = Row::readSearchKeyword)
 
-    @Query("SELECT * FROM search_keywords ORDER BY usage DESC")
-    fun flowByUsage(): Flow<List<SearchKeyword>>
+    fun flowByUsage(): Flow<List<SearchKeyword>> = database.observe("search_keywords") { database.rows("SearchKeyword.flowByUsage", read = Row::readSearchKeyword) }
 
-    @Query("SELECT * FROM search_keywords ORDER BY lastUseTime DESC")
-    fun flowByTime(): Flow<List<SearchKeyword>>
+    fun flowByTime(): Flow<List<SearchKeyword>> = database.observe("search_keywords") { database.rows("SearchKeyword.flowByTime", read = Row::readSearchKeyword) }
 
-    @Query("SELECT * FROM search_keywords where word like '%'||:key||'%' ORDER BY usage DESC")
-    fun flowSearch(key: String): Flow<List<SearchKeyword>>
+    fun flowSearch(key: String): Flow<List<SearchKeyword>> = database.observe("search_keywords") { database.rows("SearchKeyword.flowSearch", key, read = Row::readSearchKeyword) }
 
-    @Query("select * from search_keywords where word = :key")
-    fun get(key: String): SearchKeyword?
+    fun get(key: String): SearchKeyword? = database.first("SearchKeyword.get", key, read = Row::readSearchKeyword)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg keywords: SearchKeyword)
+    fun insert(vararg keywords: SearchKeyword) { database.batch("search_keywords.insert", keywords, ::bindSearchKeyword) }
 
-    @Update
-    fun update(vararg keywords: SearchKeyword)
+    fun update(vararg keywords: SearchKeyword) { database.batch("search_keywords.update", keywords, ::bindSearchKeyword) }
 
-    @Delete
-    fun delete(vararg keywords: SearchKeyword)
+    fun delete(vararg keywords: SearchKeyword) { database.batch("search_keywords.delete", keywords) { arrayOf(it.word) } }
 
-    @Query("DELETE FROM search_keywords")
-    fun deleteAll()
+    fun deleteAll() { database.execute("SearchKeyword.deleteAll") }
 
 }

@@ -189,7 +189,11 @@ class ShelfHost : ReaderTab() {
         observeEvent<String>(EventBus.UP_BOOKSHELF) { key ->
             if (books.any { it.bookUrl == key }) publish()
         }
-        visibleShelfGroups().observe(this, ::upGroup)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                visibleShelfGroups().collect { upGroup(it) }
+            }
+        }
         upSort()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {

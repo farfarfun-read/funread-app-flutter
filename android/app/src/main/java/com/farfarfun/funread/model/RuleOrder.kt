@@ -13,7 +13,7 @@ internal fun <T> filteredTieOrders(rows: List<T>, from: Int, to: Int, getOrder: 
 }
 
 internal fun <T> renumberOrders(rows: List<T>, changes: Map<T, Int>): IntArray {
-    // Resolve filtered overrides by entity key against the full, current Room order.
+    // Resolve filtered overrides by entity key against the full, current SQLite order.
     val overrides = IntArray(rows.size * 2)
     rows.forEachIndexed { index, row ->
         changes[row]?.let {

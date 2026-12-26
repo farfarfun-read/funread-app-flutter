@@ -1,36 +1,27 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.RuleSub
 import kotlinx.coroutines.flow.Flow
 
-@Dao
 interface RuleSubDao {
+    val database: AppDatabase
 
-    @get:Query("select * from ruleSubs order by customOrder")
-    val all: List<RuleSub>
+    val all: List<RuleSub> get() = database.rows("RuleSub.all", read = Row::readRuleSub)
 
-    @Query("select * from ruleSubs order by customOrder")
-    fun flowAll(): Flow<List<RuleSub>>
+    fun flowAll(): Flow<List<RuleSub>> = database.observe("ruleSubs") { database.rows("RuleSub.flowAll", read = Row::readRuleSub) }
 
-    @get:Query("select coalesce(max(customOrder), 0) from ruleSubs")
-    val maxOrder: Int
+    val maxOrder: Int get() = database.int("RuleSub.maxOrder")
 
-    @Query("select * from ruleSubs where url = :url")
-    fun findByUrl(url: String): RuleSub?
+    fun findByUrl(url: String): RuleSub? = database.first("RuleSub.findByUrl", url, read = Row::readRuleSub)
 
-    @Query("select * from ruleSubs where id = :id")
-    fun get(id: Long): RuleSub?
+    fun get(id: Long): RuleSub? = database.first("RuleSub.get", id, read = Row::readRuleSub)
 
-    @Query("update ruleSubs set customOrder = :order where id = :id")
-    fun upOrder(id: Long, order: Int)
+    fun upOrder(id: Long, order: Int) { database.execute("RuleSub.upOrder", order, id) }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg ruleSub: RuleSub)
+    fun insert(vararg ruleSub: RuleSub) { database.batch("ruleSubs.insert", ruleSub, ::bindRuleSub) }
 
-    @Delete
-    fun delete(vararg ruleSub: RuleSub)
+    fun delete(vararg ruleSub: RuleSub) { database.batch("ruleSubs.delete", ruleSub) { arrayOf(it.id) } }
 
-    @Update
-    fun update(vararg ruleSub: RuleSub)
+    fun update(vararg ruleSub: RuleSub) { database.batch("ruleSubs.update", ruleSub, ::bindRuleSub) }
 }

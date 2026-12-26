@@ -1,51 +1,37 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.RssStar
 import kotlinx.coroutines.flow.Flow
 
-@Dao
 interface RssStarDao {
+    val database: AppDatabase
 
-    @get:Query("select * from rssStars order by starTime desc")
-    val all: List<RssStar>
+    val all: List<RssStar> get() = database.rows("RssStar.all", read = Row::readRssStar)
 
-    @Query("select `group` from rssStars group by `group` order by `group`")
-    fun flowGroups(): Flow<List<String>>
+    fun flowGroups(): Flow<List<String>> = database.observe("rssStars") { database.rows("RssStar.flowGroups", read = Row::text) }
 
-    @Query("select * from rssStars where `group` = :group order by starTime desc")
-    fun flowByGroup(group: String): Flow<List<RssStar>>
+    fun flowByGroup(group: String): Flow<List<RssStar>> = database.observe("rssStars") { database.rows("RssStar.flowByGroup", group, read = Row::readRssStar) }
 
-    @Query("select * from rssStars where origin = :origin and link = :link")
-    fun get(origin: String, link: String): RssStar?
+    fun get(origin: String, link: String): RssStar? = database.first("RssStar.get", origin, link, read = Row::readRssStar)
 
-    @Query("select * from rssStars order by starTime desc")
-    fun liveAll(): Flow<List<RssStar>>
+    fun liveAll(): Flow<List<RssStar>> = database.observe("rssStars") { database.rows("RssStar.liveAll", read = Row::readRssStar) }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg rssStar: RssStar)
+    fun insert(vararg rssStar: RssStar) { database.batch("rssStars.insert", rssStar, ::bindRssStar) }
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun addIfAbsent(star: RssStar)
+    fun addIfAbsent(star: RssStar) { database.batch("rssStars.insertIgnore", arrayOf(star), ::bindRssStar) }
 
-    @Query("update rssStars set title = :title, `group` = :group, starTime = :time where origin = :origin and link = :link")
-    fun edit(origin: String, link: String, title: String, group: String, time: Long): Int
+    fun edit(origin: String, link: String, title: String, group: String, time: Long): Int = database.execute("RssStar.edit", title, group, time, origin, link)
 
-    @Query("update rssStars set description = :body, variable = coalesce(:variable, variable) where origin = :origin and link = :link")
-    fun updateBody(origin: String, link: String, body: String, variable: String?)
+    fun updateBody(origin: String, link: String, body: String, variable: String?) { database.execute("RssStar.updateBody", body, variable, origin, link) }
 
-    @Query("update rssStars set origin = :origin where origin = :oldOrigin")
-    fun updateOrigin(origin: String, oldOrigin: String)
+    fun updateOrigin(origin: String, oldOrigin: String) { database.execute("RssStar.updateOrigin", origin, oldOrigin) }
 
-    @Query("delete from rssStars where origin = :origin")
-    fun delete(origin: String)
+    fun delete(origin: String) { database.execute("RssStar.delete", origin) }
 
-    @Query("delete from rssStars where origin = :origin and link = :link")
-    fun delete(origin: String, link: String)
+    fun delete(origin: String, link: String) { database.execute("RssStar.deleteByOriginAndLink", origin, link) }
 
-    @Query("delete from rssStars where `group` = :group")
-    fun deleteByGroup(group: String)
+    fun deleteByGroup(group: String) { database.execute("RssStar.deleteByGroup", group) }
 
-    @Query("delete from rssStars")
-    fun deleteAll()
+    fun deleteAll() { database.execute("RssStar.deleteAll") }
 }

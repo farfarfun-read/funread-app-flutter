@@ -1,55 +1,31 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.data.entities.ReadRecordShow
 
-@Dao
 interface ReadRecordDao {
+    val database: AppDatabase
 
-    @get:Query("select * from readRecord")
-    val all: List<ReadRecord>
+    val all: List<ReadRecord> get() = database.rows("ReadRecord.all", read = Row::readReadRecord)
 
-    @get:Query(
-        """
-        select bookName, sum(readTime) as readTime, max(lastRead) as lastRead 
-        from readRecord 
-        group by bookName 
-        order by bookName collate localized"""
-    )
-    val allShow: List<ReadRecordShow>
+    val allShow: List<ReadRecordShow> get() = database.rows("ReadRecord.allShow", read = Row::readReadRecordShow)
 
-    @get:Query("select sum(readTime) from readRecord")
-    val allTime: Long
+    val allTime: Long get() = database.long("ReadRecord.allTime")
 
-    @Query(
-        """
-        select bookName, sum(readTime) as readTime, max(lastRead) as lastRead 
-        from readRecord 
-        where bookName like '%' || :searchKey || '%'
-        group by bookName 
-        order by bookName collate localized"""
-    )
-    fun search(searchKey: String): List<ReadRecordShow>
+    fun search(searchKey: String): List<ReadRecordShow> = database.rows("ReadRecord.search", searchKey, read = Row::readReadRecordShow)
 
-    @Query("select sum(readTime) from readRecord where bookName = :bookName")
-    fun getReadTime(bookName: String): Long?
+    fun getReadTime(bookName: String): Long? = database.nullableLong("ReadRecord.getReadTime", bookName)
 
-    @Query("select readTime from readRecord where deviceId = :androidId and bookName = :bookName")
-    fun getReadTime(androidId: String, bookName: String): Long?
+    fun getReadTime(androidId: String, bookName: String): Long? = database.nullableLong("ReadRecord.getReadTimeByAndroidIdAndBookName", androidId, bookName)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg readRecord: ReadRecord)
+    fun insert(vararg readRecord: ReadRecord) { database.batch("readRecord.insert", readRecord, ::bindReadRecord) }
 
-    @Update
-    fun update(vararg record: ReadRecord)
+    fun update(vararg record: ReadRecord) { database.batch("readRecord.update", record, ::bindReadRecord) }
 
-    @Delete
-    fun delete(vararg record: ReadRecord)
+    fun delete(vararg record: ReadRecord) { database.batch("readRecord.delete", record) { arrayOf(it.deviceId, it.bookName) } }
 
-    @Query("delete from readRecord")
-    fun clear()
+    fun clear() { database.execute("ReadRecord.clear") }
 
-    @Query("delete from readRecord where bookName = :bookName")
-    fun deleteByName(bookName: String)
+    fun deleteByName(bookName: String) { database.execute("ReadRecord.deleteByName", bookName) }
 }

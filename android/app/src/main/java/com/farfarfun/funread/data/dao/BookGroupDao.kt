@@ -1,94 +1,40 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.lifecycle.LiveData
-import androidx.room.Dao
-import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Update
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.help.book.unusedGroup
 import kotlinx.coroutines.flow.Flow
 
-// A user group occupies one bit. The sign bit is a valid group, unlike negative built-in ids.
-internal const val USER_GROUP_SQL = "(groupId > 0 OR groupId = ${Long.MIN_VALUE})"
-internal const val GROUP_MASK_SQL = "SELECT COALESCE(sum(groupId), 0) FROM book_groups WHERE $USER_GROUP_SQL"
-
-@Dao
 interface BookGroupDao {
+    val database: AppDatabase
 
-    @Query("select * from book_groups where groupId = :id")
-    fun getByID(id: Long): BookGroup?
+    fun getByID(id: Long): BookGroup? = database.first("BookGroup.getByID", id, read = Row::readBookGroup)
 
-    @Query("select * from book_groups where groupName = :groupName")
-    fun getByName(groupName: String): BookGroup?
+    fun getByName(groupName: String): BookGroup? = database.first("BookGroup.getByName", groupName, read = Row::readBookGroup)
 
-    @Query("SELECT * FROM book_groups ORDER BY `order`")
-    fun flowAll(): Flow<List<BookGroup>>
+    fun flowAll(): Flow<List<BookGroup>> = database.observe("book_groups") { database.rows("BookGroup.flowAll", read = Row::readBookGroup) }
 
-    @get:Query(
-        """
-        with const(sumGroupId) as ($GROUP_MASK_SQL)
-        SELECT book_groups.* FROM book_groups join const 
-        where show > 0 
-        and (
-            ($USER_GROUP_SQL and exists (select 1 from books where (`group` & book_groups.groupId) != 0))
-            or groupId = -1
-            or (groupId = -2 and exists (select 1 from books where type & ${BookType.local} > 0))
-            or (groupId = -3 and exists (select 1 from books where type & ${BookType.audio} > 0))
-            or (groupId = -11 and exists (select 1 from books where type & ${BookType.updateError} > 0))
-            or (groupId = -4 
-                and exists (
-                    select 1 from books 
-                    where type & ${BookType.audio} = 0
-                    and type & ${BookType.local} = 0
-                    and const.sumGroupId & `group` = 0
-                )
-            )
-            or (groupId = -5
-                and exists (
-                    select 1 from books 
-                    where type & ${BookType.audio} = 0
-                    and type & ${BookType.local} > 0
-                    and const.sumGroupId & `group` = 0
-                )
-            )
-        )
-        ORDER BY `order`"""
-    )
-    val show: LiveData<List<BookGroup>>
+    val show: Flow<List<BookGroup>> get() = database.observe("books", "book_groups") { database.rows("BookGroup.show", read = Row::readBookGroup) }
 
-    @Query("SELECT * FROM book_groups where $USER_GROUP_SQL ORDER BY `order`")
-    fun flowSelect(): Flow<List<BookGroup>>
+    fun flowSelect(): Flow<List<BookGroup>> = database.observe("book_groups") { database.rows("BookGroup.flowSelect", read = Row::readBookGroup) }
 
-    @get:Query(GROUP_MASK_SQL)
-    val idsSum: Long
+    val idsSum: Long get() = database.long("BookGroup.idsSum")
 
-    @get:Query("SELECT MAX(`order`) FROM book_groups where $USER_GROUP_SQL")
-    val maxOrder: Int
+    val maxOrder: Int get() = database.int("BookGroup.maxOrder")
 
-    @get:Query("SELECT * FROM book_groups ORDER BY `order`")
-    val all: List<BookGroup>
+    val all: List<BookGroup> get() = database.rows("BookGroup.all", read = Row::readBookGroup)
 
-    @get:Query("select count(*) < 64 from book_groups where $USER_GROUP_SQL")
-    val canAddGroup: Boolean
+    val canAddGroup: Boolean get() = database.boolean("BookGroup.canAddGroup")
 
-    @Query("update book_groups set show = 1 where groupId = :groupId")
-    fun enableGroup(groupId: Long)
+    fun enableGroup(groupId: Long) { database.execute("BookGroup.enableGroup", groupId) }
 
-    @Query("select groupName from book_groups where $USER_GROUP_SQL and (groupId & :id) != 0")
-    fun getGroupNames(id: Long): List<String>
+    fun getGroupNames(id: Long): List<String> = database.rows("BookGroup.getGroupNames", id, read = Row::text)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg bookGroup: BookGroup)
+    fun insert(vararg bookGroup: BookGroup) { database.batch("book_groups.insert", bookGroup, ::bindBookGroup) }
 
-    @Update
-    fun update(vararg bookGroup: BookGroup)
+    fun update(vararg bookGroup: BookGroup) { database.batch("book_groups.update", bookGroup, ::bindBookGroup) }
 
-    @Delete
-    fun delete(vararg bookGroup: BookGroup)
+    fun delete(vararg bookGroup: BookGroup) { database.batch("book_groups.delete", bookGroup) { arrayOf(it.groupId) } }
 
     fun isInRules(id: Long): Boolean {
         if (id < 0) {

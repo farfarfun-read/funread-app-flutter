@@ -1654,13 +1654,18 @@ class UpgradeParityTest {
                         } else {
                             clickLabel(context.getString(R.string.action_save))
                         }
+                        // v1.3.1 closes the cache file before updating the chapter row.
+                        val count = com.farfarfun.funread.utils.StringUtils.wordCountFormat(modified.length)
                         val until = SystemClock.elapsedRealtime() + 10000
-                        while (BookHelp.getContent(saved, chapter) != modified && SystemClock.elapsedRealtime() < until) {
-                            SystemClock.sleep(100)
-                        }
+                        fun committed() = BookHelp.getContent(saved, chapter) == modified &&
+                            appDb.bookChapterDao.getChapter(url, 0)?.wordCount == count
+                        while (!committed() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
                         assertEquals(modified, BookHelp.getContent(saved, chapter))
+                        assertEquals(count, appDb.bookChapterDao.getChapter(url, 0)?.wordCount)
                     } finally {
                         BookHelp.saveText(saved, chapter, text)
+                        assertEquals(com.farfarfun.funread.utils.StringUtils.wordCountFormat(text.length),
+                            appDb.bookChapterDao.getChapter(url, 0)?.wordCount)
                     }
                 }
             }

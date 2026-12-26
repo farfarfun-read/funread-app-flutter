@@ -1,21 +1,17 @@
 package com.farfarfun.funread.data.dao
 
-import androidx.room.*
+import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.RssReadRecord
 
-@Dao
 interface RssReadRecordDao {
+    val database: AppDatabase
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertRecord(vararg rssReadRecord: RssReadRecord)
+    fun insertRecord(vararg rssReadRecord: RssReadRecord) { database.batch("rssReadRecords.insertIgnore", rssReadRecord, ::bindRssReadRecord) }
 
-    @Query("select * from rssReadRecords order by readTime desc")
-    fun getRecords(): List<RssReadRecord>
+    fun getRecords(): List<RssReadRecord> = database.rows("RssReadRecord.getRecords", read = Row::readRssReadRecord)
 
-    @get:Query("select count(1) from rssReadRecords")
-    val countRecords: Int
+    val countRecords: Int get() = database.int("RssReadRecord.countRecords")
 
-    @Query("delete from rssReadRecords")
-    fun deleteAllRecord()
+    fun deleteAllRecord() { database.execute("RssReadRecord.deleteAllRecord") }
 
 }

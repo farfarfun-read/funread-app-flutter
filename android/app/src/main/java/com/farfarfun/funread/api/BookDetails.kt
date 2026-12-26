@@ -33,7 +33,7 @@ internal enum class DetailWrite { Save, Preview, Add }
 internal const val SWITCH_SOURCE = 3
 private const val MOVE_URL = 4
 
-// Both keys are read under the same Room transaction as the write.
+// Both keys are read under the same SQLite transaction as the write.
 internal fun Book.checkTarget(action: Int, owner: Book?, previous: Book? = null): Boolean {
     val occupied = appDb.bookDao.has(bookUrl)
     return when (NativeCore.bookTarget(action, previous?.bookUrl, bookUrl, occupied,

@@ -1,8 +1,6 @@
 package com.farfarfun.funread.data.entities
 
 import android.os.Parcelable
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import kotlinx.parcelize.Parcelize
@@ -12,9 +10,7 @@ import org.json.JSONObject
  * 服务器
  */
 @Parcelize
-@Entity(tableName = "servers")
 data class Server(
-    @PrimaryKey
     var id: Long = System.currentTimeMillis(),
     var name: String = "",
     var type: TYPE = TYPE.WEBDAV,

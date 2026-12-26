@@ -216,8 +216,7 @@ fun <T> Flow<T>.flowWithLifecycleAndDatabaseChange(
     table: String
 ): Flow<T> = callbackFlow {
     var update = 0
-    val channel = appDb.invalidationTracker
-        .createFlow(table)
+    val channel = appDb.changes(table)
         .conflate()
         .onEach { update++ }
         .produceIn(this)
@@ -240,8 +239,7 @@ fun <T> Flow<T>.flowWithLifecycleAndDatabaseChangeFirst(
 ): Flow<T> = callbackFlow {
     var update = 0
     val isActive = lifecycle.currentState.isAtLeast(minActiveState)
-    val channel = appDb.invalidationTracker
-        .createFlow(table, emitInitialState = isActive)
+    val channel = appDb.changes(table, emitInitialState = isActive)
         .conflate()
         .onEach { update++ }
         .produceIn(this)

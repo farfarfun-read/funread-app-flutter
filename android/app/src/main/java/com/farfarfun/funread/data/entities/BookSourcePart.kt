@@ -1,7 +1,6 @@
 package com.farfarfun.funread.data.entities
 
 import com.farfarfun.funread.model.editGroups
-import androidx.room.DatabaseView
 import com.farfarfun.funread.api.editedBookSource
 
 
@@ -14,13 +13,6 @@ interface SortableBookSource {
     val respondTime: Long
 }
 
-@DatabaseView(
-    """select bookSourceUrl, bookSourceName, bookSourceGroup, customOrder, enabled, enabledExplore, 
-    (loginUrl is not null and trim(loginUrl) <> '') hasLoginUrl, lastUpdateTime, respondTime, weight, 
-    (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl 
-    from book_sources""",
-    viewName = "book_sources_part"
-)
 data class BookSourcePart(
     // 地址，包括 http/https
     override var bookSourceUrl: String = "",
