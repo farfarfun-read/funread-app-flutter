@@ -603,7 +603,8 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onCancelSelect() = textActionMenu.dismiss()
 
     override fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean {
-        return binding.readView.onTouchEvent(event)
+        val surface = supportFragmentManager.findFragmentById(R.id.read_view)
+        return surface?.view?.dispatchTouchEvent(event) == true
     }
 
     /**

@@ -154,6 +154,12 @@ androidComponents {
     }
 }
 
+tasks.withType(Test).configureEach {
+    testLogging {
+        exceptionFormat = "full"
+    }
+}
+
 dependencies {
     coreLibraryDesugaring(libs.desugar)
     testImplementation(libs.quick.chinese.transfer.core)

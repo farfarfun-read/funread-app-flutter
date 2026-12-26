@@ -105,6 +105,30 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 pendingNotice = null
                 reader?.invalidate()
             }
+            "press", "select", "dragTurn", "dragScroll", "release" -> {
+                val reader = reader ?: return null
+                val args = call.arguments as List<*>
+                fun point(index: Int) = (args[index] as Number).toFloat()
+                when (call.method) {
+                    "press" -> reader.press(point(0), point(1))
+                    "select" -> reader.selectText(point(0), point(1))
+                    "dragTurn" -> (reader.pageDelegate as? HorizontalPageDelegate)?.drag(
+                        args[0] as Int, point(1), point(2), point(3), point(4))
+                    "dragScroll" -> (reader.pageDelegate as? ScrollPageDelegate)?.drag(
+                        args[0] as Int, args[1] == true, args[2] == true)
+                    "release" -> when (val delegate = reader.pageDelegate) {
+                        is HorizontalPageDelegate -> delegate.release()
+                        is ScrollPageDelegate -> delegate.release(args[0] as Int, args[1] as Int)
+                    }
+                }
+            }
+            "hold" -> {
+                reader?.onLongPress()
+                return reader?.isTextSelected == true
+            }
+            "tap" -> reader?.onSingleTapUp()
+            "selectionMenu" -> reader?.callBack?.showTextActionMenu()
+            "cancelGesture" -> reader?.autoPager?.resume()
             "scroll" -> {
                 val args = call.arguments as List<*>
                 (reader?.pageDelegate as? ScrollPageDelegate)?.advance(
@@ -198,6 +222,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             imageIds.clear()
         }
         val frame = pageFrame(text, visible).toMutableMap()
+        frame["input"] = reader.input()
         frame["handles"] = listOf(text.startHandle, text.endHandle).mapIndexedNotNull { index, rect ->
             if (rect == null) return@mapIndexedNotNull null
             val label = getString(if (index == 0) R.string.select_start else R.string.select_end)

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.read.page
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.view.View
@@ -15,9 +14,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.api.Touch
-import com.farfarfun.funread.api.TouchEvent
-import com.farfarfun.funread.api.handle
 import com.farfarfun.funread.api.tapAction
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.ReadAloud
@@ -65,38 +61,20 @@ class ReadView(context: Context, attrs: AttributeSet) :
         private set
     internal var nextPage: TurnPage? = null
         private set
-    val defaultAnimationSpeed = 300
-    private var touch = Touch.IGNORE
-
-    //起始点
-    var startX: Float = 0f
-    var startY: Float = 0f
-
-    //上一个触碰点
-    var lastX: Float = 0f
-    var lastY: Float = 0f
-
-    //触碰点
-    var touchX: Float = 0f
-    var touchY: Float = 0f
-
-    //是否停止动画动作
+    internal var mode = PageAnim.noAnim
+        private set
+    var startX = 0f
+    var startY = 0f
+    var touchX = 0f
+    var touchY = 0f
     var isAbortAnim = false
-
-    //长按
-    private val longPressTimeout = 600L
-    private val longPressRunnable = Runnable {
-        if (touch.handle(TouchEvent.TIMEOUT, 0f, 0f, slopSquare, isTextSelected, false) == Touch.HOLD) {
-            touch = Touch.HOLD
-            onLongPress()
-        }
-    }
     var isTextSelected = false
     private val initialTextPos = TextPos(0, 0, 0)
 
-    private val slopSquare by lazy { ViewConfiguration.get(context).scaledTouchSlop }
-    private var pageSlopSquare: Int = slopSquare
-    var pageSlopSquare2: Int = pageSlopSquare * pageSlopSquare
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var pageThreshold = 0
+    internal fun input() = listOf(mode, touchSlop, pageThreshold, isTextSelected)
+
     private val boundary by lazy { BreakIterator.getWordInstance(Locale.getDefault()) }
     private val upProgressThrottle = throttle(200) { post { upProgress() } }
     internal val pageNotice = PageNotice(this)
@@ -125,73 +103,23 @@ class ReadView(context: Context, attrs: AttributeSet) :
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
         child !== curPage && super.drawChild(canvas, child, drawingTime)
 
-    private var draggingHandle = false
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            draggingHandle = isTextSelected && (curPage.startHandle?.contains(ev.x, ev.y) == true ||
-                curPage.endHandle?.contains(ev.x, ev.y) == true)
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            event.action != MotionEvent.ACTION_UP && event.action != MotionEvent.ACTION_CANCEL) {
+            val bottom = rootWindowInsets?.getInsetsIgnoringVisibility(
+                WindowInsets.Type.mandatorySystemGestures())?.bottom ?: 0
+            val height = activity?.windowManager?.currentWindowMetrics?.bounds?.height()
+            if (height != null && event.y > height - bottom) return true
         }
-        return !draggingHandle
+        if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
+            callBack.screenOffTimerStart()
+        }
+        return super.dispatchTouchEvent(event)
     }
 
-    /**
-     * 触摸事件
-     */
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val insets = this.rootWindowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.mandatorySystemGestures()
-            )
-            val height = activity?.windowManager?.currentWindowMetrics?.bounds?.height()
-            if (height != null) {
-                if (event.y > height.minus(insets.bottom)
-                    && event.action != MotionEvent.ACTION_UP
-                    && event.action != MotionEvent.ACTION_CANCEL
-                ) {
-                    return true
-                }
-            }
-        }
-
-        val input = when (event.actionMasked) {
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
-                pageDelegate?.onTouch(event)
-                return true
-            }
-            MotionEvent.ACTION_DOWN -> TouchEvent.DOWN
-            MotionEvent.ACTION_MOVE -> TouchEvent.MOVE
-            MotionEvent.ACTION_UP -> TouchEvent.UP
-            MotionEvent.ACTION_CANCEL -> TouchEvent.CANCEL
-            else -> return true
-        }
-        if (input == TouchEvent.DOWN || input == TouchEvent.UP) callBack.screenOffTimerStart()
-        if (input != TouchEvent.MOVE) removeCallbacks(longPressRunnable)
-        val action = touch.handle(input, event.x - startX, event.y - startY, slopSquare,
-            isTextSelected, pageDelegate?.isMoved == true)
-        if (action == Touch.IGNORE) return true
-        touch = action
-        when (action) {
-            Touch.PRESS, Touch.CLEAR -> {
-                if (action == Touch.CLEAR) cancelSelect()
-                postDelayed(longPressRunnable, longPressTimeout)
-                pageDelegate?.onTouch(event)
-                pageDelegate?.onDown()
-                setStartPoint(event.x, event.y, false)
-            }
-            Touch.MOVE, Touch.SELECT -> {
-                removeCallbacks(longPressRunnable)
-                if (action == Touch.SELECT) selectText(event.x, event.y)
-                else pageDelegate?.onTouch(event)
-            }
-            Touch.TAP -> if (!curPage.onClick(startX, startY)) onSingleTapUp()
-            Touch.MENU -> callBack.showTextActionMenu()
-            Touch.RELEASE -> pageDelegate?.onTouch(event)
-            else -> Unit
-        }
-        if (input == TouchEvent.CANCEL) autoPager.resume()
-        return true
+    internal fun press(x: Float, y: Float) {
+        cancelSelect()
+        pageDelegate?.press(x, y)
     }
 
     fun cancelSelect(clearSearchResult: Boolean = false) {
@@ -208,42 +136,17 @@ class ReadView(context: Context, attrs: AttributeSet) :
         curPage.upStatusBar()
     }
 
-    /**
-     * 保存开始位置
-     */
-    fun setStartPoint(x: Float, y: Float, invalidate: Boolean = true) {
+    internal fun setStartPoint(x: Float, y: Float) {
         startX = x
         startY = y
-        lastX = x
-        lastY = y
         touchX = x
         touchY = y
-
-        if (invalidate) {
-            invalidate()
-        }
-    }
-
-    /**
-     * 保存当前位置
-     */
-    fun setTouchPoint(x: Float, y: Float, invalidate: Boolean = true) {
-        lastX = touchX
-        lastY = touchY
-        touchX = x
-        touchY = y
-        if (invalidate) {
-            invalidate()
-        }
-        pageDelegate?.onScroll()
-        val offset = touchY - lastY
-        touchY -= offset - offset.toInt()
     }
 
     /**
      * 长按选择
      */
-    private fun onLongPress() {
+    internal fun onLongPress() {
         kotlin.runCatching {
             curPage.longPress(startX, startY) { textPos: TextPos ->
                 isTextSelected = true
@@ -259,8 +162,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
     /**
      * 单击
      */
-    private fun onSingleTapUp() {
-        if (isTextSelected) return
+    internal fun onSingleTapUp() {
+        if (isTextSelected || curPage.onClick(startX, startY)) return
         val action = tapAction(startX, startY, width, height, isAbortAnim, BaseReadAloudService.isPlay())
         when (action) {
             0 -> {
@@ -268,8 +171,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 callBack.showActionMenu()
             }
 
-            1 -> pageDelegate?.nextPageByAnim(defaultAnimationSpeed)
-            2 -> pageDelegate?.prevPageByAnim(defaultAnimationSpeed)
+            1 -> pageDelegate?.nextPageByAnim(300)
+            2 -> pageDelegate?.prevPageByAnim(300)
             3 -> ReadBook.moveToNextChapter(true)
             4 -> ReadBook.moveToPrevChapter(upContent = true, toLast = false)
             5 -> ReadAloud.prevParagraph(context)
@@ -292,7 +195,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     /**
      * 选择文本
      */
-    private fun selectText(x: Float, y: Float) {
+    internal fun selectText(x: Float, y: Float) {
         curPage.selectText(x, y) { textPos ->
             val compare = initialTextPos.compare(textPos)
             when {
@@ -344,7 +247,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 更新翻页动画
      */
     fun upPageAnim() {
-        val mode = ReadBook.pageAnim()
+        mode = ReadBook.pageAnim()
         if (isScroll != (mode == PageAnim.scrollPageAnim)) autoPager.reset()
         isScroll = mode == PageAnim.scrollPageAnim
         ChapterProvider.upLayout()
@@ -386,9 +289,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 更新滑动距离
      */
     fun upPageSlopSquare() {
-        val pageTouchSlop = AppConfig.pageTouchSlop
-        this.pageSlopSquare = if (pageTouchSlop == 0) slopSquare else pageTouchSlop
-        pageSlopSquare2 = this.pageSlopSquare * this.pageSlopSquare
+        val slop = AppConfig.pageTouchSlop.takeUnless { it == 0 } ?: touchSlop
+        pageThreshold = slop * slop
+        invalidate()
     }
 
     /**
@@ -437,21 +340,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
         return curPage.getReadAloudPos()
     }
 
-    fun onScrollAnimStart() {
-        autoPager.pause()
-    }
-
-    fun onScrollAnimStop() {
-        autoPager.resume()
-    }
-
     fun onPageChange() = runOnUI {
         autoPager.reset()
         postInvalidateOnAnimation()
-    }
-
-    fun isLongScreenShot(): Boolean {
-        return curPage.longScreenshot
     }
 
     override fun onLayoutPageCompleted(index: Int, page: TextPage) {

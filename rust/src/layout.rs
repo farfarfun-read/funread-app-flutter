@@ -265,6 +265,38 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerFling(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn funread_reader_touch(
+    previous: i32,
+    event: i32,
+    dx: f32,
+    dy: f32,
+    slop: i32,
+    selected: bool,
+    dragged: bool,
+) -> i32 {
+    page_motion::touch(previous, event, [dx, dy], slop, selected, dragged) as i32
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_horizontal_drag(
+    sx: f32,
+    sy: f32,
+    x: f32,
+    y: f32,
+    pointers: i32,
+    threshold: i32,
+    direction: i32,
+    last: f32,
+) -> i32 {
+    page_motion::horizontal_drag([sx, sy], [x, y], pointers, threshold, direction, last)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_page_drag(x: f32, y: f32, threshold: i32) -> bool {
+    page_motion::drag(x, y, threshold)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn funread_fling_pixels(time: f32, distance: i32) -> i32 {
     page_motion::fling_pixels(time, distance)
 }

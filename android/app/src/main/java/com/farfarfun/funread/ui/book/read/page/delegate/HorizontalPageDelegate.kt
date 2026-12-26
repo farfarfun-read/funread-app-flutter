@@ -1,10 +1,8 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
-import android.view.MotionEvent
 import com.farfarfun.funread.api.turnDuration
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.api.horizontalDrag
 import com.farfarfun.funread.api.turnDelta
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
@@ -16,36 +14,12 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
     private var cornerY = 1
     private var release: List<Number>? = null
 
-    override fun onTouch(event: MotionEvent) {
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                abortAnim()
-                if (simulation) updateCorner(event.x, event.y, PageDirection.NONE)
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                onScroll(event)
-                if (simulation) readView.touchY =
-                    NativeCore.curlTouchY(viewHeight, startY, touchY, mDirection.ordinal)
-            }
-
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
-                if (mDirection != PageDirection.NONE) onAnimStart(readView.defaultAnimationSpeed)
-            }
-        }
+    override fun press(x: Float, y: Float) {
+        super.press(x, y)
+        if (simulation) updateCorner(x, y, PageDirection.NONE)
     }
 
-    private fun onScroll(event: MotionEvent) {
-        if (isMoved && mDirection == PageDirection.NONE) return
-        var x = 0f
-        var y = 0f
-        for (i in 0 until event.pointerCount) {
-            x += event.getX(i)
-            y += event.getY(i)
-        }
-        val drag = horizontalDrag(startX, startY, x, y, event.pointerCount, readView.pageSlopSquare2,
-            mDirection.ordinal, if (isMoved) lastX else event.x)
-        if (drag == 0) return
+    internal fun drag(drag: Int, sx: Float, sy: Float, x: Float, y: Float) {
         if (!isMoved) {
             isMoved = true
             if (drag < 0) {
@@ -55,11 +29,18 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
                 if (!hasNext()) return
                 setDirection(PageDirection.NEXT)
             }
-            readView.setStartPoint(event.x, event.y, false)
+            readView.setStartPoint(sx, sy)
         }
+        if (mDirection == PageDirection.NONE) return
         isCancel = drag == -2 || drag == 2
         isRunning = true
-        readView.setTouchPoint(x, y)
+        readView.touchX = x
+        readView.touchY = if (simulation) NativeCore.curlTouchY(viewHeight, startY, y, mDirection.ordinal) else y
+        readView.invalidate()
+    }
+
+    internal fun release() {
+        if (mDirection != PageDirection.NONE) onAnimStart(300)
     }
 
     override fun setDirection(direction: PageDirection) {
@@ -142,7 +123,7 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
             startY > viewHeight / 2 -> viewHeight.toFloat() * 0.9f
             else -> 1f
         }
-        readView.setStartPoint(viewWidth.toFloat() * 0.9f, y, false)
+        readView.setStartPoint(viewWidth.toFloat() * 0.9f, y)
         onAnimStart(animationSpeed)
     }
 
@@ -151,7 +132,7 @@ class HorizontalPageDelegate(readView: ReadView, val mode: Int) : PageDelegate(r
         isCancel = false
         if (!hasPrev()) return
         setDirection(PageDirection.PREV)
-        readView.setStartPoint(0f, viewHeight.toFloat(), false)
+        readView.setStartPoint(0f, viewHeight.toFloat())
         onAnimStart(animationSpeed)
     }
 }

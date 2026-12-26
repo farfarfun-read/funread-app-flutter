@@ -36,6 +36,7 @@ import android.graphics.Canvas
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import android.os.Bundle
 import com.farfarfun.funread.model.NativeCore
+import android.view.MotionEvent
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -1149,6 +1150,52 @@ class UpgradeParityTest {
             check(prefs.edit().putBoolean("volumeKeyPage", false).putBoolean("keyPageOnLongPress", false)
                 .putString("prevKeyCodes", "24,93").putString("nextKeyCodes", "93").commit())
             // Both lists contain PAGE_DOWN. The first binding wins, even over the default.
+            if (phase == "upgrade") {
+                // Send a real touch through Flutter, then verify the hardware turn shares its position.
+                fun swipe(start: Float, end: Float, expected: Int) {
+                    scenario.onActivity { activity ->
+                        val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
+                        val time = SystemClock.uptimeMillis() - 120
+                        fun touch(action: Int, step: Int) {
+                            val x = view.width * (start + (end - start) * step / 4f)
+                            val finger = MotionEvent.PointerProperties().apply {
+                                id = 0
+                                toolType = MotionEvent.TOOL_TYPE_FINGER
+                            }
+                            val point = MotionEvent.PointerCoords().apply {
+                                this.x = x
+                                y = view.height / 2f
+                                pressure = 1f
+                                size = 1f
+                            }
+                            val event = MotionEvent.obtain(time, time + step * 30, action, 1,
+                                arrayOf(finger), arrayOf(point), 0, 0, 1f, 1f, 0, 0,
+                                android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+                            try {
+                                check(view.dispatchTouchEvent(event))
+                            } finally {
+                                event.recycle()
+                            }
+                        }
+                        touch(MotionEvent.ACTION_DOWN, 0)
+                        for (i in 1..3) touch(MotionEvent.ACTION_MOVE, i)
+                        touch(MotionEvent.ACTION_UP, 4)
+                    }
+                    val until = SystemClock.elapsedRealtime() + 5000
+                    while (SystemClock.elapsedRealtime() < until) {
+                        var settled = false
+                        scenario.onActivity {
+                            val view = checkNotNull(it.findViewById<ReadView>(R.id.read_view))
+                            settled = view.pageDelegate?.isRunning == false && ReadBook.durChapterPos == expected
+                        }
+                        if (settled) return
+                        SystemClock.sleep(40)
+                    }
+                    error("Touch turn expected $expected but reached ${ReadBook.durChapterPos}")
+                }
+                swipe(.2f, .8f, 0)
+                swipe(.8f, .2f, second)
+            }
             press(KeyEvent.KEYCODE_PAGE_DOWN, 1, second)
             press(KeyEvent.KEYCODE_PAGE_DOWN, 0, 0)
             press(KeyEvent.KEYCODE_SPACE, 0, second)

@@ -133,7 +133,7 @@ class RuleParityTest {
             var warnings = 0
             assertEquals(fallback?.toList(), decodeRuleMap(json)?.toList())
             assertEquals((strict ?: fallback)?.toList(), decodeRuleMap(json) { warnings++ }?.toList())
-            assertEquals(if (strict == null && fallback != null) 1 else 0, warnings)
+            assertEquals(json, if (strict == null && fallback != null) 1 else 0, warnings)
         }
     }
 

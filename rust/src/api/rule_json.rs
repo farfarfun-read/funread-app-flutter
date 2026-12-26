@@ -78,6 +78,10 @@ impl<'a> Reader<'a> {
         while let Some((&c, rest)) = self.rest.split_first() {
             self.rest = rest;
             if c == quote {
+                // Preserve lone units for scripts, but the strict syntax check rejects them.
+                if !self.lenient {
+                    self.lenient = char::decode_utf16(text.iter().copied()).any(|c| c.is_err());
+                }
                 return Some(text);
             }
             self.lenient |= c < 32;
@@ -463,6 +467,15 @@ mod tests {
             "{a:[1}",
         ] {
             assert!(fields(source).is_none(), "{source}");
+        }
+    }
+
+    #[test]
+    fn unpaired_surrogates_warn_even_inside_nested_strings() {
+        let (_, warn) = read(&units(r#"{"k":["\ud83d\ude00"]}"#)).unwrap();
+        assert!(!warn);
+        for input in [r#"{"k":["\ud800"]}"#, r#"{"method":"\udc00"}"#] {
+            assert!(read(&units(input)).unwrap().1);
         }
     }
 

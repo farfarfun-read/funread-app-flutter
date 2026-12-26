@@ -3,8 +3,6 @@ package com.farfarfun.funread.ui.book.read.page.delegate
 import android.view.ViewConfiguration
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.turnDuration
-import android.view.MotionEvent
-import android.view.VelocityTracker
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.api.scrollOffset
@@ -14,20 +12,14 @@ import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 
 class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
-    // 滑动追踪的时间
-    private val velocityDuration = 1000
-
-    //速度追踪器
-    private val mVelocity: VelocityTracker = VelocityTracker.obtain()
-
     var noAnim: Boolean = false
 
     internal var motion: List<Any>? = null
         private set
-    private var origin = 0
+    private var lastOffset = 0
 
     private fun startMotion(duration: Int, distance: Int, fling: Boolean) {
-        origin = touchY.toInt()
+        lastOffset = 0
         motion = listOf(++PageDelegate.sequence, duration, distance, fling)
         isRunning = true
         isStarted = true
@@ -36,71 +28,25 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
     internal fun advance(id: Long, offset: Int, done: Boolean) {
         if (motion?.first() != id) return
-        readView.setTouchPoint(0f, (origin + offset).toFloat(), false)
+        curPage.scroll(offset - lastOffset)
+        lastOffset = offset
         if (done && isStarted) finish()
     }
 
-    override fun onTouch(event: MotionEvent) {
-        //在多点触控时，事件不走ACTION_DOWN分支而产生的特殊事件处理
-        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            //当多个手指同时按下的情况，将最后一个按下的手指的坐标设置为起始坐标，所以只有最后一个手指的滑动事件被处理
-            readView.setStartPoint(
-                event.getX(event.pointerCount - 1),
-                event.getY(event.pointerCount - 1),
-                false
-            )
-        } else if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
-            //当多个手指同时按下的情况，当抬起一个手指时，起始坐标恢复为第一次按下的手指的坐标
-            readView.setStartPoint(event.x, event.y, false)
-            return
-        }
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                abortAnim()
-                mVelocity.clear()
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                onScroll(event)
-            }
-
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
-                readView.onScrollAnimStart()
-                val result = checkNotNull(NativeCore.readerFling(touchY.toInt(), mVelocity.yVelocity.toInt(),
-                    viewHeight, readView.resources.displayMetrics.density, ViewConfiguration.getScrollFriction()))
-                startMotion(result[0], result[1], true)
-            }
-        }
+    internal fun drag(delta: Int, first: Boolean, moved: Boolean) {
+        if (!first || curPage.longScreenshot) curPage.scroll(delta)
+        isRunning = moved
     }
 
-    override fun onScroll() {
-        curPage.scroll((touchY - lastY).toInt())
-    }
-
-    private fun onScroll(event: MotionEvent) {
-        mVelocity.addMovement(event)
-        mVelocity.computeCurrentVelocity(velocityDuration)
-        //取最后添加(即最新的)一个触摸点来计算滚动位置
-        //多点触控时即最后按下的手指产生的事件点
-        val pointX = event.getX(event.pointerCount - 1)
-        val pointY = event.getY(event.pointerCount - 1)
-        if (isMoved || readView.isLongScreenShot()) {
-            readView.setTouchPoint(pointX, pointY, false)
-        }
-        if (!isMoved) {
-            isMoved = pastPageSlop(pointX, pointY)
-            if (isMoved) {
-                readView.setStartPoint(event.x, event.y, false)
-            }
-        }
-        if (isMoved) {
-            isRunning = true
-        }
+    internal fun release(y: Int, velocity: Int) {
+        readView.autoPager.pause()
+        val result = checkNotNull(NativeCore.readerFling(y, velocity, viewHeight,
+            readView.resources.displayMetrics.density, ViewConfiguration.getScrollFriction()))
+        startMotion(result[0], result[1], true)
     }
 
     override fun onDestroy() {
         if (isStarted) finish()
-        mVelocity.recycle()
     }
 
     override fun abortAnim() {
@@ -110,7 +56,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
     private fun finish() {
         motion = null
-        readView.onScrollAnimStop()
+        readView.autoPager.resume()
         isStarted = false
         isMoved = false
         isRunning = false
@@ -131,7 +77,6 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
             curPage.scroll(dy)
             return
         }
-        readView.setStartPoint(0f, 0f, false)
         startMotion(turnDuration(speed, viewWidth, viewHeight, 0, dy), dy, false)
     }
 

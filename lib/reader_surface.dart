@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'reader_curl.dart';
+import 'reader_input.dart';
 import 'reader_decor.dart';
 
 class ReaderSurface extends StatefulWidget {
@@ -296,6 +297,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       body: data == null ? const SizedBox.expand() : CustomPaint(
         painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
         child: Stack(fit: StackFit.expand, children: [
+          if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale),
           for (final handle in data['handles'] ?? const []) _handle(handle, scale),
         ]),
       ),

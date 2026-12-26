@@ -72,6 +72,18 @@ Float32List curlGeometry(Map turn) {
   return output;
 }
 
+@Native<Int32 Function(Int32, Int32, Float, Float, Int32, Bool, Bool)>(
+    symbol: 'funread_reader_touch', isLeaf: true)
+external int readerTouch(int state, int event, double dx, double dy, int slop, bool selected, bool moved);
+
+@Native<Int32 Function(Float, Float, Float, Float, Int32, Int32, Int32, Float)>(
+    symbol: 'funread_horizontal_drag', isLeaf: true)
+external int horizontalDrag(double sx, double sy, double x, double y, int pointers,
+    int threshold, int direction, double last);
+
+@Native<Bool Function(Float, Float, Int32)>(symbol: 'funread_page_drag', isLeaf: true)
+external bool pageDrag(double x, double y, int threshold);
+
 @Native<Int32 Function(Float, Int32)>(symbol: 'funread_fling_pixels', isLeaf: true)
 external int flingPixels(double time, int distance);
 
