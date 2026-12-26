@@ -9,7 +9,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.data.DatabaseMigrations
+import androidx.room.migration.Migration
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +22,15 @@ class MigrationTest {
     private val name = "migration-test"
     private val url = "https://migration.invalid/雪😀"
 
+    private val original = InstrumentationRegistry.getArguments().getString("roomPhase") == "original"
+
+    // Load historical migrations only from the unmodified v1.3.1 fixture.
+    @Suppress("UNCHECKED_CAST")
+    private val reference by lazy {
+        val type = Class.forName("com.farfarfun.funread.data.DatabaseMigrations")
+        type.getMethod("getMigrations").invoke(type.getField("INSTANCE").get(null)) as Array<Migration>
+    }
+
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
@@ -31,6 +40,11 @@ class MigrationTest {
 
     private fun prepare(seed: Int, version: Int) {
         context.deleteDatabase(name)
+        val fixture = File(context.filesDir, "migration-$seed-$version.db")
+        if (seed != version && !original) {
+            fixture.copyTo(context.getDatabasePath(name))
+            return
+        }
         helper.createDatabase(name, seed).use { db ->
             val book = ContentValues()
             db.query("pragma table_info(books)").use { cursor ->
@@ -49,11 +63,12 @@ class MigrationTest {
             book.put("[durChapterTime]", 4294967298L)
             db.insert("books", SQLiteDatabase.CONFLICT_ABORT, book)
             for (from in seed until version) {
-                DatabaseMigrations.migrations.single { it.startVersion == from && it.endVersion == from + 1 }
+                reference.single { it.startVersion == from && it.endVersion == from + 1 }
                     .migrate(db)
                 db.version = from + 1
             }
         }
+        if (seed != version) context.getDatabasePath(name).copyTo(fixture, overwrite = true)
     }
 
     private fun snapshot(version: Int): List<String> {
@@ -90,22 +105,30 @@ class MigrationTest {
 
     private fun migrate(version: Int, seed: Int): String {
         prepare(seed, version)
-        val expected = if (version == seed) exportErrors[version] else null
+        val unsupported = !original && version < 75
+        val expected = when {
+            unsupported -> "migration"
+            version == seed -> exportErrors[version]
+            else -> null
+        }
         val before = if (expected != null) snapshot(version) else null
-        val room = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .fallbackToDestructiveMigrationFrom(false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
-            .addMigrations(*DatabaseMigrations.migrations)
-            .build()
+        val builder = Room.databaseBuilder(context, AppDatabase::class.java, name)
+        if (original) {
+            builder.fallbackToDestructiveMigrationFrom(false, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+                .addMigrations(*reference)
+        }
+        val room = builder.build()
         try {
             val db = try {
                 room.openHelper.writableDatabase
             } catch (error: RuntimeException) {
-                val matches = if (version == 16) error is IllegalStateException else error is SQLiteException
+                val matches = if (unsupported || version == 16) error is IllegalStateException else error is SQLiteException
                 if (!matches || expected == null || !error.message.orEmpty().contains(expected, true)) throw error
                 assertEquals(before, snapshot(version))
+                if (unsupported) return "unsupported, schema and progress retained"
                 return "failed as in v1.3.1 ($expected), schema and progress retained"
             }
-            check(expected == null) { "Expected v1.3.1 failure for schema $version" }
+            check(expected == null) { "Expected rejection of schema $version" }
             assertEquals(75, db.version)
             db.query("pragma foreign_key_check").use { check(!it.moveToFirst()) }
             val book = room.bookDao.getBook(url)
@@ -131,7 +154,7 @@ class MigrationTest {
         val errors = mutableListOf<String>()
         val historical = listOf(25 to 26, 29 to 30, 29 to 31, 34 to 35)
         report.bufferedWriter().use { output ->
-            for ((seed, version) in (1..74).map { it to it } + historical) {
+            for ((seed, version) in (1..75).map { it to it } + historical) {
                 val path = if (seed == version) "$version" else "$seed->$version"
                 val result = try {
                     migrate(version, seed)

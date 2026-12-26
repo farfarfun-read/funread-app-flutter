@@ -13,7 +13,7 @@ internal object BookmarkApi {
 
     fun changes() = dao.flowAll().map { Unit }
 
-    fun sections() = renderJson(NativeCore.BOOKMARK_SECTIONS, dao.all)
+    fun rows() = GSON.toJson(dao.all)
 
     fun markdown(): String = checkNotNull(GSON.fromJson(
         renderJson(NativeCore.BOOKMARK_MARKDOWN, dao.all), String::class.java

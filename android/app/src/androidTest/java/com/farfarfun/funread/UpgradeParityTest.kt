@@ -138,7 +138,13 @@ class UpgradeParityTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
                 val y = bitmap.height * scanRow / 640
-                val ready = if (name == "speechEngines") {
+                val ready = if (name == "tocPicker") {
+                    // Only the toolbar title, not the dimmed activity or dialog shadow, signals a painted picker.
+                    val left = bitmap.width * 48 / 320
+                    val right = bitmap.width * 186 / 320
+                    val background = bitmap.getPixel(bitmap.width * 42 / 320, y)
+                    (left until right).any { bitmap.getPixel(it, y) != background }
+                } else if (name == "speechEngines") {
                     // The dimmed activity borders are visible even before the first engine row.
                     listOf(242, 278).all { center ->
                         val left = (center - 12) * bitmap.width / 320

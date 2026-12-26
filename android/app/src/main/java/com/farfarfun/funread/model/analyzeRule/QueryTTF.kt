@@ -12,7 +12,7 @@ class QueryTTF(buffer: ByteArray) {
     private val glyphs: Array<*>
 
     init {
-        val tables = requireNotNull(NativeCore.fontTables(buffer)) { "无效的 TrueType 字体" }
+        val tables = NativeCore.fontTables(buffer) ?: throw java.nio.BufferUnderflowException()
         val pairs = tables[0] as IntArray
         glyphs = tables[1] as Array<*>
         for (i in pairs.indices step 2) unicodeToGlyphId[pairs[i]] = pairs[i + 1]

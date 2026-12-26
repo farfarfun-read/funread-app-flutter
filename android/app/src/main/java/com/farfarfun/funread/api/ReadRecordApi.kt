@@ -6,7 +6,7 @@ import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.utils.getInt
 import com.farfarfun.funread.utils.putInt
@@ -53,7 +53,7 @@ internal object ReadRecordApi {
         val records = if (sort == 1 || sort == 2) matches else {
             matches.sortedWith { a, b -> a.bookName.cnCompare(b.bookName) }
         }
-        return renderJson(NativeCore.RECORD_PAGE, mapOf(
+        return GSON.toJson(mapOf(
             "total" to appDb.readRecordDao.allTime,
             "sort" to sort,
             "records" to records.map {

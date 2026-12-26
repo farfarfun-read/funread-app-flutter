@@ -17,10 +17,10 @@ void main() {
       var sort = 0;
       final titles = ['甲', '乙'];
       String reply(String query) => jsonEncode({
-        'total': '1分钟',
-        'rows': [
-          for (final title in (sort == 1 ? titles.reversed : titles).where((name) => name.contains(query)))
-            {'name': title, 'time': title == '乙' ? '3秒' : '1秒', 'date': ''},
+        'total': 60000, 'sort': sort,
+        'records': [
+          for (final title in titles.where((name) => name.contains(query)))
+            {'bookName': title, 'readTime': title == '乙' ? 3000 : 1000, 'lastRead': 0, 'date': ''},
         ],
       });
       messenger.setMockMethodCallHandler(channel, (call) async {

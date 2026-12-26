@@ -84,6 +84,21 @@ internal fun offlineScript(): String = buildString {
         )
         appendLine("$method=$output")
     }
+    val cache = com.farfarfun.funread.help.CacheManager
+    val cacheKey = "ci/script-cache/雪😀"
+    check(cache.getByteArray(cacheKey) == null)
+    try {
+        cache.putFile(cacheKey, "雪\n😀", 120)
+        record("cache.text") { cache.getFile(cacheKey) }
+        cache.put(cacheKey, byteArrayOf(0, -1, 1), 0)
+        record("cache.bytes") { cache.getByteArray(cacheKey) }
+        cache.put(cacheKey, byteArrayOf(9), -1)
+        record("cache.expired") { cache.getByteArray(cacheKey) }
+        cache.putFile(cacheKey, "delete", 0)
+    } finally {
+        cache.delete(cacheKey)
+    }
+    check(cache.getFile(cacheKey) == null)
     val detect = com.farfarfun.funread.utils.EncodingDetect
     for (encoding in listOf("UTF-8", "UTF-16LE", "UTF-16BE", "GB18030", "Big5", "Shift_JIS", "EUC-KR", "windows-1251")) {
         val sample = "第一章 一个人的世界，這是一個故事。日本語の小説を読む 한글 Привет мир".repeat(5).toByteArray(charset(encoding))

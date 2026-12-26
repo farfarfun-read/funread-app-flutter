@@ -694,7 +694,19 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             }
             val settings = readPhoto()
             fun touch(down: Long, elapsed: Long, action: Int, x: Float, y: Float = 0.5f) {
-                val event = MotionEvent.obtain(down, down + elapsed, action, photo.width * x, photo.height * y, 0)
+                // Use a consistent touchscreen device and pointer kind across one- and two-finger samples.
+                val finger = MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+                val point = MotionEvent.PointerCoords().apply {
+                    this.x = photo.width * x
+                    this.y = photo.height * y
+                    pressure = 1f
+                    size = 1f
+                }
+                val event = MotionEvent.obtain(down, down + elapsed, action, 1, arrayOf(finger), arrayOf(point),
+                    0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
                 try {
                     scenario.onActivity { check(photo.dispatchTouchEvent(event)) }
                 } finally {

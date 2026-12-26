@@ -46,6 +46,7 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
     if (kDebugMode) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'rotate') _degrees += call.arguments as double;
+        if (call.method == 'bounds') await WidgetsBinding.instance.endOfFrame;
         final r = _bounds(_center, _scale, _degrees);
         return [r.left, r.top, r.right, r.bottom, _duration.inMilliseconds, false];
       });
@@ -149,7 +150,9 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
     final r = _bounds(_center, _scale, _degrees);
     double travel(double v, double start, double end, double extent) {
       if (_down != null || event is PointerCancelEvent || v.abs() < kMinFlingVelocity ||
-          start >= 0 || end <= extent) return 0;
+          start >= 0 || end <= extent) {
+        return 0;
+      }
       final fling = ClampingScrollSimulation(position: 0, velocity: v.clamp(-kMaxFlingVelocity, kMaxFlingVelocity));
       return (fling.x(_duration.inMilliseconds / 1000) * _ratio).clamp(extent - end, -start);
     }

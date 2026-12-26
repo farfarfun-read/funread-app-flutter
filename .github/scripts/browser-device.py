@@ -313,6 +313,7 @@ def exercise(origin, fixture):
             page.goto("about:blank")
             if flutter:
                 open_flutter("uploadBook")
+                visible("等待选择文件")
             else:
                 open_reference()
             expect(page).to_have_title("WiFi 传书 · FunRead")
@@ -347,8 +348,8 @@ def exercise(origin, fixture):
             if phase == "screens":
                 page.goto(origin + "/uploadBook/")
                 expect(page).to_have_url(origin + "/flutter/#/uploadBook")
-                expect(page).to_have_title("WiFi 传书 · FunRead")
                 visible("等待选择文件")
+                expect(page).to_have_title("WiFi 传书 · FunRead")
                 page.screenshot(path=out / "upload.png")
                 page.get_by_role("button", name="返回导航", exact=True).click()
                 visible("帮助文档")

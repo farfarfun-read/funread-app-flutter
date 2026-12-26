@@ -16,6 +16,12 @@ Android 只维护一套应用实现。Flutter 宿主及资源已并入 `android/
 
 `hook/build.dart` 调用 RustBuilder 构建原生库，`lib/api.dart` 通过 FFI 访问同一资产。`NativeCore` 初始化时直接调用 `System.loadLibrary("funread_core")`。缺少库或 ABI 不匹配会使初始化失败。应用仍读取已有的数据库、备份、书源规则和 WebDAV 进度文件，格式转换在对应的读取或写入入口处理。
 
+## 数据库与文件缓存
+
+生产应用只打开 v1.3.1 使用的 75 版数据库。Room 仍负责 21 张表、事务和通知。系统分组与登录字段的初始 SQL 来自 Rust，在同一事务中执行。系统分组已有同一主键时保留用户设置。旧库不注册迁移和清库回退。历史结构留在设备测试中，用于检查打开失败时的结构和进度。
+
+文件缓存由 Rust 管理。Android 提供应用目录和键的 JVM 哈希值。文本和二进制共用过期时间、写入上限与淘汰流程，成功写完临时文件再替换。脚本中的数据库缓存和内存对象仍由宿主提供。
+
 ## 阅读数据调用关系
 
 ```mermaid
@@ -33,15 +39,14 @@ flowchart TB
     P --> S
     C2[RSS 文章与收藏编辑器] --> K
     F -->|收藏操作| K[RssFavoritesApi.kt · Android 本地业务 API]
-    K -->|JNI 分组| P
+    F -->|Dart FFI 收藏分组、书签分组和阅读统计| P
     K --> Q[Room · 收藏、书签和阅读记录]
     F -->|书签操作| M[BookmarkApi.kt · Android 本地业务 API]
-    M -->|JNI 分组与导出| P
+    M -->|JNI 导出| P
     M --> Q
     F -->|RSS 历史| H[RssHistoryApi.kt]
     H --> Q
     F -->|阅读记录| N[ReadRecordApi.kt]
-    N -->|JNI 排序与时长| P
     N --> Q
     N -->|书籍类型和漫画开关| Bk[api/books.rs · 选择阅读器]
     B --> T[技术核心 codec.rs · UTF-16 与 JSON 编码]
@@ -73,25 +78,25 @@ flowchart TB
 
 Dart 的 `funread_color_light` 和 Android JNI 均调用 `api::light_theme`。该函数忽略透明度，相对亮度达到 0.5 时判为浅色。color.rs 负责计算亮度。ReaderTheme 可替换明暗判断进行控件测试。
 
-`funread_json` 和 JNI `appJson` 共用 `rust/src/api.rs` 的操作编号。0 至 5 对应阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑和单书导出。6 至 8 对应发布资产筛选、漫画滤镜和编辑器按键。10 为书源和 RSS 编辑草稿。
+`funread_json` 和 JNI `appJson` 共用 `rust/src/api.rs` 的操作编号。0 至 5 对应阅读记录、书签分组、全部书签导出、收藏分组、收藏编辑和单书导出。6 至 8 对应发布资产筛选、漫画滤镜和编辑器按键。10 为书源和 RSS 编辑草稿。11 提供当前数据库打开时的初始化 SQL。
 
 Dart 提供 UTF-8 JSON，Rust 仅在调用期间借用输入。Dart 在内层 `finally` 中调用 `funread_free` 释放输出，在外层 `finally` 中释放输入。未知操作和解析错误返回空指针，Dart 将其映射为 `FormatException`。这些调用同步、无状态，不持有订阅，不触发持久化。
 
 ## 阅读记录与打开书籍
 
-ReadRecordApi 管理本页查询、删除和偏好。更改排序前限制为 0 至 2，非法请求保持旧值。Room 按书名汇总多台设备的时长，搜索不改变全局总计。Android 负责中文比较和本地日期，Rust API 生成时间文字并执行稳定排序。Flutter 按请求序号丢弃过期查询响应。删除按书名作用于所有设备，清空使用独立操作，失败由界面显示并保留当前快照。
+ReadRecordApi 管理本页查询、删除和偏好。更改排序前限制为 0 至 2，非法请求保持旧值。Room 按书名汇总多台设备的时长，搜索不改变全局总计。Android 负责中文比较和本地日期，Flutter 在后台 isolate 调用 Rust API 生成时间文字并执行稳定排序。Flutter 按请求序号丢弃过期查询响应。删除按书名作用于所有设备，清空使用独立操作，失败由界面显示并保留当前快照。
 
 打开时按书名取原查询的首项，查不到时转搜索。宿主只接收书籍地址和阅读器类型。阅读记录、书架、文件关联和导入等共用目标选择。音频优先，开启漫画界面时仅非本地图片书使用漫画阅读器，其他使用正文阅读器。平台保留原 Intent 标志、参数及自定义回调。
 
 ## 书签列表与导出
 
-Flutter 的 sections 请求经 BookmarkApi 查询 Room，在 IO 线程调用 Rust 分组后返回展示快照。页面依次处理 changed 与快照，使用请求序号忽略过期结果。目录搜索在更换关键字和视图销毁时取消旧订阅。编辑以 time 定位，只更新原文与笔记。删除后旧列表的写入返回错误，不能重新插入。阅读器新建书签继续从宿主提供的书籍和章节信息创建。
+Flutter 的 sections 请求经 BookmarkApi 查询 Room，Flutter 在后台 isolate 通过 FFI 调用 Rust 分组。页面依次处理 changed 与快照，使用请求序号忽略过期结果。目录搜索在更换关键字和视图销毁时取消旧订阅。编辑以 time 定位，只更新原文与笔记。删除后旧列表的写入返回错误，不能重新插入。阅读器新建书签继续从宿主提供的书籍和章节信息创建。
 
 界面仅传导出格式。全部书签的 Markdown 在选择目录前生成，ViewModel 暂存结果，选择完成或取消后释放。单书导出由 API 读取指定书名和作者的书签，即使为空也保留标题。全部书签的标题仅在书名和作者均变化时写入。Markdown 模板由 Rust 生成，JSON 使用 Gson 保留已有格式。Android 负责目录授权、打开和关闭输出流，失败沿用原日志和提示。备份与还原由 BackupRecords 读写书签记录。
 
 ## RSS 收藏列表
 
-Android 业务 API 从 Room 提取展示字段，通过 JNI 调用同一 Rust 分组逻辑。Flutter 只接收分组快照。订阅只发 changed，Activity 销毁时 lifecycleScope 取消。页面用 generation 丢弃晚到快照，重新进入时重新读取。查询失败时显示重试，解析失败不解释成空列表。快照与通知均不写入数据库。
+Android 业务 API 从 Room 提取展示字段。Flutter 在后台 isolate 通过 FFI 调用 Rust 分组。订阅只发 changed，Activity 销毁时 lifecycleScope 取消。页面用 generation 丢弃晚到快照，重新进入时重新读取。查询失败时显示重试，解析失败不解释成空列表。快照与通知均不写入数据库。
 
 当前列表的删除由 RssFavoritesApi 负责，单条按 origin 和 link 联合定位，按组与全部删除使用不同方法。删除以单条 SQL 执行，同一目标重复删除不影响其他条目。封面和打开文章时按联合键重查，已删除的条目不再打开。文章详情和收藏列表通过同一个 API 写入。详情页按原版在打开编辑器时先收藏，取消只丢弃编辑。重复添加不替换现有条目。Flutter 发送原始草稿，Rust 决定空白字段保留原值。编辑只更新标题、分组和收藏时间，正文回调只更新已有收藏的正文。删除后返回的旧回调无法插入新行。
 

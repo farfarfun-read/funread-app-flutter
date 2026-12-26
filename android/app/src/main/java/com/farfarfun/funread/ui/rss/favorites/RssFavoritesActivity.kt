@@ -33,7 +33,7 @@ class RssFavoritesActivity : ReaderFlutterActivity("favorites") {
 
     override suspend fun handle(call: MethodCall): Any? = withContext(IO) {
         when (call.method) {
-            "groups" -> RssFavoritesApi.groups()
+            "groups" -> RssFavoritesApi.rows()
             "deleteGroup" -> RssFavoritesApi.deleteGroup(call.arguments as String)
             "deleteAll" -> RssFavoritesApi.deleteAll()
             else -> {

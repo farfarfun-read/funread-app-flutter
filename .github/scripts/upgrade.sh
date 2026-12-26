@@ -190,7 +190,10 @@ compare_room upgrade || failed=1
 adb exec-out run-as "$app" cat files/room-fresh.txt > "$out/room-fresh.txt" || failed=1
 diff -u "$out/room-original.txt" "$out/room-upgrade.txt" || failed=1
 diff -u "$out/room-original.txt" "$out/room-fresh.txt" || failed=1
-diff -u "$out/migrations-original.txt" "$out/migrations-upgrade.txt" || failed=1
+# Compare v1.3.1 with the supported database, and require every older fixture to stay intact.
+diff -u <(grep '^75 ' "$out/migrations-original.txt") <(grep '^75 ' "$out/migrations-upgrade.txt") || failed=1
+grep -q '^75 75 ' "$out/migrations-upgrade.txt" || failed=1
+[[ $(grep -c ' unsupported, schema and progress retained$' "$out/migrations-upgrade.txt") == 78 ]] || failed=1
 
 # Exchange only synthetic backups. Keep ZIP files private to this disposable emulator job.
 check_backup() {

@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path};
 
-fn directory(path: &Path, name: &str) -> io::Result<bool> {
+pub(super) fn directory(path: &Path, name: &str) -> io::Result<bool> {
     if !path.is_absolute()
         || !path.ends_with(name)
         || path.components().any(|c| c == Component::ParentDir)

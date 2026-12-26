@@ -15,15 +15,12 @@ import com.farfarfun.funread.utils.isJsonObject
 import kotlinx.coroutines.runBlocking
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
-import splitties.init.appCtx
-import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.coroutines.CoroutineContext
 
 object SharedJsScope {
 
-    private val cacheFolder = File(appCtx.cacheDir, "shareJs")
-    private val aCache = ACache.get(cacheFolder)
+    private val aCache = ACache.get("shareJs")
 
     private val scopeMap = LruCache<String, WeakReference<Scriptable>>(16)
 

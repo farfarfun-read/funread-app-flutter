@@ -1,0 +1,167 @@
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static CACHE: Mutex<()> = Mutex::new(());
+
+fn directory(root: &Path) -> io::Result<bool> {
+    let Some(name @ ("ACache" | "explore" | "rssSortUrl" | "shareJs")) =
+        root.file_name().and_then(|s| s.to_str())
+    else {
+        return Err(ErrorKind::InvalidInput.into());
+    };
+    super::maintenance::directory(root, name)
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+fn header(bytes: &[u8]) -> Option<(usize, i64)> {
+    let data = bytes.get(..bytes.len().min(36))?;
+    if data.get(13) != Some(&b'-') || !data[..13].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let end = data.iter().position(|&b| b == b' ')?;
+    let start = std::str::from_utf8(&data[..13]).ok()?.parse::<i64>().ok()?;
+    let seconds = std::str::from_utf8(data.get(14..end)?)
+        .ok()?
+        .parse::<i32>()
+        .ok()?;
+    Some((end + 1, start + i64::from(seconds) * 1000))
+}
+
+pub(crate) fn read(root: &Path, key: i32, limit: u64) -> io::Result<Vec<u8>> {
+    let _lock = CACHE.lock().map_err(|_| ErrorKind::Other)?;
+    if !directory(root)? {
+        return Err(ErrorKind::NotFound.into());
+    }
+    let path = root.join(key.to_string());
+    if !path.symlink_metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut file = File::open(&path)?;
+    let len = file.metadata()?.len();
+    if len > limit {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    let mut bytes = vec![0u8; usize::try_from(len).map_err(|_| ErrorKind::InvalidData)?];
+    file.read_exact(&mut bytes)?;
+    if let Some((size, deadline)) = header(&bytes) {
+        if now() > deadline {
+            fs::remove_file(&path)?;
+            return Err(ErrorKind::NotFound.into());
+        }
+        bytes.drain(..size);
+    }
+    let _ = file.set_modified(SystemTime::now());
+    Ok(bytes)
+}
+
+fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Result<()> {
+    let mut entries = Vec::new();
+    let mut total = 0u64;
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file()
+            || entry.file_name().to_string_lossy().parse::<i32>().is_err()
+        {
+            continue;
+        }
+        let meta = entry.metadata()?;
+        total = total.saturating_add(meta.len());
+        if entry.path() != saved {
+            entries.push((meta.modified()?, entry.path(), meta.len()));
+        }
+    }
+    let mut count = entries.len() + 1;
+    if count <= max_count && total <= max_size {
+        return Ok(());
+    }
+    entries.sort_unstable();
+    for (_, path, size) in entries {
+        if fs::remove_file(path).is_ok() {
+            total -= size;
+            count -= 1;
+            if count <= max_count && total <= max_size {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn write(
+    root: &Path,
+    key: i32,
+    data: Option<&[u8]>,
+    seconds: i32,
+    size: u64,
+    count: usize,
+) -> io::Result<()> {
+    let _lock = CACHE.lock().map_err(|_| ErrorKind::Other)?;
+    let exists = directory(root)?;
+    let path = root.join(key.to_string());
+    let Some(data) = data else {
+        return fs::remove_file(path);
+    };
+    let prefix = if seconds == 0 {
+        String::new()
+    } else {
+        format!("{:013}-{seconds} ", now())
+    };
+    if count == 0 || data.len() as u64 + prefix.len() as u64 > size {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    if !exists {
+        fs::create_dir_all(root)?;
+    }
+    // The cache lock serializes publishers. Only a complete file can replace the last value.
+    let staging = root.join(format!(".pending-{}", std::process::id()));
+    if staging.try_exists()? {
+        fs::remove_file(&staging)?;
+    }
+    let mut file = File::create_new(&staging)?;
+    let result = (|| {
+        file.write_all(prefix.as_bytes())?;
+        file.write_all(data)?;
+        file.flush()?;
+        fs::rename(&staging, &path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(staging);
+    }
+    result?;
+    trim(root, &path, size, count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn file_lifetime_replacement_and_quota() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("funread-{}-{}", std::process::id(), now()));
+        let root = dir.join("ACache");
+        write(&root, -42, Some(&[0, 255]), 0, 4, 1)?;
+        assert_eq!(read(&root, -42, 80)?, [0, 255]);
+        assert!(read(&root, -42, 1).is_err());
+        assert!(write(&root, -42, Some(b"large"), 0, 4, 1).is_err());
+        assert_eq!(read(&root, -42, 80)?, [0, 255]);
+        write(&root, 7, Some(b"text"), 2, 80, 1)?;
+        assert!(read(&root, -42, 80).is_err());
+        assert_eq!(read(&root, 7, 80)?, b"text");
+        write(&root, 7, Some(b"text"), -1, 80, 1)?;
+        assert!(read(&root, 7, 80).is_err());
+        assert!(!root.join("7").exists());
+        fs::write(root.join("1"), b"1700000000000-60 cached")?;
+        assert!(read(&root, 1, 80).is_err());
+        assert_eq!(header(b"not-a-header!-22 x"), None);
+        assert!(write(&dir, 7, Some(b"test"), 0, 4, 1).is_err());
+        fs::remove_dir_all(dir)
+    }
+}

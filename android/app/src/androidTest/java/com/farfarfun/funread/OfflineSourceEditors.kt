@@ -51,6 +51,8 @@ private fun bookVariables(source: BookSource, sameUrl: Boolean, capture: (String
             expectVisible(hint, "Initial book", save)
             capture("bookVariable")
             changeFieldAndWait("Initial book", "Book 雪😀")
+            InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5000)
+            expectVisible("Book 雪😀", save, absent = "Initial book")
             clickLabel(save)
             expectVisible(book.name, absent = hint)
             val until = SystemClock.elapsedRealtime() + 10000

@@ -102,8 +102,7 @@ void main() {
         return {
           'background': 0xffffffff, 'accent': 0xff006622, 'text': 0xff222222, 'summary': 0xff333333,
           'labels': {'title': '朗读设置'},
-          'thumb': {'on': 0xff006622, 'off': 0xfffafafa, 'disabled': 0xffbdbdbd},
-          'track': {'on': 0x80006622, 'off': 0x43000000, 'disabled': 0x1f000000},
+          'night': false,
           'items': [
             {'key': 'ignoreAudioFocus', 'title': '忽略焦点', 'summary': '焦点', 'value': ignore},
             {'key': 'pauseReadAloudWhilePhoneCalls', 'title': '来电暂停', 'summary': '电话', 'value': true},

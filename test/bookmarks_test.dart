@@ -106,7 +106,7 @@ void main() {
         };
       }
       if (call.method == 'sections') {
-        return jsonEncode([{'title': '雪山(甲)', 'entries': [bookmark]}]);
+        return jsonEncode([bookmark]);
       }
       writes.add(call);
       return null;

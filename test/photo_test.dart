@@ -24,6 +24,23 @@ void main() {
     expect(tester.getTopLeft(image), const Offset(0, 100));
     expect(tester.getBottomRight(image), const Offset(160, 160));
 
+    final left = await tester.startGesture(const Offset(54.4, 88.4), pointer: 1);
+    final right = await tester.startGesture(const Offset(105.6, 171.6), pointer: 2);
+    Future<double> pinch(int ms, double span) async {
+      final sample = Duration(milliseconds: ms);
+      await left.moveTo(const Offset(80, 130) * (1 - span), timeStamp: sample);
+      await right.moveTo(const Offset(80, 130) * (1 + span), timeStamp: sample);
+      await tester.pump();
+      return tester.getBottomRight(image).dx - tester.getTopLeft(image).dx;
+    }
+    expect(await pinch(60, .64), closeTo(160, .01));
+    expect(await pinch(100, .96), closeTo(240, .01));
+    expect(await pinch(160, .32), closeTo(80, .01));
+    await right.up();
+    await left.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(image).dx, closeTo(0, .01));
+
     Future<void> zoom() async {
       await tester.tapAt(const Offset(16, 130));
       await tester.pump(const Duration(milliseconds: 100));

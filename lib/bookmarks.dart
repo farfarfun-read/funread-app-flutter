@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 class BookmarksScreen extends StatefulWidget {
@@ -53,7 +52,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         return;
       }
       final json = await _channel.invokeMethod<String>('sections');
-      final groups = await compute(jsonDecode, json!) as List<dynamic>;
+      final groups = await compute(bookmarkSections, json!);
       if (!mounted || _generation != generation) return;
       setState(() {
         _groups = groups;

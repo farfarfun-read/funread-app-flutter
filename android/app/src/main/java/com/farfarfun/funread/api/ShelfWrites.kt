@@ -83,6 +83,7 @@ internal fun Book.saveShelfVariable(value: String?) {
         check(current.sameSourceBook(this)) { "书籍已变更" }
         current.putCustomVariable(value)
         dao.setBookVariables(bookUrl, current.variable)
+        check(dao.getBook(bookUrl)?.getCustomVariable() == value.orEmpty()) { "书籍变量保存失败" }
         current.markVariableChanges(listOf("custom"))
         publishVariables(current)
     }

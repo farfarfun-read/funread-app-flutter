@@ -17,7 +17,6 @@ import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
-import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.menu.MenuPopupHelper
@@ -27,8 +26,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
 import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
-import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.TintHelper
 import splitties.systemservices.inputMethodManager
 import androidx.core.view.updatePadding
 import java.lang.reflect.Field
@@ -61,21 +58,12 @@ fun View.disableAutoFill() = run {
     }
 }
 
-fun View.applyTint(
-    @ColorInt color: Int,
-    isDark: Boolean = AppConfig.isNightTheme
-) {
-    TintHelper.setTintAuto(this, color, false, isDark)
-}
-
-fun View.applyBackgroundTint(
-    @ColorInt color: Int,
-    isDark: Boolean = AppConfig.isNightTheme
-) {
-    if (background == null) {
-        setBackgroundColor(color)
-    } else {
-        TintHelper.setTintAuto(this, color, true, isDark)
+fun View.applyBackgroundTint(color: Int) {
+    val drawable = background
+    if (drawable == null) setBackgroundColor(color)
+    else background = drawable.mutate().apply {
+        setTintMode(android.graphics.PorterDuff.Mode.SRC_IN)
+        setTint(color)
     }
 }
 

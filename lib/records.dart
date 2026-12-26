@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 class RecordsScreen extends StatefulWidget {
@@ -43,7 +42,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
       if (!mounted || request != _request) return;
       final data = await _channel.invokeMethod<String>('search', _search.text);
       if (!mounted || request != _request) return;
-      final page = await compute(jsonDecode, data!) as Map<String, dynamic>;
+      final page = await compute(recordPage, data!);
       if (!mounted || request != _request) return;
       setState(() {
         _failed = false;

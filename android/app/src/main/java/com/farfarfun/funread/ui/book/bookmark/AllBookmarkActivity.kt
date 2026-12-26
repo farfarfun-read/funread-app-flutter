@@ -39,7 +39,7 @@ class AllBookmarkActivity : ReaderFlutterActivity("bookmarks") {
     }
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
-        "sections" -> withContext(IO) { BookmarkApi.sections() }
+        "sections" -> withContext(IO) { BookmarkApi.rows() }
         "export" -> {
             model.pendingMarkdown = if (call.arguments as Boolean) withContext(IO) {
                 BookmarkApi.markdown()

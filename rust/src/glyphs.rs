@@ -16,7 +16,7 @@ fn mappings(table: &[u8]) -> Option<Vec<i32>> {
     let mut seen = HashSet::new();
     let mut pairs = Vec::new();
     let mut budget = 16 * 1024 * 1024usize;
-    for entry in table.get(4..end)?.chunks_exact(8) {
+    for entry in table.get(4..end)?.as_chunks::<8>().0 {
         let start = offset(entry, 4)?;
         if start < end || !seen.insert(start) {
             continue;
@@ -133,7 +133,11 @@ fn composite(mut data: &[u8]) -> Option<String> {
 
 pub(crate) fn tables(bytes: &[u8]) -> Option<(Vec<i32>, Vec<Option<String>>)> {
     let mut tables = HashMap::new();
-    for entry in bytes.get(12..12 + word(bytes, 4)? * 16)?.chunks_exact(16) {
+    for entry in bytes
+        .get(12..12 + word(bytes, 4)? * 16)?
+        .as_chunks::<16>()
+        .0
+    {
         let start = offset(entry, 8)?;
         let data = bytes.get(start..)?.get(..offset(entry, 12)?)?;
         tables.insert(*entry.first_chunk::<4>()?, data);

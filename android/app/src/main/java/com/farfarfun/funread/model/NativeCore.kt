@@ -53,6 +53,8 @@ internal object NativeCore {
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
+    external fun readCache(root: String, key: Int, limit: Long): ByteArray?
+    external fun writeCache(root: String, key: Int, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
     external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
     external fun backupPlan(groups: Array<String>): ByteArray?
     external fun importRoute(path: String, host: String): String?
@@ -372,6 +374,7 @@ internal object NativeCore {
     const val RELEASE_ASSETS = 6
     const val KEYBOARD_EDIT = 8
     const val SOURCE_DRAFT = 10
+    const val DATABASE_OPEN = 11
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(name: CharArray, author: CharArray): CharArray?

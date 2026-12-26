@@ -3,6 +3,7 @@ pub(crate) mod auto_page;
 pub(crate) mod backup;
 mod bookmarks;
 pub(crate) mod books;
+pub(crate) mod cache;
 pub(crate) mod chapters;
 pub(crate) mod complete;
 pub(crate) mod content;
@@ -44,6 +45,17 @@ pub(crate) mod web;
 
 use crate::{codec, color};
 
+// Schema 75. Reopening must preserve user names, positions and hidden groups.
+const DATABASE_OPEN: [&str; 5] = [
+    r#"INSERT OR IGNORE INTO book_groups(groupId,groupName,"order",enableRefresh,show) VALUES
+        (-1,'全部',-10,1,1),(-2,'本地',-9,0,1),(-3,'音频',-8,1,1),
+        (-4,'网络未分组',-7,1,1),(-5,'本地未分组',-6,1,0),(-11,'更新失败',-1,1,1)"#,
+    "UPDATE book_sources SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE rssSources SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE httpTTS SET loginUi=NULL WHERE loginUi='null'",
+    "UPDATE httpTTS SET concurrentRate='0' WHERE concurrentRate IS NULL",
+];
+
 pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
     match operation {
         0 => records::page(bytes),
@@ -56,6 +68,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         7 => manga::tones(bytes),
         8 => return keyboard::edit(bytes),
         10 => return source_draft::edit(bytes),
+        11 if bytes.is_empty() => serde_json::to_string(&DATABASE_OPEN),
         _ => return None,
     }
     .ok()
