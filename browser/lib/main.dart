@@ -236,35 +236,38 @@ class _ShelfState extends State<Shelf> {
     web.window.location.reload();
   }
 
-  Widget tag(String title, String label, VoidCallback? tap) {
+  Widget tag(String title, String label, VoidCallback? tap, {double fontSize = 13}) {
     final empty = tap == null;
+    final fill = empty ? (night ? 0xff292218 : 0xfffdf6ec) : (night ? 0xff1e2845 : 0xffe8f0ff);
+    final edge = empty ? (night ? 0xff3e301c : 0xfffaecd8) : (night ? 0xffd1deff : 0xffc0d6ff);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: secondary)),
+      Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 19/13, color: secondary)),
       const SizedBox(height: 12),
-      Material(color: Color(empty ? 0xfffdf6ec : 0xffe8f0ff),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4),
-          side: BorderSide(color: Color(empty ? 0xfffaecd8 : 0xffc0d6ff))),
+      Material(color: Color(fill),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: BorderSide(color: Color(edge))),
         child: Semantics(container: true, button: !empty, child: InkWell(onTap: tap,
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, height: 18/13, color: Color(empty ? 0xffe6a23c : 0xff105ffa))))))),
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: fontSize, height: 18/fontSize,
+                color: Color(empty ? 0xffe6a23c : night ? 0xff5e8bff : 0xff105ffa))))))),
     ]);
   }
 
   Widget navigation(bool mobile) {
     final history = tag('最近阅读', recent?['name'] ?? '尚无阅读记录',
       recent == null ? null : () => open(recent!, history: true));
-    final status = tag('基本设定', error == null ? '已连接 ${service.base}' : '连接异常', connect);
+    final status = tag('基本设定', error == null ? '已连接 ${service.base}' : '连接异常', connect, fontSize: 12);
     final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text('趣读', style: TextStyle(color: primary, fontWeight: FontWeight.bold, fontSize: 26, letterSpacing: 1)),
+        Text('趣读', style: TextStyle(color: primary, fontFamily: 'Noto Serif CJK SC',
+          fontWeight: FontWeight.bold, fontSize: 26, height: 38/26, letterSpacing: 1)),
         Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
           child: IconButton(onPressed: toggle, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(
             width: 24, height: 24), tooltip: night ? '切换浅色模式' : '切换深色模式',
             icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 13, color: secondary))),
       ]),
       const SizedBox(height: 8),
-      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, color: secondary)),
+      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 18/13, color: secondary)),
       const SizedBox(height: 22),
       SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
         style: TextStyle(color: primary, fontSize: 14),
@@ -278,8 +281,8 @@ class _ShelfState extends State<Shelf> {
           }
         }),
         decoration: InputDecoration(isDense: true, filled: true, fillColor: surface,
-          contentPadding: const EdgeInsets.symmetric(vertical: 7), hintText: '搜索书籍，在线书籍自动加入书架',
-          hintStyle: const TextStyle(color: Color(0xffa8abb2)), prefixIcon: const Icon(Icons.search, size: 16),
+          contentPadding: const EdgeInsets.symmetric(vertical: 10), hintText: '搜索书籍，在线书籍自动加入书架',
+          hintStyle: TextStyle(color: Color(night ? 0xff8d9095 : 0xffa8abb2)), prefixIcon: const Icon(Icons.search, size: 16),
           prefixIconConstraints: const BoxConstraints.tightFor(width: 32),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border))))),
       if (mobile) ...[
@@ -292,10 +295,13 @@ class _ShelfState extends State<Shelf> {
           IconButton(icon: Icon(Icons.code, color: secondary), tooltip: 'GitHub', onPressed: () {
             web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
           }),
+          const SizedBox(width: 4),
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
-            Padding(padding: const EdgeInsets.only(right: 8), child: OutlinedButton(
+            Padding(padding: const EdgeInsets.only(right: 10), child: OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: secondary, textStyle: const TextStyle(fontSize: 12),
-                minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.padded,
+                minimumSize: const Size(0, 37), padding: const EdgeInsets.symmetric(horizontal: 11)),
               onPressed: () async {
                 await Navigator.pushNamed(context, '/${link.key}');
                 if (mounted) {
@@ -306,9 +312,11 @@ class _ShelfState extends State<Shelf> {
         ]),
       ],
     ]);
-    return Container(width: mobile ? null : 280, color: Color(night ? 0xff171b25 : 0xfff1f3f9),
+    return Container(width: mobile ? null : 280, decoration: BoxDecoration(
+      color: Color(night ? 0xff171b25 : 0xfff1f3f9),
+      border: mobile ? Border(bottom: BorderSide(color: border)) : Border(right: BorderSide(color: border))),
       padding: mobile ? const EdgeInsets.symmetric(horizontal: 20, vertical: 18)
-          : const EdgeInsets.fromLTRB(28, 36, 29, 24),
+          : const EdgeInsets.fromLTRB(28, 36, 28, 21),
       child: mobile ? body : LayoutBuilder(builder: (_, size) => SingleChildScrollView(
         child: SizedBox(height: math.max(410, size.maxHeight), child: body))));
   }
@@ -327,7 +335,9 @@ class _ShelfState extends State<Shelf> {
     return Material(color: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
       side: BorderSide(color: border)), child: InkWell(onTap: () => open(book),
       child: Padding(padding: const EdgeInsets.all(17), child: Row(children: [
-        ClipRRect(borderRadius: BorderRadius.circular(6), child: image(direct ? cover : proxy)),
+        Container(clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6),
+          boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 12, offset: Offset(0, 4))]),
+          child: image(direct ? cover : proxy)),
         const SizedBox(width: 16),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

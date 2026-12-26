@@ -263,8 +263,15 @@ def replay(browser, version, checkout):
                 r, g, b = diff.split()
                 changed = before.width * before.height - ImageChops.lighter(r, ImageChops.lighter(g, b)).histogram()[0]
                 print(name, "Flutter changed pixels", changed, "bounds", diff.getbbox())
+                # Sidebar, tag interiors, editor divider and active tab underlines.
+                if name in ("shelf", "night", "bookSource", "rssSource"):
+                    points = ([(1000, 48), (24, 88), (753, 88)] if name.endswith("Source")
+                              else [(279, 10), (36, 139), (35, 220), (36, 310)])
+                    for point in points:
+                        assert before.getpixel(point) == after.getpixel(point), (name, point, before.getpixel(point), after.getpixel(point))
                 if name == "chapter":
-                    for section, rect in [("paper", (8, 16, 205, 850)), ("content", (300, 275, 1000, 875))]:
+                    for section, rect in [("paper", (8, 16, 205, 850)), ("content", (300, 275, 1000, 875)),
+                                          ("tools", (217, 65, 225, 118)), ("arrows", (1093, 815, 1100, 852))]:
                         x, y, right, bottom = rect
                         patch = before.crop(rect)
                         def compare(dx, dy):

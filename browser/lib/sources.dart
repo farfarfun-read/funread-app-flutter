@@ -285,18 +285,20 @@ class _SourcesState extends State<Sources> {
           TextSpan(text: spec['title']),
         ]), textAlign: TextAlign.end, style: TextStyle(color: subtle, fontSize: 14))),
         const SizedBox(width: 12),
-        Expanded(child: Semantics(container: true, label: spec['title'], child: input)),
+        Expanded(child: Semantics(container: true, label: spec['title'], child: spec['type'] == 'String'
+          ? Padding(padding: const EdgeInsets.only(top: 1), child: input) : input)),
       ])));
   }
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
-    Container(height: 40, decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
-      child: ListView(scrollDirection: Axis.horizontal, children: [
+    DecoratedBox(decoration: BoxDecoration(border: Border(bottom: BorderSide(
+      width: 2, color: night ? line : const Color(0xffe4e7ed)))),
+      child: SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: [
         for (final e in labels.entries) Padding(padding: const EdgeInsets.only(right: 40),
           child: InkWell(onTap: () => tap(e.key), child: Container(alignment: Alignment.center,
             decoration: e.key == active ? BoxDecoration(border: Border(bottom: BorderSide(color: blue, width: 2))) : null,
             child: Text(e.value, style: TextStyle(color: e.key == active ? blue : ink, fontSize: 14))))),
-      ]));
+      ])));
 
   static const actions = {
       '推送源': Icons.upload, '拉取源': Icons.download, '生成源': Icons.keyboard_double_arrow_right,
@@ -471,7 +473,8 @@ class _SourcesState extends State<Sources> {
     }
     final group = Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: buttons);
     if (narrow) return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: group);
-    return SizedBox(width: 128, child: Center(child: SingleChildScrollView(child: group)));
+    return Container(width: 128, padding: const EdgeInsets.only(top: 1),
+      child: Center(child: SingleChildScrollView(child: group)));
   }
 
   void setRows(Object? data) {
@@ -647,7 +650,7 @@ class _SourcesState extends State<Sources> {
     child: Scaffold(backgroundColor: surface,
       body: SafeArea(child: Stack(fit: StackFit.expand, children: [Column(children: [
         Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: night ? line : const Color(0xffebeef5)))),
           child: Row(children: [
             InkWell(onTap: () {
               final navigator = Navigator.of(context);
