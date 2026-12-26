@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.read.config
 
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.SpeechRate
+import com.farfarfun.funread.api.playbackMinutes
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
@@ -36,7 +37,7 @@ class ReadAloudDialog : ReaderBottomDialog(221) {
         override fun settings() = mapOf(
             "speed" to SpeechRate.manual, "follow" to AppConfig.ttsFlowSys,
             "paused" to BaseReadAloudService.pause,
-            "timer" to (BaseReadAloudService.timeMinute.takeIf { it > 0 } ?: AppConfig.ttsTimer),
+            "timer" to playbackMinutes(if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer),
             "bar" to bottomBackground,
             "foreground" to requireContext().getPrimaryTextColor(ColorUtils.isColorLight(bottomBackground)),
             "icons" to mapOf(
@@ -70,7 +71,8 @@ class ReadAloudDialog : ReaderBottomDialog(221) {
                     ReadAloud.stop(reader)
                     dialog.dismissAllowingStateLoss()
                 }
-                "play", "pause" -> reader.onClickReadAloud()
+                "play" -> if (!BaseReadAloudService.isPlay()) reader.onClickReadAloud()
+                "pause" -> ReadAloud.pause(reader)
                 "back" -> ReadAloud.prevParagraph(reader)
                 "forward" -> ReadAloud.nextParagraph(reader)
                 "toc" -> reader.openChapterList()
@@ -88,10 +90,10 @@ class ReadAloudDialog : ReaderBottomDialog(221) {
                     if (SpeechRate.change(speed)) dialog.updateSpeechRate()
                 }
                 "saveTimer" -> {
-                    AppConfig.ttsTimer = (call.arguments as Int).coerceIn(0, 180)
+                    AppConfig.ttsTimer = playbackMinutes(call.arguments as Int)
                     toastOnUi("保存设定时间成功！")
                 }
-                "timer" -> ReadAloud.setTimer(reader, (call.arguments as Int).coerceIn(0, 180))
+                "timer" -> ReadAloud.setTimer(reader, playbackMinutes(call.arguments as Int))
                 else -> error("Unknown read aloud action")
             }
             return null

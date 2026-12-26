@@ -5,7 +5,6 @@ import android.os.Build
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefLong
@@ -535,10 +534,6 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefInt(PreferKey.bookshelfSort, value)
         }
 
-    fun getBookSortByGroupId(groupId: Long): Int {
-        return appDb.bookGroupDao.getByID(groupId)?.getRealBookSort()
-            ?: bookshelfSort
-    }
 
     private fun getPrefUserAgent(): String {
         val ua = appCtx.getPrefString(PreferKey.userAgent)

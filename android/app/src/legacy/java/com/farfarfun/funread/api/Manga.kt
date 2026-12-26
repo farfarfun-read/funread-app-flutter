@@ -110,3 +110,15 @@ internal fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float):
     val limit = half * (scale - 1)
     return offset.coerceIn(-limit, limit)
 }
+
+internal fun mangaToggle(flags: Int, option: Int): Int {
+    val selected = MangaOption.entries.getOrNull(option) ?: return flags
+    val cleared = when (selected) {
+        MangaOption.Page -> MangaOption.Scroll
+        MangaOption.Scroll -> MangaOption.Page
+        MangaOption.Ink -> MangaOption.Gray
+        MangaOption.Gray -> MangaOption.Ink
+        else -> null
+    }
+    return (flags xor selected.mask) and (cleared?.mask ?: 0).inv()
+}

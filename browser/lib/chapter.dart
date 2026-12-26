@@ -24,6 +24,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   final scroll = ScrollController(keepScrollOffset: false);
   final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
   int? failedChapter;
+  int failedIndex = 0, failedPosition = 0;
   bool appending = false, jumping = false;
   int lastSync = 0;
   List<Json> chapters = [];
@@ -66,13 +67,36 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         if (!mounted) return;
         notify('书籍信息为空，即将自动返回书架页面...', warning: true);
         Future<void>.delayed(const Duration(milliseconds: 500), () {
-          if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+          if (mounted && ModalRoute.of(context)?.isCurrent == true) returnToShelf();
         });
       });
       return;
     }
     load(int.tryParse(session.getItem('chapterIndex') ?? '') ?? 0,
       position: int.tryParse(session.getItem('chapterPos') ?? '') ?? 0);
+  }
+
+  void returnToShelf() {
+    if (ModalRoute.of(context)?.isFirst == true) {
+      Navigator.pushReplacementNamed(context, '/');
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  Future<void> refreshCatalog(int chapter, int id) async {
+    try {
+      final updated = await service.fetchCatalog(url);
+      if (!mounted || id != generation || updated.isEmpty) return;
+      if (updated.length != chapters.length) notify('书籍$name: 章节目录已更新', info: true);
+      // A replacement chapter at the same position must not relabel already displayed text.
+      if (chapter >= updated.length || updated[chapter]['url'] != chapters[chapter]['url'] ||
+          updated[chapter]['index'] != chapters[chapter]['index']) return;
+      setState(() => chapters = updated);
+      checkBottom();
+    } catch (e) {
+      if (mounted && id == generation) notify('$e');
+    }
   }
 
   @override
@@ -88,8 +112,9 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   Future<void> load(int chapter, {int position = 0, bool append = false, bool sync = false}) async {
     final id = ++generation;
     if (append) {
-      appending = true;
-      if (lines.last.chapter == index) save();
+      if (failedChapter == chapter) dismissNotice();
+      setState(() => appending = true);
+      if (failedChapter == null && lines.last.chapter == index) save();
     } else {
       if (failedChapter != null) dismissNotice();
       setState(() {
@@ -101,7 +126,15 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     try {
       if (chapters.isEmpty) {
         await service.loadSettings();
-        chapters = (await service.request('getChapterList?url=$url') as List).cast<Json>();
+        if (!mounted || id != generation) return;
+        final cached = service.cachedCatalog(url);
+        if (chapter >= 0 && chapter < cached.length) {
+          chapters = cached;
+          unawaited(refreshCatalog(chapter, id));
+        } else {
+          chapters = await service.fetchCatalog(url);
+          if (!mounted || id != generation) return;
+        }
       }
       if (chapter < 0 || chapter >= chapters.length) throw const FormatException('未找到章节');
       final row = chapters[chapter]['index'] as int;
@@ -113,6 +146,10 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         failure = '获取章节内容失败！${e.toString().replaceFirst('Exception: ', '')}';
       }
       if (!mounted || id != generation) return;
+      if (append && failedChapter == chapter) {
+        // Replace the failed preload in place without losing the preceding text and anchor.
+        lines.removeWhere((line) => line.chapter == chapter);
+      }
       failedChapter = failure == null ? null : chapter;
       if (!append) {
         lines.clear();
@@ -159,10 +196,15 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     } catch (e) {
       if (!mounted || id != generation) return;
       if (append) {
-        appending = false;
+        setState(() => appending = false);
         notify('获取章节内容失败！$e');
       } else {
         setState(() {
+          failedIndex = chapter;
+          failedPosition = position;
+          chapters = [];
+          lines.clear();
+          index = 0;
           error = e.toString();
           loading = false;
         });
@@ -317,7 +359,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         save();
         session.removeItem('isSeachBook');
       }
-      Navigator.pop(context);
+      returnToShelf();
     } catch (e) {
       if (mounted) notify('$e');
     } finally {
@@ -412,7 +454,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
                 fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
             else if (failedChapter == line.chapter) Column(key: line.key, children: [
               Text(line.text!, style: TextStyle(color: color, fontSize: font)),
-              TextButton(onPressed: () => load(line.chapter, position: index == line.chapter ? pos : 0, sync: true),
+              TextButton(onPressed: appending ? null : () => load(line.chapter,
+                  append: lines.first.chapter != line.chapter, position: index == line.chapter ? pos : 0, sync: true),
                 child: const Text('重试加载章节')),
             ])
             else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
@@ -462,17 +505,25 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         child: DecoratedBox(decoration: BoxDecoration(boxShadow: [
           BoxShadow(color: const Color(0x1f000000), blurRadius: 9.53, offset: Offset(0, top ? 2 : -2)),
         ]), child: Material(type: MaterialType.transparency, child: Ink(decoration: popup, child: child))))));
-    return PopScope(canPop: !temporary, onPopInvokedWithResult: (popped, _) {
+    final direct = ModalRoute.of(context)?.isFirst == true;
+    return PopScope(canPop: !temporary && !direct, onPopInvokedWithResult: (popped, _) {
       if (popped) {
         if (!leaving) save();
       } else if (temporary) {
         leave();
+      } else if (direct) {
+        save();
+        returnToShelf();
       }
     },
       child: Title(title: title.isEmpty ? name : '$name | $title', color: color,
         child: Scaffold(backgroundColor: background.color,
           body: loading ? const Center(child: CircularProgressIndicator())
-          : error != null ? Center(child: TextButton(onPressed: () => Navigator.maybePop(context), child: Text('$error · 书架')))
+          : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(error!),
+              TextButton(onPressed: () => load(failedIndex, position: failedPosition), child: const Text('重试加载目录')),
+              TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('书架')),
+            ]))
           : mobile ? Stack(children: [
               Positioned.fill(child: Listener(behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) => press = event,

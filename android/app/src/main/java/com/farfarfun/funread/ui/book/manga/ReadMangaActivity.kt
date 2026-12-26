@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.api.mangaPageKey
-import com.farfarfun.funread.api.mangaMotion
-import com.farfarfun.funread.api.MangaAuto
+import com.farfarfun.funread.api.MangaControls
+import com.farfarfun.funread.api.MangaOption
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -62,7 +62,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private lateinit var mMangaFooterConfig: MangaFooterConfig
 
-    private var snapOption = false
+    internal val controls = MangaControls()
 
     private val networkChangedListener by lazy {
         NetworkChangedListener(this)
@@ -70,17 +70,21 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private var justInitData: Boolean = false
     private var syncDialog: Dialog? = null
-    private var auto = MangaAuto.Off
     private var resumed = false
     private var menuVisible = false
     //打开目录返回选择章节返回结果
     private val tocActivity = registerForActivityResult(TocActivityResult()) {
-        it?.let {
+        val key = viewModel.tocBook
+        viewModel.tocBook = null
+        if (it != null && key != null && key == ReadManga.book?.bookUrl) {
             viewModel.openChapter(it.first, it.second)
         }
     }
     private val bookInfoActivity =
         registerForActivityResult(StartActivityContract(BookInfoActivity::class.java)) {
+            val key = viewModel.infoBook
+            viewModel.infoBook = null
+            if (key == null || key != ReadManga.book?.bookUrl) return@registerForActivityResult
             if (it.resultCode == RESULT_OK) {
                 setResult(RESULT_DELETED)
                 super.finish()
@@ -121,14 +125,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     internal fun pageChanged(item: BaseMangaPage) {
-        when {
-            ReadManga.durChapterIndex < item.chapterIndex -> ReadManga.moveToNextChapter()
-            ReadManga.durChapterIndex > item.chapterIndex -> ReadManga.moveToPrevChapter()
-            item is MangaPage -> {
-                ReadManga.durChapterPos = item.index
-                ReadManga.curPageChanged()
-            }
-        }
+        if (ReadManga.mCallback !== this || !ReadManga.visiblePage(item)) return
         if (item is MangaPage) {
             binding.mangaMenu.upSeekBar(item.index, item.imageCount)
             upInfoBar(item)
@@ -137,6 +134,11 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.tocBook = null
+        viewModel.infoBook = null
+        syncDialog?.dismiss()
+        syncDialog = null
         viewModel.initData(intent)
     }
 
@@ -148,7 +150,9 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun upContent() {
         lifecycleScope.launch {
+            if (ReadManga.mCallback !== this@ReadMangaActivity) return@launch
             setTitle(ReadManga.book?.name)
+            intent.putExtra("bookUrl", ReadManga.book?.bookUrl)
             val book = ReadManga.book
             val chapter = ReadManga.curMangaChapter
             val data = ReadManga.mangaContents
@@ -185,20 +189,24 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun onResume() {
         super.onResume()
-        networkChangedListener.register()
         networkChangedListener.onNetworkChanged = {
             // 当网络是可用状态且无需初始化时同步进度（初始化中已有同步进度逻辑）
-            if (AppConfig.syncBookProgressPlus && NetworkUtils.isAvailable() && !justInitData && ReadManga.inBookshelf) {
-                ReadManga.syncProgress({ progress -> sureNewProgress(progress) })
+            lifecycleScope.launch {
+                if (resumed && ReadManga.mCallback === this@ReadMangaActivity &&
+                    AppConfig.syncBookProgressPlus && NetworkUtils.isAvailable() && ReadManga.inBookshelf) {
+                    if (!justInitData) ReadManga.syncProgress({ progress -> sureNewProgress(progress) })
+                    justInitData = false
+                }
             }
         }
         resumed = true
+        networkChangedListener.register()
         updateMotion()
     }
 
     override fun onPause() {
         super.onPause()
-        if (ReadManga.inBookshelf) {
+        if (ReadManga.mCallback === this && ReadManga.inBookshelf) {
             ReadManga.saveRead()
             if (!BuildConfig.DEBUG) {
                 if (AppConfig.syncBookProgressPlus) {
@@ -211,9 +219,10 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         if (!BuildConfig.DEBUG) {
             Backup.autoBack(this)
         }
-        ReadManga.cancelPreDownloadTask()
+        if (ReadManga.mCallback === this) ReadManga.cancelPreDownloadTask()
         networkChangedListener.unRegister()
         resumed = false
+        justInitData = false
         updateMotion()
     }
 
@@ -228,6 +237,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onDestroy() {
+        syncDialog?.dismiss()
         if (::mangaStatus.isInitialized) mangaStatus.release()
         ReadManga.unregister(this)
         super.onDestroy()
@@ -296,6 +306,23 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     internal fun runMangaCommand(id: Int) {
+        if (!controls.visible(id)) return
+        when (controls.toggle(id)) {
+            MangaOption.NoScale -> mangaStatus.setDisableMangaScale(AppConfig.disableMangaScale)
+            MangaOption.NoClick -> mangaStatus.setDisableClickScroll(AppConfig.disableClickScroll)
+            MangaOption.Horizontal -> {
+                mangaStatus.setHorizontalScroll(AppConfig.enableMangaHorizontalScroll)
+                updateMotion()
+            }
+            MangaOption.HideTitle -> ReadManga.loadContent()
+            MangaOption.Ink, MangaOption.Gray -> mangaStatus.applyFilter()
+            MangaOption.Page, MangaOption.Scroll, MangaOption.NoSnap, MangaOption.NoAnimation -> updateMotion()
+            null -> openMangaCommand(id)
+        }
+        binding.mangaMenu.refresh()
+    }
+
+    private fun openMangaCommand(id: Int) {
         when (id) {
             R.id.menu_change_source -> {
                 binding.mangaMenu.runMenuOut()
@@ -306,6 +333,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
             R.id.menu_catalog -> {
                 ReadManga.book?.let {
+                    viewModel.tocBook = it.bookUrl
                     tocActivity.launch(it.bookUrl)
                 }
             }
@@ -321,33 +349,20 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 showNumberPickerDialog(
                     0,
                     getString(R.string.pre_download),
-                    AppConfig.mangaPreDownloadNum
+                    controls.prefetch
                 ) {
-                    AppConfig.mangaPreDownloadNum = it
-                    mangaStatus.setPreloadCount(it)
+                    controls.prefetch = it
+                    mangaStatus.setPreloadCount(controls.prefetch)
                     binding.mangaMenu.refresh()
                 }
             }
 
-            R.id.menu_disable_manga_scale -> {
-                AppConfig.disableMangaScale = !AppConfig.disableMangaScale
-                mangaStatus.setDisableMangaScale(AppConfig.disableMangaScale)
-            }
-
-            R.id.menu_disable_click_scroll -> {
-                AppConfig.disableClickScroll = !AppConfig.disableClickScroll
-                mangaStatus.setDisableClickScroll(AppConfig.disableClickScroll)
-            }
-
-            R.id.menu_enable_auto_page -> toggleAuto(MangaAuto.Page)
-            R.id.menu_enable_auto_scroll -> toggleAuto(MangaAuto.Scroll)
-
             R.id.menu_manga_auto_page_speed -> {
                 showNumberPickerDialog(
                     1, getString(R.string.setting_manga_auto_page_speed),
-                    AppConfig.mangaAutoPageSpeed
+                    controls.speed
                 ) {
-                    AppConfig.mangaAutoPageSpeed = it
+                    controls.speed = it
                     updateMotion()
                 }
             }
@@ -356,53 +371,20 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 showDialogFragment(MangaFooterSettingDialog())
             }
 
-            R.id.menu_enable_horizontal_scroll -> {
-                AppConfig.enableMangaHorizontalScroll = !AppConfig.enableMangaHorizontalScroll
-                mangaStatus.setHorizontalScroll(AppConfig.enableMangaHorizontalScroll)
-                updateMotion()
-            }
-
             R.id.menu_manga_color_filter -> {
                 binding.mangaMenu.runMenuOut()
                 showDialogFragment(MangaColorFilterDialog())
             }
 
-            R.id.menu_hide_manga_title -> {
-                AppConfig.hideMangaTitle = !AppConfig.hideMangaTitle
-                ReadManga.loadContent()
-            }
-
-            R.id.menu_epaper_manga -> {
-                AppConfig.enableMangaEInk = !AppConfig.enableMangaEInk
-                AppConfig.enableMangaGray = false
-                mangaStatus.applyFilter()
-            }
-
             R.id.menu_epaper_manga_setting -> {
                 showDialogFragment(MangaEpaperDialog())
             }
-
-            R.id.menu_disable_horizontal_page_snap -> {
-                AppConfig.disableHorizontalPageSnap = !AppConfig.disableHorizontalPageSnap
-                updateMotion()
-            }
-
-            R.id.menu_disable_manga_page_anim -> {
-                AppConfig.disableMangaPageAnim = !AppConfig.disableMangaPageAnim
-                updateMotion()
-            }
-
-            R.id.menu_gray_manga -> {
-                AppConfig.enableMangaGray = !AppConfig.enableMangaGray
-                AppConfig.enableMangaEInk = false
-                mangaStatus.applyFilter()
-            }
         }
-        binding.mangaMenu.refresh()
     }
 
     override fun openBookInfoActivity() {
         ReadManga.book?.let {
+            viewModel.infoBook = it.bookUrl
             bookInfoActivity.launch {
                 putExtra("name", it.name)
                 putExtra("author", it.author)
@@ -416,17 +398,9 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         updateMotion()
     }
 
-    private fun toggleAuto(mode: MangaAuto) {
-        auto = if (auto == mode) MangaAuto.Off else mode
-        updateMotion()
-    }
-
     private fun updateMotion() {
         if (!::mangaStatus.isInitialized) return
-        val state = mangaMotion(auto, resumed, menuVisible, loadingViewVisible,
-            AppConfig.enableMangaHorizontalScroll, AppConfig.disableMangaPageAnim,
-            AppConfig.disableHorizontalPageSnap, AppConfig.mangaAutoPageSpeed)
-        snapOption = state.snapOption
+        val state = controls.motion(resumed, menuVisible, loadingViewVisible)
         binding.mangaMenu.refresh()
         mangaStatus.motion(state)
     }
@@ -449,31 +423,10 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         return super.dispatchKeyEvent(event)
     }
 
-    internal fun mangaVisible(id: Int) = when (id) {
-        R.id.menu_manga_auto_page_speed -> auto != MangaAuto.Off
-        R.id.menu_disable_horizontal_page_snap -> snapOption
-        R.id.menu_epaper_manga_setting -> AppConfig.enableMangaEInk
-        else -> true
-    }
-
     @SuppressLint("StringFormatMatches")
     internal fun mangaTitle(id: Int) = when (id) {
-        R.id.menu_pre_manga_number -> getString(R.string.pre_download_m, AppConfig.mangaPreDownloadNum)
-        R.id.menu_manga_auto_page_speed -> getString(R.string.manga_auto_page_speed, AppConfig.mangaAutoPageSpeed)
-        else -> null
-    }
-
-    internal fun mangaChecked(id: Int) = when (id) {
-        R.id.menu_disable_manga_scale -> AppConfig.disableMangaScale
-        R.id.menu_disable_click_scroll -> AppConfig.disableClickScroll
-        R.id.menu_enable_auto_page -> auto == MangaAuto.Page
-        R.id.menu_enable_auto_scroll -> auto == MangaAuto.Scroll
-        R.id.menu_enable_horizontal_scroll -> AppConfig.enableMangaHorizontalScroll
-        R.id.menu_disable_horizontal_page_snap -> AppConfig.disableHorizontalPageSnap
-        R.id.menu_epaper_manga -> AppConfig.enableMangaEInk
-        R.id.menu_hide_manga_title -> AppConfig.hideMangaTitle
-        R.id.menu_disable_manga_page_anim -> AppConfig.disableMangaPageAnim
-        R.id.menu_gray_manga -> AppConfig.enableMangaGray
+        R.id.menu_pre_manga_number -> getString(R.string.pre_download_m, controls.prefetch)
+        R.id.menu_manga_auto_page_speed -> getString(R.string.manga_auto_page_speed, controls.speed)
         else -> null
     }
 
@@ -525,9 +478,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun skipToPage(index: Int) {
         val item = mangaStatus.seek(ReadManga.durChapterIndex, index) ?: return
-        binding.mangaMenu.upSeekBar(item.index, item.imageCount)
-        upInfoBar(item)
-        ReadManga.durChapterPos = index
+        pageChanged(item)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

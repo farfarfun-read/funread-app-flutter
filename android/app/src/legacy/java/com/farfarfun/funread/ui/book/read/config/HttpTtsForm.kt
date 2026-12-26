@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.databinding.DialogHttpTtsEditBinding
 import com.farfarfun.funread.ui.widget.code.addJsPattern
@@ -14,7 +16,15 @@ import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_http_tts_edit, true) {
     private val binding by viewBinding(DialogHttpTtsEditBinding::bind)
 
+    protected abstract fun menuAction(id: Int)
+
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        binding.toolBar.run {
+            setBackgroundColor(primaryColor)
+            inflateMenu(R.menu.speak_engine_edit)
+            menu.applyTint(requireContext())
+            setOnMenuItemClickListener { menuAction(it.itemId); true }
+        }
         binding.tvUrl.run {
             addFunReadPattern()
             addJsonPattern()

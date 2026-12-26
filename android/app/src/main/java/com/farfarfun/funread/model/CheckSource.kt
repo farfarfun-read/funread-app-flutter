@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model
 
 import android.content.Context
+import com.farfarfun.funread.api.SourceValidation
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.data.entities.BookSource
@@ -37,11 +38,10 @@ object CheckSource {
     val summary get() = upSummary()
 
     fun start(context: Context, sources: List<BookSourcePart>) {
-        val selectedIds = sources.map {
-            it.bookSourceUrl
-        }
-        IntentData.put("checkSourceSelectedIds", selectedIds)
+        if (sources.isEmpty()) return
+        val key = IntentData.put("validate-${java.util.UUID.randomUUID()}", SourceValidation(sources))
         context.startService<CheckSourceService> {
+            putExtra("batch", key)
             action = IntentAction.start
         }
     }

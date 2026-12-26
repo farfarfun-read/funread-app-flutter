@@ -22,7 +22,7 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.databinding.FragmentWebViewLoginBinding
 import com.farfarfun.funread.help.http.CookieStore
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.confirmCertificate
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.gone
@@ -126,26 +126,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
                 handler: SslErrorHandler?,
                 error: SslError?
             ) {
-                if (!isAdded) {
-                    handler?.cancel()
-                    return
-                }
-                var handled = false
-                alert("安全警告", "网站 SSL 证书验证失败（${error?.url.orEmpty()}），继续访问可能导致登录信息泄露，是否仍要继续？") {
-                    okButton {
-                        handled = true
-                        handler?.proceed()
-                    }
-                    cancelButton {
-                        handled = true
-                        handler?.cancel()
-                    }
-                    onDismiss {
-                        if (!handled) {
-                            handler?.cancel()
-                        }
-                    }
-                }
+                activity.confirmCertificate(view, handler, error, login = true)
             }
         }
         binding.webView.webChromeClient = object : WebChromeClient() {

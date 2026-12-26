@@ -39,9 +39,9 @@ import java.io.IOException
 class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     companion object {
-        var isRun = false
+        @Volatile var isRun = false
             private set
-        var hostAddress = ""
+        @Volatile var hostAddress = ""
             private set
 
         fun start(context: Context) {
@@ -100,13 +100,10 @@ class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeList
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
-        when (intent?.action) {
-            IntentAction.stop -> stopSelf()
-            "copyHostAddress" -> {
-                if (hostAddress.isNotEmpty()) sendToClip(hostAddress)
-                if (session.port == null) stopSelf()
-            }
-            else -> upWebServer()
+        when (session.command(intent?.action)) {
+            1 -> upWebServer()
+            2 -> if (hostAddress.isNotEmpty()) sendToClip(hostAddress)
+            else -> stopSelf()
         }
         return result
     }
@@ -147,8 +144,8 @@ class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun publishAddresses(addresses: List<java.net.InetAddress> = NetworkUtils.getLocalIPAddress()) {
-        val port = session.port ?: return
-        val urls = addresses.map { getString(R.string.http_ip, it.hostAddress, port) }
+        if (session.port == null) return
+        val urls = session.addresses(addresses)
         hostAddress = urls.firstOrNull().orEmpty()
         notificationList = urls.ifEmpty { listOf(getString(R.string.network_connection_unavailable)) }
         startForegroundNotification()

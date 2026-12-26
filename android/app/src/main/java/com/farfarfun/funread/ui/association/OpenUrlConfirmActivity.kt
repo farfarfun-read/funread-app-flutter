@@ -13,6 +13,7 @@ class OpenUrlConfirmActivity :
     override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        if (supportFragmentManager.fragments.isNotEmpty()) return
         intent.getStringExtra("uri")?.let {
             val mimeType = intent.getStringExtra("mimeType")
             val sourceOrigin = intent.getStringExtra("sourceOrigin")

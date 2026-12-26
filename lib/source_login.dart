@@ -13,17 +13,12 @@ class SourceLoginFields extends StatefulWidget {
 
 class _LoginState extends State<SourceLoginFields> {
   static const _channel = MethodChannel('funread/sourceLogin');
-  final _content = GlobalKey();
   final _values = <String?>[];
   Map? _config;
-  int _height = 0;
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'submit' && _config != null) await _send();
-    });
     _load();
   }
 
@@ -41,19 +36,8 @@ class _LoginState extends State<SourceLoginFields> {
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
     _values.clear();
     super.dispose();
-  }
-
-  void _measure() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final height = _content.currentContext?.size?.height.ceil();
-      if (height != null && _height != height) {
-        _height = height;
-        _channel.invokeMethod<void>('height', height);
-      }
-    });
   }
 
   @override
@@ -62,17 +46,26 @@ class _LoginState extends State<SourceLoginFields> {
     if (config == null) return const SizedBox.shrink();
     final text = Color(config['text']);
     final accent = Color(config['accent']);
-    _measure();
-    return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
-      clipBehavior: Clip.antiAlias, child: SingleChildScrollView(
-      child: NotificationListener<SizeChangedLayoutNotification>(
-        onNotification: (_) {
-          _measure();
-          return false;
-        },
-        child: SizeChangedLayoutNotifier(child: Padding(
-          key: _content, padding: const EdgeInsets.fromLTRB(3, 11, 3, 3),
+    final labels = config['labels'];
+    return ReaderTheme(config: config, child: Center(child: Material(
+      color: Color(config['background']), borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(height: kToolbarHeight, child: AppBar(
+          primary: false, automaticallyImplyLeading: false,
+          title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(tooltip: labels['ok'], onPressed: _send, icon: ImageIcon(MemoryImage(config['check']))),
+            PopupMenuButton<String>(
+              tooltip: labels['more'],
+              onSelected: (key) => _channel.invokeMethod<void>(key),
+              itemBuilder: (_) => [
+                for (final key in ['header', 'remove', 'log']) PopupMenuItem(value: key, child: Text(labels[key])),
+              ],
+            ),
+          ],
+        )),
+        Flexible(child: SingleChildScrollView(child: Padding(
+          padding: const EdgeInsets.fromLTRB(3, 11, 3, 3),
           child: LayoutBuilder(builder: (context, bounds) {
             final controls = <Widget>[];
             final buttons = <Map>[];
@@ -102,8 +95,8 @@ class _LoginState extends State<SourceLoginFields> {
             flush();
             return Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: controls);
           }),
-        )),
-      ),
+        ))),
+      ]),
     )));
   }
 }
@@ -122,6 +115,8 @@ class _WebLoginState extends State<WebLoginActions> {
   late final _config = _channel.invokeMapMethod('config');
   String? _title;
   String? _star;
+  bool? _playing;
+  int? _width;
 
   @override
   void initState() {
@@ -130,6 +125,8 @@ class _WebLoginState extends State<WebLoginActions> {
       _channel.setMethodCallHandler((call) async {
         if (!mounted) return;
         if (call.method == 'title') setState(() => _title = call.arguments as String);
+        if (call.method == 'playing') setState(() => _playing = call.arguments as bool);
+        if (call.method == 'width') setState(() => _width = call.arguments as int);
         if (call.method == 'star') setState(() => _star = call.arguments as String);
       });
     }
@@ -148,6 +145,8 @@ class _WebLoginState extends State<WebLoginActions> {
     final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
     final foreground = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
     final star = _star ?? config['star'];
+    final width = _width ?? (config['width'] as int?) ?? 0;
+    final speech = (_playing ?? (config['playing'] == true)) ? 'stop' : 'read';
     Widget action(String label, String icon, String method) => IconButton(
       tooltip: config['labels'][label],
       icon: Image.memory(config[icon], width: 24, height: 24, color: foreground),
@@ -165,7 +164,13 @@ class _WebLoginState extends State<WebLoginActions> {
       if (star == null) action('ok', 'check', 'confirm') else ...[
         action('refresh', 'refresh', 'refresh'),
         if (star != '') action(star, star, 'favorite'),
+        if (width >= 360) action('share', 'share', 'share'),
+        if (width >= 500) action(speech, speech, 'speech'),
       ],
+      if (config['labels']['more'] != null) IconButton(
+        tooltip: config['labels']['more'], icon: Icon(Icons.more_vert, color: foreground),
+        onPressed: () => _channel.invokeMethod<void>('more'),
+      ),
     ]));
   });
 }

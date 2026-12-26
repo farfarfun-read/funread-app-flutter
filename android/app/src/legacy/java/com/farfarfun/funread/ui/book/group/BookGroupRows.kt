@@ -2,6 +2,11 @@ package com.farfarfun.funread.ui.book.group
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import androidx.appcompat.widget.Toolbar
+import com.farfarfun.funread.lib.theme.accentColor
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.applyTint
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -19,8 +24,27 @@ import com.farfarfun.funread.ui.widget.recycler.VerticalDivider
 class BookGroupRows(private val host: BookGroupsDialog) :
     RecyclerAdapter<BookGroup, ViewBinding>(host.requireContext()), ItemTouchCallback.Callback {
     companion object {
+        fun layout(select: Boolean) = if (select) R.layout.dialog_book_group_picker else R.layout.dialog_recycler_view
+
         fun attach(dialog: BookGroupsDialog, view: View): BookGroupRows {
             val rows = BookGroupRows(dialog)
+            view.findViewById<Toolbar>(R.id.tool_bar).apply {
+                setBackgroundColor(context.primaryColor)
+                setTitle(if (dialog.select) R.string.group_select else R.string.group_manage)
+                inflateMenu(R.menu.book_group_manage)
+                menu.applyTint(context)
+                setOnMenuItemClickListener {
+                    if (it.itemId == R.id.menu_add) dialog.addGroup()
+                    true
+                }
+            }
+            view.findViewById<View>(R.id.tv_cancel).setOnClickListener { dialog.cancelGroup() }
+            view.findViewById<TextView>(R.id.tv_ok).apply {
+                visibility = View.VISIBLE
+                setTextColor(context.accentColor)
+                setOnClickListener { dialog.acceptGroup(rows) }
+            }
+            rows.buttons(false, !dialog.select)
             view.findViewById<RecyclerView>(R.id.recycler_view).apply {
                 layoutManager = LinearLayoutManager(context)
                 addItemDecoration(VerticalDivider(context))
@@ -29,6 +53,12 @@ class BookGroupRows(private val host: BookGroupsDialog) :
             }
             return rows
         }
+    }
+
+    fun buttons(add: Boolean, ok: Boolean) {
+        val view = host.requireView()
+        view.findViewById<Toolbar>(R.id.tool_bar).menu.findItem(R.id.menu_add).isEnabled = add
+        view.findViewById<View>(R.id.tv_ok).isEnabled = ok
     }
 
     private var moved = false

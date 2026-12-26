@@ -23,16 +23,23 @@ internal fun readerBook(url: String?): Book? =
     if (url.isNullOrEmpty()) appDb.bookDao.lastReadBook else editedBook(url)
 
 internal suspend fun reloadReaderDirectory(
-    previous: Book, request: Book, source: BookSource?, onlyIfEmpty: Boolean
+    previous: Book, request: Book, source: BookSource?, onlyIfEmpty: Boolean, forCache: Boolean = false
 ): Book {
     if (previous.isLocal) return reloadLocalDirectory(previous, request)
     check(source != null && source.bookSourceUrl == previous.origin) { "书源已变更" }
     val draft = previous.copy(readConfig = previous.readConfig?.copy())
     if (draft.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, draft, canReName = false)
-    val rows = WebBook.getChapterListAwait(source, draft, true).getOrThrow()
-    currentCoroutineContext().ensureActive()
+    val rows = WebBook.getChapterListAwait(source, draft, runPerJs = !forCache).getOrThrow()
+    val context = currentCoroutineContext()
+    context.ensureActive()
     check(rows.isNotEmpty()) { "目录为空" }
-    replaceDetailChapters(previous, draft, rows, onlyIfEmpty = onlyIfEmpty)
+    replaceDetailChapters(previous, draft, rows, onlyIfEmpty = onlyIfEmpty) {
+        context.ensureActive()
+        if (forCache) {
+            check(draft.sameSourceBook(previous) &&
+                editedBookSource(previous.origin)?.sameSearchSource(source) == true) { "书籍或书源已变更" }
+        }
+    }
     return draft
 }
 

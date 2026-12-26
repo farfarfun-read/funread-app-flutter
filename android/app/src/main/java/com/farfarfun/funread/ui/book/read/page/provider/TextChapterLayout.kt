@@ -196,7 +196,6 @@ class TextChapterLayout(
     }
 
     private fun onCompleted() {
-        channel.close()
         try {
             listener?.onLayoutCompleted()
         } catch (e: Exception) {
@@ -204,6 +203,7 @@ class TextChapterLayout(
             AppLog.put("调用布局进度监听回调出错\n${e.localizedMessage}", e)
         } finally {
             pagesReady.complete(textChapter.isCompleted)
+            channel.close()
             listener = null
         }
     }

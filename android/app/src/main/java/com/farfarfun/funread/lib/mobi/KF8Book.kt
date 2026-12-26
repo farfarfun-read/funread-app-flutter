@@ -101,19 +101,20 @@ class KF8Book(
 
     fun getTextByHref(href: String, nextHref: String): String {
         val pos = parsePosURI(href) ?: return ""
-        val nextPos = parsePosURI(nextHref) ?: return ""
+        val nextPos = parsePosURI(nextHref)
         val index = getIndexByFID(pos.fid)
-        val nextIndex = getIndexByFID(nextPos.fid)
+        val section = sections.getOrNull(index) ?: return ""
+        val last = nextPos?.takeIf { getIndexByFID(it.fid) == index }
         val startFid = pos.fid
-        val endFid = if (index == nextIndex) nextPos.fid else Int.MAX_VALUE
-        val section = sections[index]
+        val endFid = last?.fid ?: Int.MAX_VALUE
         val skel = section.skeleton
         val droppedFrags = section.frags.filter { it.index < startFid }
         val droppedFragsLength = droppedFrags.sumOf { it.length }
         val frags = section.frags.filter { it.index in startFid..endFid }
         val raw = readTextBytes(skel.offset, section.length)
-        val lastFragDroppedLength =
-            if (index == nextIndex) frags.last().length - nextPos.offset else 0
+        require(frags.isNotEmpty() && pos.offset in 0..frags.first().length &&
+            (last == null || last.offset in 0..frags.last().length)) { "Invalid KF8 chapter range" }
+        val lastFragDroppedLength = if (last != null) frags.last().length - last.offset else 0
         return String(assemble(raw, skel, frags, droppedFragsLength, pos.offset, lastFragDroppedLength), charset)
     }
 

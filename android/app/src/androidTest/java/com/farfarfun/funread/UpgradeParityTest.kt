@@ -305,6 +305,7 @@ class UpgradeParityTest {
         val audio = runCatching { audioFixture(::screenshot) }
         val upgradeChecks = if (phase == "upgrade") listOf(
             runCatching { checkSourceTransaction() },
+            runCatching { checkBackupFailures() },
             runCatching { checkReaderProgressWrites() },
             runCatching { checkBookVariables() },
             runCatching { checkLocalDirectories() },
@@ -312,8 +313,10 @@ class UpgradeParityTest {
             runCatching { checkRuleImports() },
             runCatching { checkSourceAccess() },
             runCatching { checkSpeechEngines() },
+            runCatching { checkPlaybackControls() },
             runCatching { checkShelfGroups() },
             runCatching { checkExplorePages() },
+            runCatching { SourceManagementTest().validationPreservesConcurrentChanges() },
             runCatching { SourceManagementTest().editDoesNotRestoreDeletedRulesOrRevertOtherManagementChanges() },
             runCatching { SourceManagementTest().dragUpdatesSearchOrderAndStaleSelectionsAreAtomic() },
             runCatching { SourceManagementTest().suspendedRssSelectionUsesCurrentGroupsAndRejectsChangedRules() },

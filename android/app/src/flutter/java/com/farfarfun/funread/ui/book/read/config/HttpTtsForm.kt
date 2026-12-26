@@ -9,7 +9,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.SourceFields
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
@@ -22,8 +21,9 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
         var rows = arrayListOf<EditEntity>()
     }
 
+    protected abstract fun menuAction(id: Int)
+
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        view.findViewById<androidx.appcompat.widget.Toolbar>(R.id.tool_bar).setTitleTextColor(primaryTextColor)
         panel = childFragmentManager.findFragmentById(R.id.source_fields) as? Fields ?: Fields().also {
             childFragmentManager.beginTransaction().add(R.id.source_fields, it).commitNow()
         }
@@ -56,14 +56,20 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
     }
 
     class Fields : SourceFields() {
+        private val host get() = requireParentFragment() as HttpTtsForm
+        private val toolbar by lazy { SpeechToolbar(requireContext(), editing = true) }
         override fun shouldAttachEngineToActivity() = false
 
         override suspend fun handle(call: MethodCall): Any? {
-            if (call.method != "height") return super.handle(call)
-            val root = requireParentFragment().requireView()
+            when (call.method) {
+                "menu" -> return if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
+                "item" -> return toolbar.accept(call.arguments, host::menuAction)
+                "height" -> Unit
+                else -> return super.handle(call)
+            }
+            val root = host.requireView()
             val body = root.findViewById<View>(R.id.source_fields)
-            val toolbar = root.findViewById<View>(R.id.tool_bar)
-            val available = root.height - root.paddingTop - root.paddingBottom - toolbar.height
+            val available = root.height - root.paddingTop - root.paddingBottom
             val size = (call.arguments as Int).dpToPx()
             val height = if (size in 1..available) size else ViewGroup.LayoutParams.MATCH_PARENT
             if (body.layoutParams.height != height) body.layoutParams = body.layoutParams.also { it.height = height }
@@ -71,6 +77,7 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
         }
 
         override fun settings() = super.settings() + mapOf(
+            "toolbar" to toolbar.settings,
             "card" to requireContext().getColor(R.color.background_card),
             "maxLines" to Int.MAX_VALUE,
             "fieldSyntax" to mapOf(

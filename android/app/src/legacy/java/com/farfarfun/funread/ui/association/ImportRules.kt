@@ -2,9 +2,6 @@ package com.farfarfun.funread.ui.association
 
 import com.farfarfun.funread.utils.isAbsUrl
 
-internal fun importRoute(path: String?, host: String?) = legacyImportRoute(path, host)
-internal fun importKind(keys: Set<String>) = legacyImportKind(keys)
-
 internal fun historyAction(value: String, known: Boolean, remove: Boolean) = when {
     known && remove -> -1
     !known && !remove && value.isAbsUrl() -> 1

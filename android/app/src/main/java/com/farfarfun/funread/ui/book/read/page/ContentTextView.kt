@@ -12,7 +12,8 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.scrollStep
 import com.farfarfun.funread.api.CursorMove
 import com.farfarfun.funread.api.PageSelection
-import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.api.ReaderSelection
+import com.farfarfun.funread.api.visitSelection
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
@@ -362,34 +363,12 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectEndMoveIndex(relativePagePos, lineIndex, columnIndex)
     }
 
-    private inline fun visitSelection(pageIndex: Int, visit: (TextPage, TextColumn, Int) -> Unit) {
-        val page = relativePage(pageIndex)
-        val input = IntArray(7 + page.lines.size)
-        input[0] = pageIndex
-        input[1] = selectStart.relativePagePos
-        input[2] = selectStart.lineIndex
-        input[3] = selectStart.columnIndex
-        input[4] = selectEnd.relativePagePos
-        input[5] = selectEnd.lineIndex
-        input[6] = selectEnd.columnIndex
-        page.lines.forEachIndexed { i, line ->
-            input[i + 7] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
-        }
-        val actions = PageSelection.selectionActions(input)
-        var offset = 0
-        for (line in page.lines) {
-            for ((index, column) in line.columns.withIndex()) {
-                if (column is TextColumn) visit(page, column, actions[offset + index].toInt())
-            }
-            offset += line.columns.size
-        }
-    }
-
     private fun upSelectChars() {
         if (!selectStart.isSelected() && !selectEnd.isSelected()) return
         val last = if (callBack.isScroll) 2 else 0
         for (relativePos in 0..last) {
-            visitSelection(relativePos) { page, column, action ->
+            val page = relativePage(relativePos)
+            page.visitSelection(relativePos, selectStart, selectEnd) { column, action ->
                 column.selected = action and 1 != 0
                 column.isSearchResult = column.selected && callBack.isSelectingSearchResult
                 if (column.isSearchResult) page.searchResult.add(column)
@@ -439,28 +418,16 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     fun getSelectedText(): String = buildString {
         for (relativePos in selectStart.relativePagePos..selectEnd.relativePagePos) {
-            visitSelection(relativePos) { _, column, action ->
+            relativePage(relativePos).visitSelection(relativePos, selectStart, selectEnd) { column, action ->
                 if (action and 1 != 0) append(column.charData)
                 if (action and 2 != 0) append('\n')
             }
         }
     }
 
-    fun createBookmark(): Bookmark? {
-        val page = relativePage(selectStart.relativePagePos)
-        page.getTextChapter().let { chapter ->
-            ReadBook.book?.let { book ->
-                return book.createBookMark().apply {
-                    chapterIndex = page.chapterIndex
-                    chapterPos = chapter.getReadLength(page.index) +
-                            page.getPosByLineColumn(selectStart.lineIndex, selectStart.columnIndex)
-                    chapterName = chapter.title
-                    bookText = getSelectedText()
-                }
-            }
-        }
-        return null
-    }
+    internal fun selection() = ReaderSelection.capture(relativePage(selectStart.relativePagePos), selectStart)
+
+    fun createBookmark(): Bookmark? = selection()?.bookmark(getSelectedText())
 
     private fun relativeOffset(relativePos: Int): Float {
         return when (relativePos) {

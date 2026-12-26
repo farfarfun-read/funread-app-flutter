@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.association
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -44,7 +43,6 @@ class VerificationCodeDialog() : VerificationPrompt() {
     private var sourceOrigin: String? = null
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
-        initMenu(binding.toolBar, R.menu.verification_code)
         val arguments = arguments ?: return@run
         sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run
@@ -88,20 +86,15 @@ class VerificationCodeDialog() : VerificationPrompt() {
 
     override fun submit(code: String) {
         if (dialog?.isShowing != true) return
-        SourceVerificationHelp.setResult(sourceOrigin!!, code)
+        sourceOrigin?.let { SourceVerificationHelp.setResult(it, code) }
         dismiss()
     }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId != R.id.menu_ok) return super.onMenuItemClick(item)
-        confirmInput()
-        return false
-    }
 
     override fun onDestroy() {
-        SourceVerificationHelp.checkResult(sourceOrigin!!)
+        if (activity?.isChangingConfigurations != true) sourceOrigin?.let(SourceVerificationHelp::checkResult)
         super.onDestroy()
-        activity?.finish()
+        activity?.takeUnless { it.isChangingConfigurations }?.finish()
     }
 
 }

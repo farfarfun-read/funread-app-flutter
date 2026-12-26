@@ -9,7 +9,7 @@ import com.farfarfun.funread.api.removeShelfGroup
 import com.farfarfun.funread.api.saveGroupEdit
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
@@ -86,11 +86,10 @@ abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragm
     fun deleteGroup() {
         val old = group ?: return
         if (!canDelete || saving || importingCover) return
-        alert(R.string.delete, R.string.sure_del) {
-            yesButton {
+        requireActivity().readerConfirmation(R.string.delete, getString(R.string.sure_del), R.string.yes) {
+            if (it == true && view != null && dialog?.isShowing == true) {
                 viewLifecycleOwner.lifecycleScope.launch { write { removeShelfGroup(old) } }
             }
-            noButton()
         }
     }
 }

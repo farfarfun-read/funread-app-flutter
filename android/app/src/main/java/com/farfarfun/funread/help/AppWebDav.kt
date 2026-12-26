@@ -2,16 +2,14 @@ package com.farfarfun.funread.help
 
 import android.net.Uri
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.applyDownloadedProgress
 import com.farfarfun.funread.api.markProgressSynced
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.syncPendingProgress
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.Restore
 import com.farfarfun.funread.lib.webdav.Authorization
 import com.farfarfun.funread.lib.webdav.WebDav
@@ -19,9 +17,7 @@ import com.farfarfun.funread.lib.webdav.WebDavException
 import com.farfarfun.funread.lib.webdav.WebDavFile
 import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.compress.ZipUtils
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isJson
 import com.farfarfun.funread.utils.removePref
@@ -109,14 +105,9 @@ object AppWebDav {
 
     @Throws(WebDavException::class)
     suspend fun restoreWebDav(name: String) {
-        authorization?.let {
-            val webDav = WebDav(rootWebDavUrl + name, it)
-            Backup.clearStartupCache()
-            webDav.downloadTo(Backup.zipFilePath, true)
-            FileUtils.delete(Backup.backupPath)
-            ZipUtils.unZipToPath(File(Backup.zipFilePath), Backup.backupPath)
-            Restore.restoreLocked(Backup.backupPath)
-        }
+        val auth = authorization ?: throw NoStackTraceException("webDav没有配置")
+        val webDav = WebDav(rootWebDavUrl + name, auth)
+        Restore.restoreArchive { webDav.downloadInputStream() }
     }
 
     suspend fun hasBackUp(backUpName: String): Boolean {
@@ -141,11 +132,11 @@ object AppWebDav {
      * @param fileName 备份文件名
      */
     @Throws(Exception::class)
-    suspend fun backUpWebDav(fileName: String) {
+    suspend fun backUpWebDav(fileName: String, archive: File) {
         if (!NetworkUtils.isAvailable()) return
         authorization?.let {
             val putUrl = "$rootWebDavUrl$fileName"
-            WebDav(putUrl, it).upload(Backup.zipFilePath)
+            WebDav(putUrl, it).upload(archive.path)
         }
     }
 
@@ -282,17 +273,6 @@ object AppWebDav {
         val authorization = authorization ?: return
         if (!NetworkUtils.isAvailable()) return
         val files = WebDav(bookProgressUrl, authorization).listFiles()
-        pendingProgress(files, appDb.bookDao.all).forEach { book ->
-            val bookProgress = try {
-                getBookProgress(book)
-            } catch (error: Exception) {
-                currentCoroutineContext().ensureActive()
-                AppLog.put("获取书籍进度失败\n${error.localizedMessage}", error)
-                return@forEach
-            } ?: return@forEach
-            currentCoroutineContext().ensureActive()
-            book.applyDownloadedProgress(bookProgress)
-        }
+        syncPendingProgress(files) { getBookProgress(it) }
     }
-
 }

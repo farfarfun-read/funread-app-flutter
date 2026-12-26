@@ -5,6 +5,42 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webEndpoint(
+    env: JNIEnv,
+    _object: JObject,
+    method: JByteArray,
+    path: JByteArray,
+) -> jstring {
+    let result = (|| {
+        let method = env.convert_byte_array(method).ok()?;
+        let path = env.convert_byte_array(path).ok()?;
+        let endpoint = web_endpoint(&method, std::str::from_utf8(&path).ok()?)?;
+        Some(env.new_string(endpoint).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webServiceCommand(
+    env: JNIEnv,
+    _object: JObject,
+    action: JByteArray,
+    running: jboolean,
+) -> jint {
+    env.convert_byte_array(action)
+        .map_or(0, |bytes| service_command(&bytes, running != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webDebugFrame(
+    _env: JNIEnv,
+    _object: JObject,
+    state: jint,
+) -> jint {
+    debug_frame(state)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webBack(
     _env: JNIEnv,
     _object: JObject,

@@ -14,10 +14,9 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.rule.RowUi
 import com.farfarfun.funread.databinding.DialogLoginBinding
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.api.requireCurrentSource
 import com.farfarfun.funread.ui.about.AppLogDialog
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.sendToClip
@@ -47,41 +46,28 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         val source = viewModel.source ?: return
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.title = getString(R.string.login_source, source.getTag())
-        val fields = try {
+        try {
             rows = source.loginUi().orEmpty()
             rows.forEach { row ->
                 if (row.type in listOf(RowUi.Type.text, RowUi.Type.password, RowUi.Type.button)) {
                     java.util.Objects.requireNonNull(row.name)
                 }
             }
-            LoginFields.attach(this)
-        } catch (e: NullPointerException) {
+        } catch (e: Exception) {
             AppLog.put("登录UI JSON 数据错误", e, true)
-            null
+            dismissAllowingStateLoss()
+            return
         }
-        binding.toolBar.inflateMenu(R.menu.source_login)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.menu_ok -> fields?.submit()
+        LoginFields.attach(this)
+    }
 
-                R.id.menu_show_login_header -> alert {
-                    setTitle(R.string.login_header)
-                    source.getLoginHeader()?.let { loginHeader ->
-                        setMessage(loginHeader)
-                        positiveButton(R.string.copy_text) {
-                            appCtx.sendToClip(loginHeader)
-                        }
-                    }
-                }
-
-                R.id.menu_del_login_header -> source.removeLoginHeader()
-                R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            }
-            return@setOnMenuItemClickListener true
+    internal fun menu(key: String) {
+        val source = source ?: return
+        if (key == "log") {
+            showDialogFragment<AppLogDialog>()
+            return
         }
+        if (key == "header" || key == "remove") loginHeader(source, remove = key == "remove")
     }
 
     private var submitting = false
@@ -134,4 +120,27 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         activity?.finish()
     }
 
+}
+
+internal fun BaseDialogFragment.loginHeader(source: BaseSource?, remove: Boolean) {
+    viewLifecycleOwner.lifecycleScope.launch {
+        try {
+            val header = withContext(IO) {
+                source?.requireCurrentSource()
+                if (remove) {
+                    source?.removeLoginHeader()
+                    null
+                } else source?.getLoginHeader()
+            }
+            if (remove || !isResumed) return@launch
+            requireActivity().readerConfirmation(R.string.login_header, header.orEmpty(),
+                positive = if (header == null) android.R.string.ok else R.string.copy_text,
+                negative = 0) { copy ->
+                if (copy == true && header != null) appCtx.sendToClip(header)
+            }
+        } catch (e: Exception) {
+            ensureActive()
+            context?.toastOnUi(e.localizedMessage.orEmpty())
+        }
+    }
 }

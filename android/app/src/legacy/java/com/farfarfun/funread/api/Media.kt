@@ -12,6 +12,41 @@ internal fun mediaKey(action: Int, code: Int, chapters: Boolean): MediaCommand {
     }
 }
 
+// Keep the native media-key mapping for toggles and chapter/paragraph preferences.
+// Dedicated transport keys convey a desired state, including on repeated Bluetooth broadcasts.
+internal fun playbackKey(
+    action: Int, key: Int, repeat: Int, chapters: Boolean, audio: Boolean
+): MediaCommand {
+    if (action != KeyEvent.ACTION_DOWN || repeat != 0) return MediaCommand.Ignore
+    return when (key) {
+        KeyEvent.KEYCODE_MEDIA_PLAY -> MediaCommand.Play
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> MediaCommand.Pause
+        KeyEvent.KEYCODE_MEDIA_STOP -> MediaCommand.Stop
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK,
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey(action, key, audio || chapters)
+        else -> MediaCommand.Ignore
+    }
+}
+
+internal fun audioSeek(position: Long, duration: Int, fallback: Int = 0): Int {
+    val millis = audioMillis(position, fallback)
+    return if (duration > 0) millis.coerceAtMost(duration) else millis
+}
+
+internal fun playbackMinutes(value: Int) = value.coerceIn(0, 180)
+
+internal fun playbackRate(current: Float, delta: Float): Float {
+    val value = current + delta
+    return if (value.isFinite() && value > 0f) value else current
+}
+
+internal fun speechControl(running: Boolean, paused: Boolean, scroll: Boolean, moved: Boolean) = when {
+    running && !paused -> SpeechControl.Pause
+    running && !(scroll && moved) -> SpeechControl.Resume
+    scroll -> SpeechControl.StartAtVisibleLine
+    else -> SpeechControl.Start
+}
+
 internal fun mediaButton(
     speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean,
     afterExit: Boolean, active: Boolean

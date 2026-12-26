@@ -83,12 +83,8 @@ class BookSourceActivity : BookSourceHost() {
             display(items, BookSourcePart::sameSourceEntry)
         }
 
-        private fun status(key: String): List<Any>? {
-            val text = Debug.debugMessageMap[key]?.takeIf { it.isNotEmpty() } ?: return null
-            val pending = "成功" !in text && "失败" !in text
-            if (pending && !Debug.isChecking) Debug.updateFinalMessage(key, "校验失败")
-            return listOf(Debug.debugMessageMap[key] ?: text, pending && Debug.isChecking)
-        }
+        private fun status(key: String): List<Any>? =
+            Debug.validationStatus(key)?.let { (text, pending) -> listOf(text, pending) }
 
         fun refreshMessages() {
             if (!ready) return

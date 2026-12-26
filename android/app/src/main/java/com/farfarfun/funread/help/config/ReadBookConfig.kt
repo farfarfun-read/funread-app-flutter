@@ -1,6 +1,7 @@
 package com.farfarfun.funread.help.config
 
 import android.graphics.Color
+import android.util.AtomicFile
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -17,7 +18,6 @@ import com.farfarfun.funread.utils.BitmapUtils
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.compress.ZipUtils
-import com.farfarfun.funread.utils.createFolderReplace
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.fromJsonArray
@@ -77,9 +77,9 @@ object ReadBookConfig {
     fun initConfigs() {
         val configFile = File(configFilePath)
         var configs: List<Config>? = null
-        if (configFile.exists()) {
+        if (configFile.exists() || File("$configFile.bak").exists()) {
             try {
-                val json = configFile.readText()
+                val json = AtomicFile(configFile).readFully().decodeToString()
                 configs = GSON.fromJsonArray<Config>(json).getOrThrow()
             } catch (e: Exception) {
                 AppLog.put("读取排版配置文件出错", e)
@@ -94,9 +94,9 @@ object ReadBookConfig {
     fun initShareConfig() {
         val configFile = File(shareConfigFilePath)
         var c: Config? = null
-        if (configFile.exists()) {
+        if (configFile.exists() || File("$configFile.bak").exists()) {
             try {
-                val json = configFile.readText()
+                val json = AtomicFile(configFile).readFully().decodeToString()
                 c = GSON.fromJsonObject<Config>(json).getOrThrow()
             } catch (e: Exception) {
                 e.printOnDebug()
@@ -116,17 +116,37 @@ object ReadBookConfig {
         bg = drawable
     }
 
+    private fun persist(path: String, value: Any) {
+        val bytes = GSON.toJson(value).toByteArray()
+        val file = AtomicFile(File(path))
+        val stream = file.startWrite()
+        try {
+            stream.write(bytes)
+            file.finishWrite(stream)
+        } catch (error: Throwable) {
+            file.failWrite(stream)
+            throw error
+        }
+    }
+
+    @Synchronized
+    internal fun restore(configs: List<Config>?, shared: Config?) {
+        if (configs != null) {
+            persist(configFilePath, configs)
+            configList.clear()
+            configList.addAll(configs)
+        }
+        if (shared != null) {
+            persist(shareConfigFilePath, shared)
+            shareConfig = shared
+        }
+    }
+
     fun save() {
         Coroutine.async {
-            synchronized(this) {
-                GSON.toJson(configList).let {
-                    FileUtils.delete(configFilePath)
-                    FileUtils.createFileIfNotExist(configFilePath).writeText(it)
-                }
-                GSON.toJson(shareConfig).let {
-                    FileUtils.delete(shareConfigFilePath)
-                    FileUtils.createFileIfNotExist(shareConfigFilePath).writeText(it)
-                }
+            synchronized(ReadBookConfig) {
+                persist(configFilePath, configList)
+                persist(shareConfigFilePath, shareConfig)
             }
         }
     }
@@ -469,13 +489,27 @@ object ReadBookConfig {
     }
 
     fun import(byteArray: ByteArray): Config {
-        val configZipPath = FileUtils.getPath(appCtx.externalCache, "readConfig.zip")
-        FileUtils.delete(configZipPath)
-        val zipFile = FileUtils.createFileIfNotExist(configZipPath)
-        zipFile.writeBytes(byteArray)
-        val configDir = appCtx.externalCache.getFile("readConfig")
-        configDir.createFolderReplace()
-        ZipUtils.unZipToPath(zipFile, configDir)
+        val zip = File.createTempFile("layout-", ".zip", appCtx.cacheDir)
+        try {
+            zip.writeBytes(byteArray)
+            return import(zip)
+        } finally {
+            zip.delete()
+        }
+    }
+
+    internal fun import(zipFile: File): Config {
+        val configDir = File(appCtx.cacheDir, "layout-${java.util.UUID.randomUUID()}")
+        check(configDir.mkdir())
+        try {
+            ZipUtils.unZipToPath(zipFile, configDir)
+            return readLayout(configDir)
+        } finally {
+            configDir.deleteRecursively()
+        }
+    }
+
+    private fun readLayout(configDir: File): Config {
         val configFile = configDir.getFile(configFileName)
         val config: Config = GSON.fromJsonObject<Config>(configFile.readText()).getOrThrow()
         val root = appCtx.externalFiles

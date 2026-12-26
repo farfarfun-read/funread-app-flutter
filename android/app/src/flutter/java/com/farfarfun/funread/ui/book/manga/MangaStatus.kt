@@ -63,6 +63,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var hidden = true
     private var revision = 0
     private var nextId = 0
+    private var owner: String? = null
     private var pages = linkedMapOf<Int, BaseMangaPage>()
     private var rows = emptyList<Map<String, Any>>()
     private var currentId = -1
@@ -191,6 +192,13 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     internal fun submitList(list: List<BaseMangaPage>, done: Runnable) {
+        val book = ReadManga.book?.bookUrl
+        if (book != owner) {
+            owner = book
+            cancelImages()
+            preloaded = emptySet()
+            label = ""
+        }
         val centered = current()
         val previous = java.util.IdentityHashMap<BaseMangaPage, Int>()
         pages.forEach { (id, item) -> previous[item] = id }
@@ -285,6 +293,10 @@ class MangaStatus : ReaderPane("mangaStatus") {
 
     internal fun release() {
         connected = false
+        cancelImages()
+    }
+
+    private fun cancelImages() {
         val pending = images.values.toList()
         images.clear()
         pending.forEach { it.cancel() }
@@ -347,12 +359,16 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 val id = requireNotNull(call.argument<Int>("id"))
                 val token = requireNotNull(call.argument<Int>("token"))
                 val page = pages[id] as? MangaPage ?: return null
+                if (owner == null || owner != ReadManga.book?.bookUrl) return null
                 val job = currentCoroutineContext().job
-                images[token] = job
+                images.put(token, job)?.cancel()
                 try {
-                    return host.mangaImage(page) { percent ->
-                        if (connected && images[token] === job) channel.invokeMethod("progress", listOf(token, percent))
+                    val data = host.mangaImage(page) { percent ->
+                        if (connected && pages[id] === page && images[token] === job) {
+                            channel.invokeMethod("progress", listOf(token, percent))
+                        }
                     }
+                    return data.takeIf { pages[id] === page && owner == ReadManga.book?.bookUrl && images[token] === job }
                 } catch (e: CancellationException) {
                     if (images[token] === job) throw e
                     return null

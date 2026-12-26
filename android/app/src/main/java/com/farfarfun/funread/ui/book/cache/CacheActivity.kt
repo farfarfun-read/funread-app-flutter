@@ -22,6 +22,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.databinding.ActivityCacheBookBinding
+import com.farfarfun.funread.api.shelfGroupSort
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.base.readerConfirmation
@@ -232,7 +233,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     private fun initBookData() {
         booksFlowJob?.cancel()
         booksFlowJob = lifecycleScope.launch {
-            cacheBooks(groupId, AppConfig.getBookSortByGroupId(groupId)).flowWithLifecycleAndDatabaseChange(
+            cacheBooks(groupId, shelfGroupSort(groupId)).flowWithLifecycleAndDatabaseChange(
                 lifecycle, table = AppDatabase.BOOK_TABLE_NAME
             ).catch {
                 AppLog.put("缓存管理界面获取书籍列表失败\n${it.localizedMessage}", it)
@@ -294,7 +295,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }
         }
         observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (book, chapter) ->
-            viewModel.cacheChapters[book.bookUrl]?.add(chapter.url)
+            viewModel.contentSaved(book.bookUrl, chapter.url)
             notifyItemChanged(book.bookUrl)
         }
     }

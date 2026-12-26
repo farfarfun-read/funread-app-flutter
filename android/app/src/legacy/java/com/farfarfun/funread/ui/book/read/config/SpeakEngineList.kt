@@ -13,6 +13,7 @@ import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
 import com.farfarfun.funread.databinding.ItemHttpTtsBinding
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.showDialogFragment
@@ -28,9 +29,26 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
         set(value) { viewModel.selected = value }
     private val sysTtsViews = arrayListOf<RadioButton>()
 
+    protected abstract fun menuAction(id: Int)
+    protected abstract fun commitChoice(bookOnly: Boolean)
     protected abstract fun chooseHttp(httpTTS: HttpTTS)
 
     protected fun attachList() = binding.run {
+        toolBar.setBackgroundColor(primaryColor)
+        toolBar.setTitle(R.string.speak_engine)
+        tvFooterLeft.setText(R.string.book)
+        tvFooterLeft.visible()
+        tvFooterLeft.setOnClickListener { commitChoice(bookOnly = true) }
+        tvOk.setText(R.string.general)
+        tvOk.visible()
+        tvOk.setOnClickListener { commitChoice(bookOnly = false) }
+        tvCancel.visible()
+        tvCancel.setOnClickListener {
+            dismissAllowingStateLoss()
+        }
+        toolBar.inflateMenu(R.menu.speak_engine)
+        toolBar.menu.applyTint(requireContext())
+        toolBar.setOnMenuItemClickListener { menuAction(it.itemId); true }
         recyclerView.setEdgeEffectColor(primaryColor)
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         sysTtsViews.clear()

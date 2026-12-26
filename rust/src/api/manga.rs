@@ -68,6 +68,31 @@ fn disabling_page_taps_keeps_the_center_menu_and_downloads_handle_unknown_sizes(
     assert_eq!(download(2, 3, false), 66);
 }
 
+// Bit positions follow MangaOption. Page/scroll and e-ink/grayscale are exclusive pairs.
+// Do not rewrite unrelated choices when a backup contains both legacy filter flags.
+pub(crate) fn toggle(flags: i32, option: i32) -> i32 {
+    match option {
+        0..=3 => (flags ^ (1 << option)) & !(1 << (option ^ 1)),
+        4..=9 => flags ^ (1 << option),
+        _ => flags,
+    }
+}
+
+#[test]
+fn changing_a_manga_option_preserves_other_modes() {
+    const HORIZONTAL: i32 = 1 << 4;
+    let timed = toggle(HORIZONTAL, 0);
+    assert_eq!(timed, HORIZONTAL | 1);
+    assert_eq!(toggle(timed, 0), HORIZONTAL);
+    let scrolling = toggle(timed, 1);
+    assert_eq!(scrolling, HORIZONTAL | 2);
+    let ink = toggle(scrolling, 2);
+    assert_eq!(toggle(ink, 3), scrolling | 8);
+    assert_eq!(toggle(ink | 8, 3), scrolling);
+    assert_eq!(toggle(ink, 10), ink);
+    assert_eq!(toggle(ink, -1), ink);
+}
+
 // Modes are off, timed page turns and continuous scroll. Pausing keeps the requested mode.
 pub(crate) fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
     let [visible, menu, loading, horizontal, no_animation, no_snap] = flags;

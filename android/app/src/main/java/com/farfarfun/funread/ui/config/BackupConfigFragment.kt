@@ -24,8 +24,8 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.Restore
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.readerConfirmation
+import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -301,13 +301,9 @@ class BackupConfigFragment : SettingsFragment(),
             if (context == null) {
                 return@onError
             }
-            alert {
-                setTitle(R.string.restore)
-                setMessage("WebDavError\n${it.localizedMessage}\n将从本地备份恢复。")
-                okButton {
-                    restoreFromLocal()
-                }
-                cancelButton()
+            activity?.readerConfirmation(R.string.restore, "WebDavError\n${it.localizedMessage}\n将从本地备份恢复。",
+                negative = android.R.string.cancel) { restore ->
+                if (restore == true && isAdded) restoreFromLocal()
             }
         }.onFinally {
             waitDialog.dismiss()
@@ -322,15 +318,8 @@ class BackupConfigFragment : SettingsFragment(),
         if (names.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             withContext(Main) {
-                context.selector(
-                    title = context.getString(R.string.select_restore_file),
-                    items = names
-                ) { _, index ->
-                    if (index in 0 until names.size) {
-                        view?.post {
-                            restoreWebDav(names[index])
-                        }
-                    }
+                activity?.chooseOption(R.string.select_restore_file, names) { index ->
+                    names.getOrNull(index)?.let { name -> view?.post { if (isAdded) restoreWebDav(name) } }
                 }
             }
         } else {

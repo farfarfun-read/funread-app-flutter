@@ -1,9 +1,6 @@
 package com.farfarfun.funread.model.localBook
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.ParcelFileDescriptor
-import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookHelp
@@ -12,172 +9,48 @@ import com.farfarfun.funread.lib.mobi.KF8Book
 import com.farfarfun.funread.lib.mobi.MobiBook
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.lib.mobi.entities.TOC
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.HtmlFormatter
-import com.farfarfun.funread.utils.printOnDebug
 import org.jsoup.Jsoup
-import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 
-class MobiFile(var book: Book) {
-
-    companion object : BaseLocalBookParse {
-        private var mFile: MobiFile? = null
+class MobiFile(book: Book) : ParsedDocument(book) {
+    companion object : BaseLocalBookParse(::MobiFile) {
         private val xmlDeclarationRegex = "<\\?xml[^>]*>".toRegex()
         private val doctypeDeclarationRegex = "<!DOCTYPE[^>]*>".toRegex()
-
-        @Synchronized
-        private fun getMFile(book: Book): MobiFile {
-            if (mFile?.book?.bookUrl != book.bookUrl || mFile?.book?.latestChapterTime != book.latestChapterTime) {
-                mFile = MobiFile(book)
-                return mFile!!
-            }
-            mFile?.book = book
-            return mFile!!
-        }
-
-        @Synchronized
-        override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            val parser = MobiFile(book)
-            return parser.getChapterList().also { if (it.isNotEmpty()) mFile = parser }
-        }
-
-        @Synchronized
-        override fun getContent(book: Book, chapter: BookChapter): String? {
-            return getMFile(book).getContent(chapter)
-        }
-
-        @Synchronized
-        override fun getImage(book: Book, href: String): InputStream? {
-            return getMFile(book).getImage(href)
-        }
-
-        @Synchronized
-        override fun upBookInfo(book: Book) {
-            return getMFile(book).upBookInfo()
-        }
-
-        fun clear() {
-            mFile = null
-        }
     }
 
-    private var fileDescriptor: ParcelFileDescriptor? = null
-    private var mobiBook: MobiBook? = null
-        get() {
-            if (field == null || fileDescriptor == null) {
-                field = readMobi()
-            }
-            return field
-        }
+    private val mobiBook: MobiBook = MobiReader().readMobi(
+        checkNotNull(BookHelp.getBookPFD(book)) { "无法读取 MOBI 书籍" }
+    )
 
-    init {
-        upBookCover(true)
+    override fun close() = mobiBook.close()
+
+    override fun getChapterList(): ArrayList<BookChapter> {
+        val rows = arrayListOf<BookChapter>()
+        fun preface(href: String, html: String) {
+            val title = Jsoup.parse(html).selectFirst("title")?.text() ?: "卷首"
+            rows.add(BookChapter(bookUrl = book.bookUrl, title = title, url = "0:$href"))
+        }
+        when (val source = mobiBook) {
+            is KF6Book -> if (source.sectionIdMap[0] == null) {
+                source.sections.firstOrNull()?.let { preface(it.href, source.getSectionText(it)) }
+            }
+            is KF8Book -> if (source.sectionIdMap[0] == null) {
+                source.sections.firstOrNull { it.href.isNotEmpty() }?.let { preface(it.href, source.getSectionText(it)) }
+            }
+        }
+        val stack = ArrayDeque<TOC>()
+        stack.addAll(mobiBook.toc.orEmpty().asReversed())
+        while (stack.isNotEmpty()) {
+            val ref = stack.removeLast()
+            rows.add(BookChapter(bookUrl = book.bookUrl, title = ref.label, url = "${rows.size}:${ref.href}",
+                isVolume = ref.subitems != null))
+            stack.addAll(ref.subitems.orEmpty().asReversed())
+        }
+        return linkDocument(rows, mobi = true)
     }
 
-    private fun readMobi(): MobiBook? {
-        return kotlin.runCatching {
-            BookHelp.getBookPFD(book)?.let { descriptor ->
-                MobiReader().readMobi(descriptor).also { fileDescriptor = descriptor }
-            }
-        }.onFailure {
-            AppLog.put("读取Mobi文件失败\n${it.localizedMessage}", it)
-            it.printOnDebug()
-        }.getOrThrow()
-    }
-
-    private fun getChapterList(): ArrayList<BookChapter> {
-        return when (val book = mobiBook) {
-            is KF8Book -> getChapterListKF8(book)
-            is KF6Book -> getChapterListKF6(book)
-            else -> error("impossible condition")
-        }
-    }
-
-    private fun getChapterListKF6(kF6Book: KF6Book): ArrayList<BookChapter> {
-        val chapterList = arrayListOf<BookChapter>()
-        val toc = kF6Book.toc
-
-        if (kF6Book.sectionIdMap[0] == null) {
-            val section = kF6Book.sections.firstOrNull()
-            if (section != null) {
-                val chapter = BookChapter()
-                val content = kF6Book.getSectionText(section)
-                val soup = Jsoup.parse(content)
-                val title = soup.getElementsByTag("title").first()?.text() ?: "卷首"
-                chapter.bookUrl = book.bookUrl
-                chapter.title = title
-                chapter.url = "0:" + section.href
-                chapterList.add(chapter)
-            }
-        }
-
-        fun append(ref: TOC) {
-            val chapter = BookChapter()
-            chapter.bookUrl = book.bookUrl
-            chapter.title = ref.label
-            chapter.url = "${chapterList.size}:${ref.href}"
-            chapter.isVolume = ref.subitems != null
-            val lastChapter = chapterList.lastOrNull()
-            if (lastChapter != null &&
-                lastChapter.isVolume &&
-                lastChapter.url.substringAfter(":") == chapter.url.substringAfter(":")
-            ) {
-                lastChapter.url = "skip:" + lastChapter.url
-            }
-            lastChapter?.putVariable("nextUrl", chapter.url)
-            chapterList.add(chapter)
-            ref.subitems?.forEach(::append)
-        }
-
-        toc?.forEach(::append)
-
-        return chapterList
-    }
-
-    private fun getChapterListKF8(kf8Book: KF8Book): ArrayList<BookChapter> {
-        val chapterList = arrayListOf<BookChapter>()
-        val toc = kf8Book.toc
-
-        if (kf8Book.sectionIdMap[0] == null) {
-            val section = kf8Book.sections.firstOrNull { it.href.isNotEmpty() }
-            if (section != null) {
-                val chapter = BookChapter()
-                val content = kf8Book.getSectionText(section)
-                val soup = Jsoup.parse(content)
-                val title = soup.getElementsByTag("title").first()?.text() ?: "卷首"
-                chapter.bookUrl = book.bookUrl
-                chapter.title = title
-                chapter.url = "0:" + section.href
-                chapterList.add(chapter)
-            }
-        }
-
-        fun append(ref: TOC) {
-            val chapter = BookChapter()
-            chapter.bookUrl = book.bookUrl
-            chapter.title = ref.label
-            chapter.url = "${chapterList.size}:${ref.href}"
-            chapter.isVolume = ref.subitems != null
-            val lastChapter = chapterList.lastOrNull()
-            if (lastChapter != null &&
-                lastChapter.isVolume &&
-                lastChapter.url.substringAfter(":") == chapter.url.substringAfter(":")
-            ) {
-                lastChapter.url = "skip:" + lastChapter.url
-            }
-            lastChapter?.putVariable("nextUrl", chapter.url)
-            chapterList.add(chapter)
-            ref.subitems?.forEach(::append)
-        }
-
-        toc?.forEach(::append)
-
-        return chapterList
-    }
-
-    private fun getContent(chapter: BookChapter): String? {
+    override fun getContent(chapter: BookChapter): String? {
         return when (val book = mobiBook) {
             is KF8Book -> getContentKF8(book, chapter)
             is KF6Book -> getContentKF6(book, chapter)
@@ -194,7 +67,7 @@ class MobiFile(var book: Book) {
         sb.append(kf6Book.getSectionText(section))
         while (true) {
             section = section.next ?: break
-            if (section.href == nextSectionHref) {
+            if (section.href == nextSectionHref.substringAfter(":")) {
                 break
             }
             if (kf6Book.sectionIdMap[section.index] != null) {
@@ -232,7 +105,7 @@ class MobiFile(var book: Book) {
             if (!section.linear) {
                 continue
             }
-            if (section.href == nextSectionHref) {
+            if (section.href == nextSectionHref.substringAfter(":")) {
                 break
             }
             if (kf8Book.sectionIdMap[section.index] != null) {
@@ -255,64 +128,24 @@ class MobiFile(var book: Book) {
             .replace(doctypeDeclarationRegex, "")
     }
 
-    private fun getImage(href: String): InputStream? {
-        return when (val book = mobiBook) {
-            is KF8Book -> getImageKF8(book, href)
-            is KF6Book -> getImageKF6(book, href)
-            else -> error("impossible condition")
+    override fun getImage(href: String): InputStream? = when (val source = mobiBook) {
+        is KF6Book -> source.getResourceByHref(href)?.inputStream()
+        is KF8Book -> source.getResourceByHref(href)?.inputStream()
+        else -> null
+    }
+
+    override fun upBookInfo() {
+        writeJpeg { mobiBook.getCover()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+        val metadata = mobiBook.metadata
+        book.name = metadata.title
+        if (book.name.isEmpty()) {
+            book.name = book.originName.replace("(?i)\\.(mobi|azw3)$".toRegex(), "")
+        }
+        if (metadata.author.isNotEmpty()) {
+            book.author = metadata.author.first()
+        }
+        if (metadata.description.isNotBlank()) {
+            book.intro = HtmlFormatter.format(metadata.description)
         }
     }
-
-    private fun getImageKF6(kf6Book: KF6Book, href: String): InputStream? {
-        return kf6Book.getResourceByHref(href)?.inputStream()
-    }
-
-    private fun getImageKF8(kf8Book: KF8Book, href: String): InputStream? {
-        return kf8Book.getResourceByHref(href)?.inputStream()
-    }
-
-    private fun upBookCover(fastCheck: Boolean = false) {
-        try {
-            mobiBook?.let {
-                if (book.coverUrl.isNullOrEmpty()) {
-                    book.coverUrl = LocalBook.getCoverPath(book)
-                }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
-                    return
-                }
-                it.getCover()?.let { bytes ->
-                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    val file = FileUtils.createFileIfNotExist(book.coverUrl!!)
-                    FileOutputStream(file).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                        out.flush()
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            AppLog.put("加载书籍封面失败\n${e.localizedMessage}", e)
-            e.printOnDebug()
-        }
-    }
-
-    private fun upBookInfo() {
-        if (mobiBook == null) {
-            mFile = null
-            book.intro = "书籍导入异常"
-        } else {
-            upBookCover()
-            val metadata = mobiBook!!.metadata
-            book.name = metadata.title
-            if (book.name.isEmpty()) {
-                book.name = book.originName.replace("(?i)\\.(mobi|azw3)$".toRegex(), "")
-            }
-            if (metadata.author.isNotEmpty()) {
-                book.author = metadata.author.first()
-            }
-            if (metadata.description.isNotBlank()) {
-                book.intro = HtmlFormatter.format(metadata.description)
-            }
-        }
-    }
-
 }

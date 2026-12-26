@@ -1,14 +1,12 @@
-package com.farfarfun.funread.help.source
+package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.help.AppCacheManager
 import com.farfarfun.funread.help.config.SourceConfig
-import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
@@ -18,11 +16,11 @@ import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 
-object SourceHelp {
+internal object SourceRegistry {
 
     private val list18Plus by lazy {
         try {
-            return@lazy String(appCtx.assets.open("18PlusList.txt").readBytes())
+            return@lazy String(appCtx.assets.open("18PlusList.txt").use { it.readBytes() })
                 .splitNotBlank("\n").map {
                     EncoderUtils.base64Decode(it)
                 }.toHashSet()
@@ -40,83 +38,58 @@ object SourceHelp {
         } else if (ReadManga.bookSource?.bookSourceUrl == key) {
             return ReadManga.bookSource
         }
-        return appDb.bookSourceDao.getBookSource(key)
-            ?: appDb.rssSourceDao.getByKey(key)
+        return editedBookSource(key)
+            ?: editedRssSource(key)
     }
 
     fun getSource(key: String?, @SourceType.Type type: Int): BaseSource? {
         key ?: return null
         return when (type) {
-            SourceType.book -> appDb.bookSourceDao.getBookSource(key)
-            SourceType.rss -> appDb.rssSourceDao.getByKey(key)
+            SourceType.book -> editedBookSource(key)
+            SourceType.rss -> editedRssSource(key)
             else -> null
         }
     }
 
-    fun deleteSource(key: String, @SourceType.Type type: Int) {
-        when (type) {
-            SourceType.book -> deleteBookSource(key)
-            SourceType.rss -> deleteRssSource(key)
-        }
-    }
-
-    fun deleteBookSourceParts(sources: List<BookSourcePart>) {
-        appDb.runInTransaction {
-            sources.forEach {
-                deleteBookSourceInternal(it.bookSourceUrl)
+    fun change(key: String, @SourceType.Type type: Int, delete: Boolean, verify: () -> Unit) {
+        if (delete) {
+            remove(listOf(key), type, verify)
+        } else {
+            appDb.runInTransaction {
+                verify()
+                when (type) {
+                    SourceType.book -> appDb.bookSourceDao.enable(key, false)
+                    SourceType.rss -> appDb.rssSourceDao.enable(key, false)
+                    else -> error("无效的来源类型")
+                }
             }
         }
-        AppCacheManager.clearSourceVariables()
     }
 
-    fun deleteBookSources(sources: List<BookSource>) {
+    // Validate the entire selection before deletion. Preferences cannot take part in a Room rollback.
+    fun remove(keys: List<String>, @SourceType.Type type: Int, verify: () -> Unit = {}) {
+        if (keys.isEmpty()) return
+        val urls = keys.distinct()
+        require(urls.none { it.isBlank() })
         appDb.runInTransaction {
-            sources.forEach {
-                deleteBookSourceInternal(it.bookSourceUrl)
+            verify()
+            for (key in urls) {
+                when (type) {
+                    SourceType.book -> appDb.bookSourceDao.delete(key)
+                    SourceType.rss -> {
+                        appDb.rssSourceDao.delete(key)
+                        appDb.rssArticleDao.delete(key)
+                    }
+                    else -> error("无效的来源类型")
+                }
+                appDb.cacheDao.deleteSourceVariables(key)
             }
         }
+        if (type == SourceType.book) urls.forEach(SourceConfig::removeSource)
         AppCacheManager.clearSourceVariables()
     }
 
-    private fun deleteBookSourceInternal(key: String) {
-        appDb.bookSourceDao.delete(key)
-        appDb.cacheDao.deleteSourceVariables(key)
-        SourceConfig.removeSource(key)
-    }
-
-    fun deleteBookSource(key: String) {
-        deleteBookSourceInternal(key)
-        AppCacheManager.clearSourceVariables()
-    }
-
-    fun deleteRssSources(sources: List<RssSource>) {
-        appDb.runInTransaction {
-            sources.forEach {
-                deleteRssSourceInternal(it.sourceUrl)
-            }
-        }
-        AppCacheManager.clearSourceVariables()
-    }
-
-    private fun deleteRssSourceInternal(key: String) {
-        appDb.rssSourceDao.delete(key)
-        appDb.rssArticleDao.delete(key)
-        appDb.cacheDao.deleteSourceVariables(key)
-    }
-
-    fun deleteRssSource(key: String) {
-        deleteRssSourceInternal(key)
-        AppCacheManager.clearSourceVariables()
-    }
-
-    fun enableSource(key: String, @SourceType.Type type: Int, enable: Boolean) {
-        when (type) {
-            SourceType.book -> appDb.bookSourceDao.enable(key, enable)
-            SourceType.rss -> appDb.rssSourceDao.enable(key, enable)
-        }
-    }
-
-    fun insertRssSource(vararg rssSources: RssSource) {
+    fun insertRssSource(rssSources: List<RssSource>) {
         val rssSourcesGroup = rssSources.groupBy {
             is18Plus(it.sourceUrl)
         }
@@ -128,7 +101,7 @@ object SourceHelp {
         }
     }
 
-    fun insertBookSource(vararg bookSources: BookSource) {
+    fun insertBookSource(bookSources: List<BookSource>) {
         val bookSourcesGroup = bookSources.groupBy {
             is18Plus(it.bookSourceUrl)
         }
@@ -138,9 +111,7 @@ object SourceHelp {
         bookSourcesGroup[false]?.let {
             appDb.bookSourceDao.insert(*it.toTypedArray())
         }
-        Coroutine.async {
-            adjustSortNumber()
-        }
+        adjustSortNumber()
     }
 
     private fun is18Plus(url: String?): Boolean {
@@ -158,21 +129,17 @@ object SourceHelp {
         return false
     }
 
-    /**
-     * 调整排序序号
-     */
     fun adjustSortNumber() {
-        if (
-            appDb.bookSourceDao.maxOrder > 99999
-            || appDb.bookSourceDao.minOrder < -99999
-            || appDb.bookSourceDao.hasDuplicateOrder
-        ) {
-            val sources = appDb.bookSourceDao.allPart
-            sources.forEachIndexed { index, bookSource ->
-                bookSource.customOrder = index
+        val dao = appDb.bookSourceDao
+        appDb.runInTransaction {
+            if (dao.maxOrder > 99999 || dao.minOrder < -99999 || dao.hasDuplicateOrder) {
+                dao.allPart.forEachIndexed { index, row ->
+                    if (row.customOrder != index) {
+                        dao.upOrder(row.bookSourceUrl, index)
+                        appDb.searchBookDao.upOrder(row.bookSourceUrl, index)
+                    }
+                }
             }
-            appDb.bookSourceDao.upOrder(sources)
         }
     }
-
 }

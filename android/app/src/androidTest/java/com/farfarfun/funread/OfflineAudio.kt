@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import android.content.Intent
+import android.view.KeyEvent
+import com.farfarfun.funread.receiver.MediaButtonReceiver
 import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import com.farfarfun.funread.constant.PreferKey
@@ -132,7 +134,31 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
             clickLabel(context.getString(R.string.audio_play))
             await("resume") { AudioPlay.status == Status.PLAY && AudioPlay.durChapterPos in 12346..60000 }
             expectLock(true)
-            scenario.onActivity { AudioPlay.stop() }
+            if (checkLocks) {
+                fun press(key: Int) {
+                    scenario.onActivity {
+                        val event = Intent(Intent.ACTION_MEDIA_BUTTON)
+                            .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, key))
+                        MediaButtonReceiver.handleIntent(it, event)
+                    }
+                }
+                press(KeyEvent.KEYCODE_MEDIA_PLAY)
+                val position = AudioPlay.durChapterPos
+                await("headset play while already playing") {
+                    AudioPlay.status == Status.PLAY && AudioPlay.durChapterPos > position
+                }
+                press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                await("headset pause") { AudioPlay.status == Status.PAUSE && AudioPlayService.pause }
+                press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                instrumentation.waitForIdleSync()
+                expectLock(false)
+                assertEquals(Status.PAUSE, AudioPlay.status)
+                press(KeyEvent.KEYCODE_MEDIA_PLAY)
+                await("headset resume") { AudioPlay.status == Status.PLAY && !AudioPlayService.pause }
+                press(KeyEvent.KEYCODE_MEDIA_STOP)
+            } else {
+                scenario.onActivity { AudioPlay.stop() }
+            }
             await("stop") { !AudioPlayService.isRun && AudioPlay.status == Status.STOP }
             expectLock(false)
             assertEquals(120000L, appDb.bookChapterDao.getChapter(url, 0)?.end)

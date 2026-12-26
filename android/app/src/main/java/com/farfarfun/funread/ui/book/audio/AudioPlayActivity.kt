@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.audio
 
 import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.constant.AppLog
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -14,7 +15,6 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.AudioPlay
-import com.farfarfun.funread.service.AudioPlayService
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
@@ -31,24 +31,34 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
     override val viewModel by viewModels<AudioPlayViewModel>()
 
     private val tocActivityResult = registerForActivityResult(TocActivityResult()) {
-        it?.let {
-            if (it.first != AudioPlay.book?.durChapterIndex
-                || it.second == 0
-            ) {
-                AudioPlay.skipTo(it.first)
-            }
+        val target = viewModel.tocBook
+        viewModel.tocBook = null
+        if (it != null && target != null && target == AudioPlay.book?.bookUrl &&
+            (it.first != AudioPlay.durChapterIndex || it.second == 0)) {
+            AudioPlay.skipTo(it.first)
         }
     }
     private val sourceEditResult =
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
-            if (it.resultCode == RESULT_OK) {
-                viewModel.upSource()
+            val source = viewModel.editingSource
+            viewModel.editingSource = null
+            if (it.resultCode == RESULT_OK && source != null && source == AudioPlay.book?.origin) {
+                viewModel.initData(intent)
             }
         }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.tocBook = null
+        viewModel.editingSource = null
+        viewModel.initData(intent)
+    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         AudioPlay.register(this)
         viewModel.titleData.observe(this) {
+            intent.putExtra("bookUrl", AudioPlay.book?.bookUrl)
             upBookTitle(it)
         }
         viewModel.coverData.observe(this) {
@@ -72,8 +82,9 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
             }
 
             "wakeLock" -> AppConfig.audioPlayUseWakeLock = !AppConfig.audioPlayUseWakeLock
-            "copyUrl" -> sendToClip(AudioPlayService.url)
+            "copyUrl" -> sendToClip(AudioPlay.durPlayUrl)
             "editSource" -> AudioPlay.bookSource?.let {
+                viewModel.editingSource = it.bookSourceUrl
                 sourceEditResult.launch {
                     putExtra("sourceUrl", it.bookSourceUrl)
                 }
@@ -84,7 +95,10 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
     }
 
     override fun openChapters() {
-        AudioPlay.book?.let { tocActivityResult.launch(it.bookUrl) }
+        AudioPlay.book?.let {
+            viewModel.tocBook = it.bookUrl
+            tocActivityResult.launch(it.bookUrl)
+        }
     }
 
     override fun playButton() = AudioPlay.playButton()
@@ -98,14 +112,15 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
         } else {
             AudioPlay.stop()
             val previous = AudioPlay.book
-            viewModel.execute(scope = lifecycleScope) {
+            viewModel.executeLazy(scope = lifecycleScope) {
                 checkNotNull(previous).switchSourceTo(book, toc, requireStored = true, batchSource = source.bookSourceUrl)
             }.onError {
                 AppLog.put("换源失败\n$it", it, true)
             }.onSuccess {
+                if (AudioPlay.book !== previous) return@onSuccess
                 startActivityForBook(book)
                 finish()
-            }
+            }.start()
         }
     }
 
@@ -115,7 +130,7 @@ class AudioPlayActivity : AudioPlayerView(), ChangeBookSourceDialog.CallBack {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (AudioPlay.status != Status.PLAY) {
+        if (!isChangingConfigurations && AudioPlay.callback === this && AudioPlay.status != Status.PLAY) {
             AudioPlay.stop()
         }
         AudioPlay.unregister(this)

@@ -403,5 +403,5 @@ class PageView(context: Context) : FrameLayout(context) {
 
     val selectedText: String get() = binding.contentTextView.getSelectedText()
 
-    val selectStartPos get() = binding.contentTextView.selectStart
+    internal fun selection() = binding.contentTextView.selection()
 }

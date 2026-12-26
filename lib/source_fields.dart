@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'keyboard_assists.dart';
 import 'reader_theme.dart';
+import 'dialog_toolbar.dart';
 
 const _channel = MethodChannel('funread/sourceFields');
 
@@ -28,6 +29,9 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
       if (!mounted) return;
       if (call.method == 'fields') _display(call.arguments);
       if (call.method == 'keys') setState(() => _keys = List<List>.from(call.arguments));
@@ -233,18 +237,28 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           ));
         },
     );
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['card'] ?? config['background']),
-      child: config['tabs'] != null ? _editor(config, fields) : !card ? fields : NotificationListener<ScrollMetricsNotification>(
+    Widget body = config['tabs'] == null ? fields : _editor(config, fields);
+    if (card) {
+      final toolbar = config['toolbar'];
+      final measured = NotificationListener<ScrollMetricsNotification>(
         onNotification: (event) {
           if (event.depth == 0) {
             final height = event.metrics.viewportDimension + event.metrics.maxScrollExtent;
-            if (height.isFinite && height > 0) _channel.invokeMethod('height', height.ceil());
+            if (height.isFinite && height > 0) {
+              _channel.invokeMethod('height', (height + (toolbar == null ? 0 : kToolbarHeight)).ceil());
+            }
           }
           return false;
         },
         child: Align(alignment: Alignment.topCenter, child: fields),
-      ),
+      );
+      body = toolbar == null ? measured : Column(children: [
+        DialogToolbar(data: toolbar, channel: _channel),
+        Expanded(child: measured),
+      ]);
+    }
+    return ReaderTheme(config: config, child: Material(
+      color: Color(config['card'] ?? config['background']), child: body,
     ));
   }
 }

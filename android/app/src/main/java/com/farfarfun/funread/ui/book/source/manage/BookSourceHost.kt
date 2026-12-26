@@ -355,7 +355,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
                     .make(binding.root, msg, Snackbar.LENGTH_INDEFINITE)
                     .setAction(R.string.cancel) {
                         CheckSource.stop(this)
-                        Debug.finishChecking()
                     }.apply { show() }
             }
         }
@@ -466,8 +465,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
     override fun onDestroy() {
         super.onDestroy()
-        if (!Debug.isChecking) {
-            Debug.debugMessageMap.clear()
+        synchronized(Debug) {
+            if (!Debug.isChecking) Debug.debugMessageMap.clear()
         }
     }
 

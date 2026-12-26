@@ -7,7 +7,7 @@ import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.help.source.SourceHelp
+import com.farfarfun.funread.api.deleteRssSelection
 import com.farfarfun.funread.utils.toastOnUi
 
 class RssViewModel(application: Application) : BaseViewModel(application) {
@@ -23,7 +23,7 @@ class RssViewModel(application: Application) : BaseViewModel(application) {
 
     fun del(vararg rssSource: RssSource) {
         execute {
-            SourceHelp.deleteRssSources(rssSource.toList())
+            deleteRssSelection(rssSource.toList())
         }
     }
 

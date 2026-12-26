@@ -15,7 +15,7 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.http.addHeaders
 import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.help.http.okHttpClientManga
-import com.farfarfun.funread.help.source.SourceHelp
+import com.farfarfun.funread.api.SourceRegistry
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.ImageUtils
@@ -70,7 +70,7 @@ class OkHttpStreamFetcher(
         }
 
         options.get(OkHttpModelLoader.sourceOriginOption)?.let { sourceUrl ->
-            source = SourceHelp.getSource(sourceUrl)
+            source = SourceRegistry.getSource(sourceUrl)
         }
 
         analyzedUrl = AnalyzeUrl(

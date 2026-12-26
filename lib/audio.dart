@@ -24,7 +24,13 @@ class _AudioState extends State<AudioScreen> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (mounted && call.method == 'update') {
-        setState(() => _values.addAll(call.arguments));
+        final changes = call.arguments as Map;
+        setState(() {
+          if (changes.containsKey('track') && changes['track'] != _values['track']) {
+            _drag = null;
+          }
+          _values.addAll(changes);
+        });
       }
     });
     final binding = WidgetsBinding.instance;
@@ -62,7 +68,7 @@ class _AudioState extends State<AudioScreen> {
     }
   }
 
-  Future<void> _send(String action, [int? value]) async {
+  Future<void> _send(String action, [Object? value]) async {
     try {
       final result = await _channel.invokeMethod(action, value);
       if (action == 'timer' && mounted) _timer((result as int).clamp(0, 180));
@@ -146,6 +152,7 @@ class _AudioState extends State<AudioScreen> {
     if (c == null) return const SizedBox.shrink();
     final labels = c['labels'], icons = c['icons'];
     final cover = _values['cover'] ?? c['fallback'];
+    final int? track = _values['track'];
     final int duration = _values['duration'] ?? 0;
     final max = duration > 0 ? duration.toDouble() : 0.0;
     double position(int? ms) => (ms ?? 0).clamp(0, max).toDouble();
@@ -205,18 +212,21 @@ class _AudioState extends State<AudioScreen> {
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
                   Text(_time(_drag ?? _values['position'] ?? 0)),
                   Expanded(child: _seekBar(Slider(
-                    max: max, activeColor: accent, inactiveColor: Colors.white24,
+                    key: ValueKey(track), max: max, activeColor: accent, inactiveColor: Colors.white24,
                     secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
                     value: position(_drag ?? _values['position']),
                     semanticFormatterCallback: (value) => _time(value.round()),
-                    onChanged: (v) => setState(() => _drag = v.round()),
+                    onChanged: (v) {
+                      if (track == _values['track']) setState(() => _drag = v.round());
+                    },
                     onChangeEnd: (v) {
+                      if (track != _values['track']) return;
                       final ms = v.round();
                       setState(() {
                         _drag = null;
                         _values['position'] = ms;
                       });
-                      _send('seek', ms);
+                      _send('seek', {'track': track, 'position': ms});
                     },
                   ))),
                   Text(_time(duration)),

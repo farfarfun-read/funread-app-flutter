@@ -5,7 +5,7 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.help.config.SourceConfig
-import com.farfarfun.funread.help.source.SourceHelp
+import com.farfarfun.funread.api.deleteBookSelection
 
 class ExploreViewModel(application: Application) : BaseViewModel(application) {
 
@@ -19,7 +19,7 @@ class ExploreViewModel(application: Application) : BaseViewModel(application) {
 
     fun deleteSource(source: BookSourcePart) {
         execute {
-            SourceHelp.deleteBookSource(source.bookSourceUrl)
+            deleteBookSelection(listOf(source))
         }
     }
 

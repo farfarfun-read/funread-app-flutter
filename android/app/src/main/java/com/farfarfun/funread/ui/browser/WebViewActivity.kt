@@ -27,8 +27,9 @@ import com.farfarfun.funread.databinding.ActivityWebViewBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.confirmCertificate
+import com.farfarfun.funread.base.confirmRemoval
+import com.farfarfun.funread.base.webImageActions
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.Download
 import com.farfarfun.funread.ui.association.OnLineImportActivity
@@ -88,13 +89,18 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
+    override fun openOptionsMenu() {
+        if (flutterBrowserActions) showBrowserMenu() else super.openOptionsMenu()
+    }
+
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        if (flutterBrowserActions) return false
         menuInflater.inflate(R.menu.web_view, menu)
-        if (flutterBrowserActions) menu.removeItem(R.id.menu_ok)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        if (flutterBrowserActions) return false
         if (viewModel.sourceOrigin.isNotEmpty()) {
             menu.findItem(R.id.menu_disable_source)?.isVisible = true
             menu.findItem(R.id.menu_delete_source)?.isVisible = true
@@ -103,7 +109,14 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+        browserAction(item.itemId)
+        return super.onCompatOptionsItemSelected(item)
+    }
+
+    internal val hasSource get() = viewModel.sourceOrigin.isNotEmpty()
+
+    internal fun browserAction(id: Int) {
+        when (id) {
             R.id.menu_open_in_browser -> openUrl(viewModel.baseUrl)
             R.id.menu_copy_url -> sendToClip(viewModel.baseUrl)
             R.id.menu_ok -> confirmBrowser()
@@ -116,18 +129,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
 
             R.id.menu_delete_source -> {
-                alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
-                    noButton()
-                    yesButton {
-                        viewModel.changeSource(delete = true) {
-                            finish()
-                        }
-                    }
+                confirmRemoval(viewModel.sourceName) {
+                    viewModel.changeSource(delete = true) { finish() }
                 }
             }
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     internal fun confirmBrowser() {
@@ -178,17 +184,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
             ) {
                 hitTestResult.extra?.let { webPic ->
-                    selector(
-                        arrayListOf(
-                            SelectItem(getString(R.string.action_save), "save"),
-                            SelectItem(getString(R.string.select_folder), "selectFolder")
-                        )
-                    ) { _, charSequence, _ ->
-                        when (charSequence.value) {
-                            "save" -> saveImage(webPic)
-                            "selectFolder" -> selectSaveFolder()
-                        }
-                    }
+                    webImageActions({ saveImage(webPic) }, { selectSaveFolder() })
                     return@setOnLongClickListener true
                 }
             }
@@ -328,26 +324,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             handler: SslErrorHandler?,
             error: SslError?
         ) {
-            if (isFinishing || isDestroyed) {
-                handler?.cancel()
-                return
-            }
-            var handled = false
-            alert("安全警告", "网站 SSL 证书验证失败（${error?.url.orEmpty()}），是否仍要继续访问？") {
-                okButton {
-                    handled = true
-                    handler?.proceed()
-                }
-                cancelButton {
-                    handled = true
-                    handler?.cancel()
-                }
-                onDismiss {
-                    if (!handled) {
-                        handler?.cancel()
-                    }
-                }
-            }
+            confirmCertificate(view, handler, error)
         }
 
     }

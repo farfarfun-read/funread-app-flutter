@@ -15,21 +15,29 @@ import kotlin.math.min
 class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataSource(false) {
     private var dataSpec: DataSpec? = null
     private var bytesRemaining: Long = 0
-    private var opened = false
-    private val inputStream by lazy {
-        supplier.invoke()
-    }
+    private var inputStream: InputStream? = null
 
     @Throws(IOException::class)
     override fun open(dataSpec: DataSpec): Long {
-        this.dataSpec = dataSpec
+        check(inputStream == null)
         transferInitializing(dataSpec)
-
-        inputStream.skip(dataSpec.position)
-
+        val stream = supplier()
+        try {
+            // A resumed request may need several skips, including streams that never support skip().
+            var position = dataSpec.position
+            while (position > 0) {
+                val skipped = stream.skip(position)
+                if (skipped > 0) position -= skipped
+                else if (stream.read() == -1) throw EOFException()
+                else position--
+            }
+        } catch (e: Exception) {
+            stream.close()
+            throw e
+        }
+        this.dataSpec = dataSpec
+        inputStream = stream
         bytesRemaining = dataSpec.length
-
-        opened = true
         transferStarted(dataSpec)
         return bytesRemaining
     }
@@ -48,7 +56,7 @@ class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataS
             if (bytesRemaining == C.LENGTH_UNSET.toLong()) readLength
             else min(bytesRemaining, readLength.toLong()).toInt()
 
-        val bytesRead = inputStream.read(buffer, offset, bytesToRead)
+        val bytesRead = checkNotNull(inputStream).read(buffer, offset, bytesToRead)
 
         if (bytesRead == -1) {
             if (bytesRemaining != C.LENGTH_UNSET.toLong()) {
@@ -60,21 +68,20 @@ class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataS
 
         if (bytesRemaining != C.LENGTH_UNSET.toLong()) {
             bytesRemaining -= bytesRead.toLong()
-            bytesTransferred(bytesRead)
         }
+        bytesTransferred(bytesRead)
 
         return bytesRead
     }
 
     @Throws(IOException::class)
     override fun close() {
-        if (!opened) {
-            return
-        }
+        val stream = inputStream ?: return
+        inputStream = null
+        dataSpec = null
         try {
-            inputStream.close()
+            stream.close()
         } finally {
-            opened = false
             transferEnded()
         }
     }

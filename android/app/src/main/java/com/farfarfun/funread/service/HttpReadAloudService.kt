@@ -1,14 +1,5 @@
 package com.farfarfun.funread.service
 
-import com.farfarfun.funread.api.SpeechRecovery
-import com.farfarfun.funread.api.speechFailure
-import java.util.concurrent.atomic.AtomicInteger
-import com.farfarfun.funread.api.speechCrossing
-import com.farfarfun.funread.api.speechElapsed
-import com.farfarfun.funread.api.SpeechMove
-
-import com.farfarfun.funread.api.speechQueue
-
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.net.Uri
@@ -34,31 +25,35 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-import com.script.ScriptException
 import com.farfarfun.funread.R
-import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.api.SpeechAudio
-import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.api.SpeechDownloads
+import com.farfarfun.funread.api.SpeechMove
+import com.farfarfun.funread.api.SpeechRecovery
+import com.farfarfun.funread.api.speechCrossing
+import com.farfarfun.funread.api.speechElapsed
+import com.farfarfun.funread.api.speechFailure
+import com.farfarfun.funread.api.speechParts
+import com.farfarfun.funread.api.speechQueue
+import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.exoplayer.InputStreamDataSource
 import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.servicePendingIntent
 import com.farfarfun.funread.utils.toastOnUi
+import java.io.File
+import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,16 +61,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import okhttp3.Response
-import org.mozilla.javascript.WrappedException
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
-import java.io.File
-import java.io.InputStream
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * 在线朗读
@@ -93,9 +81,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             ).build()
         ).build()
     }
-    private val ttsFolderPath: String by lazy {
-        cacheDir.absolutePath + File.separator + "httpTTS" + File.separator
-    }
+    private val speechFolder by lazy { File(cacheDir, "httpTTS") }
     private val cache by lazy {
         SimpleCache(
             File(cacheDir, "httpTTS_cache"),
@@ -110,11 +96,9 @@ class HttpReadAloudService : BaseReadAloudService(),
     private val loadErrorHandlingPolicy by lazy {
         CustomLoadErrorHandlingPolicy()
     }
-    private var downloadTask: Coroutine<*>? = null
+    private var batch: Job? = null
     private var playIndexJob: Job? = null
-    private val downloadErrorNo = AtomicInteger()
     private var playErrorNo = 0
-    private val downloadTaskActiveLock = Mutex()
     private val loadingState = MutableStateFlow(false)
 
     override fun onCreate() {
@@ -123,175 +107,130 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun onDestroy() {
+        playStop()
+        exoPlayer.removeListener(this)
         super.onDestroy()
-        downloadTask?.cancel()
         exoPlayer.release()
         cache.release()
-        Coroutine.async {
-            removeCacheFile()
-        }
+        val folder = speechFolder
+        val title = textChapter?.title
+        Coroutine.async { SpeechDownloads.trim(folder, title) }
     }
 
     override fun play() {
-        pageChanged = false
-        playIndexJob?.cancel()
-        exoPlayer.stop()
+        playStop()
         if (!requestFocus()) return
-        if (contentList.isEmpty()) {
-            AppLog.putDebug("朗读列表为空")
+        if (contentList.isEmpty() || textChapter !== ReadBook.curTextChapter) {
             ReadBook.readAloud()
-        } else {
-            super.play()
-            if (AppConfig.streamReadAloudAudio) {
-                downloadAndPlayAudiosStream()
-            } else {
-                downloadAndPlayAudios()
-            }
+            return
         }
+        super.play()
+        enqueueAudio()
     }
 
     override fun playStop() {
-        exoPlayer.stop()
+        batch?.cancel()
+        batch = null
         playIndexJob?.cancel()
-    }
-
-    private fun downloadAndPlayAudios() {
+        exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        downloadTask?.cancel()
-        downloadTask = execute {
-            downloadTaskActiveLock.withLock {
-                ensureActive()
-                val audio = SpeechAudio(ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null"))
-                contentList.forEachIndexed { index, content ->
-                    ensureActive()
-                    if (index < nowSpeak) return@forEachIndexed
-                    var text = content
-                    if (paragraphStartPos > 0 && index == nowSpeak) {
-                        text = text.substring(paragraphStartPos)
-                    }
-                    val file = try {
-                        speechFile(audio, text, textChapter)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        pauseReadAloud()
-                        throw e
-                    }
-                    val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
-                    launch(Main) {
-                        exoPlayer.addMediaItem(mediaItem)
-                    }
-                }
-                preDownloadAudios(audio)
-            }
-        }.onError {
-            AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
-        }
     }
 
-    private suspend fun preDownloadAudios(audio: SpeechAudio) {
-        val textChapter = ReadBook.nextTextChapter ?: return
-        val contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0, 1).speechQueue(10)
-        contentList.forEach { content ->
-            currentCoroutineContext().ensureActive()
+    private fun current(job: Job, chapter: TextChapter) = batch === job && job.isActive &&
+        textChapter === chapter && ReadBook.curTextChapter === chapter
+
+    private fun enqueueAudio() {
+        val chapter = textChapter ?: return
+        val engine = ReadAloud.httpTTS ?: return pauseReadAloud()
+        val audio = SpeechAudio(engine.copy())
+        val downloads = SpeechDownloads(audio, speechFolder) { resources.openRawResource(R.raw.silent_sound) }
+        val parts = contentList.speechParts(nowSpeak, paragraphStartPos)
+        val split = readAloudByPage
+        val stream = AppConfig.streamReadAloudAudio
+        // Media3 may open a source after every item has been enqueued. Keep its job until replacement.
+        val job = SupervisorJob(lifecycleScope.coroutineContext[Job])
+        batch = job
+        pageChanged = false
+        lifecycleScope.launch(IO + job) {
             try {
-                speechFile(audio, content, textChapter)
-            } catch (e: CancellationException) {
-                throw e
+                for (text in parts) {
+                    ensureActive()
+                    val source = if (stream) {
+                        val factory = createDataSourceFactory(downloads, text, job, chapter)
+                        createMediaSource(factory, downloads.key(text, chapter.title))
+                    } else null
+                    val item = if (source == null) {
+                        MediaItem.fromUri(Uri.fromFile(downloads.file(text, chapter.title)))
+                    } else null
+                    withContext(Main) {
+                        if (!current(job, chapter)) throw CancellationException("已切换朗读章节")
+                        if (source != null) exoPlayer.addMediaSource(source)
+                        else exoPlayer.addMediaItem(checkNotNull(item))
+                    }
+                }
             } catch (e: Exception) {
-                AppLog.put("朗读预下载出错\n${e.localizedMessage}", e)
+                ensureActive()
+                if (e is CancellationException) return@launch
+                withContext(Main) { downloadFailed(job, chapter, e) }
+                return@launch
+            }
+            val next = withContext(Main) {
+                if (current(job, chapter)) ReadBook.nextTextChapter else null
+            } ?: return@launch
+            if (!next.isCompleted) return@launch
+            try {
+                val upcoming = next.getNeedReadAloud(0, split, 0, 1).speechQueue(if (stream) Int.MAX_VALUE else 10)
+                // Background misses must not exhaust the current player's retry budget.
+                val prefetch = SpeechDownloads(audio, speechFolder) { resources.openRawResource(R.raw.silent_sound) }
+                for (text in upcoming) {
+                    ensureActive()
+                    if (!stream) prefetch.file(text, next.title)
+                    else prefetchStream(prefetch, text, job, next.title)
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                if (e !is CancellationException) AppLog.put("朗读预下载出错\n${e.localizedMessage}", e)
             }
         }
     }
 
-    private fun downloadAndPlayAudiosStream() {
-        exoPlayer.clearMediaItems()
-        downloadTask?.cancel()
-        downloadTask = execute {
-            downloadTaskActiveLock.withLock {
-                ensureActive()
-                val audio = SpeechAudio(ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null"))
-                contentList.forEachIndexed { index, content ->
-                    ensureActive()
-                    if (index < nowSpeak) return@forEachIndexed
-                    var text = content
-                    if (paragraphStartPos > 0 && index == nowSpeak) {
-                        text = text.substring(paragraphStartPos)
-                    }
-                    val speakText = speechText(text)
-                    if (speakText.isEmpty()) {
-                        AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$speakText")
-                    }
-                    val fileName = audio.cacheName(text, textChapter?.title)
-                    val dataSourceFactory = createDataSourceFactory(audio, speakText)
-                    val mediaSource = createMediaSource(dataSourceFactory, fileName)
-                    launch(Main) {
-                        exoPlayer.addMediaSource(mediaSource)
-                    }
-                }
-                val downloads = Channel<Downloader>()
-                launch {
-                    for (downloader in downloads) downloader.download(null)
-                }
-                try {
-                    preDownloadAudiosStream(audio, downloads)
-                } finally {
-                    downloads.close()
-                }
-            }
-        }.onError {
-            AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
-        }
+    private fun downloadFailed(job: Job, chapter: TextChapter, error: Exception) {
+        if (!current(job, chapter)) return
+        AppLog.put("朗读下载出错\n${error.localizedMessage}", error, true)
+        playStop()
+        pauseReadAloud()
     }
 
     @OptIn(FlowPreview::class)
-    private suspend fun preDownloadAudiosStream(
-        audio: SpeechAudio,
-        downloaderChannel: Channel<Downloader>
-    ) {
-        val textChapter = ReadBook.nextTextChapter ?: return
-        val contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0, 1).speechQueue()
-        val flow = loadingState.debounce(1.seconds)
-        contentList.forEach { content ->
-            currentCoroutineContext().ensureActive()
-            val fileName = audio.cacheName(content, textChapter.title)
-            val speakText = speechText(content)
-            val dataSourceFactory = createDataSourceFactory(audio, speakText)
-            val downloader = createDownloader(dataSourceFactory, fileName)
-            downloaderChannel.send(downloader)
-            flow.first { !it }
-        }
+    private suspend fun prefetchStream(downloads: SpeechDownloads, text: String, job: Job, title: String) {
+        loadingState.debounce(1.seconds).first { !it }
+        val factory = createDataSourceFactory(downloads, text, job, chapter = null)
+        val downloader = createDownloader(factory, downloads.key(text, title))
+        runInterruptible { downloader.download(null) }
     }
 
     private fun createDataSourceFactory(
-        audio: SpeechAudio,
-        speakText: String
+        downloads: SpeechDownloads,
+        text: String,
+        job: Job,
+        chapter: TextChapter?
     ): CacheDataSource.Factory {
         val upstreamFactory = DataSource.Factory {
             InputStreamDataSource {
-                if (speakText.isEmpty()) {
-                    null
-                } else {
-                    kotlin.runCatching {
-                        runBlocking(lifecycleScope.coroutineContext[Job]!!) {
-                            getSpeakStream(audio, speakText)
-                        }
-                    }.onFailure {
-                        when (it) {
-                            is InterruptedException,
-                            is CancellationException -> Unit
-
-                            else -> pauseReadAloud()
-                        }
-                    }.getOrThrow()
-                } ?: resources.openRawResource(R.raw.silent_sound)
+                try {
+                    runBlocking(job) { downloads.stream(text) }
+                } catch (e: Exception) {
+                    if (chapter != null && e !is InterruptedException && e !is CancellationException) {
+                        lifecycleScope.launch(Main) { downloadFailed(job, chapter, e) }
+                    }
+                    throw IOException("无法打开朗读音频", e)
+                }
             }
         }
-        val factory = CacheDataSource.Factory()
+        return CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setCacheWriteDataSinkFactory(cacheDataSinkFactory)
-        return factory
     }
 
     private fun createDownloader(factory: CacheDataSource.Factory, fileName: String): Downloader {
@@ -308,106 +247,6 @@ class HttpReadAloudService : BaseReadAloudService(),
             .createMediaSource(MediaItem.fromUri(fileName))
     }
 
-    private suspend fun getSpeakStream(
-        audio: SpeechAudio,
-        speakText: String
-    ): InputStream? {
-        val httpTts = audio.engine
-        while (true) {
-            var pending: Response? = null
-            try {
-                val analyzeUrl = AnalyzeUrl(
-                    httpTts.url,
-                    speakText = speakText,
-                    speakSpeed = audio.speed,
-                    source = httpTts,
-                    readTimeout = 300 * 1000L,
-                    coroutineContext = currentCoroutineContext()
-                )
-                var response = analyzeUrl.getResponseAwait().also { pending = it }
-                currentCoroutineContext().ensureActive()
-                val checkJs = httpTts.loginCheckJs
-                if (checkJs?.isNotBlank() == true) {
-                    response = (analyzeUrl.evalJS(checkJs, response) as Response).also { pending = it }
-                }
-                response.headers["Content-Type"]?.let { contentType ->
-                    val contentType = contentType.substringBefore(";")
-                    val ct = httpTts.contentType
-                    if (contentType == "application/json" || contentType.startsWith("text/")) {
-                        throw NoStackTraceException(response.body.string())
-                    } else if (ct?.isNotBlank() == true) {
-                        if (!contentType.matches(ct.toRegex())) {
-                            throw NoStackTraceException(
-                                "TTS服务器返回错误：" + response.body.string()
-                            )
-                        }
-                    }
-                }
-                currentCoroutineContext().ensureActive()
-                response.body.byteStream().let { stream ->
-                    pending = null
-                    downloadErrorNo.set(0)
-                    return stream
-                }
-            } catch (e: Exception) {
-                when (e) {
-                    is CancellationException -> throw e
-                    is ScriptException, is WrappedException -> {
-                        AppLog.put("js错误\n${e.localizedMessage}", e, true)
-                        e.printOnDebug()
-                        throw e
-                    }
-                }
-                val network = e is SocketTimeoutException || e is ConnectException
-                if (!network) {
-                    AppLog.put("tts下载错误\n${e.localizedMessage}", e)
-                    e.printOnDebug()
-                }
-                when (speechFailure(downloadErrorNo.incrementAndGet(), playback = false, network = network)) {
-                    SpeechRecovery.RETRY -> continue
-                    SpeechRecovery.SILENCE -> {
-                        AppLog.put("TTS下载音频出错，使用无声音频代替。\n朗读文本：$speakText")
-                        return null
-                    }
-                    else -> {
-                        val msg = if (network) "tts超时或连接错误超过5次\n${e.localizedMessage}"
-                            else "TTS服务器连续5次错误，已暂停阅读。"
-                        AppLog.put(msg, e, true)
-                        throw e
-                    }
-                }
-            } finally {
-                pending?.close()
-            }
-        }
-    }
-
-    private suspend fun speechFile(audio: SpeechAudio, text: String, chapter: TextChapter?): File {
-        val file = File(ttsFolderPath, audio.cacheName(text, chapter?.title) + ".mp3")
-        val speak = speechText(text)
-        if (speak.isNotEmpty() && file.isFile && file.length() > 0) return file
-        val stream = if (speak.isEmpty()) null else getSpeakStream(audio, speak)
-        file.saveSpeech(stream ?: resources.openRawResource(R.raw.silent_sound))
-        return file
-    }
-
-    /**
-     * 移除缓存文件
-     */
-    private fun removeCacheFile() {
-        val titleMd5 = MD5Utils.md5Encode16(textChapter?.title ?: "")
-        FileUtils.listDirsAndFiles(ttsFolderPath)?.forEach {
-            val isSilentSound = it.length() == 2160L
-            if ((!it.name.startsWith(titleMd5)
-                        && System.currentTimeMillis() - it.lastModified() > 600000)
-                || isSilentSound
-            ) {
-                FileUtils.delete(it.absolutePath)
-            }
-        }
-    }
-
-
     override fun pauseReadAloud(abandonFocus: Boolean) {
         super.pauseReadAloud(abandonFocus)
         kotlin.runCatching {
@@ -417,14 +256,17 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun resumeReadAloud() {
+        if (!requestFocus()) return
         super.resumeReadAloud()
-        kotlin.runCatching {
-            if (pageChanged) {
-                play()
-            } else {
-                exoPlayer.play()
-                upPlayPos()
-            }
+        if (textChapter !== ReadBook.curTextChapter || contentList.isEmpty()) {
+            playStop()
+            ReadBook.readAloud()
+        } else if (pageChanged || exoPlayer.mediaItemCount == 0) {
+            playStop()
+            enqueueAudio()
+        } else {
+            exoPlayer.play()
+            upPlayPos()
         }
     }
 
@@ -433,7 +275,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val chapter = textChapter ?: return
         val entry = nowSpeak
         val position = readAloudNumber
-        val length = contentList.getOrNull(entry)?.length ?: return
+        val length = (contentList.getOrNull(entry)?.length ?: return) - paragraphStartPos.coerceAtLeast(0)
         playIndexJob = lifecycleScope.launch {
             upTtsProgress(position + 1)
             val duration = exoPlayer.duration
@@ -446,7 +288,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                 val crossing = speechCrossing(position, earliest, next)
                 if (crossing !in earliest..length) break
                 delay((crossing - cursor) * interval)
-                if (chapter !== textChapter || entry != nowSpeak || position != readAloudNumber || pause) break
+                if (chapter !== ReadBook.curTextChapter || chapter !== textChapter ||
+                    entry != nowSpeak || position != readAloudNumber || pause) break
                 pageIndex++
                 ReadBook.moveToNextPage()
                 upTtsProgress(position + crossing)
@@ -461,18 +304,13 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 更新朗读速度
      */
     override fun upSpeechRate(reset: Boolean) {
-        playIndexJob?.cancel()
-        downloadTask?.cancel()
-        exoPlayer.stop()
-        if (AppConfig.streamReadAloudAudio) {
-            downloadAndPlayAudiosStream()
-        } else {
-            downloadAndPlayAudios()
-        }
+        playStop()
+        if (textChapter === ReadBook.curTextChapter && contentList.isNotEmpty()) enqueueAudio()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
+        if (batch == null || textChapter !== ReadBook.curTextChapter) return
         when (playbackState) {
             Player.STATE_IDLE -> {
                 // 空闲
@@ -516,7 +354,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+        if (batch == null || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             playErrorNo = 0
         }
@@ -525,6 +363,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        if (batch == null || textChapter !== ReadBook.curTextChapter) return
         AppLog.put("朗读错误\n${contentList.getOrNull(nowSpeak).orEmpty()}", error)
         deleteCurrentSpeakFile()
         playErrorNo++
@@ -541,18 +380,17 @@ class HttpReadAloudService : BaseReadAloudService(),
                 val message = "朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})"
                 toastOnUi(message)
                 AppLog.put(message, error)
+                playStop()
                 pauseReadAloud()
             }
         }
     }
 
     private fun deleteCurrentSpeakFile() {
-        if (AppConfig.streamReadAloudAudio) {
-            return
-        }
-        val mediaItem = exoPlayer.currentMediaItem ?: return
-        val filePath = mediaItem.localConfiguration?.uri?.path ?: return
-        File(filePath).delete()
+        val uri = exoPlayer.currentMediaItem?.localConfiguration?.uri ?: return
+        if (uri.scheme != "file") return
+        val file = File(uri.path ?: return)
+        if (file.parentFile == speechFolder) file.delete()
     }
 
     override fun aloudServicePendingIntent(actionStr: String): PendingIntent? {

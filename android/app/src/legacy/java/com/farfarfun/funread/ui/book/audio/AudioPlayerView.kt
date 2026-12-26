@@ -96,17 +96,21 @@ abstract class AudioPlayerView :
             AudioPlay.prev()
         }
         binding.playerProgress.setOnSeekBarChangeListener(object : SeekBarChangeListener {
+            private var track = -1L
+
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 binding.tvDurTime.text = progress.toDurationTime()
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar) {
+                track = AudioPlay.revision
                 adjustProgress = true
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {
                 adjustProgress = false
-                AudioPlay.adjustProgress(seekBar.progress)
+                if (track == AudioPlay.revision) AudioPlay.adjustProgress(seekBar.progress)
+                else seekBar.progress = AudioPlay.durChapterPos
             }
         })
         binding.ivChapter.setOnClickListener {
@@ -135,7 +139,6 @@ abstract class AudioPlayerView :
     @SuppressLint("SetTextI18n")
     override fun observeLiveBus() {
         observeEventSticky<Int>(EventBus.AUDIO_STATE) {
-            AudioPlay.status = it
             if (it == Status.PLAY) {
                 binding.fabPlayStop.setImageResource(R.drawable.ic_pause_24dp)
             } else {

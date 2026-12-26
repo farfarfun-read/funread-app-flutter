@@ -51,3 +51,5 @@ internal fun mangaTap(x: Float, y: Float, width: Int, height: Int, disabled: Boo
 
 internal fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float) =
     NativeCore.mangaPan(scale, half, initialHalf, offset)
+
+internal fun mangaToggle(flags: Int, option: Int) = NativeCore.mangaToggle(flags, option)

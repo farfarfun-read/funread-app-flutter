@@ -1,8 +1,12 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.data.entities.BookGroup
 import java.util.concurrent.Callable
+
+internal fun shelfGroupSort(groupId: Long) =
+    appDb.bookGroupDao.getByID(groupId)?.getRealBookSort() ?: AppConfig.bookshelfSort
 
 internal const val GROUP_LIMIT_MESSAGE = "分组已达上限(64个)"
 

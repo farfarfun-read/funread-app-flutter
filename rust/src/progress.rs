@@ -378,6 +378,33 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownl
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_downloadName(
+    env: JNIEnv,
+    _object: JObject,
+    raw: JCharArray,
+) -> jboolean {
+    crate::content::read(&env, &raw).is_some_and(|name| download_name(&name)) as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_downloadState(
+    env: JNIEnv,
+    _object: JObject,
+    status: jint,
+    received: jlong,
+    total: jlong,
+    cancel: jboolean,
+) -> jintArray {
+    let state = download_state(status, received, total, cancel != 0);
+    let result = (|| {
+        let out = env.new_int_array(2).ok()?;
+        env.set_int_array_region(&out, 0, &state).ok()?;
+        Some(out.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_downloadType(
     env: JNIEnv,
     _object: JObject,

@@ -24,14 +24,16 @@ abstract class OpenUrlPrompt : SourcePrompt(R.layout.flutter_open_url) {
         private var answered = false
         override fun shouldAttachEngineToActivity() = false
         override val labels = emptyMap<String, Int>()
-        override fun settings() = mapOf("message" to host.message)
+        override fun settings() = mapOf("message" to host.message, "toolbar" to host.toolbar(false))
 
         override suspend fun handle(call: MethodCall): Any? {
             val dialog = host
             if (answered) return null
             when (call.method) {
+                "menu" -> if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
+                "item" -> host.sourceAction(call.arguments as Int)
                 "height" -> dialog.binding.prompt.run {
-                    val limit = (resources.configuration.screenHeightDp - 112).coerceAtLeast(96)
+                    val limit = (resources.configuration.screenHeightDp - 56).coerceAtLeast(152)
                     val requested = (call.arguments as Int).coerceAtMost(limit).dpToPx()
                     layoutParams = layoutParams.also { it.height = requested }
                 }

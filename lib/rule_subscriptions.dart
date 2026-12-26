@@ -106,7 +106,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
             });
             try {
               await _channel.invokeMethod<void>('save', {
-                'id': row?['id'], if (row != null) 'before': row, 'name': name, 'url': url, 'type': type,
+                'id': row?['id'], 'before': ?row, 'name': name, 'url': url, 'type': type,
               });
               if (context.mounted) Navigator.pop(context);
             } on PlatformException catch (e) {

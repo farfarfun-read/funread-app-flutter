@@ -30,10 +30,6 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) 
         }
     }
 
-    protected fun confirmInput() {
-        panel?.confirm()
-    }
-
     class Panel : ReaderPane("verification") {
         private val host get() = requireParentFragment() as VerificationPrompt
         private var ready = false
@@ -41,12 +37,12 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) 
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("code" to R.string.verification_code)
 
-        fun confirm() {
-            if (ready && !submitted) channel.invokeMethod("confirm", null)
-        }
+        override fun settings() = mapOf("toolbar" to host.toolbar(true))
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
+                "menu" -> if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
+                "item" -> host.sourceAction(call.arguments as Int)
                 "image" -> {
                     ready = true
                     val context = requireContext()

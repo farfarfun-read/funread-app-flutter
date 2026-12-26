@@ -58,6 +58,9 @@ internal object NativeCore {
     external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
     external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
+    external fun webEndpoint(method: ByteArray, path: ByteArray): String?
+    external fun webServiceCommand(action: ByteArray, running: Boolean): Int
+    external fun webDebugFrame(state: Int): Int
     external fun writeProgress(
         name: CharArray, author: CharArray, index: Int, position: Int, time: Long,
         title: CharArray?, sorted: Boolean
@@ -211,6 +214,11 @@ internal object NativeCore {
     ): IntArray?
     external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun mediaKey(action: Int, code: Int, chapters: Boolean): Int
+    external fun speechControl(running: Boolean, paused: Boolean, scroll: Boolean, moved: Boolean): Int
+    external fun playbackKey(action: Int, key: Int, repeat: Int, chapters: Boolean, audio: Boolean): Int
+    external fun audioSeek(position: Long, duration: Int, fallback: Int): Int
+    external fun playbackMinutes(value: Int): Int
+    external fun playbackRate(current: Float, delta: Float): Float
     external fun mediaButton(
         speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean, afterExit: Boolean, active: Boolean
     ): Int
@@ -249,6 +257,12 @@ internal object NativeCore {
     external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int, unicode: Boolean): IntArray?
     external fun mobiContentEnd(input: ByteArray, flags: Int): Int
     external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
+    external fun textHeadingPlan(points: LongArray, end: Long, characters: Long, split: Boolean): LongArray?
+    external fun textRuleHits(input: IntArray, used: Int, last: Int): IntArray?
+    external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
+    external fun epubResources(count: Int, start: Int, next: Int, fragment: Boolean): IntArray?
+    external fun validUmdDirectory(offsets: IntArray, count: Int, size: Int, end: Int): Boolean
+    external fun documentLinks(ids: IntArray, mobi: Boolean): IntArray?
     external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?
     external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
@@ -283,6 +297,7 @@ internal object NativeCore {
     external fun bodyParts(text: CharArray, single: Boolean, pending: Boolean): IntArray?
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
+    external fun mangaToggle(flags: Int, option: Int): Int
     external fun mangaMotion(
         mode: Int, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,
         noAnimation: Boolean, noSnap: Boolean, speed: Int
@@ -300,6 +315,8 @@ internal object NativeCore {
         index: Int, pos: Int, chapters: Int): Int
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?
+    external fun downloadName(raw: CharArray): Boolean
+    external fun downloadState(status: Int, received: Long, total: Long, cancel: Boolean): IntArray?
     external fun urlSuffix(url: CharArray): CharArray?
     const val RECORD_PAGE = 0
     const val BOOKMARK_SECTIONS = 1

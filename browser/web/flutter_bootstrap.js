@@ -1,3 +1,16 @@
+// The APK serves the same shell for the old landing page, Vue bookmarks and uploader.
+// Canonicalize before Flutter reads the initial route, without adding a back-stack entry.
+(() => {
+  const path = location.pathname.replace(/\/(?:index\.html)?$/, '');
+  const routes = ['/', '/chapter', '/bookSource', '/rssSource', '/navigation', '/uploadBook'];
+  const fragment = location.hash.slice(1).split(/[?#]/, 1)[0].replace(/\/$/, '') || '/';
+  const route = routes.find(value => value.toLowerCase() === fragment.toLowerCase());
+  const destination = new URL(document.baseURI);
+  destination.search = location.search;
+  destination.hash = path === '/uploadBook' ? '/uploadBook'
+    : !path && !location.hash ? '/navigation' : route || '/';
+  if (destination.href !== location.href) history.replaceState(history.state, '', destination.href);
+})();
 {{flutter_js}}
 {{flutter_build_config}}
 window.readLocalFont = async name => {

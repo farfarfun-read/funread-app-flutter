@@ -4,7 +4,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
@@ -80,7 +79,7 @@ internal object SpeechEngines {
     }
 
     fun restoreDefaults() {
-        appDb.runInTransaction { DefaultData.importDefaultHttpTTS() }
+        DefaultRules.Speech.install()
         refreshIfChanged()
     }
 

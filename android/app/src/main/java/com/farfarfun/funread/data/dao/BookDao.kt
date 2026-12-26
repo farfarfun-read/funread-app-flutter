@@ -114,6 +114,13 @@ interface BookDao {
     @Query("select * from books where originName = :fileName")
     fun getBookByFileName(fileName: String): Book?
 
+    @Query("""SELECT * FROM books WHERE originName = :fileName AND ((type & ${BookType.local}) != 0 OR
+        (type = 0 AND (origin = '${BookType.localTag}' OR origin GLOB '${BookType.webDavTag}*'))) LIMIT 2""")
+    fun localFileCandidates(fileName: String): List<Book>
+
+    @Query("SELECT * FROM books WHERE (type & ${BookType.archive}) != 0")
+    fun archiveFiles(): List<Book>
+
     @Query("SELECT * FROM books WHERE bookUrl = :bookUrl")
     fun getBook(bookUrl: String): Book?
 

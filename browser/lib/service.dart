@@ -7,7 +7,8 @@ typedef Json = Map<String, dynamic>;
 
 Uri readEndpoint(String? url) {
   final uri = Uri.tryParse(url ?? '');
-  if (uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty && uri.userInfo.isEmpty) {
+  if (uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty && uri.port < 65535) {
     return uri.replace(path: uri.path.endsWith('/') ? uri.path : '${uri.path}/').resolve('./');
   }
   return Uri.parse('${web.window.location.origin}/');
@@ -97,6 +98,26 @@ class Service {
   Uri socket(String path) => base.replace(
     scheme: base.scheme == 'https' ? 'wss' : 'ws', port: base.port + 1,
   ).resolve(path);
+
+  // Retain just the last catalog, as the Vue reader does. Never share it across backends.
+  String? _catalogUrl;
+  List<Json> _catalog = const [];
+  int _catalogRequest = 0;
+
+  List<Json> cachedCatalog(String url) => _catalogUrl == url ? _catalog : const [];
+
+  Future<List<Json>> fetchCatalog(String url) async {
+    final requestId = ++_catalogRequest;
+    final rows = (await request('getChapterList?url=$url') as List).cast<Json>();
+    if (rows.any((row) => row['index'] is! int || row['title'] is! String)) {
+      throw const FormatException('后端返回的章节目录格式错误');
+    }
+    if (requestId == _catalogRequest) {
+      _catalogUrl = url;
+      _catalog = rows;
+    }
+    return rows;
+  }
 
   String cover(String url) => url.startsWith(base.toString())
       ? url : base.resolve('cover?path=${Uri.encodeComponent(url)}').toString();

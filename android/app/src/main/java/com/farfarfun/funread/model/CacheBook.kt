@@ -9,7 +9,7 @@ import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -123,44 +123,18 @@ object CacheBook {
     }
 
     @Synchronized
-    fun getOrCreate(bookUrl: String): CacheBookModel? {
-        val book = appDb.bookDao.getBook(bookUrl) ?: return null
-        val bookSource = appDb.bookSourceDao.getBookSource(book.origin) ?: return null
-        updateBookSource(bookSource)
-        var cacheBook = cacheBookMap[bookUrl]
-        if (cacheBook != null) {
-            //存在时更新,书源可能会变化,必须更新
-            cacheBook.bookSource = bookSource
-            cacheBook.book = book
-            return cacheBook
-        }
-        cacheBook = CacheBookModel(bookSource, book)
-        cacheBookMap[bookUrl] = cacheBook
-        return cacheBook
-    }
-
-    @Synchronized
     fun getOrCreate(bookSource: BookSource, book: Book): CacheBookModel {
-        updateBookSource(bookSource)
-        var cacheBook = cacheBookMap[book.bookUrl]
-        if (cacheBook != null) {
-            //存在时更新,书源可能会变化,必须更新
-            cacheBook.bookSource = bookSource
-            cacheBook.book = book
-            return cacheBook
-        }
-        cacheBook = CacheBookModel(bookSource, book)
-        cacheBookMap[book.bookUrl] = cacheBook
-        return cacheBook
-    }
-
-    private fun updateBookSource(newBookSource: BookSource) {
-        cacheBookMap.forEach {
-            val model = it.value
-            if (model.bookSource.bookSourceUrl == newBookSource.bookSourceUrl) {
-                model.bookSource = newBookSource
+        cacheBookMap[book.bookUrl]?.let { existing ->
+            synchronized(existing) {
+                if (existing.book.sameSourceBook(book) && existing.bookSource.lastUpdateTime == bookSource.lastUpdateTime) {
+                    existing.book = book
+                    existing.bookSource = bookSource
+                    return existing
+                }
+                existing.stop()
             }
         }
+        return CacheBookModel(bookSource, book).also { cacheBookMap[book.bookUrl] = it }
     }
 
     fun start(context: Context, book: Book, start: Int, end: Int) {
@@ -220,7 +194,7 @@ object CacheBook {
             }
         }.onStart {
             postEvent(EventBus.UP_DOWNLOAD_STATE, "")
-        }.onEachParallel(AppConfig.threadCount) {
+        }.onEachParallel(AppConfig.threadCount.coerceIn(1, AppConst.MAX_THREAD)) {
             coroutineScope {
                 it.download(this, context)
             }
@@ -299,7 +273,9 @@ object CacheBook {
 
         @Synchronized
         fun setLoading() {
+            isStopped = false
             isLoading = true
+            cacheBookMap[book.bookUrl] = this
         }
 
         @Synchronized
@@ -359,7 +335,7 @@ object CacheBook {
 
         @Synchronized
         private fun onFinally() {
-            if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
+            if (!isLoading && waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
                 cacheBookMap.remove(book.bookUrl, this)
             }
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
@@ -383,7 +359,7 @@ object CacheBook {
                 waitDownloadSet.remove(chapterIndex)
                 return
             }
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, chapterIndex) ?: let {
+            val chapter = readerChapter(book.bookUrl, chapterIndex) ?: let {
                 waitDownloadSet.remove(chapterIndex)
                 return
             }

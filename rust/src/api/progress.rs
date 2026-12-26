@@ -180,6 +180,39 @@ pub(crate) fn download_type(raw: &[u16]) -> Vec<u16> {
         .collect()
 }
 
+pub(crate) fn download_name(raw: &[u16]) -> bool {
+    let Ok(name) = String::from_utf16(raw) else {
+        return false;
+    };
+    !name.is_empty()
+        && name.len() <= 255
+        && name.trim() == name
+        && !name.ends_with('.')
+        && !name.chars().any(|c| {
+            c.is_control()
+                || r#"\/:*?"<>|"#.contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+}
+
+// Android DownloadManager status flags -> DownloadPhase ordinal, percentage (-1 for unknown size).
+pub(crate) fn download_state(status: i32, received: i64, total: i64, cancel: bool) -> [i32; 2] {
+    let phase = match status {
+        1 | 2 | 4 if cancel => 5,
+        1 => 0,
+        2 => 1,
+        4 => 2,
+        8 => 3,
+        _ => 4,
+    };
+    let percent = if phase >= 3 || total <= 0 {
+        -1
+    } else {
+        (i128::from(received.clamp(0, total)) * 100 / i128::from(total)) as i32
+    };
+    [phase, percent]
+}
+
 pub(crate) fn url_suffix(url: &[u16]) -> Vec<u16> {
     // Preserve the order of the original substring calls, including slashes in queries.
     let tail = url.rsplit(|&c| c == u16::from(b'/')).next().unwrap();
@@ -221,6 +254,34 @@ pub(crate) fn downloads(files: Vec<DavRow>, books: &[DavRow]) -> Vec<i32> {
 mod tests {
     use super::Action::*;
     use super::*;
+
+    #[test]
+    fn system_downloads_only_cancel_active_jobs_and_keep_long_byte_counts() {
+        assert_eq!(download_state(1, 0, -1, false), [0, -1]);
+        assert_eq!(download_state(2, 5 << 30, 8 << 30, false), [1, 62]);
+        assert_eq!(download_state(2, i64::MAX - 1, i64::MAX, false), [1, 99]);
+        assert_eq!(download_state(2, i64::MAX, 1, false), [1, 100]);
+        assert_eq!(download_state(4, -1, 1, false), [2, 0]);
+        for active in [1, 2, 4] {
+            assert_eq!(download_state(active, 5, 10, true), [5, -1]);
+        }
+        assert_eq!(download_state(8, 1, 1, true), [3, -1]);
+        for terminal in [0, 16, 32] {
+            assert_eq!(download_state(terminal, 0, 0, true), [4, -1]);
+        }
+    }
+
+    #[test]
+    fn system_download_names_are_single_utf8_components() {
+        let valid = |name: &str| download_name(&name.encode_utf16().collect::<Vec<_>>());
+        assert!(valid("雪 + 😀 100%.epub"));
+        assert!(valid(&"雪".repeat(85)));
+        assert!(!valid(&"雪".repeat(86)));
+        assert!(!download_name(&[0xd800]));
+        for name in ["", ".", "..", "../x", "a\\b", "x\0", "x\n", "x\u{202e}txt.apk", "a. "] {
+            assert!(!valid(name));
+        }
+    }
 
     #[test]
     fn page_labels_preserve_unfinished_counts_and_localized_rounding() {

@@ -137,8 +137,9 @@ void main() {
         if (call.method == 'config') {
           return {
             'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-            'text': 0xff111111, 'secondary': 0xff444444, 'labels': {'edit': 'Edit'},
-            'picker': true, 'groupSelect': select,
+            'text': 0xff111111, 'secondary': 0xff444444, 'labels': {'edit': 'Edit', 'ok': 'OK', 'cancel': 'Cancel'},
+            'picker': true, 'groupSelect': select, 'ruleTitle': 'Groups',
+            'addRule': 42, 'ruleActions': {42: 'New group'},
           };
         }
         if (call.method == 'ready') {
@@ -163,6 +164,12 @@ void main() {
       tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(1, 0);
       await tester.pumpAndSettle();
       expect(calls.last.arguments, {'id': id, 'target': '1'});
+      expect(find.text('Cancel'), select ? findsOneWidget : findsNothing);
+      await tester.tap(find.byTooltip('New group'));
+      expect(calls.last.method, 'ruleAction');
+      expect(calls.last.arguments, {'item': 42});
+      await tester.tap(find.text('OK'));
+      expect(calls.last.method, 'acceptRule');
     });
   }
 

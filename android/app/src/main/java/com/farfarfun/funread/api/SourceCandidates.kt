@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -11,7 +12,6 @@ import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.releaseHtmlData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.internString
 import java.util.concurrent.Callable
@@ -59,11 +59,7 @@ internal fun SearchBook.moveCandidate(top: Boolean): Int = appDb.runInTransactio
 })
 
 internal fun SearchBook.removeCandidate(delete: Boolean) {
-    appDb.runInTransaction {
-        requireCurrentCandidate()
-        if (delete) SourceHelp.deleteBookSource(origin)
-        else appDb.bookSourceDao.enable(origin, false)
-    }
+    SourceRegistry.change(origin, SourceType.book, delete) { requireCurrentCandidate() }
 }
 
 internal fun SearchBook.scoreCandidate(score: Int) {

@@ -28,6 +28,8 @@ import kotlinx.coroutines.ensureActive
 
 class ReadMangaViewModel(application: Application) : BaseViewModel(application) {
     private var request: Coroutine<*>? = null
+    var tocBook: String? = null
+    var infoBook: String? = null
 
     fun initData(intent: Intent) {
         request?.cancel()
@@ -90,7 +92,9 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     }
 
     fun openChapter(index: Int, durChapterPos: Int = 0) {
-        if (index !in 0 until ReadManga.chapterSize || durChapterPos < 0) return
+        if (ReadManga.book == null || index !in 0 until ReadManga.simulatedChapterSize || durChapterPos < 0) return
+        request?.cancel()
+        request = null
         ReadManga.showLoading()
         ReadManga.durChapterIndex = index
         ReadManga.durChapterPos = durChapterPos
@@ -113,6 +117,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
         ReadManga.clearMangaChapter()
         request = executeLazy { refreshMangaChapter(book, index, key) }
             .onSuccess {
+                request = null
                 if (book === ReadManga.book && index == ReadManga.durChapterIndex) openChapter(index, page)
             }.onError {
                 if (book === ReadManga.book && index == ReadManga.durChapterIndex) {

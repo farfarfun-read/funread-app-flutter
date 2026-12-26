@@ -1,10 +1,10 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.SortableBookSource
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.NetworkUtils
 import kotlinx.coroutines.flow.map
 
@@ -103,11 +103,10 @@ internal fun currentRssSelection(rows: Collection<RssSource>): List<RssSource> {
 }
 
 internal fun deleteBookSelection(rows: List<BookSourcePart>) =
-    withBookSelection(rows, SourceHelp::deleteBookSourceParts)
+    SourceRegistry.remove(rows.map { it.bookSourceUrl }, SourceType.book) { withBookSelection(rows) {} }
 
-internal fun deleteRssSelection(rows: List<RssSource>) {
-    appDb.runInTransaction { SourceHelp.deleteRssSources(currentRssSelection(rows)) }
-}
+internal fun deleteRssSelection(rows: List<RssSource>) =
+    SourceRegistry.remove(rows.map { it.sourceUrl }, SourceType.rss) { currentRssSelection(rows) }
 
 internal fun enableBookSources(rows: List<BookSourcePart>, enabled: Boolean, explore: Boolean = false) {
     withBookSelection(rows) { current ->

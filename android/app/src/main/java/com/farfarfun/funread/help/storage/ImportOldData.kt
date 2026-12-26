@@ -160,7 +160,7 @@ object ImportOldData {
         return books
     }
 
-    private fun fromOldBookSources(json: String): MutableList<BookSource> {
+    internal fun fromOldBookSources(json: String): MutableList<BookSource> {
         val sources = mutableListOf<BookSource>()
         val items: List<Map<String, Any>> = jsonPath.parse(json).read("$")
         for (item in items) {

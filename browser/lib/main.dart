@@ -16,6 +16,7 @@ import 'web_icon.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
   final standalone = <String, WidgetBuilder>{
+    '/chapter': (_) => const Chapter(),
     '/bookSource': (_) => const Sources(book: true),
     '/rssSource': (_) => const Sources(book: false),
     '/navigation': (_) => const ServiceNavigation(),
@@ -29,10 +30,7 @@ void main() {
         ? (route) => [MaterialPageRoute<void>(settings: RouteSettings(name: route), builder: standalone[route]!)]
         : null,
     home: const Shelf(),
-    routes: {
-      ...standalone,
-      '/chapter': (_) => const Chapter(),
-    },
+    routes: standalone,
   ));
 }
 
@@ -86,6 +84,9 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         return left == right ? a.$1.compareTo(b.$1) : right.compareTo(left);
       });
       if (mounted) {
+        if (books.isNotEmpty && books.length != ordered.length) {
+          notify(ordered.isEmpty ? '当前书架上的书籍已经被删除' : '书架数据已更新', info: true);
+        }
         setState(() {
           books = [for (final entry in ordered) entry.$2];
           recent = readRecent();
@@ -121,12 +122,26 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
       if (!mounted || ws != socket) return;
       try {
         final batch = (jsonDecode((event.data as JSString).toDart) as List).cast<Json>();
+        // Validate the whole frame before mutating the visible list or building any cards.
+        if (batch.any((b) => b['bookUrl'] is! String || b['name'] is! String ||
+            const ['author', 'coverUrl', 'intro', 'kind', 'latestChapterTitle']
+                .any((field) => b[field] != null && b[field] is! String))) {
+          throw const FormatException();
+        }
+        // SearchModel can send cumulative snapshots. Older servers also send single-source batches.
+        final shelf = books.map((b) => b['bookUrl']).toSet();
+        final merged = {for (final item in results!) item['bookUrl']: item};
+        for (final item in batch) {
+          if (!shelf.contains(item['bookUrl'])) merged[item['bookUrl']] = item;
+        }
         setState(() {
-          results!.addAll(batch.where((b) => books.every((s) => s['bookUrl'] != b['bookUrl'])));
+          results = merged.values.toList();
           loading = false;
         });
-      } catch (e) {
-        fail(e);
+      } catch (_) {
+        socket = null;
+        ws.close();
+        fail('后端数据错误');
       }
     }).toJS;
     ws.onerror = ((web.Event _) {
@@ -165,7 +180,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
       socket = null;
       await load();
     } catch (e) {
-      fail(e);
+      if (mounted) notify(e.toString());
     } finally {
       opening = false;
     }
@@ -410,7 +425,9 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         children: [navigation(mobile), Expanded(child: Padding(
           padding: EdgeInsets.symmetric(vertical: mobile ? 12 : 32, horizontal: mobile ? 14 : 36),
           child: loading ? const Center(child: CircularProgressIndicator())
-            : error != null ? Center(child: TextButton(onPressed: () => load(settings: true), child: Text(error!)))
+            : error != null ? Center(child: results == null
+              ? TextButton(onPressed: () => load(settings: true), child: Text(error!))
+              : TextButton(onPressed: () => online(search.text), child: Text('$error · 重新搜索')))
             : list.isEmpty ? Center(child: Text(results == null ? '书架空空如也，试试搜索添加书籍' : '未搜索到相关书籍',
               style: TextStyle(color: secondary))) : grid))],
       ),

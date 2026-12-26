@@ -64,13 +64,12 @@ abstract class AudioPlayerView :
 
     override fun observeLiveBus() {
         observeEventSticky<Int>(EventBus.AUDIO_STATE) {
-            AudioPlay.status = it
             update("playing" to (it == Status.PLAY))
         }
         observeEventSticky<AudioPlay.PlayMode>(EventBus.PLAY_MODE_CHANGED) { update("mode" to it.name) }
         observeEventSticky<String>(EventBus.AUDIO_SUB_TITLE) {
             val navigation = AudioPlay.navigation
-            update("title" to it, "prev" to (navigation and 1 != 0), "next" to (navigation and 2 != 0))
+            update("track" to AudioPlay.revision, "title" to it, "prev" to (navigation and 1 != 0), "next" to (navigation and 2 != 0))
         }
         observeEventSticky<Int>(EventBus.AUDIO_SIZE) {
             update("duration" to it)
@@ -119,6 +118,11 @@ abstract class AudioPlayerView :
             if (ready) channel.invokeMethod("update", changes)
         }
 
+        override fun cleanUpFlutterEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
+            ready = false
+            super.cleanUpFlutterEngine(flutterEngine)
+        }
+
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
                 "artwork" -> return requireContext().defaultCoverBytes(260)
@@ -126,17 +130,22 @@ abstract class AudioPlayerView :
                 "menu" -> return mapOf("login" to !AudioPlay.bookSource?.loginUrl.isNullOrBlank(),
                     "wakeLock" to AppConfig.audioPlayUseWakeLock)
                 "changeSource", "login", "copyUrl", "editSource", "wakeLock", "log" -> host.audioAction(call.method)
-                "play", "pause" -> host.playButton()
+                "play" -> if (AudioPlay.status != Status.PLAY) host.playButton()
+                "pause" -> AudioPlay.pause(host)
                 "stop" -> AudioPlay.stop()
                 "mode" -> AudioPlay.changePlayMode()
                 "prev" -> AudioPlay.prev()
                 "next" -> AudioPlay.next()
-                "seek" -> AudioPlay.adjustProgress(call.arguments as Int)
+                "seek" -> {
+                    val track = call.argument<Number>("track")?.toLong()
+                    val position = call.argument<Int>("position")
+                    if (track == AudioPlay.revision && position != null) AudioPlay.adjustProgress(position)
+                }
                 "slower" -> AudioPlay.adjustSpeed(-0.1f)
                 "faster" -> AudioPlay.adjustSpeed(0.1f)
                 "chapters" -> host.openChapters()
                 "timer" -> return AudioPlayService.timeMinute
-                "minutes" -> AudioPlay.setTimer((call.arguments as Int).coerceIn(0, 180))
+                "minutes" -> AudioPlay.setTimer(call.arguments as Int)
                 else -> error("Unknown audio action")
             }
             return null

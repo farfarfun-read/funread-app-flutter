@@ -73,61 +73,33 @@ object ReadAloud {
         postEvent(EventBus.READ_ALOUD_PLAY, bundle)
     }
 
-    fun pause(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.pause
+    private fun control(context: Context, action: String, configure: Intent.() -> Unit = {}) {
+        if (!BaseReadAloudService.isRun) return
+        try {
+            val intent = Intent(context, aloudClass).setAction(action).apply(configure)
             context.startForegroundServiceCompat(intent)
+        } catch (error: Exception) {
+            AppLog.put("控制朗读服务出错", error, true)
         }
     }
 
-    fun resume(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.resume
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun pause(context: Context) = control(context, IntentAction.pause)
 
-    fun stop(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.stop
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun resume(context: Context) = control(context, IntentAction.resume)
 
-    fun prevParagraph(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.prevParagraph
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun stop(context: Context) = control(context, IntentAction.stop)
 
-    fun nextParagraph(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.nextParagraph
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun prevChapter(context: Context) = control(context, IntentAction.prev)
 
-    fun upTtsSpeechRate(context: Context) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.upTtsSpeechRate
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun nextChapter(context: Context) = control(context, IntentAction.next)
 
-    fun setTimer(context: Context, minute: Int) {
-        if (BaseReadAloudService.isRun) {
-            val intent = Intent(context, aloudClass)
-            intent.action = IntentAction.setTimer
-            intent.putExtra("minute", minute)
-            context.startForegroundServiceCompat(intent)
-        }
-    }
+    fun prevParagraph(context: Context) = control(context, IntentAction.prevParagraph)
 
+    fun nextParagraph(context: Context) = control(context, IntentAction.nextParagraph)
+
+    fun upTtsSpeechRate(context: Context) = control(context, IntentAction.upTtsSpeechRate)
+
+    fun setTimer(context: Context, minute: Int) = control(context, IntentAction.setTimer) {
+        putExtra("minute", minute)
+    }
 }

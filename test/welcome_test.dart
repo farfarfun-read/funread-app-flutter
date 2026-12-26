@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,15 +7,13 @@ void main() {
   testWidgets('welcome retains reserved space when the custom image hides the logo or text', (tester) async {
     const channel = MethodChannel('funread/welcome');
     final messenger = tester.binding.defaultBinaryMessenger;
-    final icon = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     var name = '趣读';
     var text = true;
     var logo = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'config');
       return {
-        'accent': 0xff336699, 'showText': text, if (logo) 'icon': icon,
+        'accent': 0xff336699, 'showText': text, 'showIcon': logo,
         'labels': {'title': name, 'welcome': '启动图标'},
       };
     });
@@ -25,6 +21,12 @@ void main() {
     Future<void> launch() async {
       await tester.pumpWidget(MaterialApp(home: WelcomeScreen(key: UniqueKey())));
       await tester.pumpAndSettle();
+      // Asset decoding completes outside the widget test clock.
+      for (var i = 0; i < 100 && logo && find.byType(Image).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      if (logo) expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
     }
     await launch();
     final title = find.text('趣读');

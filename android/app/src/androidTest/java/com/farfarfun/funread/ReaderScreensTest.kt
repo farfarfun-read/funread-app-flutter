@@ -1771,9 +1771,17 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun verifyPlaybackControls() {
+        checkPlaybackControls()
+    }
+
+    @Test
     fun verifySpeechEngineChanges() {
         checkSpeechEngines()
     }
+
+    @Test
+    fun verifyBackupFailures() = checkBackupFailures()
 
     @Test
     fun verifySourceIdentityDuringLoginAndSwitching() {

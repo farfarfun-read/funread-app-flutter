@@ -7,7 +7,7 @@ import com.farfarfun.funread.api.moveTocRules
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.api.deleteTocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
-import com.farfarfun.funread.help.DefaultData
+import com.farfarfun.funread.api.DefaultRules
 
 class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
 
@@ -19,7 +19,7 @@ class TxtTocRuleViewModel(app: Application) : BaseViewModel(app) {
 
     fun importDefault() {
         execute {
-            DefaultData.importDefaultTocRules()
+            DefaultRules.Toc.install()
         }
     }
 

@@ -2,11 +2,8 @@ package com.farfarfun.funread.web
 
 import android.graphics.Bitmap
 import fi.iki.elonen.NanoHTTPD
-import com.farfarfun.funread.api.ReturnData
-import com.farfarfun.funread.api.controller.BookController
-import com.farfarfun.funread.api.controller.BookSourceController
-import com.farfarfun.funread.api.controller.ReplaceRuleController
-import com.farfarfun.funread.api.controller.RssSourceController
+import com.farfarfun.funread.api.webRead
+import com.farfarfun.funread.api.webWrite
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.LogUtils
@@ -24,7 +21,6 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
     private val assetsWeb = AssetsWeb("web")
 
     override fun serve(session: IHTTPSession): Response {
-        var returnData: ReturnData? = null
         val ct = ContentType(session.headers["content-type"]).tryUTF8()
         session.headers["content-type"] = ct.contentTypeHeader
         var uri = session.uri
@@ -48,7 +44,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 }
             }
 
-            when (session.method) {
+            val returnData = when (session.method) {
                 Method.OPTIONS -> {
                     val response = newFixedLengthResponse(
                         Response.Status.NO_CONTENT,
@@ -68,50 +64,10 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 Method.POST -> {
                     val files = HashMap<String, String>()
                     session.parseBody(files)
-                    val postData = files["postData"]
-
-                    returnData = runBlocking {
-                        when (uri) {
-                            "/saveBookSource" -> BookSourceController.saveSource(postData)
-                            "/saveBookSources" -> BookSourceController.saveSources(postData)
-                            "/deleteBookSources" -> BookSourceController.deleteSources(postData)
-                            "/saveBook" -> BookController.saveBook(postData)
-                            "/deleteBook" -> BookController.deleteBook(postData)
-                            "/saveBookProgress" -> BookController.saveBookProgress(postData)
-                            "/addLocalBook" -> BookController.addLocalBook(session.parameters, files)
-                            "/saveReadConfig" -> BookController.saveWebReadConfig(postData)
-                            "/saveRssSource" -> RssSourceController.saveSource(postData)
-                            "/saveRssSources" -> RssSourceController.saveSources(postData)
-                            "/deleteRssSources" -> RssSourceController.deleteSources(postData)
-                            "/saveReplaceRule" -> ReplaceRuleController.saveRule(postData)
-                            "/deleteReplaceRule" -> ReplaceRuleController.delete(postData)
-                            "/testReplaceRule" -> ReplaceRuleController.testRule(postData)
-                            else -> null
-                        }
-                    }
+                    runBlocking { webWrite(uri, files["postData"], session.parameters, files) }
                 }
-
-                Method.GET -> {
-                    val parameters = session.parameters
-
-                    returnData = when (uri) {
-                        "/getBookSource" -> BookSourceController.getSource(parameters)
-                        "/getBookSources" -> BookSourceController.sources
-                        "/getBookshelf" -> BookController.bookshelf
-                        "/getChapterList" -> BookController.getChapterList(parameters)
-                        "/refreshToc" -> BookController.refreshToc(parameters)
-                        "/getBookContent" -> BookController.getBookContent(parameters)
-                        "/cover" -> BookController.getCover(parameters)
-                        "/image" -> BookController.getImg(parameters)
-                        "/getReadConfig" -> BookController.getWebReadConfig()
-                        "/getRssSource" -> RssSourceController.getSource(parameters)
-                        "/getRssSources" -> RssSourceController.sources
-                        "/getReplaceRules" -> ReplaceRuleController.allRules
-                        else -> null
-                    }
-                }
-
-                else -> Unit
+                Method.GET -> runBlocking { webRead(uri, session.parameters) }
+                else -> null
             }
 
             if (returnData == null) {

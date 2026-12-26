@@ -11,6 +11,7 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.dialog_verification_co
     protected abstract fun submit(code: String)
 
     protected fun showPrompt(request: RequestBuilder<Bitmap>, preview: () -> Unit) {
+        initMenu(binding.toolBar, R.menu.verification_code) { confirmInput() }
         request.into(binding.verificationCodeImageView)
         binding.verificationCodeImageView.setOnClickListener { preview() }
     }

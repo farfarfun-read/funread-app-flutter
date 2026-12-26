@@ -5,6 +5,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.api.archiveBooks
 import com.farfarfun.funread.api.shelfFile
+import com.farfarfun.funread.api.shelfArchiveEntry
 import com.farfarfun.funread.api.downloadedArchive
 import com.farfarfun.funread.utils.ArchiveUtils
 import com.farfarfun.funread.api.importArchiveEntry
@@ -101,7 +102,7 @@ abstract class ImportHost<VM : ViewModel> :
 
     private fun openArchiveEntry(file: FileDoc, name: String) {
         lifecycleScope.launch {
-            val existing = runCatching { withContext(IO) { shelfFile(name) } }.getOrElse {
+            val existing = runCatching { withContext(IO) { shelfArchiveEntry(file, name) } }.getOrElse {
                 ensureActive()
                 toastOnUi(it.localizedMessage)
                 return@launch
@@ -112,7 +113,7 @@ abstract class ImportHost<VM : ViewModel> :
             }
             readerConfirmation(R.string.draw, getString(R.string.no_book_found_bookshelf)) { yes ->
                 if (yes == true) lifecycleScope.launch {
-                    runCatching { withContext(IO) { importArchiveEntry(file.uri, name) } }
+                    runCatching { withContext(IO) { importArchiveEntry(file, name, context = coroutineContext) } }
                         .onSuccess(::startReadBook)
                         .onFailure {
                             ensureActive()

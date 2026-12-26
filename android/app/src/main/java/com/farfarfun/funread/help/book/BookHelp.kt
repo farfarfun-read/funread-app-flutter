@@ -5,10 +5,10 @@ import android.os.ParcelFileDescriptor
 import android.util.AtomicFile
 import androidx.documentfile.provider.DocumentFile
 import com.script.rhino.runScriptWithContext
+import com.farfarfun.funread.api.ChapterCache
+import com.farfarfun.funread.api.clearUnusedBookCaches
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -20,24 +20,19 @@ import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.ImageUtils
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.SvgUtils
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.createFileIfNotExist
-import com.farfarfun.funread.utils.exists
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.onEachParallel
-import com.farfarfun.funread.utils.postEvent
-import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -62,15 +57,6 @@ object BookHelp {
     val cachePath = FileUtils.getPath(downloadDir, cacheFolderName)
     internal val chapterLock = ReentrantReadWriteLock()
 
-    private fun currentChapter(book: Book, chapter: BookChapter): Boolean {
-        if (chapter.bookUrl != book.bookUrl) return false
-        val dao = appDb.bookChapterDao
-        val row = dao.getChapter(book.bookUrl, chapter.index)
-            ?: return (!book.isLocal || appDb.bookDao.has(book.bookUrl)) && dao.getChapterCount(book.bookUrl) == 0
-        return row.url == chapter.url && row.title == chapter.title &&
-            (!book.isLocalTxt || (row.start == chapter.start && row.end == chapter.end))
-    }
-
     fun clearCache(book: Book) {
         val filePath = FileUtils.getPath(downloadDir, cacheFolderName, book.getFolderName())
         chapterLock.write { FileUtils.delete(filePath) }
@@ -93,115 +79,47 @@ object BookHelp {
         chapterLock.write { FileUtils.move(oldFolderPath, newFolderPath) }
     }
 
-    /**
-     * 清除已删除书的缓存 解压缓存
-     */
-    suspend fun clearInvalidCache() {
-        withContext(IO) {
-            val bookFolderNames = hashSetOf<String>()
-            val originNames = hashSetOf<String>()
-            appDb.bookDao.all.forEach {
-                clearComicCache(it)
-                bookFolderNames.add(it.getFolderName())
-                if (it.isEpub) originNames.add(it.originName)
+    suspend fun clearInvalidCache() = clearUnusedBookCaches()
+
+    internal fun retainImages(book: Book, names: Set<String>) {
+        downloadDir.getFile(cacheFolderName, book.getFolderName(), cacheImageFolderName)
+            .listFiles()?.forEach { if (it.name !in names) it.delete() }
+    }
+
+    internal fun retainFolders(books: Set<String>, epubs: Set<String>) {
+        fun retain(root: String, names: Set<String>) {
+            downloadDir.getFile(root).listFiles()?.forEach {
+                if (it.name !in names) FileUtils.delete(it.absolutePath)
             }
-            downloadDir.getFile(cacheFolderName)
-                .listFiles()?.forEach { bookFile ->
-                    if (!bookFolderNames.contains(bookFile.name)) {
-                        FileUtils.delete(bookFile.absolutePath)
-                    }
-                }
-            downloadDir.getFile(cacheEpubFolderName)
-                .listFiles()?.forEach { epubFile ->
-                    if (!originNames.contains(epubFile.name)) {
-                        FileUtils.delete(epubFile.absolutePath)
-                    }
-                }
-            FileUtils.delete(ArchiveUtils.TEMP_PATH)
-            val filesDir = appCtx.filesDir
-            FileUtils.delete("$filesDir/shareBookSource.json")
-            FileUtils.delete("$filesDir/shareRssSource.json")
-            FileUtils.delete("$filesDir/books.json")
+        }
+        chapterLock.write { retain(cacheFolderName, books) }
+        retain(cacheEpubFolderName, epubs)
+        FileUtils.delete(ArchiveUtils.TEMP_PATH)
+        for (file in listOf("shareBookSource.json", "shareRssSource.json", "books.json")) {
+            FileUtils.delete(File(appCtx.filesDir, file).absolutePath)
         }
     }
 
-    //清除已经看过的漫画数据
-    private fun clearComicCache(book: Book) {
-        //只处理漫画
-        //为0的时候，不清除已缓存数据
-        if (!book.isImage || AppConfig.imageRetainNum == 0) {
-            return
-        }
-        //向前保留设定数量，向后保留预下载数量
-        val startIndex = book.durChapterIndex - AppConfig.imageRetainNum
-        val endIndex = book.durChapterIndex + AppConfig.preDownloadNum
-        val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl, startIndex, endIndex)
-        val imgNames = hashSetOf<String>()
-        //获取需要保留章节的图片信息
-        chapterList.forEach {
-            val content = getContent(book, it)
-            if (content != null) {
-                for ((_, _, src) in AppPattern.images(content)) {
-                    val mSrc = NetworkUtils.getAbsoluteURL(it.url, src)
-                    imgNames.add("${MD5Utils.md5Encode16(mSrc)}.${getImageSuffix(mSrc)}")
-                }
-            }
-        }
-        downloadDir.getFile(
-            cacheFolderName,
-            book.getFolderName(),
-            cacheImageFolderName
-        ).listFiles()?.forEach { imgFile ->
-            if (!imgNames.contains(imgFile.name)) {
-                imgFile.delete()
-            }
-        }
-    }
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun saveContent(bookSource: BookSource, book: Book, bookChapter: BookChapter, content: String) =
+        ChapterCache(book, bookChapter).downloaded(content)
 
-    suspend fun saveContent(
-        bookSource: BookSource,
-        book: Book,
-        bookChapter: BookChapter,
-        content: String
-    ) {
-        try {
-            saveText(book, bookChapter, content)
-            //saveImages(bookSource, book, bookChapter, content)
-            postEvent(EventBus.SAVE_CONTENT, Pair(book, bookChapter))
-        } catch (e: Exception) {
-            e.printStackTrace()
-            AppLog.put("保存正文失败 ${book.name} ${bookChapter.title}", e)
-        }
-    }
+    fun saveText(book: Book, bookChapter: BookChapter, content: String) =
+        ChapterCache(book, bookChapter).save(content)
 
-    fun saveText(
-        book: Book,
-        bookChapter: BookChapter,
-        content: String
-    ) {
-        if (content.isEmpty()) return
-        val bytes = content.toByteArray()
-        val target = downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())
-        appDb.runInTransaction {
-            check(currentChapter(book, bookChapter)) { "目录已变化，不能覆盖其他章节" }
-            chapterLock.write {
-                check(!target.exists() || target.isFile) { "无效的章节缓存路径" }
-                val file = AtomicFile(target)
-                val output = file.startWrite()
-                try {
-                    output.write(bytes)
-                    file.finishWrite(output)
-                } catch (error: Throwable) {
-                    file.failWrite(output)
-                    throw error
-                }
-                check(file.readFully().contentEquals(bytes)) { "保存章节缓存失败" }
+    internal fun writeCache(target: File, bytes: ByteArray) {
+        chapterLock.write {
+            check(!target.exists() || target.isFile) { "无效的章节缓存路径" }
+            val file = AtomicFile(target)
+            val output = file.startWrite()
+            try {
+                output.write(bytes)
+                file.finishWrite(output)
+            } catch (error: Throwable) {
+                file.failWrite(output)
+                throw error
             }
-            if (book.isOnLineTxt && AppConfig.tocCountWords) {
-                val wordCount = StringUtils.wordCountFormat(content.length)
-                bookChapter.wordCount = wordCount
-                appDb.bookChapterDao.upWordCount(bookChapter.bookUrl, bookChapter.url, wordCount)
-            }
+            check(file.readFully().contentEquals(bytes)) { "保存章节缓存失败" }
         }
     }
 
@@ -345,20 +263,7 @@ object BookHelp {
         }
     }
 
-    /**
-     * 检测该章节是否下载
-     */
-    fun hasContent(book: Book, bookChapter: BookChapter): Boolean {
-        return if (book.isLocalTxt ||
-            bookChapter.isVolumePlaceholder()
-        ) {
-            true
-        } else {
-            val file = downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())
-            chapterLock.read { file.isFile || File(file.path + ".bak").isFile } &&
-                currentChapter(book, bookChapter)
-        }
-    }
+    fun hasContent(book: Book, bookChapter: BookChapter) = ChapterCache(book, bookChapter).hasContent()
 
     /**
      * 检测图片是否下载
@@ -400,7 +305,7 @@ object BookHelp {
         return true
     }
 
-    private fun readCache(file: File): String? {
+    internal fun readCache(file: File): String? {
         val backup = File(file.path + ".bak")
         chapterLock.read {
             if (!backup.isFile) return if (file.isFile) file.readText() else null
@@ -412,68 +317,17 @@ object BookHelp {
         }
     }
 
-    /**
-     * 读取章节内容
-     */
     fun getContent(book: Book, bookChapter: BookChapter): String? = getContent(book, bookChapter, strict = false)
 
-    fun getContent(book: Book, bookChapter: BookChapter, strict: Boolean): String? {
-        val file = downloadDir.getFile(
-            cacheFolderName,
-            book.getFolderName(),
-            bookChapter.getFileName()
-        )
-        val cached = readCache(file)
-        if ((cached != null || book.isLocal) && !currentChapter(book, bookChapter)) return null
-        if (cached != null) return cached.takeIf { it.isNotEmpty() }
-        if (book.isLocal) {
-            val string = LocalBook.getContent(book, bookChapter, strict)
-            if (string != null && book.isEpub) {
-                saveText(book, bookChapter, string)
-            }
-            return string
-        }
-        return null
-    }
+    fun getContent(book: Book, bookChapter: BookChapter, strict: Boolean) =
+        ChapterCache(book, bookChapter).read(strict)
 
-    /**
-     * 删除章节内容
-     */
-    fun delContent(book: Book, bookChapter: BookChapter) {
-        appDb.runInTransaction {
-            if (currentChapter(book, bookChapter)) chapterLock.write {
-                AtomicFile(downloadDir.getFile(cacheFolderName, book.getFolderName(), bookChapter.getFileName())).delete()
-            }
-        }
-    }
+    fun delContent(book: Book, bookChapter: BookChapter) = ChapterCache(book, bookChapter).delete()
 
-    /**
-     * 设置是否禁用正文的去除重复标题,针对单个章节
-     */
-    fun setRemoveSameTitle(book: Book, bookChapter: BookChapter, removeSameTitle: Boolean) {
-        val fileName = bookChapter.getFileName("nr")
-        val file = downloadDir.getFile(cacheFolderName, book.getFolderName(), fileName)
-        appDb.runInTransaction {
-            check(currentChapter(book, bookChapter)) { "目录已变化，不能覆盖其他章节" }
-            val markers = ContentProcessor.get(book).removeSameTitleCache
-            chapterLock.write {
-                if (removeSameTitle) {
-                    check(!file.exists() || file.delete()) { "无法删除章节标记" }
-                    markers.remove(fileName)
-                } else {
-                    file.createFileIfNotExist()
-                    markers.add(fileName)
-                }
-            }
-        }
-    }
+    fun setRemoveSameTitle(book: Book, bookChapter: BookChapter, removeSameTitle: Boolean) =
+        ChapterCache(book, bookChapter).setRemoveSameTitle(removeSameTitle)
 
-    /**
-     * 获取是否去除重复标题
-     */
-    fun removeSameTitle(book: Book, bookChapter: BookChapter): Boolean = chapterLock.read {
-        !downloadDir.exists(cacheFolderName, book.getFolderName(), bookChapter.getFileName("nr"))
-    }
+    fun removeSameTitle(book: Book, bookChapter: BookChapter) = ChapterCache(book, bookChapter).removeSameTitle()
 
     /**
      * 格式化书名

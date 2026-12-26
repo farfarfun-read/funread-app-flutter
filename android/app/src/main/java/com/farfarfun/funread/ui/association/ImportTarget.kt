@@ -13,7 +13,7 @@ internal fun AppCompatActivity.showImport(kind: String, source: String) {
         "txtRule" -> ImportTxtTocRuleDialog(source, true)
         "dictRule" -> ImportDictRuleDialog(source, true)
         "addToBookshelf" -> AddToBookshelfDialog(source, true)
-        else -> return
+        else -> return finish()
     }
-    showDialogFragment(dialog)
+    if (supportFragmentManager.findFragmentByTag(dialog::class.simpleName) == null) showDialogFragment(dialog)
 }

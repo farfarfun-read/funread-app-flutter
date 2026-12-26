@@ -227,9 +227,9 @@ class MangaMenu @JvmOverloads constructor(
         toolbar?.let { menu ->
             val host = activity as ReadMangaActivity
             for (item in menu) {
-                item.isVisible = host.mangaVisible(item.itemId)
+                item.isVisible = host.controls.visible(item.itemId)
                 host.mangaTitle(item.itemId)?.let { item.title = it }
-                host.mangaChecked(item.itemId)?.let { item.isChecked = it }
+                host.controls.checked(item.itemId)?.let { item.isChecked = it }
             }
         }
         controls.update()

@@ -1,5 +1,55 @@
 use crate::codec::kotlin_space;
 
+// Keep the wire names intact. A verb mismatch must never invoke a controller.
+pub(crate) fn web_endpoint<'a>(method: &[u8], path: &'a str) -> Option<&'a str> {
+    match (method, path) {
+        (
+            b"GET",
+            "/getBookSource" | "/getBookSources" | "/getBookshelf" | "/getChapterList"
+            | "/refreshToc" | "/getBookContent" | "/cover" | "/image" | "/getReadConfig"
+            | "/getRssSource" | "/getRssSources" | "/getReplaceRules",
+        )
+        | (
+            b"POST",
+            "/saveBookSource" | "/saveBookSources" | "/deleteBookSources" | "/saveBook"
+            | "/deleteBook" | "/saveBookProgress" | "/addLocalBook" | "/saveReadConfig"
+            | "/saveRssSource" | "/saveRssSources" | "/deleteRssSources" | "/saveReplaceRule"
+            | "/deleteReplaceRule" | "/testReplaceRule",
+        )
+        | (b"WS", "/bookSourceDebug" | "/rssSourceDebug" | "/searchBook") => Some(&path[1..]),
+        // Asset paths have already been normalized by relative_path.
+        (
+            b"ENTRY",
+            "index.html"
+            | "flutter"
+            | "vue"
+            | "vue/index.html"
+            | "uploadBook"
+            | "uploadBook/index.html",
+        ) => Some("flutter/index.html"),
+        (b"ENTRY", "help" | "help/index.html") => Some("flutter/help/entry.html"),
+        (b"ENTRY", "favicon.ico" | "vue/favicon.ico") => Some("flutter/favicon.ico"),
+        _ => None,
+    }
+}
+
+pub(crate) fn service_command(action: &[u8], running: bool) -> i32 {
+    match action {
+        b"stop" => 0,
+        b"copyHostAddress" if running => 2,
+        b"copyHostAddress" => 0,
+        _ => 1,
+    }
+}
+
+pub(crate) fn debug_frame(state: i32) -> i32 {
+    match state {
+        10 | 20 | 30 | 40 => 0, // raw source, never publish
+        -1 | 1000 => 2,         // publish and finish
+        _ => 1,
+    }
+}
+
 // Existing installations may store ports above the picker maximum.
 pub(crate) fn service_port(port: i32) -> i32 {
     if (1024..=65530).contains(&port) {
@@ -186,6 +236,53 @@ pub(crate) fn mime_type(extension: &[u8]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn endpoints_distinguish_api_verbs_assets_and_legacy_bookmarks() {
+        for (method, path) in [
+            ("GET", "/getBookshelf"),
+            ("GET", "/refreshToc"),
+            ("POST", "/addLocalBook"),
+            ("POST", "/deleteRssSources"),
+            ("WS", "/bookSourceDebug"),
+            ("WS", "/rssSourceDebug"),
+            ("WS", "/searchBook"),
+        ] {
+            for verb in ["GET", "POST", "WS", "ENTRY"] {
+                assert_eq!(
+                    web_endpoint(verb.as_bytes(), path),
+                    (verb == method).then_some(&path[1..])
+                );
+            }
+        }
+        for path in ["index.html", "vue/index.html", "uploadBook/index.html"] {
+            assert_eq!(web_endpoint(b"ENTRY", path), Some("flutter/index.html"));
+        }
+        assert_eq!(
+            web_endpoint(b"ENTRY", "help/index.html"),
+            Some("flutter/help/entry.html")
+        );
+        for path in ["favicon.ico", "vue/favicon.ico"] {
+            assert_eq!(web_endpoint(b"ENTRY", path), Some("flutter/favicon.ico"));
+        }
+        assert_eq!(web_endpoint(b"ENTRY", "vue/assets/chunk.js"), None);
+        assert_eq!(web_endpoint(b"POST", "//addLocalBook"), None);
+        assert_eq!(web_endpoint(b"WS", "/unknown"), None);
+    }
+
+    #[test]
+    fn notification_commands_and_debug_replies_preserve_terminal_states() {
+        assert_eq!(service_command(b"", false), 1);
+        assert_eq!(service_command(b"stop", true), 0);
+        assert_eq!(service_command(b"copyHostAddress", false), 0);
+        assert_eq!(service_command(b"copyHostAddress", true), 2);
+        for state in [10, 20, 30, 40] {
+            assert_eq!(debug_frame(state), 0);
+        }
+        assert_eq!(debug_frame(1), 1);
+        assert_eq!(debug_frame(-1), 2);
+        assert_eq!(debug_frame(1000), 2);
+    }
 
     #[test]
     fn service_port_keeps_legacy_values_and_leaves_a_socket_port() {

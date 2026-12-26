@@ -40,7 +40,6 @@ class BookSourceAdapter(
     ItemTouchCallback.Callback {
 
     private val selected = linkedSetOf<BookSourcePart>()
-    private val finalMessageRegex = Regex("成功|失败")
     private val handler = buildMainHandler()
     var showSourceHost = false
 
@@ -228,19 +227,10 @@ class BookSourceAdapter(
         binding: ItemBookSourceBinding,
         item: BookSourcePart
     ) = binding.run {
-        val msg = Debug.debugMessageMap[item.bookSourceUrl] ?: ""
-        ivDebugText.text = msg
-        val isEmpty = msg.isEmpty()
-        var isFinalMessage = msg.contains(finalMessageRegex)
-        if (!Debug.isChecking && !isFinalMessage) {
-            Debug.updateFinalMessage(item.bookSourceUrl, "校验失败")
-            ivDebugText.text = Debug.debugMessageMap[item.bookSourceUrl] ?: ""
-            isFinalMessage = true
-        }
-        ivDebugText.visibility =
-            if (!isEmpty) View.VISIBLE else View.GONE
-        ivProgressBar.visibility =
-            if (isFinalMessage || isEmpty || !Debug.isChecking) View.GONE else View.VISIBLE
+        val status = Debug.validationStatus(item.bookSourceUrl)
+        ivDebugText.text = status?.first.orEmpty()
+        ivDebugText.visibility = if (status == null) View.GONE else View.VISIBLE
+        ivProgressBar.visibility = if (status?.second == true) View.VISIBLE else View.GONE
     }
 
     private fun upSourceHost(binding: ItemBookSourceBinding, position: Int) = binding.run {

@@ -2,20 +2,17 @@ package com.farfarfun.funread.service
 
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import com.farfarfun.funread.api.CacheRequests
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseService
 import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.NotificationId
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.book.update
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.CacheBook
-import com.farfarfun.funread.api.cacheEnd
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.cache.CacheActivity
 import com.farfarfun.funread.utils.activityPendingIntent
 import com.farfarfun.funread.utils.postEvent
@@ -25,12 +22,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
 import java.util.concurrent.Executors
-import kotlin.math.min
 
 /**
  * 缓存书籍服务
@@ -42,12 +36,13 @@ class CacheBookService : BaseService() {
             private set
     }
 
-    private val threadCount = AppConfig.threadCount
-    private var cachePool =
-        Executors.newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
+    private val cachePool = Executors.newFixedThreadPool(
+        AppConfig.threadCount.coerceIn(1, AppConst.MAX_THREAD)
+    ).asCoroutineDispatcher()
     private var downloadJob: Job? = null
+    private var latestStartId = 0
     private var notificationContent = appCtx.getString(R.string.service_starting)
-    private var mutex = Mutex()
+    private val requests by lazy { CacheRequests(lifecycleScope, ::updateDownloads) }
     private val notificationBuilder by lazy {
         val builder = NotificationCompat.Builder(this, AppConst.channelIdDownload)
             .setSmallIcon(R.drawable.ic_download)
@@ -77,91 +72,47 @@ class CacheBookService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.action?.let { action ->
-            when (action) {
-                IntentAction.start -> addDownloadData(
-                    intent.getStringExtra("bookUrl"),
-                    intent.getIntExtra("start", 0),
-                    intent.getIntExtra("end", 0)
-                )
-
-                IntentAction.remove -> removeDownload(intent.getStringExtra("bookUrl"))
-                IntentAction.stop -> stopSelf()
+        latestStartId = startId
+        val url = intent?.getStringExtra("bookUrl")
+        when (intent?.action) {
+            IntentAction.start -> if (url != null) {
+                requests.start(url, intent.getIntExtra("start", 0), intent.getIntExtra("end", 0))
+            } else updateDownloads()
+            IntentAction.remove -> if (url != null) requests.remove(url) else updateDownloads()
+            IntentAction.stop -> {
+                requests.cancel()
+                downloadJob?.cancel()
+                CacheBook.close()
+                stopSelfResult(latestStartId)
             }
+            else -> updateDownloads()
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onDestroy() {
         isRun = false
+        requests.cancel()
+        downloadJob?.cancel()
         cachePool.close()
         CacheBook.close()
         super.onDestroy()
         postEvent(EventBus.UP_DOWNLOAD, "")
     }
 
-    private fun addDownloadData(bookUrl: String?, start: Int, end: Int) {
-        bookUrl ?: return
-        execute {
-            val cacheBook = CacheBook.getOrCreate(bookUrl) ?: return@execute
-            val chapterCount = appDb.bookChapterDao.getChapterCount(bookUrl)
-            val book = cacheBook.book
-            if (chapterCount == 0) {
-                cacheBook.setLoading()
-                mutex.withLock {
-                    val name = book.name
-                    if (book.tocUrl.isEmpty()) {
-                        kotlin.runCatching {
-                            WebBook.getBookInfoAwait(cacheBook.bookSource, book)
-                        }.onFailure {
-                            removeDownload(bookUrl)
-                            val msg = "《$name》目录为空且加载详情页失败\n${it.localizedMessage}"
-                            AppLog.put(msg, it, true)
-                            return@execute
-                        }
-                    }
-                    WebBook.getChapterListAwait(cacheBook.bookSource, book).onFailure {
-                        if (book.totalChapterNum > 0) {
-                            book.totalChapterNum = 0
-                            book.update()
-                        }
-                        removeDownload(bookUrl)
-                        val msg = "《$name》目录为空且加载目录失败\n${it.localizedMessage}"
-                        AppLog.put(msg, it, true)
-                        return@execute
-                    }.getOrNull()?.let { toc ->
-                        appDb.bookChapterDao.insert(*toc.toTypedArray())
-                    }
-                    book.update()
-                }
-            }
-            cacheBook.addDownload(start, cacheEnd(end, book.lastChapterIndex))
-            notificationContent = CacheBook.downloadSummary
-            upCacheBookNotification()
-        }.onFinally {
-            if (downloadJob == null) {
-                download()
-            }
-        }
-    }
-
-    private fun removeDownload(bookUrl: String?) {
-        CacheBook.cacheBookMap[bookUrl]?.stop()
+    private fun updateDownloads() {
         postEvent(EventBus.UP_DOWNLOAD, "")
-        if (downloadJob == null && CacheBook.isRun) {
-            download()
+        if (downloadJob?.isActive == true) return
+        if (CacheBook.cacheBookMap.isEmpty()) {
+            if (!requests.loading) stopSelfResult(latestStartId)
             return
         }
-        if (CacheBook.cacheBookMap.isEmpty()) {
-            stopSelf()
-        }
-    }
-
-    private fun download() {
-        downloadJob?.cancel()
-        downloadJob = lifecycleScope.launch(cachePool) {
-            CacheBook.startProcessJob(cachePool)
-            stopSelf()
+        notificationContent = CacheBook.downloadSummary
+        upCacheBookNotification()
+        downloadJob = lifecycleScope.launch {
+            withContext(cachePool) { CacheBook.startProcessJob(cachePool) }
+            downloadJob = null
+            updateDownloads()
         }
     }
 

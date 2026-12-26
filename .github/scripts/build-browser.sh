@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true ]]
-# Build the compatibility site from source. The v1.3.1 static snapshot fails at startup.
-(
-  cd android/modules/web
-  npx --yes --package=pnpm@9.15.9 -c 'pnpm install --frozen-lockfile && pnpm build'
-)
 cd browser
 sudo apt-get update -qq
 sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
 python3 -m pip install fonttools
-mkdir -p fonts textures schemas
-art=../android/modules/web/node_modules/@element-plus/icons-svg
-for kind in book rss; do
-  cp "../android/modules/web/src/config/${kind}SourceEditConfig.ts" fields.mjs
-  node --input-type=module -e 'import fields from "./fields.mjs"; console.log(JSON.stringify(fields))' > "schemas/$kind.json"
-done
-cp ../android/modules/web/src/assets/imgs/themes/*.png textures/
+mkdir -p fonts
+npm ci --prefix art --no-fund --no-audit --ignore-scripts
+art=art/node_modules/@element-plus/icons-svg
 python3 - "$art" <<'PY'
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
@@ -28,16 +19,14 @@ import re
 import sys
 from shutil import copyfile
 
-# Use the same SVG outlines as BookShelf.vue and the pinned Element Plus build.
-shelf = Path("../android/modules/web/src/views/BookShelf.vue").read_text()
-github, = re.findall(r'<svg viewBox="0 0 24 24".*?</svg>', shelf, re.S)
+# The reader font, textures and GitHub path come from the v1.3.1 client.
 icons = Path("lib/web_icon.dart").read_text()
 cmap = {int(code, 16): name for name, code in re.findall(r'static const (\w+) = IconData\((0x[0-9a-f]+),', icons)}
 assert len(cmap) == icons.count("IconData(") and "github" in cmap.values()
 glyphs = {".notdef": TTGlyphPen(None).glyph()}
 for name in cmap.values():
     filename = re.sub(r"([A-Z])", r"-\1", name).lower() + ".svg"
-    svg = SVGPath.fromstring(github) if name == "github" else SVGPath(Path(sys.argv[1]) / filename)
+    svg = SVGPath(Path("art/github.svg")) if name == "github" else SVGPath(Path(sys.argv[1]) / filename)
     x, y, width, height = map(int, svg.root.attrib["viewBox"].split())
     assert x == y == 0 and width == height
     scale = 1024 / width
@@ -65,7 +54,7 @@ for family in ["NotoSansSymbols", "NotoSansSymbols2"]:
     missing.difference_update(TTFont(path).getBestCmap())
     copyfile(path, f"fonts/{name}")
 assert not missing, missing
-icons = TTFont("../android/modules/web/src/assets/fonts/iconfont.woff")
+icons = TTFont("art/iconfont.woff")
 assert {58905, 58971, 58892, 58914, 58915, 58920, 58913, 58965, 58975, 58966, 58976,
         58980, 0xe625, 0xe626, 0xe664, 0xe665} <= icons.getBestCmap().keys()
 icons.flavor = None

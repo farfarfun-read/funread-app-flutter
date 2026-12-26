@@ -42,7 +42,7 @@ object Debug {
 
     val debugMessageMap = HashMap<String, String>()
     private val debugTimeMap = HashMap<String, Long>()
-    var isChecking: Boolean = false
+    @Volatile var isChecking: Boolean = false
 
     @SuppressLint("ConstantLocale")
     private val debugTimeFormat = SimpleDateFormat("[mm:ss.SSS]", Locale.getDefault())
@@ -88,28 +88,28 @@ object Debug {
         log(current.get()?.source, msg ?: "", true)
     }
 
+    @Synchronized
     fun startChecking(source: BookSource) {
         isChecking = true
         debugTimeMap[source.bookSourceUrl] = System.currentTimeMillis()
         debugMessageMap[source.bookSourceUrl] = "${debugTimeFormat.format(Date(0))} 开始校验"
     }
 
+    @Synchronized
     fun finishChecking() {
         isChecking = false
+        debugTimeMap.keys.toList().forEach { updateFinalMessage(it, "校验失败") }
     }
 
-    fun getRespondTime(sourceUrl: String): Long {
-        return debugTimeMap[sourceUrl] ?: CheckSource.timeout
-    }
+    @Synchronized
+    fun validationStatus(url: String): Pair<String, Boolean>? =
+        debugMessageMap[url]?.takeIf { it.isNotEmpty() }?.let { it to (url in debugTimeMap) }
 
+    @Synchronized
     fun updateFinalMessage(sourceUrl: String, state: String) {
-        if (debugTimeMap[sourceUrl] != null && debugMessageMap[sourceUrl] != null) {
-            val spendingTime = System.currentTimeMillis() - debugTimeMap[sourceUrl]!!
-            val passed = state == "校验成功"
-            debugTimeMap[sourceUrl] = checkTime(spendingTime, CheckSource.timeout, passed)
-            val printTime = debugTimeFormat.format(Date(spendingTime))
-            debugMessageMap[sourceUrl] = "$printTime $state"
-        }
+        val start = debugTimeMap.remove(sourceUrl) ?: return
+        val elapsed = System.currentTimeMillis() - start
+        debugMessageMap[sourceUrl] = "${debugTimeFormat.format(Date(elapsed))} $state"
     }
 
     fun interface Callback {

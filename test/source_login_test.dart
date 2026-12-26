@@ -96,6 +96,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
+          'title': '登录 雪', 'labels': {'ok': '提交', 'more': '更多', 'header': '登录头', 'remove': '删除登录头', 'log': '日志'},
+          'check': base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
           'text': 0xff333333, 'background': 0xffffffff, 'primary': 0xff223344,
           'accent': 0xff2244aa, 'button': 0x63acacac, 'pressed': 0x63858585,
           'rows': [
@@ -108,7 +110,7 @@ void main() {
           ],
         };
       }
-      if (call.method != 'height') calls.add(call);
+      calls.add(call);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -134,8 +136,15 @@ void main() {
     final values = ['一\n二', 'demo', null, null, null, 'last'];
     expect(calls.single.method, 'button');
     expect(calls.single.arguments, {'index': 2, 'values': values});
-    await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('submit')), (_) {});
+    for (final action in {'登录头': 'header', '删除登录头': 'remove', '日志': 'log'}.entries) {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action.key));
+      await tester.pumpAndSettle();
+      expect(calls.last.method, action.value);
+      expect(calls.last.arguments, isNull);
+    }
+    await tester.tap(find.byTooltip('提交'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'submit');
     expect(calls.last.arguments, {'values': values});

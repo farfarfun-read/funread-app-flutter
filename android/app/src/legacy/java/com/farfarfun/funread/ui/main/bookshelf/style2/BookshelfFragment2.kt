@@ -18,6 +18,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.databinding.FragmentBookshelf2Binding
+import com.farfarfun.funread.api.shelfGroupSort
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.primaryColor
@@ -143,7 +144,7 @@ class BookshelfFragment2() : BaseBookshelfFragment(R.layout.fragment_bookshelf2)
         booksFlowJob?.cancel()
         booksFlowJob = viewLifecycleOwner.lifecycleScope.launch {
             appDb.bookDao.flowByGroup(groupId).map { list ->
-                list.shelfOrder(AppConfig.getBookSortByGroupId(groupId))
+                list.shelfOrder(shelfGroupSort(groupId))
             }.flowWithLifecycleAndDatabaseChangeFirst(
                 viewLifecycleOwner.lifecycle,
                 Lifecycle.State.RESUMED,

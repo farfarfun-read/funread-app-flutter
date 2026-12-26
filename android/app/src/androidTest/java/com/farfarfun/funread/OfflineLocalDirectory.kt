@@ -3,6 +3,7 @@ package com.farfarfun.funread
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farfarfun.funread.api.authorizedLocalBook
 import com.farfarfun.funread.api.reloadLocalDirectory
 import com.farfarfun.funread.api.refreshLocalDetails
 import com.farfarfun.funread.api.shelfFile
@@ -13,19 +14,33 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.localBook.BaseLocalBookParse
 import com.farfarfun.funread.model.localBook.LocalBook
+import com.farfarfun.funread.model.localBook.ParsedDocument
+import com.farfarfun.funread.model.localBook.TextFile
+import com.farfarfun.funread.model.localBook.epubResources
+import com.farfarfun.funread.model.localBook.linkDocument
+import com.farfarfun.funread.model.localBook.pdfPages
+import com.farfarfun.funread.model.localBook.readTextBytes
+import com.farfarfun.funread.model.localBook.seekTextBytes
+import com.farfarfun.funread.model.localBook.textRuleHits
+import com.farfarfun.funread.model.localBook.validUmdDirectory
 import com.farfarfun.funread.utils.FileDoc
 import kotlinx.coroutines.runBlocking
 import me.ag2s.umdlib.domain.UmdBook
 import org.junit.Assert.assertEquals
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal fun checkLocalDirectories() = runBlocking {
     val root = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    checkDocumentRanges()
+    checkTextRanges(root)
     checkArchiveRecovery(root)
     val source = File.createTempFile("local-toc", ".txt", root)
     val folder = File(root, source.name + "-new")
@@ -70,16 +85,19 @@ internal fun checkLocalDirectories() = runBlocking {
         check(runCatching { reloadLocalDirectory(refreshed, refreshed.copy(bookUrl = unrelated.path)) }.isFailure)
         val occupied = moved.copy(name = moved.name + " occupied")
         books.insert(occupied)
+        check(runCatching { authorizedLocalBook(refreshed, Uri.fromFile(folder)) }.isFailure)
         check(runCatching { reloadLocalDirectory(refreshed, request) }.isFailure)
         assertEquals(occupied.name, books.getBook(target.path)?.name)
         books.delete(occupied)
+        val authorized = authorizedLocalBook(refreshed, Uri.fromFile(folder))
+        check(authorized.bookUrl == target.path && books.has(source.path) && !books.has(target.path))
         val conflict = File(BookHelp.cachePath, moved.getFolderName())
         check(conflict.mkdir())
         check(runCatching { reloadLocalDirectory(refreshed, request) }.isFailure)
         check(books.has(source.path) && !books.has(target.path))
         assertEquals("edited", body(refreshed, 0))
         check(conflict.delete())
-        val saved = reloadLocalDirectory(refreshed, request)
+        val saved = reloadLocalDirectory(refreshed, authorized)
         check(!books.has(source.path) && books.has(target.path))
         check(rows(saved).all { it.bookUrl == target.path })
         assertEquals("edited", body(saved, 0))
@@ -95,8 +113,9 @@ internal fun checkLocalDirectories() = runBlocking {
     }
 
     val umd = File.createTempFile("local-toc", ".umd", root)
+    val external = File.createTempFile("original", ".jpg", root).apply { writeText("keep") }
     val novel = Book(bookUrl = umd.path, name = umd.name, originName = umd.name,
-        type = BookType.local or BookType.text).apply { setReverseToc(true) }
+        type = BookType.local or BookType.text, coverUrl = external.path).apply { setReverseToc(true) }
     try {
         val sample = UmdBook()
         sample.header.title = "UMD"
@@ -115,9 +134,11 @@ internal fun checkLocalDirectories() = runBlocking {
         assertEquals("beta", body(saved, 0))
         assertEquals("alpha", body(saved, 1))
         assertEquals(novel.name, saved.name)
+        check(saved.coverUrl == external.path && external.readText() == "keep")
     } finally {
         books.delete(novel)
         File(LocalBook.getCoverPath(novel)).delete()
+        external.delete()
         umd.delete()
     }
 
@@ -147,9 +168,101 @@ internal fun checkLocalDirectories() = runBlocking {
         assertEquals("pdf_0", rows(refreshed).single().url)
         check("src=\"0\"" in body(refreshed, 0))
     } finally {
+        LocalBook.clearParsers()
         books.delete(pages)
         File(LocalBook.getCoverPath(pages)).delete()
         pdf.delete()
+    }
+}
+
+private fun checkDocumentRanges() {
+    check(epubResources(5, 1, 3, true).contentEquals(intArrayOf(1, 4)))
+    check(epubResources(5, 1, 1, true).contentEquals(intArrayOf(1, 2)))
+    check(pdfPages(11, 1, 10).contentEquals(intArrayOf(10, 11)))
+    check(pdfPages(12, Int.MAX_VALUE, 10) == null)
+    check(validUmdDirectory(intArrayOf(0, 0, 2), 3, 6, 6))
+    check(!validUmdDirectory(intArrayOf(0, 4, 2), 3, 6, 6))
+    check(!validUmdDirectory(intArrayOf(0, 4), 2, 4, 6))
+    check(textRuleHits(intArrayOf(1004, 1005, 1006, 1008), 4, 4).contentEquals(intArrayOf(1, 1008)))
+    val entries = linkDocument(arrayListOf(BookChapter(url = "a", isVolume = true),
+        BookChapter(url = "a"), BookChapter(url = "b#end", startFragmentId = "end")), mobi = false)
+    check(entries.first().getVariable("nextUrl") == "b#end" && entries.first().endFragmentId == "end")
+    val mobi = linkDocument(arrayListOf(BookChapter(url = "0:filepos:9", isVolume = true),
+        BookChapter(url = "1:filepos:9")), mobi = true)
+    check(mobi.first().url == "skip:0:filepos:9" && mobi.first().getVariable("nextUrl") == "1:filepos:9")
+
+    var closed = 0
+    val source = Book(bookUrl = "first")
+    val reader = object : BaseLocalBookParse({ book ->
+        object : ParsedDocument(book) {
+            override fun upBookInfo() = Unit
+            override fun getChapterList(): ArrayList<BookChapter> = error("bad document")
+            override fun getContent(chapter: BookChapter) = book.bookUrl
+            override fun getImage(href: String) = href.byteInputStream()
+            override fun close() { closed++ }
+        }
+    }) {}
+    val image = checkNotNull(reader.getImage(source, "cover"))
+    check(runCatching { reader.getChapterList(source) }.isFailure && closed == 1)
+    check(reader.getContent(source.copy(bookUrl = "next"), BookChapter()) == "next" && closed == 1)
+    check(image.bufferedReader().use { it.readText() } == "cover" && closed == 2)
+    image.close()
+    reader.clear()
+    reader.clear()
+    check(closed == 3)
+}
+
+private fun checkTextRanges(root: File) {
+    val stream = object : ByteArrayInputStream("tiny reads".toByteArray()) {
+        override fun available() = 0
+        override fun skip(n: Long) = 0L
+        override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(len, 2))
+    }
+    val bytes = ByteArray(12)
+    stream.seekTextBytes(5)
+    check(stream.readTextBytes(bytes, 1, 10) == 5)
+    assertEquals("reads", String(bytes, 1, 5))
+    check(runCatching { stream.seekTextBytes(1) }.isFailure)
+
+    val file = File.createTempFile("toc#雪", ".txt", root)
+    val book = Book(bookUrl = file.path, originName = file.name, name = file.name, tocUrl = "^Part [0-9]",
+        type = BookType.local or BookType.text, charset = "UTF-8")
+    try {
+        val beginning = "\uFEFF前言😀\nPart 1\n\nPart 2"
+        val body = "\n" + "segment 中文\n".repeat(42000)
+        file.writeText(beginning + body + "Part 3\nlast")
+        book.latestChapterTime = file.lastModified()
+        book.setSplitLongChapter(false)
+        val rows = LocalBook.getChapterList(book)
+        assertEquals(listOf("前言", "Part 1", "Part 2", "Part 3"), rows.map { it.title })
+        check(rows.first().start == 3L && rows[1].isVolume && !rows[2].isVolume)
+        val last = (beginning + body).toByteArray().size.toLong()
+        check(rows[2].end == last && rows[3].start == last && rows.last().end == file.length())
+        check(LocalBook.getContent(book, rows[2], true)?.endsWith("segment 中文\n") == true)
+        book.setSplitLongChapter(true)
+        val parts = LocalBook.getChapterList(book)
+        check(parts[2].start == parts[2].end && parts[3].title == "Part 2(1)")
+        check(parts[3].start == beginning.toByteArray().size.toLong())
+        check(parts.drop(3).zipWithNext().all { (a, b) -> a.end == b.start })
+        check(parts.last().start == last)
+
+        val boundary = 8L * 1024 * 1024
+        RandomAccessFile(file, "rw").use {
+            it.setLength(0L)
+            it.writeBytes("A")
+            it.seek(boundary - 1)
+            it.writeBytes("XYZ")
+        }
+        val parser = TextFile(book)
+        fun text(start: Long, end: Long) = parser.getContent(BookChapter(title = "_", start = start, end = end))
+        assertEquals("A", text(0L, 1L))
+        assertEquals("YZ", text(boundary, boundary + 2))
+        assertEquals("XYZ", text(boundary - 1, boundary + 2))
+        check(runCatching { text(boundary, boundary + 3) }.isFailure)
+        assertEquals("XYZ", text(boundary - 1, boundary + 2))
+    } finally {
+        TextFile.clear()
+        file.delete()
     }
 }
 

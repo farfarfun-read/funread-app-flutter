@@ -33,6 +33,7 @@ class _RuleListState extends State<RuleListScreen> {
   int _first = 0;
   int _last = 0;
   bool _checking = false;
+  List<bool> _groupButtons = const [true, true];
 
   @override
   void initState() {
@@ -44,6 +45,7 @@ class _RuleListState extends State<RuleListScreen> {
       if (call.method == 'checked') setState(() => _checked = Set<int>.from(call.arguments));
       if (call.method == 'groups') setState(() => _groups = List<String>.from(call.arguments));
       if (call.method == 'filter') _setQuery(call.arguments);
+      if (call.method == 'groupButtons') setState(() => _groupButtons = List<bool>.from(call.arguments));
       if (call.method == 'bar') setState(() => _selection = call.arguments);
       if (call.method == 'rows') _display(List<Map>.from(call.arguments));
       if (call.method == 'selected') {
@@ -120,7 +122,9 @@ class _RuleListState extends State<RuleListScreen> {
     _dragRows = null;
     if (before != null && !identical(before, _rows)) return;
     if (from == to || from < 0 || to < 0 || from >= _rows.length || to >= _rows.length ||
-        _rows[from]['drag'] == false) return;
+        _rows[from]['drag'] == false) {
+      return;
+    }
     _send('move', {'id': _rows[from]['id'], 'target': _rows[to]['id']});
     // The source managers can reject a stale reorder. Wait for their persisted order.
     if (!_rows[from].containsKey('manual')) setState(() => _rows.insert(to, _rows.removeAt(from)));
@@ -417,8 +421,9 @@ class _RuleListState extends State<RuleListScreen> {
       leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
       title: Text(config['ruleTitle'], maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
-        IconButton(tooltip: items.remove(add), icon: const Icon(Icons.add), onPressed: () => action(add)),
-        PopupMenuButton<int>(
+        IconButton(tooltip: items.remove(add), icon: const Icon(Icons.add),
+          onPressed: _groupButtons.first ? () => action(add) : null),
+        if (items.isNotEmpty) PopupMenuButton<int>(
           tooltip: config['overflow'], onSelected: action,
           itemBuilder: (_) => [for (final item in items.entries)
             PopupMenuItem(value: item.key, child: Text(item.value))],
@@ -430,14 +435,15 @@ class _RuleListState extends State<RuleListScreen> {
   Widget _ruleButtons(Map config) {
     Widget button(String label, String method, String color) => Padding(
       padding: const EdgeInsetsDirectional.only(end: 16),
-      child: InkWell(onTap: () => _send(method, {}), child: Padding(
+      child: InkWell(onTap: label == 'ok' && !_groupButtons.last ? null : () => _send(method, {}), child: Padding(
         padding: const EdgeInsets.all(12),
         child: Text(config['labels'][label], style: TextStyle(
           color: Color(config[color]), fontSize: 14, height: 19 / 14, letterSpacing: 0)),
       )),
     );
     return Align(alignment: AlignmentDirectional.centerEnd, child: Wrap(children: [
-      button('cancel', 'cancelRule', 'secondary'), button('ok', 'acceptRule', 'accent'),
+      if (config['groupSelect'] != false) button('cancel', 'cancelRule', 'secondary'),
+      button('ok', 'acceptRule', 'accent'),
     ]));
   }
 

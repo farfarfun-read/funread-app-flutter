@@ -9,7 +9,11 @@
 
 ## 局域网阅读
 
-GitHub Actions 构建的调试 APK 同时打包从源码构建的兼容版 Vue 和 Flutter Web。启动应用的 Web 服务后，可从同一局域网访问服务地址下的 `/flutter/`，兼容版路径为 `/vue/`。Flutter 版的 CanvasKit、中文字体、表情字体、主题纹理和源表单配置随包提供。网页仍需能连到设备服务。原版随包网页在当前 Chrome 对照环境中有启动白屏问题，兼容版已修复。Flutter 页面仍在做交互与截图对照。
+在手机上启动 Web 服务后，用同一局域网内的浏览器打开服务地址，即可进入导航页。`/flutter/` 直接打开书架。原有的 `/vue/`、`/uploadBook/` 和 `/help/#appHelp` 等书签会转到对应的 Flutter 页面或离线帮助文章。网页操作仍需保持与设备服务的连接。
+
+默认 Android 和 `-Plegacy` 构建共用同一份 Flutter Web 产物。打包前，GitHub Actions 通过 `.github/scripts/build-browser.sh` 生成 `browser/build/web`，将其内容放入 `android/app/src/main/assets/web/flutter/`。CanvasKit、中文与表情字体、主题纹理、源表单和帮助文档随包提供。
+
+浏览器对照脚本单独提取历史源码，在运行器临时目录构建修复了 Pinia 启动顺序的 Vue 参考版。对照同时保留原版网页在 Chrome 中启动白屏的记录。Flutter 页面交互与截图仍在对照中。
 
 ## 验证
 

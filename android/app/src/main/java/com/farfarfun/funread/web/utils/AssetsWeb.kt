@@ -19,7 +19,7 @@ class AssetsWeb(rootPath: String) {
 
     @Throws(IOException::class)
     fun getResponse(path: String): NanoHTTPD.Response {
-        val relative = WebAsset.path(path)
+        val relative = WebAsset.entry(WebAsset.path(path))
         val normalizedPath = if (relative.isEmpty()) rootPath else "$rootPath/$relative"
         val inputStream = assetManager.open(normalizedPath)
         return NanoHTTPD.newChunkedResponse(

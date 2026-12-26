@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'reader_theme.dart';
+import 'dialog_toolbar.dart';
 
 class AloudConfigPanel extends StatefulWidget {
   const AloudConfigPanel({super.key}) : engines = false;
@@ -26,6 +27,9 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
       if (call.method == 'changed') await _load();
     });
     _load();
@@ -49,11 +53,13 @@ class _AloudConfigState extends State<AloudConfigPanel> {
         final previous = _config;
         if (previous == null) {
           await Future.wait([
+            precacheImage(MemoryImage(config['toolbar']['icon']), context),
             for (final key in ['edit', 'delete'])
               precacheImage(MemoryImage(config[key]), context),
           ]);
           if (!mounted || revision != _revision) return;
         } else {
+          config['toolbar'] = previous['toolbar'];
           config['edit'] = previous['edit'];
           config['delete'] = previous['delete'];
         }
@@ -94,7 +100,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     final text = Color(config['text']);
     final accent = Color(config['accent']);
     final selected = items.where((item) => item['checked'] == true).firstOrNull;
-    return Material(color: Color(config['background']), child: RadioGroup<String>(
+    final list = RadioGroup<String>(
       groupValue: selected?['id'],
       onChanged: (id) {
         final item = items.where((item) => item['id'] == id).firstOrNull;
@@ -123,6 +129,22 @@ class _AloudConfigState extends State<AloudConfigPanel> {
             )),
         ]));
       }),
+    );
+    Widget button(String key) => InkWell(
+      onTap: () => _channel.invokeMethod<void>(key),
+      child: Padding(padding: const EdgeInsets.all(12), child: Text(config['labels'][key],
+        style: TextStyle(color: key == 'cancel' ? Color(config['secondary']) : accent, fontSize: 14))),
+    );
+    return ReaderTheme(config: config, child: Material(color: Color(config['background']),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DialogToolbar(data: config['toolbar'], channel: _channel),
+        Expanded(child: list),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
+            button('book'),
+            Wrap(children: [button('cancel'), button('general')]),
+          ])),
+      ]),
     ));
   }
 

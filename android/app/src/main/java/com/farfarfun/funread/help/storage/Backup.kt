@@ -1,13 +1,9 @@
 package com.farfarfun.funread.help.storage
 
 import android.content.Context
-import android.net.Uri
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
+import com.farfarfun.funread.api.BackupRecords
+import com.farfarfun.funread.api.publishExports
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.DirectLinkUpload
 import com.farfarfun.funread.help.config.AppConfig
@@ -16,20 +12,11 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.BookCover
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.compress.ZipUtils
-import com.farfarfun.funread.utils.createFolderIfNotExist
-import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getFile
-import com.farfarfun.funread.utils.getSharedPreferences
-import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.normalizeFileName
-import com.farfarfun.funread.utils.openOutputStream
-import com.farfarfun.funread.utils.outputStream
-import com.farfarfun.funread.utils.writeToOutputStream
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -38,8 +25,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,16 +35,10 @@ import java.util.concurrent.TimeUnit
  */
 object Backup {
 
-    val backupPath: String by lazy {
-        appCtx.filesDir.getFile("backup").createFolderIfNotExist().absolutePath
-    }
-    val zipFilePath = "${appCtx.externalFiles.absolutePath}${File.separator}tmp_backup.zip"
+    val backupPath get() = File(appCtx.filesDir, "backup").path
+    internal val mutex = Mutex()
 
-    private const val TAG = "Backup"
-
-    private val mutex = Mutex()
-
-    private val backupFileNames by lazy {
+    internal val backupFileNames by lazy {
         arrayOf(
             "bookshelf.json",
             "bookmark.json",
@@ -129,162 +108,50 @@ object Backup {
     }
 
     private suspend fun backup(context: Context, path: String?) {
-        val policy = BackupConfig.snapshot()
         clearStartupCache()
-        LogUtils.d(TAG, "开始备份 path:$path")
-        LocalConfig.lastBackup = System.currentTimeMillis()
+        val policy = BackupConfig.snapshot()
         val aes = BackupAES()
-        FileUtils.delete(backupPath)
-        writeListToJson(appDb.bookDao.all, "bookshelf.json", backupPath)
-        writeListToJson(appDb.bookmarkDao.all, "bookmark.json", backupPath)
-        writeListToJson(appDb.bookGroupDao.all, "bookGroup.json", backupPath)
-        writeListToJson(appDb.bookSourceDao.all, "bookSource.json", backupPath)
-        writeListToJson(appDb.rssSourceDao.all, "rssSources.json", backupPath)
-        writeListToJson(appDb.rssStarDao.all, "rssStar.json", backupPath)
-        writeListToJson(appDb.replaceRuleDao.all, "replaceRule.json", backupPath)
-        writeListToJson(appDb.readRecordDao.all, "readRecord.json", backupPath)
-        writeListToJson(appDb.searchKeywordDao.all, "searchHistory.json", backupPath)
-        writeListToJson(appDb.ruleSubDao.all, "sourceSub.json", backupPath)
-        writeListToJson(appDb.txtTocRuleDao.all, "txtTocRule.json", backupPath)
-        writeListToJson(appDb.httpTTSDao.all, "httpTTS.json", backupPath)
-        writeListToJson(appDb.keyboardAssistsDao.all, "keyboardAssists.json", backupPath)
-        writeListToJson(appDb.dictRuleDao.all, "dictRule.json", backupPath)
-        GSON.toJson(appDb.serverDao.all).let { json ->
-            val encrypted = aes.encryptBase64(json)
-            FileUtils.createFileIfNotExist(backupPath + File.separator + "servers.json")
-                .writeText(encrypted)
+        val dir = File(backupPath)
+        val remoteName = getNowZipFileName()
+        val archive = File(dir, if (AppConfig.onlyLatestBackup) "backup.zip" else remoteName)
+        val destination = path?.takeIf { it.isNotBlank() } ?: context.externalFiles.path
+        if (destination.startsWith('/')) {
+            val folder = File(destination)
+            check(folder.isDirectory || folder.mkdirs()) { "不能创建备份目录" }
+            check(!folder.canonicalPath.startsWith(dir.canonicalPath + File.separator) &&
+                folder.canonicalFile != dir.canonicalFile) { "备份目录不能是临时目录" }
         }
-        currentCoroutineContext().ensureActive()
-        GSON.toJson(ReadBookConfig.configList).let {
-            FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.configFileName)
-                .writeText(it)
-        }
-        GSON.toJson(ReadBookConfig.shareConfig).let {
-            FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.shareConfigFileName)
-                .writeText(it)
-        }
-        GSON.toJson(ThemeConfig.configList).let {
-            FileUtils.createFileIfNotExist(backupPath + File.separator + ThemeConfig.configFileName)
-                .writeText(it)
-        }
-        DirectLinkUpload.getConfig()?.let {
-            FileUtils.createFileIfNotExist(backupPath + File.separator + DirectLinkUpload.ruleFileName)
-                .writeText(GSON.toJson(it))
-        }
-        BookCover.getConfig()?.let {
-            FileUtils.createFileIfNotExist(backupPath + File.separator + BookCover.configFileName)
-                .writeText(GSON.toJson(it))
-        }
-        currentCoroutineContext().ensureActive()
-        appCtx.getSharedPreferences(backupPath, "config")?.let { sp ->
-            val edit = sp.edit()
-            appCtx.defaultSharedPreferences.all.forEach { (key, value) ->
-                if (policy.includes(key)) {
-                    when (key) {
-                        PreferKey.webDavPassword -> {
-                            edit.putString(key, aes.encryptBase64(value.toString()))
-                        }
-
-                        else -> when (value) {
-                            is Int -> edit.putInt(key, value)
-                            is Boolean -> edit.putBoolean(key, value)
-                            is Long -> edit.putLong(key, value)
-                            is Float -> edit.putFloat(key, value)
-                            is String -> edit.putString(key, value)
-                        }
-                    }
-                }
+        check(dir.deleteRecursively() && dir.mkdirs())
+        try {
+            BackupRecords(dir, currentCoroutineContext()).save(aes)
+            synchronized(ReadBookConfig) {
+                File(dir, ReadBookConfig.configFileName).writeText(GSON.toJson(ReadBookConfig.configList))
+                File(dir, ReadBookConfig.shareConfigFileName).writeText(GSON.toJson(ReadBookConfig.shareConfig))
             }
-            edit.commit()
-        }
-        currentCoroutineContext().ensureActive()
-        val zipFileName = getNowZipFileName()
-        val paths = arrayListOf(*backupFileNames)
-        for (i in 0 until paths.size) {
-            paths[i] = backupPath + File.separator + paths[i]
-        }
-        FileUtils.delete(zipFilePath)
-        FileUtils.delete(zipFilePath.replace("tmp_", ""))
-        val backupFileName = if (AppConfig.onlyLatestBackup) {
-            "backup.zip"
-        } else {
-            zipFileName
-        }
-        if (ZipUtils.zipFiles(paths, zipFilePath)) {
-            when {
-                path.isNullOrBlank() -> {
-                    copyBackup(context.getExternalFilesDir(null)!!, backupFileName)
-                }
-
-                path.isContentScheme() -> {
-                    copyBackup(context, path.toUri(), backupFileName)
-                }
-
-                else -> {
-                    copyBackup(File(path), backupFileName)
-                }
+            synchronized(ThemeConfig) {
+                File(dir, ThemeConfig.configFileName).writeText(GSON.toJson(ThemeConfig.configList))
             }
+            DirectLinkUpload.getConfig()?.let { File(dir, DirectLinkUpload.ruleFileName).writeText(GSON.toJson(it)) }
+            BookCover.getConfig()?.let { File(dir, BookCover.configFileName).writeText(GSON.toJson(it)) }
+            File(dir, "config.xml").exportPreferences(policy, aes)
+            currentCoroutineContext().ensureActive()
+            val paths = backupFileNames.map { File(dir, it).path }
+            check(ZipUtils.zipFiles(paths, archive.path)) { "生成备份失败" }
+            publishExports(destination, listOf(archive), currentCoroutineContext()) {}
+            LocalConfig.lastBackup = System.currentTimeMillis()
             try {
-                AppWebDav.backUpWebDav(zipFileName)
+                AppWebDav.backUpWebDav(remoteName, archive)
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 AppLog.put("上传备份至webdav失败\n$e", e)
             }
+        } finally {
+            dir.deleteRecursively()
         }
-        FileUtils.delete(backupPath)
-        FileUtils.delete(zipFilePath)
         currentCoroutineContext().ensureActive()
-        ReadBookConfig.getAllPicBgStr().map {
-            if (it.contains(File.separator)) {
-                File(it)
-            } else {
-                appCtx.externalFiles.getFile("bg", it)
-            }
-        }.let {
-            AppWebDav.upBgs(it.toTypedArray())
-        }
-    }
-
-    private suspend fun writeListToJson(list: List<Any>, fileName: String, path: String) {
-        currentCoroutineContext().ensureActive()
-        withContext(IO) {
-            if (list.isNotEmpty()) {
-                LogUtils.d(TAG, "阅读备份 $fileName 列表大小 ${list.size}")
-                val file = FileUtils.createFileIfNotExist(path + File.separator + fileName)
-                file.outputStream().buffered().use {
-                    GSON.writeToOutputStream(it, list)
-                }
-                LogUtils.d(TAG, "阅读备份 $fileName 写入大小 ${file.length()}")
-            } else {
-                LogUtils.d(TAG, "阅读备份 $fileName 列表为空")
-            }
-        }
-    }
-
-    @Throws(Exception::class)
-    @Suppress("SameParameterValue")
-    private fun copyBackup(context: Context, uri: Uri, fileName: String) {
-        val treeDoc = DocumentFile.fromTreeUri(context, uri)!!
-        treeDoc.findFile(fileName)?.delete()
-        val fileDoc = treeDoc.createFile("", fileName)
-            ?: throw NoStackTraceException("创建文件失败")
-        val outputS = fileDoc.openOutputStream()
-            ?: throw NoStackTraceException("打开OutputStream失败")
-        outputS.use {
-            FileInputStream(zipFilePath).use { inputS ->
-                inputS.copyTo(outputS)
-            }
-        }
-    }
-
-    @Throws(Exception::class)
-    @Suppress("SameParameterValue")
-    private fun copyBackup(rootFile: File, fileName: String) {
-        FileInputStream(File(zipFilePath)).use { inputS ->
-            val file = FileUtils.createFileIfNotExist(rootFile, fileName)
-            FileOutputStream(file).use { outputS ->
-                inputS.copyTo(outputS)
-            }
-        }
+        AppWebDav.upBgs(ReadBookConfig.getAllPicBgStr().map {
+            if (it.contains(File.separator)) File(it) else appCtx.externalFiles.getFile("bg", it)
+        }.toTypedArray())
     }
 
     private var startupCacheCleared = false
@@ -293,8 +160,8 @@ object Backup {
     @Synchronized
     fun clearStartupCache() {
         if (startupCacheCleared) return
-        FileUtils.delete(backupPath)
-        FileUtils.delete(zipFilePath)
+        File(backupPath).deleteRecursively()
+        File(appCtx.externalFiles, "tmp_backup.zip").delete()
         startupCacheCleared = true
     }
 }

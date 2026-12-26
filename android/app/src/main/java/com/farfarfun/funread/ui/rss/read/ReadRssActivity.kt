@@ -38,8 +38,8 @@ import com.farfarfun.funread.databinding.ActivityRssReadBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.dialogs.alert
-import com.farfarfun.funread.lib.dialogs.selector
+import com.farfarfun.funread.base.confirmCertificate
+import com.farfarfun.funread.base.webImageActions
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.model.Download
@@ -69,6 +69,8 @@ import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.ui.browser.attachBrowserActions
+import com.farfarfun.funread.ui.browser.showBrowserMenu
+import com.farfarfun.funread.ui.browser.updateBrowserSpeech
 import com.farfarfun.funread.ui.browser.flutterBrowserActions
 import com.farfarfun.funread.ui.browser.updateArticleStar
 import com.farfarfun.funread.ui.browser.updateBrowserTitle
@@ -155,17 +157,18 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         }
     }
 
+    override fun openOptionsMenu() {
+        if (flutterBrowserActions) showBrowserMenu() else super.openOptionsMenu()
+    }
+
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        if (flutterBrowserActions) return false
         menuInflater.inflate(R.menu.rss_read, menu)
-        if (flutterBrowserActions) {
-            // Preserve both action slots when AppCompat places share and read-aloud.
-            menu.findItem(R.id.menu_rss_refresh).setActionView(android.widget.Space(this))
-            menu.findItem(R.id.menu_rss_star).setActionView(android.widget.Space(this))
-        }
         return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        if (flutterBrowserActions) return false
         starMenuItem = menu.findItem(R.id.menu_rss_star)
         ttsMenuItem = menu.findItem(R.id.menu_aloud)
         upStarMenu()
@@ -178,7 +181,14 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+        browserAction(item.itemId)
+        return super.onCompatOptionsItemSelected(item)
+    }
+
+    internal val articleSpeaking get() = viewModel.tts?.isSpeaking == true
+
+    internal fun browserAction(id: Int) {
+        when (id) {
             R.id.menu_rss_refresh -> refreshArticle()
             R.id.menu_rss_star -> favoriteArticle()
             R.id.menu_share_it -> {
@@ -199,7 +209,6 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 openUrl(it)
             } ?: toastOnUi("url null")
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun updateFavorite(title: String?, group: String?) {
@@ -247,17 +256,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
             ) {
                 hitTestResult.extra?.let { webPic ->
-                    selector(
-                        arrayListOf(
-                            SelectItem(getString(R.string.action_save), "save"),
-                            SelectItem(getString(R.string.select_folder), "selectFolder")
-                        )
-                    ) { _, charSequence, _ ->
-                        when (charSequence.value) {
-                            "save" -> saveImage(webPic)
-                            "selectFolder" -> selectSaveFolder(null)
-                        }
-                    }
+                    webImageActions({ saveImage(webPic) }, { selectSaveFolder(null) })
                     return@setOnLongClickListener true
                 }
             }
@@ -346,6 +345,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     private fun upTtsMenu(isPlaying: Boolean) {
         lifecycleScope.launch {
+            updateBrowserSpeech(isPlaying)
             if (isPlaying) {
                 ttsMenuItem?.setIcon(R.drawable.ic_stop_black_24dp)
                 ttsMenuItem?.setTitle(R.string.aloud_stop)
@@ -539,26 +539,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             handler: SslErrorHandler?,
             error: SslError?
         ) {
-            if (isFinishing || isDestroyed) {
-                handler?.cancel()
-                return
-            }
-            var handled = false
-            alert("安全警告", "网站 SSL 证书验证失败（${error?.url.orEmpty()}），是否仍要继续访问？") {
-                okButton {
-                    handled = true
-                    handler?.proceed()
-                }
-                cancelButton {
-                    handled = true
-                    handler?.cancel()
-                }
-                onDismiss {
-                    if (!handled) {
-                        handler?.cancel()
-                    }
-                }
-            }
+            confirmCertificate(view, handler, error)
         }
 
     }

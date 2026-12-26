@@ -27,19 +27,14 @@ internal fun offlineBrowser() {
     val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
     server.start()
     try {
-        for ((file, mime) in mapOf(
-            "index.html" to "text/html", "main.dart.js" to "text/javascript",
-            "canvaskit/canvaskit.wasm" to "application/wasm", "assets/fonts/NotoSansCJKsc-Regular.otf" to "font/otf",
-            "assets/schemas/book.json" to "application/json", "assets/schemas/rss.json" to "application/json"
-        )) {
-            val path = if (file == "index.html") "" else file
-            val http = URL("http://127.0.0.1:${server.listeningPort}/flutter/$path").openConnection() as HttpURLConnection
+        fun checkAsset(path: String, file: String, mime: String) {
+            val http = URL("http://127.0.0.1:${server.listeningPort}$path").openConnection() as HttpURLConnection
             try {
                 http.connectTimeout = 5000
                 http.readTimeout = 15000
-                assertEquals(file, 200, http.responseCode)
-                assertEquals(file, mime, http.contentType.substringBefore(';'))
-                assertEquals(file, "nosniff", http.getHeaderField("X-Content-Type-Options"))
+                assertEquals(path, 200, http.responseCode)
+                assertEquals(path, mime, http.contentType.substringBefore(';'))
+                assertEquals(path, "nosniff", http.getHeaderField("X-Content-Type-Options"))
                 fun digest(input: java.io.InputStream) = input.use {
                     val hash = MessageDigest.getInstance("SHA-256")
                     val bytes = ByteArray(32768)
@@ -50,10 +45,29 @@ internal fun offlineBrowser() {
                     }
                     hash.digest()
                 }
-                check(digest(assets.open("web/flutter/$file")).contentEquals(digest(http.inputStream))) { file }
+                check(digest(assets.open("web/flutter/$file")).contentEquals(digest(http.inputStream))) { path }
             } finally {
                 http.disconnect()
             }
+        }
+        for ((file, mime) in mapOf(
+            "index.html" to "text/html", "main.dart.js" to "text/javascript",
+            "canvaskit/canvaskit.wasm" to "application/wasm", "assets/fonts/NotoSansCJKsc-Regular.otf" to "font/otf",
+            "assets/schemas/book.json" to "application/json", "assets/schemas/rss.json" to "application/json",
+            "flutter_bootstrap.js" to "text/javascript", "help/appHelp.html" to "text/html"
+        )) {
+            val path = if (file == "index.html") "" else file
+            checkAsset("/flutter/$path", file, mime)
+        }
+        for (path in listOf("/", "/index.html", "/vue", "/vue/", "/vue/index.html", "/flutter",
+            "/uploadBook", "/uploadBook/", "/uploadBook/index.html")) {
+            checkAsset(path, "index.html", "text/html")
+        }
+        for (path in listOf("/favicon.ico", "/vue/favicon.ico", "/flutter/favicon.ico")) {
+            checkAsset(path, "favicon.ico", "image/x-icon")
+        }
+        for (path in listOf("/help", "/help/", "/help/index.html")) {
+            checkAsset(path, "help/entry.html", "text/html")
         }
     } finally {
         server.stop()
@@ -99,7 +113,17 @@ internal fun offlineWeb(bookUrl: String, original: Boolean): String {
             }
             if (record) {
                 val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                report.appendLine("$method $path $code ${headers.map(http::getHeaderField)} ${bytes.size} $hash")
+                val metadata = "$method $path $code ${headers.map(http::getHeaderField)}"
+                if (path == "/") {
+                    // Each release has a different shell. Compare the complete response to that APK's entry.
+                    val phase = InstrumentationRegistry.getArguments().getString("phase")
+                    val entry = if (phase == "upgrade") "web/flutter/index.html" else "web/index.html"
+                    check(context.assets.open(entry).use { it.readBytes() }.contentEquals(bytes)) { entry }
+                    android.util.Log.i("OfflineWeb", "$phase $metadata $entry ${bytes.size} $hash")
+                    report.appendLine(metadata)
+                } else {
+                    report.appendLine("$metadata ${bytes.size} $hash")
+                }
             }
             return String(bytes, Charsets.UTF_8)
         } finally {

@@ -289,6 +289,10 @@ interface BookSourceDao {
     )
     val hasDuplicateOrder: Boolean
 
+    @Query("""update book_sources set bookSourceGroup = :groups, bookSourceComment = :notes,
+        respondTime = :elapsed where bookSourceUrl = :url""")
+    fun saveValidation(url: String, groups: String?, notes: String?, elapsed: Long)
+
     @Query("update book_sources set enabled = :enable where bookSourceUrl = :bookSourceUrl")
     fun enable(bookSourceUrl: String, enable: Boolean)
 

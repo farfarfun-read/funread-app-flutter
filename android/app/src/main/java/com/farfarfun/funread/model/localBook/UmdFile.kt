@@ -2,124 +2,37 @@ package com.farfarfun.funread.model.localBook
 
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.utils.DebugLog
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.printOnDebug
-import me.ag2s.umdlib.domain.UmdBook
 import me.ag2s.umdlib.umd.UmdReader
-import java.io.File
-import java.io.InputStream
 
-class UmdFile(var book: Book) {
-    companion object : BaseLocalBookParse {
-        private var uFile: UmdFile? = null
+class UmdFile(book: Book) : ParsedDocument(book) {
+    companion object : BaseLocalBookParse(::UmdFile)
 
-        @Synchronized
-        private fun getUFile(book: Book): UmdFile {
-            if (uFile?.book?.bookUrl != book.bookUrl || uFile?.book?.latestChapterTime != book.latestChapterTime) {
-                uFile = UmdFile(book)
-                return uFile!!
-            }
-            uFile?.book = book
-            return uFile!!
-        }
-
-        @Synchronized
-        override fun getChapterList(book: Book): ArrayList<BookChapter> {
-            val parser = UmdFile(book)
-            return parser.getChapterList().also { if (it.isNotEmpty()) uFile = parser }
-        }
-
-        @Synchronized
-        override fun getContent(book: Book, chapter: BookChapter): String? {
-            return getUFile(book).getContent(chapter)
-        }
-
-        @Synchronized
-        override fun getImage(
-            book: Book,
-            href: String
-        ): InputStream? {
-            return getUFile(book).getImage(href)
-        }
-
-
-        @Synchronized
-        override fun upBookInfo(book: Book) {
-            return getUFile(book).upBookInfo()
-        }
+    private val umdBook = LocalBook.getBookInputStream(book).use { input ->
+        checkNotNull(UmdReader().read(input)) { "无法读取 UMD 书籍" }.also(::installUmdDecoder)
     }
 
+    override fun upBookInfo() {
+        writeCover { output -> umdBook.cover.coverData?.let { output.write(it) } }
+        val header = umdBook.header
+        book.name = header.title
+        book.author = header.author
+        book.kind = header.bookType
+    }
 
-    private var umdBook: UmdBook? = null
-        get() {
-            if (field != null) {
-                return field
-            }
-            field = readUmd()
-            return field
+    override fun getContent(chapter: BookChapter): String {
+        val index = chapter.url.toIntOrNull() ?: chapter.index
+        require(index in umdBook.chapters.contentLengths.indices) { "UMD 章节已变更" }
+        return umdBook.chapters.getContentString(index)
+    }
+
+    override fun getChapterList(): ArrayList<BookChapter> {
+        val chapters = umdBook.chapters
+        val offsets = chapters.contentLengths.toIntArray()
+        require(validUmdDirectory(offsets, chapters.titles.size, chapters.contents.size(), chapters.totalContentLen)) {
+            "UMD 章节范围无效"
         }
-
-    init {
-        upBookCover(true)
-    }
-
-    private fun readUmd(): UmdBook? {
-        val parsed = LocalBook.getBookInputStream(book).use { UmdReader().read(it) }
-        installUmdDecoder(parsed)
-        return parsed
-    }
-
-    private fun upBookCover(fastCheck: Boolean = false) {
-        try {
-            umdBook?.let {
-                if (book.coverUrl.isNullOrEmpty()) {
-                    book.coverUrl = LocalBook.getCoverPath(book)
-                }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
-                    return
-                }
-                FileUtils.writeBytes(book.coverUrl!!, it.cover.coverData)
-            }
-        } catch (e: Exception) {
-            e.printOnDebug()
+        return chapters.titles.indices.mapTo(ArrayList()) { index ->
+            BookChapter(title = chapters.getTitle(index), index = index, bookUrl = book.bookUrl, url = index.toString())
         }
     }
-
-    private fun upBookInfo() {
-        if (umdBook == null) {
-            uFile = null
-            book.intro = "书籍导入异常"
-        } else {
-            upBookCover()
-            val hd = umdBook!!.header
-            book.name = hd.title
-            book.author = hd.author
-            book.kind = hd.bookType
-        }
-    }
-
-    private fun getContent(chapter: BookChapter): String? {
-        return umdBook?.chapters?.getContentString(chapter.url.toIntOrNull() ?: chapter.index)
-    }
-
-    private fun getChapterList(): ArrayList<BookChapter> {
-        val chapterList = ArrayList<BookChapter>()
-        umdBook?.chapters?.titles?.forEachIndexed { index, _ ->
-            val title = umdBook!!.chapters.getTitle(index)
-            val chapter = BookChapter()
-            chapter.title = title
-            chapter.index = index
-            chapter.bookUrl = book.bookUrl
-            chapter.url = index.toString()
-            DebugLog.d(javaClass.name, chapter.url)
-            chapterList.add(chapter)
-        }
-        return chapterList
-    }
-
-    private fun getImage(@Suppress("UNUSED_PARAMETER") href: String): InputStream? {
-        return null
-    }
-
 }

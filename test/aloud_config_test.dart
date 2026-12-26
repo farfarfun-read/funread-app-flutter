@@ -19,7 +19,13 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'accent': 0xff006622, 'text': 0xff222222,
-          'labels': {'edit': 'Edit', 'delete': 'Delete'}, 'edit': pixel, 'delete': pixel,
+          'primary': 0xff000000, 'secondary': 0xff777777,
+          'toolbar': {
+            'title': '朗读引擎', 'action': {'id': 4, 'title': '新增'}, 'icon': pixel, 'more': '更多',
+            'items': [{'id': 8, 'title': '本地导入'}, {'id': 10, 'title': '导出'}],
+          },
+          'labels': {'edit': 'Edit', 'delete': 'Delete', 'book': '书籍', 'general': '通用', 'cancel': '取消'},
+          'edit': pixel, 'delete': pixel,
           'items': [
             {'id': 'sys:', 'title': '系统默认', 'checked': calls.isEmpty},
             {'id': '-8', 'version': '3', 'title': 'Voice', 'checked': false},
@@ -28,7 +34,7 @@ void main() {
         };
       }
       calls.add(call);
-      if (calls.length == 1) {
+      if (calls.length == 1 && call.method == 'select') {
         await delayed.future;
         throw PlatformException(code: 'stale');
       }
@@ -41,7 +47,7 @@ void main() {
       await tester.pump();
     }
     final icons = find.descendant(of: find.byType(ImageIcon), matching: find.byType(RawImage));
-    expect(icons, findsNWidgets(4));
+    expect(icons, findsNWidgets(5));
     expect(tester.widgetList<RawImage>(icons).every((icon) => icon.image != null), isTrue);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edit'), findsNWidgets(2));
@@ -66,6 +72,24 @@ void main() {
       {'id': '-8', 'version': '3'},
       'sys:',
     ]);
+    calls.clear();
+    await tester.tap(find.byTooltip('新增'));
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('本地导入'), findsOneWidget);
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), null);
+    await tester.pumpAndSettle();
+    expect(find.text('本地导入'), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    for (final label in ['书籍', '通用', '取消']) {
+      await tester.tap(find.text(label));
+    }
+    expect(calls.map((call) => call.method), ['item', 'menu', 'menu', 'menu', 'menu', 'item', 'book', 'general', 'cancel']);
+    expect(calls.take(6).map((call) => call.arguments), [4, true, false, true, false, 10]);
   });
 
   testWidgets('audio focus gates pause on call and host refresh preserves switches', (tester) async {

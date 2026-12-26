@@ -103,6 +103,9 @@ void main() {
 
   testWidgets('HTTP TTS fields limit JSON and JS syntax and leave names plain', (tester) async {
     final heights = <int>[];
+    final commands = <Object>[];
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     const channel = MethodChannel('funread/sourceFields');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -112,6 +115,10 @@ void main() {
           'accent': 0xff444444, 'secondary': 0xff888888, 'maxLines': 2147483647,
           'syntax': [['var', 'js', 0xff0000ff], ['title', 'json', 0xff00ff00]],
           'fieldSyntax': {'name': 'plain', 'loginUi': 'json', 'loginCheckJs': 'js'},
+          'toolbar': {
+            'title': '朗读引擎', 'action': {'id': 20, 'title': '保存'}, 'icon': pixel, 'more': '更多',
+            'items': [{'id': 21, 'title': '登录'}, {'id': 22, 'title': '复制'}],
+          },
         };
       }
       if (call.method == 'ready') {
@@ -121,6 +128,7 @@ void main() {
         ]};
       }
       if (call.method == 'height') heights.add(call.arguments);
+      if (call.method == 'item' || call.method == 'menu') commands.add(call.arguments);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -142,6 +150,14 @@ void main() {
     await tester.enterText(fields.first, 'a\nb\nc');
     await tester.pumpAndSettle();
     expect(heights.last, greaterThan(initial));
+    expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+    await tester.tap(find.byTooltip('保存'));
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制'));
+    await tester.pumpAndSettle();
+    expect(commands, [20, true, false, 22]);
+    expect(tester.widget<TextField>(fields.first).controller!.text, 'a\nb\nc');
   });
 
   for (final rss in [false, true]) {

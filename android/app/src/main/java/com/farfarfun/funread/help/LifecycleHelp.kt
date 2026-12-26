@@ -23,6 +23,8 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
         return activities.size
     }
 
+    internal fun hasFocusedActivity() = activities.any { it.get()?.hasWindowFocus() == true }
+
     /**
      * 判断指定Activity是否存在
      */

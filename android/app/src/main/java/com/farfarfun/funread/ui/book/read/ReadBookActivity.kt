@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.read
 
-import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.api.ChapterPurchase
+import com.farfarfun.funread.api.SpeechControl
+import com.farfarfun.funread.api.speechControl
 import com.farfarfun.funread.api.saveReaderOptions
 import com.farfarfun.funread.api.switchSourceTo
 import android.annotation.SuppressLint
@@ -34,18 +36,15 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.help.TTS
-import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadTipConfig
-import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.source.getSourceType
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -54,9 +53,6 @@ import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.api.keepAwake
 import com.farfarfun.funread.api.textPageKey
-import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
-import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
-import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.receiver.NetworkChangedListener
 import com.farfarfun.funread.receiver.TimeBatteryReceiver
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -103,8 +99,6 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.hexString
 import com.farfarfun.funread.utils.invisible
-import com.farfarfun.funread.utils.isAbsUrl
-import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.navigationBarGravity
 import com.farfarfun.funread.utils.observeEvent
@@ -146,13 +140,17 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     private val tocActivity =
         registerForActivityResult(TocActivityResult()) {
-            it?.let {
+            val key = viewModel.tocBook
+            viewModel.tocBook = null
+            if (it != null && key != null && key == ReadBook.book?.bookUrl) {
                 viewModel.openChapter(it.first, it.second)
             }
         }
     private val sourceEditActivity =
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
-            if (it.resultCode == RESULT_OK) {
+            val source = viewModel.editingSource
+            viewModel.editingSource = null
+            if (it.resultCode == RESULT_OK && source != null && source == ReadBook.book?.origin) {
                 viewModel.upBookSource {
                     upMenuView()
                 }
@@ -160,7 +158,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     private val replaceActivity =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) {
+            val key = viewModel.replaceBook
+            viewModel.replaceBook = null
+            if (it.resultCode == RESULT_OK && key != null && key == ReadBook.book?.bookUrl) {
                 viewModel.replaceRuleChanged()
             }
         }
@@ -188,6 +188,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     private val bookInfoActivity =
         registerForActivityResult(StartActivityContract(BookInfoActivity::class.java)) {
+            val key = viewModel.infoBook
+            viewModel.infoBook = null
+            if (key == null || key != ReadBook.book?.bookUrl) return@registerForActivityResult
             if (it.resultCode == RESULT_OK) {
                 setResult(RESULT_DELETED)
                 super.finish()
@@ -196,9 +199,11 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
     private val selectImageDir = registerForActivityResult(HandleFileContract()) {
+        val key = viewModel.imageBook
+        viewModel.imageBook = null
         it.uri?.let { uri ->
             ACache.get().put(AppConst.imagePathKey, uri.toString())
-            viewModel.saveImage(it.value, uri)
+            if (key != null && key == ReadBook.book?.bookUrl) viewModel.saveImage(it.value, uri)
         }
     }
     private var backupJob: Job? = null
@@ -282,9 +287,9 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        viewModel.initReadBookConfig(intent)
+        val opening = intent
         Looper.myQueue().addIdleHandler {
-            viewModel.initData(intent)
+            if (intent === opening && !isFinishing && !isDestroyed) viewModel.initData(opening)
             false
         }
         justInitData = true
@@ -293,6 +298,20 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        viewModel.tocBook = null
+        viewModel.infoBook = null
+        viewModel.editingSource = null
+        viewModel.replaceBook = null
+        viewModel.imageBook = null
+        syncDialog?.dismiss()
+        syncDialog = null
+        if (intent.getStringExtra("bookUrl") != ReadBook.book?.bookUrl) {
+            exitSearchMenu()
+            viewModel.searchResultList = null
+            viewModel.searchContentQuery = ""
+            confirmRestoreProcess = null
+        }
+        justInitData = true
         viewModel.initData(intent)
     }
 
@@ -352,11 +371,13 @@ class ReadBookActivity : BaseReadBookActivity(),
         super.onPause()
         autoPageStop()
         backupJob?.cancel()
-        ReadBook.saveRead()
-        ReadBook.cancelPreDownloadTask()
+        if (ReadBook.callBack === this) {
+            ReadBook.saveRead()
+            ReadBook.cancelPreDownloadTask()
+        }
         unregisterReceiver(timeBatteryReceiver)
         upSystemUiVisibility()
-        if (!BuildConfig.DEBUG && ReadBook.inBookshelf) {
+        if (!BuildConfig.DEBUG && ReadBook.callBack === this && ReadBook.inBookshelf) {
             if (AppConfig.syncBookProgressPlus) {
                 ReadBook.syncProgress()
             } else {
@@ -402,11 +423,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
 
-            R.id.menu_chapter_change_source -> lifecycleScope.launch {
-                val book = ReadBook.book ?: return@launch
-                val chapter =
-                    readerChapter(book.bookUrl, ReadBook.durChapterIndex)
-                        ?: return@launch
+            R.id.menu_chapter_change_source -> viewModel.currentChapter { book, chapter ->
                 binding.readMenu.runMenuOut()
                 showDialogFragment(
                     ChangeChapterSourceDialog(book.name, book.author, chapter.index, chapter.title)
@@ -700,8 +717,8 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onMenuItemSelected(action: SelectionAction): Boolean {
         when (action) {
             SelectionAction.ALOUD -> when (AppConfig.contentSelectSpeakMod) {
-                1 -> lifecycleScope.launch {
-                    binding.readView.aloudStartSelect()
+                1 -> binding.readView.curPage.selection()?.let { point ->
+                    lifecycleScope.launch { point.readAloud() }
                 }
 
                 else -> speak(binding.readView.getSelectText())
@@ -717,13 +734,9 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             SelectionAction.REPLACE -> {
-                val scopes = arrayListOf<String>()
-                ReadBook.book?.name?.let {
-                    scopes.add(it)
-                }
-                ReadBook.bookSource?.bookSourceUrl?.let {
-                    scopes.add(it)
-                }
+                val book = ReadBook.book ?: return false
+                viewModel.replaceBook = book.bookUrl
+                val scopes = listOfNotNull(book.name, ReadBook.bookSource?.bookSourceUrl?.takeIf { it == book.origin })
                 val text = com.farfarfun.funread.help.book.normalizeRuleLines(selectedText)
                 replaceActivity.launch(
                     ReplaceEditActivity.startIntent(
@@ -898,14 +911,15 @@ class ReadBookActivity : BaseReadBookActivity(),
         } else {
             ReadAloud.stop(this)
             val previous = ReadBook.book
-            viewModel.execute(scope = lifecycleScope) {
+            viewModel.executeLazy(scope = lifecycleScope) {
                 checkNotNull(previous).switchSourceTo(book, toc, requireStored = true, batchSource = source.bookSourceUrl)
             }.onError {
                 AppLog.put("换源失败\n$it", it, true)
             }.onSuccess {
+                if (ReadBook.book != null && ReadBook.book !== previous) return@onSuccess
                 startActivityForBook(book)
                 finish()
-            }
+            }.start()
         }
     }
 
@@ -956,6 +970,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun openSourceEditActivity() {
         ReadBook.bookSource?.let {
+            viewModel.editingSource = it.bookSourceUrl
             sourceEditActivity.launch {
                 putExtra("sourceUrl", it.bookSourceUrl)
             }
@@ -964,6 +979,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun openBookInfoActivity() {
         ReadBook.book?.let {
+            viewModel.infoBook = it.bookUrl
             bookInfoActivity.launch {
                 putExtra("name", it.name)
                 putExtra("author", it.author)
@@ -975,6 +991,7 @@ class ReadBookActivity : BaseReadBookActivity(),
      * 替换
      */
     override fun openReplaceRule() {
+        viewModel.replaceBook = ReadBook.book?.bookUrl
         replaceActivity.launch(Intent(this, ReplaceRuleActivity::class.java))
     }
 
@@ -983,6 +1000,7 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     override fun openChapterList() {
         ReadBook.book?.let {
+            viewModel.tocBook = it.bookUrl
             tocActivity.launch(it.bookUrl)
         }
     }
@@ -1072,106 +1090,56 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun payAction() {
-        val book = ReadBook.book ?: return
-        if (book.isLocal) return
-        val chapter = readerChapter(book.bookUrl, ReadBook.durChapterIndex)
-        if (chapter == null) {
-            toastOnUi("no chapter")
-            return
-        }
-        readerConfirmation(R.string.chapter_pay, chapter.title, R.string.yes) { answer ->
-            if (answer != true || ReadBook.book !== book || ReadBook.durChapterIndex != chapter.index) {
-                return@readerConfirmation
-            }
-            Coroutine.async(lifecycleScope) {
-                val source =
-                    ReadBook.bookSource ?: throw NoStackTraceException("no book source")
-                val payAction = source.getContentRule().payAction
-                if (payAction.isNullOrBlank()) {
-                    throw NoStackTraceException("no pay action")
-                }
-                val analyzeRule = AnalyzeRule(book, source)
-                analyzeRule.setCoroutineContext(coroutineContext)
-                analyzeRule.setBaseUrl(chapter.url)
-                analyzeRule.setChapter(chapter)
-                analyzeRule.evalJS(payAction).toString()
-            }.onSuccess(IO) {
-                if (it.isAbsUrl()) {
-                    startActivity<WebViewActivity> {
-                        val bookSource = ReadBook.bookSource
-                        putExtra("title", getString(R.string.chapter_pay))
-                        putExtra("url", it)
-                        putExtra("sourceOrigin", bookSource?.bookSourceUrl)
-                        putExtra("sourceName", bookSource?.bookSourceName)
-                        putExtra("sourceType", bookSource?.getSourceType())
-                    }
-                } else if (it.isTrue()) {
-                    //购买成功后刷新目录
-                    ReadBook.book?.let {
-                        ReadBook.curTextChapter = null
-                        BookHelp.delContent(book, chapter)
-                        loadChapterList(book)
+        if (ReadBook.book?.isLocal != false) return
+        viewModel.currentChapter { book, chapter ->
+            val source = ReadBook.bookSource ?: return@currentChapter
+            readerConfirmation(R.string.chapter_pay, chapter.title, R.string.yes) { answer ->
+                if (answer != true) return@readerConfirmation
+                viewModel.purchaseChapter(book, chapter, source) { result ->
+                    when (result) {
+                        is ChapterPurchase.Website -> startActivity<WebViewActivity> {
+                            putExtra("title", getString(R.string.chapter_pay))
+                            putExtra("url", result.url)
+                            putExtra("sourceOrigin", source.bookSourceUrl)
+                            putExtra("sourceName", source.bookSourceName)
+                            putExtra("sourceType", source.getSourceType())
+                        }
+                        ChapterPurchase.Refresh -> {
+                            ReadBook.curTextChapter = null
+                            loadChapterList(book)
+                        }
+                        ChapterPurchase.Unchanged -> Unit
                     }
                 }
-            }.onError {
-                AppLog.put("执行购买操作出错\n${it.localizedMessage}", it, true)
             }
         }
     }
 
-    /**
-     * 朗读按钮
-     */
     override fun onClickReadAloud() {
         autoPageStop()
-        when {
-            !BaseReadAloudService.isRun -> {
-                ReadAloud.upReadAloudClass()
-                val scrollPageAnim = ReadBook.pageAnim() == 3
-                if (scrollPageAnim) {
-                    val pos = binding.readView.getReadAloudPos()
-                    if (pos != null) {
-                        val (index, line) = pos
-                        if (ReadBook.durChapterIndex != index) {
-                            ReadBook.openChapter(index, line.chapterPosition, false) {
-                                ReadBook.readAloud(startPos = line.pagePosition)
-                            }
-                        } else {
-                            ReadBook.durChapterPos = line.chapterPosition
-                            ReadBook.readAloud(startPos = line.pagePosition)
-                        }
-                    } else {
-                        ReadBook.readAloud()
-                    }
-                } else {
+        val command = speechControl(BaseReadAloudService.isRun, BaseReadAloudService.pause,
+            ReadBook.pageAnim() == 3, pageChanged)
+        when (command) {
+            SpeechControl.Pause -> ReadAloud.pause(this)
+            SpeechControl.Resume -> ReadAloud.resume(this)
+            SpeechControl.Start -> ReadBook.readAloud()
+            SpeechControl.StartAtVisibleLine -> {
+                pageChanged = false
+                val pos = binding.readView.getReadAloudPos()
+                if (pos == null) {
                     ReadBook.readAloud()
+                    return
                 }
-            }
-
-            BaseReadAloudService.pause -> {
-                val scrollPageAnim = ReadBook.pageAnim() == 3
-                if (scrollPageAnim && pageChanged) {
-                    pageChanged = false
-                    val pos = binding.readView.getReadAloudPos()
-                    if (pos != null) {
-                        val (index, line) = pos
-                        if (ReadBook.durChapterIndex != index) {
-                            ReadBook.openChapter(index, line.chapterPosition, false) {
-                                ReadBook.readAloud(startPos = line.pagePosition)
-                            }
-                        } else {
-                            ReadBook.durChapterPos = line.chapterPosition
-                            ReadBook.readAloud(startPos = line.pagePosition)
-                        }
-                    } else {
-                        ReadBook.readAloud()
+                val (index, line) = pos
+                if (ReadBook.durChapterIndex != index) {
+                    ReadBook.openChapter(index, line.chapterPosition, false) {
+                        ReadBook.readAloud(startPos = line.pagePosition)
                     }
                 } else {
-                    ReadAloud.resume(this)
+                    ReadBook.durChapterPos = line.chapterPosition
+                    ReadBook.readAloud(startPos = line.pagePosition)
                 }
             }
-
-            else -> ReadAloud.pause(this)
         }
     }
 
@@ -1200,6 +1168,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 "save" -> {
                     val path = ACache.get().getAsString(AppConst.imagePathKey)
                     if (path.isNullOrEmpty()) {
+                        viewModel.imageBook = ReadBook.book?.bookUrl
                         selectImageDir.launch {
                             value = src
                         }
@@ -1389,13 +1358,15 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onDestroy() {
         handler.removeCallbacks(screenOffRunnable)
+        syncDialog?.dismiss()
         super.onDestroy()
         tts?.clearTts()
         textActionMenu.dismiss()
         popupAction.dismiss()
         binding.readView.onDestroy()
+        val ownsBook = ReadBook.callBack === this
         ReadBook.unregister(this)
-        if (!ReadBook.inBookshelf && !isChangingConfigurations) {
+        if (ownsBook && !ReadBook.inBookshelf && !isChangingConfigurations) {
             viewModel.removeFromBookshelf(null)
         }
         if (!BuildConfig.DEBUG) {
@@ -1442,16 +1413,12 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
         observeEventSticky<Int>(EventBus.TTS_PROGRESS) { chapterStart ->
-            lifecycleScope.launch(IO) {
-                if (BaseReadAloudService.isPlay()) {
-                    ReadBook.curTextChapter?.let { textChapter ->
-                        ReadBook.durChapterPos = chapterStart
-                        val pageIndex = ReadBook.durPageIndex
-                        val aloudSpanStart = chapterStart - textChapter.getReadLength(pageIndex)
-                        textChapter.getPage(pageIndex)
-                            ?.upPageAloudSpan(aloudSpanStart)
-                        upContent()
-                    }
+            if (BaseReadAloudService.isPlay() && ReadBook.callBack === this@ReadBookActivity &&
+                ReadBook.durChapterPos == chapterStart) {
+                ReadBook.curTextChapter?.let { chapter ->
+                    val index = ReadBook.durPageIndex
+                    chapter.getPage(index)?.upPageAloudSpan(chapterStart - chapter.getReadLength(index))
+                    upContent()
                 }
             }
         }

@@ -4,12 +4,14 @@ import com.farfarfun.funread.api.speechCrossing
 import com.farfarfun.funread.api.SpeechMove
 
 import android.app.PendingIntent
+import androidx.lifecycle.lifecycleScope
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.silentParagraph
+import com.farfarfun.funread.api.speechParts
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -21,6 +23,10 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.servicePendingIntent
 import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
@@ -34,6 +40,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     private val ttsUtteranceListener = TTSUtteranceListener()
     private var speakJob: Coroutine<*>? = null
     private val TAG = "TTSReadAloudService"
+    @Volatile private var generation = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -77,7 +84,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             textToSpeech?.let {
                 it.setOnUtteranceProgressListener(ttsUtteranceListener)
                 ttsInitFinish = true
-                play()
+                if (!pause && contentList.isNotEmpty()) play()
             }
         } else {
             toastOnUi(R.string.tts_init_failed)
@@ -96,59 +103,73 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         super.play()
         MediaHelp.playSilentSound(this@TTSReadAloudService)
         speakJob?.cancel()
-        speakJob = execute {
+        val batch = ++generation
+        val start = nowSpeak
+        val offset = paragraphStartPos
+        val content = contentList
+        speakJob = execute(start = CoroutineStart.LAZY) {
             LogUtils.d(TAG, "朗读列表大小 ${contentList.size}")
             LogUtils.d(TAG, "朗读页数 ${textChapter?.pageSize}")
             val tts = textToSpeech ?: throw NoStackTraceException("tts is null")
-            val contentList = contentList
             var isAddedText = false
-            for (i in nowSpeak until contentList.size) {
+            for ((part, text) in content.speechParts(start, offset).withIndex()) {
                 ensureActive()
-                var text = contentList[i]
-                if (paragraphStartPos > 0 && i == nowSpeak) {
-                    text = text.substring(paragraphStartPos)
-                }
+                if (batch != generation) return@execute
+                val i = start + part
+                val utterance = "${AppConst.APP_TAG}$batch:$i"
                 if (silentParagraph(text)) {
                     continue
                 }
                 if (!isAddedText) {
                     val result = tts.runCatching {
-                        speak(text, TextToSpeech.QUEUE_FLUSH, null, AppConst.APP_TAG + i)
+                        speak(text, TextToSpeech.QUEUE_FLUSH, null, utterance)
                     }.getOrElse {
                         AppLog.put("tts出错\n${it.localizedMessage}", it, true)
                         TextToSpeech.ERROR
                     }
                     if (result == TextToSpeech.ERROR) {
                         AppLog.put("tts出错 尝试重新初始化")
-                        clearTTS()
-                        initTts()
+                        withContext(Main) {
+                            if (generation == batch && !pause) {
+                                clearTTS()
+                                initTts()
+                            }
+                        }
                         return@execute
                     }
                 } else {
                     val result = tts.runCatching {
-                        speak(text, TextToSpeech.QUEUE_ADD, null, AppConst.APP_TAG + i)
+                        speak(text, TextToSpeech.QUEUE_ADD, null, utterance)
                     }.getOrElse {
                         AppLog.put("tts出错\n${it.localizedMessage}", it, true)
                         TextToSpeech.ERROR
                     }
                     if (result == TextToSpeech.ERROR) {
-                        AppLog.put("tts朗读出错:$text")
+                        withContext(Main) {
+                            if (generation == batch && !pause) {
+                                AppLog.put("无法将段落添加到朗读队列", toast = true)
+                                pauseReadAloud()
+                            }
+                        }
+                        return@execute
                     }
                 }
                 isAddedText = true
             }
             LogUtils.d(TAG, "朗读内容添加完成")
             if (!isAddedText) {
-                playStop()
                 delay(1000)
-                nextChapter()
+                withContext(Main) { if (generation == batch && !pause) nextChapter() }
             }
         }.onError {
             AppLog.put("tts朗读出错\n${it.localizedMessage}", it, true)
         }
+        speakJob?.start()
     }
 
     override fun playStop() {
+        generation++
+        speakJob?.cancel()
         textToSpeech?.runCatching {
             stop()
         }
@@ -174,10 +195,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      */
     override fun pauseReadAloud(abandonFocus: Boolean) {
         super.pauseReadAloud(abandonFocus)
-        speakJob?.cancel()
-        textToSpeech?.runCatching {
-            stop()
-        }
+        playStop()
     }
 
     /**
@@ -185,7 +203,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      */
     override fun resumeReadAloud() {
         super.resumeReadAloud()
-        play()
+        if (textChapter === ReadBook.curTextChapter) play() else ReadBook.readAloud()
     }
 
     /**
@@ -193,13 +211,21 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      */
     private inner class TTSUtteranceListener : UtteranceProgressListener() {
 
-        private val TAG = "TTSUtteranceListener"
+        private fun current(id: String?, callback: (Int) -> Unit) {
+            if (id == null) return
+            lifecycleScope.launch(Main.immediate) {
+                if (pause || textChapter !== ReadBook.curTextChapter || !id.startsWith("${AppConst.APP_TAG}$generation:")) {
+                    return@launch
+                }
+                val index = id.substringAfterLast(':').toIntOrNull() ?: return@launch
+                if (index in contentList.indices) callback(index)
+            }
+        }
 
-        override fun onStart(s: String) {
-            LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
-            val text = contentList.getOrNull(nowSpeak) ?: return
-            if (silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return
-            reportProgress(1, true)
+        override fun onStart(s: String) = current(s) { index ->
+            val text = contentList.getOrNull(nowSpeak) ?: return@current
+            if (silentParagraph(text) && !moveSpeech(SpeechMove.SYSTEM_DONE)) return@current
+            if (index == nowSpeak) reportProgress(1, true)
         }
 
         private fun reportProgress(offset: Int, initial: Boolean) {
@@ -213,33 +239,19 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             if (initial || turn) upTtsProgress(readAloudNumber + offset)
         }
 
-        override fun onDone(s: String) {
-            LogUtils.d(TAG, "onDone utteranceId:$s")
-            moveSpeech(SpeechMove.SYSTEM_DONE)
+        override fun onDone(s: String) = complete(s)
+
+        private fun complete(id: String?) = current(id) { index ->
+            if (index == nowSpeak) moveSpeech(SpeechMove.SYSTEM_DONE)
         }
 
-        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-            super.onRangeStart(utteranceId, start, end, frame)
-            val msg =
-                "onRangeStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId start:$start end:$end frame:$frame"
-            LogUtils.d(TAG, msg)
-            reportProgress(start, false)
-        }
+        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) =
+            current(utteranceId) { index -> if (index == nowSpeak) reportProgress(start, false) }
 
-        override fun onError(utteranceId: String?, errorCode: Int) {
-            LogUtils.d(
-                TAG,
-                "onError nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId errorCode:$errorCode"
-            )
-            moveSpeech(SpeechMove.SYSTEM_DONE)
-        }
+        override fun onError(utteranceId: String?, errorCode: Int) = complete(utteranceId)
 
         @Deprecated("Deprecated in Java")
-        override fun onError(s: String) {
-            LogUtils.d(TAG, "onError nowSpeak:$nowSpeak pageIndex:$pageIndex s:$s")
-            moveSpeech(SpeechMove.SYSTEM_DONE)
-        }
-
+        override fun onError(s: String) = complete(s)
     }
 
     override fun aloudServicePendingIntent(actionStr: String): PendingIntent? {

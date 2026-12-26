@@ -8,7 +8,7 @@ import com.script.buildScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedBookSource
 import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
@@ -17,19 +17,17 @@ import com.farfarfun.funread.help.RuleBigDataHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.model.localBook.LocalBook
-import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.exists
-import com.farfarfun.funread.utils.find
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.normalizeFileName
-import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.File
 import java.time.LocalDate
 import com.farfarfun.funread.api.visibleChapters
+import com.farfarfun.funread.api.downloadedArchive
+import com.farfarfun.funread.api.movedLocalFile
 import java.util.concurrent.ConcurrentHashMap
 
 
@@ -96,82 +94,22 @@ private val localUriCache by lazy {
 internal fun Book.usesLocalUri(uri: Uri): Boolean =
     uri.toString() == bookUrl || (uri.scheme == "file" && uri.path == bookUrl)
 
-internal fun Book.checkLocalTarget(uri: Uri) {
-    val keys = if (uri.scheme == "file") listOfNotNull(uri.path, uri.toString()) else listOf(uri.toString())
-    for (key in keys) {
-        check(key == bookUrl || !appDb.bookDao.has(key)) { "目标书籍已存在" }
-    }
-}
 
 fun Book.getLocalUri(): Uri {
     if (!isLocal) {
         throw NoStackTraceException("不是本地书籍")
     }
-    var uri = localUriCache[bookUrl]
-    if (uri != null) {
-        return uri
-    }
-    uri = if (bookUrl.isUri()) {
-        bookUrl.toUri()
-    } else {
-        Uri.fromFile(File(bookUrl))
-    }
-    //先检测uri是否有效,这个比较快
-    uri.inputStream(appCtx).getOrNull()?.use {
-        localUriCache[bookUrl] = uri
-    }?.let {
-        return uri
-    }
-    //不同的设备书籍保存路径可能不一样, uri无效时尝试寻找当前保存路径下的文件
-    val defaultBookDir = AppConfig.defaultBookTreeUri
-    val importBookDir = AppConfig.importBookPath
-
-    // 查找书籍保存目录
-    if (!defaultBookDir.isNullOrBlank()) {
-        val treeUri = defaultBookDir.toUri()
-        val treeFileDoc = FileDoc.fromUri(treeUri, true)
-        if (!treeFileDoc.exists()) {
-            appCtx.toastOnUi("书籍保存目录失效，请重新设置！")
-        } else {
-            val fileDoc = treeFileDoc.find(originName, 5, 100)
-            if (fileDoc != null) {
-                // Keep lookups read-only. The directory transaction moves the book and its cache together.
-                checkLocalTarget(fileDoc.uri)
-                localUriCache[bookUrl] = fileDoc.uri
-                return fileDoc.uri
-            }
-        }
-    }
-
-    // 查找添加本地选择的目录
-    if (!importBookDir.isNullOrBlank() && defaultBookDir != importBookDir) {
-        val treeUri = if (importBookDir.isUri()) {
-            importBookDir.toUri()
-        } else {
-            Uri.fromFile(File(importBookDir))
-        }
-        val treeFileDoc = FileDoc.fromUri(treeUri, true)
-        val fileDoc = treeFileDoc.find(originName, 5, 100)
-        if (fileDoc != null) {
-            checkLocalTarget(fileDoc.uri)
-            localUriCache[bookUrl] = fileDoc.uri
-            return fileDoc.uri
-        }
-    }
-
-    localUriCache[bookUrl] = uri
-    return uri
+    localUriCache[bookUrl]?.let { return it }
+    val uri = if (bookUrl.isUri()) bookUrl.toUri() else Uri.fromFile(File(bookUrl))
+    val resolved = uri.inputStream(appCtx).getOrNull()?.use { uri } ?: movedLocalFile(this) ?: return uri
+    // Only the directory transaction moves the stored URL and chapter cache.
+    cacheLocalUri(resolved)
+    return resolved
 }
 
-
 fun Book.getArchiveUri(): Uri? {
-    val defaultBookDir = AppConfig.defaultBookTreeUri
-    return if (isArchive && !defaultBookDir.isNullOrBlank()) {
-        FileDoc.fromUri(defaultBookDir.toUri(), true)
-            .find(archiveName)?.uri
-    } else {
-        null
-    }
+    if (!isArchive || AppConfig.defaultBookTreeUri.isNullOrBlank()) return null
+    return downloadedArchive(archiveName)?.uri
 }
 
 fun Book.cacheLocalUri(uri: Uri) {
@@ -223,10 +161,6 @@ fun Book.upType() {
     }
 }
 
-fun Book.update() {
-    appDb.bookDao.update(this)
-}
-
 fun Book.primaryStr(): String {
     return origin + bookUrl
 }
@@ -261,7 +195,7 @@ fun Book.getFolderNameNoCache(): String {
 }
 
 fun Book.getBookSource(): BookSource? {
-    return appDb.bookSourceDao.getBookSource(origin)
+    return editedBookSource(origin)
 }
 
 fun Book.isLocalModified(): Boolean {

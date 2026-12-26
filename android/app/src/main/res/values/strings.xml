@@ -202,6 +202,8 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="add">Add</string>
     <string name="import_book_source">Import book sources</string>
     <string name="import_local">Import local</string>
+    <string name="web_certificate_warning">安全警告</string>
+    <string name="confirm_online_import">确认在线导入</string>
     <string name="import_on_line">Import online</string>
     <string name="replace_rule_title">Replacement</string>
     <string name="replace_rule_edit">Edit replacement rule</string>

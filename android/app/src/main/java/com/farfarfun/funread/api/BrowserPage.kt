@@ -1,10 +1,8 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.SourceType
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.help.http.webViewContent
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,7 +19,7 @@ internal class BrowserPage private constructor(
     companion object {
         suspend fun load(input: String?, origin: String, @SourceType.Type type: Int): BrowserPage {
             require(!input.isNullOrEmpty()) { "url不能为空" }
-            val source = SourceHelp.getSource(origin, type)
+            val source = SourceRegistry.getSource(origin, type)
             val request = AnalyzeUrl(input, source = source, coroutineContext = coroutineContext)
             val html = if (request.isPost()) request.getStrResponseAwait(useWebView = false).body else null
             coroutineContext.ensureActive()
@@ -41,9 +39,8 @@ internal class BrowserPage private constructor(
     }
 
     fun changeSource(delete: Boolean) {
-        appDb.runInTransaction {
+        SourceRegistry.change(origin, type, delete) {
             checkNotNull(source) { "来源不存在" }.requireCurrentSource()
-            if (delete) SourceHelp.deleteSource(origin, type) else SourceHelp.enableSource(origin, type, false)
         }
     }
 }

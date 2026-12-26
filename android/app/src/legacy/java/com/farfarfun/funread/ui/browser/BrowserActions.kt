@@ -16,3 +16,6 @@ internal fun AppCompatActivity.updateBrowserTitle(bar: TitleBar, title: String?)
 }
 
 internal fun ReadRssActivity.updateArticleStar(visible: Boolean, saved: Boolean) = Unit
+
+internal fun ReadRssActivity.updateBrowserSpeech(playing: Boolean) = Unit
+internal fun AppCompatActivity.showBrowserMenu() = Unit

@@ -20,8 +20,8 @@ import com.farfarfun.funread.base.AppContextWrapper
 import com.farfarfun.funread.constant.AppConst.channelIdDownload
 import com.farfarfun.funread.constant.AppConst.channelIdReadAloud
 import com.farfarfun.funread.constant.AppConst.channelIdWeb
+import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -35,7 +35,7 @@ import com.farfarfun.funread.help.AppCacheManager
 import com.farfarfun.funread.help.AppFreezeMonitor
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.CrashHandler
-import com.farfarfun.funread.help.DefaultData
+import com.farfarfun.funread.api.DefaultRules
 import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.LifecycleHelp
 import com.farfarfun.funread.help.RuleBigDataHelp
@@ -50,7 +50,7 @@ import com.farfarfun.funread.help.glide.OkHttpStreamFetcher
 import com.farfarfun.funread.help.http.Cronet
 import com.farfarfun.funread.help.http.clearProxyClientCache
 import com.farfarfun.funread.help.rhino.NativeBaseSource
-import com.farfarfun.funread.help.source.SourceHelp
+import com.farfarfun.funread.api.MaintenanceApi
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ImageProvider
@@ -64,7 +64,6 @@ import org.chromium.base.ThreadUtils
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
 import java.net.URL
-import java.util.concurrent.TimeUnit
 import java.util.logging.Level
 
 class App : Application() {
@@ -108,7 +107,11 @@ class App : Application() {
                 .autoClear(false)
                 .enableLogger(BuildConfig.DEBUG || AppConfig.recordLog)
                 .setLogger(EventLogger())
-            DefaultData.upVersion()
+            launch {
+                for (rules in DefaultRules.entries) {
+                    runCatching { rules.upgrade() }.onFailure { AppLog.put("更新内置规则失败 $rules", it) }
+                }
+            }
             AppFreezeMonitor.init(this@App)
             DispatchersMonitor.init()
             launch { Cronet.preDownload() }
@@ -117,12 +120,7 @@ class App : Application() {
             BookCover.toString()
             //清除过期数据
             launch {
-                appDb.cacheDao.clearDeadline(System.currentTimeMillis())
-                if (getPrefBoolean(PreferKey.autoClearExpired, true)) {
-                    val clearTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-                    appDb.searchBookDao.clearExpired(clearTime)
-                }
-                SourceHelp.adjustSortNumber()
+                MaintenanceApi.expireRecords(getPrefBoolean(PreferKey.autoClearExpired, true))
             }
             launch {
                 RuleBigDataHelp.clearInvalid()

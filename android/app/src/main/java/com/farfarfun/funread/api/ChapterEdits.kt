@@ -20,7 +20,7 @@ internal class ChapterEdit(val book: Book, val chapter: BookChapter, private var
         return row
     }
 
-    private fun current(): BookChapter {
+    internal fun current(): BookChapter {
         check(editedBook(book.bookUrl)?.sameSourceBook(book) == true) { "书籍已变更" }
         val row = checkNotNull(readerChapter(book.bookUrl, chapter.index)) { "章节已删除" }
         check(row.url == chapter.url && row.title == chapter.title &&

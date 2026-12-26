@@ -26,7 +26,9 @@ class _ImportFilesState extends State<ImportFilesPanel> {
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       if ((call.method == 'rows' || call.method == 'checked') &&
-          call.arguments['revision'] < (_selection?['revision'] ?? 0)) return;
+          call.arguments['revision'] < (_selection?['revision'] ?? 0)) {
+        return;
+      }
       if (call.method == 'state') {
         setState(() => _state = call.arguments);
       } else if (call.method == 'rows') {

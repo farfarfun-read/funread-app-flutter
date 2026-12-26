@@ -28,7 +28,6 @@ class OpenUrlConfirmDialog() : OpenUrlPrompt() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        initMenu(binding.toolBar, R.menu.open_url_confirm)
         val uri = arguments?.getString("uri").orEmpty()
         if (uri.isBlank()) {
             dismiss()
@@ -70,7 +69,7 @@ class OpenUrlConfirmDialog() : OpenUrlPrompt() {
 
     override fun onDestroy() {
         super.onDestroy()
-        activity?.finish()
+        activity?.takeUnless { it.isChangingConfigurations }?.finish()
     }
 
 }

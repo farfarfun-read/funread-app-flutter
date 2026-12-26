@@ -10,104 +10,58 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import com.google.gson.Gson
-import com.farfarfun.funread.api.controller.BookController
-import com.farfarfun.funread.api.controller.BookSourceController
-import com.farfarfun.funread.api.controller.RssSourceController
 import kotlinx.coroutines.runBlocking
 
-/**
- * Export book data to other app.
- */
 class ReaderProvider : ContentProvider() {
-    private enum class RequestCode {
-        SaveBookSource, SaveBookSources, DeleteBookSources, GetBookSource, GetBookSources,
-        SaveRssSource, SaveRssSources, DeleteRssSources, GetRssSource, GetRssSources,
-        SaveBook, GetBookshelf, RefreshToc, GetChapterList, GetBookContent, GetBookCover,
-        SaveBookProgress
+    // Only the original 16 provider paths are exposed. New HTTP actions do not become provider APIs.
+    private enum class RequestCode(val path: String, val endpoint: String) {
+        SaveBookSource("bookSource/insert", "/saveBookSource"),
+        SaveBookSources("bookSources/insert", "/saveBookSources"),
+        DeleteBookSources("bookSources/delete", "/deleteBookSources"),
+        GetBookSource("bookSource/query", "/getBookSource"),
+        GetBookSources("bookSources/query", "/getBookSources"),
+        SaveRssSource("rssSource/insert", "/saveRssSource"),
+        SaveRssSources("rssSources/insert", "/saveRssSources"),
+        DeleteRssSources("rssSources/delete", "/deleteRssSources"),
+        GetRssSource("rssSource/query", "/getRssSource"),
+        GetRssSources("rssSources/query", "/getRssSources"),
+        SaveBook("book/insert", "/saveBook"),
+        GetBookshelf("books/query", "/getBookshelf"),
+        RefreshToc("book/refreshToc/query", "/refreshToc"),
+        GetChapterList("book/chapter/query", "/getChapterList"),
+        GetBookContent("book/content/query", "/getBookContent"),
+        GetBookCover("book/cover/query", "/cover")
     }
 
-    private val postBodyKey = "json"
-    private val sMatcher by lazy {
+    private val matcher by lazy {
+        val authority = "${context?.applicationInfo?.packageName}.readerProvider"
         UriMatcher(UriMatcher.NO_MATCH).apply {
-            "${context?.applicationInfo?.packageName}.readerProvider".also { authority ->
-                addURI(authority, "bookSource/insert", RequestCode.SaveBookSource.ordinal)
-                addURI(authority, "bookSources/insert", RequestCode.SaveBookSources.ordinal)
-                addURI(authority, "bookSources/delete", RequestCode.DeleteBookSources.ordinal)
-                addURI(authority, "bookSource/query", RequestCode.GetBookSource.ordinal)
-                addURI(authority, "bookSources/query", RequestCode.GetBookSources.ordinal)
-                addURI(authority, "rssSource/insert", RequestCode.SaveRssSource.ordinal)
-                addURI(authority, "rssSources/insert", RequestCode.SaveRssSources.ordinal)
-                addURI(authority, "rssSources/delete", RequestCode.DeleteRssSources.ordinal)
-                addURI(authority, "rssSource/query", RequestCode.GetRssSource.ordinal)
-                addURI(authority, "rssSources/query", RequestCode.GetRssSources.ordinal)
-                addURI(authority, "book/insert", RequestCode.SaveBook.ordinal)
-                addURI(authority, "books/query", RequestCode.GetBookshelf.ordinal)
-                addURI(authority, "book/refreshToc/query", RequestCode.RefreshToc.ordinal)
-                addURI(authority, "book/chapter/query", RequestCode.GetChapterList.ordinal)
-                addURI(authority, "book/content/query", RequestCode.GetBookContent.ordinal)
-                addURI(authority, "book/cover/query", RequestCode.GetBookCover.ordinal)
-            }
+            for (route in RequestCode.entries) addURI(authority, route.path, route.ordinal)
         }
+    }
+
+    private fun endpoint(uri: Uri, operation: String): String? {
+        val code = RequestCode.entries.getOrNull(matcher.match(uri)) ?: return null
+        check(code.path.substringAfterLast('/') == operation) { "Unexpected value: ${code.name}" }
+        return code.endpoint
     }
 
     override fun onCreate(): Boolean {
-        context?.let { context ->
-            ShortCuts.buildShortCuts(context)
-        }
+        context?.let { ShortCuts.buildShortCuts(it) }
         return true
     }
 
-    override fun delete(
-        uri: Uri,
-        selection: String?,
-        selectionArgs: Array<String>?
-    ): Int {
-        if (sMatcher.match(uri) < 0) return -1
-        when (RequestCode.entries[sMatcher.match(uri)]) {
-            RequestCode.DeleteBookSources -> BookSourceController.deleteSources(selection)
-            RequestCode.DeleteRssSources -> RssSourceController.deleteSources(selection)
-            else -> throw IllegalStateException(
-                "Unexpected value: " + RequestCode.entries[sMatcher.match(uri)].name
-            )
-        }
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int {
+        val path = endpoint(uri, "delete") ?: return -1
+        runBlocking { webWrite(path, selection) }
         return 0
     }
 
     override fun getType(uri: Uri) = throw UnsupportedOperationException("Not yet implemented")
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
-        if (sMatcher.match(uri) < 0) return null
-        runBlocking {
-            when (RequestCode.entries[sMatcher.match(uri)]) {
-                RequestCode.SaveBookSource -> values?.let {
-                    BookSourceController.saveSource(values.getAsString(postBodyKey))
-                }
-
-                RequestCode.SaveBookSources -> values?.let {
-                    BookSourceController.saveSources(values.getAsString(postBodyKey))
-                }
-
-                RequestCode.SaveRssSource -> values?.let {
-                    RssSourceController.saveSource(values.getAsString(postBodyKey))
-                }
-
-                RequestCode.SaveRssSources -> values?.let {
-                    RssSourceController.saveSources(values.getAsString(postBodyKey))
-                }
-
-                RequestCode.SaveBook -> values?.let {
-                    BookController.saveBook(values.getAsString(postBodyKey))
-                }
-
-                RequestCode.SaveBookProgress -> values?.let {
-                    BookController.saveBookProgress(values.getAsString(postBodyKey))
-                }
-
-                else -> throw IllegalStateException(
-                    "Unexpected value: " + RequestCode.entries[sMatcher.match(uri)].name
-                )
-            }
-        }
+        val path = endpoint(uri, "insert") ?: return null
+        if (values != null) runBlocking { webWrite(path, values.getAsString("json")) }
         return null
     }
 
@@ -115,50 +69,19 @@ class ReaderProvider : ContentProvider() {
         uri: Uri, projection: Array<String>?, selection: String?,
         selectionArgs: Array<String>?, sortOrder: String?
     ): Cursor? {
-        val map: MutableMap<String, ArrayList<String>> = HashMap()
-        uri.getQueryParameter("url")?.let {
-            map["url"] = arrayListOf(it)
+        val path = endpoint(uri, "query") ?: return null
+        val parameters = buildMap<String, List<String>> {
+            for (key in listOf("url", "index", "path")) {
+                uri.getQueryParameter(key)?.let { put(key, listOf(it)) }
+            }
         }
-        uri.getQueryParameter("index")?.let {
-            map["index"] = arrayListOf(it)
-        }
-        uri.getQueryParameter("path")?.let {
-            map["path"] = arrayListOf(it)
-        }
-        return if (sMatcher.match(uri) < 0) null else when (RequestCode.entries[sMatcher.match(uri)]) {
-            RequestCode.GetBookSource -> SimpleCursor(BookSourceController.getSource(map))
-            RequestCode.GetBookSources -> SimpleCursor(BookSourceController.sources)
-            RequestCode.GetRssSource -> SimpleCursor(RssSourceController.getSource(map))
-            RequestCode.GetRssSources -> SimpleCursor(RssSourceController.sources)
-            RequestCode.GetBookshelf -> SimpleCursor(BookController.bookshelf)
-            RequestCode.GetBookContent -> SimpleCursor(BookController.getBookContent(map))
-            RequestCode.RefreshToc -> SimpleCursor(BookController.refreshToc(map))
-            RequestCode.GetChapterList -> SimpleCursor(BookController.getChapterList(map))
-            RequestCode.GetBookCover -> SimpleCursor(BookController.getCover(map))
-            else -> throw IllegalStateException(
-                "Unexpected value: " + RequestCode.entries[sMatcher.match(uri)].name
-            )
-        }
+        val data = runBlocking { webRead(path, parameters) }
+        // Keep the provider's plain Gson representation, including Android Bitmap fields.
+        return MatrixCursor(arrayOf("result"), 1).apply { addRow(arrayOf(Gson().toJson(data))) }
     }
 
     override fun update(
         uri: Uri, values: ContentValues?, selection: String?,
         selectionArgs: Array<String>?
     ) = throw UnsupportedOperationException("Not yet implemented")
-
-
-    /**
-     * Simple inner class to deliver json callback data.
-     *
-     * Only getString() makes sense.
-     */
-    private class SimpleCursor(data: ReturnData?) : MatrixCursor(arrayOf("result"), 1) {
-
-        private val mData: String = Gson().toJson(data)
-
-        init {
-            addRow(arrayOf(mData))
-        }
-
-    }
 }

@@ -1,10 +1,9 @@
 package com.farfarfun.funread.model
 
-import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.ReaderSession
+import com.farfarfun.funread.api.sameContentSource
 import com.farfarfun.funread.api.readerChapter
-import com.farfarfun.funread.api.readerChapterCount
 import com.farfarfun.funread.api.saveReaderPosition
-import com.farfarfun.funread.api.saveReaderOptions
 import com.farfarfun.funread.api.ReadRecordApi
 import com.farfarfun.funread.api.ReaderRefresh
 import com.farfarfun.funread.api.chapterStep
@@ -25,14 +24,13 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isPdf
 import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.globalExecutor
-import com.farfarfun.funread.model.localBook.TextFile
+import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.service.CacheBookService
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
@@ -100,82 +98,47 @@ object ReadBook : CoroutineScope by MainScope() {
     val preDownloadSemaphore = Semaphore(2)
     val executor = globalExecutor
 
-    fun resetData(book: Book) {
+    internal fun open(session: ReaderSession, shelved: Boolean, jump: Boolean): Boolean {
+        val same = book?.sameSourceBook(session.book) == true
+        val speaking = same && BaseReadAloudService.isRun && !jump
+        val keep = speaking && durChapterIndex in 0 until session.visible
+        val reuse = same && bookSource.sameContentSource(session.source) &&
+            (keep || session.matches(curTextChapter?.chapter))
         releaseAndCancel()
-        ReadBook.book = book
-        readStartTime = System.currentTimeMillis()
-        chapterSize = readerChapterCount(book.bookUrl)
-        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
-        contentProcessor = ContentProcessor.get(book)
-        durChapterIndex = book.durChapterIndex
-        durChapterPos = book.durChapterPos
-        isLocalBook = book.isLocal
-        clearTextChapter()
-        callBack?.upContent()
-        callBack?.upMenuView()
-        callBack?.upPageAnim()
-        upWebBook(book)
-        lastBookProgress = null
-        webBookProgress = null
-        TextFile.clear()
+        book = session.book
+        bookSource = session.source
+        chapterSize = session.count
+        simulatedChapterSize = session.visible
+        inBookshelf = shelved
+        chapterChanged = jump
+        contentProcessor = session.processor
+        isLocalBook = session.book.isLocal
+        if (!keep) {
+            durChapterIndex = session.index
+            durChapterPos = session.position
+        }
+        if (!reuse) clearTextChapter()
+        if (curTextChapter?.isCompleted == false) curTextChapter = null
+        if (nextTextChapter?.isCompleted == false) nextTextChapter = null
+        if (prevTextChapter?.isCompleted == false) prevTextChapter = null
+        if (!same) {
+            readStartTime = System.currentTimeMillis()
+            lastBookProgress = null
+            webBookProgress = null
+            LocalBook.clearParsers()
+        }
         synchronized(this) {
             downloadedChapters.clear()
             downloadFailChapters.clear()
         }
-    }
-
-    fun upData(book: Book) {
-        releaseAndCancel()
-        ReadBook.book = book
-        chapterSize = readerChapterCount(book.bookUrl)
-        simulatedChapterSize = book.simulatedTotalChapterNum(chapterSize)
-        if (durChapterIndex != book.durChapterIndex) {
-            durChapterIndex = book.durChapterIndex
-            durChapterPos = book.durChapterPos
-            clearTextChapter()
-        }
-        if (curTextChapter?.isCompleted == false) {
-            curTextChapter = null
-        }
-        if (nextTextChapter?.isCompleted == false) {
-            nextTextChapter = null
-        }
-        if (prevTextChapter?.isCompleted == false) {
-            prevTextChapter = null
+        session.applyImageStyle()
+        upReadBookConfig(session.book)
+        if (!reuse) {
+            callBack?.upContent()
+            callBack?.upPageAnim()
         }
         callBack?.upMenuView()
-        upWebBook(book)
-        synchronized(this) {
-            downloadedChapters.clear()
-            downloadFailChapters.clear()
-        }
-    }
-
-    fun upWebBook(book: Book) {
-        if (book.isLocal) {
-            bookSource = null
-            if (book.getImageStyle().isNullOrBlank() && (book.isImage || book.isPdf)) {
-                book.setImageStyle(Book.imgStyleFull)
-                book.saveReaderOptions()
-            }
-        } else {
-            editedBookSource(book.origin)?.let {
-                bookSource = it
-                if (book.getImageStyle().isNullOrBlank()) {
-                    var imageStyle = it.getContentRule().imageStyle
-                    if (imageStyle.isNullOrBlank() && (book.isImage || book.isPdf)) {
-                        imageStyle = Book.imgStyleFull
-                    }
-                    book.setImageStyle(imageStyle)
-                    if (imageStyle.equals(Book.imgStyleSingle, true)) {
-                        book.setPageAnim(0)
-                    }
-                    book.saveReaderOptions()
-                }
-            } ?: let {
-                bookSource = null
-            }
-        }
+        return reuse
     }
 
     fun upReadBookConfig(book: Book) {
@@ -373,14 +336,15 @@ object ReadBook : CoroutineScope by MainScope() {
         upContent: Boolean = true,
         success: (() -> Unit)? = null
     ) {
-        if (index in 0 until chapterSize) {
+        if (index in 0 until simulatedChapterSize && durChapterPos >= 0) {
+            val owner = book ?: return
             clearTextChapter()
             if (upContent) callBack?.upContent()
             durChapterIndex = index
             ReadBook.durChapterPos = durChapterPos
             saveRead()
             loadContent(resetPageOffset = true) {
-                success?.invoke()
+                if (book === owner && durChapterIndex == index) success?.invoke()
             }
         }
     }

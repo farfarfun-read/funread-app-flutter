@@ -1,7 +1,7 @@
 package com.farfarfun.funread.web
 
 import fi.iki.elonen.NanoWSD
-import com.farfarfun.funread.web.socket.*
+import com.farfarfun.funread.web.socket.ServiceSocket
 
 class WebSocketServer(port: Int) : NanoWSD(port) {
 
@@ -9,17 +9,7 @@ class WebSocketServer(port: Int) : NanoWSD(port) {
         if (!HttpServer.isAllowedOrigin(handshake.headers["origin"], handshake.headers["host"])) {
             return null
         }
-        return when (handshake.uri) {
-            "/bookSourceDebug" -> {
-                SourceDebugWebSocket(handshake, rss = false)
-            }
-            "/rssSourceDebug" -> {
-                SourceDebugWebSocket(handshake, rss = true)
-            }
-            "/searchBook" -> {
-                BookSearchWebSocket(handshake)
-            }
-            else -> null
-        }
+        val endpoint = webEndpoint("WS", handshake.uri) ?: return null
+        return ServiceSocket(handshake, endpoint)
     }
 }

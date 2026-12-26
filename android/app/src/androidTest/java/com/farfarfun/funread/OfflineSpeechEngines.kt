@@ -1,6 +1,15 @@
 package com.farfarfun.funread
 
+import android.annotation.SuppressLint
+import android.net.Uri
+import androidx.media3.datasource.DataSpec
 import com.farfarfun.funread.api.SpeechAudio
+import com.farfarfun.funread.api.SpeechDownloads
+import com.farfarfun.funread.help.exoplayer.InputStreamDataSource
+import java.io.ByteArrayInputStream
+import java.io.EOFException
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import com.farfarfun.funread.api.SpeechChoice
 import com.farfarfun.funread.api.SpeechEngines
 import com.farfarfun.funread.api.SpeechRate
@@ -17,6 +26,51 @@ import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import splitties.init.appCtx
 import java.util.concurrent.TimeUnit
+
+@SuppressLint("UnsafeOptInUsageError")
+private fun checkSpeechDownloads(audio: SpeechAudio) {
+    val bytes = byteArrayOf(4, 5, 6)
+    var closed = 0
+    val source = InputStreamDataSource {
+        object : ByteArrayInputStream(bytes) {
+            override fun skip(n: Long) = 0L
+            override fun close() { closed++ }
+        }
+    }
+    val spec = DataSpec.Builder().setUri(Uri.parse("file:///voice.mp3"))
+    for (offset in 0..2) {
+        val output = ByteArray(bytes.size)
+        source.open(spec.setPosition(offset.toLong()).build())
+        try {
+            val count = source.read(output, 0, output.size)
+            check(output.copyOf(count).contentEquals(bytes.drop(offset).toByteArray()))
+        } finally {
+            source.close()
+        }
+    }
+    check(runCatching { source.open(spec.setPosition(4).build()) }.exceptionOrNull() is EOFException)
+    source.close()
+    check(closed == 4)
+    val folder = File(appCtx.cacheDir, "ci-speech-${System.nanoTime()}")
+    check(folder.mkdir())
+    try {
+        val downloads = SpeechDownloads(audio, folder) { bytes.inputStream() }
+        runBlocking {
+            val silent = downloads.file("。", "甲")
+            check(silent.readBytes().contentEquals(bytes))
+            val cache = File(folder, downloads.key("你好", "甲") + ".mp3")
+            cache.writeBytes(bytes)
+            check(downloads.file("你好", "甲") == cache)
+            check(silent.setLastModified(1000) && cache.setLastModified(1000))
+            SpeechDownloads.trim(folder, "甲")
+            check(!silent.exists() && cache.isFile)
+            SpeechDownloads.trim(folder, "乙")
+            check(!cache.exists())
+        }
+    } finally {
+        folder.deleteRecursively()
+    }
+}
 
 internal fun checkSpeechEngines() {
     val engines = appDb.httpTTSDao
@@ -50,6 +104,7 @@ internal fun checkSpeechEngines() {
         check(runCatching { SpeechEngines.delete(created) }.isFailure)
         check(SpeechEngines.open(first.id) == saved)
         fun audio(engine: HttpTTS, speed: Int = 10) = SpeechAudio(engine, speed).cacheName("中文😀", "第一章")
+        checkSpeechDownloads(SpeechAudio(saved, 10))
         val filename = audio(saved)
         check(filename.matches(Regex("[a-fA-F0-9]{16}_[a-fA-F0-9]{16}")))
         check(filename != audio(created) && filename != audio(saved, 20) && filename != audio(saved.copy(id = other.id)))

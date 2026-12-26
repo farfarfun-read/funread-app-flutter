@@ -12,7 +12,6 @@ import com.farfarfun.funread.help.ReplaceAnalyzer
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.isJsonObject
@@ -114,7 +113,7 @@ internal val bookImports = RuleImports<BookSource, BookSourcePart>(
         )
     },
     afterSave = { ContentProcessor.upReplaceRules() },
-    insert = { SourceHelp.insertBookSource(*it.toTypedArray()) }
+    insert = SourceRegistry::insertBookSource
 )
 
 internal val rssImports = RuleImports<RssSource, RssSource>(
@@ -138,7 +137,7 @@ internal val rssImports = RuleImports<RssSource, RssSource>(
             customOrder = old?.customOrder ?: item.customOrder
         )
     },
-    insert = { SourceHelp.insertRssSource(*it.toTypedArray()) }
+    insert = SourceRegistry::insertRssSource
 )
 
 // Old rule lists can omit IDs. Millisecond defaults collide when Gson constructs several rows at once.

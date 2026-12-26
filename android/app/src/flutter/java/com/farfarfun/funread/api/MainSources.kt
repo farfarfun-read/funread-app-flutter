@@ -3,7 +3,6 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.help.source.clearExploreKindsCache
 import com.farfarfun.funread.help.source.exploreKinds
 import com.farfarfun.funread.help.source.sourceScriptEnd
@@ -42,9 +41,9 @@ internal fun pinDiscovery(source: BookSourcePart) {
     }
 }
 
-internal fun deleteDiscovery(source: BookSourcePart) = SourceHelp.deleteBookSourceParts(listOf(source))
+internal fun deleteDiscovery(source: BookSourcePart) = deleteBookSelection(listOf(source))
 
-internal fun deleteSubscription(source: RssSource) = SourceHelp.deleteRssSources(listOf(source))
+internal fun deleteSubscription(source: RssSource) = deleteRssSelection(listOf(source))
 
 internal suspend fun discoveryKinds(key: String) = editedBookSource(key)
     ?.takeIf { it.enabledExplore }?.exploreKinds().orEmpty()

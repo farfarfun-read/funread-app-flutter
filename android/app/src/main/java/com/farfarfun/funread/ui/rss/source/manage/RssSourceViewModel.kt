@@ -10,7 +10,7 @@ import com.farfarfun.funread.api.moveRssSources
 import com.farfarfun.funread.api.reorderRssSources
 import com.farfarfun.funread.base.SourceManageViewModel
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.help.DefaultData
+import com.farfarfun.funread.api.DefaultRules
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
 import java.io.File
@@ -35,5 +35,5 @@ class RssSourceViewModel(application: Application) : SourceManageViewModel(appli
     fun selectionRemoveFromGroups(sources: List<RssSource>, groups: String) =
         write { editRssSourceGroups(sources, remove = groups) }
 
-    fun importDefault() = write { DefaultData.importDefaultRssSources() }
+    fun importDefault() = write { DefaultRules.Rss.install() }
 }

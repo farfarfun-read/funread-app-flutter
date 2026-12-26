@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
@@ -16,7 +15,6 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
@@ -34,11 +32,14 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.exoplayer.ExoPlayerHelper
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.model.AudioPlay
+import com.farfarfun.funread.api.AudioTrack
 import com.farfarfun.funread.api.audioMillis
+import com.farfarfun.funread.api.audioSeek
+import com.farfarfun.funread.api.currentMediaChapter
+import com.farfarfun.funread.api.playbackRate
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl.Companion.getMediaItem
 import com.farfarfun.funread.receiver.MediaButtonReceiver
@@ -49,14 +50,16 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.servicePendingIntent
 import com.farfarfun.funread.utils.toastOnUi
-import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.audioManager
-import splitties.systemservices.notificationManager
 
 /**
  * 音频播放服务
@@ -83,6 +86,7 @@ class AudioPlayService : BaseService(),
         private const val MEDIA_SESSION_ACTIONS = (PlaybackStateCompat.ACTION_PLAY
                 or PlaybackStateCompat.ACTION_PAUSE
                 or PlaybackStateCompat.ACTION_PLAY_PAUSE
+                or PlaybackStateCompat.ACTION_STOP
                 or PlaybackStateCompat.ACTION_SEEK_TO)
 
         private const val APP_ACTION_STOP = "Stop"
@@ -99,16 +103,17 @@ class AudioPlayService : BaseService(),
     private var mediaSessionCompat: MediaSessionCompat? = null
     private var broadcastReceiver: BroadcastReceiver? = null
     private var needResumeOnAudioFocusGain = false
-    private var playingBook: String? = null
-    private var playingIndex = -1
-    private fun currentTrack() = playingBook != null && playingBook == AudioPlay.book?.bookUrl &&
-        playingIndex == AudioPlay.durChapterIndex && url == AudioPlay.durPlayUrl
+    private var track: AudioTrack? = null
+    private var revision = -1L
+    private var preparing: Job? = null
+    private fun currentTrack() = revision == AudioPlay.revision && track?.matches(AudioPlay.book, AudioPlay.durChapter,
+        AudioPlay.durChapterIndex, AudioPlay.durPlayUrl) == true
 
     private var position = AudioPlay.durChapterPos
+    private val notifications = PlaybackNotification(this, NotificationId.AudioPlayService, R.string.audio, ::createNotification)
     private val sleepTimer = PlaybackTimer(this, EventBus.AUDIO_DS,
         paused = { pause }, update = { timeMinute = it },
-        notifyPlayer = ::upAudioPlayNotification, stop = { AudioPlay.stop() })
-    private var upNotificationJob: Coroutine<*>? = null
+        notifyPlayer = { notifications.refresh() }, stop = { AudioPlay.stop() })
     private var upPlayProgressJob: Job? = null
     private var playSpeed: Float = 1f
     private var cover: Bitmap =
@@ -122,47 +127,81 @@ class AudioPlayService : BaseService(),
         AudioPlay.registerService(this)
         initMediaSession()
         initBroadcastReceiver()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         sleepTimer.set(timeMinute)
-        execute {
+        val coverBook = AudioPlay.book
+        execute(start = CoroutineStart.LAZY) {
             ImageLoader
-                .loadBitmap(this@AudioPlayService, AudioPlay.book?.getDisplayCover())
+                .loadBitmap(this@AudioPlayService, coverBook?.getDisplayCover())
                 .submit()
                 .get()
         }.onSuccess {
-            if (it.width > 16 && it.height > 16) {
+            if (coverBook?.bookUrl == AudioPlay.book?.bookUrl && it.width > 16 && it.height > 16) {
                 cover = it
                 upMediaMetadata()
-                upAudioPlayNotification()
+                notifications.refresh()
             }
-        }
+        }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.action?.let { action ->
+        super.onStartCommand(intent, flags, startId)
+        if (intent == null || AudioPlay.book == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        intent.action?.let { action ->
+            val request = intent.getLongExtra("playRequest", AudioPlay.playRequest)
+            val revision = intent.getLongExtra("track", AudioPlay.revision)
+            if (action == IntentAction.play || action == IntentAction.playNew || action == IntentAction.resume) {
+                if (request != AudioPlay.playRequest || revision != AudioPlay.revision) {
+                    if (track == null && !AudioPlay.loadingTrack) stopSelf(startId)
+                    return@let
+                }
+            }
             when (action) {
                 IntentAction.play, IntentAction.playNew -> {
-                    exoPlayer.stop()
+                    val book = AudioPlay.book
+                    val chapter = AudioPlay.durChapter
+                    val sourceUrl = AudioPlay.durPlayUrl
+                    if (book == null || chapter == null || sourceUrl.isEmpty() ||
+                        chapter.index != AudioPlay.durChapterIndex || chapter.bookUrl != book.bookUrl) {
+                        if (track == null) stopSelf(startId)
+                        return@let
+                    }
+                    if (currentTrack() && !pause && action == IntentAction.play) return@let
+                    track = null
+                    preparing?.cancel()
                     upPlayProgressJob?.cancel()
-                    pause = false
+                    exoPlayer.stop()
                     position = if (action == IntentAction.playNew) 0 else AudioPlay.durChapterPos
-                    playingBook = AudioPlay.book?.bookUrl
-                    playingIndex = AudioPlay.durChapterIndex
-                    url = AudioPlay.durPlayUrl
-                    if (url.isNotEmpty()) play()
+                    this.revision = revision
+                    track = AudioTrack(book, chapter, sourceUrl)
+                    url = sourceUrl
+                    play()
                 }
 
                 IntentAction.stopPlay -> {
-                    playingBook = null
+                    keepPosition()
+                    track = null
+                    url = ""
+                    pause = true
                     needResumeOnAudioFocusGain = false
                     locks.playing = false
-                    exoPlayer.stop()
+                    preparing?.cancel()
                     upPlayProgressJob?.cancel()
+                    exoPlayer.stop()
+                    abandonFocus()
                     AudioPlay.status = Status.STOP
                     postEvent(EventBus.AUDIO_STATE, Status.STOP)
+                    upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+                    notifications.refresh()
                 }
 
-                IntentAction.pause -> pause()
+                IntentAction.pause -> {
+                    if (!intent.hasExtra("playRequest")) AudioPlay.cancelLoading()
+                    pause()
+                }
                 IntentAction.resume -> resume()
                 IntentAction.prev -> AudioPlay.prev()
                 IntentAction.next -> AudioPlay.next()
@@ -170,70 +209,99 @@ class AudioPlayService : BaseService(),
                 IntentAction.addTimer -> sleepTimer.add(timeMinute)
                 IntentAction.setTimer -> sleepTimer.set(intent.getIntExtra("minute", 0))
                 IntentAction.adjustProgress -> {
-                    adjustProgress(intent.getIntExtra("position", position))
+                    if (revision == AudioPlay.revision) adjustProgress(intent.getIntExtra("position", position))
                 }
 
-                IntentAction.stop -> stopSelf()
+                IntentAction.stop -> {
+                    if (!intent.hasExtra("playRequest")) AudioPlay.cancelLoading()
+                    stopSelf(startId)
+                }
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        AudioPlay.cancelLoading()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        locks.playing = false
+        keepPosition()
+        track = null
+        url = ""
+        pause = true
         isRun = false
+        preparing?.cancel()
+        upPlayProgressJob?.cancel()
+        locks.playing = false
         abandonFocus()
-        exoPlayer.release()
-        mediaSessionCompat?.release()
-        unregisterReceiver(broadcastReceiver)
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        mediaSessionCompat?.release()
+        exoPlayer.removeListener(this)
+        exoPlayer.release()
+        unregisterReceiver(broadcastReceiver)
         AudioPlay.status = Status.STOP
         postEvent(EventBus.AUDIO_STATE, Status.STOP)
         AudioPlay.unregisterService()
-        upNotificationJob?.invokeOnCompletion {
-            notificationManager.cancel(NotificationId.AudioPlayService)
-        }
+        notifications.close()
+        super.onDestroy()
     }
 
     /**
      * 播放音频
      */
     private fun play() {
-        upAudioPlayNotification()
+        notifications.refresh()
         needResumeOnAudioFocusGain = false
         if (!requestFocus()) {
             locks.playing = false
             pause = true
+            AudioPlay.upLoading(false)
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
-            upAudioPlayNotification()
+            notifications.refresh()
             return
         }
         pause = false
         locks.playing = true
-        execute(context = Main) {
-            if (!currentTrack()) return@execute
+        val current = track ?: return
+        val source = AudioPlay.bookSource ?: return
+        val book = AudioPlay.book ?: return
+        val chapter = AudioPlay.durChapter ?: return
+        preparing?.cancel()
+        preparing = lifecycleScope.launch {
+            if (!currentTrack()) return@launch
             AudioPlay.status = Status.STOP
             postEvent(EventBus.AUDIO_STATE, Status.STOP)
             upPlayProgressJob?.cancel()
-            val analyzeUrl = AnalyzeUrl(
-                url,
-                source = AudioPlay.bookSource,
-                ruleData = AudioPlay.book,
-                chapter = AudioPlay.durChapter,
-                coroutineContext = coroutineContext
-            )
-            exoPlayer.setMediaItem(analyzeUrl.getMediaItem())
-            exoPlayer.playWhenReady = true
-            exoPlayer.seekTo(position.toLong())
-            exoPlayer.prepare()
-        }.onError {
-            AppLog.put("播放出错\n${it.localizedMessage}", it)
-            toastOnUi("$url ${it.localizedMessage}")
-            stopSelf()
+            try {
+                val media = withContext(IO) {
+                    check(currentMediaChapter(book, source, chapter)) { "书源或音频目录已变更" }
+                    AnalyzeUrl(current.url, source = source, ruleData = book, chapter = chapter,
+                        coroutineContext = coroutineContext).getMediaItem()
+                }
+                if (current !== track || !currentTrack() || pause) return@launch
+                exoPlayer.setMediaItem(media)
+                exoPlayer.playWhenReady = true
+                exoPlayer.seekTo(position.toLong())
+                exoPlayer.prepare()
+            } catch (error: Exception) {
+                ensureActive()
+                if (current !== track || !currentTrack()) return@launch
+                AudioPlay.upLoading(false)
+                AppLog.put("播放出错\n${error.localizedMessage}", error, true)
+                stopSelf()
+            }
         }
+    }
+
+    private fun keepPosition() {
+        if (!currentTrack() || exoPlayer.playbackState == Player.STATE_IDLE) return
+        position = audioSeek(exoPlayer.currentPosition, AudioPlay.durAudioSize, AudioPlay.durChapterPos)
+        AudioPlay.playPositionChanged(position)
+        postEvent(EventBus.AUDIO_PROGRESS, position)
     }
 
     /**
@@ -248,12 +316,14 @@ class AudioPlayService : BaseService(),
                 abandonFocus()
             }
             upPlayProgressJob?.cancel()
-            position = audioMillis(exoPlayer.currentPosition, AudioPlay.durChapterPos)
+            preparing?.cancel()
+            keepPosition()
             if (exoPlayer.playWhenReady) exoPlayer.pause()
+            AudioPlay.upLoading(false)
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
-            upAudioPlayNotification()
+            notifications.refresh()
         } catch (e: Exception) {
             e.printOnDebug()
         }
@@ -263,6 +333,7 @@ class AudioPlayService : BaseService(),
      * 恢复播放
      */
     private fun resume() {
+        if (!pause && currentTrack()) return
         try {
             needResumeOnAudioFocusGain = false
             if (!currentTrack()) {
@@ -283,7 +354,7 @@ class AudioPlayService : BaseService(),
             upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
             AudioPlay.status = Status.PLAY
             postEvent(EventBus.AUDIO_STATE, Status.PLAY)
-            upAudioPlayNotification()
+            notifications.refresh()
         } catch (e: Exception) {
             e.printOnDebug()
             stopSelf()
@@ -294,8 +365,12 @@ class AudioPlayService : BaseService(),
      * 调节进度
      */
     private fun adjustProgress(position: Int) {
-        this.position = position
-        exoPlayer.seekTo(position.toLong())
+        if (!currentTrack()) return
+        this.position = audioSeek(position.toLong(), AudioPlay.durAudioSize, this.position)
+        exoPlayer.seekTo(this.position.toLong())
+        AudioPlay.playPositionChanged(this.position)
+        postEvent(EventBus.AUDIO_PROGRESS, this.position)
+        upMediaSessionPlaybackState(if (pause) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING)
     }
 
     /**
@@ -306,11 +381,12 @@ class AudioPlayService : BaseService(),
         kotlin.runCatching {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val requested = playSpeed + adjust
-                if (!requested.isFinite() || requested <= 0f) return
+                val requested = playbackRate(playSpeed, adjust)
+                if (requested == playSpeed) return
                 exoPlayer.setPlaybackSpeed(requested)
                 playSpeed = exoPlayer.playbackParameters.speed
                 postEvent(EventBus.AUDIO_SPEED, playSpeed)
+                upMediaSessionPlaybackState(if (pause) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING)
             }
         }
     }
@@ -354,7 +430,7 @@ class AudioPlayService : BaseService(),
                 AudioPlay.next()
             }
         }
-        upAudioPlayNotification()
+        notifications.refresh()
     }
 
     private fun upMediaMetadata() {
@@ -373,7 +449,15 @@ class AudioPlayService : BaseService(),
      */
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        if (!currentTrack()) return
+        keepPosition()
+        pause = true
+        needResumeOnAudioFocusGain = false
+        upPlayProgressJob?.cancel()
         locks.playing = false
+        abandonFocus()
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        notifications.refresh()
         AudioPlay.status = Status.STOP
         postEvent(EventBus.AUDIO_STATE, Status.STOP)
         AudioPlay.upLoading(false)
@@ -404,10 +488,15 @@ class AudioPlayService : BaseService(),
      * 更新媒体状态
      */
     private fun upMediaSessionPlaybackState(state: Int) {
+        var actions = MEDIA_SESSION_ACTIONS
+        val navigation = AudioPlay.navigation
+        if (navigation and 1 != 0) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+        if (navigation and 2 != 0) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+        val speed = if (state == PlaybackStateCompat.STATE_PLAYING) playSpeed else 0f
         mediaSessionCompat?.setPlaybackState(
             PlaybackStateCompat.Builder()
-                .setActions(MEDIA_SESSION_ACTIONS)
-                .setState(state, exoPlayer.currentPosition, 1f)
+                .setActions(actions)
+                .setState(state, exoPlayer.currentPosition, speed)
                 .setBufferedPosition(exoPlayer.bufferedPosition)
                 .addCustomAction(
                     APP_ACTION_STOP,
@@ -428,27 +517,34 @@ class AudioPlayService : BaseService(),
      */
     @SuppressLint("UnspecifiedImmutableFlag")
     private fun initMediaSession() {
-        mediaSessionCompat = MediaSessionCompat(this, "readAloud")
+        mediaSessionCompat = MediaSessionCompat(this, "audioPlay")
         mediaSessionCompat?.setCallback(object : MediaSessionCompat.Callback() {
             override fun onSeekTo(pos: Long) {
                 if (!currentTrack()) return
-                adjustProgress(audioMillis(pos, position))
-                AudioPlay.playPositionChanged(position)
+                adjustProgress(audioSeek(pos, AudioPlay.durAudioSize, position))
             }
 
             override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
                 return MediaButtonReceiver.handleIntent(this@AudioPlayService, mediaButtonEvent)
             }
 
-            override fun onPlay() = resume()
+            override fun onPlay() {
+                if (pause) resume()
+            }
 
-            override fun onPause() = pause()
+            override fun onPause() = AudioPlay.pause(this@AudioPlayService)
+
+            override fun onStop() = AudioPlay.stop()
+
+            override fun onSkipToPrevious() = AudioPlay.prev()
+
+            override fun onSkipToNext() = AudioPlay.next()
 
             override fun onCustomAction(action: String?, extras: Bundle?) {
                 action ?: return
 
                 when (action) {
-                    APP_ACTION_STOP -> stopSelf()
+                    APP_ACTION_STOP -> AudioPlay.stop()
                     APP_ACTION_TIMER -> sleepTimer.add(timeMinute)
                 }
             }
@@ -466,6 +562,7 @@ class AudioPlayService : BaseService(),
         broadcastReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (AudioManager.ACTION_AUDIO_BECOMING_NOISY == intent.action) {
+                    AudioPlay.cancelLoading()
                     pause()
                 }
             }
@@ -491,7 +588,7 @@ class AudioPlayService : BaseService(),
     private fun createNotification(): NotificationCompat.Builder {
         var nTitle: String = when {
             pause -> getString(R.string.audio_pause)
-            timeMinute in 1..60 -> getString(
+            timeMinute > 0 -> getString(
                 R.string.playing_timer,
                 timeMinute
             )
@@ -512,7 +609,10 @@ class AudioPlayService : BaseService(),
             .setContentTitle(nTitle)
             .setContentText(nSubtitle)
             .setContentIntent(
-                activityPendingIntent<AudioPlayActivity>("activity")
+                activityPendingIntent<AudioPlayActivity>("activity") {
+                    putExtra("bookUrl", AudioPlay.book?.bookUrl)
+                    putExtra("inBookshelf", AudioPlay.inBookshelf)
+                }
             )
         builder.setLargeIcon(cover)
         if (pause) {
@@ -547,56 +647,13 @@ class AudioPlayService : BaseService(),
         return builder
     }
 
-    private fun upAudioPlayNotification() {
-        upNotificationJob = execute {
-            try {
-                val notification = createNotification()
-                notificationManager.notify(NotificationId.AudioPlayService, notification.build())
-            } catch (e: Exception) {
-                AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)
-            }
-        }
-    }
-
     /**
      * 更新通知
      */
-    override fun startForegroundNotification() {
-        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        } else {
-            0
-        }
-        try {
-            val placeholder = NotificationCompat.Builder(this, AppConst.channelIdReadAloud)
-                .setSmallIcon(R.drawable.ic_volume_up)
-                .setSubText(getString(R.string.audio))
-                .setContentTitle(AudioPlay.book?.name ?: getString(R.string.audio))
-                .setContentText(AudioPlay.durChapter?.title ?: getString(R.string.audio_play_s))
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-                .build()
-            ServiceCompat.startForeground(this, NotificationId.AudioPlayService, placeholder, fgsType)
-        } catch (e: Exception) {
-            AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)
-            stopSelf()
-            return
-        }
-        execute {
-            try {
-                val notification = createNotification()
-                ServiceCompat.startForeground(
-                    this@AudioPlayService,
-                    NotificationId.AudioPlayService,
-                    notification.build(),
-                    fgsType
-                )
-            } catch (e: Exception) {
-                AppLog.put("更新音频播放通知出错,${e.localizedMessage}", e, true)
-            }
-        }
-    }
+    override fun startForegroundNotification() = notifications.start(
+        AudioPlay.book?.name ?: getString(R.string.audio),
+        AudioPlay.durChapter?.title ?: getString(R.string.audio_play_s)
+    )
 
     /**
      * 请求音频焦点

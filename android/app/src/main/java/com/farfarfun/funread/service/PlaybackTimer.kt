@@ -2,6 +2,7 @@ package com.farfarfun.funread.service
 
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.api.playbackMinutes
 import com.farfarfun.funread.api.timerMinutes
 import com.farfarfun.funread.utils.postEvent
 import kotlinx.coroutines.Job
@@ -24,14 +25,20 @@ internal class PlaybackTimer(
     @Synchronized
     fun set(minutes: Int) {
         job?.cancel()
-        update(minutes)
-        postEvent(event, minutes)
+        val initial = playbackMinutes(minutes)
+        update(initial)
+        postEvent(event, initial)
         notifyPlayer()
+        if (initial == 0) {
+            job = null
+            return
+        }
         job = service.lifecycleScope.launch {
-            var left = minutes
+            var left = initial
             while (isActive) {
                 delay(60_000)
                 val next = timerMinutes(left, add = false, paused = paused())
+                if (next == left) continue
                 update(next)
                 val expired = left > 0 && next == 0
                 if (expired) stop()

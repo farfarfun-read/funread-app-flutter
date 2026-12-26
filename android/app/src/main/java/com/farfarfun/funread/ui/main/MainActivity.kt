@@ -27,7 +27,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.help.storage.Backup
-import com.farfarfun.funread.lib.dialogs.alert
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.lib.theme.elevation
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -189,15 +189,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
             block.resume(true)
             return@sc
         }
-        val privacyPolicy = String(assets.open("privacyPolicy.md").readBytes())
-        alert(getString(R.string.privacy_policy), privacyPolicy) {
-            positiveButton(R.string.agree) {
-                LocalConfig.privacyPolicyOk = true
-                block.resume(true)
-            }
-            negativeButton(R.string.refuse) {
-                finish()
-                block.resume(false)
+        val policy = assets.open("privacyPolicy.md").bufferedReader().use { it.readText() }
+        readerConfirmation(R.string.privacy_policy, policy, R.string.agree, R.string.refuse) { accepted ->
+            if (block.isActive) {
+                if (accepted == true) LocalConfig.privacyPolicyOk = true else finish()
+                block.resume(accepted == true)
             }
         }
     }
@@ -212,14 +208,14 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
         }
         LocalConfig.versionCode = appInfo.versionCode
         if (LocalConfig.isFirstOpenApp) {
-            val help = String(assets.open("web/help/md/appHelp.md").readBytes())
+            val help = assets.open("web/help/md/appHelp.md").bufferedReader().use { it.readText() }
             val dialog = TextDialog(getString(R.string.help), help, TextDialog.Mode.MD)
             dialog.setOnDismissListener {
                 block.resume(null)
             }
             showDialogFragment(dialog)
         } else if (!BuildConfig.DEBUG) {
-            val log = String(assets.open("updateLog.md").readBytes())
+            val log = assets.open("updateLog.md").bufferedReader().use { it.readText() }
             val dialog = TextDialog(getString(R.string.update_log), log, TextDialog.Mode.MD)
             dialog.setOnDismissListener {
                 block.resume(null)
@@ -249,11 +245,8 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
             return
         }
         LocalConfig.appCrash = false
-        alert(getString(R.string.draw), "检测到阅读发生了崩溃，是否打开崩溃日志以便报告问题？") {
-            yesButton {
-                showDialogFragment<CrashLogsDialog>()
-            }
-            noButton()
+        readerConfirmation(R.string.draw, "检测到阅读发生了崩溃，是否打开崩溃日志以便报告问题？", R.string.yes) {
+            if (it == true) showDialogFragment<CrashLogsDialog>()
         }
     }
 
@@ -269,11 +262,9 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
                 withContext(IO) { AppWebDav.lastBackUp().getOrNull() } ?: return@launch
             if (lastBackupFile.lastModify - LocalConfig.lastBackup > DateUtils.MINUTE_IN_MILLIS) {
                 LocalConfig.lastBackup = lastBackupFile.lastModify
-                alert(R.string.restore, R.string.webdav_after_local_restore_confirm) {
-                    cancelButton()
-                    okButton {
-                        viewModel.restoreWebDav(lastBackupFile.displayName)
-                    }
+                readerConfirmation(R.string.restore, getString(R.string.webdav_after_local_restore_confirm),
+                    negative = android.R.string.cancel) { restore ->
+                    if (restore == true) viewModel.restoreWebDav(lastBackupFile.displayName)
                 }
             }
         }

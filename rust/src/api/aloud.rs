@@ -60,6 +60,53 @@ pub(crate) fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
     }
 }
 
+// SpeechControl order. Scrolling while paused discards the old speech cursor.
+pub(crate) fn speech_control(running: bool, paused: bool, scroll: bool, moved: bool) -> i32 {
+    match (running, paused, scroll, moved) {
+        (true, false, _, _) => 0,
+        (true, true, true, true) | (false, _, true, _) => 3,
+        (true, true, _, _) => 1,
+        _ => 2,
+    }
+}
+
+// Dedicated play/pause buttons specify the desired state, including duplicate broadcasts.
+// Audio skips chapters. For text, follow the chapter/paragraph preference.
+pub(crate) fn playback_key(action: i32, key: i32, repeat: i32, chapters: bool, audio: bool) -> i32 {
+    if action != 0 || repeat != 0 {
+        return 0;
+    }
+    match key {
+        126 => 6,
+        127 => 7,
+        86 => 8,
+        79 | 85 | 87 | 88 => media_key(action, key, audio || chapters),
+        _ => 0,
+    }
+}
+
+pub(crate) fn audio_seek(position: i64, duration: i32, fallback: i32) -> i32 {
+    let value = audio_millis(position, fallback);
+    if duration > 0 {
+        value.min(duration)
+    } else {
+        value
+    }
+}
+
+pub(crate) fn playback_minutes(value: i32) -> i32 {
+    value.clamp(0, 180)
+}
+
+pub(crate) fn playback_rate(current: f32, delta: f32) -> f32 {
+    let value = current + delta;
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        current
+    }
+}
+
 // MediaAction order. A running speech service also controls audio.
 pub(crate) fn media_button(
     tts: i32,
@@ -372,6 +419,42 @@ pub(crate) fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_starts_with_visible_text_unless_resuming_in_place() {
+        assert_eq!(speech_control(true, false, true, true), 0);
+        assert_eq!(speech_control(true, true, false, true), 1);
+        assert_eq!(speech_control(true, true, true, false), 1);
+        assert_eq!(speech_control(false, false, false, true), 2);
+        assert_eq!(speech_control(true, true, true, true), 3);
+        assert_eq!(speech_control(false, false, true, false), 3);
+    }
+
+    #[test]
+    fn transport_keys_distinguish_requests_from_toggles() {
+        let key = |code| playback_key(0, code, 0, false, false);
+        assert_eq!(
+            [key(126), key(127), key(86), key(79), key(85)],
+            [6, 7, 8, 5, 5]
+        );
+        assert_eq!([key(87), key(88), key(0)], [4, 3, 0]);
+        assert_eq!(playback_key(0, 87, 0, false, true), 2);
+        assert_eq!(playback_key(0, 88, 0, true, false), 1);
+        assert_eq!(playback_key(1, 126, 0, true, true), 0);
+        assert_eq!(playback_key(0, 85, 1, false, false), 0);
+    }
+
+    #[test]
+    fn playback_limits_preserve_pending_seeks_and_valid_rates() {
+        assert_eq!(audio_seek(i64::MAX, 80, 0), 80);
+        assert_eq!(audio_seek(i64::MIN, 80, 20), 20);
+        assert_eq!(audio_seek(12345, 0, 0), 12345);
+        assert_eq!(playback_rate(1.0, f32::NAN), 1.0);
+        assert_eq!(playback_rate(1.0, -1.0), 1.0);
+        assert_eq!(playback_rate(1.0, 0.5), 1.5);
+        assert_eq!(playback_minutes(-1), 0);
+        assert_eq!(playback_minutes(181), 180);
+    }
 
     #[test]
     fn line_offsets_distinguish_continuations_from_completed_paragraphs() {

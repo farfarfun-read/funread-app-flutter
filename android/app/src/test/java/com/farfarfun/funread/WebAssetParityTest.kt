@@ -309,7 +309,20 @@ class WebAssetParityTest {
         assertEquals("application/wasm", WebAsset.mime("web/flutter/canvaskit/canvaskit.wasm"))
         assertEquals("font/otf", WebAsset.mime("web/flutter/assets/fonts/NotoSansCJKsc-Regular.otf"))
         val root = File("src/main/assets/web")
-        assertTrue(root.resolve("index.html").isFile)
+        for (path in listOf("index.html", "vue", "vue/index.html", "flutter", "uploadBook", "uploadBook/index.html")) {
+            assertEquals(path, "flutter/index.html", WebAsset.entry(path))
+        }
+        for (path in listOf("help", "help/index.html")) {
+            assertEquals(path, "flutter/help/entry.html", WebAsset.entry(path))
+        }
+        for (path in listOf("favicon.ico", "vue/favicon.ico")) {
+            assertEquals(path, "flutter/favicon.ico", WebAsset.entry(path))
+        }
+        for (path in listOf("flutter/index.html", "flutter/help/entry.html", "help/md/appHelp.md",
+            "flutter/favicon.ico", "flutter/assets/schemas/book.json", "flutter/assets/schemas/rss.json")) {
+            assertEquals(path, WebAsset.entry(path))
+            assertTrue(path, root.resolve(path).isFile)
+        }
         root.walkTopDown().filter { it.isFile }.forEach { file ->
             val path = file.relativeTo(root).invariantSeparatorsPath
             assertEquals(path, WebAsset.path("/$path"))

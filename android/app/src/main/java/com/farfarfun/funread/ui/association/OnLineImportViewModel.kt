@@ -1,82 +1,57 @@
 package com.farfarfun.funread.ui.association
 
 import android.app.Application
-import androidx.core.net.toUri
+import android.net.Uri
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.importResponse
-import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.externalCache
-import okhttp3.MediaType.Companion.toMediaType
-import splitties.init.appCtx
+import com.farfarfun.funread.api.detectRules
+import com.farfarfun.funread.api.downloadImport
+import com.farfarfun.funread.api.installLayout
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
+    val installed = MutableLiveData<Boolean>()
+    var requested = false
+        private set
+    private var preview: File? = null
 
-    fun getBytes(url: String, success: (bytes: ByteArray) -> Unit) {
-        execute {
-            importResponse(url).bytes()
-        }.onSuccess {
-            success.invoke(it)
-        }.onError {
-            errorLive.postValue(
-                it.localizedMessage ?: context.getString(R.string.unknown_error)
-            )
-        }
-    }
-
-    fun importReadConfig(bytes: ByteArray, finally: (title: String, msg: String) -> Unit) {
-        execute {
-            val config = ReadBookConfig.import(bytes)
-            val existingIndex = ReadBookConfig.configList.indexOfFirst { it.name == config.name }
-            if (existingIndex >= 0) {
-                ReadBookConfig.configList[existingIndex] = config
-            } else {
-                ReadBookConfig.configList.add(config)
-            }
-            config.name
-        }.onSuccess {
-            finally.invoke(context.getString(R.string.success), "导入排版成功")
-        }.onError {
-            finally.invoke(
-                context.getString(R.string.error),
-                it.localizedMessage ?: context.getString(R.string.unknown_error)
-            )
-        }
-    }
-
-    fun determineType(url: String, finally: (title: String, msg: String) -> Unit) {
-        execute {
-            val rs = importResponse(url)
-            when (rs.contentType()) {
-                "application/zip".toMediaType(),
-                "application/octet-stream".toMediaType() -> {
-                    importReadConfig(rs.bytes(), finally)
+    fun download(url: String, layout: Boolean) {
+        if (requested) return
+        requested = true
+        viewModelScope.launch {
+            var pending: File? = null
+            try {
+                val (config, kind) = withContext(IO) {
+                    val file = File.createTempFile("scheme-", ".json", context.cacheDir)
+                    pending = file
+                    val config = downloadImport(url, layout, file)
+                    config to if (config == null) file.inputStream().use(::detectRules) else ""
                 }
-                else -> {
-                    val maxBytes = 20L * 1024 * 1024
-                    val file = FileUtils.createFileIfNotExist(
-                        appCtx.externalCache,
-                        "download",
-                        "scheme_import_cache.json"
-                    )
-                    rs.byteStream().use { inputStream ->
-                        file.outputStream().use { out ->
-                            val buffer = ByteArray(8192)
-                            var total = 0L
-                            var read: Int
-                            while (inputStream.read(buffer).also { read = it } != -1) {
-                                total += read
-                                if (total > maxBytes) {
-                                    throw IllegalStateException("导入文件过大（超过 20MB 限制）")
-                                }
-                                out.write(buffer, 0, read)
-                            }
-                        }
-                    }
-                    importJson(file.toUri())
+                if (config != null) {
+                    installLayout(config)
+                    installed.value = true
+                } else {
+                    check(kind.isNotEmpty()) { "格式不对" }
+                    val file = checkNotNull(pending)
+                    preview = file
+                    successLive.value = kind to Uri.fromFile(file).toString()
                 }
+            } catch (error: Exception) {
+                ensureActive()
+                errorLive.value = error.localizedMessage ?: context.getString(R.string.unknown_error)
+            } finally {
+                if (pending !== preview) pending?.delete()
             }
         }
     }
 
+    override fun onCleared() {
+        preview?.delete()
+        super.onCleared()
+    }
 }

@@ -10,6 +10,7 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeState extends State<WelcomeScreen> {
   static const _channel = MethodChannel('funread/welcome');
+  static const _logo = AssetImage('android/app/src/main/res/drawable/image_funread.png');
   Map? _config;
 
   @override
@@ -23,8 +24,7 @@ class _WelcomeState extends State<WelcomeScreen> {
   Future<void> _load() async {
     final config = await _channel.invokeMapMethod('config');
     if (!mounted || config == null) return;
-    final bytes = config['icon'];
-    if (bytes != null) await precacheImage(MemoryImage(bytes), context);
+    if (config['showIcon'] == true) await precacheImage(_logo, context);
     if (mounted) setState(() => _config = config);
   }
 
@@ -35,7 +35,7 @@ class _WelcomeState extends State<WelcomeScreen> {
     final showText = config['showText'] == true;
     final accent = Color(config['accent']);
     final labels = config['labels'];
-    final icon = config['icon'];
+    final showIcon = config['showIcon'] == true;
     final scale = MediaQuery.textScalerOf(context);
     Widget vertical(String text, double size) => SizedBox(
       width: scale.scale(size) * 1.2,
@@ -58,8 +58,8 @@ class _WelcomeState extends State<WelcomeScreen> {
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: bounds.maxHeight * (showText ? .65 : 1)),
           child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox.square(dimension: 96, child: icon == null ? null :
-              Image.memory(icon, fit: BoxFit.contain, semanticLabel: labels['welcome'])),
+            SizedBox.square(dimension: 96, child: !showIcon ? null :
+              Image(image: _logo, fit: BoxFit.contain, semanticLabel: labels['welcome'])),
             const SizedBox(height: 28),
             Visibility(
               visible: showText, maintainSize: true, maintainState: true, maintainAnimation: true,

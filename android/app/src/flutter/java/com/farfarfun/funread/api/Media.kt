@@ -5,6 +5,19 @@ import com.farfarfun.funread.model.NativeCore
 internal fun mediaKey(action: Int, code: Int, chapters: Boolean) =
     MediaCommand.entries[NativeCore.mediaKey(action, code, chapters)]
 
+internal fun playbackKey(action: Int, key: Int, repeat: Int, chapters: Boolean, audio: Boolean) =
+    MediaCommand.entries[NativeCore.playbackKey(action, key, repeat, chapters, audio)]
+
+internal fun audioSeek(position: Long, duration: Int, fallback: Int = 0) =
+    NativeCore.audioSeek(position, duration, fallback)
+
+internal fun playbackMinutes(value: Int) = NativeCore.playbackMinutes(value)
+
+internal fun playbackRate(current: Float, delta: Float) = NativeCore.playbackRate(current, delta)
+
+internal fun speechControl(running: Boolean, paused: Boolean, scroll: Boolean, moved: Boolean) =
+    SpeechControl.entries[NativeCore.speechControl(running, paused, scroll, moved)]
+
 internal fun mediaButton(
     speech: Int, audio: Int, key: Boolean, enabled: Boolean, reader: Boolean,
     afterExit: Boolean, active: Boolean

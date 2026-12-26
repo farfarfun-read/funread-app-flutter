@@ -1,0 +1,7 @@
+{
+  "name": "funread-browser-icons",
+  "private": true,
+  "dependencies": {
+    "@element-plus/icons-svg": "2.3.2"
+  }
+}

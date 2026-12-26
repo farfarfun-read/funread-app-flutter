@@ -6,13 +6,14 @@ import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.help.AppWebDav
+import com.farfarfun.funread.data.entities.TxtTocRule
+import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.cacheLocalUri
-import com.farfarfun.funread.help.book.checkLocalTarget
 import com.farfarfun.funread.help.book.getLocalUri
 import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isEpub
+import com.farfarfun.funread.help.book.archiveName
 import com.farfarfun.funread.help.book.isArchive
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
@@ -24,13 +25,24 @@ import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.inputStream
 import java.io.File
+import java.util.concurrent.Callable
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import splitties.init.appCtx
 
-private fun currentToc(original: Book): Book {
+internal fun activeTextRules(): List<TxtTocRule> {
+    val dao = appDb.txtTocRuleDao
+    val enabled = dao.enabled
+    if (enabled.isNotEmpty()) return enabled
+    return appDb.runInTransaction(Callable {
+        if (dao.count == 0) dao.insert(*DefaultData.txtTocRules.toTypedArray())
+        dao.enabled
+    })
+}
+
+internal fun currentToc(original: Book): Book {
     val current = checkNotNull(editedBook(original.bookUrl)) { "书籍已删除" }
     check(current.sameSourceBook(original) && current.originName == original.originName &&
         current.tocUrl == original.tocUrl && current.charset == original.charset &&
@@ -69,6 +81,7 @@ private fun editDirectory(
     val stored = currentToc(original)
     val before = detailChapters(stored.bookUrl)
     val current = if (replacement == null) stored else {
+        replacement.requireUnchanged()
         original.checkLocalTarget(replacement.uri)
         stored.copy(bookUrl = replacement.toString()).also { appDb.bookDao.replace(stored, it) }
     }
@@ -101,18 +114,19 @@ internal suspend fun reloadLocalDirectory(original: Book, request: Book): Book {
 internal suspend fun refreshLocalDetails(original: Book): Book {
     require(original.isLocal)
     val request = original.copy(tocUrl = "", readConfig = original.readConfig?.copy())
+    val offline = if (original.isArchive) "${BookType.localTag}::${original.archiveName}" else BookType.localTag
     original.getRemoteUrl()?.let { url ->
         try {
-            val dav = checkNotNull(AppWebDav.defaultBookWebDav) { "webDav没有配置" }
-            val remote = dav.getRemoteBook(url)
+            val dav = StoredBookRemote(url)
+            val remote = dav.details()
             if (remote == null) {
-                request.origin = BookType.localTag
+                request.origin = offline
             } else if (remote.lastModify > original.lastCheckTime) {
-                request.bookUrl = FileDoc.fromUri(dav.downloadRemoteBook(remote, original), false).toString()
+                request.bookUrl = FileDoc.fromUri(dav.restore(original, remote.size), false).toString()
                 request.lastCheckTime = remote.lastModify
             }
         } catch (_: ObjectNotFoundException) {
-            request.origin = BookType.localTag
+            request.origin = offline
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             AppLog.put("下载远程书籍<${original.name}>失败", error)
@@ -134,6 +148,7 @@ private fun replacementFile(original: Book, url: String): FileDoc? {
     if (original.usesLocalUri(uri)) return null
     val file = FileDoc.fromUri(uri, false)
     require(file.name == original.originName) { "请选择原书籍文件" }
+    file.requireUnchanged()
     original.checkLocalTarget(file.uri)
     uri.inputStream(appCtx).getOrThrow().close()
     return file
@@ -179,4 +194,11 @@ private suspend fun parseDirectory(source: Book, request: Book, split: Boolean?,
     }
     if (replacement != null) original.removeLocalUriCache()
     return saved
+}
+
+internal fun Book.checkLocalTarget(uri: Uri) {
+    val keys = if (uri.scheme == "file") listOfNotNull(uri.path, uri.toString()) else listOf(uri.toString())
+    for (key in keys) {
+        check(key == bookUrl || !appDb.bookDao.has(key)) { "目标书籍已存在" }
+    }
 }

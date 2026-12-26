@@ -42,13 +42,13 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
     )
 
     internal fun state(): Map<String, Any> = mapOf(
-        "manga" to true, "previous" to true, "next" to true,
+        "manga" to true, "previous" to (ReadManga.durChapterIndex > 0), "next" to ReadManga.hasNextChapter,
         "max" to seekMax, "position" to seekPosition,
         "title" to ReadManga.book?.name.orEmpty(),
         "revision" to revision, "animate" to animate, "closing" to closing,
         "actions" to actions.mapNotNull {
-            if (!host.mangaVisible(it.id)) null else it.copy(
-                title = host.mangaTitle(it.id) ?: it.title, checked = host.mangaChecked(it.id)
+            if (!host.controls.visible(it.id)) null else it.copy(
+                title = host.mangaTitle(it.id) ?: it.title, checked = host.controls.checked(it.id)
             ).data()
         }
     )
@@ -105,7 +105,7 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
                 host.skipToPage(index)
             }
             "action" -> {
-                if (index == null || actions.none { it.id == index } || !host.mangaVisible(index)) return
+                if (index == null || actions.none { it.id == index } || !host.controls.visible(index)) return
                 host.runMangaCommand(index)
             }
         }

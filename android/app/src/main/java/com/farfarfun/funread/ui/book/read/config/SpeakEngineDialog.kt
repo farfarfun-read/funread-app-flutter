@@ -1,25 +1,20 @@
 package com.farfarfun.funread.ui.book.read.config
 
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.SpeechEngines
 import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.association.ImportHttpTtsDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -28,8 +23,7 @@ import kotlinx.coroutines.withContext
 /**
  * tts引擎管理
  */
-class SpeakEngineDialog() : SpeakEngineList(),
-    Toolbar.OnMenuItemClickListener {
+class SpeakEngineDialog : SpeakEngineList() {
 
     private val ttsUrlKey = "ttsUrlKey"
     private val callBack: CallBack? get() = parentFragment as? CallBack
@@ -50,39 +44,16 @@ class SpeakEngineDialog() : SpeakEngineList(),
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        initView()
-        initMenu()
+        attachList()
         initData()
     }
 
-    private fun initView() = binding.run {
-        toolBar.setBackgroundColor(primaryColor)
-        toolBar.setTitle(R.string.speak_engine)
-        attachList()
-        tvFooterLeft.setText(R.string.book)
-        tvFooterLeft.visible()
-        tvFooterLeft.setOnClickListener { commitChoice(bookOnly = true) }
-        tvOk.setText(R.string.general)
-        tvOk.visible()
-        tvOk.setOnClickListener { commitChoice(bookOnly = false) }
-        tvCancel.visible()
-        tvCancel.setOnClickListener {
-            dismissAllowingStateLoss()
-        }
-    }
-
-    private fun commitChoice(bookOnly: Boolean) {
+    override fun commitChoice(bookOnly: Boolean) {
         viewModel.save(bookOnly) {
             if (!isAdded) return@save
             callBack?.upSpeakEngineSummary()
             dismissAllowingStateLoss()
         }
-    }
-
-    private fun initMenu() = binding.run {
-        toolBar.inflateMenu(R.menu.speak_engine)
-        toolBar.menu.applyTint(requireContext())
-        toolBar.setOnMenuItemClickListener(this@SpeakEngineDialog)
     }
 
     private fun initData() {
@@ -94,8 +65,8 @@ class SpeakEngineDialog() : SpeakEngineList(),
         }
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
+    override fun menuAction(id: Int) {
+        when (id) {
             R.id.menu_add -> showDialogFragment<HttpTtsEditDialog>()
             R.id.menu_default -> viewModel.importDefault()
             R.id.menu_import_local -> importDocResult.launch {
@@ -113,7 +84,6 @@ class SpeakEngineDialog() : SpeakEngineList(),
             }
 
         }
-        return true
     }
 
     private fun importAlert() {

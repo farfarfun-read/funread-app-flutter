@@ -8,8 +8,8 @@ import com.farfarfun.funread.api.editorInput
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.api.importGroup
-import com.farfarfun.funread.ui.association.importKind
-import com.farfarfun.funread.ui.association.importRoute
+import com.farfarfun.funread.api.importKind
+import com.farfarfun.funread.api.importRoute
 import com.farfarfun.funread.ui.association.historyAction
 import com.farfarfun.funread.ui.association.legacyImportKind
 import com.farfarfun.funread.ui.association.legacyImportRoute

@@ -25,6 +25,7 @@ import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
 import com.farfarfun.funread.ui.book.manga.entities.MangaContent
+import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -116,6 +117,7 @@ object ReadManga : CoroutineScope by MainScope() {
     private fun loadContent(index: Int, prefetch: Boolean = false) {
         val target = book ?: return
         val session = downloads
+        if (index !in 0 until simulatedChapterSize) return
         session.load(target, bookSource, index, chapterSize, prefetch, { durChapterIndex }) { result, chapter, message ->
             if (session !== downloads || target.bookUrl != book?.bookUrl || target.origin != book?.origin) return@load
             when (result) {
@@ -160,18 +162,40 @@ object ReadManga : CoroutineScope by MainScope() {
 
     fun moveToPrevChapter(toFirst: Boolean = false) = moveChapter(false, toFirst)
 
-    private fun moveChapter(forward: Boolean, toFirst: Boolean): Boolean {
+    // A delayed list callback can refer to the previous book, even with the same indices.
+    internal fun visiblePage(item: BaseMangaPage): Boolean {
+        val chapter = when (item.chapterIndex - durChapterIndex) {
+            -1 -> prevMangaChapter
+            0 -> curMangaChapter
+            1 -> nextMangaChapter
+            else -> null
+        } ?: return false
+        if (chapter.chapter.bookUrl != book?.bookUrl || chapter.chapter.index != item.chapterIndex) return false
+        val hidden = chapter.pages.firstOrNull() is MangaPage
+        val at = if (hidden) item.index else item.index + 1
+        if (chapter.pages.getOrNull(at) !== item) return false
+        if (item.chapterIndex != durChapterIndex) {
+            val page = mangaPosition(0, item.index, chapter.imageCount, hidden)[0]
+            return moveChapter(item.chapterIndex > durChapterIndex, false, page)
+        }
+        if (item is MangaPage && durChapterPos != item.index) {
+            durChapterPos = item.index
+            curPageChanged()
+            saveRead(pageChanged = true)
+        }
+        return true
+    }
+
+    private fun moveChapter(forward: Boolean, toFirst: Boolean, page: Int = 0): Boolean {
         val adjacent = if (forward) nextMangaChapter else prevMangaChapter
-        val (target, _, preload) = chapterStep(durChapterIndex, simulatedChapterSize, forward,
-            0, adjacent != null, update = true, inPlace = true)
+        val (target, position, preload) = chapterStep(durChapterIndex, simulatedChapterSize, forward,
+            page, adjacent != null, update = true, inPlace = true)
         if (target < 0) {
             if (forward) AppLog.putDebug("跳转下一章失败,没有下一章")
             return false
         }
-        if (toFirst) {
-            mCallback?.showLoading()
-            durChapterPos = 0
-        }
+        if (toFirst) mCallback?.showLoading()
+        durChapterPos = position
         durChapterIndex = target
         if (forward) {
             prevMangaChapter = curMangaChapter

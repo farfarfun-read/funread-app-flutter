@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dialog_toolbar.dart';
 
 class ConfirmationPanel extends StatefulWidget {
   const ConfirmationPanel(this.channel, {super.key});
@@ -19,6 +20,24 @@ class _ConfirmationState extends State<ConfirmationPanel> {
   bool _answered = false;
   bool? _deleteFile;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.channel == 'openUrl') {
+      _channel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.channel == 'openUrl') _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
   void _answer(String action) {
     if (_answered) return;
     _answered = true;
@@ -33,12 +52,14 @@ class _ConfirmationState extends State<ConfirmationPanel> {
       if (config == null) return const SizedBox.shrink();
       _deleteFile ??= config['deleteFile'];
       final link = widget.channel == 'openUrl';
+      final toolbar = config['toolbar'];
       final alert = widget.channel == 'readerPrompt';
       final cloud = alert && config['cloud'] == true;
       MediaQuery.sizeOf(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _answered) return;
-        final height = (_message.currentContext!.size!.height + _actions.currentContext!.size!.height).ceil();
+        final height = (_message.currentContext!.size!.height + _actions.currentContext!.size!.height +
+            (toolbar == null ? 0 : kToolbarHeight)).ceil();
         if (height != _height) {
           _height = height;
           _channel.invokeMethod('height', height);
@@ -47,6 +68,7 @@ class _ConfirmationState extends State<ConfirmationPanel> {
       return Material(color: Color(config['background']), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (toolbar != null) DialogToolbar(data: toolbar, channel: _channel),
           Flexible(child: SingleChildScrollView(child: Container(
             key: _message,
             constraints: alert ? const BoxConstraints(minHeight: 102) : null,

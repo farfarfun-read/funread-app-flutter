@@ -1,217 +1,82 @@
 package com.farfarfun.funread.ui.association
 
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.viewModels
-import androidx.core.os.postDelayed
-import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.lifecycleScope
+import androidx.core.view.postDelayed
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
-import com.farfarfun.funread.exception.InvalidBooksDirException
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.permission.Permissions
 import com.farfarfun.funread.lib.permission.PermissionsCompat
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.buildMainHandler
 import com.farfarfun.funread.utils.canRead
-import com.farfarfun.funread.utils.checkWrite
-import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.isContentScheme
-import com.farfarfun.funread.utils.readUri
+import com.farfarfun.funread.utils.isFileScheme
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import splitties.init.appCtx
-import java.io.File
-import java.io.FileOutputStream
 
-class FileAssociationActivity :
-    VMBaseActivity<ActivityTranslucenceBinding, FileAssociationViewModel>() {
-
-    private val localBookTreeSelect = registerForActivityResult(HandleFileContract()) {
-        intent.data?.let { uri ->
-            it.uri?.let { treeUri ->
-                AppConfig.defaultBookTreeUri = treeUri.toString()
-                importBook(treeUri, uri)
-            } ?: let {
-                val storageHelp = String(assets.open("storageHelp.md").readBytes())
-                toastOnUi(storageHelp)
-                importBook(null, uri)
-            }
-        }
-    }
-
+class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, FileAssociationViewModel>() {
     override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
-
     override val viewModel by viewModels<FileAssociationViewModel>()
 
-    private val handler by lazy {
-        buildMainHandler()
+    private val picker = registerForActivityResult(HandleFileContract()) { result ->
+        val storage = result.uri?.toString()
+        if (storage != null) AppConfig.defaultBookTreeUri = storage
+        else toastOnUi(assets.open("storageHelp.md").bufferedReader().use { it.readText() })
+        viewModel.open(storage)
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        val data = intent.data ?: return finish()
+        if (!data.isContentScheme() && !data.isFileScheme()) {
+            startActivity<OnLineImportActivity> { this.data = data }
+            return finish()
+        }
         binding.rotateLoading.visible()
-        viewModel.importBookLiveData.observe(this) { uri ->
-            importBook(uri)
-        }
-        viewModel.onLineImportLive.observe(this) {
-            startActivity<OnLineImportActivity> {
-                data = it
-            }
-            finish()
-        }
         viewModel.successLive.observe(this) {
+            binding.rotateLoading.gone()
             showImport(it.first, it.second)
         }
         viewModel.errorLive.observe(this) {
             binding.rotateLoading.gone()
             toastOnUi(it)
-            handler.postDelayed(2000) {
-                finish()
-            }
+            binding.root.postDelayed(2000) { finish() }
         }
-        viewModel.openBookLiveData.observe(this) {
+        viewModel.openBook.observe(this) {
             binding.rotateLoading.gone()
             startActivityForBook(it)
             finish()
         }
-        viewModel.notSupportedLiveData.observe(this) { data ->
+        viewModel.confirm.observe(this) { name ->
+            if (name == null) return@observe
             binding.rotateLoading.gone()
-            alert(
-                title = appCtx.getString(R.string.draw),
-                message = appCtx.getString(R.string.file_not_supported, data.second)
-            ) {
-                yesButton {
-                    importBook(data.first)
-                }
-                noButton {
-                    finish()
-                }
-                onCancelled {
-                    finish()
-                }
+            readerConfirmation(R.string.draw, getString(R.string.file_not_supported, name), R.string.yes) {
+                if (it == true) viewModel.accept() else finish()
             }
         }
-        intent.data?.let { data ->
-            if (data.isContentScheme() && data.canRead()) {
-                viewModel.dispatchIntent(data)
-            } else {
-                PermissionsCompat.Builder()
-                    .addPermissions(*Permissions.Group.STORAGE)
-                    .rationale(R.string.tip_perm_request_storage)
-                    .onGranted {
-                        viewModel.dispatchIntent(data)
-                    }.onDenied {
-                        toastOnUi("请求存储权限失败。")
-                        handler.postDelayed(2000) {
-                            finish()
-                        }
-                    }.request()
-            }
-        } ?: finish()
-    }
-
-    private fun importBook(uri: Uri) {
-        if (uri.isContentScheme()) {
-            val treeUriStr = AppConfig.defaultBookTreeUri
-            if (treeUriStr.isNullOrEmpty()) {
-                localBookTreeSelect.launch {
+        viewModel.chooseFolder.observe(this) { needed ->
+            if (needed) {
+                viewModel.chooseFolder.value = false
+                picker.launch {
                     title = getString(R.string.select_book_folder)
                     mode = HandleFileContract.DIR_SYS
                 }
-            } else {
-                importBook(Uri.parse(treeUriStr), uri)
             }
+        }
+        if (viewModel.started) return
+        if (data.isContentScheme() && data.canRead()) {
+            viewModel.dispatchIntent(data)
         } else {
-            importBook(null, uri)
+            PermissionsCompat.Builder()
+                .addPermissions(*Permissions.Group.STORAGE)
+                .rationale(R.string.tip_perm_request_storage)
+                .onGranted { viewModel.dispatchIntent(data) }
+                .onDenied { viewModel.errorLive.value = "请求存储权限失败。" }
+                .request()
         }
     }
-
-    private fun importBook(treeUri: Uri?, uri: Uri) {
-        lifecycleScope.launch {
-            runCatching {
-                withContext(IO) {
-                    if (treeUri == null) {
-                        viewModel.importBook(uri)
-                    } else if (treeUri.isContentScheme()) {
-                        val treeDoc =
-                            DocumentFile.fromTreeUri(this@FileAssociationActivity, treeUri)
-                        if (!treeDoc!!.checkWrite()) {
-                            throw InvalidBooksDirException(
-                                "请重新设置书籍保存位置\nPermission Denial"
-                            )
-                        }
-                        readUri(uri) { fileDoc, inputStream ->
-                            val name = fileDoc.name
-                            var doc = treeDoc.findFile(name)
-                            if (doc == null || fileDoc.lastModified > doc.lastModified()) {
-                                if (doc == null) {
-                                    doc = treeDoc.createFile(FileUtils.getMimeType(name), name)
-                                        ?: throw InvalidBooksDirException(
-                                            "请重新设置书籍保存位置\nPermission Denial"
-                                        )
-                                }
-                                contentResolver.openOutputStream(doc.uri)!!.use { oStream ->
-                                    inputStream.copyTo(oStream)
-                                    oStream.flush()
-                                }
-                            }
-                            viewModel.importBook(doc.uri)
-                        }
-                    } else {
-                        val treeFile = File(treeUri.path ?: treeUri.toString())
-                        if (!treeFile.checkWrite()) {
-                            throw InvalidBooksDirException(
-                                "请重新设置书籍保存位置\nPermission Denial"
-                            )
-                        }
-                        readUri(uri) { fileDoc, inputStream ->
-                            val safeName = File(fileDoc.name).name
-                            if (safeName.isBlank() || safeName == "." || safeName == "..") {
-                                throw SecurityException("非法文件名")
-                            }
-                            val file = File(treeFile, safeName)
-                            val canonicalRoot = treeFile.canonicalPath + File.separator
-                            if (!file.canonicalPath.startsWith(canonicalRoot)) {
-                                throw SecurityException("非法文件路径")
-                            }
-                            if (!file.exists() || fileDoc.lastModified > file.lastModified()) {
-                                FileOutputStream(file).use { oStream ->
-                                    inputStream.copyTo(oStream)
-                                    oStream.flush()
-                                }
-                            }
-                            viewModel.importBook(Uri.fromFile(file))
-                        }
-                    }
-                }
-            }.onFailure {
-                when (it) {
-                    is InvalidBooksDirException -> localBookTreeSelect.launch {
-                        title = getString(R.string.select_book_folder)
-                        mode = HandleFileContract.DIR_SYS
-                    }
-
-                    else -> {
-                        val msg = "导入书籍失败\n${it.localizedMessage}"
-                        AppLog.put(msg, it)
-                        toastOnUi(msg)
-                        handler.postDelayed(2000) {
-                            finish()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
 }

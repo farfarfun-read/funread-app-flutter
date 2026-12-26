@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_assets import diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
+from browser_assets import build_vue_reference, diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
 
 app = "com.farfarfun.funread.debug"
 out = Path(os.environ["RUNNER_TEMP"]) / "browser-device"
@@ -25,6 +25,7 @@ def adb(*args):
 assert os.environ["GITHUB_ACTIONS"] == "true"
 assert adb("shell", "getprop", "ro.boot.qemu") == "1"
 assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
+vue = build_vue_reference() if phase == "upgrade" else None
 log = out / "instrumentation.txt"
 with log.open("w") as output:
     test = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-e", "class",
@@ -46,6 +47,8 @@ def wait_file(name):
 
 def exercise(origin, fixture):
     faults = []
+    reference = False
+    uploader = Path(os.environ["RUNNER_TEMP"]) / "original/android/app/src/main/assets/web/uploadBook/index.html"
     with sync_playwright() as driver:
         browser = driver.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
@@ -57,6 +60,14 @@ def exercise(origin, fixture):
                     # v1.3.1 has no Flutter assets. Only supply the static site, never API responses.
                     if file := flutter_asset(Path.cwd(), path):
                         return route.fulfill(path=file)
+                if phase == "upgrade" and reference:
+                    if path == "/flutter/flutter_bootstrap.js":
+                        # Keep the loopback document but don't start Flutter in the reference browser.
+                        return route.fulfill(body="", content_type="text/javascript")
+                    if path.startswith("/vue/") and path != "/vue/index.html":
+                        file = (vue / path.removeprefix("/vue/")).resolve()
+                        assert file.is_relative_to(vue) and file.is_file(), path
+                        return route.fulfill(path=file)
                 if diagnostic and path.endswith("/index-CXXNiQcN.js"):
                     response = route.fetch()
                     assert response.ok
@@ -66,9 +77,14 @@ def exercise(origin, fixture):
             route.abort()
 
         def open_flutter(route):
+            nonlocal reference
+            reference = False
             address = origin + "/flutter/#/" + route
             if phase != "original":
-                page.goto(address)
+                # Exercise old bookmarks against the APK itself, including its unmodified bootstrap.
+                bookmark = "/uploadBook/index.html" if route == "uploadBook" else "/vue/index.html#/" + route
+                page.goto(origin + bookmark if phase == "upgrade" else address)
+                expect(page).to_have_url(address, timeout=15000)
                 return
             # Keep a real loopback document origin for Chrome's local network checks.
             response = page.goto(origin + "/index.html")
@@ -76,6 +92,19 @@ def exercise(origin, fixture):
             page.evaluate("url => history.replaceState(null, '', url)", address)
             page.set_content(flutter_asset(Path.cwd(), "/flutter/").read_text())
             assert page.url == address
+
+        def open_reference(route=None):
+            nonlocal reference
+            reference = True
+            path = "/uploadBook/index.html" if route is None else "/vue/index.html#/" + route
+            response = page.goto(origin + path)
+            assert response.ok
+            if phase == "upgrade":
+                # Reuse the device's HTTP origin so Chrome's local-network checks still apply.
+                # Only comparison markup and assets come from the host. HTTP/WS calls reach the APK.
+                assert 'src="flutter_bootstrap.js"' in response.text()
+                page.set_content((uploader if route is None else vue / "index.html").read_text())
+                assert page.url == origin + path
 
         def visible(token):
             page.wait_for_function("""token => [...document.querySelectorAll('flt-semantics')].some(n =>
@@ -100,7 +129,7 @@ def exercise(origin, fixture):
             if flutter:
                 open_flutter(name)
             else:
-                page.goto(origin + "/vue/index.html#/" + name)
+                open_reference(name)
             if flutter:
                 visible(title)
                 page.wait_for_timeout(450)
@@ -234,7 +263,7 @@ def exercise(origin, fixture):
             if flutter:
                 open_flutter("")
             else:
-                page.goto(origin + "/vue/index.html#/")
+                open_reference("")
             if flutter:
                 visible("离线山海")
                 page.wait_for_timeout(400)
@@ -274,7 +303,7 @@ def exercise(origin, fixture):
             if flutter:
                 open_flutter("uploadBook")
             else:
-                page.goto(origin + "/uploadBook/index.html")
+                open_reference()
             expect(page).to_have_title("WiFi 传书 · FunRead")
             text = "\ufeff第一章 起\n" + "雪乡原野𠮷😀abc123\r\n" * 200 + "第二章 终\n"
             with page.expect_file_chooser() as choose:
@@ -297,6 +326,13 @@ def exercise(origin, fixture):
         page.on("pageerror", lambda error: faults.append(str(error)))
         page.on("response", lambda r: print(r.status, r.url))
         try:
+            if phase != "original":
+                page.goto(origin + "/")
+                visible("帮助文档")
+                expect(page).to_have_url(origin + "/flutter/#/navigation")
+                page.goto(origin + "/help/#appHelp")
+                expect(page).to_have_url(origin + "/flutter/help/appHelp.html")
+                expect(page.get_by_role("heading", level=1).first).to_contain_text("趣读")
             open_flutter("")
             visible("书架空空如也")
             with page.expect_response(origin + "/saveReadConfig") as result:
@@ -321,6 +357,10 @@ def exercise(origin, fixture):
             assert sent["durChapterIndex"] == 1 and sent["durChapterTitle"] == "第二章", sent
             visible("缓存第二章😀")
             page.screenshot(path=out / "chapter.png")
+            if phase == "upgrade":
+                open_flutter("chapter")
+                visible("缓存第二章😀")
+                assert page.evaluate("sessionStorage.chapterIndex") == "1"
             assert not faults, faults
             if phase != "screens":
                 page.goto("about:blank")
@@ -334,7 +374,7 @@ def exercise(origin, fixture):
                     diagnostic = True
                     page.reload()
                 else:
-                    page.goto(origin + "/vue/index.html#/")
+                    open_reference("")
                 item = page.locator(".book").filter(has_text="离线山海")
                 expect(item).to_contain_text("第二章")
                 expect(page.locator(".index-wrapper.night")).to_be_visible()

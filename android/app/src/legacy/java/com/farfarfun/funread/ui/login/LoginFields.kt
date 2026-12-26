@@ -1,6 +1,9 @@
 package com.farfarfun.funread.ui.login
 
 import android.text.InputType
+import com.farfarfun.funread.R
+import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.utils.applyTint
 import androidx.core.view.setPadding
 import com.farfarfun.funread.data.entities.rule.RowUi
 import com.farfarfun.funread.databinding.ItemFilletTextBinding
@@ -16,6 +19,22 @@ internal class LoginFields(private val dialog: SourceLoginDialog) {
 
     init {
         val binding = dialog.binding
+        binding.toolBar.apply {
+            setBackgroundColor(context.primaryColor)
+            title = context.getString(R.string.login_source, dialog.source?.getTag())
+            inflateMenu(R.menu.source_login)
+            menu.applyTint(context)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    R.id.menu_ok -> dialog.applyFields(null, values())
+                    R.id.menu_show_login_header -> dialog.menu("header")
+                    R.id.menu_del_login_header -> dialog.menu("remove")
+                    R.id.menu_log -> dialog.menu("log")
+                    else -> return@setOnMenuItemClickListener false
+                }
+                true
+            }
+        }
         val saved = dialog.source?.getLoginInfoMap()
         dialog.rows.forEachIndexed { index, row ->
             when (row.type) {
@@ -44,6 +63,4 @@ internal class LoginFields(private val dialog: SourceLoginDialog) {
     }
 
     private fun values() = inputs.map { it?.editText?.text?.toString() }
-
-    fun submit() = dialog.applyFields(null, values())
 }

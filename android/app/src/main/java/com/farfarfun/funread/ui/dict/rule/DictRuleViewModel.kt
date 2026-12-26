@@ -7,7 +7,7 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.deleteDictionaryRules
 import com.farfarfun.funread.data.entities.DictRule
-import com.farfarfun.funread.help.DefaultData
+import com.farfarfun.funread.api.DefaultRules
 import com.farfarfun.funread.utils.toastOnUi
 
 class DictRuleViewModel(application: Application) : BaseViewModel(application) {
@@ -41,7 +41,7 @@ class DictRuleViewModel(application: Application) : BaseViewModel(application) {
 
     fun importDefault() {
         execute {
-            DefaultData.importDefaultDictRules()
+            DefaultRules.Dictionary.install()
         }
     }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dialog_toolbar.dart';
 
 class VerificationPanel extends StatefulWidget {
   const VerificationPanel({super.key});
@@ -19,12 +20,17 @@ class _VerificationState extends State<VerificationPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'confirm' && mounted && !_submitted) {
-        _submitted = true;
-        await _channel.invokeMethod('submit', _code.text);
+      if (mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
+        Navigator.pop(context);
       }
     });
     _load();
+  }
+
+  Future<void> _submit() async {
+    if (_submitted) return;
+    _submitted = true;
+    await _channel.invokeMethod<void>('submit', _code.text);
   }
 
   Future<void> _load() async {
@@ -48,8 +54,9 @@ class _VerificationState extends State<VerificationPanel> {
     if (config == null) return const SizedBox.shrink();
     final accent = Color(config['accent']);
     final String label = config['labels']['code'];
-    return Material(color: Color(config['background']), child: SingleChildScrollView(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Material(color: Color(config['background']), child: Column(children: [
+      DialogToolbar(data: config['toolbar'], channel: _channel, onAction: _submit),
+      Expanded(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Semantics(label: label, image: true, button: true, child: InkWell(
           onTap: () => _channel.invokeMethod('preview'),
           child: SizedBox(height: 100, child: _image == null ? null : Image.memory(_image!, fit: BoxFit.contain)),
@@ -61,7 +68,7 @@ class _VerificationState extends State<VerificationPanel> {
             floatingLabelStyle: TextStyle(color: accent),
             focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2))),
         )),
-      ]),
-    ));
+      ]))),
+    ]));
   }
 }

@@ -73,7 +73,7 @@ internal fun Book.acceptDetails(saved: Book) {
 // A pre-update script can move the book to a different URL.
 internal fun replaceDetailChapters(
     previous: Book, book: Book, chapters: List<BookChapter>, background: Boolean = false,
-    onlyIfEmpty: Boolean = false
+    onlyIfEmpty: Boolean = false, verify: () -> Unit = {}
 ) {
     require(chapters.all { it.bookUrl == book.bookUrl }) { "目录与书籍不匹配" }
     val moved = previous.bookUrl != book.bookUrl
@@ -93,6 +93,7 @@ internal fun replaceDetailChapters(
                 "书籍已更新或已停止刷新"
             }
         }
+        verify()
         if (book.durChapterIndex != current.durChapterIndex || book.durChapterTitle == null) {
             book.durChapterTitle = current.durChapterTitle
         }

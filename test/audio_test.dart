@@ -20,7 +20,7 @@ void main() {
           'labels': {'minutes': '%d min', for (final key in actions) key: key},
           'icons': {for (final key in actions) key: pixel},
           'values': {'book': 'Book', 'speed': 1.1, 'title': '音频', 'duration': 4200000, 'prev': false,
-            'position': 12345, 'buffer': 23456},
+            'position': 12345, 'buffer': 23456, 'track': 1},
         };
       }
       calls.add(call);
@@ -55,7 +55,16 @@ void main() {
     expect(seek().value, 3661987);
     expect(calls, isEmpty);
     seek().onChangeEnd!(3661987);
-    expect(calls.single.arguments, 3661987);
+    expect(calls.single.arguments, {'track': 1, 'position': 3661987});
+    final previous = seek();
+    previous.onChanged!(420000);
+    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
+      const MethodCall('update', {'track': 2, 'position': 4000})), null);
+    await tester.pumpAndSettle();
+    previous.onChangeEnd!(420000);
+    await tester.pump();
+    expect(seek().value, 4000);
+    expect(calls, hasLength(1));
     await tester.longPress(find.byTooltip('pause'));
     expect(calls.last.method, 'stop');
     tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);

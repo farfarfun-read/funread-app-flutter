@@ -1,4 +1,4 @@
-"""Compare both packaged sites on the same browser with all HTTP requests intercepted."""
+"""Compare the original, a Vue reference build and Flutter with all HTTP requests intercepted."""
 import json
 import re
 import sys
@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from PIL import Image, ImageChops
-from browser_assets import diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
+from browser_assets import build_vue_reference, diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
 
 root = Path(sys.argv[1])
 out = root / "browser"
@@ -26,7 +26,7 @@ responses = {
 
 
 def replay(browser, version, checkout):
-    assets = checkout / "android/app/src/main/assets/web/vue"
+    assets = checkout if version == "current" else checkout / "android/app/src/main/assets/web/vue"
     pictures = []
     flutter = version == "flutter"
     writes = []
@@ -38,6 +38,8 @@ def replay(browser, version, checkout):
     active_book = book
     reject_source = False
     reject_chapter = False
+    malformed_search = False
+    reject_preview = False
 
     def serve(route):
         request = route.request
@@ -75,6 +77,8 @@ def replay(browser, version, checkout):
                     return route.fulfill(json=dict(isSuccess=False, errorMsg="拒绝保存草稿"))
                 if reject_chapter and path == "/getBookContent":
                     return route.fulfill(json=dict(isSuccess=False, errorMsg="正文暂不可用"))
+                if reject_preview and path == "/saveBook":
+                    return route.fulfill(json=dict(isSuccess=False, errorMsg="试读保存失败"))
                 return route.fulfill(json=dict(isSuccess=True, data=responses[path], errorMsg=""))
         errors.append("Unexpected request " + request.url)
         route.abort()
@@ -101,6 +105,9 @@ def replay(browser, version, checkout):
             return
         def search(message):
             assert json.loads(message) == {"key": found["name"]}, message
+            if malformed_search:
+                ws.send(json.dumps([found, {"name": "缺少地址"}], ensure_ascii=False))
+                return
             ws.send(json.dumps([book, found], ensure_ascii=False))
         ws.on_message(search)
     frames = dict(sent=[], received=[])
@@ -989,6 +996,31 @@ def replay(browser, version, checkout):
                 assert page.evaluate("sessionStorage.getItem('isSeachBook')") is None
             assert len([entry for entry in writes if entry[0] == "/deleteBook"]) == 1
             page.wait_for_timeout(450)
+            # A removed recent book searches by name. A malformed batch must not expose partial cards.
+            wait_for_card(book["name"])
+            before = len(writes)
+            malformed_search = True
+            page.get_by_role("button", name=found["name"], exact=True).click()
+            retry = page.get_by_role("button", name="后端数据错误 · 重新搜索", exact=True)
+            expect(retry).to_be_visible()
+            assert len(writes) == before
+            malformed_search = False
+            retry.click()
+            wait_for_card(found["name"])
+            # A rejected preview must retain the results and leave chapter history alone.
+            recent = page.evaluate("localStorage.readingRecent")
+            count = requests.count(["GET", "/getChapterList"])
+            reject_preview = True
+            with page.expect_response(base + "/saveBook") as rejected:
+                page.mouse.click(470, 83)
+            reject_preview = False
+            assert rejected.value.request.post_data_json == found
+            page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('试读保存失败'))""")
+            wait_for_card(found["name"])
+            assert page.evaluate("localStorage.readingRecent") == recent
+            assert requests.count(["GET", "/getChapterList"]) == count
+            assert writes[before:] == [["/saveBook", found]]
             page.mouse.click(110, 317)
             page.wait_for_timeout(400)
             for prefix in ("/offline", "/reader"):
@@ -1120,30 +1152,39 @@ def help_documents(browser):
     documents = sorted(file.stem for file in (original / "md").glob("*.md"))
     assert len(documents) == 16
     faults = []
-    page = browser.new_page(service_workers="block", locale="zh-CN")
+    page = browser.new_page(viewport={"width": 1366, "height": 900}, service_workers="block", locale="zh-CN")
     page.on("pageerror", lambda error: faults.append(str(error)))
 
     def serve(route):
         url = route.request.url
         path = urlsplit(url).path
+        if url == base + "/index.html":
+            return route.fulfill(path=original.parent / "index.html")
         if url.startswith(base + "/help/"):
             file = (original / path.removeprefix("/help/")).resolve()
             if file.is_relative_to(original) and file.is_file():
                 return route.fulfill(path=file)
-        if url.startswith(base + "/flutter/help/"):
+        if url.startswith(base + "/flutter/"):
             file = flutter_asset(Path.cwd(), path)
-            if file and file.suffix in (".html", ".css"):
+            if file and (not path.startswith("/flutter/help/") or file.suffix in (".html", ".css")):
                 return route.fulfill(path=file)
         faults.append(url)
         route.abort()
 
     page.route("**/*", serve)
     try:
-        page.goto(base + "/help/index.html")
+        page.goto(base + "/index.html")
+        page.get_by_role("link", name="帮助文档", exact=True).click()
+        expect(page).to_have_url(base + "/help/index.html")
         page.wait_for_load_state("networkidle")
         assert page.locator("#mdviewer").inner_html() == ""
         page.screenshot(path=out / "original-help-index.png")
-        page.goto(base + "/flutter/help/index.html")
+        page.goto(base + "/flutter/#/navigation")
+        expect(page).to_have_title("趣读 · FunRead Web 服务")
+        page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
+            .some(e => (e.textContent + ' ' + e.getAttribute('aria-label')).includes('帮助文档'))""")
+        page.mouse.click(589, 755)
+        expect(page).to_have_url(base + "/flutter/help/index.html")
         expect(page.get_by_role("heading", level=1)).to_have_text("FunRead 帮助文档")
         assert page.locator("script").count() == 0
         links = page.locator("#mdviewer a")
@@ -1178,6 +1219,10 @@ def upload(browser, flutter):
     page.add_init_script("""
         localStorage.setItem('remoteUrl', 'https://remote.invalid/');
         window.forms = [];
+        window.fileClicks = 0;
+        document.addEventListener('click', event => {
+            if (event.target instanceof HTMLInputElement && event.target.type === 'file') window.fileClicks++;
+        }, true);
         const send = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.send = function(body) {
             if (body instanceof FormData) {
@@ -1185,6 +1230,8 @@ def upload(browser, flutter):
                 window.forms.push([body.get('fileName'), file.name, file.size, Array.from(body.keys())]);
                 if (window.holdUpload) {
                     window.holdUpload = false;
+                    window.reportProgress = (loaded, total) => this.upload.dispatchEvent(
+                        new ProgressEvent('progress', {loaded, total, lengthComputable: true}));
                     window.releaseUpload = () => send.call(this, body);
                     return;
                 }
@@ -1240,6 +1287,9 @@ def upload(browser, flutter):
         visible("等待选择文件")
         page.wait_for_timeout(350)
         page.screenshot(path=out / f"{version}-upload.png")
+        # The disabled clear button is inside the clickable drop zone.
+        page.mouse.click(750, 320)
+        assert page.evaluate("window.fileClicks") == 0
         files = [dict(name=name, mimeType="text/plain", buffer=b"x" * size)
                  for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576)]]
         with page.expect_file_chooser() as choose:
@@ -1261,15 +1311,20 @@ def upload(browser, flutter):
         page.get_by_role("button", name="清空已完成", exact=True).click()
         visible("等待选择文件")
         page.wait_for_timeout(250)
-        page.evaluate("""() => {
-            const data = new DataTransfer();
-            data.items.add(new File(['snow'], 'drop.txt', {type: 'text/plain'}));
-            for (const type of ['dragenter','dragover','drop']) {
-                document.elementFromPoint(520, 165).dispatchEvent(new DragEvent(type, {
-                    bubbles:true, cancelable:true, clientX:520, clientY:165, dataTransfer:data
-                }));
-            }
-        }""")
+        def drop(x, y):
+            page.evaluate("""([x, y]) => {
+                const data = new DataTransfer();
+                data.items.add(new File(['snow'], 'drop.txt', {type: 'text/plain'}));
+                for (const type of ['dragenter','dragover','drop']) {
+                    document.elementFromPoint(x, y).dispatchEvent(new DragEvent(type, {
+                        bubbles:true, cancelable:true, clientX:x, clientY:y, dataTransfer:data
+                    }));
+                }
+            }""", [x, y])
+
+        drop(12, 165)
+        assert page.evaluate("window.forms.length") == 3
+        drop(520, 165)
         visible("共 1 项 · 成功 1")
         visible("drop.txt")
         assert requests == ["POST"] * 4
@@ -1280,14 +1335,33 @@ def upload(browser, flutter):
         more.value.set_files(files[:2])
         visible("共 3 项 · 成功 1 · 进行中/等待 2")
         visible("等待上传…")
+        page.evaluate("window.reportProgress(3, 4)")
+        visible("正在上传 75%")
+        page.evaluate("window.reportProgress(4, 4)")
+        visible("正在上传 99%")
         page.get_by_role("button", name="清空已完成", exact=True).click()
         visible("共 2 项 · 成功 0 · 进行中/等待 2")
+        page.mouse.click(750, 320)
+        assert page.evaluate("window.fileClicks") == 2
         assert page.evaluate("window.forms.length") == 5
         assert requests == ["POST"] * 4
         page.evaluate("window.releaseUpload()")
         visible("共 2 项 · 成功 1 · 失败 1")
         visible("网络错误，请检查手机端 Web 服务是否开启")
         visible("上传成功，已导入书架")
+        assert requests == ["POST"] * 6
+        # Dropping another book during an upload must append it without opening a concurrent request.
+        page.evaluate("window.holdUpload = true")
+        drop(520, 165)
+        visible("共 3 项 · 成功 1 · 失败 1 · 进行中/等待 1")
+        with page.expect_file_chooser() as again:
+            page.get_by_role("button", name="选择书籍文件", exact=True).click()
+        again.value.set_files(files[:1])
+        visible("共 4 项 · 成功 1 · 失败 1 · 进行中/等待 2")
+        assert page.evaluate("window.forms.length") == 7
+        assert requests == ["POST"] * 6
+        page.evaluate("window.releaseUpload()")
+        visible("共 4 项 · 成功 3 · 失败 1")
         forms = page.evaluate("window.forms")
         if flutter:
             page.get_by_role("button", name="返回导航", exact=True).click()
@@ -1295,11 +1369,11 @@ def upload(browser, flutter):
             page.locator(".back-link").click()
         expect(page).to_have_title("趣读 · FunRead Web 服务")
         visible("网页书架")
-        assert requests == ["POST"] * 6
+        assert requests == ["POST"] * 8
         assert forms == [
             [name, name, size, ["fileName", "fileData"]]
             for name, size in [("雨.txt", 37), ("bad.epub", 1024), ("book.txt", 1048576), ("drop.txt", 4),
-                              ("雨.txt", 37), ("bad.epub", 1024)]]
+                              ("雨.txt", 37), ("bad.epub", 1024), ("drop.txt", 4), ("雨.txt", 37)]]
         assert not faults, faults
     except Exception:
         print(faults, requests, page.evaluate("window.forms"))
@@ -1309,12 +1383,13 @@ def upload(browser, flutter):
         page.close()
 
 
+reference = build_vue_reference()
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome")
     replay(browser, "original", root / "original")
-    print("v1.3.1 fails before rendering. Compare its diagnostic copy with the actual packaged sites.")
+    print("v1.3.1 fails before rendering. Compare its diagnostic copy with the Vue reference and Flutter.")
     original = replay(browser, "original-diagnostic", root / "original")
-    current = replay(browser, "current", Path.cwd())
+    current = replay(browser, "current", reference)
     replay(browser, "flutter", Path.cwd())
     help_documents(browser)
     upload(browser, False)
@@ -1382,7 +1457,7 @@ with sync_playwright() as playwright:
         red, green, blue = diff.split()
         changed = ImageChops.lighter(red, ImageChops.lighter(green, blue))
         count = before.width * before.height - changed.histogram()[0]
-        print(name, "packaged Vue vs original diagnostic changed pixels", count, "bounds", diff.getbbox())
+        print(name, "Vue reference vs original diagnostic changed pixels", count, "bounds", diff.getbbox())
         if count:
             diff.save(out / f"{name}-diff.png")
             failures.append(name)

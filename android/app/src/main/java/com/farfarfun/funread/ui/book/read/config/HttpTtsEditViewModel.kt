@@ -13,7 +13,8 @@ import com.farfarfun.funread.utils.toastOnUi
 
 class HttpTtsEditViewModel(app: Application) : BaseViewModel(app) {
     private val requests = SourceRequests()
-    private var original: HttpTTS? = null
+    internal var original: HttpTTS? = null
+        private set
     private val newId = System.currentTimeMillis()
     var ready = false
         private set

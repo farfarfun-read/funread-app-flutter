@@ -1,6 +1,9 @@
 package com.farfarfun.funread
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.farfarfun.funread.api.SourceValidation
+import com.farfarfun.funread.api.saveValidation
+import kotlinx.coroutines.runBlocking
 import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.api.changeGroup
 import com.farfarfun.funread.api.deleteBookSelection
@@ -24,6 +27,39 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SourceManagementTest {
+    @Test
+    fun validationPreservesConcurrentChanges() = runBlocking {
+        val dao = appDb.bookSourceDao
+        val key = "https://validate.invalid/${System.nanoTime()}"
+        val source = BookSource(bookSourceUrl = key, bookSourceName = "A", bookSourceGroup = "Old",
+            bookSourceComment = "Note", searchUrl = "/start", lastUpdateTime = 2)
+        val result = source.copy(bookSourceGroup = "Old,搜索失效", bookSourceComment = "Error", respondTime = 15)
+        fun row() = checkNotNull(dao.getBookSource(key))
+        try {
+            dao.insert(source)
+            val part = checkNotNull(dao.getBookSourcePart(key))
+            val batch = SourceValidation(listOf(part, part))
+            part.bookSourceName = "Other"
+            check(batch.rows.single().bookSourceName == "A")
+            dao.update(source.copy(enabled = false, customOrder = 14, weight = 10))
+            check(saveValidation(source, result))
+            val saved = row()
+            check(!saved.enabled && saved.customOrder == 14 && saved.weight == 10)
+            check(saved.bookSourceGroup == result.bookSourceGroup && saved.bookSourceComment == "Error")
+            check(saved.respondTime == 15L)
+            dao.update(saved.copy(searchUrl = "/changed"))
+            check(!saveValidation(saved, source))
+            check(row().searchUrl == "/changed")
+            dao.update(saved.copy(bookSourceGroup = "Changed", bookSourceComment = "User"))
+            check(!saveValidation(saved, source))
+            check(row().bookSourceGroup == "Changed" && row().bookSourceComment == "User")
+            dao.delete(source)
+            check(!saveValidation(source, result) && !dao.has(key))
+        } finally {
+            dao.delete(source)
+        }
+    }
+
     @Test
     fun editDoesNotRestoreDeletedRulesOrRevertOtherManagementChanges() {
         val dao = appDb.replaceRuleDao

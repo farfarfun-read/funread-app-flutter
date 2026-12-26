@@ -4,7 +4,6 @@ import com.farfarfun.funread.base.confirmBookRemoval
 import com.farfarfun.funread.api.ReaderTarget
 import com.farfarfun.funread.api.readerTarget
 import com.farfarfun.funread.utils.readerIntent
-import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -18,8 +17,6 @@ import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.getRemoteUrl
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isLocalTxt
@@ -29,11 +26,9 @@ import com.farfarfun.funread.api.saveShelfCover
 import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.saveShelfVariable
 import com.farfarfun.funread.api.setShelfUpdateEnabled
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.book.changecover.ChangeCoverDialog
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
@@ -85,9 +80,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         }
     }
     private val localBookTreeSelect = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { treeUri ->
-            AppConfig.defaultBookTreeUri = treeUri.toString()
-        }
+        viewModel.resumeDownload(it.uri)
     }
     private val readBookResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -142,7 +135,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         viewModel.bookData.observe(this) { showBook(it) }
         viewModel.chapterListData.observe(this) { upLoading(false, it) }
         viewModel.waitDialogData.observe(this) { upWaitDialogStatus(it) }
-        viewModel.initData(intent)
+        if (savedInstanceState == null || viewModel.bookData.value == null) viewModel.initData(intent)
     }
 
     protected fun prepareBookActions(menu: Menu) {
@@ -232,9 +225,9 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                     book.getRemoteUrl()?.let {
                         readerConfirmation(R.string.draw, getString(R.string.sure_upload),
                             negative = android.R.string.cancel) { confirmed ->
-                            if (confirmed == true && this.book === book) upLoadBook(book)
+                            if (confirmed == true && this.book === book) viewModel.uploadBook(book)
                         }
-                    } ?: upLoadBook(book)
+                    } ?: viewModel.uploadBook(book)
                 }
             }
         }
@@ -242,10 +235,17 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     }
 
     override fun observeLiveBus() {
-        viewModel.actionLive.observe(this) {
-            when (it) {
-                "selectBooksDir" -> localBookTreeSelect.launch {
-                    title = getString(R.string.select_book_folder)
+        viewModel.downloadResult.observe(this) { result ->
+            if (result == null || !viewModel.consumeDownload(result)) return@observe
+            val entries = result.entries
+            when {
+                result.book != null -> if (result.request.read) readBook(result.book)
+                result.file == null -> localBookTreeSelect.launch { title = getString(R.string.select_book_folder) }
+                entries == null -> openFileUri(result.file.uri, "*/*")
+                entries.isEmpty() -> toastOnUi(R.string.unsupport_archivefile_entry)
+                entries.size == 1 -> viewModel.importArchiveBook(result, entries.single())
+                else -> chooseOption(R.string.import_select_book, entries) { index ->
+                    viewModel.importArchiveBook(result, entries[index])
                 }
             }
         }
@@ -255,28 +255,6 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         upLoading(true)
         viewModel.getBook()?.let {
             viewModel.refreshBook(it)
-        }
-    }
-
-    private fun upLoadBook(
-        book: Book,
-        bookWebDav: RemoteBookWebDav? = AppWebDav.defaultBookWebDav,
-    ) {
-        lifecycleScope.launch {
-            waitDialog.setText("上传中.....")
-            waitDialog.show()
-            try {
-                bookWebDav
-                    ?.upload(book)
-                    ?: throw NoStackTraceException("未配置webDav")
-                //更新书籍最后更新时间,使之比远程书籍的时间新
-                book.lastCheckTime = System.currentTimeMillis()
-                viewModel.saveBook(book)
-            } catch (e: Exception) {
-                toastOnUi(e.localizedMessage)
-            } finally {
-                waitDialog.dismiss()
-            }
         }
     }
 
@@ -297,9 +275,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             "read" -> {
                 viewModel.getBook()?.let { book ->
                     if (book.isWebFile) {
-                        showWebFileDownloadAlert {
-                            readBook(it)
-                        }
+                        showWebFileDownloadAlert(read = true)
                     } else {
                         readBook(book)
                     }
@@ -449,55 +425,22 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         }
     }
 
-    private fun showWebFileDownloadAlert(
-        onClick: ((Book) -> Unit)? = null,
-    ) {
+    private fun showWebFileDownloadAlert(read: Boolean = false) {
         val webFiles = viewModel.webFiles
         if (webFiles.isEmpty()) {
-            toastOnUi("Unexpected webFileData")
+            toastOnUi("没有可供下载的文件")
             return
         }
         chooseOption(R.string.download_and_import_file, webFiles.map { it.name }) { index ->
             val webFile = webFiles[index]
             if (webFile !in viewModel.webFiles) return@chooseOption
-            if (webFile.kind == FileKind.BOOK) {
-                viewModel.downloadFile(webFile, imported = onClick)
-            } else if (webFile.kind == FileKind.ARCHIVE) {
-                /* 解压筛选后再选择导入项 */
-                viewModel.downloadFile(webFile) { uri ->
-                    viewModel.getArchiveFilesName(uri) { fileNames ->
-                        if (fileNames.size == 1) {
-                            viewModel.importArchiveBook(uri, fileNames[0]) {
-                                onClick?.invoke(it)
-                            }
-                        } else {
-                            showDecompressFileImportAlert(uri, fileNames, onClick)
-                        }
-                    }
-                }
+            if (webFile.kind == FileKind.BOOK || webFile.kind == FileKind.ARCHIVE) {
+                viewModel.downloadFile(webFile, read)
             } else {
                 readerConfirmation(R.string.draw, getString(R.string.file_not_supported, webFile.name),
                     positive = R.string.open_fun) { confirmed ->
-                    if (confirmed == true && webFile in viewModel.webFiles) {
-                        viewModel.downloadFile(webFile) { openFileUri(it, "*/*") }
-                    }
+                    if (confirmed == true) viewModel.downloadFile(webFile, read = false)
                 }
-            }
-        }
-    }
-
-    private fun showDecompressFileImportAlert(
-        archiveFileUri: Uri,
-        fileNames: List<String>,
-        success: ((Book) -> Unit)? = null,
-    ) {
-        if (fileNames.isEmpty()) {
-            toastOnUi(R.string.unsupport_archivefile_entry)
-            return
-        }
-        chooseOption(R.string.import_select_book, fileNames) { index ->
-            viewModel.importArchiveBook(archiveFileUri, fileNames[index]) {
-                success?.invoke(it)
             }
         }
     }
@@ -538,7 +481,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     }
 
     private fun upWaitDialogStatus(isShow: Boolean) {
-        val showText = "Loading....."
+        val showText = if (viewModel.uploading) "上传中....." else "Loading....."
         if (isShow) {
             waitDialog.run {
                 setText(showText)

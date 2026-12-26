@@ -20,8 +20,18 @@ class CacheViewModel(application: Application) : BaseViewModel(application) {
     val cacheChapters = hashMapOf<String, HashSet<String>>()
     private val totals = hashMapOf<String, Int>()
 
+    private var scanning: String? = null
+    private val savedDuringScan = hashSetOf<String>()
+
+    fun contentSaved(book: String, chapter: String) {
+        if (scanning == book) savedDuringScan.add(chapter)
+        cacheChapters[book]?.add(chapter)
+    }
+
     fun loadCacheFiles(books: List<Book>) {
         scan?.cancel()
+        scanning = null
+        savedDuringScan.clear()
         scan = viewModelScope.launch {
             val active = books.mapTo(hashSetOf()) { it.bookUrl }
             cacheChapters.keys.retainAll(active)
@@ -29,9 +39,12 @@ class CacheViewModel(application: Application) : BaseViewModel(application) {
             for (book in books) {
                 if (book.isLocal) continue
                 val url = book.bookUrl
+                scanning = url
+                savedDuringScan.clear()
                 try {
                     val (total, cached) = withContext(IO) { cachedContent(book) }
                     ensureActive()
+                    cached.addAll(savedDuringScan)
                     book.totalChapterNum = total
                     if (cacheChapters[url] != cached || totals[url] != total) {
                         cacheChapters[url] = cached
@@ -42,6 +55,7 @@ class CacheViewModel(application: Application) : BaseViewModel(application) {
                     ensureActive()
                     AppLog.put("读取缓存信息失败 ${book.name}", error)
                 }
+                scanning = null
             }
         }
     }

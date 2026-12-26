@@ -6,31 +6,25 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.lib.theme.primaryTextColor
-import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import com.farfarfun.funread.utils.visible
 import io.flutter.plugin.common.MethodCall
 
-abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_view) {
-    protected val binding by viewBinding(DialogRecyclerViewBinding::bind)
+abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_flutter_content) {
     protected val viewModel: SpeakEngineViewModel by viewModels()
     protected lateinit var adapter: Panel
     protected var ttsEngine: String?
         get() = viewModel.selected
         set(value) { viewModel.selected = value }
 
+    protected abstract fun menuAction(id: Int)
+    protected abstract fun commitChoice(bookOnly: Boolean)
     protected abstract fun chooseHttp(httpTTS: HttpTTS)
 
-    protected fun attachList() = binding.run {
-        toolBar.setTitleTextColor(primaryTextColor)
-        recyclerView.gone()
-        flutterList.visible()
-        adapter = childFragmentManager.findFragmentById(R.id.flutter_list) as? Panel ?: Panel().also {
-            childFragmentManager.beginTransaction().add(R.id.flutter_list, it).commitNow()
+    protected fun attachList() {
+        val container = R.id.dialog_flutter_content
+        adapter = childFragmentManager.findFragmentById(container) as? Panel ?: Panel().also {
+            childFragmentManager.beginTransaction().add(container, it).commitNow()
         }
     }
 
@@ -47,7 +41,8 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
         private var ready = false
 
         override fun shouldAttachEngineToActivity() = false
-        override val labels = mapOf("edit" to R.string.edit)
+        private val toolbar by lazy { SpeechToolbar(requireContext(), editing = false) }
+        override val labels = mapOf("edit" to R.string.edit, "book" to R.string.book, "general" to R.string.general)
 
         override fun onDestroyView() {
             ready = false
@@ -74,12 +69,18 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
                     "title" to it.name, "checked" to (selected == it.id.toString()))
             }
             ready = true
-            return mapOf("items" to rows,
+            return mapOf("items" to rows, "toolbar" to toolbar.settings,
                 "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
                 "delete" to requireContext().drawableBytes(R.drawable.ic_clear_all))
         }
 
         override suspend fun handle(call: MethodCall): Any? {
+            when (call.method) {
+                "menu" -> return if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
+                "item" -> return toolbar.accept(call.arguments, host::menuAction)
+                "book", "general" -> return host.commitChoice(bookOnly = call.method == "book")
+                "cancel" -> return host.dismissAllowingStateLoss()
+            }
             val id = when (val args = call.arguments) {
                 is String -> args
                 is Map<*, *> -> args["id"] as? String

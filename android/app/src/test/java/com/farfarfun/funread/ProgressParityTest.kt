@@ -8,6 +8,7 @@ import com.farfarfun.funread.api.next
 import com.farfarfun.funread.api.mangaPageKey
 import com.farfarfun.funread.api.MangaAuto
 import com.farfarfun.funread.api.mangaMotion
+import com.farfarfun.funread.api.mangaToggle
 import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaRows
 import com.farfarfun.funread.api.mangaTap
@@ -22,7 +23,8 @@ import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.service.saveSpeech
+import com.farfarfun.funread.api.saveSpeech
+import com.farfarfun.funread.api.speechParts
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.api.enqueueChapters
 import com.farfarfun.funread.api.cacheEnd
@@ -72,6 +74,24 @@ class ProgressParityTest {
             assertEquals(index < 2, flags and 2 != 0)
             assertEquals(index == 2 && pos == 120000, flags and 4 != 0)
         }
+    }
+
+    @Test
+    fun comicMenuTogglesOnlyItsOwnModeAndItsExclusivePartner() {
+        for (flags in 0 until 1024) for (index in -1..10) {
+            val cleared = when (index) { 0 -> 2; 1 -> 1; 2 -> 8; 3 -> 4; else -> 0 }
+            val next = if (index in 0..9) flags xor (1 shl index) else flags
+            assertEquals(next and cleared.inv(), mangaToggle(flags, index))
+        }
+    }
+
+    @Test
+    fun speechStartsAtTheCapturedOffsetAndKeepsLaterParagraphsIntact() {
+        val queue = listOf("跳过", "段落😀末尾", "下一段")
+        assertEquals(listOf("😀末尾", "下一段"), queue.speechParts(1, 2).toList())
+        assertEquals(listOf("", "下一段"), queue.speechParts(1, Int.MAX_VALUE).toList())
+        assertEquals(listOf("下一段"), queue.speechParts(2, -1).toList())
+        assertTrue(queue.speechParts(queue.size, 0).none())
     }
 
     @Test

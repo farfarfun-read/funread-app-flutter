@@ -34,8 +34,6 @@ import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ColorUtils
-import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.find
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.isTv
@@ -65,13 +63,7 @@ abstract class BaseReadBookActivity :
             }
         }
     private val selectBookFolderResult = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            ReadBook.book?.let { book ->
-                FileDoc.fromUri(uri, true).find(book.originName)?.let { doc ->
-                    viewModel.loadChapterList(book.copy(bookUrl = doc.toString()))
-                } ?: ReadBook.upMsg("找不到文件")
-            }
-        } ?: ReadBook.upMsg("没有权限访问")
+        viewModel.resumeAuthorizedBook(it.uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +83,7 @@ abstract class BaseReadBookActivity :
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.navigationBar.setBackgroundColor(bottomBackground)
         viewModel.permissionDenialLiveData.observe(this) {
+            if (it == null || !viewModel.beginAuthorization(it)) return@observe
             selectBookFolderResult.launch {
                 mode = HandleFileContract.DIR_SYS
                 title = "选择书籍所在文件夹"

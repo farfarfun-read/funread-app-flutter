@@ -120,6 +120,61 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaKey(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechControl(
+    _env: JNIEnv,
+    _object: JObject,
+    running: jboolean,
+    paused: jboolean,
+    scroll: jboolean,
+    moved: jboolean,
+) -> jint {
+    speech_control(running != 0, paused != 0, scroll != 0, moved != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_playbackKey(
+    _env: JNIEnv,
+    _object: JObject,
+    action: jint,
+    key: jint,
+    repeat: jint,
+    chapters: jboolean,
+    audio: jboolean,
+) -> jint {
+    playback_key(action, key, repeat, chapters != 0, audio != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_audioSeek(
+    _env: JNIEnv,
+    _object: JObject,
+    position: jni::sys::jlong,
+    duration: jint,
+    fallback: jint,
+) -> jint {
+    audio_seek(position, duration, fallback)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_playbackMinutes(
+    _env: JNIEnv,
+    _object: JObject,
+    value: jint,
+) -> jint {
+    playback_minutes(value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_playbackRate(
+    _env: JNIEnv,
+    _object: JObject,
+    current: jni::sys::jfloat,
+    delta: jni::sys::jfloat,
+) -> jni::sys::jfloat {
+    playback_rate(current, delta)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mediaButton(
     _env: JNIEnv,
     _object: JObject,

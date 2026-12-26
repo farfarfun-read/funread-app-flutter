@@ -20,12 +20,10 @@ class WelcomeContent : ReaderPane("welcome") {
     override fun getTransparencyMode() = TransparencyMode.transparent
     override fun shouldAttachEngineToActivity() = false
     override val labels = mapOf("title" to R.string.app_name, "welcome" to R.string.welcome)
-    override fun settings() = buildMap<String, Any> {
-        put("showText", requireArguments().getBoolean("text"))
-        if (requireArguments().getBoolean("icon")) {
-            put("icon", resources.openRawResource(R.drawable.image_funread).use { it.readBytes() })
-        }
-    }
+    override fun settings() = mapOf(
+        "showText" to requireArguments().getBoolean("text"),
+        "showIcon" to requireArguments().getBoolean("icon")
+    )
 
     override suspend fun handle(call: MethodCall) = Unit
 }

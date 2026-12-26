@@ -2,7 +2,7 @@ package com.farfarfun.funread.data.entities
 
 import com.farfarfun.funread.model.editGroups
 import androidx.room.DatabaseView
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.editedBookSource
 
 
 interface SortableBookSource {
@@ -63,7 +63,7 @@ data class BookSourcePart(
     }
 
     fun getBookSource(): BookSource? {
-        return appDb.bookSourceDao.getBookSource(bookSourceUrl)
+        return editedBookSource(bookSourceUrl)
     }
 
     fun addGroup(groups: String) {

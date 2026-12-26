@@ -18,7 +18,12 @@ import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.api.WebFile
 import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.api.downloadOptions
+import com.farfarfun.funread.api.sameSearchSource
+import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.api.saveDownload
+import com.farfarfun.funread.api.acceptUpload
+import com.farfarfun.funread.api.uploadLocalBook
+import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.api.archiveBooks
 import com.farfarfun.funread.api.importArchiveEntry
 import kotlinx.coroutines.launch
@@ -30,6 +35,7 @@ import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.constant.AppPattern.FileKind
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.api.replaceDetailChapters
 import com.farfarfun.funread.api.saveShelfCover
@@ -48,8 +54,9 @@ import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
+import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.CoroutineScope
@@ -59,13 +66,22 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val bookData = MutableLiveData<Book>()
     val chapterListData = MutableLiveData<List<BookChapter>>()
     private val downloads = SourceRequests()
+    @Volatile
     internal var webFiles = emptyList<WebFile>()
         private set
     var inBookshelf = false
+    @Volatile
     var bookSource: BookSource? = null
     private var changeSourceCoroutine: Coroutine<*>? = null
     val waitDialogData = MutableLiveData<Boolean>()
-    val actionLive = MutableLiveData<String>()
+    internal class Download(val target: Book, val source: BookSource, val option: WebFile, val read: Boolean) {
+        val original = target.copy()
+    }
+    internal class DownloadResult(
+        val request: Download, val book: Book? = null, val file: FileDoc? = null, val entries: List<String>? = null
+    )
+    internal val downloadResult = MutableLiveData<DownloadResult?>()
+    private var waitingForFolder: Download? = null
 
     fun initData(intent: Intent) {
         executeLazy {
@@ -257,60 +273,104 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    internal fun downloadFile(file: WebFile, imported: ((Book) -> Unit)? = null, saved: ((Uri) -> Unit)? = null) {
-        val source = bookSource ?: return
-        val target = bookData.value ?: return
-        if (file !in webFiles || target.origin != source.bookSourceUrl) return
-        execute {
-            waitDialogData.postValue(true)
-            target.saveDownload(file, source)
-        }.onSuccess { (uri, local) ->
-            if (target !== bookData.value || source !== bookSource) return@onSuccess
-            if (local != null) {
-                val book = changeToLocalBook(local)
-                imported?.invoke(book)
-            } else saved?.invoke(uri)
+    internal var uploading = false
+        private set
+
+    internal fun uploadBook(book: Book) {
+        if (bookData.value !== book || !book.isLocal || waitDialogData.value == true) return
+        val previous = book.copy(readConfig = book.readConfig?.copy())
+        uploading = true
+        waitDialogData.value = true
+        executeLazy {
+            val dav = checkNotNull(AppWebDav.defaultBookWebDav) { "未配置 WebDAV" }
+            dav.uploadLocalBook(previous) {
+                check(bookData.value === book && book.sameSourceBook(previous) &&
+                    AppWebDav.defaultBookWebDav === dav) { "书籍或服务器已变更" }
+            }
+        }.onSuccess { saved ->
+            for (active in listOf(book, ReadBook.book, ReadManga.book)) {
+                if (active != null && active.sameSourceBook(previous)) active.acceptUpload(saved)
+            }
+            if (bookData.value === book) bookData.value = book
         }.onError {
-            when (it) {
-                is NoBooksDirException -> actionLive.postValue("selectBooksDir")
-                else -> {
-                    AppLog.put("ImportWebFileError\n${it.localizedMessage}", it)
-                    context.toastOnUi("ImportWebFileError\n${it.localizedMessage}")
-                    webFiles = webFiles - file
+            if (bookData.value === book) context.toastOnUi(it.localizedMessage)
+        }.onFinally {
+            uploading = false
+            waitDialogData.value = false
+        }.start()
+    }
+
+    private fun current(request: Download) =
+        bookData.value === request.target && bookSource === request.source && request.option in webFiles &&
+            request.target.sameSourceBook(request.original) && request.option.bookUrl == request.original.bookUrl &&
+            request.source.bookSourceUrl == request.original.origin
+
+    internal fun downloadFile(file: WebFile, read: Boolean) {
+        val request = Download(bookData.value ?: return, bookSource ?: return, file, read)
+        if (waitingForFolder != null && waitingForFolder?.let(::current) == true) return
+        waitingForFolder = null
+        runDownload(request)
+    }
+
+    internal fun resumeDownload(folder: Uri?) {
+        val request = waitingForFolder ?: return
+        waitingForFolder = null
+        if (folder == null || !current(request)) return
+        AppConfig.defaultBookTreeUri = folder.toString()
+        runDownload(request, retried = true)
+    }
+
+    internal fun importArchiveBook(result: DownloadResult, entry: String) {
+        if (entry !in result.entries.orEmpty() || result.file == null) return
+        runDownload(result.request, archive = result.file, entry = entry)
+    }
+
+    private fun runDownload(request: Download, retried: Boolean = false, archive: FileDoc? = null, entry: String? = null) {
+        if (waitDialogData.value == true || !current(request)) return
+        waitDialogData.value = true
+        executeLazy {
+            if (archive != null && entry != null) {
+                val local = importArchiveEntry(archive, entry, request.original, coroutineContext) {
+                    check(current(request) && editedBookSource(request.original.origin)?.sameSearchSource(request.source) == true) {
+                        "书籍或书源已变更，请重新打开"
+                    }
+                }
+                DownloadResult(request, book = local)
+            } else {
+                val (uri, local) = request.target.saveDownload(request.option, request.source) {
+                    check(current(request)) { "书籍已变更" }
+                }
+                if (local != null) DownloadResult(request, book = local)
+                else {
+                    val file = FileDoc.fromUri(uri, false)
+                    val entries = if (request.option.kind == FileKind.ARCHIVE)
+                        archiveBooks(file) else null
+                    DownloadResult(request, file = file, entries = entries)
                 }
             }
-        }.onFinally {
-            waitDialogData.postValue(false)
-        }
+        }.onSuccess { result ->
+            waitDialogData.value = false
+            if (!current(request)) return@onSuccess
+            result.book?.let { changeToLocalBook(it) }
+            downloadResult.value = result
+        }.onError {
+            waitDialogData.value = false
+            if (!current(request)) return@onError
+            if (!retried && archive == null && (it is NoBooksDirException || it is SecurityException)) {
+                waitingForFolder = request
+                downloadResult.value = DownloadResult(request)
+            } else {
+                AppLog.put("ImportWebFileError\n${it.localizedMessage}", it)
+                context.toastOnUi("ImportWebFileError\n${it.localizedMessage}")
+            }
+        }.start()
     }
 
-    fun getArchiveFilesName(archiveFileUri: Uri, onSuccess: (List<String>) -> Unit) {
-        execute {
-            archiveBooks(archiveFileUri)
-        }.onError {
-            AppLog.put("getArchiveEntriesName Error:\n${it.localizedMessage}", it)
-            context.toastOnUi("getArchiveEntriesName Error:\n${it.localizedMessage}")
-        }.onSuccess {
-            onSuccess.invoke(it)
-        }
-    }
-
-    fun importArchiveBook(
-        archiveFileUri: Uri,
-        archiveEntryName: String,
-        success: ((Book) -> Unit)? = null
-    ) {
-        val target = bookData.value ?: return
-        execute {
-            importArchiveEntry(archiveFileUri, archiveEntryName, target)
-        }.onSuccess {
-            if (bookData.value !== target) return@onSuccess
-            val book = changeToLocalBook(it)
-            success?.invoke(book)
-        }.onError {
-            AppLog.put("importArchiveBook Error:\n${it.localizedMessage}", it)
-            context.toastOnUi("importArchiveBook Error:\n${it.localizedMessage}")
-        }
+    internal fun consumeDownload(result: DownloadResult): Boolean {
+        if (downloadResult.value !== result) return false
+        downloadResult.value = null
+        return if (result.book == null) current(result.request)
+            else bookData.value?.sameSourceBook(result.book) == true
     }
 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
@@ -421,12 +481,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }.onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
-    private fun changeToLocalBook(localBook: Book): Book {
-        return LocalBook.mergeBook(localBook, bookData.value).let {
-            bookData.postValue(it)
-            loadChapter(it)
-            inBookshelf = true
-            it
-        }
+    private fun changeToLocalBook(localBook: Book) {
+        inBookshelf = true
+        bookSource = null
+        webFiles = emptyList()
+        bookData.value = localBook
+        loadChapter(localBook)
     }
 }

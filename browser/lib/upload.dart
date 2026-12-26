@@ -169,6 +169,7 @@ class _UploadBooksState extends State<UploadBooks> {
     final done = tasks.where((t) => t.success == true).length;
     final failed = tasks.where((t) => t.success == false).length;
     final pending = tasks.length - done - failed;
+    final canClear = done + failed > 0;
     final summary = tasks.isEmpty ? '等待选择文件' : [
       '共 ${tasks.length} 项', '成功 $done', if (failed > 0) '失败 $failed', if (pending > 0) '进行中/等待 $pending',
     ].join(' · ');
@@ -244,12 +245,15 @@ class _UploadBooksState extends State<UploadBooks> {
                       textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                       minimumSize: const Size(122, 40), visualDensity: VisualDensity.standard,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('选择书籍文件')),
-                    Opacity(opacity: done + failed == 0 ? .45 : 1, child: OutlinedButton(onPressed: done + failed == 0 ? null
-                      : () => setState(() => tasks.removeWhere((t) => t.success != null)),
-                      style: OutlinedButton.styleFrom(side: BorderSide(color: border), foregroundColor: ink,
-                        disabledForegroundColor: ink, textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                        backgroundColor: subtle, shape: shape, minimumSize: const Size(108, 40),
-                        visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Text('清空已完成'))),
+                    // A disabled button must still consume taps inside the clickable drop zone.
+                    GestureDetector(excludeFromSemantics: true, onTap: canClear ? null : () {},
+                      child: Opacity(opacity: canClear ? 1 : .45, child: OutlinedButton(
+                        onPressed: canClear ? () => setState(() => tasks.removeWhere((t) => t.success != null)) : null,
+                        style: OutlinedButton.styleFrom(side: BorderSide(color: border), foregroundColor: ink,
+                          disabledForegroundColor: ink, textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                          backgroundColor: subtle, shape: shape, minimumSize: const Size(108, 40),
+                          visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        child: const Text('清空已完成')))),
                   ]),
                 ])),
               ))))),

@@ -165,6 +165,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRows(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaToggle(
+    _env: JNIEnv,
+    _object: JObject,
+    flags: jint,
+    option: jint,
+) -> jint {
+    toggle(flags, option)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaMotion(
     env: JNIEnv,
     _object: JObject,

@@ -53,13 +53,14 @@ internal suspend fun openManga(url: String?): MangaBook {
     val rows = WebBook.getChapterListAwait(source, draft, true).getOrThrow()
     currentCoroutineContext().ensureActive()
     check(draft.isImage && rows.isNotEmpty()) { "无效的漫画目录" }
+    check(editedBookSource(book.origin).sameContentSource(source)) { "漫画书源已变更" }
     replaceDetailChapters(book, draft, rows, onlyIfEmpty = true)
     return MangaBook(draft, source, rows.size)
 }
 
 internal fun refreshMangaChapter(book: Book, index: Int, key: String?) {
     val chapter = checkNotNull(readerChapter(book.bookUrl, index)) { "章节已删除" }
-    check(key == null || chapter.url == key) { "目录已变更" }
+    check(book.isImage && (key == null || chapter.url == key) && currentMediaChapter(book, null, chapter)) { "目录已变更" }
     BookHelp.delContent(book, chapter)
 }
 
@@ -105,12 +106,15 @@ internal class MangaDownloads {
                 val chapter = checkNotNull(readerChapter(book.bookUrl, index)) { "目录已变更" }
                 val content = BookHelp.getContent(book, chapter) ?: run {
                     val origin = checkNotNull(source?.takeIf { it.bookSourceUrl == book.origin }) { "加载内容失败 没有书源" }
-                    suspend fun fetch() = withContentVariables(origin, book, chapter) {
-                        WebBook.getContentAwait(origin, book, chapter, needSave = false)
+                    suspend fun fetch(): String {
+                        check(book.isImage && currentMediaChapter(book, origin, chapter)) { "漫画书源或目录已变更" }
+                        return withContentVariables(origin, book, chapter) {
+                            WebBook.getContentAwait(origin, book, chapter, needSave = false)
+                        }
                     }
                     val body = if (prefetch) permits.withPermit { fetch() } else fetch()
                     ensureActive()
-                    check(readerChapter(book.bookUrl, index)?.url == chapter.url) { "目录已变更" }
+                    check(currentMediaChapter(book, origin, chapter)) { "漫画书源或目录已变更" }
                     if (!origin.getContentRule().content.isNullOrEmpty() && !chapter.isVolumePlaceholder()) {
                         BookHelp.saveContent(origin, book, chapter, body)
                     }
@@ -124,7 +128,7 @@ internal class MangaDownloads {
                 if (destination == MangaLoad.Ignore) return@launch
                 val loaded = if (destination == MangaLoad.Empty) null else mangaChapter(chapter, content, total)
                 ensureActive()
-                check(readerChapter(book.bookUrl, index)?.url == chapter.url) { "目录已变更" }
+                check(book.isImage && currentMediaChapter(book, null, chapter)) { "目录已变更" }
                 withContext(Main) {
                     val target = mangaLoad(current(), index, chapter.isVolume, content.length, loaded?.imageCount ?: 0)
                     publish(target, loaded, if (target == MangaLoad.Empty) "正文内容为空" else "正文没有图片")

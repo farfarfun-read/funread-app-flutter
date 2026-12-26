@@ -3,6 +3,10 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.help.pendingProgress
+import com.farfarfun.funread.lib.webdav.WebDavFile
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.book.ContentProcessor
@@ -98,5 +102,20 @@ internal fun Book.saveReaderOptions() {
                 }
             }
         }.onFailure { AppLog.put("保存本书设置失败", it) }
+    }
+}
+
+internal suspend fun syncPendingProgress(files: List<WebDavFile>, get: suspend (Book) -> BookProgress?) {
+    for (book in pendingProgress(files, appDb.bookDao.all)) {
+        currentCoroutineContext().ensureActive()
+        val progress = try {
+            get(book)
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            AppLog.put("获取书籍进度失败\n${error.localizedMessage}", error)
+            continue
+        } ?: continue
+        currentCoroutineContext().ensureActive()
+        book.applyDownloadedProgress(progress)
     }
 }
