@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
 
@@ -237,11 +238,11 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     internal suspend fun fallback(bookType: Int?) =
         catalog.fallback(synchronized(searchBooks) { searchBooks.toList() }, bookType)
 
-    fun setBookScore(searchBook: SearchBook, score: Int) {
-        execute {
-            searchBook.scoreCandidate(score)
-            changed()
-        }
+    private val votes = IO.limitedParallelism(1)
+
+    suspend fun setBookScore(searchBook: SearchBook, score: Int) {
+        withContext(votes) { searchBook.scoreCandidate(score) }
+        changed()
     }
 
     fun getBookScore(searchBook: SearchBook): Int {

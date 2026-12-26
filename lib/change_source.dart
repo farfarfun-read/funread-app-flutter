@@ -93,6 +93,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  void _vote(Map row, int value) {
+    final index = _rows.indexWhere((item) => item['url'] == row['url'] && item['source'] == row['source']);
+    if (index < 0) return;
+    final current = _rows[index];
+    _act(current, 'score', current['score'] == value ? 0 : value);
+  }
+
   Future<void> _act(Map row, String action, [int? score]) async {
     final previous = row['score'];
     if (score != null) setState(() => row['score'] = score);
@@ -264,7 +271,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       style: TextStyle(color: primary ? text : secondary, fontSize: 14, height: 1.35));
     Widget rate(int value, String label, String light, String active) => Expanded(child: Semantics(
       button: true, selected: score == value, label: config['labels'][label],
-      child: InkWell(onTap: () => _act(row, 'score', score == value ? 0 : value),
+      child: InkWell(onTap: () => _vote(row, value),
         child: Center(child: Transform.flip(flipY: value < 0, child: Image.memory(config['praise'],
           color: Color(config[score == 0 ? light : active]), width: 20, height: 20)))),
     ));

@@ -428,6 +428,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitColumn(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectedText(
+    env: JNIEnv,
+    _object: JObject,
+    layout: JIntArray,
+    text: JCharArray,
+) -> jni::sys::jcharArray {
+    crate::content::try_transform(env, text, |env, units| {
+        crate::api::selection::selected_text(&crate::ints(env, &layout)?, units)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActions(
     env: JNIEnv,
     _object: JObject,

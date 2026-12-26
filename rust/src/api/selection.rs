@@ -133,6 +133,64 @@ pub(crate) fn word_selection(columns: &[i32], ends: &[i32], hit: [i32; 2]) -> Op
     None
 }
 
+type Position = (i32, i32, i32);
+
+fn selection_flag(start: Position, end: Position, pos: Position, length: i32) -> u8 {
+    let (page, row, column) = pos;
+    let size = if length < 0 { !length } else { length };
+    let last = column + 1 == size;
+    if (page, row) == (start.0, start.1) && column < start.2 {
+        u8::from(last && start.2 == size) * 2
+    } else if (page, row) == (end.0, end.1) && column > end.2 {
+        u8::from(column == 0 && end.2 == -1) * 2
+    } else if start <= pos && pos <= end {
+        1 + u8::from(length < 0 && last && pos != end) * 2
+    } else {
+        0
+    }
+}
+
+// The stream starts with both cursors. Each page gives a row count, then rows
+// with a signed column count (complement for paragraph ends) and UTF-16 widths.
+pub(crate) fn selected_text(mut layout: &[i32], mut text: &[u16]) -> Option<Vec<u16>> {
+    let (&[sp, sl, sc, ep, el, ec], rest) = layout.split_first_chunk::<6>()?;
+    if !(0..=2).contains(&sp) || !(0..=2).contains(&ep) {
+        return None;
+    }
+    layout = rest;
+    let mut out = Vec::new();
+    for page in sp..=ep {
+        let (&rows, mut tail) = layout.split_first()?;
+        for row in 0..usize::try_from(rows).ok()? {
+            let (&len, data) = tail.split_first()?;
+            let size = if len < 0 { !len } else { len };
+            let (widths, after) = data.split_at_checked(size as usize)?;
+            tail = after;
+            for (column, &width) in widths.iter().enumerate() {
+                if width == -1 {
+                    continue;
+                } // Image columns carry no text or line break.
+                let (value, rest) = text.split_at_checked(usize::try_from(width).ok()?)?;
+                text = rest;
+                let flag = selection_flag(
+                    (sp, sl, sc),
+                    (ep, el, ec),
+                    (page, row as i32, column as i32),
+                    len,
+                );
+                if flag & 1 != 0 {
+                    out.extend_from_slice(value);
+                }
+                if flag & 2 != 0 {
+                    out.push(10);
+                }
+            }
+        }
+        layout = tail;
+    }
+    (text.is_empty() && layout.is_empty()).then_some(out)
+}
+
 pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
     let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
         return None;
@@ -145,18 +203,7 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
         let size = if length < 0 { !length } else { length };
         // One bit includes the text, the other adds a newline after this column.
         for column in 0..size {
-            let pos = (*page, row, column);
-            let last = column + 1 == size;
-            let action = if (*page, row) == (*sp, *sl) && column < *sc {
-                u8::from(last && *sc == size) * 2
-            } else if (*page, row) == (*ep, *el) && column > *ec {
-                u8::from(column == 0 && *ec == -1) * 2
-            } else if start <= pos && pos <= end {
-                1 + u8::from(length < 0 && last && pos != end) * 2
-            } else {
-                0
-            };
-            actions.push(action);
+            actions.push(selection_flag(start, end, (*page, row, column), length));
         }
     }
     Some(actions)
@@ -229,6 +276,19 @@ mod tests {
         assert_eq!(hit_column(&bounds, 4.0, false), -1);
         assert_eq!(hit_column(&bounds, 4.0, true), 2);
         assert_eq!(hit_column(&bounds, 4.5, true), 1);
+    }
+
+    #[test]
+    fn extract_selection_across_pages_skips_images_and_preserves_utf16() {
+        let layout = [0, 0, 1, 1, 0, 0, 1, !3, 1, -1, 2, 1, 2, 1, 1];
+        let units = [65, 0xd83d, 0xde00, 0xd800, 66];
+        assert_eq!(
+            selected_text(&layout, &units).unwrap(),
+            [0xd83d, 0xde00, 10, 0xd800]
+        );
+        assert_eq!(selected_text(&layout, &units[..4]), None);
+        assert_eq!(selected_text(&layout[..13], &units), None);
+        assert_eq!(selected_text(&[1, 0, 0, 0, 1, 2], &[]), Some(vec![]));
     }
 
     #[test]

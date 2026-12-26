@@ -70,12 +70,12 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
       height: size.height * x + size.width * y);
   }
 
-  void _animate(Offset center, double scale, double degrees) {
+  void _animate(Offset center, double scale, double degrees, {bool zoomAtTap = false}) {
     final start = _center, zoom = _scale, angle = _degrees;
     final rect = _bounds(center, scale, degrees);
     double settle(double point, double start, double end, double extent, double source) {
       if (end - start <= extent) return extent / 2;
-      if (degrees != 0) return point - photoOffset(start, end, extent);
+      if (zoomAtTap || degrees != 0) return point - photoOffset(start, end, extent);
       return photoLeft(point, source, extent, _fit, scale) + (end - start) / 2;
     }
     final end = Offset(
@@ -94,7 +94,7 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
   void _zoom() {
     final next = _scale > 1 ? 1.0 : 2.5;
     final focus = next == 1 ? _view.center(Offset.zero) : _tap;
-    _animate(focus + (_center - focus) * (next / _scale), next, _degrees);
+    _animate(focus + (_center - focus) * (next / _scale), next, _degrees, zoomAtTap: true);
   }
 
   void _start(PointerDownEvent event) {

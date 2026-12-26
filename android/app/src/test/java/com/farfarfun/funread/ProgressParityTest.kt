@@ -537,6 +537,16 @@ class ProgressParityTest {
             val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
                 end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
             val flags = PageSelection.selectionActions(input)
+            val source = "A😀雪\uD800z".toCharArray()
+            val metadata = intArrayOf(start.relativePagePos, start.lineIndex, start.columnIndex,
+                end.relativePagePos, end.lineIndex, end.columnIndex)
+            val pages = start.relativePagePos..end.relativePagePos
+            val layout = pages.fold(metadata) { fields, page ->
+                if (page == 1) fields + intArrayOf(4, 0, 2.inv(), 1, 2, 3, -1, 1, 1, 1.inv(), 1)
+                else fields + 0
+            }
+            val expected = StringBuilder()
+            val values = listOf("A", "😀", null, "雪", "\uD800", "z")
             var i = 0
             sizes.forEachIndexed { row, size ->
                 repeat(size) { c ->
@@ -549,12 +559,18 @@ class ProgressParityTest {
                         to == 1 -> end.columnIndex == -1 && c == 0
                         else -> selected && row % 2 == 1 && c == size - 1 && to != 0
                     }
+                    if (1 in pages) values[i]?.let { value ->
+                        if (selected) expected.append(value)
+                        if (newline) expected.append('\n')
+                    }
                     val action = flags[i++].toInt()
                     assertEquals(selected, action and 1 != 0)
                     assertEquals(newline, action and 2 != 0)
                 }
             }
             assertEquals(i, flags.size)
+            val actual = NativeCore.selectedText(layout, if (1 in pages) source else charArrayOf())
+            assertEquals(expected.toString(), checkNotNull(actual).concatToString())
         }
     }
 

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.read
 
-import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.NativeCore
@@ -15,8 +14,7 @@ class TextActionMenu(private val host: ReadBookActivity, callBack: TextActionCal
 
     fun dismiss() = menu.dismissPopup(image = false)
 
-    @Suppress("UNUSED_PARAMETER")
-    fun show(view: View, windowHeight: Int, startX: Int, startTopY: Int, startBottomY: Int, endX: Int, endBottomY: Int) {
+    fun show(startX: Int, startTopY: Int, startBottomY: Int, endX: Int, endBottomY: Int) {
         val anchor = NativeCore.selectionAnchor(expanded, startTopY, startBottomY, endBottomY)
         val items = actions.menuItems
         menu.showPopup(

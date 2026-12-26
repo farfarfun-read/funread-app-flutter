@@ -128,11 +128,25 @@ void main() {
       expect(find.semantics.byLabel(label).evaluate(), hasLength(1));
     }
     expect(calls.last.method, 'numbers');
-    frame['handles'] = [[0, 24.0, 40.0, 48, 48], [1, 96.0, 40.0, 48, 48]];
+    frame['handles'] = [[0, 24.0, 40.0, 48, 48, '开始'], [1, 96.0, 40.0, 48, 48, '结束']];
     await send();
     expect(painted, paints
       ..path(color: const Color(0xff990000))
       ..path(color: const Color(0xff990000)));
+    expect(find.semantics.byLabel('开始').evaluate(), hasLength(1));
+    expect(find.semantics.byLabel('结束').evaluate(), hasLength(1));
+    final ratio = tester.view.devicePixelRatio;
+    final drag = await tester.startGesture(const Offset(48, 64) / ratio);
+    await drag.moveTo(const Offset(120, 70) / ratio);
+    await drag.up();
+    await tester.pump();
+    final cursor = calls.where((c) => c.method.startsWith('cursor')).toList();
+    expect(cursor.map((c) => c.method), ['cursorDown', 'cursorMove', 'cursorUp']);
+    expect(cursor[1].arguments, [0, 120.0, 70.0]);
+    final endDrag = await tester.startGesture(const Offset(120, 64) / ratio);
+    await endDrag.cancel();
+    await tester.pump();
+    expect(calls.last.method, 'cursorCancel');
     frame['handles'] = [];
     await send();
     expect(painted, isNot(paints..path()));
@@ -152,9 +166,31 @@ void main() {
     expect(painted, paints
       ..rect(color: const Color(0xff998877))
       ..rect(color: const Color(0xffeeeeee)));
+    Future<void> turn(Map data) async {
+      await messenger.handlePlatformMessage(channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('turn', data)), (_) {});
+      await tester.pump();
+    }
+    final cover = {...frame['turn'] as Map, 'release': [1, 150, 180, 50, -260, 0, 220.0]};
+    final curl = {'forward': true, 'width': 300, 'corner': [300, 0], 'x': 180.0, 'y': 50.0,
+      'release': [2, 150, 180, 50, -480, -49, 220.0]};
+    await turn(cover);
+    await tester.pump(const Duration(milliseconds: 50));
+    await turn(curl);
+    await tester.pump(const Duration(milliseconds: 100));
+    await turn(curl);
+    await tester.pump(const Duration(milliseconds: 60));
+    await turn(curl);
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2]);
+    await turn({...cover, 'release': [3, 100, 180, 50, 40, 0, 220.0]});
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2, 3]);
+    await turn({...cover, 'release': [4, 100, 180, 50, -260, 0, 220.0]});
     await messenger.handlePlatformMessage(channel.name,
       const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', {'reveal': 80})), (_) {});
     await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'settled').map((c) => c.arguments), [2, 3]);
     expect(painted, paints
       ..rect(color: const Color(0xffeeeeee))
       ..rect(color: const Color(0xff998877))

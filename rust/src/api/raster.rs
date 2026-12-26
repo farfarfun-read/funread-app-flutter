@@ -99,7 +99,7 @@ mod tests {
         let src = [[0, 0, 0, 0], [100, 80, 20, 200]];
         let mut dst = [[0; 4]; 9];
         resize(&src, 2, &mut dst, 3);
-        for row in dst.chunks_exact(3) {
+        for row in dst.as_chunks::<3>().0 {
             assert_eq!(row[0], [0; 4]);
             assert_eq!(row[1], [50, 40, 10, 100]);
             assert!(row[2][3] > 200);

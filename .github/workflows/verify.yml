@@ -79,14 +79,14 @@ jobs:
         if: ${{ !inputs.refresh_packages }}
         uses: actions/cache@v5
         with:
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}-ndk28.2.13676358
+          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}-ndk28.2.13676358
           restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-
+            cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             rust/target
-            .dart_tool/hooks_runner/**/out/target
+            .dart_tool/hooks_runner/shared/funread_app_flutter/build/*/target
             !**/target/**/incremental
             !**/target/**/libfunread_core*
             !**/target/**/funread_core-*
@@ -175,7 +175,6 @@ jobs:
         id: build
         working-directory: android
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
           LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/debug
         run: |
           set -o pipefail
@@ -194,7 +193,7 @@ jobs:
         id: packaged
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
         run: |
-          find rust/target .dart_tool -name libfunread_core.so -print
+          find .dart_tool/hooks_runner -name libfunread_core.so -print
           shopt -s nullglob
           apks=(build/app/outputs/apk/app/debug/*.apk)
           [[ ${#apks[@]} == 1 ]]

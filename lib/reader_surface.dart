@@ -17,7 +17,7 @@ class ReaderSurface extends StatefulWidget {
   State<ReaderSurface> createState() => _ReaderSurfaceState();
 }
 
-class _ReaderSurfaceState extends State<ReaderSurface> {
+class _ReaderSurfaceState extends State<ReaderSurface> with SingleTickerProviderStateMixin {
   static const _channel = MethodChannel('funread/readerSurface');
   Map? _frame;
   int _font = 0;
@@ -27,6 +27,24 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   bool _painted = false;
   bool _loadingNumbers = false;
   bool _showingNotice = false;
+
+  late final _release = AnimationController(vsync: this);
+  int? _turnId;
+
+  void _syncRelease(Map? turn) {
+    final release = turn?['release'] as List?;
+    final id = release?.first as int?;
+    if (id == _turnId) return;
+    _turnId = id;
+    _release.stop();
+    if (release == null) return;
+    _release.duration = Duration(milliseconds: release[1]);
+    unawaited(_release.forward(from: 0).then((_) {
+      if (mounted && _turnId == id) {
+        unawaited(_channel.invokeMethod<void>('settled', id));
+      }
+    }));
+  }
 
   Future<void> _loadNumbers() async {
     _loadingNumbers = true;
@@ -101,11 +119,13 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
         return null;
       }
       if (call.method == 'turn' && _frame != null) {
+        _syncRelease(call.arguments as Map?);
         setState(() => _frame = {..._frame!, 'turn': call.arguments});
         return null;
       }
       if (call.method != 'frame') return null;
       final data = call.arguments as Map;
+      if ((data['handles'] as List?)?.isEmpty == true) _drag = null;
       final decor = data['decor'] as Map?;
       if (decor != null && !_loadingNumbers && (decor['slots'] as List).any((s) => s['battery'] == true)) {
         unawaited(_loadNumbers());
@@ -122,6 +142,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
         });
       }
       final font = data['font'] as int;
+      _syncRelease(data['turn'] as Map?);
       setState(() => _frame = data);
       if (font == _font) return null;
       _font = font;
@@ -145,13 +166,48 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _release.dispose();
     _syncImages(const []);
     super.dispose();
+  }
+
+  int? _drag;
+
+  Widget _handle(List handle, double scale) {
+    void finish(PointerEvent event) {
+      if (_drag != event.pointer) return;
+      _drag = null;
+      _channel.invokeMethod<void>(event is PointerUpEvent ? 'cursorUp' : 'cursorCancel');
+    }
+
+    return Positioned(
+      key: ValueKey(handle[0]),
+      left: handle[1] / scale, top: handle[2] / scale,
+      width: handle[3] / scale, height: handle[4] / scale,
+      child: Semantics(
+        label: handle[5], container: true,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) {
+            if (_drag != null) return;
+            _drag = event.pointer;
+            _channel.invokeMethod<void>('cursorDown');
+          },
+          onPointerMove: (event) {
+            if (_drag != event.pointer) return;
+            final point = event.position * scale;
+            _channel.invokeMethod<void>('cursorMove', [handle[0], point.dx, point.dy]);
+          },
+          onPointerUp: finish, onPointerCancel: finish,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final data = _frame;
+    final scale = MediaQuery.devicePixelRatioOf(context);
 
     final family = _family ?? switch (data?['system']) {
       1 => 'serif', 2 => 'monospace', _ => 'sans-serif',
@@ -160,15 +216,19 @@ class _ReaderSurfaceState extends State<ReaderSurface> {
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
       body: data == null ? const SizedBox.expand() : CustomPaint(
-        painter: ReaderTextPainter(data, family, MediaQuery.devicePixelRatioOf(context), _images, _imageRevision),
-        child: const SizedBox.expand(),
+        painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release),
+        child: Stack(fit: StackFit.expand, children: [
+          for (final handle in data['handles'] ?? const []) _handle(handle, scale),
+        ]),
       ),
     );
   }
 }
 
 class ReaderTextPainter extends CustomPainter {
-  const ReaderTextPainter(this.data, this.family, this.scale, this.images, this.imageRevision);
+  ReaderTextPainter(this.data, this.family, this.scale, this.images, this.imageRevision, this.release)
+      : super(repaint: release);
+  final Animation<double> release;
   final Map data;
   final String family;
   final double scale;
@@ -203,10 +263,20 @@ class ReaderTextPainter extends CustomPainter {
 
   void _paintTurn(Canvas canvas, Size size) {
     final neighbor = data['neighbor'] as Map?;
-    final turn = data['turn'] as Map?;
+    var turn = data['turn'] as Map?;
     if (neighbor == null || turn == null || turn.isEmpty) {
       _paintPage(canvas, size, data, 0);
       return;
+    }
+    final motion = turn['release'] as List?;
+    if (motion != null) {
+      final t = const Cubic(.22, 1, .36, 1).transform(release.value);
+      double position(int axis) =>
+          (motion[axis] as int).toDouble() + ((motion[axis + 2] as int) * t + .5).floor();
+      final x = position(2);
+      turn = turn['corner'] != null
+          ? {...turn, 'x': x, 'y': position(3)}
+          : {...turn, 'offset': x - (motion[6] as num)};
     }
     if (turn['corner'] != null) {
       paintReaderCurl(canvas, size, scale, turn, Color(data['decor']['paper']),

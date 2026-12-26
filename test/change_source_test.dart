@@ -51,6 +51,12 @@ void main() {
       await tester.tap(find.text('Source 1'));
       expect(calls.last.method, 'select');
       expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
+      // Two accessibility activations may arrive before the next frame.
+      final like = find.bySemanticsLabel('like').first;
+      await tester.tap(like);
+      await tester.tap(like);
+      expect(calls.reversed.take(2).map((call) => call.arguments['score']), [0, 1]);
+      await tester.pumpAndSettle();
       for (final score in [1, 0, -1]) {
         await tester.tap(find.bySemanticsLabel(score < 0 ? 'dislike' : 'like').first);
         await tester.pumpAndSettle();

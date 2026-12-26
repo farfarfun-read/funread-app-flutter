@@ -8,13 +8,11 @@ import android.view.ViewTreeObserver
 import android.graphics.Bitmap
 import java.io.ByteArrayOutputStream
 import java.util.IdentityHashMap
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.TextPaint
 import android.view.View
-import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.ui.book.read.page.drawStyle
@@ -22,14 +20,12 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.ReadBook
+import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
-import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.LinearPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
-import com.farfarfun.funread.ui.book.read.page.ContentTextView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -53,7 +49,6 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
     private var reader: ReadView? = null
-    private var handles = emptyList<View>()
     private var beforeDraw: ViewTreeObserver.OnPreDrawListener? = null
     private var background: Bitmap? = null
     private var backgroundId = 0
@@ -70,11 +65,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val reader = checkNotNull(requireActivity().findViewById<ReadView>(R.id.read_view))
-        val text = reader.curPage.contentView
+        val text = reader.curPage
         this.reader = reader
-        handles = listOf(R.id.cursor_left, R.id.cursor_right).map {
-            checkNotNull(requireActivity().findViewById<View>(it))
-        }
         val listener = ViewTreeObserver.OnPreDrawListener {
             if (ready && text.width > 0 && text.height > 0) drawPage(reader, text)
             true
@@ -86,10 +78,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onDestroyView() {
         reader?.let { owner ->
             beforeDraw?.let { owner.viewTreeObserver.removeOnPreDrawListener(it) }
-            owner.curPage.contentView.surface = null
+            owner.curPage.surface = null
         }
         reader = null
-        handles = emptyList()
         beforeDraw = null
         background = null
         imageIds.clear()
@@ -113,10 +104,26 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 pendingNotice = null
                 reader?.invalidate()
             }
+            "settled" -> (reader?.pageDelegate as? HorizontalPageDelegate)?.settled((call.arguments as Number).toLong())
             "painted" -> {
-                reader?.curPage?.contentView?.surface =
+                reader?.curPage?.surface =
                     (view as? ViewGroup)?.descendants?.filterIsInstance<TextureView>()?.firstOrNull()
                 reader?.invalidate()
+            }
+            "cursorDown", "cursorMove", "cursorUp", "cursorCancel" -> {
+                val reader = reader?.takeIf { it.isTextSelected } ?: return null
+                val host = activity as? ReadBookActivity ?: return null
+                when (call.method) {
+                    "cursorDown" -> host.textActionMenu.dismiss()
+                    "cursorMove" -> {
+                        val args = call.arguments as List<*>
+                        reader.curPage.dragHandle(args[0] == 0, (args[1] as Number).toFloat(), (args[2] as Number).toFloat())
+                    }
+                    else -> {
+                        reader.curPage.resetReverseCursor()
+                        if (call.method == "cursorUp") host.showTextActionMenu()
+                    }
+                }
             }
             "numbers" -> {
                 val assets = requireContext().assets
@@ -161,50 +168,45 @@ class ReaderSurface : ReaderPane("readerSurface") {
         it.toByteArray()
     }
 
-    private fun pageDecor(page: PageView): Map<String, Any> {
+    private fun pageDecor(page: PageView, neighbor: TurnPage?): Map<String, Any> {
         val bitmap = (ReadBookConfig.bg as? BitmapDrawable)?.bitmap
         if (background !== bitmap) {
             background = bitmap
             backgroundId = if (bitmap == null) 0 else ++nextImage
         }
-        return page.decor() + mapOf(
+        return page.decor(neighbor) + mapOf(
             "paper" to ReadBookConfig.bgMeanColor,
             "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.bgAlpha / 100f * 255).toInt(),
             "inset" to 2.dpToPx(), "border" to 1f.dpToPx()
         )
     }
 
-    private fun drawPage(reader: ReadView, text: ContentTextView) {
+    private fun drawPage(reader: ReadView, text: PageView) {
         val visible = IdentityHashMap<ImageColumn, Int>()
         if (imageBook !== ReadBook.book) {
             imageBook = ReadBook.book
             imageIds.clear()
         }
-        val frame = pageFrame(reader.curPage, text, visible).toMutableMap()
-        frame["handles"] = handles.mapIndexedNotNull { index, handle ->
-            if (!handle.isVisible || handle.width == 0) return@mapIndexedNotNull null
-            listOf(index, handle.x, handle.y, handle.width, handle.height)
+        val frame = pageFrame(text, visible).toMutableMap()
+        frame["handles"] = listOf(text.startHandle, text.endHandle).mapIndexedNotNull { index, rect ->
+            if (rect == null) return@mapIndexedNotNull null
+            val label = getString(if (index == 0) R.string.select_start else R.string.select_end)
+            listOf(index, rect.left, rect.top, rect.width(), rect.height(), label)
         }
         var turn = emptyMap<String, Any>()
         val delegate = reader.pageDelegate
         val reveal = reader.autoPager.revealHeight
-        var neighbor: PageView? = null
-        if (reveal != null) {
-            neighbor = reader.nextPage
-            turn = mapOf("reveal" to reveal)
-        } else if (delegate is SimulationPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
+        var neighbor: TurnPage? = null
+        if (delegate is HorizontalPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE &&
+            delegate.animated) {
             neighbor = if (delegate.mDirection == PageDirection.NEXT) reader.nextPage else reader.prevPage
             turn = delegate.frame()
-        } else if (delegate is LinearPageDelegate && delegate.isRunning && delegate.mDirection != PageDirection.NONE) {
-            val forward = delegate.mDirection == PageDirection.NEXT
-            val cover = delegate is CoverPageDelegate
-            neighbor = if (forward) reader.nextPage else reader.prevPage
-            turn = mapOf("offset" to reader.touchX - reader.startX, "width" to reader.width,
-                "forward" to forward, "cover" to cover)
+        } else if (reveal != null) {
+            neighbor = reader.nextPage
+            turn = mapOf("reveal" to reveal)
         }
         if (neighbor != null) {
-            val other = neighbor.contentView
-            frame["neighbor"] = pageFrame(neighbor, other, visible)
+            frame["neighbor"] = pageFrame(text, visible, neighbor)
         }
         imageIds = visible
         // Keep gesture-only frames small even for pages with thousands of characters.
@@ -218,15 +220,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
     }
 
     private fun pageFrame(
-        owner: PageView, text: ContentTextView, visible: IdentityHashMap<ImageColumn, Int>
+        text: PageView, visible: IdentityHashMap<ImageColumn, Int>, neighbor: TurnPage? = null
     ): Map<String, Any> {
-        val origin = Rect(0, 0, text.width, text.height)
-        owner.offsetDescendantRectToMyCoords(text, origin)
-        origin.offset(0, text.scrollY)
         val clip = ChapterProvider.visibleRect
         val lines = ArrayList<Map<String, Any>>()
         val images = ArrayList<Map<String, Any>>()
-        text.visitPages { page, offset ->
+        text.visitPages(neighbor) { page, offset ->
             for (line in page.lines) {
                 val top = offset + line.lineTop
                 if (top > clip.bottom || top + line.height < clip.top) continue
@@ -276,8 +275,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
             fontId++
         }
         return mapOf(
-            "decor" to pageDecor(owner),
-            "images" to images, "lines" to lines, "x" to origin.left, "y" to origin.top,
+            "decor" to pageDecor(text, neighbor),
+            "images" to images, "lines" to lines, "x" to text.left, "y" to text.top,
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
             "color" to ReadBookConfig.textColor, "accent" to ThemeStore.accentColor,

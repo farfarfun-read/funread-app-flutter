@@ -21,7 +21,7 @@ class AutoPager(private val readView: ReadView) : Runnable {
     fun start() {
         if (isRunning) return
         state = state.next(if (AppConfig.isEInkMode) AutoPageEvent.START_TIMER else AutoPageEvent.START)
-        readView.curPage.upSelectAble(false)
+        readView.curPage.selectAble = false
         schedule()
     }
 
@@ -29,7 +29,7 @@ class AutoPager(private val readView: ReadView) : Runnable {
         if (!isRunning) return
         state = state.next(AutoPageEvent.STOP)
         readView.removeCallbacks(this)
-        readView.curPage.upSelectAble(AppConfig.textSelectAble)
+        readView.curPage.selectAble = AppConfig.textSelectAble
         readView.invalidate()
         reset()
     }

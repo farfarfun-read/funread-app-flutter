@@ -144,7 +144,7 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
             val actions = adapter.host
             when (call.method) {
                 "select" -> actions.selectSource(book)
-                "score" -> actions.setBookScore(book, requireNotNull(call.argument<Int>("score")).also {
+                "score" -> actions.viewModel.setBookScore(book, requireNotNull(call.argument<Int>("score")).also {
                     require(it in -1..1)
                 })
                 "top" -> actions.topSource(book)

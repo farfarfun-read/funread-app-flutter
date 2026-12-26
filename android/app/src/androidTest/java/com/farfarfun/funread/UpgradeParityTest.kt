@@ -1054,7 +1054,7 @@ class UpgradeParityTest {
     }
 
     private fun checkReaderCanvas(reader: ReadView) {
-        val view = reader.curPage.contentView
+        val view = reader.curPage
         val before = ChapterProvider.contentPaint.color
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try {

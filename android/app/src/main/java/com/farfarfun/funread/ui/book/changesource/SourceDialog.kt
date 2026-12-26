@@ -177,10 +177,6 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
         }
     }
 
-    fun setBookScore(searchBook: SearchBook, score: Int) {
-        viewModel.setBookScore(searchBook, score)
-    }
-
     fun getBookScore(searchBook: SearchBook): Int {
         return viewModel.getBookScore(searchBook)
     }

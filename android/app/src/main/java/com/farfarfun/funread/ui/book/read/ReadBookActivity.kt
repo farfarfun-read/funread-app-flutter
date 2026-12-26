@@ -16,7 +16,6 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
-import android.view.View
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Dialog
@@ -70,7 +69,7 @@ import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
 import com.farfarfun.funread.ui.book.read.config.ReadStyleDialog
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog.Companion.TIP_COLOR
 import com.farfarfun.funread.ui.book.read.config.TipConfigDialog.Companion.TIP_DIVIDER_COLOR
-import com.farfarfun.funread.ui.book.read.page.ContentTextView
+import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
@@ -112,7 +111,6 @@ import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.sysScreenOffTime
 import com.farfarfun.funread.utils.throttle
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
@@ -125,10 +123,9 @@ import kotlinx.coroutines.withContext
  * 阅读界面
  */
 class ReadBookActivity : BaseReadBookActivity(),
-    View.OnTouchListener,
     ReadView.CallBack,
     TextActionCallback,
-    ContentTextView.CallBack,
+    PageView.CallBack,
     ReadMenu.CallBack,
     SearchMenu.CallBack,
     ReadAloudDialog.CallBack,
@@ -228,7 +225,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var loadStates: Boolean = false
     override val pageFactory get() = binding.readView.pageFactory
     override val pageDelegate get() = binding.readView.pageDelegate
-    override val headerHeight: Int get() = binding.readView.curPage.headerHeight
     private val nextPageDebounce by lazy { Debounce { keyPage(PageDirection.NEXT) } }
     private val prevPageDebounce by lazy { Debounce { keyPage(PageDirection.PREV) } }
     private var bookChanged = false
@@ -250,12 +246,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var justInitData: Boolean = false
     private var syncDialog: Dialog? = null
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
         installReaderSurface()
-        binding.cursorLeft.setOnTouchListener(this)
-        binding.cursorRight.setOnTouchListener(this)
         window.setBackgroundDrawable(null)
         upScreenTimeOut()
         ReadBook.register(this)
@@ -607,60 +600,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         return true
     }
 
-    /**
-     * view触摸,文字选择
-     */
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouch(v: View, event: MotionEvent): Boolean = binding.run {
-        if (!binding.readView.isTextSelected) {
-            return false
-        }
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> textActionMenu.dismiss()
-            MotionEvent.ACTION_MOVE -> {
-                val page = readView.curPage
-                val start = if (v === cursorLeft) !page.getReverseStartCursor() else page.getReverseEndCursor()
-                val handle = if (start) cursorLeft else cursorRight
-                val x = if (start) event.rawX + handle.width else event.rawX - handle.width
-                page.moveCursor(start, x, event.rawY - handle.height)
-            }
-
-            MotionEvent.ACTION_UP -> {
-                readView.curPage.resetReverseCursor()
-                showTextActionMenu()
-            }
-        }
-        return true
-    }
-
-    /**
-     * 更新文字选择开始位置
-     */
-    override fun upSelectedStart(x: Float, y: Float, top: Float) = binding.run {
-        cursorLeft.x = x - cursorLeft.width
-        cursorLeft.y = y
-        cursorLeft.visible(true)
-        textMenuPosition.x = x
-        textMenuPosition.y = top
-    }
-
-    /**
-     * 更新文字选择结束位置
-     */
-    override fun upSelectedEnd(x: Float, y: Float) = binding.run {
-        cursorRight.x = x
-        cursorRight.y = y
-        cursorRight.visible(true)
-    }
-
-    /**
-     * 取消文字选择
-     */
-    override fun onCancelSelect() = binding.run {
-        cursorLeft.invisible()
-        cursorRight.invisible()
-        textActionMenu.dismiss()
-    }
+    override fun onCancelSelect() = textActionMenu.dismiss()
 
     override fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean {
         return binding.readView.onTouchEvent(event)
@@ -670,18 +610,11 @@ class ReadBookActivity : BaseReadBookActivity(),
      * 显示文本操作菜单
      */
     override fun showTextActionMenu() {
-        val navigationBarHeight =
-            if (!ReadBookConfig.hideNavigationBar && navigationBarGravity == Gravity.BOTTOM)
-                binding.navigationBar.height else 0
-        textActionMenu.show(
-            binding.textMenuPosition,
-            binding.root.height + navigationBarHeight,
-            binding.textMenuPosition.x.toInt(),
-            binding.textMenuPosition.y.toInt(),
-            binding.cursorLeft.y.toInt() + binding.cursorLeft.height,
-            binding.cursorRight.x.toInt(),
-            binding.cursorRight.y.toInt() + binding.cursorRight.height
-        )
+        val page = binding.readView.curPage
+        val left = page.startHandle ?: return
+        val right = page.endHandle ?: return
+        textActionMenu.show(left.right.toInt(), page.selectionTop.toInt(), left.bottom.toInt(),
+            right.left.toInt(), right.bottom.toInt())
     }
 
     /**
@@ -783,7 +716,6 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     private fun keyPage(direction: PageDirection) {
         binding.readView.cancelSelect()
-        binding.readView.pageDelegate?.isCancel = false
         binding.readView.pageDelegate?.keyTurnPage(direction)
     }
 
@@ -1373,7 +1305,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                     5 -> if (isInitFinish) ReadBook.loadContent(resetPageOffset = false)
                     6 -> readView.upContent(resetPageOffset = false)
                     8 -> ChapterProvider.upStyle()
-                    9, 11 -> readView.curPage.invalidateContentView()
+                    9, 11 -> readView.curPage.invalidate()
                     10 -> ChapterProvider.upLayout()
                     12 -> upPageAnim()
                 }
@@ -1404,7 +1336,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             upScreenTimeOut()
         }
         observeEvent<Boolean>(PreferKey.textSelectAble) {
-            readView.curPage.upSelectAble(it)
+            readView.curPage.selectAble = it
         }
         observeEvent<String>(PreferKey.showBrightnessView) {
             readMenu.upBrightnessState()

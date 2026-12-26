@@ -2,6 +2,8 @@ package com.farfarfun.funread.ui.book.read.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.view.View
 import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -22,12 +24,9 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.api.DataSource
-import com.farfarfun.funread.ui.book.read.page.delegate.CoverPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.NoAnimPageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
 import com.farfarfun.funread.ui.book.read.page.delegate.ScrollPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate
-import com.farfarfun.funread.ui.book.read.page.delegate.SlidePageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
@@ -38,7 +37,6 @@ import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
 import com.farfarfun.funread.utils.activity
-import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.longToastOnUi
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.throttle
@@ -57,14 +55,15 @@ class ReadView(context: Context, attrs: AttributeSet) :
     var pageDelegate: PageDelegate? = null
         private set(value) {
             field?.onDestroy()
-            field = null
             field = value
             upContent()
         }
     override var isScroll = false
-    val prevPage by lazy { PageView(context) }
-    val curPage by lazy { PageView(context) }
-    val nextPage by lazy { PageView(context) }
+    val curPage = PageView(context)
+    internal var prevPage: TurnPage? = null
+        private set
+    internal var nextPage: TurnPage? = null
+        private set
     val defaultAnimationSpeed = 300
     private var touch = Touch.IGNORE
 
@@ -104,12 +103,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     val isAutoPage get() = autoPager.isRunning
 
     init {
-        addView(nextPage)
         addView(curPage)
-        addView(prevPage)
-        prevPage.invisible()
-        nextPage.invisible()
-        curPage.markAsMainView()
         if (!isInEditMode) {
             upBg()
             setWillNotDraw(false)
@@ -120,7 +114,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        prevPage.x = -w.toFloat()
         pageDelegate?.setViewSize(w, h)
         if (w > 0 && h > 0) {
             upBg()
@@ -128,13 +121,23 @@ class ReadView(context: Context, attrs: AttributeSet) :
         }
     }
 
+    // Android captures the scroll child directly. Normal frames come from the Flutter surface.
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        child !== curPage && super.drawChild(canvas, child, drawingTime)
+
     override fun computeScroll() {
         pageDelegate?.computeScroll()
         autoPager.computeOffset()
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean {
-        return true
+    private var draggingHandle = false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            draggingHandle = isTextSelected && (curPage.startHandle?.contains(ev.x, ev.y) == true ||
+                curPage.endHandle?.contains(ev.x, ev.y) == true)
+        }
+        return !draggingHandle
     }
 
     /**
@@ -208,8 +211,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upStatusBar() {
         curPage.upStatusBar()
-        prevPage.upStatusBar()
-        nextPage.upStatusBar()
     }
 
     /**
@@ -347,32 +348,16 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 更新翻页动画
      */
     fun upPageAnim() {
-        isScroll = ReadBook.pageAnim() == 3
+        val mode = ReadBook.pageAnim()
+        isScroll = mode == PageAnim.scrollPageAnim
         ChapterProvider.upLayout()
-        when (ReadBook.pageAnim()) {
-            PageAnim.coverPageAnim -> if (pageDelegate !is CoverPageDelegate) {
-                pageDelegate = CoverPageDelegate(this)
-            }
-
-            PageAnim.slidePageAnim -> if (pageDelegate !is SlidePageDelegate) {
-                pageDelegate = SlidePageDelegate(this)
-            }
-
-            PageAnim.simulationPageAnim -> if (pageDelegate !is SimulationPageDelegate) {
-                pageDelegate = SimulationPageDelegate(this)
-            }
-
-            PageAnim.scrollPageAnim -> if (pageDelegate !is ScrollPageDelegate) {
-                pageDelegate = ScrollPageDelegate(this)
-            }
-
-            else -> if (pageDelegate !is NoAnimPageDelegate) {
-                pageDelegate = NoAnimPageDelegate(this)
-            }
+        if (isScroll) {
+            if (pageDelegate !is ScrollPageDelegate) pageDelegate = ScrollPageDelegate(this)
+        } else if ((pageDelegate as? HorizontalPageDelegate)?.mode != mode) {
+            pageDelegate = HorizontalPageDelegate(this, mode)
         }
         (pageDelegate as? ScrollPageDelegate)?.noAnim = AppConfig.noAnimScrollPage
         pageDelegate?.setViewSize(width, height)
-        curPage.setIsScroll(isScroll)
     }
 
     /**
@@ -382,25 +367,17 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     override fun upContent(relativePosition: Int, resetPageOffset: Boolean) {
         post {
-            curPage.setContentDescription(pageFactory.curPage.text)
+            curPage.contentDescription = pageFactory.curPage.text
         }
-        if (isScroll && !isAutoPage) {
-            if (relativePosition == 0) {
-                curPage.setContent(pageFactory.curPage, resetPageOffset)
-            } else {
-                curPage.invalidateContentView()
-            }
+        if (relativePosition == 0) curPage.setContent(pageFactory.curPage, resetPageOffset)
+        if (isScroll) {
+            nextPage = null
+            prevPage = null
         } else {
-            when (relativePosition) {
-                -1 -> prevPage.setContent(pageFactory.prevPage)
-                1 -> nextPage.setContent(pageFactory.nextPage)
-                else -> {
-                    curPage.setContent(pageFactory.curPage, resetPageOffset)
-                    nextPage.setContent(pageFactory.nextPage)
-                    prevPage.setContent(pageFactory.prevPage)
-                }
-            }
+            if (relativePosition >= 0) nextPage = TurnPage(pageFactory.nextPage)
+            if (relativePosition <= 0) prevPage = TurnPage(pageFactory.prevPage)
         }
+        invalidate()
         callBack.screenOffTimerStart()
     }
 
@@ -423,8 +400,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
     fun upStyle() {
         ChapterProvider.upStyle()
         curPage.upStyle()
-        prevPage.upStyle()
-        nextPage.upStyle()
     }
 
     /**
@@ -441,8 +416,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upTime() {
         curPage.upTime()
-        prevPage.upTime()
-        nextPage.upTime()
     }
 
     /**
@@ -450,8 +423,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upBattery(battery: Int) {
         curPage.upBattery(battery)
-        prevPage.upBattery(battery)
-        nextPage.upBattery(battery)
     }
 
     /**
@@ -483,7 +454,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     }
 
     fun isLongScreenShot(): Boolean {
-        return curPage.isLongScreenShot()
+        return curPage.longScreenshot
     }
 
     override fun onLayoutPageCompleted(index: Int, page: TextPage) {

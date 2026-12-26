@@ -7,6 +7,7 @@ import splitties.init.appCtx
 
 object SourceConfig {
     private val sp = appCtx.getSharedPreferences("SourceConfig", MODE_PRIVATE)
+    @Synchronized
     fun setBookScore(origin: String, name: String, author: String, score: Int) {
         sp.edit {
             val preScore = getBookScore(origin, name, author)
@@ -26,6 +27,7 @@ object SourceConfig {
     }
 
 
+    @Synchronized
     fun removeSource(origin: String) {
         sp.all.keys.filter {
             it == origin || it.startsWith("${origin}_")

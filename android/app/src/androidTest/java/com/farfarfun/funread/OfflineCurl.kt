@@ -2,7 +2,10 @@ package com.farfarfun.funread
 
 import android.graphics.PointF
 import com.farfarfun.funread.ui.book.read.page.ReadView
-import com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.HorizontalPageDelegate
+import com.farfarfun.funread.ui.book.read.page.delegate.PageDelegate
+import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
+import com.farfarfun.funread.constant.PageAnim
 
 import java.util.concurrent.CompletableFuture
 import androidx.fragment.app.Fragment
@@ -12,11 +15,13 @@ internal fun curlReport(view: ReadView, pane: Fragment?): CompletableFuture<Stri
     val samples = mutableListOf<Map<String, Any>>()
     val lines = mutableListOf<String>()
     val reference = StringBuilder()
-    val curl = SimulationPageDelegate(view)
-    val type = curl.javaClass
-    val corner = type.getDeclaredMethod("calcCornerXY", Float::class.java, Float::class.java)
-        .apply { isAccessible = true }
     val frame = pane != null
+    val curl = if (frame) HorizontalPageDelegate(view, PageAnim.simulationPageAnim)
+        else Class.forName("com.farfarfun.funread.ui.book.read.page.delegate.SimulationPageDelegate")
+            .getConstructor(ReadView::class.java).newInstance(view) as PageDelegate
+    val type = curl.javaClass
+    val corner = if (frame) null else type.getDeclaredMethod("calcCornerXY", Float::class.java, Float::class.java)
+        .apply { isAccessible = true }
     val calculate = if (frame) null else type.getDeclaredMethod("calcPoints").apply { isAccessible = true }
     val scalars = if (frame) emptyList() else listOf("mTouchX", "mTouchY", "mTouchToCornerDis").map {
         type.getDeclaredField(it).apply { isAccessible = true }
@@ -32,14 +37,15 @@ internal fun curlReport(view: ReadView, pane: Fragment?): CompletableFuture<Stri
             val w = width.toFloat()
             val h = height.toFloat()
             for (cx in listOf(0f, w)) for (cy in listOf(0f, h)) {
-                corner.invoke(curl, cx, cy)
+                if (corner != null) corner.invoke(curl, cx, cy)
+                else (curl as HorizontalPageDelegate).updateCorner(cx, cy, PageDirection.NONE)
                 for (x in listOf(-w, -1f, 0f, .1f, w / 2, w - .25f, w, w + 1)) {
                     for (y in listOf(-1f, 0f, 1f, h / 3, h / 2, h - .1f, h, h + 1)) {
                         view.touchX = x
                         view.touchY = y
                         val prefix = "$width $height $cx $cy $x $y:"
                         if (frame) {
-                            samples.add(curl.frame())
+                            samples.add((curl as HorizontalPageDelegate).frame())
                             lines.add(prefix)
                             continue
                         }

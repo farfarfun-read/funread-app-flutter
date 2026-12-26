@@ -1,20 +1,14 @@
 package com.farfarfun.funread.ui.book.read.page.delegate
 
-import android.content.Context
 import android.view.MotionEvent
-import android.widget.Scroller
 import androidx.annotation.CallSuper
-import androidx.core.view.animation.PathInterpolatorCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.api.turnDuration
 
 abstract class PageDelegate(protected val readView: ReadView) {
-
-    protected val context: Context = readView.context
 
     //起始点
     protected val startX: Float get() = readView.startX
@@ -28,16 +22,10 @@ abstract class PageDelegate(protected val readView: ReadView) {
     protected val touchX: Float get() = readView.touchX
     protected val touchY: Float get() = readView.touchY
 
-    protected val nextPage: PageView get() = readView.nextPage
     protected val curPage: PageView get() = readView.curPage
-    protected val prevPage: PageView get() = readView.prevPage
 
     protected var viewWidth: Int = readView.width
     protected var viewHeight: Int = readView.height
-
-    protected val scroller: Scroller by lazy {
-        Scroller(readView.context, PathInterpolatorCompat.create(0.22f, 1f, 0.36f, 1f))
-    }
 
     var isMoved = false
 
@@ -51,35 +39,8 @@ abstract class PageDelegate(protected val readView: ReadView) {
         curPage.resetPageOffset()
     }
 
-    open fun fling(
-        startX: Int, startY: Int, velocityX: Int, velocityY: Int,
-        minX: Int, maxX: Int, minY: Int, maxY: Int
-    ) {
-        scroller.fling(startX, startY, velocityX, velocityY, minX, maxX, minY, maxY)
-        isRunning = true
-        isStarted = true
-        readView.invalidate()
-    }
-
     protected fun pastPageSlop(x: Float, y: Float): Boolean {
         return pageDrag(x - startX, y - startY, readView.pageSlopSquare2)
-    }
-
-    protected fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, animationSpeed: Int) {
-        val duration = turnDuration(animationSpeed, viewWidth, viewHeight, dx, dy)
-        scroller.startScroll(startX, startY, dx, dy, duration)
-        isRunning = true
-        isStarted = true
-        readView.invalidate()
-    }
-
-    protected fun stopScroll() {
-        isStarted = false
-        readView.post {
-            isMoved = false
-            isRunning = false
-            readView.invalidate()
-        }
     }
 
     @CallSuper
@@ -88,22 +49,11 @@ abstract class PageDelegate(protected val readView: ReadView) {
         viewHeight = height
     }
 
-    open fun computeScroll() {
-        if (scroller.computeScrollOffset()) {
-            readView.setTouchPoint(scroller.currX.toFloat(), scroller.currY.toFloat())
-        } else if (isStarted) {
-            onAnimStop()
-            stopScroll()
-        }
-    }
+    open fun computeScroll() = Unit
 
     open fun onScroll() = Unit
 
     abstract fun abortAnim()
-
-    abstract fun onAnimStart(animationSpeed: Int) //scroller start
-
-    abstract fun onAnimStop() //scroller finish
 
     abstract fun nextPageByAnim(animationSpeed: Int)
 
