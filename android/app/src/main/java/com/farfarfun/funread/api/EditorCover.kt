@@ -1,12 +1,13 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.appCtx
-import android.graphics.BitmapFactory
+import com.farfarfun.funread.utils.BitmapUtils
 import android.net.Uri
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.openInputStream
+import com.farfarfun.funread.utils.publish
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,7 +28,7 @@ internal class EditorCover {
             loading = true
             try {
                 progress(true)
-                val result = runCatching { importEditorCover(uri) }
+                val result = runCatching { importImage(uri, "covers").absolutePath }
                 ensureActive()
                 done(result)
             } finally {
@@ -38,13 +39,14 @@ internal class EditorCover {
     }
 }
 
-private suspend fun importEditorCover(uri: Uri): String = withContext(IO) {
+internal suspend fun importImage(uri: Uri, folder: String): File = withContext(IO) {
     val source = when (uri.scheme) {
         "content" -> FileDoc.fromUri(uri, false)
         "file", null -> FileDoc.fromFile(File(requireNotNull(uri.path)))
         else -> error("请选择本地图片")
     }
-    storeEditorCover(source, appCtx.externalFiles.resolve("covers")).absolutePath
+    safeImportName(folder)
+    storeEditorCover(source, appCtx.externalFiles.resolve(folder))
 }
 
 // A picker may grant a single read of the URI. Hash and validate the staged bytes, never reopen it.
@@ -57,27 +59,12 @@ internal suspend fun storeEditorCover(
     val context = currentCoroutineContext()
     try {
         context.ensureActive()
-        open().use { input ->
-            staged.outputStream().buffered().use { output ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    context.ensureActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                }
-            }
-        }
+        open().use { staged.publish(it) { context.ensureActive() } }
         check(staged.length() > 0 && (source.size <= 0 || staged.length() == source.size)) {
             "封面读取不完整"
         }
         context.ensureActive()
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(staged.path, bounds)
-        check(bounds.outWidth > 0 && bounds.outHeight > 0) { "无法识别封面图片" }
-        bounds.inJustDecodeBounds = false
-        bounds.inSampleSize = maxOf(bounds.outWidth, bounds.outHeight) / 128 + 1
-        checkNotNull(BitmapFactory.decodeFile(staged.path, bounds)) { "无法读取封面图片" }.recycle()
+        checkNotNull(BitmapUtils.decodeBitmap(staged.path, 128, 128)) { "无法识别图片" }.recycle()
         val suffix = source.name.substringAfterLast('.', "").takeIf {
             it.length in 1..12 && it.all(Char::isLetterOrDigit)
         } ?: "img"

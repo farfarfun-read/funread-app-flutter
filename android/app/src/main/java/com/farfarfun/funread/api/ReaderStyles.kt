@@ -2,18 +2,14 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.appCtx
 import android.net.Uri
-import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ReadBookConfig.Config
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.openInputStream
 import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.security.DigestInputStream
-import java.security.MessageDigest
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
@@ -83,26 +79,4 @@ internal suspend fun importReaderStyle(uri: Uri): Config = withStyleArchive { ar
     ReadBookConfig.import(archive)
 }
 
-internal suspend fun saveReaderBackground(uri: Uri): String {
-    val source = FileDoc.fromUri(uri, false)
-    val extension = source.name.substringAfterLast('.', "").takeIf {
-        it.isNotEmpty() && it.all(Char::isLetterOrDigit)
-    } ?: "jpg"
-    val dir = File(appCtx.externalFiles, "bg")
-    check(dir.mkdirs() || dir.isDirectory) { "无法创建背景目录" }
-    val staged = File.createTempFile("background-", ".tmp", dir)
-    try {
-        // Providers can return a one-shot stream. Hash exactly the bytes being saved.
-        val md5 = MessageDigest.getInstance("MD5")
-        DigestInputStream(uri.inputStream(appCtx).getOrThrow(), md5).use { input ->
-            staged.outputStream().use { input.copyTo(it) }
-        }
-        check(staged.length() > 0 && (source.size <= 0 || staged.length() == source.size)) { "背景图片不完整" }
-        val name = "${HexUtil.encodeHexStr(md5.digest())}.$extension"
-        coroutineContext.ensureActive()
-        check(staged.renameTo(File(dir, name))) { "无法保存背景图片" }
-        return name
-    } finally {
-        staged.delete()
-    }
-}
+internal suspend fun saveReaderBackground(uri: Uri): String = importImage(uri, "bg").name

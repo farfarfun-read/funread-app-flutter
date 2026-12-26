@@ -22,7 +22,7 @@ import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
-import com.farfarfun.funread.utils.createFileIfNotExist
+import com.farfarfun.funread.utils.publish
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.onEachParallel
@@ -61,17 +61,7 @@ object BookHelp {
         val oldFolderName = oldBook.getFolderNameNoCache()
         val newFolderName = newBook.getFolderNameNoCache()
         if (oldFolderName == newFolderName) return
-        val oldFolderPath = FileUtils.getPath(
-            downloadDir,
-            cacheFolderName,
-            oldFolderName
-        )
-        val newFolderPath = FileUtils.getPath(
-            downloadDir,
-            cacheFolderName,
-            newFolderName
-        )
-        chapterLock.write { FileUtils.move(oldFolderPath, newFolderPath) }
+        chapterLock.write { File(cachePath, oldFolderName).renameTo(File(cachePath, newFolderName)) }
     }
 
     suspend fun clearInvalidCache(before: Long = System.currentTimeMillis()) = clearUnusedBookCaches(before)
@@ -204,7 +194,7 @@ object BookHelp {
 
     @Synchronized
     fun writeImage(book: Book, src: String, bytes: ByteArray) {
-        getImage(book, src).createFileIfNotExist().writeBytes(bytes)
+        getImage(book, src).publish(bytes.inputStream())
     }
 
     @Synchronized

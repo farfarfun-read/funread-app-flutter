@@ -13,7 +13,7 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.createFileIfNotExist
-import com.farfarfun.funread.utils.FileUtils
+import com.farfarfun.funread.utils.publish
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isTrue
@@ -76,8 +76,8 @@ internal fun saveReaderImage(context: Context, book: Book, src: String, folder: 
                 .use { input.copyTo(it) }
         } else {
             val dir = File(folder.path ?: folder.toString())
-            val target = FileUtils.createFileIfNotExist(dir, image.name)
-            if (target.canonicalFile != image.canonicalFile) target.outputStream().use { input.copyTo(it) }
+            val target = File(dir, image.name)
+            if (target.canonicalFile != image.canonicalFile) target.publish(input)
         }
     }
 }

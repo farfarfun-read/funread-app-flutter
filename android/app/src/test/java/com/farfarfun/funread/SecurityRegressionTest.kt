@@ -23,6 +23,25 @@ import java.util.zip.ZipOutputStream
 class SecurityRegressionTest {
 
     @Test
+    fun cacheCleanupPreservesTheRootAndTargetsOfSymbolicLinks() {
+        val directory = Files.createTempDirectory("clear").toFile()
+        try {
+            val keep = directory.resolve("雪.txt").apply { writeText("keep") }
+            val root = directory.resolve("临时").apply { mkdir() }
+            Files.createSymbolicLink(root.resolve("link").toPath(), keep.toPath())
+            val paths = com.farfarfun.funread.utils.FileUtils
+            assertTrue(paths.delete(root))
+            assertFalse(paths.delete(root))
+            assertTrue(root.isDirectory)
+            assertTrue(paths.delete(root, true))
+            assertFalse(paths.delete(root, true))
+            assertEquals("keep", keep.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun writableDirectoryProbeRemovesOnlyItsOwnFile() {
         val directory = Files.createTempDirectory("picker").toFile()
         try {

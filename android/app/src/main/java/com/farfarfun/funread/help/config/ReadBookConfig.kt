@@ -482,10 +482,10 @@ object ReadBookConfig {
         config.curTextColor()
 
         fun copyAsset(source: File, path: String) {
-            if (source.isFile && !FileUtils.exist(path)) source.copyTo(File(path))
+            if (source.isFile && !File(path).exists()) source.copyTo(File(path))
         }
         fun background(index: Int, type: Int, value: String): String {
-            if (type == 2) copyAsset(configDir.getFile(FileUtils.getName(value)), paths[index])
+            if (type == 2) copyAsset(configDir.getFile(value.substringAfterLast(File.separator)), paths[index])
             return paths[index]
         }
         config.textFont = paths[0]

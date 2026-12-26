@@ -197,6 +197,22 @@ fn escaped_bytes(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_decodeHex(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jbyteArray {
+    let result = (|| {
+        let units = crate::content::read(&env, &input)?;
+        let bytes = crate::encoding::decode(&units, |c| {
+            crate::content::decimal_digit(&mut env, c.into())
+        })?;
+        env.byte_array_from_slice(&bytes).ok()
+    })();
+    result.map_or(ptr::null_mut(), |a| a.into_raw())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_convert(
     env: JNIEnv,
     _object: JObject,

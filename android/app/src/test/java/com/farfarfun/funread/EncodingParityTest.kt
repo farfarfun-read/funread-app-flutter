@@ -365,7 +365,7 @@ class EncodingParityTest {
             assertEquals(HexUtil.decodeHexStr(hex), js.hexDecodeToString(hex))
         }
         assertEquals("", js.encodeURI("x", "invalid-charset"))
-        for (hex in listOf("", " ", "\t\n", "F", "abc", "00 Fe", "ZZ", "ＦＦ", "fF", "ff00", "00a$")) {
+        for (hex in listOf("", " ", "\t\n", "F", "abc", "00 Fe", "ZZ", "ＦＦ", "fF", "ff00", "00a$", "１Ａ ٢", "\u2800ａ０\u3164", "\u180e\u202A", "\u0000A\uFEFFf", "\u0085", "\ud800", "𝟙")) {
             val bytes = runCatching { HexUtil.decodeHex(hex) }
             val decoded = runCatching { js.hexDecodeToByteArray(hex) }
             assertEquals(hex, bytes.exceptionOrNull()?.javaClass, decoded.exceptionOrNull()?.javaClass)

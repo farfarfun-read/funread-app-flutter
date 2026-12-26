@@ -20,12 +20,12 @@ import com.farfarfun.funread.model.localBook.EpubFile
 import com.farfarfun.funread.model.localBook.MobiFile
 import com.farfarfun.funread.model.localBook.PdfFile
 import com.farfarfun.funread.utils.BitmapUtils
-import com.farfarfun.funread.utils.FileUtils
+import com.farfarfun.funread.utils.publish
+import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import com.farfarfun.funread.api.imageCacheMb
 import com.farfarfun.funread.api.imageCapacity
 
@@ -137,10 +137,7 @@ object ImageProvider {
                     }
                 }
                 inputStream?.use { input ->
-                    val newFile = FileUtils.createFileIfNotExist(vFile.absolutePath)
-                    FileOutputStream(newFile).use { output ->
-                        input.copyTo(output)
-                    }
+                    vFile.publish(input) { ensureActive() }
                 }
             }
             return@withContext vFile
@@ -192,7 +189,6 @@ object ImageProvider {
         if (cacheBitmap != null) return cacheBitmap
         return kotlin.runCatching {
             val bitmap = BitmapUtils.decodeBitmap(vFile.absolutePath, width, height)
-                ?: NativeCore.svgBitmap(null, vFile.absolutePath, width, height ?: 0)
                 ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
             put(vFile.absolutePath, bitmap)
             bitmap

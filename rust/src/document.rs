@@ -5,14 +5,14 @@ use crate::api::{
     umd::Umd,
 };
 use jni::{
-    JNIEnv,
-    objects::{JByteArray, JObject, JString},
+    JNIEnv, JavaVM,
+    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
     sys::{jboolean, jbyteArray, jint, jlong},
 };
 use std::{
     collections::HashMap,
     fs::File,
-    io::{BufReader, BufWriter},
+    io::{self, BufReader, BufWriter, Read},
     os::fd::BorrowedFd,
     ptr,
     sync::{
@@ -28,6 +28,7 @@ enum Document {
     Umd(Umd),
     Epub(Box<Epub<BufReader<File>>>),
     Export(Box<Writer<BufWriter<File>>>),
+    Response(Box<dyn Read + Send>),
 }
 type Session = Arc<Mutex<Document>>;
 static OPEN: LazyLock<Mutex<HashMap<i64, Session>>> = LazyLock::new(Mutex::default);
@@ -108,7 +109,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_documentBytes
             }
             Document::Umd(book) => book.chapter(key.parse().ok()?)?.into_bytes(),
             Document::Epub(book) => book.resource(&key)?,
-            Document::Export(_) => return None,
+            Document::Export(_) | Document::Response(_) => return None,
         };
         env.byte_array_from_slice(&bytes).ok()
     })();
@@ -163,6 +164,139 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeEpub(
         }
     })();
     result.is_some() as jboolean
+}
+
+struct JavaInput {
+    vm: JavaVM,
+    source: GlobalRef,
+}
+
+impl JavaInput {
+    fn new(env: &JNIEnv, stream: JObject) -> Option<Self> {
+        Some(Self {
+            vm: env.get_java_vm().ok()?,
+            source: env.new_global_ref(stream).ok()?,
+        })
+    }
+}
+
+impl Read for JavaInput {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        // Reads stay on the caller's thread. Leave any upstream IOException pending.
+        let mut env = self.vm.get_env().map_err(io::Error::other)?;
+        if env.exception_check().map_err(io::Error::other)? {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        let array = env.auto_local(
+            env.new_byte_array(buf.len() as i32)
+                .map_err(io::Error::other)?,
+        );
+        let count = env
+            .call_method(&self.source, "read", "([B)I", &[JValue::Object(&array)])
+            .and_then(|v| v.i())
+            .map_err(io::Error::other)?;
+        if count == -1 {
+            return Ok(0);
+        }
+        if count <= 0 || count as usize > buf.len() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let n = count as usize;
+        // Java bytes are signed; the JNI region has identical size and alignment.
+        let out = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<i8>(), n) };
+        env.get_byte_array_region(array, 0, out)
+            .map_err(io::Error::other)?;
+        Ok(n)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_publishFile(
+    mut env: JNIEnv,
+    _object: JObject,
+    path: jni::objects::JCharArray,
+    stream: JObject,
+    check: JObject,
+) {
+    let result = (|| {
+        let path = String::from_utf16(&crate::content::read(&env, &path)?).ok()?;
+        let mut input = JavaInput::new(&env, stream)?;
+        Some(crate::api::cache::publish(
+            path.as_ref(),
+            &mut input,
+            || {
+                if !check.is_null() {
+                    env.call_method(&check, "run", "()V", &[])
+                        .map_err(io::Error::other)?;
+                }
+                Ok(())
+            },
+        ))
+    })();
+    crate::backup::archive_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openResponse(
+    mut env: JNIEnv,
+    _object: JObject,
+    stream: JObject,
+    coding: JString,
+) -> jlong {
+    let result = (|| {
+        let input = JavaInput::new(&env, stream)?;
+        let reader: Box<dyn Read + Send> = match value(&mut env, &coding)?.as_str() {
+            "gzip" => Box::new(flate2::read::MultiGzDecoder::new(input)),
+            "deflate" => Box::new(flate2::read::DeflateDecoder::new(input)),
+            #[cfg(target_os = "android")]
+            "zip" => match crate::archive_reader::first_entry(input) {
+                Ok(reader) => reader,
+                Err(e) => {
+                    crate::backup::archive_error(&mut env, Some(Err(e)));
+                    return None;
+                }
+            },
+            _ => return None,
+        };
+        if env.exception_check().ok()? {
+            return None;
+        }
+        register(Document::Response(reader))
+    })();
+    result.unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readResponse(
+    mut env: JNIEnv,
+    _object: JObject,
+    id: jlong,
+    length: jint,
+) -> jbyteArray {
+    let result = (|| {
+        let doc = session(id)?;
+        let mut doc = doc.try_lock().ok()?;
+        let Document::Response(reader) = &mut *doc else {
+            return None;
+        };
+        let mut output = [0; 16384];
+        let len = usize::try_from(length).ok()?.min(output.len());
+        let n = match reader.read(&mut output[..len]) {
+            Ok(n) => n,
+            Err(e) => {
+                crate::backup::archive_error(&mut env, Some(Err(e)));
+                return None;
+            }
+        };
+        if env.exception_check().ok()? {
+            return None;
+        }
+        env.byte_array_from_slice(&output[..n]).ok()
+    })();
+    result.map_or(ptr::null_mut(), |a| a.into_raw())
 }
 
 #[unsafe(no_mangle)]

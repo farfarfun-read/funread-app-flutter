@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.font
 
 import android.content.Context
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
@@ -18,7 +17,8 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.RealPathUtil
+import com.farfarfun.funread.utils.documentFont
+import com.farfarfun.funread.utils.primaryTreePath
 import com.farfarfun.funread.utils.cnCompare
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefString
@@ -38,15 +38,7 @@ internal fun fontName(path: String) = runCatching {
 }.getOrNull()?.substringAfterLast(File.separator)
 
 internal fun Context.fontPreview(item: FileDoc): Typeface? = runCatching {
-    if (!item.isContentScheme) {
-        Typeface.createFromFile(item.uri.path!!)
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        contentResolver.openFileDescriptor(item.uri, "r")?.use {
-            Typeface.Builder(it.fileDescriptor).build()
-        }
-    } else {
-        Typeface.createFromFile(RealPathUtil.getPath(this, item.uri))
-    }
+    if (item.isContentScheme) documentFont(item.uri) else Typeface.createFromFile(item.uri.path!!)
 }.onFailure {
     it.printOnDebug()
     AppLog.put("读取字体 ${item.name} 出错\n${it.localizedMessage}", it, true)
@@ -66,9 +58,7 @@ class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
                 if (doc?.isDir == true) {
                     loadFontFiles(doc)
                 } else {
-                    RealPathUtil.getPath(requireContext(), uri)?.let { path ->
-                        loadFontFilesByPermission(path)
-                    }
+                    uri.primaryTreePath()?.let(::loadFontFilesByPermission) ?: openFolder()
                 }
             } else {
                 uri.path?.let { path ->

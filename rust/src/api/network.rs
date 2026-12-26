@@ -1,5 +1,5 @@
 use super::imports::http_url;
-use crate::encoding::{Encoding, base64_decode, base64_encode, decode, encode, query_value};
+use crate::encoding::{Encoding, base64_decode, base64_encode, encode, query_value};
 pub(crate) use crate::encoding::{encoded_field, escape};
 
 // A leading minus reverses the list. Only the book and TOC grammars consume '+'.
@@ -155,7 +155,6 @@ pub(crate) fn convert(bytes: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
     Some(match mode {
         0 => encode(&bytes, Encoding::Form),
         1 => encode(&bytes, Encoding::Hex),
-        2 => decode(&bytes)?,
         3 | 4 => form_fields(&bytes, mode == 3),
         5 => encode(&bytes, Encoding::Query),
         16..=31 => base64_encode(&bytes, mode),
@@ -324,12 +323,23 @@ mod tests {
     }
 
     #[test]
-    fn all_bytes_round_trip_and_ambiguous_inputs_use_legacy_decoding() {
-        let bytes: Vec<u8> = (0..=255).collect();
-        assert_eq!(decode(&encode(&bytes, Encoding::Hex)), Some(bytes));
-        assert_eq!(decode(b"00Ff"), Some(vec![0, 255]));
-        assert_eq!(decode(b"abc"), None);
-        assert_eq!(decode(b" 1"), None);
-        assert_eq!(decode(b"XY"), None);
+    fn script_hex_roundtrips_bytes_and_handles_spacing_padding_and_unicode_digits() {
+        let parse = |hex: &str| {
+            crate::encoding::decode(&hex.encode_utf16().collect::<Vec<_>>(), |c| {
+                (c == 0x0661).then_some(1)
+            })
+        };
+        let bytes: Vec<_> = (0..=255).collect();
+        assert_eq!(
+            parse(&String::from_utf8(encode(&bytes, Encoding::Hex)).unwrap()),
+            Some(bytes)
+        );
+        assert_eq!(parse("00Ff"), Some(vec![0, 255]));
+        assert_eq!(parse("abc"), Some(vec![10, 188]));
+        assert_eq!(parse(" 1"), Some(vec![1]));
+        assert_eq!(parse("\u{2800}Ａ١\u{3164}ｄ"), Some(vec![10, 29]));
+        assert_eq!(parse("XY"), None);
+        assert_eq!(parse("\u{85}"), None);
+        assert_eq!(parse("𝟙"), None);
     }
 }

@@ -167,6 +167,8 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
+        // Compress the three ABIs in the universal debug APK. Android extracts the device ABI.
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
         // The emulator suite does not request Vulkan validation layers.
         variant.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
     }

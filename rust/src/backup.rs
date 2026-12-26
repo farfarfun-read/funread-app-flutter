@@ -21,6 +21,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_backupPlan(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkWrite(
+    env: JNIEnv,
+    _object: JObject,
+    path: jni::objects::JCharArray,
+) -> jni::sys::jboolean {
+    crate::content::read(&env, &path)
+        .and_then(|s| String::from_utf16(&s).ok())
+        .is_some_and(|s| crate::api::maintenance::writable(s.as_ref()).unwrap_or(false))
+        .into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_deletePath(
+    env: JNIEnv,
+    _object: JObject,
+    path: jni::objects::JCharArray,
+    root: jni::sys::jboolean,
+) -> jni::sys::jboolean {
+    crate::content::read(&env, &path)
+        .and_then(|s| String::from_utf16(&s).ok())
+        .is_some_and(|s| crate::api::maintenance::remove(s.as_ref(), root != 0).unwrap_or(false))
+        .into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_clearAppDataDirs(
     mut env: JNIEnv,
     _object: JObject,

@@ -2,9 +2,9 @@
 
 package com.farfarfun.funread.utils
 
-import android.net.Uri
+import com.farfarfun.funread.model.NativeCore
+import java.io.InputStream
 import java.io.File
-import java.io.FileOutputStream
 
 fun File.getFile(vararg subDirFiles: String): File {
     val path = FileUtils.getPath(this, *subDirFiles)
@@ -19,13 +19,7 @@ fun File.exists(vararg subDirFiles: String): Boolean {
 fun File.listFileDocs(filter: FileDocFilter? = null): ArrayList<FileDoc> {
     val docList = arrayListOf<FileDoc>()
     listFiles()?.forEach {
-        val item = FileDoc(
-            it.name,
-            it.isDirectory,
-            it.length(),
-            it.lastModified(),
-            Uri.fromFile(it)
-        )
+        val item = FileDoc.fromFile(it)
         if (filter == null || filter.invoke(item)) {
             docList.add(item)
         }
@@ -41,17 +35,8 @@ fun File.createFileIfNotExist(): File {
     return this
 }
 
-fun File.createFileReplace(): File {
-    if (!exists()) {
-        parent?.let {
-            File(it).mkdirs()
-        }
-        createNewFile()
-    } else {
-        delete()
-        createNewFile()
-    }
-    return this
+internal fun File.publish(input: InputStream, check: Runnable? = null) {
+    NativeCore.publishFile(absolutePath.toCharArray(), input, check)
 }
 
 fun File.createFolderIfNotExist(): File {
@@ -69,20 +54,4 @@ fun File.createFolderReplace(): File {
     return this
 }
 
-fun File.checkWrite(): Boolean {
-    var file: File? = null
-    return try {
-        file = File.createTempFile("funread-write-", ".tmp", this)
-        val filename = file.name
-        file.outputStream().bufferedWriter().use { it.write(filename) }
-        file.inputStream().bufferedReader().use { it.readText() == filename }
-    } catch (e: Exception) {
-        false
-    } finally {
-        file?.delete()
-    }
-}
-
-fun File.outputStream(append: Boolean = false): FileOutputStream {
-    return FileOutputStream(this, append)
-}
+fun File.checkWrite(): Boolean = NativeCore.checkWrite(absolutePath.toCharArray())

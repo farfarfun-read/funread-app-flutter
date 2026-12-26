@@ -290,6 +290,7 @@ class UpgradeParityTest {
             runCatching { checkVerificationSessions() },
             runCatching { checkReaderProgressWrites() },
             runCatching { checkBookVariables() },
+            runCatching { checkZipResponse() },
             runCatching { checkLocalDirectories() },
             runCatching { checkFolderImport() },
             runCatching { checkRuleImports() },

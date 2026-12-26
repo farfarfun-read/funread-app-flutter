@@ -4,7 +4,6 @@ import com.farfarfun.funread.appCtx
 import android.webkit.WebSettings
 import androidx.annotation.Keep
 import cn.hutool.core.codec.Base64
-import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.model.NativeCore
 import com.script.rhino.rhinoContext
 import com.script.rhino.rhinoContextOrNull
@@ -39,7 +38,7 @@ import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.JsURL
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.UrlUtil
-import com.farfarfun.funread.utils.createFileReplace
+import com.farfarfun.funread.utils.publish
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isMainThread
@@ -321,31 +320,17 @@ interface JsExtensions : JsEncodeUtils {
         val analyzeUrl = AnalyzeUrl(url, source = getSource(), coroutineContext = context)
         val rawType = analyzeUrl.type ?: UrlUtil.getSuffix(url)
         val type = UrlUtil.downloadType(rawType).ifEmpty { "bin" }
-        val cacheDir = File(FileUtils.getCachePath())
-        val path = FileUtils.getPath(
-            cacheDir,
-            "${MD5Utils.md5Encode16(url)}.${type}"
-        )
-        val file = File(path)
-        val canonicalCacheDir = cacheDir.canonicalPath + File.separator
-        if (!file.canonicalPath.startsWith(canonicalCacheDir)) {
-            throw SecurityException("非法路径")
-        }
-        file.delete()
-        analyzeUrl.getInputStream().use { iStream ->
-            file.createFileReplace()
-            try {
-                file.outputStream().buffered().use { oStream ->
-                    iStream.copyTo(oStream)
-                }
-            } catch (e: Throwable) {
-                file.delete()
-                throw e
-            }
-        }
-        return path.substring(FileUtils.getCachePath().length)
+        return analyzeUrl.getInputStream().use { saveDownload(url, type, it) }
     }
 
+    private fun saveDownload(url: String, type: String, data: java.io.InputStream): String {
+        val cache = appCtx.externalCache
+        val name = "${MD5Utils.md5Encode16(url)}.$type"
+        val file = File(cache, name)
+        if (file.canonicalFile.parentFile != cache.canonicalFile) throw SecurityException("非法路径")
+        file.publish(data) { rhinoContextOrNull?.ensureActive() }
+        return "/$name"
+    }
 
     /**
      * 实现16进制字符串转文件
@@ -363,23 +348,8 @@ interface JsExtensions : JsEncodeUtils {
             ?: return ""
         val type = UrlUtil.downloadType(rawType)
         if (type.isEmpty()) return ""
-        val cacheDir = FileUtils.createFolderIfNotExist(FileUtils.getCachePath())
-        val path = FileUtils.getPath(
-            cacheDir,
-            "${MD5Utils.md5Encode16(url)}.${type}"
-        )
-        val file = File(path)
-        val canonicalCacheDir = cacheDir.canonicalPath + File.separator
-        if (!file.canonicalPath.startsWith(canonicalCacheDir)) {
-            throw SecurityException("非法路径")
-        }
-        file.createFileReplace()
-        HexUtil.decodeHex(content).let {
-            if (it.isNotEmpty()) {
-                file.writeBytes(it)
-            }
-        }
-        return path.substring(FileUtils.getCachePath().length)
+        val bytes = decodeScriptHex(content) ?: return ""
+        return saveDownload(url, type, bytes.inputStream())
     }
 
     /**
@@ -507,7 +477,6 @@ interface JsExtensions : JsEncodeUtils {
 
     /* HexString 解码为字节数组 */
     fun hexDecodeToByteArray(hex: String): ByteArray? {
-        if (hex.isEmpty()) return null
         return decodeScriptHex(hex)
     }
 
@@ -519,7 +488,7 @@ interface JsExtensions : JsEncodeUtils {
 
     /* utf8 编码为hexString */
     fun hexEncodeToString(utf8: String): String? {
-        return encodeScriptHex(utf8)
+        return encodeScriptHex(utf8.toByteArray())
     }
 
     /**

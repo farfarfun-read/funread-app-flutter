@@ -7,7 +7,6 @@ internal object NativeCore {
 
     const val FORM = 0
     const val HEX = 1
-    const val UNHEX = 2
     const val FORM_FIELDS = 3
     const val FORM_FIELDS_UTF8 = 4
     const val SOURCE_QUERY = 5
@@ -55,6 +54,8 @@ internal object NativeCore {
     external fun editedType(current: Int, local: Boolean, selection: Int): Int
     external fun readCache(root: String, key: String, limit: Long): ByteArray?
     external fun writeCache(root: String, key: String, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
+    external fun checkWrite(path: CharArray): Boolean
+    external fun deletePath(path: CharArray, root: Boolean): Boolean
     external fun clearAppDataDirs(web: Boolean, first: String, second: String): Boolean
     external fun shareQr(text: String, highCorrection: Boolean): IntArray?
     external fun scanArchive(
@@ -102,6 +103,7 @@ internal object NativeCore {
     external fun assetMime(extension: ByteArray): String?
     external fun chinese(text: CharArray, traditional: Boolean, load: () -> ByteArray): CharArray?
     external fun clearChinese()
+    external fun decodeHex(input: CharArray): ByteArray?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
     external fun escapeFields(input: CharArray): ByteArray?
@@ -309,6 +311,9 @@ internal object NativeCore {
     external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
     external fun openDocument(fd: Int, format: String, unicodeSpaces: Boolean): Long
     external fun documentBytes(id: Long, name: String): ByteArray?
+    external fun publishFile(path: CharArray, input: java.io.InputStream, check: Runnable? = null)
+    external fun openResponse(input: java.io.InputStream, coding: String): Long
+    external fun readResponse(id: Long, length: Int): ByteArray?
     external fun closeDocument(id: Long, metadata: ByteArray?): Boolean
     external fun createEpub(path: String): Long
     external fun writeEpub(id: Long, name: String, data: ByteArray?, file: String?, title: String?, volume: Boolean): Boolean

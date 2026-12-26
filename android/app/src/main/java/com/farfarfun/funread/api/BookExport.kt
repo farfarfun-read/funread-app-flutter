@@ -17,7 +17,6 @@ import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
@@ -227,7 +226,7 @@ private class BookExport(
                     text && (file.name.equals("chapter.html", true) || file.name.equals("chapter.xhtml", true)) ->
                         template = file.readText()
                     text && file.name.endsWith("html", true) ->
-                        page(FileUtils.getNameExcludeExtension(file.name), file.readText(), href)
+                        page(file.name.substringBeforeLast('.'), file.readText(), href)
                     else -> output.add(Resource(file.readBytes(), href))
                 }
             }

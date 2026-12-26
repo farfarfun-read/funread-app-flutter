@@ -45,8 +45,9 @@ class HandleFileViewModel(application: Application) : BaseViewModel(application)
                 target.uri
             } else {
                 val file = File(uri.path ?: uri.toString())
-                val newFile = FileUtils.createFileIfNotExist(file, fileName)
-                newFile.writeBytes(bytes)
+                com.farfarfun.funread.api.safeImportName(fileName)
+                val newFile = File(file, fileName)
+                newFile.publish(bytes.inputStream())
                 Uri.fromFile(newFile)
             }
         }.onError {

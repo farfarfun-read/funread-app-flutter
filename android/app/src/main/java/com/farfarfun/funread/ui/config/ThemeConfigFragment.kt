@@ -1,7 +1,5 @@
 package com.farfarfun.funread.ui.config
 
-import com.farfarfun.funread.appCtx
-import android.net.Uri
 import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.AppContextWrapper
@@ -14,18 +12,11 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.api.themeBackgroundAllowed
-import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.putPrefInt
-import com.farfarfun.funread.utils.putPrefString
-import com.farfarfun.funread.utils.readUri
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import java.io.FileOutputStream
 
 
 @Suppress("SameParameterValue")
@@ -36,11 +27,11 @@ class ThemeConfigFragment : SettingsFragment(R.xml.pref_config_theme, R.string.t
     private val selectImage = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
-                requestCodeBgLight -> setBgFromUri(uri, PreferKey.bgImage) {
+                requestCodeBgLight -> setConfigImage(PreferKey.bgImage, uri) {
                     upTheme(false)
                 }
 
-                requestCodeBgDark -> setBgFromUri(uri, PreferKey.bgImageN) {
+                requestCodeBgDark -> setConfigImage(PreferKey.bgImageN, uri) {
                     upTheme(true)
                 }
             }
@@ -170,25 +161,4 @@ class ThemeConfigFragment : SettingsFragment(R.xml.pref_config_theme, R.string.t
             getPrefString(key)?.takeIf { it.isNotBlank() } ?: getString(R.string.select_image)
         else -> fallback
     }
-
-    private fun setBgFromUri(uri: Uri, preferenceKey: String, success: () -> Unit) {
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + ".$suffix"
-                }
-                file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
-                putPrefString(preferenceKey, file.absolutePath)
-                success()
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
-            }
-        }
-    }
-
 }

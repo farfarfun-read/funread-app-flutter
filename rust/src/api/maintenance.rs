@@ -17,6 +17,59 @@ pub(super) fn directory(path: &Path, name: &str) -> io::Result<bool> {
     }
 }
 
+pub(crate) fn writable(dir: &Path) -> io::Result<bool> {
+    use std::io::{Read, Write};
+    let mut probe = tempfile::Builder::new()
+        .prefix("funread-write-")
+        .tempfile_in(dir)?;
+    let marker = b"funread";
+    probe.write_all(marker)?;
+    let mut saved = [0; 7];
+    probe.reopen()?.read_exact(&mut saved)?;
+    let ok = &saved == marker;
+    probe.close()?;
+    Ok(ok)
+}
+
+pub(crate) fn remove(path: &Path, root: bool) -> io::Result<bool> {
+    if !path.is_absolute()
+        || path.file_name().is_none()
+        || path.components().any(|c| c == Component::ParentDir)
+    {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    if !path.symlink_metadata()?.is_dir() {
+        if fs::remove_file(path).is_err() {
+            // Some providers allow renaming a busy entry before unlinking it.
+            let dir = tempfile::tempdir_in(path.parent().ok_or(ErrorKind::InvalidInput)?)?.keep();
+            let pending = dir.join("deleting");
+            let result = fs::rename(path, &pending).and_then(|_| {
+                fs::remove_file(&pending).inspect_err(|_| {
+                    // Never overwrite a newly created name or recursively remove a swapped directory.
+                    if fs::hard_link(&pending, path).is_ok() {
+                        let _ = fs::remove_file(&pending);
+                    }
+                })
+            });
+            let _ = fs::remove_dir(dir);
+            result?;
+        }
+        return Ok(true);
+    }
+    if root {
+        fs::remove_dir_all(path)?;
+        return Ok(true);
+    }
+    let mut changed = false;
+    let mut ok = true;
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        changed = true;
+        ok &= remove(&entry.path(), true).is_ok();
+    }
+    Ok(changed && ok)
+}
+
 pub(crate) fn clear(web: bool, first: &Path, second: &Path) -> io::Result<()> {
     let (a, b) = if web {
         ("app_webview", "app_hws_webview")
@@ -49,6 +102,29 @@ pub(crate) fn clear(web: bool, first: &Path, second: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn probe_and_delete_keep_unrelated_files_and_do_not_follow_links() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let folder = temp.path().join("雪");
+        let keep = temp.path().join("keep");
+        fs::create_dir(&folder)?;
+        fs::write(&keep, "safe")?;
+        assert!(writable(&folder)?);
+        assert!(writable(&keep).is_err());
+        assert!(!remove(&folder, false)?);
+        fs::create_dir(folder.join("nested"))?;
+        symlink(&keep, folder.join("nested/link"))?;
+        symlink(&keep, folder.join("link"))?;
+        assert!(remove(&folder, false)?);
+        assert!(folder.is_dir());
+        assert!(remove(&folder, true)?);
+        assert!(remove(&folder, true).is_err());
+        assert!(remove(&folder.join("../keep"), true).is_err());
+        assert!(remove(Path::new("/"), true).is_err());
+        assert_eq!(fs::read_to_string(keep)?, "safe");
+        Ok(())
+    }
 
     #[test]
     fn validates_both_roots_and_never_follows_cache_links() -> io::Result<()> {

@@ -128,6 +128,15 @@ private fun checkEditorCover() = runBlocking(IO) {
         check(runCatching { storeEditorCover(doc, directory) { partial } }.isFailure)
         check(directory.listFiles()?.single() == saved && saved.readBytes().contentEquals(bytes))
         check(source.readBytes().contentEquals(bytes))
+        val svg = root.resolve("图.svg")
+        svg.writeText("""<svg xmlns="http://www.w3.org/2000/svg" width="4" height="6"><rect width="4" height="6"/></svg>""")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileProvider", svg)
+        val vector = storeEditorCover(FileDoc.fromUri(uri, false), directory)
+        check(vector.extension == "svg" && vector.readBytes().contentEquals(svg.readBytes()))
+        svg.writeText("<invalid/>")
+        check(runCatching { storeEditorCover(FileDoc.fromUri(uri, false), directory) }.isFailure)
+        check(directory.listFiles()?.toSet() == setOf(saved, vector))
     } finally {
         root.deleteRecursively()
     }

@@ -44,7 +44,7 @@ import java.util.zip.ZipOutputStream
 internal fun checkLocalDirectories() = runBlocking {
     val root = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val shared = File.createTempFile("分享", ".txt", root)
+    val shared = File.createTempFile("分享-", ".txt", root)
     try {
         val uri = androidx.core.content.FileProvider.getUriForFile(
             context, com.farfarfun.funread.constant.AppConst.authority, shared)

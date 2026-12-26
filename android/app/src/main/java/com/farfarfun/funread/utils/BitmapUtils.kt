@@ -14,7 +14,7 @@ object BitmapUtils {
     fun decodeBitmap(path: String, width: Int, height: Int? = null): Bitmap? =
         FileInputStream(path).use { file ->
             decode(width, height) { BitmapFactory.decodeFileDescriptor(file.fd, null, it) }
-        }
+        } ?: NativeCore.svgBitmap(null, path, width, height ?: 0)
 
     fun decodeAssetsBitmap(context: Context, path: String, width: Int, height: Int): Bitmap? =
         decode(width, height) { options ->

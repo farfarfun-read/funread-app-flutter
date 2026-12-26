@@ -1,6 +1,6 @@
 package com.farfarfun.funread.utils
 
-import cn.hutool.core.util.HexUtil
+import cn.hutool.core.exceptions.UtilException
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 
@@ -34,11 +34,13 @@ internal fun encodeBase64Bytes(bytes: ByteArray, flags: Int) =
 internal fun decodeBase64Bytes(str: String, flags: Int) =
     NativeCore.convert(str.toByteArray(), NativeCore.BASE64_DECODE or (flags and 15))
 
-internal fun decodeScriptHex(hex: String): ByteArray? =
-    NativeCore.convert(hex.toByteArray(), NativeCore.UNHEX) ?: HexUtil.decodeHex(hex)
+internal fun decodeScriptHex(hex: String): ByteArray? {
+    if (hex.isEmpty()) return null
+    return NativeCore.decodeHex(hex.toCharArray()) ?: throw UtilException("Illegal hexadecimal character")
+}
 
-internal fun encodeScriptHex(text: String) =
-    checkNotNull(NativeCore.convert(text.toByteArray(), NativeCore.HEX)).toString(Charsets.US_ASCII)
+internal fun encodeScriptHex(bytes: ByteArray) =
+    checkNotNull(NativeCore.convert(bytes, NativeCore.HEX)).toString(Charsets.US_ASCII)
 
 internal fun encodeScriptForm(text: String) =
     checkNotNull(NativeCore.convert(text.toByteArray(), NativeCore.FORM)).toString(Charsets.US_ASCII)

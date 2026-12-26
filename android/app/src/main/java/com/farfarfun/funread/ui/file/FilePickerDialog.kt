@@ -15,7 +15,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.ui.file.HandleFileContract.Companion.FILE
-import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.plugin.common.MethodCall
@@ -93,7 +92,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
 
         private fun allowed(file: File): Boolean {
             val extensions = model.allowExtensions
-            return model.isSelectFile && (extensions.isNullOrEmpty() || FileUtils.getExtension(file.path) in extensions)
+            return model.isSelectFile && (extensions.isNullOrEmpty() || file.path.substringAfterLast('.', "ext") in extensions)
         }
 
         private fun publish(files: List<File>) {

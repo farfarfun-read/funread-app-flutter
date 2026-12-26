@@ -37,6 +37,11 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import com.farfarfun.funread.help.http.decodeStream
+import com.farfarfun.funread.help.http.decompressed
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
@@ -287,6 +292,33 @@ private fun sourceMenuFixture(capture: (String) -> Unit) {
         }
     } finally {
         dao.delete(key)
+    }
+}
+
+internal fun checkZipResponse() {
+    val payload = "第一章 😀".repeat(20000).encodeToByteArray()
+    val bytes = ByteArrayOutputStream()
+    ZipOutputStream(bytes).use { zip ->
+        zip.putNextEntry(ZipEntry("书源.json"))
+        zip.write(payload)
+        zip.putNextEntry(ZipEntry("second"))
+        zip.write("ignored".encodeToByteArray())
+    }
+    val zip = bytes.toByteArray()
+    val type = "application/zip".toMediaType()
+    val nested = ByteArrayOutputStream()
+    GZIPOutputStream(nested).use { it.write(zip) }
+    val decoded = nested.toByteArray().toResponseBody(type).decodeStream("gzip").decompressed()
+    check(decoded.contentType() == null && decoded.bytes().contentEquals(payload))
+    val first = zip.toResponseBody(type).decompressed()
+    first.use { check(it.source().readByteArray(32).contentEquals(payload.copyOf(32))) }
+    val descriptor = (30..zip.size - 16).first { i ->
+        zip[i] == 80.toByte() && zip[i + 1] == 75.toByte() && zip[i + 2] == 7.toByte() && zip[i + 3] == 8.toByte()
+    }
+    for (corrupt in listOf(zip.copyOf(descriptor - 5), zip.clone().apply {
+        this[descriptor + 4] = (this[descriptor + 4].toInt() xor 1).toByte()
+    })) {
+        check(runCatching { corrupt.toResponseBody(type).decompressed().bytes() }.exceptionOrNull() is java.io.IOException)
     }
 }
 

@@ -111,6 +111,43 @@ fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Resul
     Ok(())
 }
 
+// Downloads, extracted illustrations and exports must not replace a good file with a partial read.
+pub(crate) fn publish(
+    path: &Path,
+    input: &mut impl Read,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|p| p == std::path::Component::ParentDir)
+    {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    check()?;
+    let root = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fs::create_dir_all(root)?;
+    if !root.symlink_metadata()?.is_dir() || path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let mut file = tempfile::Builder::new()
+        .prefix(".pending-")
+        .tempfile_in(root)?;
+    let mut buf = [0; 16384];
+    loop {
+        check()?;
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n])?;
+    }
+    file.flush()?;
+    check()?;
+    file.persist(path)?;
+    Ok(())
+}
+
 pub(crate) fn write(
     root: &Path,
     key: impl ToString,
@@ -158,6 +195,31 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelled_and_failed_streams_cannot_replace_an_existing_image() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let target = temp.path().join("images/雪.png");
+        publish(&target, &mut &b"initial"[..], || Ok(()))?;
+        let mut block = 0;
+        let mut input = io::repeat(0).take(80000);
+        assert!(
+            publish(&target, &mut input, || {
+                block += 1;
+                if block < 4 {
+                    Ok(())
+                } else {
+                    Err(ErrorKind::Interrupted.into())
+                }
+            })
+            .is_err()
+        );
+        assert_eq!(fs::read(&target)?, b"initial");
+        assert_eq!(fs::read_dir(target.parent().unwrap())?.count(), 1);
+        publish(&target, &mut io::empty(), || Ok(()))?;
+        assert_eq!(target.metadata()?.len(), 0);
+        Ok(())
+    }
+
     #[test]
     fn file_lifetime_replacement_and_quota() -> io::Result<()> {
         let dir = std::env::temp_dir().join(format!("funread-{}-{}", std::process::id(), now()));

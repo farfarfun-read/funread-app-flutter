@@ -8,7 +8,7 @@ import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.utils.RealPathUtil
+import com.farfarfun.funread.utils.primaryTreePath
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.putJson
 
@@ -44,13 +44,12 @@ class HandleFileContract :
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): Result {
-        val uri = if (resultCode != RESULT_OK || intent?.data == null ||
-            RealPathUtil.getTreePath(intent.data!!)
-                ?.startsWith(appCtx.externalFiles.parent!!) == true
-        ) {
-            null
-        } else {
-            intent.data
+        val uri = intent?.data?.takeIf { selected ->
+            resultCode == RESULT_OK && runCatching {
+                val path = selected.primaryTreePath() ?: return@runCatching true
+                val parent = checkNotNull(appCtx.externalFiles.parentFile).canonicalPath
+                path != parent && !path.startsWith("$parent/")
+            }.getOrDefault(false)
         }
         return Result(uri, requestCode, intent?.getStringExtra("value"))
     }

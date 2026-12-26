@@ -75,14 +75,15 @@ jobs:
           retention-days: 2
           overwrite: true
       - &rust-dependencies
+        id: cargo
         name: Restore Cargo dependencies for native tests and Flutter hooks
         if: ${{ !inputs.refresh_packages }}
         uses: actions/cache@v5
         with:
-          key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}-ndk28.2.13676358
+          key: &cargo-key cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}-ndk28.2.13676358
           restore-keys: |
             cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-
-          path: |
+          path: &cargo-files |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             rust/target
@@ -108,6 +109,14 @@ jobs:
           flutter analyze --no-pub || status=1
           flutter test --no-pub --reporter expanded || status=1
           exit "$status"
+
+      - &save-cargo
+        name: Retain compiled dependencies if later checks failed
+        if: ${{ failure() && !inputs.refresh_packages && steps.cargo.outcome == 'success' && steps.cargo.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          key: *cargo-key
+          path: *cargo-files
 
   browser_parity:
     needs: android
@@ -237,11 +246,29 @@ jobs:
             grep -Fx "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk.txt"
             grep -Fx "lib/$abi/libfunread_core.so" "$RUNNER_TEMP/apk.txt"
           done
+          python3 - "$apk" <<'PY'
+          import os, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              print("APK bytes", os.path.getsize(sys.argv[1]))
+              for entry in apk.infolist():
+                  if entry.filename.startswith("lib/") and entry.filename.endswith(".so"):
+                      print(entry.filename, entry.compress_size, "of", entry.file_size)
+                      if entry.compress_type != zipfile.ZIP_DEFLATED:
+                          sys.exit(f"Uncompressed native library {entry.filename}")
+              retired = (b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;",
+                         b"Lcom/caverock/androidsvg/SVG;", b"Landroidx/documentfile/provider/DocumentFile;")
+              for path in apk.namelist():
+                  if path.endswith(".dex"):
+                      dex = apk.read(path)
+                      for name in retired:
+                          if name in dex:
+                              sys.exit(f"Unexpected Android dependency {name!r}")
+          PY
       - uses: actions/upload-artifact@v7
         id: app
         if: ${{ !cancelled() && steps.packaged.outcome == 'success' }}
         with:
-          compression-level: 1
+          compression-level: 0
           name: funread-debug
           overwrite: true
           path: build/app/outputs/apk/app/debug/*.apk
@@ -298,6 +325,8 @@ jobs:
           path: ${{ runner.temp }}/device/
           if-no-files-found: error
           retention-days: 2
+
+      - *save-cargo
 
   device:
     needs: android

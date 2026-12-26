@@ -20,7 +20,7 @@ import com.farfarfun.funread.api.useDoublePage
 import com.farfarfun.funread.api.pageBounds
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
-import com.farfarfun.funread.utils.RealPathUtil
+import com.farfarfun.funread.utils.documentFont
 import com.farfarfun.funread.utils.buildMainHandler
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.isContentScheme
@@ -202,18 +202,7 @@ object ChapterProvider {
     private fun getTypeface(fontPath: String): Typeface? {
         return kotlin.runCatching {
             when {
-                fontPath.isContentScheme() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
-                    appCtx.contentResolver
-                        .openFileDescriptor(Uri.parse(fontPath), "r")!!
-                        .use {
-                            Typeface.Builder(it.fileDescriptor).build()
-                        }
-                }
-
-                fontPath.isContentScheme() -> {
-                    Typeface.createFromFile(RealPathUtil.getPath(appCtx, Uri.parse(fontPath)))
-                }
-
+                fontPath.isContentScheme() -> appCtx.documentFont(Uri.parse(fontPath))
                 fontPath.isNotEmpty() -> Typeface.createFromFile(fontPath)
                 else -> when (AppConfig.systemTypefaces) {
                     1 -> Typeface.SERIF

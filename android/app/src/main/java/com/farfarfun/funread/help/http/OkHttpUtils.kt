@@ -16,14 +16,9 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
-import okhttp3.internal.http.RealResponseBody
-import okio.buffer
-import okio.source
 import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
-import java.util.zip.ZipInputStream
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 suspend fun OkHttpClient.newCallResponse(
@@ -34,6 +29,7 @@ suspend fun OkHttpClient.newCallResponse(
     requestBuilder.apply(builder)
     var response: Response? = null
     for (i in 0..retry) {
+        response?.close()
         response = newCall(requestBuilder.build()).await()
         if (response.isSuccessful) {
             return response
@@ -70,7 +66,7 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
         }
 
         override fun onResponse(call: Call, response: Response) {
-            block.resume(response)
+            block.resume(response) { _, value, _ -> value.close() }
         }
     })
 
@@ -92,22 +88,6 @@ fun ResponseBody.text(encode: String? = null): String {
     //根据内容判断
     charsetName = EncodingDetect.getHtmlEncode(responseBytes)
     return String(responseBytes, Charset.forName(charsetName))
-}
-
-fun ResponseBody.decompressed(): ResponseBody {
-    val contentType = contentType()?.toString()
-    if (contentType != "application/zip") {
-        return this
-    }
-    val source = ZipInputStream(byteStream()).apply {
-        try {
-            nextEntry
-        } catch (e: Exception) {
-            close()
-            throw e
-        }
-    }.source().buffer()
-    return RealResponseBody(null, -1, source)
 }
 
 fun Request.Builder.addHeaders(headers: Map<String, String>) {
