@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       refresh_packages:
-        description: Resolve the latest compatible mobile and web packages without building APKs
+        description: Resolve Rust, mobile and web packages without building APKs
         type: boolean
         default: false
 
@@ -56,9 +56,10 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - name: Refresh Flutter lockfiles
+      - name: Refresh dependency lockfiles
         if: inputs.refresh_packages
         run: |
+          cargo fetch --manifest-path rust/Cargo.toml
           for package in . browser; do
             (cd "$package" && flutter pub upgrade && flutter pub outdated)
           done
@@ -69,6 +70,7 @@ jobs:
           path: |
             pubspec.lock
             browser/pubspec.lock
+            rust/Cargo.lock
           if-no-files-found: error
           retention-days: 2
           overwrite: true
