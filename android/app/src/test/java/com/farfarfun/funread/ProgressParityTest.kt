@@ -604,6 +604,19 @@ class ProgressParityTest {
     }
 
     @Test
+    fun hiddenTitlesStillShowOnVolumesAndEmptyChapters() {
+        val values = listOf(false, true)
+        for (text in listOf("", "甲\r\n  乙😀\n　", " \ud800\n\u00a0", "▩\n\n\t\n")) {
+            for (hidden in values) for (volume in values) for (empty in values) for (review in values) {
+                val expected = if (hidden && !volume && !empty) null else
+                    text.split("\n").map { it.trim() }.filterNot { it.isBlank() }
+                        .map { if (review) it + "▨" else it }
+                assertEquals(expected, NativeCore.chapterTitles(text.toCharArray(), hidden, volume, empty, review)?.toList())
+            }
+        }
+    }
+
+    @Test
     fun chapterImagesMatchOriginalTagsOffsetsAndInlineText() {
         val pieces = listOf("", "甲😀", "\ud800", "▩", "<IMG src='X'>", "<img", " src='", " src=\"",
             " data-src='雪'", " src=\"\"", "src='a' src='b'", ">", "\"", "'>", "}'", "a>b",
@@ -615,9 +628,9 @@ class ProgressParityTest {
             val tags = mutableListOf<AppPattern.ImageTag>()
             while (matcher.find()) tags.add(AppPattern.ImageTag(matcher.start(), matcher.end(), matcher.group(1)!!))
             assertEquals(text, tags, AppPattern.images(text).toList())
-            val sources = mutableListOf<String>()
-            assertEquals(text, matcher.replaceAll("▩"), AppPattern.inlineImages(raw, sources, "▩"))
-            assertEquals(text, tags.map { it.src }, sources)
+            val inline = NativeCore.inlineParagraph(raw.toCharArray())
+            assertEquals(text, matcher.replaceAll("▩"), inline.first())
+            assertEquals(text, tags.map { it.src }, inline.drop(1))
         }
         assertEquals(listOf(2, 15, 12, 13), NativeCore.imageRanges("😀<img src='x'>".toCharArray())?.toList())
     }

@@ -323,31 +323,6 @@ pub(crate) fn column_position(parts: &[i32]) -> i32 {
         .fold(0i32, |offset, n| offset.wrapping_add(n.wrapping_abs()))
 }
 
-// Page offsets are complemented for paragraph ends. Keep explicit offsets because
-// blank paragraphs can add newlines without adding a display row.
-pub(crate) fn line_positions(
-    previous_start: i32,
-    previous_length: i32,
-    previous_paragraph: i32,
-    starts: &[i32],
-) -> Vec<i32> {
-    let base = previous_start.wrapping_add(previous_length.wrapping_abs());
-    let mut number = if previous_paragraph == 0 {
-        1
-    } else {
-        previous_paragraph.wrapping_add(i32::from(previous_length < 0))
-    };
-    let mut result = Vec::with_capacity(starts.len() * 2);
-    for &start in starts {
-        let offset = if start < 0 { !start } else { start };
-        result.extend([base.wrapping_add(offset), number]);
-        if start < 0 {
-            number = number.wrapping_add(1);
-        }
-    }
-    result
-}
-
 pub(crate) fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
     let mut first = 0;
     let mut offset = 0;
@@ -492,14 +467,6 @@ mod tests {
         assert_eq!(playback_rate(1.0, 0.5), 1.5);
         assert_eq!(playback_minutes(-1), 0);
         assert_eq!(playback_minutes(181), 180);
-    }
-
-    #[test]
-    fn line_offsets_distinguish_continuations_from_completed_paragraphs() {
-        assert_eq!(line_positions(0, 0, 0, &[!0, 4, !7]), [0, 1, 4, 2, 7, 2]);
-        assert_eq!(line_positions(10, 2, 3, &[0, !2]), [12, 3, 14, 3]);
-        assert_eq!(line_positions(10, !2, 3, &[0, !2]), [13, 4, 15, 4]);
-        assert!(line_positions(10, !2, 3, &[]).is_empty());
     }
 
     #[test]

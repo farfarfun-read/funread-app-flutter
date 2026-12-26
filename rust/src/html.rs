@@ -60,6 +60,58 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formatHtml(
     result.unwrap_or(ptr::null_mut())
 }
 
+fn strings(env: &mut JNIEnv, rows: Vec<Vec<u16>>) -> Option<jni::sys::jobjectArray> {
+    let result = env
+        .new_object_array(
+            i32::try_from(rows.len()).ok()?,
+            "java/lang/String",
+            JObject::null(),
+        )
+        .ok()?;
+    for (index, row) in rows.into_iter().enumerate() {
+        let value = crate::java_text(env, &row)?;
+        env.set_object_array_element(&result, index as i32, &value)
+            .ok()?;
+        env.delete_local_ref(value).ok()?;
+    }
+    Some(result.into_raw())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterTitles(
+    mut env: JNIEnv,
+    _object: JObject,
+    title: JCharArray,
+    hidden: jboolean,
+    volume: jboolean,
+    empty: jboolean,
+    review: jboolean,
+) -> jni::sys::jobjectArray {
+    let result = (|| {
+        let title = read(&env, &title)?;
+        let lines = crate::api::html::chapter_titles(
+            &title,
+            hidden != 0,
+            volume != 0,
+            empty != 0,
+            review != 0,
+        )?;
+        strings(&mut env, lines)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_inlineParagraph(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+) -> jni::sys::jobjectArray {
+    read(&env, &input)
+        .and_then(|text| strings(&mut env, crate::api::html::inline_paragraph(text)))
+        .unwrap_or(ptr::null_mut())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageRanges(
     env: JNIEnv,

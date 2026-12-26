@@ -45,7 +45,11 @@ class ParagraphPlanParityTest {
                 offsets[i] = if (end) local.inv() else local
                 local += length + if (end) random.nextInt(1, 4) else 0
             }
-            org.junit.Assert.assertArrayEquals(expected, NativeCore.linePositions(previous, size, number, offsets))
+            val page = IntArray(2 + rows * 5)
+            offsets.forEachIndexed { i, offset -> page[2 + i * 5] = offset }
+            check(NativeCore.finishPage(page, previous, size, number, 0f, 0, 0, false))
+            val positions = IntArray(expected.size) { i -> page[2 + (i / 2) * 5 + i % 2] }
+            org.junit.Assert.assertArrayEquals(expected, positions)
         }
     }
 

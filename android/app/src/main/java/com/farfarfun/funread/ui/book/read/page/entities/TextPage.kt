@@ -8,10 +8,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.api.messageLine
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.api.aloudSpan
-import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
-import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -62,38 +60,6 @@ data class TextPage(
     fun getLine(index: Int): TextLine {
         return textLines.getOrElse(index) {
             textLines.last()
-        }
-    }
-
-    /**
-     * 底部对齐更新行位置
-     */
-    fun upLinesPosition() {
-        if (!ReadBookConfig.textBottomJustify) return
-        if (textLines.size <= 1) return
-        if (leftLineSize == 0) {
-            leftLineSize = lineSize
-        }
-        justifyColumn(0, leftLineSize)
-        if (leftLineSize < lineSize) justifyColumn(leftLineSize, lineSize)
-    }
-
-    private fun justifyColumn(start: Int, end: Int) {
-        val last = textLines[end - 1]
-        if (last.isImage) return
-        val step = ChapterProvider.contentPaintTextHeight * ChapterProvider.lineSpacingExtra
-        val visibleHeight = ChapterProvider.visibleHeight
-        val bottom = ChapterProvider.visibleBottom
-        val count = end - start
-        val shifts = bottomOffsets(count, last.lineTop, last.lineBottom, step, visibleHeight, bottom)
-        if (shifts.isEmpty()) return
-        if (start == 0) height += shifts[0]
-        for (i in 1 until count) {
-            val line = textLines[start + i]
-            val offset = shifts[i]
-            line.lineTop += offset
-            line.lineBase += offset
-            line.lineBottom += offset
         }
     }
 

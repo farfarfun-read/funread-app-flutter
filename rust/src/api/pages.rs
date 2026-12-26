@@ -28,24 +28,67 @@ pub(crate) fn lookup(starts: &[i32], pos: i32, direction: i32, last_end: i32) ->
     }
 }
 
-pub(crate) fn bottom_offsets(
-    count: usize,
-    top: f32,
-    bottom: f32,
+// The header carries left-column count and page height. In each row we replace
+// the signed page offset and image flag with the chapter offset and paragraph number.
+pub(crate) fn finish_page(
+    data: &mut [i32],
+    previous: [i32; 3],
     step: f32,
     height: i32,
     edge: i32,
-) -> Vec<f32> {
-    let extra = edge as f32 - bottom;
-    if count == 0 || height as f32 - (bottom + step) >= bottom - top || extra == 0.0 {
-        return Vec::new();
+    justify: bool,
+) -> Option<()> {
+    let (header, body) = data.split_first_chunk_mut::<2>()?;
+    let (lines, tail) = body.as_chunks_mut::<5>();
+    let mut left = usize::try_from(header[0]).ok()?;
+    if !tail.is_empty() || left > lines.len() {
+        return None;
     }
-    // The first line stays fixed. Slot zero carries the change in page height.
-    let mut result = Vec::with_capacity(count);
-    result.push(extra);
-    let gap = extra / (count - 1) as f32;
-    result.extend((1..count).map(|i| gap * i as f32));
-    result
+    let value = |bits: i32| f32::from_bits(bits as u32);
+    if justify && lines.len() > 1 {
+        if left == 0 {
+            left = lines.len();
+            header[0] = left as i32;
+        }
+        let (first, second) = lines.split_at_mut(left);
+        for (i, column) in [first, second].into_iter().enumerate() {
+            let Some(&[_, 0, top, _, bottom]) = column.last() else {
+                continue;
+            };
+            let bottom = value(bottom);
+            let extra = edge as f32 - bottom;
+            if height as f32 - (bottom + step) >= bottom - value(top) || extra == 0.0 {
+                continue;
+            }
+            if i == 0 {
+                header[1] = (value(header[1]) + extra).to_bits() as i32;
+            }
+            if column.len() > 1 {
+                let gap = extra / (column.len() - 1) as f32;
+                for (i, line) in column.iter_mut().enumerate().skip(1) {
+                    let shift = gap * i as f32;
+                    for y in &mut line[2..] {
+                        *y = (value(*y) + shift).to_bits() as i32;
+                    }
+                }
+            }
+        }
+    }
+    // Blank paragraphs can add newlines without adding a display row.
+    let [start, length, paragraph] = previous;
+    let base = start.wrapping_add(length.wrapping_abs());
+    let mut number = if paragraph == 0 {
+        1
+    } else {
+        paragraph.wrapping_add(i32::from(length < 0))
+    };
+    for line in lines {
+        let end = line[0] < 0;
+        line[0] = base.wrapping_add(if end { !line[0] } else { line[0] });
+        line[1] = number;
+        number = number.wrapping_add(i32::from(end));
+    }
+    Some(())
 }
 
 // Action (stay, reset empty page, right column, publish), next x, left column size.
@@ -325,6 +368,56 @@ pub(crate) fn search_positions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_offsets_distinguish_continuations_from_completed_paragraphs() {
+        let line_positions = |start, length, paragraph, offsets: &[i32]| {
+            let mut page = vec![0, 0];
+            for &offset in offsets {
+                page.extend([offset, 0, 0, 0, 0]);
+            }
+            finish_page(&mut page, [start, length, paragraph], 1., 0, 0, false).unwrap();
+            page[2..]
+                .as_chunks::<5>()
+                .0
+                .iter()
+                .flat_map(|line| [line[0], line[1]])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(line_positions(0, 0, 0, &[!0, 4, !7]), [0, 1, 4, 2, 7, 2]);
+        assert_eq!(line_positions(10, 2, 3, &[0, !2]), [12, 3, 14, 3]);
+        assert_eq!(line_positions(10, !2, 3, &[0, !2]), [13, 4, 15, 4]);
+        assert!(line_positions(10, !2, 3, &[]).is_empty());
+    }
+
+    #[test]
+    fn columns_align_independently_and_skip_a_trailing_image() {
+        let bits = |y: f32| y.to_bits() as i32;
+        let mut page = [
+            2,
+            bits(90.),
+            0,
+            0,
+            bits(1.),
+            bits(4.),
+            bits(6.),
+            !3,
+            0,
+            bits(80.),
+            bits(86.),
+            bits(90.),
+            5,
+            1,
+            bits(40.),
+            bits(65.),
+            bits(92.),
+        ];
+        finish_page(&mut page, [10, !3, 2], 14., 100, 100, true).unwrap();
+        assert_eq!(&page[..4], &[2, bits(100.), 14, 3]);
+        assert_eq!(&page[7..12], &[17, 3, bits(90.), bits(96.), bits(100.)]);
+        assert_eq!(&page[12..], &[19, 4, bits(40.), bits(65.), bits(92.)]);
+        assert!(finish_page(&mut page[..8], [0; 3], 1., 0, 0, false).is_none());
+    }
 
     #[test]
     fn page_break_keeps_the_first_column_and_never_publishes_an_empty_page() {

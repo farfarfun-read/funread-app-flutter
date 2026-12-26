@@ -148,9 +148,10 @@ internal object NativeCore {
     external fun moveOrders(
         orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
     ): IntArray?
-    external fun bottomOffsets(
-        count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int
-    ): FloatArray?
+    external fun finishPage(
+        data: IntArray, start: Int, length: Int, number: Int, step: Float,
+        height: Int, bottom: Int, justify: Boolean
+    ): Boolean
     external fun tipLayout(layout: IntArray, hideStatusBar: Boolean): Boolean
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int
@@ -276,7 +277,6 @@ internal object NativeCore {
     external fun audioNavigation(index: Int, total: Int, position: Int, duration: Int): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
-    external fun linePositions(previousStart: Int, previousLength: Int, previousParagraph: Int, starts: IntArray): IntArray?
     external fun columnPosition(parts: IntArray): Int
     external fun visibleLines(lines: FloatArray, offset: Float, start: Int, end: Int): ByteArray?
     external fun hitLine(bounds: FloatArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): Int
@@ -326,7 +326,7 @@ internal object NativeCore {
     external fun measureParagraph(
         text: CharArray, widths: FloatArray, ends: IntArray?, chinese: Float,
         origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
-        indent: Int, indentWidth: Float, font: Float,
+        indent: Int, indentWidth: Float, font: Float, paddingTop: Int, descent: Float,
         height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
         firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
         empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
@@ -349,6 +349,10 @@ internal object NativeCore {
         ratioLabel: CharArray, ratio: CharArray, page: Int, pages: Int, chapter: Int, chapters: Int
     ): CharArray?
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
+    external fun chapterTitles(
+        title: CharArray, hidden: Boolean, volume: Boolean, empty: Boolean, review: Boolean
+    ): Array<String>?
+    external fun inlineParagraph(text: CharArray): Array<String>
     external fun bodyParts(text: CharArray, single: Boolean, pending: Boolean): IntArray?
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?

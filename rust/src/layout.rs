@@ -412,24 +412,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageBounds(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bottomOffsets(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_finishPage(
     env: JNIEnv,
     _object: JObject,
-    count: jint,
-    top: jfloat,
-    bottom: jfloat,
+    data: JIntArray,
+    start: jint,
+    length: jint,
+    number: jint,
     step: jfloat,
     height: jint,
     edge: jint,
-) -> jfloatArray {
+    justify: jboolean,
+) -> jboolean {
     let result = (|| {
-        let count = count.try_into().ok()?;
-        let offsets = pages::bottom_offsets(count, top, bottom, step, height, edge);
-        let output = env.new_float_array(offsets.len() as i32).ok()?;
-        env.set_float_array_region(&output, 0, &offsets).ok()?;
-        Some(output.into_raw())
+        let mut page = crate::ints(&env, &data)?;
+        pages::finish_page(
+            &mut page,
+            [start, length, number],
+            step,
+            height,
+            edge,
+            justify != 0,
+        )?;
+        env.set_int_array_region(&data, 0, &page).ok()
     })();
-    result.unwrap_or(ptr::null_mut())
+    result.is_some().into()
 }
 
 #[unsafe(no_mangle)]
@@ -728,6 +735,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_measureParagr
     indent: jint,
     indent_width: jfloat,
     font: jfloat,
+    padding_top: jint,
+    descent: jfloat,
     height: jfloat,
     spacing: jfloat,
     gap: jint,
@@ -756,6 +765,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_measureParagr
             width,
             window,
             padding,
+            padding_top,
+            descent,
             double: double != 0,
             lines,
             left,

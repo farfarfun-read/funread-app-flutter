@@ -60,7 +60,7 @@ class ParagraphLayoutTest {
             val plan = paragraphPlan(ends.size, 18f, 1.2f, 5, 80, y, 8, true, 20f,
                 title, title, false, title, false, first, justify)
             val rows = measureParagraph(text, sizes, platform, 12f, x, width, 320, 8, spread,
-                count, left, 2, 11.5f, 14f, 18f, 1.2f, 5, 80, y, 8, true, 20f,
+                count, left, 2, 11.5f, 14f, 11, 3.25f, 18f, 1.2f, 5, 80, y, 8, true, 20f,
                 title, title, false, title, false, first, justify)
             assertEquals(plan.shift.toBits(), rows.int())
             assertEquals(plan.start.toBits(), rows.int())
@@ -74,6 +74,15 @@ class ParagraphLayoutTest {
                 count = if (step[0] == 3) 1 else count + 1
                 assertEquals(plan.after(i).toBits(), rows.int())
                 assertEquals(end, rows.int())
+                val top = 11f + when {
+                    step[0] != 0 -> 0f
+                    i == 0 -> plan.start
+                    else -> plan.after(i - 1)
+                }
+                assertEquals(top.toBits(), rows.int())
+                assertEquals((top + 18f - 3.25f).toBits(), rows.int())
+                assertEquals((top + 18f).toBits(), rows.int())
+                assertEquals(if (!spread || x < 160) 1 else 0, rows.int())
                 assertLine(rows, text.substring(start, end), sizes, start, plan.alignment(i), x, width)
                 start = end
             }

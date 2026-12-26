@@ -13,10 +13,4 @@ internal fun aloudSpan(lengths: IntArray, position: Int) =
 internal fun columnPosition(parts: IntArray) =
     NativeCore.columnPosition(parts).also { check(it != Int.MIN_VALUE) }
 
-internal fun bottomOffsets(count: Int, top: Float, bottom: Float, step: Float, height: Int, edge: Int) =
-    checkNotNull(NativeCore.bottomOffsets(count, top, bottom, step, height, edge))
-
 internal fun searchPositions(text: String, query: String, occurrence: Int, layout: IntArray): IntArray? = NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, layout)
-
-internal fun linePositions(start: Int, length: Int, paragraph: Int, offsets: IntArray) =
-    checkNotNull(NativeCore.linePositions(start, length, paragraph, offsets))

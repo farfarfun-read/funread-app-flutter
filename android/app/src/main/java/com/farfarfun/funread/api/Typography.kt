@@ -23,13 +23,13 @@ internal class Typography(private val values: IntArray) {
 internal fun measureParagraph(
     text: String, widths: FloatArray, ends: IntArray?, chinese: Float,
     origin: Int, width: Int, window: Int, padding: Int, double: Boolean, lines: Int, left: Int,
-    indent: Int, indentWidth: Float, font: Float,
+    indent: Int, indentWidth: Float, font: Float, paddingTop: Int, descent: Float,
     height: Float, spacing: Float, gap: Int, visible: Int, y: Float, titleTop: Int,
     firstPage: Boolean, firstTop: Float, title: Boolean, centered: Boolean, volume: Boolean,
     empty: Boolean, single: Boolean, first: Boolean, justify: Boolean
 ) = Typography(checkNotNull(NativeCore.measureParagraph(
     text.toCharArray(), widths, ends, chinese, origin, width, window, padding, double, lines, left,
-    indent, indentWidth, font, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
+    indent, indentWidth, font, paddingTop, descent, height, spacing, gap, visible, y, titleTop, firstPage, firstTop,
     title, centered, volume, empty, single, first, justify
 )))
 

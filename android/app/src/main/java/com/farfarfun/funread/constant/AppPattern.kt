@@ -23,21 +23,6 @@ object AppPattern {
         }
     }
 
-    internal fun inlineImages(content: String, sources: MutableList<String>, marker: String): String {
-        val text = content.replace(marker, "▣")
-        if ("<img" !in text) return text
-        return buildString {
-            var offset = 0
-            for (image in images(text)) {
-                append(text, offset, image.start)
-                append(marker)
-                sources.add(image.src)
-                offset = image.end
-            }
-            append(text, offset, text.length)
-        }
-    }
-
     // Android ICU and the host JVM disagree on line endings and case folding.
     internal val extraBreaks = !Regex(".").matches("\u000b")
     private val foldI = Regex("i", RegexOption.IGNORE_CASE).matches("İ")

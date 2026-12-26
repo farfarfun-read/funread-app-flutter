@@ -1,11 +1,9 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
-import android.graphics.Paint.FontMetrics
 import androidx.annotation.Keep
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage.Companion.emptyTextPage
 import com.farfarfun.funread.ui.book.read.page.entities.column.BaseColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
-import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 
 /**
  * 行信息
@@ -32,6 +30,7 @@ data class TextLine(
     var wordSpacing: Float = 0f,
     var exceed: Boolean = false,
     var onlyTextColumn: Boolean = true,
+    var isLeftLine: Boolean = true,
 ) {
 
     val columns: List<BaseColumn> get() = textColumns
@@ -49,7 +48,6 @@ data class TextLine(
             field = value
         }
     var textPage: TextPage = emptyTextPage
-    var isLeftLine = true
 
     fun addColumn(column: BaseColumn) {
         if (column !is TextColumn) {
@@ -63,20 +61,6 @@ data class TextLine(
         return textColumns.getOrElse(index) {
             textColumns.last()
         }
-    }
-
-    fun getColumnReverseAt(index: Int, offset: Int = 0): BaseColumn {
-        return textColumns[textColumns.lastIndex - offset - index]
-    }
-
-    fun getColumnsCount(): Int {
-        return textColumns.size
-    }
-
-    fun upTopBottom(durY: Float, textHeight: Float, fontMetrics: FontMetrics) {
-        lineTop = ChapterProvider.paddingTop + durY
-        lineBottom = lineTop + textHeight
-        lineBase = lineBottom - fontMetrics.descent
     }
 
     companion object {

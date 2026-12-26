@@ -826,3 +826,4 @@
 | 扫码和分享 | [远端锁文件](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52014662756) 解析 camera 0.12.2 和 rxing 0.9.4。Flutter 相机和相册配合 Rust 条码识别，移除 zxing-lite、原生扫码 Fragment 和旧二维码工具 | 补充相机行步幅、反色、条码、空图片、UTF-8 两档纠错及跨实现对照，检查 APK 无录音权限。待合批验证 |
 | [77c2bc41 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52015595236) | Rust 295 项、Clippy 和 Flutter 178 项通过。Flutter 分析提示相册返回值应在释放图片前等待。Flutter 插件加载器与根工程重复指定 Kotlin 插件，阻塞 Android 构建 | 已补 await 并统一从 settings.gradle 解析插件版本 |
 | 选区手柄 | Flutter 在按下时只取一次字形范围，Rust 决定移动、反向复查、手柄交换和跨页范围，Android 仅应用变更和显示菜单 | 新增双栏跨页、连续反向、无效坐标和松手事件顺序检查，保留原版命中对照。待合批验证 |
+| 章节排版 | Rust 统一标题显示、分卷、评注、行内图片、基线、左右栏、段落序号、绝对位置和每页底部对齐。每页只回传一次行数据，移除原生重复处理 | 增加隐藏标题、空章节、代理单元、图片结尾、跨栏及基线检查。原有 2048 组位置和 4096 组底部偏移比较改用整页入口。待合批验证 |

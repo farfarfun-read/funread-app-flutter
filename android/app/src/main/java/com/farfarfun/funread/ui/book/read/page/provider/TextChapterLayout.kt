@@ -1,27 +1,24 @@
 package com.farfarfun.funread.ui.book.read.page.provider
 
-import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.farfarfun.funread.api.pageBreak
-import com.farfarfun.funread.api.linePositions
 import com.farfarfun.funread.api.BodyPart
 import com.farfarfun.funread.api.bodyParts
 import com.farfarfun.funread.api.imageFrame
 import android.os.Build
 import com.farfarfun.funread.api.measureParagraph
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.getBookSource
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
@@ -31,7 +28,6 @@ import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
 import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.getTextWidthsCompat
-import com.farfarfun.funread.utils.splitNotBlank
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +37,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import java.util.LinkedList
 
 class TextChapterLayout(
     scope: CoroutineScope,
@@ -91,6 +86,9 @@ class TextChapterLayout(
     private val useZhLayout = ReadBookConfig.useZhLayout
     private val isMiddleTitle = ReadBookConfig.isMiddleTitle
     private val textFullJustify = ReadBookConfig.textFullJustify
+    private val imageStyle = book.getImageStyle()
+    private val singleImage = imageStyle.equals(Book.imgStyleSingle, true)
+    private val inlineImage = imageStyle.equals(Book.imgStyleText, true)
     private val pageAnim = book.getPageAnim()
 
     private var pendingTextPage = TextPage()
@@ -124,7 +122,7 @@ class TextChapterLayout(
                 val bookSource = book.getBookSource() ?: return@launch
                 BookHelp.saveImages(bookSource, book, bookChapter, bookContent.toString())
             }
-            getTextChapter(book, bookChapter, displayTitle, bookContent)
+            getTextChapter()
         }.onError {
             exception = it
             onException(it)
@@ -160,18 +158,30 @@ class TextChapterLayout(
     private fun onPageCompleted() {
         val textPage = pendingTextPage
         val previous = textPages.lastOrNull()?.lines?.lastOrNull()
-        val starts = IntArray(textPage.lineSize) { i ->
-            val line = textPage.lines[i]
-            if (line.isParagraphEnd) line.pagePosition.inv() else line.pagePosition
+        val page = IntArray(2 + textPage.lineSize * 5)
+        page[0] = textPage.leftLineSize
+        page[1] = textPage.height.toRawBits()
+        textPage.lines.forEachIndexed { i, line ->
+            val at = 2 + i * 5
+            page[at] = if (line.isParagraphEnd) line.pagePosition.inv() else line.pagePosition
+            page[at + 1] = if (line.isImage) 1 else 0
+            page[at + 2] = line.lineTop.toRawBits()
+            page[at + 3] = line.lineBase.toRawBits()
+            page[at + 4] = line.lineBottom.toRawBits()
         }
-        val positions = linePositions(
-            previous?.chapterPosition ?: 0,
+        check(NativeCore.finishPage(page, previous?.chapterPosition ?: 0,
             previous?.run { if (isParagraphEnd) charSize.inv() else charSize } ?: 0,
-            previous?.paragraphNum ?: 0, starts
-        )
-        textPage.lines.forEachIndexed { index, line ->
-            line.chapterPosition = positions[2 * index]
-            line.paragraphNum = positions[2 * index + 1]
+            previous?.paragraphNum ?: 0, contentPaintTextHeight * lineSpacingExtra, visibleHeight,
+            ChapterProvider.visibleBottom, ReadBookConfig.textBottomJustify))
+        textPage.leftLineSize = page[0]
+        textPage.height = Float.fromBits(page[1])
+        textPage.lines.forEachIndexed { i, line ->
+            val at = 2 + i * 5
+            line.chapterPosition = page[at]
+            line.paragraphNum = page[at + 1]
+            line.lineTop = Float.fromBits(page[at + 2])
+            line.lineBase = Float.fromBits(page[at + 3])
+            line.lineBottom = Float.fromBits(page[at + 4])
         }
         textPage.index = textPages.size
         textPage.chapterIndex = bookChapter.index
@@ -181,7 +191,6 @@ class TextChapterLayout(
         textPage.paddingTop = paddingTop
         textPage.isCompleted = true
         textPage.textChapter = textChapter
-        textPage.upLinesPosition()
         textPages.add(textPage)
         channel.trySend(textPage)
         try {
@@ -225,59 +234,25 @@ class TextChapterLayout(
     /**
      * 获取拆分完的章节数据
      */
-    private suspend fun getTextChapter(
-        book: Book,
-        bookChapter: BookChapter,
-        displayTitle: String,
-        bookContent: BookContent,
-    ) {
+    private suspend fun getTextChapter() {
         val contents = bookContent.textList
-        val imageStyle = book.getImageStyle()
-        val isSingleImageStyle = imageStyle.equals(Book.imgStyleSingle, true)
-        val isTextImageStyle = imageStyle.equals(Book.imgStyleText, true)
-
-        if (titleMode != 2 || bookChapter.isVolume || contents.isEmpty()) {
-            //标题非隐藏
-            displayTitle.splitNotBlank("\n").forEach { text ->
-                setTypeText(
-                    book,
-                    if (AppConfig.enableReview) text + ChapterProvider.reviewChar else text,
-                    titlePaint,
-                    titlePaintTextHeight,
-                    titlePaintFontMetrics,
-                    imageStyle,
-                    isTitle = true,
-                    emptyContent = contents.isEmpty(),
-                    isVolumeTitle = bookChapter.isVolume
-                )
+        NativeCore.chapterTitles(displayTitle.toCharArray(), titleMode == 2, bookChapter.isVolume,
+            contents.isEmpty(), AppConfig.enableReview)?.let { titles ->
+            for (title in titles) {
+                setTypeText(title, isTitle = true)
                 endParagraph()
             }
             durY += titleBottomSpacing
-
-            // 如果是单图模式且当前页有内容，强制分页
-            if (isSingleImageStyle && pendingTextPage.lines.isNotEmpty() && contents.isNotEmpty()) {
-                prepareNextPageIfNeed()
-            }
+            if (singleImage && pendingTextPage.lines.isNotEmpty() && contents.isNotEmpty()) prepareNextPageIfNeed()
         }
-
         var pendingBreak = false
-        contents.forEach { content ->
+        for (content in contents) {
             currentCoroutineContext().ensureActive()
-            if (isTextImageStyle) {
-                //图片样式为文字嵌入类型
-                val srcList = LinkedList<String>()
-                val text = AppPattern.inlineImages(content, srcList, ChapterProvider.srcReplaceChar)
-                setTypeText(
-                    book,
-                    text,
-                    contentPaint,
-                    contentPaintTextHeight,
-                    contentPaintFontMetrics,
-                    imageStyle,
-                    srcList = srcList
-                )
+            if (inlineImage) {
+                val parts = NativeCore.inlineParagraph(content.toCharArray()).iterator()
+                setTypeText(parts.next(), images = parts)
             } else {
-                val parts = bodyParts(content, isSingleImageStyle, pendingBreak)
+                val parts = bodyParts(content, singleImage, pendingBreak)
                 pendingBreak = parts[0] != 0
                 for (i in 1 until parts.size step 3) {
                     currentCoroutineContext().ensureActive()
@@ -285,17 +260,11 @@ class TextChapterLayout(
                     val end = parts[i + 2]
                     when (BodyPart.entries[parts[i]]) {
                         BodyPart.BREAK -> prepareNextPageIfNeed()
-                        BodyPart.IMAGE -> setTypeImage(
-                            book, content.substring(start, end), contentPaintTextHeight, imageStyle
-                        )
+                        BodyPart.IMAGE -> setTypeImage(content.substring(start, end))
                         BodyPart.TEXT -> {
                             val text = content.substring(start, end)
                             val review = end == content.length && AppConfig.enableReview
-                            setTypeText(
-                                book, if (review) text + ChapterProvider.reviewChar else text,
-                                contentPaint, contentPaintTextHeight, contentPaintFontMetrics,
-                                imageStyle, isFirstLine = start == 0
-                            )
+                            setTypeText(if (review) text + ChapterProvider.reviewChar else text, isFirstLine = start == 0)
                         }
                     }
                 }
@@ -304,7 +273,7 @@ class TextChapterLayout(
         }
         if (pendingTextPage.lines.isEmpty() && textPages.isEmpty()) {
             // Keep a valid cursor for a chapter with neither a visible title nor a drawable row.
-            setTypeText(book, " ", contentPaint, contentPaintTextHeight, contentPaintFontMetrics, imageStyle)
+            setTypeText(" ")
             pendingTextPage.lines.lastOrNull()?.isParagraphEnd = true
         }
         val textPage = pendingTextPage
@@ -324,12 +293,7 @@ class TextChapterLayout(
     /**
      * 排版图片
      */
-    private suspend fun setTypeImage(
-        book: Book,
-        src: String,
-        textHeight: Float,
-        imageStyle: String?,
-    ) {
+    private suspend fun setTypeImage(src: String) {
         val size = ImageProvider.getImageSize(book, src, ReadBook.bookSource)
         if (size.width > 0 && size.height > 0 && visibleWidth > 0 && visibleHeight > 0) {
             prepareNextPageIfNeed(durY)
@@ -350,7 +314,7 @@ class TextChapterLayout(
             stringBuilder.append(" ") // 确保翻页时索引计算正确
             pendingTextPage.addLine(textLine)
         }
-        durY += textHeight * paragraphSpacing / 10f
+        durY += contentPaintTextHeight * paragraphSpacing / 10f
     }
 
     /**
@@ -358,18 +322,11 @@ class TextChapterLayout(
      */
     @Suppress("DEPRECATION")
     private suspend fun setTypeText(
-        book: Book,
-        text: String,
-        textPaint: TextPaint,
-        textHeight: Float,
-        fontMetrics: Paint.FontMetrics,
-        imageStyle: String?,
-        isTitle: Boolean = false,
-        isFirstLine: Boolean = true,
-        emptyContent: Boolean = false,
-        isVolumeTitle: Boolean = false,
-        srcList: LinkedList<String>? = null
+        text: String, isTitle: Boolean = false, isFirstLine: Boolean = true, images: Iterator<String>? = null
     ) {
+        val textPaint = if (isTitle) titlePaint else contentPaint
+        val textHeight = if (isTitle) titlePaintTextHeight else contentPaintTextHeight
+        val fontMetrics = if (isTitle) titlePaintFontMetrics else contentPaintFontMetrics
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
         val ends = if (useZhLayout) null else {
@@ -380,11 +337,11 @@ class TextChapterLayout(
             text, widthsArray, ends, if (!useZhLayout) 0f else if (isTitle) titleCharWidth else bodyCharWidth,
             absStartX, visibleWidth, viewWidth, paddingLeft, doublePage,
             pendingTextPage.lineSize, pendingTextPage.leftLineSize,
-            paragraphIndent.length, indentCharWidth, textPaint.textSize,
+            paragraphIndent.length, indentCharWidth, textPaint.textSize, paddingTop, fontMetrics.descent,
             textHeight, lineSpacingExtra, paragraphSpacing, visibleHeight, durY,
             titleTopSpacing, textPages.isEmpty(), pendingTextPage.lines.firstOrNull()?.lineTop ?: Float.NaN,
-            isTitle, isMiddleTitle, isVolumeTitle, emptyContent,
-            imageStyle?.uppercase() == Book.imgStyleSingle, isFirstLine, textFullJustify
+            isTitle, isMiddleTitle, isTitle && bookChapter.isVolume, isTitle && bookContent.textList.isEmpty(),
+            singleImage, isFirstLine, textFullJustify
         )
         val shift = rows.float()
         if (shift != 0f) {
@@ -405,7 +362,8 @@ class TextChapterLayout(
             lineStart = lineEnd
             val textLine = TextLine(
                 text = lineText,
-                isTitle = isTitle,
+                lineTop = rows.float(), lineBase = rows.float(), lineBottom = rows.float(),
+                isLeftLine = rows.int() != 0, isTitle = isTitle,
                 startX = rows.float(),
                 indentWidth = rows.float(),
                 indentSize = rows.float().toInt(),
@@ -415,20 +373,16 @@ class TextChapterLayout(
                 exceed = rows.float() != 0f
             )
             rows.columns(lineText, textLine.indentSize, ChapterProvider.indentChar) { char, start, end ->
-                if (srcList != null && char == ChapterProvider.srcReplaceChar) {
-                    val src = srcList.removeFirst()
+                if (images != null && char == ChapterProvider.srcReplaceChar) {
+                    val src = images.next()
                     ImageProvider.cacheImage(book, src, ReadBook.bookSource)
                     textLine.addColumn(ImageColumn(start, end, src))
                 } else {
                     textLine.addColumn(TextColumn(start, end, char))
                 }
             }
-            if (doublePage) {
-                textLine.isLeftLine = absStartX < viewWidth / 2
-            }
             textLine.pagePosition = stringBuilder.length
             stringBuilder.append(lineText)
-            textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = pendingTextPage
             textPage.addLine(textLine)
             durY = after

@@ -7,6 +7,8 @@ pub(crate) struct Frame {
     pub width: i32,
     pub window: i32,
     pub padding: i32,
+    pub padding_top: i32,
+    pub descent: f32,
     pub double: bool,
     pub lines: i32,
     pub left: i32,
@@ -112,7 +114,7 @@ pub(crate) fn layout(
     let plan = paragraph.plan()?;
     let capacity = ends
         .len()
-        .checked_mul(13)?
+        .checked_mul(17)?
         .checked_add(text.len().checked_mul(3)?)?
         .checked_add(3)?;
     i32::try_from(capacity).ok()?;
@@ -120,6 +122,7 @@ pub(crate) fn layout(
     out.try_reserve_exact(capacity).ok()?;
     out.extend(plan[..3].iter().copied().map(bits));
     let mut start = 0;
+    let mut y = plan[1];
     for (end, &[alignment, advance, after]) in ends.into_iter().zip(plan[3..].as_chunks::<3>().0) {
         let stop = usize::try_from(end).ok()?;
         let step = if advance != 0.0 {
@@ -134,7 +137,18 @@ pub(crate) fn layout(
             [0, frame.origin, frame.left]
         };
         out.extend(step);
-        out.extend([bits(after), end]);
+        let top = frame.padding_top as f32 + if step[0] == 0 { y } else { 0.0 };
+        let bottom = top + paragraph.height;
+        let left = !frame.double || step[1] < frame.window / 2;
+        out.extend([
+            bits(after),
+            end,
+            bits(top),
+            bits(bottom - frame.descent),
+            bits(bottom),
+            i32::from(left),
+        ]);
+        y = after;
         frame.origin = step[1];
         frame.left = step[2];
         if step[0] == 3 {
@@ -165,6 +179,8 @@ mod tests {
             width: 24,
             window: 64,
             padding: 8,
+            padding_top: 3,
+            descent: 2.5,
             double: true,
             lines: 1,
             left: 0,
@@ -206,10 +222,12 @@ mod tests {
         assert_eq!(format(Some(vec![3, 5])).unwrap(), rows);
         assert_eq!(&rows[3..8], &[2, 40, 1, bits(18.), 3]);
         assert_eq!(
-            &rows[15..22],
+            &rows[19..26],
             &[2, 2, bits(40.), bits(52.), 3, bits(52.), bits(64.)]
         );
-        assert_eq!(&rows[22..27], &[3, 8, 1, bits(18.), 5]);
+        assert_eq!(&rows[8..12], &[bits(3.), bits(18.5), bits(21.), 0]);
+        assert_eq!(&rows[26..31], &[3, 8, 1, bits(18.), 5]);
+        assert_eq!(&rows[31..35], &[bits(3.), bits(18.5), bits(21.), 1]);
         assert_eq!(rows[2], bits(27.));
         assert!(format(Some(vec![3, 2])).is_none());
         assert!(format(Some(vec![6])).is_none());

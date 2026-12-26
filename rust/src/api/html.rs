@@ -292,6 +292,55 @@ pub(crate) fn image_ranges(text: &[u16]) -> Vec<i32> {
     ranges
 }
 
+pub(crate) fn chapter_titles(
+    title: &[u16],
+    hidden: bool,
+    volume: bool,
+    empty: bool,
+    review: bool,
+) -> Option<Vec<Vec<u16>>> {
+    if hidden && !volume && !empty {
+        return None;
+    }
+    Some(
+        title
+            .split(|&c| c == 10)
+            .map(crate::codec::trim_utf16)
+            .filter(|text| !text.is_empty())
+            .map(|text| {
+                let mut line = text.to_vec();
+                if review {
+                    line.push('▨' as u16);
+                }
+                line
+            })
+            .collect(),
+    )
+}
+
+// The first string is displayed. Subsequent strings are the sources in marker order.
+pub(crate) fn inline_paragraph(mut text: Vec<u16>) -> Vec<Vec<u16>> {
+    for c in &mut text {
+        if *c == '▩' as u16 {
+            *c = '▣' as u16;
+        }
+    }
+    let tags = image_ranges(&text);
+    if tags.is_empty() {
+        return vec![text];
+    }
+    let mut result = vec![Vec::with_capacity(text.len())];
+    let mut offset = 0;
+    for &[start, end, src, stop] in tags.as_chunks::<4>().0 {
+        result[0].extend_from_slice(&text[offset..start as usize]);
+        result[0].push('▩' as u16);
+        result.push(text[src as usize..stop as usize].to_vec());
+        offset = end as usize;
+    }
+    result[0].extend_from_slice(&text[offset..]);
+    result
+}
+
 // The first value carries a pending single-image break into the next paragraph.
 // Remaining triples are (text, start, end), (image, src start, src end), or a break.
 pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> {
@@ -328,6 +377,31 @@ pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_visibility_trim_reviews_and_inline_markers() {
+        let utf = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let title = utf("　甲😀\r\n\u{a0}\n 乙 ");
+        assert!(chapter_titles(&title, true, false, false, true).is_none());
+        for (hidden, volume, empty) in [
+            (true, true, false),
+            (true, false, true),
+            (false, false, false),
+        ] {
+            assert_eq!(
+                chapter_titles(&title, hidden, volume, empty, true),
+                Some(vec![utf("甲😀▨"), utf("乙▨")])
+            );
+        }
+        assert_eq!(
+            chapter_titles(&[0xd800], false, false, false, false),
+            Some(vec![vec![0xd800]])
+        );
+        assert_eq!(
+            inline_paragraph(utf("▩甲<img src='一▩'><img src='二'>😀")),
+            [utf("▣甲▩▩😀"), utf("一▣"), utf("二")]
+        );
+    }
 
     #[test]
     fn html4_references_are_decoded_once_and_require_a_terminator() {

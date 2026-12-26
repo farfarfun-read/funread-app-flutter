@@ -8,7 +8,6 @@ import com.farfarfun.funread.api.pageDrag
 import com.farfarfun.funread.api.scrollStep
 import com.farfarfun.funread.api.turnDuration
 import com.farfarfun.funread.api.scrollOffset
-import com.farfarfun.funread.api.bottomOffsets
 import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.OriginalZhLines
@@ -332,8 +331,17 @@ class ZhLinesTest {
                 val gap = extra / (count - 1)
                 IntArray(count) { i -> (if (i == 0) extra else gap * i).toRawBits() }
             }
-            val actual = bottomOffsets(count, top, bottom, step, height, edge)
-            assertArrayEquals(expected, IntArray(actual.size) { i -> actual[i].toRawBits() })
+            // A second (image-only) column also exercises the single-row left column.
+            val page = IntArray(2 + (count + 1) * 5)
+            page[0] = count
+            val last = 2 + (count - 1) * 5
+            page[last + 2] = top.toRawBits()
+            page[last + 4] = bottom.toRawBits()
+            page[last + 6] = 1
+            check(NativeCore.finishPage(page, 0, 0, 0, step, height, edge, true))
+            val actual = IntArray(count) { i -> if (i == 0) page[1] else page[2 + i * 5 + 3] }
+            assertArrayEquals(if (expected.isEmpty()) IntArray(count) else expected, actual)
+            assertEquals(0, page[last + 8])
         }
     }
 
