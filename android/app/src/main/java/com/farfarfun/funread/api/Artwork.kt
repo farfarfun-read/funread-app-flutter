@@ -17,7 +17,6 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.ImageUtils
-import com.farfarfun.funread.utils.SvgUtils
 import com.farfarfun.funread.utils.dataPayload
 import com.farfarfun.funread.utils.decodeBase64Bytes
 import com.farfarfun.funread.utils.isAbsUrl
@@ -127,10 +126,7 @@ internal object Artwork {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, options)
         if (options.outWidth <= 0 || options.outHeight <= 0) {
-            val size = requireNotNull(SvgUtils.getSize(data.inputStream()))
-            require(size.width > 0 && size.height > 0)
-            val svg = checkNotNull(SvgUtils.createBitmap(data.inputStream(), width.takeIf { it > 0 } ?: size.width,
-                height.takeIf { it > 0 }))
+            val svg = requireNotNull(NativeCore.svgBitmap(data, null, width, height))
             return resize(svg, width, height, fit)
         }
         val orientation = if (options.outMimeType == "image/jpeg" || options.outMimeType == "image/webp") {

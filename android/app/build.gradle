@@ -194,7 +194,6 @@ dependencies {
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)
     implementation(libs.androidx.webkit)
-    implementation(libs.androidx.documentfile)
 
     //google
     implementation(libs.material)
@@ -227,9 +226,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(fileTree(dir: 'cronetlib', include: ['*.jar', '*.aar']))
     implementation(libs.protobuf.javalite)
-
-    //Svg
-    implementation(libs.androidsvg)
 
     // Loopback fixtures and the v1.3.1 reference server.
     androidTestImplementation(libs.nanohttpd.nanohttpd)

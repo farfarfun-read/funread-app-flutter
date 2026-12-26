@@ -4,7 +4,6 @@ import com.farfarfun.funread.appCtx
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
-import androidx.documentfile.provider.DocumentFile
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.R
@@ -104,7 +103,7 @@ object LocalBook {
         return kotlin.runCatching {
             val uri = if (book.bookUrl.startsWith('/')) Uri.fromFile(File(book.bookUrl)) else Uri.parse(book.bookUrl)
             if (uri.isContentScheme()) {
-                return@runCatching DocumentFile.fromSingleUri(appCtx, uri)!!.lastModified()
+                return@runCatching FileDoc.fromUri(uri, false).lastModified
             }
             val file = File(uri.path!!)
             if (file.exists()) {

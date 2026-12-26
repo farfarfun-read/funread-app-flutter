@@ -2,11 +2,9 @@ package com.farfarfun.funread.ui.font
 
 import android.content.Context
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
@@ -64,9 +62,9 @@ class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
         it.uri?.let { uri ->
             if (uri.isContentScheme()) {
                 putPrefString(PreferKey.fontFolder, uri.toString())
-                val doc = DocumentFile.fromTreeUri(requireContext(), uri)
-                if (doc != null) {
-                    loadFontFiles(FileDoc.fromDocumentFile(doc))
+                val doc = runCatching { FileDoc.fromDir(uri) }.getOrNull()
+                if (doc?.isDir == true) {
+                    loadFontFiles(doc)
                 } else {
                     RealPathUtil.getPath(requireContext(), uri)?.let { path ->
                         loadFontFilesByPermission(path)
@@ -93,9 +91,9 @@ class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
             openFolder()
         } else {
             if (fontPath.isContentScheme()) {
-                val doc = DocumentFile.fromTreeUri(requireContext(), Uri.parse(fontPath))
-                if (doc?.canRead() == true) {
-                    loadFontFiles(FileDoc.fromDocumentFile(doc))
+                val doc = runCatching { FileDoc.fromDir(fontPath) }.getOrNull()
+                if (doc?.isDir == true) {
+                    loadFontFiles(doc)
                 } else {
                     openFolder()
                 }

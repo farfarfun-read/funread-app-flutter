@@ -6,8 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import androidx.appcompat.app.AppCompatActivity
-import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
@@ -32,53 +30,11 @@ fun Uri.isFileScheme() = this.scheme == "file"
 /**
  * 读取URI
  */
-fun AppCompatActivity.readUri(
-    uri: Uri?,
-    success: (fileDoc: FileDoc, inputStream: InputStream) -> Unit
-) {
-    uri ?: return
-    try {
-        if (uri.isContentScheme()) {
-            val doc = DocumentFile.fromSingleUri(this, uri)
-            doc ?: throw NoStackTraceException("未获取到文件")
-            val fileDoc = FileDoc.fromDocumentFile(doc)
-            contentResolver.openInputStream(uri)!!.use { inputStream ->
-                success.invoke(fileDoc, inputStream)
-            }
-        } else {
-            PermissionsCompat.Builder()
-                .addPermissions(*Permissions.Group.STORAGE)
-                .rationale(R.string.get_storage_per)
-                .onGranted {
-                    RealPathUtil.getPath(this, uri)?.let { path ->
-                        val file = File(path)
-                        val fileDoc = FileDoc.fromFile(file)
-                        FileInputStream(file).use { inputStream ->
-                            success.invoke(fileDoc, inputStream)
-                        }
-                    }
-                }
-                .request()
-        }
-    } catch (e: Exception) {
-        e.printOnDebug()
-        AppLog.put("读取Uri出错\n$uri\n$e", e, true)
-        if (e is SecurityException) {
-            throw e
-        }
-    }
-}
-
-/**
- * 读取URI
- */
 fun Fragment.readUri(uri: Uri?, success: (fileDoc: FileDoc, inputStream: InputStream) -> Unit) {
     uri ?: return
     try {
         if (uri.isContentScheme()) {
-            val doc = DocumentFile.fromSingleUri(requireContext(), uri)
-            doc ?: throw NoStackTraceException("未获取到文件")
-            val fileDoc = FileDoc.fromDocumentFile(doc)
+            val fileDoc = FileDoc.fromUri(uri, false)
             requireContext().contentResolver.openInputStream(uri)!!.use { inputStream ->
                 success.invoke(fileDoc, inputStream)
             }
@@ -104,31 +60,9 @@ fun Fragment.readUri(uri: Uri?, success: (fileDoc: FileDoc, inputStream: InputSt
 }
 
 @Throws(Exception::class)
-fun Uri.readBytes(context: Context): ByteArray {
-    return if (this.isContentScheme()) {
-        context.contentResolver.openInputStream(this)?.let {
-            val len: Int = it.available()
-            val buffer = ByteArray(len)
-            it.read(buffer)
-            it.close()
-            return buffer
-        } ?: throw NoStackTraceException("打开文件失败\n${this}")
-    } else {
-        val path = RealPathUtil.getPath(context, this)
-        if (path?.isNotEmpty() == true) {
-            File(path).readBytes()
-        } else {
-            throw NoStackTraceException("获取文件真实地址失败\n${this.path}")
-        }
-    }
-}
+fun Uri.readBytes(context: Context): ByteArray = inputStream(context).getOrThrow().use { it.readBytes() }
 
-@Throws(Exception::class)
-fun Uri.readText(context: Context): String {
-    readBytes(context).let {
-        return String(it)
-    }
-}
+fun Uri.readText(context: Context): String = String(readBytes(context))
 
 @Throws(Exception::class)
 fun Uri.writeBytes(
@@ -136,12 +70,8 @@ fun Uri.writeBytes(
     byteArray: ByteArray
 ): Boolean {
     if (this.isContentScheme()) {
-        context.contentResolver.openOutputStream(this)?.let {
-            it.write(byteArray)
-            it.close()
-            return true
-        }
-        return false
+        context.contentResolver.openOutputStream(this, "wt")?.use { it.write(byteArray) } ?: return false
+        return true
     } else {
         val path = RealPathUtil.getPath(context, this)
         if (path?.isNotEmpty() == true) {
@@ -163,131 +93,41 @@ fun Uri.writeBytes(
     byteArray: ByteArray
 ): Boolean {
     if (this.isContentScheme()) {
-        DocumentFile.fromTreeUri(context, this)?.let { pDoc ->
-            DocumentUtils.createFileIfNotExist(pDoc, fileName)?.let {
-                return it.uri.writeBytes(context, byteArray)
-            }
-        }
+        return FileDoc.fromDir(this).createFileIfNotExist(fileName).uri.writeBytes(context, byteArray)
     } else {
         FileUtils.createFileWithReplace(path + File.separatorChar + fileName)
             .writeBytes(byteArray)
         return true
     }
-    return false
 }
 
-fun Uri.inputStream(context: Context): Result<InputStream> {
-    val uri = this
-    return kotlin.runCatching {
-        try {
-            if (isContentScheme()) {
-                DocumentFile.fromSingleUri(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openInputStream(uri)!!
-            } else {
-                val path = RealPathUtil.getPath(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                val file = File(path)
-                if (file.exists()) {
-                    return@runCatching FileInputStream(file)
-                } else {
-                    throw NoStackTraceException("文件不存在")
-                }
-            }
-        } catch (e: Exception) {
-            e.printOnDebug()
-            AppLog.put("读取inputStream失败：${e.localizedMessage}", e)
-            throw e
-        }
-    }
+private fun Uri.localFile(context: Context): File {
+    val file = RealPathUtil.getPath(context, this)?.takeIf { it.isNotEmpty() }?.let(::File)
+        ?: throw NoStackTraceException("未获取到文件")
+    if (!file.exists()) throw NoStackTraceException("文件不存在")
+    return file
 }
 
-fun Uri.outputStream(context: Context): Result<OutputStream> {
-    val uri = this
-    return kotlin.runCatching {
-        try {
-            if (isContentScheme()) {
-                DocumentFile.fromSingleUri(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openOutputStream(uri)!!
-            } else {
-                val path = RealPathUtil.getPath(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                val file = File(path)
-                if (file.exists()) {
-                    return@runCatching FileOutputStream(file)
-                } else {
-                    throw NoStackTraceException("文件不存在")
-                }
-            }
-        } catch (e: Exception) {
-            e.printOnDebug()
-            AppLog.put("读取inputStream失败：${e.localizedMessage}", e)
-            throw e
-        }
-    }
+private inline fun <T : Any> Uri.open(block: () -> T?): Result<T> = runCatching {
+    block() ?: throw NoStackTraceException("打开文件失败\n$this")
+}.onFailure {
+    it.printOnDebug()
+    AppLog.put("打开文件失败：${it.localizedMessage}", it)
 }
 
-fun Uri.toReadPfd(context: Context): Result<ParcelFileDescriptor> {
-    val uri = this
-    return kotlin.runCatching {
-        try {
-            if (isContentScheme()) {
-                DocumentFile.fromSingleUri(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openFileDescriptor(uri, "r")!!
-            } else {
-                val path = RealPathUtil.getPath(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                val file = File(path)
-                if (file.exists()) {
-                    return@runCatching ParcelFileDescriptor.open(
-                        file,
-                        ParcelFileDescriptor.MODE_READ_ONLY
-                    )
-                } else {
-                    throw NoStackTraceException("文件不存在")
-                }
-            }
-
-
-        } catch (e: Exception) {
-            e.printOnDebug()
-            AppLog.put("读取inputStream失败：${e.localizedMessage}", e)
-            throw e
-        }
-    }
+fun Uri.inputStream(context: Context): Result<InputStream> = open {
+    if (isContentScheme()) context.contentResolver.openInputStream(this)
+    else FileInputStream(localFile(context))
 }
 
-fun Uri.toWritePfd(context: Context): Result<ParcelFileDescriptor> {
-    val uri = this
-    return kotlin.runCatching {
-        try {
-            if (isContentScheme()) {
-                DocumentFile.fromSingleUri(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openFileDescriptor(uri, "w")!!
-            } else {
-                val path = RealPathUtil.getPath(context, uri)
-                    ?: throw NoStackTraceException("未获取到文件")
-                val file = File(path)
-                if (file.exists()) {
-                    return@runCatching ParcelFileDescriptor.open(
-                        file,
-                        ParcelFileDescriptor.MODE_WRITE_ONLY
-                    )
-                } else {
-                    throw NoStackTraceException("文件不存在")
-                }
-            }
+fun Uri.outputStream(context: Context): Result<OutputStream> = open {
+    if (isContentScheme()) context.contentResolver.openOutputStream(this, "wt")
+    else FileOutputStream(localFile(context))
+}
 
-
-        } catch (e: Exception) {
-            e.printOnDebug()
-            AppLog.put("读取inputStream失败：${e.localizedMessage}", e)
-            throw e
-        }
-    }
+fun Uri.toReadPfd(context: Context): Result<ParcelFileDescriptor> = open {
+    if (isContentScheme()) context.contentResolver.openFileDescriptor(this, "r")
+    else ParcelFileDescriptor.open(localFile(context), ParcelFileDescriptor.MODE_READ_ONLY)
 }
 
 fun Uri.toRequestBody(contentType: MediaType? = null): RequestBody {
@@ -296,8 +136,12 @@ fun Uri.toRequestBody(contentType: MediaType? = null): RequestBody {
         override fun contentType() = contentType
 
         override fun contentLength(): Long {
-            val length = uri.inputStream(appCtx).getOrThrow().available().toLong()
-            return if (length > 0) length else -1
+            if (!uri.isContentScheme()) return uri.localFile(appCtx).length()
+            return appCtx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE),
+                null, null, null)?.use {
+                val size = it.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                if (size >= 0 && it.moveToFirst() && !it.isNull(size)) it.getLong(size) else -1L
+            } ?: -1L
         }
 
         override fun writeTo(sink: BufferedSink) {

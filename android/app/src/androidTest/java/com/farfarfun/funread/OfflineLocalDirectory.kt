@@ -26,6 +26,10 @@ import com.farfarfun.funread.model.localBook.readTextBytes
 import com.farfarfun.funread.model.localBook.seekTextBytes
 import com.farfarfun.funread.model.localBook.textRuleHits
 import com.farfarfun.funread.model.localBook.validUmdDirectory
+import com.farfarfun.funread.api.requireUnchanged
+import com.farfarfun.funread.utils.readBytes
+import com.farfarfun.funread.utils.toRequestBody
+import com.farfarfun.funread.utils.writeBytes
 import com.farfarfun.funread.utils.FileDoc
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -39,6 +43,29 @@ import java.util.zip.ZipOutputStream
 
 internal fun checkLocalDirectories() = runBlocking {
     val root = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val shared = File.createTempFile("分享", ".txt", root)
+    try {
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context, com.farfarfun.funread.constant.AppConst.authority, shared)
+        val bytes = ByteArray(32771) { (it * 37).toByte() }
+        for (data in listOf(bytes, byteArrayOf(1, 2), byteArrayOf())) {
+            check(uri.writeBytes(context, data))
+            val file = FileDoc.fromUri(uri, false)
+            check(!file.isDir && file.name == shared.name && file.size == data.size.toLong())
+            file.requireUnchanged()
+            check(uri.readBytes(context).contentEquals(data))
+            val upload = uri.toRequestBody()
+            assertEquals(data.size.toLong(), upload.contentLength())
+            val buffer = okio.Buffer()
+            upload.writeTo(buffer)
+            check(buffer.readByteArray().contentEquals(data))
+            shared.appendText("changed")
+            check(runCatching { file.requireUnchanged() }.isFailure)
+        }
+    } finally {
+        shared.delete()
+    }
     checkEpub(root)
     checkDocumentRanges()
     checkTextRanges(root)

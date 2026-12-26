@@ -6,7 +6,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.utils.inputStream
+import com.farfarfun.funread.utils.readBytes
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers.IO
@@ -32,7 +32,7 @@ class QrCodeActivity : ReaderFlutterActivity("qrActions") {
             selectImage.launch { mode = HandleFileContract.IMAGE }
             val uri = selection.await() ?: return null
             withContext(IO) {
-                uri.inputStream(this@QrCodeActivity).getOrThrow().use { it.readBytes() }
+                uri.readBytes(this@QrCodeActivity)
             }
         } finally {
             pending = null

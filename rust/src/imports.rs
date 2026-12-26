@@ -116,6 +116,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pickerTypes(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importName(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+) -> jboolean {
+    read(&env, &name)
+        .is_some_and(|name| file_name(&name))
+        .into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importFileKind(
     env: JNIEnv,
     _object: JObject,

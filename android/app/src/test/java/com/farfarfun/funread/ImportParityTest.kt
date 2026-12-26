@@ -18,6 +18,15 @@ import org.junit.Test
 
 class ImportParityTest {
     @Test
+    fun fileNamesRejectPathTraversalAndPreserveUnicode() {
+        for (name in listOf("　", ".", "..", "dir/", "/root", "../x", "a\\b", "x\u0000y", "雪😀", "abc", ".text")) {
+            val expected = name.isNotBlank() && name != "." && name != ".." && name == java.io.File(name).name &&
+                '\\' !in name && '\u0000' !in name
+            assertEquals(expected, NativeCore.importName(name.toCharArray()))
+        }
+    }
+
+    @Test
     fun editorInputsKeepSourceSpecificRoutesAndStopRepeatedLinks() = kotlinx.coroutines.runBlocking {
         for (input in listOf("", "  ", "https://a", "HTTPſ://a", " [] ", "{}", "　{ruleFindUrl}",
             "[{ruleSearchUrl}]", "[", "file:///a", " {雪😀} ", " https://a")) {

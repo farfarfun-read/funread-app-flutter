@@ -1,6 +1,6 @@
-use crate::api::raster;
+use crate::api::{raster, svg::Svg};
 use jni::JNIEnv;
-use jni::objects::JObject;
+use jni::objects::{JByteArray, JObject, JString, JValue};
 use jni::sys::{JNIEnv as Env, jboolean, jint, jobject};
 use std::{ptr, slice};
 
@@ -115,4 +115,72 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_filterBitmap(
     } else {
         src.filter::<1>(&mut dst, radius) as jboolean
     }
+}
+
+fn svg(env: &mut JNIEnv, data: JByteArray, path: JString) -> Option<Svg> {
+    let bytes = if path.is_null() {
+        env.convert_byte_array(data).ok()?
+    } else {
+        std::fs::read(String::from(env.get_string(&path).ok()?)).ok()?
+    };
+    Svg::parse(&bytes)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_svgSize(
+    mut env: JNIEnv,
+    _object: JObject,
+    data: JByteArray,
+    path: JString,
+) -> jni::sys::jintArray {
+    svg(&mut env, data, path)
+        .and_then(|svg| crate::output_ints(&env, &svg.size()))
+        .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_svgBitmap(
+    mut env: JNIEnv,
+    _object: JObject,
+    data: JByteArray,
+    path: JString,
+    width: jint,
+    height: jint,
+) -> jobject {
+    let result = (|| {
+        let svg = svg(&mut env, data, path)?;
+        let [w, h] = svg.target(width, height)?;
+        let config = env
+            .get_static_field(
+                "android/graphics/Bitmap$Config",
+                "ARGB_8888",
+                "Landroid/graphics/Bitmap$Config;",
+            )
+            .ok()?
+            .l()
+            .ok()?;
+        let bitmap = env
+            .call_static_method(
+                "android/graphics/Bitmap",
+                "createBitmap",
+                "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
+                &[JValue::Int(w), JValue::Int(h), JValue::Object(&config)],
+            )
+            .ok()?
+            .l()
+            .ok()?;
+        let dst = Pixels::lock(&env, &bitmap)?;
+        if dst.data.is_null()
+            || dst.channels != 4
+            || dst.width != w as usize
+            || dst.count / dst.width != h as usize
+        {
+            return None;
+        }
+        // The fresh bitmap is exclusively locked. Both formats use premultiplied RGBA.
+        let pixels = unsafe { slice::from_raw_parts_mut(dst.data, dst.count * 4) };
+        svg.render(pixels, w as u32, h as u32)?;
+        Some(bitmap.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }

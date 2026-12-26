@@ -3,7 +3,6 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.appCtx
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.externalFiles
@@ -41,9 +40,7 @@ internal class EditorCover {
 
 private suspend fun importEditorCover(uri: Uri): String = withContext(IO) {
     val source = when (uri.scheme) {
-        "content" -> FileDoc.fromDocumentFile(checkNotNull(DocumentFile.fromSingleUri(appCtx, uri)) {
-            "无法读取封面"
-        })
+        "content" -> FileDoc.fromUri(uri, false)
         "file", null -> FileDoc.fromFile(File(requireNotNull(uri.path)))
         else -> error("请选择本地图片")
     }

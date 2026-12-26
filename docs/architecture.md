@@ -614,7 +614,7 @@ WelcomeActivity 负责窗口、背景、桌面重复启动和原来的 600 毫�
 
 ## 阅读、来源和网页服务
 
-RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 负责点击与横滑，Android 只为当前分类及其相邻分类注册带版本和位置的通道，按名称和地址恢复选中项。菜单、纯文本、Markdown 和 HTML 文档由 Flutter 显示。帮助和更新说明共用可选择、可滚动的文档视图。Flutter 处理表格、内嵌图片和锚点，外部链接只向 Android 交付 HTTP、HTTPS 和邮件操作。文档禁止加载设备文件或应用资源。正文常规画面和翻页由 Flutter 绘制，Android 负责字体度量、触控、首帧前的原生绘制、长截图和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
+RSS 分类栏和文章列表共用一个 Flutter 引擎。TabBar 与 TabBarView 负责点击与横滑，Android 只为当前分类及其相邻分类注册带版本和位置的通道，按名称和地址恢复选中项。菜单、纯文本、Markdown 和 HTML 文档由 Flutter 显示。帮助和更新说明共用可选择、可滚动的文档视图。Flutter 处理表格、内嵌图片和锚点，外部链接只向 Android 交付 HTTP、HTTPS 和邮件操作。文档禁止加载设备文件或应用资源。Flutter 接管正文首帧、手势、手柄、翻页和长截图所用的纹理。Rust 计算标题和图文段落、断行、基线和双栏页内位置，Android 仍提供字体度量、系统换行、长截图接口和 WebView。RSS 和内置浏览器通过 BrowserActions 接收 Flutter 操作，Android 使用 WebResourceRequest 处理网页跳转。
 
 SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
 
@@ -636,4 +636,10 @@ Android 只交付已授权的文件描述符、条目选择和取消回调。Rus
 
 ### 扫码和二维码分享
 
-Flutter 通过 camera 插件预览和缩放，管理手电筒、相册选择和前后台切换。相机只读取 Y 平面，每次在后台处理一帧，按行步幅识别二维码。相册解码后用 RGBA 输入识别多种条码。Rust 通过 rxing 完成识别、反色重试和两档纠错的分享码生成。Android 只负责图片选择和系统结果、文件分享。关闭录音权限，分享用 FileProvider 临时授权。设备回放使用独立的 ZXing 编码和解码，应用不再依赖 zxing-lite。
+Flutter 使用 camera 和官方 camera_android 插件，通过 Camera2 预览和缩放，管理手电筒、相册选择和前后台切换。相机只读取 Y 平面，每次在后台处理一帧，按行步幅识别二维码。相册解码后用 RGBA 输入识别多种条码。Rust 通过 rxing 完成识别、反色重试和两档纠错的分享码生成。Android 只负责图片选择和系统结果、文件分享。关闭录音权限，分享用 FileProvider 临时授权。设备回放使用独立的 ZXing 编码和解码，应用不再依赖 zxing-lite。
+
+### 矢量图与文档访问
+
+书籍插图、封面和缓存检查共用 Rust 的 resvg 解析器。仅加载内嵌图片和系统字体，拒绝 SVG 引用的本地路径和网络地址。SVGZ 解压限 64 MiB，单张输出按原有整数采样后最多 16777216 像素，超出时走图片加载失败处理。渲染直接写入 Android 位图的预乘 RGBA 缓冲区。
+
+Rust 校验导入和导出文件名。Android 用 DocumentsContract 查询授权目录，保留子目录的文档 ID，单文件通过 ContentResolver 读取。上传按提供方返回的文件长度声明，未知长度时使用流式传输。读写均关闭流，不用 available() 推断文件长度。

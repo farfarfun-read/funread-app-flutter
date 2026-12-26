@@ -8,7 +8,6 @@ import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.SourceRequests
@@ -158,8 +157,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     private fun initRootPath(rootUri: Uri) {
         rootRequest.start(lifecycleScope, {
-            val doc = checkNotNull(DocumentFile.fromTreeUri(this, rootUri))
-            FileDoc.fromDocumentFile(doc).also { check(it.isDir && it.name.isNotEmpty()) }
+            FileDoc.fromDir(rootUri).also { check(it.isDir && it.name.isNotEmpty()) }
         }) { result ->
             result.onSuccess {
                 viewModel.rootDoc = it

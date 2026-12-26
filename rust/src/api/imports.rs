@@ -90,6 +90,12 @@ pub(crate) fn picker_actions(mode: i32) -> &'static [i32] {
     }
 }
 
+pub(crate) fn file_name(name: &[u16]) -> bool {
+    !trim_utf16(name).is_empty()
+        && !matches!(name, [46] | [46, 46])
+        && !name.iter().any(|c| matches!(c, 0 | 47 | 92))
+}
+
 pub(crate) fn file_kind(name: &[u16], extra_breaks: bool, fold_i: bool) -> i32 {
     let Some(dot) = name.iter().rposition(|&c| c == 46) else {
         return 0;
@@ -182,6 +188,16 @@ mod tests {
         assert!(matches("line\nhttps://example.invalid"));
         assert!(!matches("HTTP://example.invalid http"));
         assert!(!matches("前缀http://example.invalid"));
+    }
+
+    #[test]
+    fn import_names_are_single_nonblank_components() {
+        let valid = |s: &str| file_name(&s.encode_utf16().collect::<Vec<_>>());
+        for name in ["", "　", ".", "..", "/dir", "x/../雪", "a\\b", "a\0b", "a/"] {
+            assert!(!valid(name));
+        }
+        assert!(valid("第一卷 😀.epub"));
+        assert!(valid(".hidden"));
     }
 
     #[test]

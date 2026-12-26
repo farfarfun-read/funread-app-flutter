@@ -49,6 +49,7 @@ class QrActions extends StatefulWidget {
 class _QrActionsState extends State<QrActions> with WidgetsBindingObserver {
   static const _channel = MethodChannel('funread/qrActions');
   final _config = _channel.invokeMapMethod('config');
+  final _preview = GlobalKey<_CameraState>();
   bool _active = true;
   bool _picking = false;
   bool _finished = false;
@@ -74,14 +75,20 @@ class _QrActionsState extends State<QrActions> with WidgetsBindingObserver {
 
   Future<void> _finish(String? text, {bool back = false}) async {
     if (_finished || !mounted) return;
+    final camera = _preview.currentState;
     setState(() => _finished = true);
+    await camera?.close();
+    if (!mounted) return;
     await _channel.invokeMethod<void>(back ? 'back' : 'result', text);
   }
 
   Future<void> _gallery() async {
     if (_picking || _finished) return;
+    final camera = _preview.currentState;
     setState(() => _picking = true);
     try {
+      await camera?.close();
+      if (!mounted || _finished) return;
       final data = await _channel.invokeMethod<Uint8List>('gallery');
       if (data != null && mounted && !_finished) await _finish(await _fromImage(data));
     } on Exception {
@@ -99,31 +106,37 @@ class _QrActionsState extends State<QrActions> with WidgetsBindingObserver {
     final light = readerBrightness(primary) == Brightness.light;
     final color = light ? Colors.black87 : Colors.white;
     final labels = config['labels'];
-    return Material(color: primary, child: SafeArea(child: Column(children: [
-      SizedBox(height: kToolbarHeight, child: Row(children: [
-        SizedBox(width: 56, child: BackButton(color: light ? Colors.black54 : Colors.white70,
-          onPressed: () => _finish(null, back: true))),
-        const SizedBox(width: 16),
-        Expanded(child: Padding(padding: const EdgeInsets.only(top: 2), child: Text(labels['title'],
-          maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0)))),
-        TextButton(onPressed: _picking ? null : _gallery,
-          child: Text((labels['gallery'] as String).toUpperCase(), style: TextStyle(
-            color: color, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: .4))),
-      ])),
-      Expanded(child: ColoredBox(color: Colors.black, child: SizedBox.expand(
-        child: Platform.isAndroid && _active && !_picking && !_finished
-            ? _Camera(labels: labels, onCode: (text) {
-                if (_active && !_picking) _finish(text);
-              })
-            : null,
-      ))),
-    ])));
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _finish(null, back: true);
+      },
+      child: Material(color: primary, child: SafeArea(child: Column(children: [
+          SizedBox(height: kToolbarHeight, child: Row(children: [
+            SizedBox(width: 56, child: BackButton(color: light ? Colors.black54 : Colors.white70,
+              onPressed: () => _finish(null, back: true))),
+            const SizedBox(width: 16),
+            Expanded(child: Padding(padding: const EdgeInsets.only(top: 2), child: Text(labels['title'],
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0)))),
+            TextButton(onPressed: _picking ? null : _gallery,
+              child: Text((labels['gallery'] as String).toUpperCase(), style: TextStyle(
+                color: color, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: .4))),
+          ])),
+          Expanded(child: ColoredBox(color: Colors.black, child: SizedBox.expand(
+            child: Platform.isAndroid && _active && !_picking && !_finished
+                ? _Camera(key: _preview, labels: labels, onCode: (text) {
+                    if (_active && !_picking) _finish(text);
+                  })
+                : null,
+          ))),
+        ]))),
+    );
   });
 }
 
 class _Camera extends StatefulWidget {
-  const _Camera({required this.labels, required this.onCode});
+  const _Camera({super.key, required this.labels, required this.onCode});
 
   final Map labels;
   final ValueChanged<String> onCode;
@@ -134,6 +147,8 @@ class _Camera extends StatefulWidget {
 
 class _CameraState extends State<_Camera> {
   CameraController? _camera;
+  static Future<void>? _closing;
+  bool _closed = false;
   bool _failed = false;
   bool _busy = false;
   double _zoom = 1;
@@ -148,8 +163,10 @@ class _CameraState extends State<_Camera> {
 
   Future<void> _open() async {
     try {
+      await _closing;
+      if (!mounted || _closed) return;
       final cameras = await availableCameras();
-      if (!mounted) return;
+      if (!mounted || _closed) return;
       if (cameras.isEmpty) {
         setState(() => _failed = true);
         return;
@@ -159,9 +176,9 @@ class _CameraState extends State<_Camera> {
       final camera = _camera = CameraController(lens, ResolutionPreset.high,
         enableAudio: false, imageFormatGroup: ImageFormatGroup.yuv420);
       await camera.initialize();
-      if (!mounted) return;
+      if (!mounted || _closed) return;
       await camera.startImageStream(_frame);
-      if (!mounted) return;
+      if (!mounted || _closed) return;
       setState(() {});
       try {
         _maximum = await camera.getMaxZoomLevel();
@@ -169,26 +186,46 @@ class _CameraState extends State<_Camera> {
         _maximum = 1;
       }
     } on CameraException {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && !_closed) setState(() => _failed = true);
     }
   }
 
   Future<void> _frame(CameraImage image) async {
-    if (!mounted || _busy || image.planes.isEmpty) return;
+    if (!mounted || _closed || _busy || image.planes.isEmpty) return;
     _busy = true;
     try {
       final y = image.planes.first;
       final code = await compute(_read, (data: y.bytes, width: image.width,
         height: image.height, stride: y.bytesPerRow, gallery: false));
-      if (mounted && code != null) widget.onCode(code);
+      if (mounted && !_closed && code != null) widget.onCode(code);
     } finally {
       _busy = false;
     }
   }
 
+  Future<void> close() {
+    _closed = true;
+    final camera = _camera;
+    _camera = null;
+    if (camera == null) return _closing ?? Future.value();
+    return _closing = _release(camera);
+  }
+
+  Future<void> _release(CameraController camera) async {
+    try {
+      try {
+        if (camera.value.isStreamingImages) await camera.stopImageStream();
+      } finally {
+        await camera.dispose();
+      }
+    } on Exception catch (error) {
+      debugPrint('Camera release: $error');
+    }
+  }
+
   @override
   void dispose() {
-    unawaited(_camera?.dispose());
+    unawaited(close());
     super.dispose();
   }
 
@@ -196,10 +233,12 @@ class _CameraState extends State<_Camera> {
   Widget build(BuildContext context) {
     if (_failed) {
       return Center(child: TextButton(onPressed: () async {
-        final camera = _camera;
-        setState(() { _camera = null; _failed = false; });
-        await camera?.dispose();
-        if (mounted) await _open();
+        setState(() => _failed = false);
+        await close();
+        if (mounted) {
+          _closed = false;
+          await _open();
+        }
       }, child: Text('${widget.labels['permission']}\n${widget.labels['retry']}', textAlign: TextAlign.center)));
     }
     final camera = _camera;

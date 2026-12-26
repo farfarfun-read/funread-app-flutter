@@ -2,7 +2,6 @@ package com.farfarfun.funread.api
 
 import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -12,7 +11,8 @@ import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
-import com.farfarfun.funread.utils.DocumentUtils
+import com.farfarfun.funread.utils.FileDoc
+import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
@@ -71,8 +71,7 @@ internal fun saveReaderImage(context: Context, book: Book, src: String, folder: 
     check(image.isFile && image.length() > 0) { "未找到图片缓存" }
     image.inputStream().use { input ->
         if (folder.isContentScheme()) {
-            val dir = checkNotNull(DocumentFile.fromTreeUri(context, folder)) { "无法访问图片目录" }
-            val target = checkNotNull(DocumentUtils.createFileIfNotExist(dir, image.name)) { "无法创建图片文件" }
+            val target = FileDoc.fromDir(folder).createFileIfNotExist(image.name)
             checkNotNull(context.contentResolver.openOutputStream(target.uri, "wt")) { "无法写入图片" }
                 .use { input.copyTo(it) }
         } else {

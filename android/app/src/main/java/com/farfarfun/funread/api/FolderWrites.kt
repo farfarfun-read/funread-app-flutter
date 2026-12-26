@@ -17,9 +17,12 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.removeLocalUriCache
 import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.utils.ArchiveUtils
+import com.farfarfun.funread.utils.createDocument
+import com.farfarfun.funread.utils.deleteDocument
 import com.farfarfun.funread.utils.createFolderIfNotExist
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
@@ -40,7 +43,10 @@ import java.util.concurrent.Callable
 private val folderWrites = Any()
 
 internal fun FileDoc.requireUnchanged() {
-    check(!isDir && (asFile()?.isFile ?: (asDocumentFile()?.isFile == true)) &&
+    val regular = asFile()?.isFile ?: appCtx.contentResolver.getType(uri).let {
+        !it.isNullOrEmpty() && it != android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+    }
+    check(!isDir && regular &&
         this == FileDoc.fromUri(uri, false)) { "文件已变更，请刷新 $name" }
 }
 
@@ -86,7 +92,7 @@ internal suspend fun removeFolderFile(file: FileDoc): Boolean {
             file.requireUnchanged()
             check(file.shelfOwner() == null && !appDb.bookDao.hasFile(file.name)) { "文件已在书架中" }
             context.ensureActive()
-            file.asFile()?.delete() ?: (file.asDocumentFile()?.delete() == true)
+            file.asFile()?.delete() ?: file.uri.deleteDocument()
         })
     }
 }
@@ -103,7 +109,7 @@ internal fun removeLocalBookFiles(book: Book, original: Boolean): Unit = synchro
         else FileDoc.fromUri(Uri.parse(book.bookUrl), false)
     if (file.name != book.originName || file.isDir || file.shelfOwner() != null) return@synchronized
     file.requireUnchanged()
-    if (file.asFile()?.delete() != true && file.asDocumentFile()?.delete() != true) error("无法删除书籍原文件")
+    if (!(file.asFile()?.delete() ?: file.uri.deleteDocument())) error("无法删除书籍原文件")
 }
 
 private fun insertFileBook(book: Book) {
@@ -160,8 +166,7 @@ internal fun importBookArchive(
 }
 
 internal fun safeImportName(name: String) {
-    require(name.isNotBlank() && name != "." && name != ".." && name == File(name).name &&
-        '\\' !in name && '\u0000' !in name) { "无效的导入文件名" }
+    require(NativeCore.importName(name.toCharArray())) { "无效的导入文件名" }
 }
 
 internal suspend fun addDownloadedFile(
@@ -477,13 +482,12 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
             }
             return FileDoc.fromFile(file)
         }
-        val doc = asDocumentFile()?.createFile(FileUtils.getMimeType(name), name)
-            ?: throw SecurityException("请重新设置书籍保存位置")
+        val doc = createDocument(name, FileUtils.getMimeType(name))
         undo.add {
             checkRollback()
-            check(doc.delete())
+            check(doc.deleteDocument())
         }
-        return FileDoc.fromDocumentFile(doc).also { check(it.name == name) { "文件名已被占用" } }
+        return FileDoc.fromUri(doc, false).also { check(!it.isDir && it.name == name) { "文件名已被占用" } }
     }
 
     fun publish(

@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.file
 
 import android.app.Application
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.MutableLiveData
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
@@ -41,11 +40,9 @@ class HandleFileViewModel(application: Application) : BaseViewModel(application)
                 else -> GSON.toJson(data).toByteArray()
             }
             return@execute if (uri.isContentScheme()) {
-                val doc = DocumentFile.fromTreeUri(context, uri)!!
-                doc.findFile(fileName)?.delete()
-                val newDoc = doc.createFile("", fileName)
-                newDoc!!.writeBytes(context, bytes)
-                newDoc.uri
+                val target = FileDoc.fromDir(uri).createFileIfNotExist(fileName)
+                check(target.uri.writeBytes(context, bytes)) { "写入文件失败" }
+                target.uri
             } else {
                 val file = File(uri.path ?: uri.toString())
                 val newFile = FileUtils.createFileIfNotExist(file, fileName)

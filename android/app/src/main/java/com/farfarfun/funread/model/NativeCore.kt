@@ -70,6 +70,7 @@ internal object NativeCore {
     external fun importKind(keys: Array<String>): String?
     external fun pickerActions(mode: Int): IntArray?
     external fun pickerTypes(extensions: Array<String>): ByteArray?
+    external fun importName(name: CharArray): Boolean
     external fun importFileKind(name: CharArray, extraBreaks: Boolean, foldI: Boolean): Int
     external fun shareHasLink(text: CharArray, unicodeSpaces: Boolean): Boolean
     external fun appendImportGroup(old: CharArray, group: CharArray): CharArray?
@@ -156,6 +157,8 @@ internal object NativeCore {
     external fun tipSlots(current: IntArray, index: Int, value: Int): IntArray?
     external fun paperColor(samples: IntArray): Int
     external fun artwork(width: Int, height: Int, targetWidth: Int, targetHeight: Int, fit: Boolean): IntArray?
+    external fun svgSize(data: ByteArray?, path: String?): IntArray?
+    external fun svgBitmap(data: ByteArray?, path: String?, width: Int, height: Int): android.graphics.Bitmap?
     external fun filterBitmap(input: android.graphics.Bitmap, output: android.graphics.Bitmap, radius: Int): Boolean
     external fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int
     external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int

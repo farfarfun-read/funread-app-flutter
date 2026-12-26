@@ -1,22 +1,17 @@
-@file:Suppress("unused")
-
 package com.farfarfun.funread.utils
 
 import com.farfarfun.funread.appCtx
 import android.app.DownloadManager
-import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import com.farfarfun.funread.exception.NoStackTraceException
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.charset.Charset
-import java.util.concurrent.atomic.AtomicInteger
 
 
 data class FileDoc(
@@ -41,37 +36,9 @@ data class FileDoc(
         return uri.readText(appCtx)
     }
 
-    fun asDocumentFile(): DocumentFile? {
-        if (isContentScheme) {
-            return if (isDir) {
-                treeDocumentFileConstructor.newInstance(null, appCtx, uri) as DocumentFile
-            } else {
-                DocumentFile.fromSingleUri(appCtx, uri)
-            }
-        }
-        return null
-    }
-
-    fun asFile(): File? {
-        if (isContentScheme) {
-            return null
-        }
-        return File(uri.path!!)
-    }
+    fun asFile(): File? = if (isContentScheme) null else File(checkNotNull(uri.path))
 
     companion object {
-
-        private val treeDocumentFileConstructor by lazy {
-            Class.forName("androidx.documentfile.provider.TreeDocumentFile")
-                .getDeclaredConstructor(
-                    DocumentFile::class.java,
-                    Context::class.java,
-                    Uri::class.java
-                ).apply {
-                    isAccessible = true
-                }
-        }
-
         fun fromDir(path: String): FileDoc {
             return if (path.startsWith('/')) fromFile(File(path)) else fromUri(path.toUri(), true)
         }
@@ -85,38 +52,24 @@ data class FileDoc(
         }
 
         fun fromUri(uri: Uri, isDir: Boolean): FileDoc {
-            if (uri.isContentScheme()) {
-                val doc = if (isDir) {
-                    DocumentFile.fromTreeUri(appCtx, uri)!!
-                } else if (uri.host == "downloads") {
-                    val query = DownloadManager.Query()
-                    query.setFilterById(uri.lastPathSegment!!.toLong())
-                    appCtx.requireSystemService<DownloadManager>().query(query).use {
-                        if (it.moveToFirst()) {
-                            val lUriColum = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                            val lUri = it.getString(lUriColum)
-                            DocumentFile.fromSingleUri(appCtx, Uri.parse(lUri))!!
-                        } else {
-                            DocumentFile.fromSingleUri(appCtx, uri)!!
-                        }
-                    }
-                } else {
-                    DocumentFile.fromSingleUri(appCtx, uri)!!
-                }
-                return FileDoc(doc.name ?: "", isDir, doc.length(), doc.lastModified(), doc.uri)
+            if (!uri.isContentScheme()) {
+                val file = File(checkNotNull(uri.path))
+                return FileDoc(file.name, isDir, file.length(), file.lastModified(), uri)
             }
-            val file = File(uri.path!!)
-            return FileDoc(file.name, isDir, file.length(), file.lastModified(), uri)
-        }
-
-        fun fromDocumentFile(doc: DocumentFile): FileDoc {
-            return FileDoc(
-                name = doc.name ?: "",
-                isDir = doc.isDirectory,
-                size = doc.length(),
-                lastModified = doc.lastModified(),
-                uri = doc.uri
-            )
+            val target = when {
+                isDir && !DocumentsContract.isDocumentUri(appCtx, uri) ->
+                    DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                !isDir && uri.host == "downloads" -> {
+                    val query = DownloadManager.Query().setFilterById(checkNotNull(uri.lastPathSegment).toLong())
+                    appCtx.requireSystemService<DownloadManager>().query(query)?.use {
+                        if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                            ?.let(Uri::parse) else null
+                    } ?: uri
+                }
+                else -> uri
+            }
+            if (!target.isContentScheme()) return fromUri(target, isDir)
+            return document(target) ?: FileDoc("", isDir, 0L, 0L, target)
         }
 
         fun fromFile(file: File): FileDoc {
@@ -137,158 +90,73 @@ data class FileDoc(
  */
 typealias FileDocFilter = (file: FileDoc) -> Boolean
 
-private val projection by lazy {
-    arrayOf(
-        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-        DocumentsContract.Document.COLUMN_SIZE,
-        DocumentsContract.Document.COLUMN_MIME_TYPE
-    )
-}
+private fun Cursor.text(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let(::getString)
+private fun Cursor.number(column: String): Long = getColumnIndex(column).takeIf { it >= 0 }?.let(::getLong) ?: 0L
 
-/**
- * 返回子文件列表,如果不是文件夹则返回null
- */
+private fun Cursor.entry(uri: Uri) = FileDoc(
+    text(Document.COLUMN_DISPLAY_NAME).orEmpty(),
+    text(Document.COLUMN_MIME_TYPE) == Document.MIME_TYPE_DIR,
+    number(Document.COLUMN_SIZE),
+    number(Document.COLUMN_LAST_MODIFIED),
+    uri
+)
+
+// Single-file pickers may only provide the two OpenableColumns.
+private fun document(uri: Uri): FileDoc? =
+    appCtx.contentResolver.query(uri, null, null, null, null)?.use {
+        if (it.moveToFirst()) it.entry(uri) else null
+    }
+
+private val projection = arrayOf(
+    Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED,
+    Document.COLUMN_SIZE, Document.COLUMN_MIME_TYPE
+)
+
 fun FileDoc.list(filter: FileDocFilter? = null): ArrayList<FileDoc>? {
-    if (isDir) {
-        if (uri.isContentScheme()) {
-            /**
-             * DocumentFile 的 listFiles() 非常的慢,所以这里直接从数据库查询
-             */
-            val childrenUri = DocumentsContract
-                .buildChildDocumentsUriUsingTree(uri, DocumentsContract.getDocumentId(uri))
-            val docList = arrayListOf<FileDoc>()
-            var cursor: Cursor? = null
-            try {
-                cursor = appCtx.contentResolver.query(
-                    childrenUri,
-                    projection,
-                    null,
-                    null,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                )
-                cursor?.let {
-                    val ici = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val sci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    val mci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    val dci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                    if (cursor.moveToFirst()) {
-                        do {
-                            val item = FileDoc(
-                                name = cursor.getString(nci),
-                                isDir = cursor.getString(mci) ==
-                                        DocumentsContract.Document.MIME_TYPE_DIR,
-                                size = cursor.getLong(sci),
-                                lastModified = cursor.getLong(dci),
-                                uri = DocumentsContract.buildDocumentUriUsingTree(
-                                    uri,
-                                    cursor.getString(ici)
-                                )
-                            )
-                            if (filter == null || filter.invoke(item)) {
-                                docList.add(item)
-                            }
-                        } while (cursor.moveToNext())
-                    }
-                }
-            } finally {
-                cursor?.close()
-            }
-            return docList
-        } else {
-            return File(uri.path!!).listFileDocs(filter)
+    if (!isDir) return null
+    asFile()?.let { return it.listFileDocs(filter) }
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getDocumentId(uri))
+    val result = arrayListOf<FileDoc>()
+    appCtx.contentResolver.query(children, projection, null, null, Document.COLUMN_DISPLAY_NAME)?.use { rows ->
+        val id = rows.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
+        while (rows.moveToNext()) {
+            val child = rows.entry(DocumentsContract.buildDocumentUriUsingTree(uri, rows.getString(id)))
+            if (filter == null || filter(child)) result.add(child)
         }
-    }
-    return null
+    } ?: throw NoStackTraceException("无法访问目录 $name")
+    return result
 }
 
-/**
- * 查找文档, 如果存在则返回文档,如果不存在返回空
- * @param name 文件名
- * @param depth 查找文件夹深度
- */
-fun FileDoc.find(name: String, depth: Int = 0): FileDoc? {
-    val list = list()
-    list?.forEach {
-        if (it.name == name) {
-            return it
-        }
-    }
-    if (depth > 0) {
-        list?.forEach {
-            if (it.isDir) {
-                val fileDoc = it.find(name, depth - 1)
-                if (fileDoc != null) {
-                    return fileDoc
-                }
-            }
-        }
-    }
-    return null
+fun FileDoc.find(name: String): FileDoc? = list { it.name == name }?.firstOrNull()
+
+internal fun FileDoc.createDocument(name: String, mime: String): Uri {
+    check(isContentScheme && isDir)
+    return DocumentsContract.createDocument(appCtx.contentResolver, uri, mime, name)
+        ?: throw SecurityException("无法创建文件 $name")
 }
 
-/**
- * 查找文档, 如果存在则返回文档,如果不存在返回空
- * @param name 文件名
- * @param depth 查找文件夹深度
- * @param maxFinds 最大查找文件夹数量
- */
-fun FileDoc.find(name: String, depth: Int = 0, maxFinds: Int = Int.MAX_VALUE): FileDoc? {
-    return find(name, depth, AtomicInteger(maxFinds))
+private fun FileDoc.child(name: String, directory: Boolean): FileDoc {
+    com.farfarfun.funread.api.safeImportName(name)
+    val matches = checkNotNull(list { it.name == name })
+    check(matches.size <= 1) { "文件夹中有多个同名文件" }
+    val child = matches.singleOrNull() ?: run {
+        val path = createDocument(name, if (directory) Document.MIME_TYPE_DIR else FileUtils.getMimeType(name))
+        checkNotNull(document(path)) { "无法读取新建的文件 $name" }
+    }
+    check(child.isDir == directory) { "名称已被占用 $name" }
+    return child
 }
 
-private fun FileDoc.find(name: String, depth: Int, maxFinds: AtomicInteger): FileDoc? {
-    if (maxFinds.getAndDecrement() <= 0) {
-        return null
-    }
-    val list = list()
-    list?.forEach {
-        if (it.name == name) {
-            return it
-        }
-    }
-    if (depth > 0) {
-        list?.forEach {
-            if (it.isDir) {
-                val fileDoc = it.find(name, depth - 1, maxFinds)
-                if (fileDoc != null) {
-                    return fileDoc
-                }
-            }
-        }
-    }
-    return null
+fun FileDoc.createFileIfNotExist(fileName: String, vararg subDirs: String): FileDoc {
+    if (isContentScheme) return createFolderIfNotExist(*subDirs).child(fileName, false)
+    com.farfarfun.funread.api.safeImportName(fileName)
+    val path = FileUtils.getPath(uri.path!!, *subDirs) + File.separator + fileName
+    return FileDoc.fromFile(FileUtils.createFileIfNotExist(path))
 }
 
-fun FileDoc.createFileIfNotExist(
-    fileName: String,
-    vararg subDirs: String
-): FileDoc {
-    return if (uri.isContentScheme()) {
-        val documentFile = asDocumentFile()!!
-        val tmp = DocumentUtils.createFileIfNotExist(documentFile, fileName, *subDirs)!!
-        FileDoc.fromDocumentFile(tmp)
-    } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs) + File.separator + fileName
-        val tmp = FileUtils.createFileIfNotExist(path)
-        FileDoc.fromFile(tmp)
-    }
-}
-
-fun FileDoc.createFolderIfNotExist(
-    vararg subDirs: String
-): FileDoc {
-    return if (uri.isContentScheme()) {
-        val documentFile = asDocumentFile()!!
-        val tmp = DocumentUtils.createFolderIfNotExist(documentFile, *subDirs)!!
-        FileDoc.fromDocumentFile(tmp)
-    } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs)
-        val tmp = FileUtils.createFolderIfNotExist(path)
-        FileDoc.fromFile(tmp)
-    }
+fun FileDoc.createFolderIfNotExist(vararg subDirs: String): FileDoc {
+    if (isContentScheme) return subDirs.fold(this) { parent, name -> parent.child(name, true) }
+    return FileDoc.fromFile(FileUtils.createFolderIfNotExist(FileUtils.getPath(uri.path!!, *subDirs)))
 }
 
 fun FileDoc.openInputStream(): Result<InputStream> {
@@ -303,29 +171,7 @@ fun FileDoc.openReadPfd(): Result<ParcelFileDescriptor> {
     return uri.toReadPfd(appCtx)
 }
 
-fun FileDoc.openWritePfd(): Result<ParcelFileDescriptor> {
-    return uri.toWritePfd(appCtx)
-}
-
-fun FileDoc.exists(
-    fileName: String,
-    vararg subDirs: String
-): Boolean {
-    return if (uri.isContentScheme()) {
-        DocumentUtils.exists(asDocumentFile()!!, fileName, *subDirs)
-    } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs) + File.separator + fileName
-        FileUtils.exist(path)
-    }
-}
-
-fun FileDoc.exists(): Boolean {
-    return if (uri.isContentScheme()) {
-        asDocumentFile()!!.exists()
-    } else {
-        FileUtils.exist(uri.path!!)
-    }
-}
+fun FileDoc.exists(): Boolean = asFile()?.exists() ?: (document(uri) != null)
 
 fun FileDoc.writeText(text: String) {
     if (uri.isContentScheme()) {
@@ -335,91 +181,24 @@ fun FileDoc.writeText(text: String) {
     }
 }
 
-fun FileDoc.writeFile(file: File) {
-    openOutputStream().getOrThrow().use { out ->
-        file.inputStream().use {
-            it.copyTo(out)
-        }
-    }
-}
+internal fun Uri.deleteDocument(): Boolean = DocumentsContract.deleteDocument(appCtx.contentResolver, this)
 
 fun FileDoc.delete() {
-    asFile()?.let {
-        FileUtils.delete(it, true)
-    }
-    asDocumentFile()?.delete()
+    asFile()?.let { FileUtils.delete(it, true) } ?: uri.deleteDocument()
 }
 
 fun FileDoc.checkWrite(): Boolean {
-    if (!isDir) {
-        throw NoStackTraceException("只能检查目录")
-    }
-    asFile()?.let {
-        return it.checkWrite()
-    }
-    return asDocumentFile()!!.checkWrite()
-}
-
-/**
- * DocumentFile 的 listFiles() 非常的慢,尽量不要使用
- */
-fun DocumentFile.listFileDocs(filter: FileDocFilter? = null): ArrayList<FileDoc>? {
-    return FileDoc.fromDocumentFile(this).list(filter)
-}
-
-@Throws(Exception::class)
-fun DocumentFile.openInputStream(): InputStream? {
-    return appCtx.contentResolver.openInputStream(uri)
-}
-
-@Throws(Exception::class)
-fun DocumentFile.openOutputStream(): OutputStream? {
-    return appCtx.contentResolver.openOutputStream(uri)
-}
-
-@Throws(Exception::class)
-fun DocumentFile.writeText(context: Context, data: String, charset: Charset = Charsets.UTF_8) {
-    uri.writeText(context, data, charset)
-}
-
-@Throws(Exception::class)
-fun DocumentFile.writeBytes(context: Context, data: ByteArray) {
-    uri.writeBytes(context, data)
-}
-
-@Throws(Exception::class)
-fun DocumentFile.readText(context: Context): String {
-    return String(readBytes(context))
-}
-
-@Throws(Exception::class)
-fun DocumentFile.readBytes(context: Context): ByteArray {
-    return context.contentResolver.openInputStream(uri)?.let {
-        val len: Int = it.available()
-        val buffer = ByteArray(len)
-        it.read(buffer)
-        it.close()
-        return buffer
-    } ?: throw NoStackTraceException("打开文件失败\n${uri}")
-}
-
-fun DocumentFile.checkWrite(): Boolean {
-    var file: DocumentFile? = null
+    if (!isDir) throw NoStackTraceException("只能检查目录")
+    asFile()?.let { return it.checkWrite() }
     return try {
-        val filename = System.currentTimeMillis().toString()
-        file = createFile(FileUtils.getMimeType(filename), filename)
-        file?.openOutputStream()?.let { out ->
-            out.bufferedWriter().use { it.write(filename) }
-            file.openInputStream()?.let { input ->
-                input.bufferedReader().use {
-                    return it.readText() == filename
-                }
-            }
+        val name = java.util.UUID.randomUUID().toString()
+        val test = createDocument(name, "text/plain")
+        try {
+            test.writeText(appCtx, name) && test.readText(appCtx) == name
+        } finally {
+            test.deleteDocument()
         }
+    } catch (_: Exception) {
         false
-    } catch (e: Exception) {
-        false
-    } finally {
-        file?.delete()
     }
 }

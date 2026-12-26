@@ -44,6 +44,8 @@ pub(crate) mod selection;
 pub(crate) mod shelf;
 mod source_draft;
 pub(crate) mod sources;
+#[cfg(any(test, target_os = "android"))]
+pub(crate) mod svg;
 pub(crate) mod tap;
 pub(crate) mod text_file;
 pub(crate) mod theme;

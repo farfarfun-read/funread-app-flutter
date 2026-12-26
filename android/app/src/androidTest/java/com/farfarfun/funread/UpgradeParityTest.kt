@@ -468,6 +468,19 @@ class UpgradeParityTest {
             val crop = Artwork.bitmap(svg.encodeToByteArray(), 12, 12)
             assertEquals(12 to 12, crop.width to crop.height)
             assertEquals(0xff336699.toInt(), crop.getPixel(6, 6))
+            file.writeText(svg)
+            check(NativeCore.svgSize(null, file.absolutePath)!!.contentEquals(intArrayOf(40, 20)))
+            val vector = checkNotNull(NativeCore.svgBitmap(null, file.absolutePath, 12, 12))
+            assertEquals(13 to 6, vector.width to vector.height)
+            assertEquals(0xff336699.toInt(), vector.getPixel(6, 3))
+            val label = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 36"><text x="2" y="28" font-size="22">Aa中文</text></svg>"""
+            val glyphs = Artwork.bitmap(label.encodeToByteArray())
+            assertEquals(100 to 36, glyphs.width to glyphs.height)
+            assertEquals(0, glyphs.getPixel(99, 0))
+            for (range in listOf(2..22, 36..66)) {
+                check(range.any { x -> (5..28).any { y -> glyphs.getPixel(x, y) ushr 24 != 0 } })
+            }
+            file.writeBytes(frames)
             val requests = java.util.concurrent.atomic.AtomicInteger()
             val server = object : fi.iki.elonen.NanoHTTPD("127.0.0.1", 0) {
                 override fun serve(session: IHTTPSession): Response {

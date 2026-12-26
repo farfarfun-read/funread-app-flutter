@@ -20,7 +20,7 @@ import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.ImageUtils
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.SvgUtils
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.externalFiles
@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -250,7 +249,7 @@ object BookHelp {
         if (!image.exists()) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(image.absolutePath, bounds)
-        if (bounds.outWidth > 0 || bounds.outHeight > 0 || SvgUtils.getSize(image.absolutePath) != null) return true
+        if (bounds.outWidth > 0 || bounds.outHeight > 0 || NativeCore.svgSize(null, image.absolutePath) != null) return true
         image.delete()
         return false
     }
@@ -260,7 +259,7 @@ object BookHelp {
         op.inJustDecodeBounds = true
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, op)
         if (op.outWidth < 1 && op.outHeight < 1) {
-            return SvgUtils.getSize(ByteArrayInputStream(bytes)) != null
+            return NativeCore.svgSize(bytes, null) != null
         }
         return true
     }

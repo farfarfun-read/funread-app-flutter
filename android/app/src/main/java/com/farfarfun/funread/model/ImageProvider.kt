@@ -21,7 +21,6 @@ import com.farfarfun.funread.model.localBook.MobiFile
 import com.farfarfun.funread.model.localBook.PdfFile
 import com.farfarfun.funread.utils.BitmapUtils
 import com.farfarfun.funread.utils.FileUtils
-import com.farfarfun.funread.utils.SvgUtils
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
@@ -162,9 +161,7 @@ object ImageProvider {
         op.inJustDecodeBounds = true
         BitmapFactory.decodeFile(file.absolutePath, op)
         if (op.outWidth < 1 && op.outHeight < 1) {
-            //svg size
-            val size = SvgUtils.getSize(file.absolutePath)
-            if (size != null) return size
+            NativeCore.svgSize(null, file.absolutePath)?.let { return Size(it[0], it[1]) }
             putDebug("ImageProvider: $src Unsupported image type")
             //file.delete() 重复下载
             return Size(errorBitmap.width, errorBitmap.height)
@@ -195,7 +192,7 @@ object ImageProvider {
         if (cacheBitmap != null) return cacheBitmap
         return kotlin.runCatching {
             val bitmap = BitmapUtils.decodeBitmap(vFile.absolutePath, width, height)
-                ?: SvgUtils.createBitmap(vFile.absolutePath, width, height)
+                ?: NativeCore.svgBitmap(null, vFile.absolutePath, width, height ?: 0)
                 ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
             put(vFile.absolutePath, bitmap)
             bitmap

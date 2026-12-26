@@ -827,3 +827,5 @@
 | [77c2bc41 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52015595236) | Rust 295 项、Clippy 和 Flutter 178 项通过。Flutter 分析提示相册返回值应在释放图片前等待。Flutter 插件加载器与根工程重复指定 Kotlin 插件，阻塞 Android 构建 | 已补 await 并统一从 settings.gradle 解析插件版本 |
 | 选区手柄 | Flutter 在按下时只取一次字形范围，Rust 决定移动、反向复查、手柄交换和跨页范围，Android 仅应用变更和显示菜单 | 新增双栏跨页、连续反向、无效坐标和松手事件顺序检查，保留原版命中对照。待合批验证 |
 | 章节排版 | Rust 统一标题显示、分卷、评注、行内图片、基线、左右栏、段落序号、绝对位置和每页底部对齐。每页只回传一次行数据，移除原生重复处理 | 增加隐藏标题、空章节、代理单元、图片结尾、跨栏及基线检查。原有 2048 组位置和 4096 组底部偏移比较改用整页入口。待合批验证 |
+| [cf6ee4c8 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52016443593) | Rust 296 项、Flutter 178 项、静态检查、应用和宿主通过。两组浏览器、书库、归档导入、脚本和阅读器通过。三架构调试 APK 为 246144712 字节，设备通过 10/12 组 | 原图无差异，放大图 343 个像素相差一个色阶。两版窗口到系统截图只在同样 12 个圆角像素有差异。正文整屏差 17752 个像素。关闭扫码页后 CameraX 异步回传已销毁的对象导致进程退出 |
+| 文件和图片 | [resvg](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52017861510) 取代 AndroidSVG，移除 AndroidX DocumentFile 的直接依赖和私有构造器反射。统一读取文档和上传长度。扫码页切换到 [camera_android 0.10.13](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52018756431)，关闭时先停帧、释放相机 | 新增路径、FileProvider 读取和变更、缩短文件、空上传、SVGZ、内嵌图、禁止外部图片、透明度、字体、扫码晚到结果检查。待合批验证 |

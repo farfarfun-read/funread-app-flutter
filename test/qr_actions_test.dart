@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +37,30 @@ void main() {
     await tester.tap(find.text('GALLERY'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(actions, ['gallery', 'back']);
+  });
+
+  testWidgets('back during gallery selection completes the scanner exactly once', (tester) async {
+    const channel = MethodChannel('funread/qrActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final picker = Completer<Uint8List?>();
+    final actions = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'ink': true, 'labels': {'title': 'Scan', 'gallery': 'Gallery'}};
+      }
+      actions.add(call.method);
+      return call.method == 'gallery' ? picker.future : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: QrActions()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GALLERY'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    picker.complete(Uint8List(8));
     await tester.pumpAndSettle();
     expect(actions, ['gallery', 'back']);
   });
