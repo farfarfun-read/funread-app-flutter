@@ -112,6 +112,12 @@ def replay(browser, version, checkout):
         page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
 
+    def wait_for_card(title):
+        # InkWell merges all four book lines into one accessible name.
+        page.wait_for_function(r"""title => [...document.querySelectorAll('flt-semantics')]
+            .some(n => n.getBoundingClientRect().x > 280 &&
+                [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\n')[0] === title))""", arg=title)
+
     def check_shortcuts():
         def button(label):
             if flutter:
@@ -227,14 +233,17 @@ def replay(browser, version, checkout):
         text = page.locator("#app").inner_text()
         assert text.strip()
         snapshots[name] = dict(title=page.title(), route=route, text=text)
+        if name == "shelf":
+            # Let Chrome retire the initial loading layer before sampling rounded borders.
+            page.wait_for_timeout(400)
         page.screenshot(path=out / f"{version}-{name}.png", animations="disabled", caret="hide")
 
     try:
         if flutter:
             page.set_default_timeout(30000)
             page.goto(base + "/flutter/#/chapter")
-            page.wait_for_function("""() => location.hash !== '#/chapter' &&
-                [...document.querySelectorAll('flt-semantics')].some(n => n.textContent.includes('离线山海'))""")
+            wait_for_card(book["name"])
+            expect(page).to_have_url(re.compile(re.escape(base) + r"/flutter/(?:#/)?$"))
             assert not writes and not any(path in ("/getChapterList", "/getBookContent") for _, path in requests)
             page.goto("about:blank")
             page.goto(base + "/flutter/#/")
@@ -543,8 +552,7 @@ def replay(browser, version, checkout):
                 page.mouse.click(117, 139)
                 type_field(found["name"])
                 page.keyboard.press("Enter")
-                page.wait_for_function("""name => [...document.querySelectorAll('flt-semantics')]
-                    .some(n => n.getBoundingClientRect().x > 280 && n.textContent.includes(name))""", arg=found["name"])
+                wait_for_card(found["name"])
                 with page.expect_request(base + "/saveBook") as added:
                     page.mouse.click(470, 83)
                 assert added.value.post_data_json == found
@@ -690,7 +698,7 @@ def replay(browser, version, checkout):
             (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
                 "nodes => nodes.map(n => [n.tagName,n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
         (out / f"{version}.json").write_text(json.dumps(
-            dict(pages=snapshots, requests=requests, writes=writes, commands=commands, frames=frames, images=pictures, errors=errors), ensure_ascii=False, indent=2))
+            dict(url=page.url, pages=snapshots, requests=requests, writes=writes, commands=commands, frames=frames, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
 
 
