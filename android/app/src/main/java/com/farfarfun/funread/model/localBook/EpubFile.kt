@@ -15,7 +15,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.io.IOException
 
-class EpubFile(book: Book) : NativeDocument(book, epub = true) {
+class EpubFile(book: Book) : NativeDocument(book, "EPUB") {
     companion object : BaseLocalBookParse(::EpubFile)
 
     private val contents by lazy {

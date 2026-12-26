@@ -300,7 +300,7 @@ internal object NativeCore {
     external fun textHeadingPlan(points: LongArray, end: Long, characters: Long, split: Boolean): LongArray?
     external fun textRuleHits(input: IntArray, used: Int, last: Int): IntArray?
     external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
-    external fun openDocument(fd: Int, epub: Boolean): Long
+    external fun openDocument(fd: Int, format: String, unicodeSpaces: Boolean): Long
     external fun documentBytes(id: Long, name: String): ByteArray?
     external fun closeDocument(id: Long, metadata: ByteArray?): Boolean
     external fun createEpub(path: String): Long

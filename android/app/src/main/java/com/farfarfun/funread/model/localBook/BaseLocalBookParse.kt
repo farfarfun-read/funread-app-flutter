@@ -51,10 +51,10 @@ abstract class ParsedDocument(var book: Book) : Closeable {
     }
 }
 
-abstract class NativeDocument(book: Book, epub: Boolean) : ParsedDocument(book) {
+abstract class NativeDocument(book: Book, format: String) : ParsedDocument(book) {
     private val id = LocalBook.getBookDescriptor(book).use { descriptor ->
-        NativeCore.openDocument(descriptor.fd, epub).also {
-            check(it != 0L) { if (epub) "无法读取 EPUB 书籍" else "无法读取 UMD 书籍" }
+        NativeCore.openDocument(descriptor.fd, format, com.farfarfun.funread.constant.AppPattern.unicodeSpaces).also {
+            check(it != 0L) { "无法读取 $format 书籍" }
         }
     }
 

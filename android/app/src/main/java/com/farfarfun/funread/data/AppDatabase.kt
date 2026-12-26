@@ -125,7 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                         for (entry in DefaultData.keyboardAssists) {
                             db.execSQL(
                                 "insert or replace into keyboardAssists(type, key, value, serialNo) values(?, ?, ?, ?)",
-                                arrayOf(entry.type, entry.key, entry.value, entry.serialNo)
+                                arrayOf<Any>(entry.type, entry.key, entry.value, entry.serialNo)
                             )
                         }
                     }

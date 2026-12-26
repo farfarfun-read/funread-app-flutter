@@ -160,7 +160,7 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 
 ### 本地文件解析
 
-rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章。api/umd.rs 解析 UMD 标题、封面和正文，校验分块解压结果和 UTF-16 字节偏移。api/epub_read.rs 从 ZIP 按需取资源，识别 OPF、NCX 和 EPUB 3 导航页。Android 打开文件描述符，保留 Jsoup 正文整理、实体装配、封面重编码。rust/src/charset.rs 复用原版 ICU 统计数据，负责编码识别。rust/src/glyphs.rs 读取字体目录、位置表和简单、复合字形。QueryTTF 仍向脚本提供字形查询。搜索、详情和本地文件的字数统一由 api/books.rs 解析。超过一万字时保留原有的浮点换算精度，Android 负责本地化小数显示。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
+rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章。api/umd.rs 解析 UMD 标题、封面和正文，校验分块解压结果和 UTF-16 字节偏移。api/epub_read.rs 从 ZIP 按需取资源，识别 OPF、NCX 和 EPUB 3 导航页。Android 打开文件描述符，保留 Jsoup 正文整理、实体装配、封面重编码。rust/src/charset.rs 复用原版 ICU 统计数据，负责编码识别。rust/src/glyphs.rs 读取字体目录、位置表和简单、复合字形。QueryTTF 仍向脚本提供字形查询。搜索、详情和本地文件的字数统一由 api/books.rs 解析。超过一万字时保留原有的浮点换算精度，Android 负责本地化小数显示。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Rust 在每本书的会话中保存词典与记录结束位置。api/mobi/records.rs 读取 PDB 和双版本书头，按需解压指定区间。api/mobi/book.rs 负责目录层级、卷首、资源和跨节正文。原版类只在测试时由原版 APK 提供。
 
 Rust 识别导入扩展名，按四种命名格式从文件名提取书名与作者的 UTF-16 范围，清理署名，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
 

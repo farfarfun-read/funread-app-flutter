@@ -3,7 +3,7 @@ package com.farfarfun.funread.model.localBook
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 
-class UmdFile(book: Book) : NativeDocument(book, epub = false) {
+class UmdFile(book: Book) : NativeDocument(book, "UMD") {
     companion object : BaseLocalBookParse(::UmdFile)
 
     override fun upBookInfo() {

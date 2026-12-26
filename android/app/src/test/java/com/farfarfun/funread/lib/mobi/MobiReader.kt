@@ -1,52 +1,8 @@
 package com.farfarfun.funread.lib.mobi
 
-import android.os.ParcelFileDescriptor
 import com.farfarfun.funread.lib.mobi.entities.ExthRecordType
 
 class MobiReader {
-
-    fun readMobi(pfd: ParcelFileDescriptor): MobiBook {
-        return try {
-            open(PDBFile(pfd))
-        } catch (error: Throwable) {
-            runCatching { pfd.close() }.exceptionOrNull()?.let(error::addSuppressed)
-            throw error
-        }
-    }
-
-    private fun open(pdbFile: PDBFile): MobiBook {
-        val record0 = pdbFile.getRecordData(0)
-
-        var mobiEntryHeaders = readMobiEntryHeaders(record0)
-        val mobi = mobiEntryHeaders.mobi
-        val exth = mobiEntryHeaders.exth
-        val resourceStart = mobi.resourceStart
-
-        var isKF8 = mobi.version >= 8
-
-        var kf8BoundaryOffset = 0
-
-        if (!isKF8) {
-            val boundary = exth["boundary"] as? Int
-            if (boundary != null && boundary != -1) {
-                try {
-                    val buffer = pdbFile.getRecordData(boundary)
-                    mobiEntryHeaders = readMobiEntryHeaders(buffer)
-                    kf8BoundaryOffset = boundary
-                    isKF8 = true
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        }
-
-        return if (isKF8) {
-            KF8Book(pdbFile, mobiEntryHeaders, kf8BoundaryOffset, resourceStart)
-        } else {
-            KF6Book(pdbFile, mobiEntryHeaders, kf8BoundaryOffset, resourceStart)
-        }
-    }
-
     companion object {
         val exthRecordTypeMap = mapOf(
             100 to ExthRecordType("creator", "string", true),

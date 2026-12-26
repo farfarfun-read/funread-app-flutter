@@ -123,7 +123,7 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
       final focus = (a + b) / 2;
       final zoom = (_scale * span / previous).clamp(0.01, 20.0);
       setState(() {
-        _center = focus + (_center - focus - (point - old) / 2) * (zoom / _scale);
+        _center = focus + (_center - focus + (point - old) / 2) * (zoom / _scale);
         _scale = zoom;
       });
       return;

@@ -3,7 +3,6 @@ package com.farfarfun.funread
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
 import com.farfarfun.funread.lib.mobi.decompress.OriginalHuffcdic
 import com.farfarfun.funread.lib.mobi.decompress.OriginalPalmDoc
-import com.farfarfun.funread.lib.mobi.KF6Book
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.lib.mobi.readMobiEntryHeaders
 import com.farfarfun.funread.lib.mobi.readOriginalHeaders
@@ -171,7 +170,7 @@ class MobiParityTest {
             "<mbp:pagebreak-x><pagebreak>", "<<PageBreak>", "<pagebrea", "<mbp:pa<pagebreak>")
         for (tag in tags) {
             val data = "书😀${tag}body<mbp:pagebreak/>end".toByteArray()
-            val expected = KF6Book.mbpPagebreakRegex.findAll(String(data, Charsets.ISO_8859_1))
+            val expected = "(?i)<\\s*(?:mbp:)?pagebreak[^>]*>".toRegex().findAll(String(data, Charsets.ISO_8859_1))
                 .flatMap { listOf(it.range.first, it.range.last + 1) }.toList()
             for (step in 1..data.size) {
                 var state = 0

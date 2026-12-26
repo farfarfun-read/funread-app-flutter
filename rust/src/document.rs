@@ -1,4 +1,9 @@
-use crate::api::{epub_read::Epub, epub_write::Writer, umd::Umd};
+use crate::api::{
+    epub_read::Epub,
+    epub_write::Writer,
+    mobi::{Mobi, Pdb},
+    umd::Umd,
+};
 use jni::{
     JNIEnv,
     objects::{JByteArray, JObject, JString},
@@ -18,6 +23,8 @@ use std::{
 
 // Handles cross worker threads. Do not hold the registry lock during file or ZIP operations.
 enum Document {
+    Mobi(Box<Mobi<BufReader<File>>>),
+    Pdb(Box<Pdb<BufReader<File>>>),
     Umd(Umd),
     Epub(Box<Epub<BufReader<File>>>),
     Export(Box<Writer<BufWriter<File>>>),
@@ -42,10 +49,11 @@ fn value(env: &mut JNIEnv, input: &JString) -> Option<String> {
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openDocument(
-    _env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     fd: jint,
-    epub: jboolean,
+    format: JString,
+    unicode: jboolean,
 ) -> jlong {
     let result = (|| {
         if fd < 0 {
@@ -56,10 +64,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openDocument(
             .try_clone_to_owned()
             .ok()?;
         let input = BufReader::new(File::from(owned));
-        register(if epub != 0 {
-            Document::Epub(Box::new(Epub::open(input)?))
-        } else {
-            Document::Umd(Umd::read(input).ok()?)
+        register(match value(&mut env, &format)?.as_str() {
+            "EPUB" => Document::Epub(Box::new(Epub::open(input)?)),
+            "UMD" => Document::Umd(Umd::read(input).ok()?),
+            "MOBI" => Document::Mobi(Box::new(Mobi::open(input, unicode != 0)?)),
+            "PDB" => Document::Pdb(Box::new(Pdb::open(input)?)),
+            _ => return None,
         })
     })();
     result.unwrap_or(0)
@@ -77,6 +87,20 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_documentBytes
         let mut doc = doc.lock().ok()?;
         let key = value(&mut env, &name)?;
         let bytes = match &mut *doc {
+            Document::Mobi(book) => book.bytes(&key)?,
+            Document::Pdb(book) if key.is_empty() => book.info()?,
+            Document::Pdb(book) => {
+                let index = key.parse::<i32>().ok()?;
+                if index < 0 || index as usize >= book.count() {
+                    env.throw_new(
+                        "java/lang/IndexOutOfBoundsException",
+                        "Record index out of bounds",
+                    )
+                    .ok()?;
+                    return None;
+                }
+                book.record(index as usize)?
+            }
             Document::Umd(book) if key.is_empty() => serde_json::to_vec(book).ok()?,
             Document::Epub(book) if key.is_empty() => serde_json::to_vec(book).ok()?,
             Document::Umd(book) if key == "cover.jpeg" => {

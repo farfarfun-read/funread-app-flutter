@@ -165,9 +165,12 @@ jobs:
             :modules:rhino:testDebugUnitTest
       - name: Check packaged offline web assets and native libraries
         id: packaged
-        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
         run: |
-          apk=$(find build/app/outputs/apk/app/debug -name '*.apk' -print -quit)
+          shopt -s nullglob
+          apks=(build/app/outputs/apk/app/debug/*.apk)
+          [[ ${#apks[@]} == 1 ]]
+          apk="${apks[0]}"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/apk.txt"
           for file in index.html help/appHelp.html help/jsHelp.html help/css/highlight.min.css \
               flutter_bootstrap.js flutter_service_worker.js main.dart.js canvaskit/{,chromium/}canvaskit.{js,wasm} \

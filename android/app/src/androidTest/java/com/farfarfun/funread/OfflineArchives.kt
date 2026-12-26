@@ -1,16 +1,10 @@
 package com.farfarfun.funread
 
-import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.hutool.core.util.HexUtil
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.JsExtensions
-import com.farfarfun.funread.lib.mobi.PDBFile
-import com.farfarfun.funread.lib.mobi.KF6Book
-import com.farfarfun.funread.lib.mobi.KF8Book
-import com.farfarfun.funread.lib.mobi.MobiBook
-import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.localBook.LocalBook
 import org.junit.Assert.assertEquals
@@ -33,15 +27,15 @@ private fun pdbFixture(): String {
     data.putInt(0x00424344).put(payload)
     try {
         file.writeBytes(data.array())
-        val book = PDBFile(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+        val book = ArchiveProbe(file, "PDB")
         try {
             assertEquals("BOOK", book.type)
             assertEquals("MOBI", book.creator)
             assertEquals(3, book.recordCount)
-            val records = List(book.recordCount) { book.getRecordData(it).array().contentToString() }
+            val records = List(book.recordCount) { book.record(it).contentToString() }
             assertEquals(listOf("[0, 66, 67, 68]", "[]", payload.contentToString()), records)
             for (index in listOf(-1, 3)) {
-                val error = runCatching { book.getRecordData(index) }.exceptionOrNull()
+                val error = runCatching { book.record(index) }.exceptionOrNull()
                 check(error is IndexOutOfBoundsException && error.message == "Record index out of bounds")
             }
             return records.joinToString("|")
@@ -108,18 +102,18 @@ private fun mobiFixture(compressed: Boolean, huff: Boolean = false): String {
         listOf(header.array(), byteArrayOf(-1), byteArrayOf(-2), table.array(), dictionary.array())
     } else listOf(header.array(), left, right)
     return readMobi(records) { mobi ->
-        check(mobi is KF6Book)
-        assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.metadata.title)
-        assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.metadata.author)
-        assertEquals("123", mobi.metadata.identifier)
-        assertEquals(listOf(first, second), mobi.sections.map { mobi.getSectionText(it) })
+        check(!mobi.kf8)
+        assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.title)
+        assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.authors)
+        assertEquals("123", mobi.identifier)
+        assertEquals(listOf(first, second), mobi.indices.map(mobi::section))
         val pos = (first + split).toByteArray().size
-        assertEquals(mobi.sections[1], mobi.getSectionByHref("filepos:$pos"))
-        mobi.sections.joinToString("|") { "${it.start}-${it.end}=${mobi.getSectionText(it)}" }
+        assertEquals(1, mobi.lookup("filepos:$pos"))
+        mobi.indices.joinToString("|") { "${mobi.start(it)}-${mobi.end(it)}=${mobi.section(it)}" }
     }
 }
 
-private fun readMobi(records: List<ByteArray>, inspect: (MobiBook) -> String): String {
+private fun readMobi(records: List<ByteArray>, inspect: (ArchiveProbe) -> String): String {
     var offset = 80 + records.size * 8
     val book = ByteBuffer.allocate(offset + records.sumOf { it.size })
     book.position(60)
@@ -136,12 +130,7 @@ private fun readMobi(records: List<ByteArray>, inspect: (MobiBook) -> String): S
     val file = File.createTempFile("offline", ".mobi", folder)
     try {
         file.writeBytes(book.array())
-        val mobi = MobiReader().readMobi(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
-        try {
-            return inspect(mobi)
-        } finally {
-            mobi.close()
-        }
+        return ArchiveProbe(file, "MOBI").use(inspect)
     } finally {
         file.delete()
     }
@@ -189,22 +178,16 @@ private fun kf8Fixture(): String {
     index("chapter", listOf(3, 4, 6), listOf(0, 0, 32, 0), "第一章😀")
     records.add(byteArrayOf(1, 2, 3))
     return readMobi(records) { mobi ->
-        check(mobi is KF8Book)
+        check(mobi.kf8)
         val href = "kindle:pos:fid:0010:off:0000000000"
-        val section = mobi.sections.single()
-        val chapter = checkNotNull(mobi.toc).single()
-        assertEquals("离线 AZW3", mobi.metadata.title)
-        assertEquals("第一章😀", chapter.label)
-        assertEquals(href, chapter.href)
-        assertEquals(href, section.href)
-        assertEquals(section, mobi.getSectionByHref(href))
-        assertEquals(chapter, mobi.sectionIdMap[0]?.single())
-        assertEquals("p", section.frags.single().selector)
-        assertEquals("<p>雪😀</p>", mobi.getSectionText(section))
-        assertEquals("<p>雪</p>", mobi.getTextByHref(href, href.dropLast(1) + "3"))
-        check(mobi.getResourceByHref("kindle:embed:0001?mime=image/png").contentEquals(byteArrayOf(1, 2, 3)))
-        check(mobi.getResourceByHref("kindle:flow:0001") == null)
-        "${chapter.label} $href ${mobi.getSectionText(section)}"
+        val label = mobi.onlyChapter(href)
+        assertEquals("离线 AZW3", mobi.title)
+        assertEquals("第一章😀", label)
+        assertEquals("<p>雪😀</p>", mobi.section(0))
+        assertEquals("<p>雪</p>", mobi.chapter(href, href.dropLast(1) + "3"))
+        check(mobi.image("kindle:embed:0001?mime=image/png").contentEquals(byteArrayOf(1, 2, 3)))
+        check(mobi.image("kindle:flow:0001") == null)
+        "$label $href ${mobi.section(0)}"
     }
 }
 
