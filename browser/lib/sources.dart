@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
+import 'notice.dart';
 import 'service.dart';
 import 'web_icon.dart';
 
@@ -15,8 +16,12 @@ class Sources extends StatefulWidget {
   State<Sources> createState() => _SourcesState();
 }
 
-class _SourcesState extends State<Sources> {
+class _SourcesState extends State<Sources> with NoticeOverlay {
+  static const pretty = JsonEncoder.withIndent('    ');
   final text = TextEditingController();
+  final jsonFocus = FocusNode();
+  bool jsonEdited = false;
+  bool formatWarning = false;
   final keyword = TextEditingController();
   final storage = web.window.localStorage;
   final tabs = const {'editTab': '编辑源', 'editDebug': '调试源', 'editList': '源列表', 'editHelp': '帮助信息'};
@@ -56,6 +61,7 @@ class _SourcesState extends State<Sources> {
   void dispose() {
     web.document.removeEventListener('keydown', shortcut);
     socket?.close();
+    jsonFocus.dispose();
     text.dispose();
     keyword.dispose();
     log.dispose();
@@ -64,21 +70,6 @@ class _SourcesState extends State<Sources> {
   }
 
   final notices = <Widget>[];
-
-  Widget noticeBox(String value, {bool success = false, bool info = false}) {
-    final tint = Color(info ? 0xff909399 : success ? 0xff67c23a : 0xfff56c6c);
-    return Padding(padding: const EdgeInsets.only(top: 16),
-      child: Semantics(container: true, liveRegion: true, child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-      decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
-        border: Border.all(color: Color.lerp(surface, tint, .2)!), borderRadius: BorderRadius.circular(4)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(info ? Icons.info : success ? Icons.check_circle : Icons.cancel, color: tint, size: 16),
-        const SizedBox(width: 8),
-        Flexible(child: Text(value.replaceAll(RegExp(r'[ \t\r\n]+'), ' '),
-          style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
-      ]))));
-  }
 
   void message(String value, {bool success = false, bool info = false}) {
     if (!mounted) return;
@@ -92,6 +83,24 @@ class _SourcesState extends State<Sources> {
   void select(String key) {
     storage.setItem('tabName', key);
     setState(() => tab = key);
+  }
+
+  Json? parseEditor() {
+    try {
+      final source = jsonDecode(text.text);
+      if (source is! Json) throw const FormatException();
+      return source;
+    } on FormatException {
+      // A single click can blur the editor and invoke the edit action together.
+      if (!formatWarning) {
+        formatWarning = true;
+        message('粘贴的源格式错误');
+        Future<void>.delayed(const Duration(milliseconds: 300), () {
+          formatWarning = false;
+        });
+      }
+      return null;
+    }
   }
 
   void replace(Json item, {bool undo = false}) {
@@ -161,17 +170,18 @@ class _SourcesState extends State<Sources> {
     try {
       switch (action) {
         case '生成源':
-          text.text = const JsonEncoder.withIndent('    ').convert(current);
+          jsonEdited = false;
+          text.text = pretty.convert(current);
           select('editTab');
         case '编辑源':
-          final item = jsonDecode(text.text);
-          if (item is! Json) throw const FormatException('粘贴的源格式错误');
-          replace(item);
+          final item = parseEditor();
+          if (item != null) replace(item);
         case '撤销操作':
           replace({}, undo: true);
         case '清空表单':
         case '清除历史':
           replace(empty());
+          jsonEdited = false;
           text.clear();
           if (action == '清除历史') storage.setItem('history', '{"new":[],"old":[]}');
           message(action == '清除历史' ? '已清除所有历史记录' : '已清除', success: true);
@@ -200,20 +210,22 @@ class _SourcesState extends State<Sources> {
           message('批量推送源到「FunRead」\n共计: ${sources.length} 条\n成功: ${data.length} 条\n失败: $count 条$warning', success: true);
         case '调试源':
         case '保存源':
-          final item = copy(current);
+          final draft = jsonEncode(current);
+          final item = jsonDecode(draft) as Json;
           if (action == '保存源') normalize(item);
           if ([name, url].any((key) => item[key] is! String || (item[key] as String).trim().isEmpty) ||
               action == '保存源' && widget.book && item['bookSourceType'] == null) {
             message('请检查<必填>项是否全部填写');
             return;
           }
-          if (action == '保存源') current = copy(item);
           await service.request('save$kind', item);
           if (!mounted) return;
           if (action == '调试源') {
             debug(item);
             return;
           }
+          // A failed request or edits made while it was pending must leave the draft intact.
+          if (jsonEncode(current) == draft) current = copy(item);
           final rows = {for (final row in sources) row[url]: row};
           rows[item[url]] = item;
           sources = rows.values.toList();
@@ -279,7 +291,7 @@ class _SourcesState extends State<Sources> {
       _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: null,
         keyboardType: TextInputType.multiline,
         decoration: decoration(hint).copyWith(
-          contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11)),
+          contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10)),
         style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
         onChanged: change),
     };
@@ -352,6 +364,12 @@ class _SourcesState extends State<Sources> {
   @override
   void initState() {
     super.initState();
+    jsonFocus.addListener(() {
+      if (!mounted || jsonFocus.hasFocus || !jsonEdited) return;
+      jsonEdited = false;
+      final item = parseEditor();
+      if (item != null) text.text = pretty.convert(item);
+    });
     shortcut = ((web.KeyboardEvent event) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final pressed = keys(event);
@@ -371,16 +389,6 @@ class _SourcesState extends State<Sources> {
     final draft = readBindings();
     int? recording;
     StateSetter? update;
-    void notifyRecording() {
-      final entry = OverlayEntry(builder: (_) => IgnorePointer(child: Align(alignment: Alignment.topCenter,
-        child: Material(type: MaterialType.transparency,
-          child: noticeBox('按ESC键或者点击空白处结束录入', info: true)))));
-      Overlay.of(context).insert(entry);
-      Future<void>.delayed(const Duration(seconds: 3), () {
-        entry.remove();
-        entry.dispose();
-      });
-    }
     final listener = ((web.KeyboardEvent event) {
       final row = recording;
       if (row == null || update == null) return;
@@ -445,7 +453,7 @@ class _SourcesState extends State<Sources> {
                 TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
                   draft[i] = [];
                   recording = i;
-                  notifyRecording();
+                  notify('按ESC键或者点击空白处结束录入', info: true);
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
                   visualDensity: VisualDensity.standard,
                   minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
@@ -456,6 +464,7 @@ class _SourcesState extends State<Sources> {
         );
       }));
     } finally {
+      dismissNotice();
       web.window.removeEventListener('keydown', listener, true.toJS);
     }
   }
@@ -518,7 +527,7 @@ class _SourcesState extends State<Sources> {
   void exportFile(List<Json> items) {
     final time = DateTime.now().toIso8601String();
     final stamp = time.substring(0, 4) + time.substring(8, 10) + time.substring(11, 19).replaceAll(':', '');
-    final content = const JsonEncoder.withIndent('    ').convert(items);
+    final content = pretty.convert(items);
     final blob = web.Blob([content.toJS].toJS, web.BlobPropertyBag(type: 'application/json'));
     final objectUrl = web.URL.createObjectURL(blob);
     try {
@@ -652,9 +661,11 @@ class _SourcesState extends State<Sources> {
           '(?s) 前缀表示跨行解析\n(?m) 前缀表示逐行匹配\n(?i) 前缀表示忽略大小写', style: TextStyle(color: ink)),
       ]);
     }
-    return TextField(controller: text, expands: true, minLines: null, maxLines: null,
+    return TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
+      onChanged: (_) => jsonEdited = true,
       textAlignVertical: TextAlignVertical.top, style: TextStyle(fontSize: 13, color: ink),
-      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13));
+      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13)
+        .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 12)));
   }
 
   @override

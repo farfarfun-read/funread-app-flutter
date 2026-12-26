@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import 'catalog.dart';
+import 'notice.dart';
 import 'reading_settings.dart';
 import 'service.dart';
 
@@ -16,7 +17,7 @@ class Chapter extends StatefulWidget {
   State<Chapter> createState() => _ChapterState();
 }
 
-class _ChapterState extends State<Chapter> {
+class _ChapterState extends State<Chapter> with NoticeOverlay {
   static final images = RegExp(r'''<img[^>]*src=['"]([^'"]*(?:['"][^>]+\})?)['"][^>]*>''');
   static final single = RegExp(r'^\s*<img[^>]*src[^>]+>$');
   final session = web.window.sessionStorage;
@@ -62,7 +63,7 @@ class _ChapterState extends State<Chapter> {
         session.getItem('bookAuthor') == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        notify('书籍信息为空，即将自动返回书架页面...');
+        notify('书籍信息为空，即将自动返回书架页面...', warning: true);
         Future<void>.delayed(const Duration(milliseconds: 500), () {
           if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
         });
@@ -153,17 +154,13 @@ class _ChapterState extends State<Chapter> {
     }
   }
 
-  void notify(String message) {
-    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   void turn(int step) {
     final target = index + step;
     if (target < 0 || target >= chapters.length) {
       notify(step < 0 ? '本章是第一章' : '本章是最后一章');
       return;
     }
-    notify(step < 0 ? '上一章' : '下一章');
+    notify(step < 0 ? '上一章' : '下一章', info: true);
     load(target, sync: true);
   }
 
@@ -173,7 +170,7 @@ class _ChapterState extends State<Chapter> {
     final target = (view.pixels + step * (view.viewportDimension - 100))
         .clamp(0.0, view.maxScrollExtent).toDouble();
     if (target == view.pixels) {
-      notify(step < 0 ? '已到达页面顶部' : '已到达页面底部');
+      notify(step < 0 ? '已到达页面顶部' : '已到达页面底部', warning: true);
       return;
     }
     jump(target, duration: service.config['jumpDuration'] as int);
@@ -343,7 +340,7 @@ class _ChapterState extends State<Chapter> {
     try {
       await service.request('saveReadConfig', service.config);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) notify('$e');
     }
   }
 

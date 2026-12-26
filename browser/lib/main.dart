@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import 'chapter.dart';
 import 'navigation.dart';
+import 'notice.dart';
 import 'service.dart';
 import 'sources.dart';
 import 'upload.dart';
@@ -51,7 +52,7 @@ class Shelf extends StatefulWidget {
   State<Shelf> createState() => _ShelfState();
 }
 
-class _ShelfState extends State<Shelf> {
+class _ShelfState extends State<Shelf> with NoticeOverlay {
   final search = TextEditingController();
   List<Json> books = [];
   Json? recent = readRecent();
@@ -181,7 +182,7 @@ class _ShelfState extends State<Shelf> {
       setState(() => service.setTheme(wasNight ? service.day : 6));
       await service.request('saveReadConfig', service.config);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) notify('$e');
     }
   }
 

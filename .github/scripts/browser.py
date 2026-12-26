@@ -35,6 +35,7 @@ def replay(browser, version, checkout):
     snapshots = {}
     found = dict(book, name="在线雪原", bookUrl="https://source.invalid/search", respondTime=117)
     active_book = book
+    reject_source = False
 
     def serve(route):
         request = route.request
@@ -68,6 +69,8 @@ def replay(browser, version, checkout):
                 requests.append([request.method, path])
                 if request.method == "POST":
                     writes.append([path, json.loads(request.post_data)])
+                if reject_source and path in ("/saveBookSource", "/saveRssSource"):
+                    return route.fulfill(json=dict(isSuccess=False, errorMsg="拒绝保存草稿"))
                 return route.fulfill(json=dict(isSuccess=True, data=responses[path], errorMsg=""))
         errors.append("Unexpected request " + request.url)
         route.abort()
@@ -376,7 +379,7 @@ def replay(browser, version, checkout):
             count = requests.count(["GET", "/getBookContent"])
             page.goto(base + "/flutter/#/chapter")
             page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
-                .some(n => n.textContent.includes('第三章'))""")
+                .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('第三章'))""")
             assert requests.count(["GET", "/getBookContent"]) == count + 3
             expect(page).to_have_title("离线山海 | 第一章")
             assert page.evaluate("JSON.parse(localStorage.readingRecent).chapterIndex") == 0
@@ -418,6 +421,18 @@ def replay(browser, version, checkout):
                 saved = json.loads(progress.value.post_data)
                 assert saved["durChapterIndex"] == index and saved["durChapterPos"] == 0, saved
                 page.wait_for_timeout(250)
+            # The last-chapter notice must leave both controls immediately clickable.
+            page.mouse.click(1113, 875)
+            page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                .some(n => n.getBoundingClientRect().top < 60 &&
+                  [n.textContent, n.getAttribute('aria-label')].join(' ').includes('本章是最后一章'))""")
+            for y, index in [(833, 0), (875, 1)]:
+                with page.expect_request(base + "/saveBookProgress") as progress:
+                    page.mouse.click(1113, y)
+                saved = json.loads(progress.value.post_data)
+                assert saved["durChapterIndex"] == index and saved["durChapterPos"] == 0, saved
+                expect(page).to_have_title("离线山海 | " + ("第一章" if index == 0 else "第二章"))
+                page.wait_for_timeout(150)
             page.mouse.click(244, 91)
             page.wait_for_timeout(400)
             page.screenshot(path=out / "flutter-settings.png")
@@ -455,7 +470,8 @@ def replay(browser, version, checkout):
             page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
                 .some(n => (n.getAttribute('aria-label') || n.textContent).includes('(1/2)'))""")
             with page.expect_request(base + "/saveBookProgress") as progress:
-                page.mouse.click(385, 82)
+                # With just one match the chapter spans the entire row.
+                page.mouse.click(900, 82)
             assert json.loads(progress.value.post_data)["durChapterIndex"] == 0
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(450)
@@ -615,6 +631,44 @@ def replay(browser, version, checkout):
                 page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
                     .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('请检查<必填>项是否全部填写'))""")
                 assert len(writes) == before
+                book_mode = name == "bookSource"
+                prefix = "bookSource" if book_mode else "source"
+                draft = {prefix + "Url": "https://draft.invalid", prefix + "Name": "未保存", "header": "   "}
+                if book_mode:
+                    draft["bookSourceType"] = 0
+                y = 169 if book_mode else 118
+                page.mouse.click(860, 175)
+                type_field("{")
+                page.mouse.click(180, y)
+                page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('粘贴的源格式错误'))""")
+                page.mouse.click(860, 175)
+                editor = page.locator("textarea:focus").first
+                expect(editor).to_have_value("{")
+                page.keyboard.press("Control+a")
+                type_field(json.dumps(draft, ensure_ascii=False))
+                page.mouse.click(180, y)
+                page.wait_for_timeout(250)
+                page.mouse.click(860, 175)
+                expect(editor).to_have_value(json.dumps(draft, indent=4, ensure_ascii=False))
+                page.mouse.click(684, 415)
+                page.wait_for_timeout(250)
+                page.mouse.click(180, y)
+                expect(editor).to_have_value(draft[prefix + "Url"])
+                draft[prefix + "Url"] += "/edited"
+                page.keyboard.press("Control+a")
+                type_field(draft[prefix + "Url"])
+                reject_source = True
+                with page.expect_response(base + ("/saveBookSource" if book_mode else "/saveRssSource")) as rejected:
+                    page.get_by_role("button", name="保存源", exact=True).click()
+                reject_source = False
+                assert rejected.value.request.post_data_json == {k: v for k, v in draft.items() if k != "header"}
+                page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('拒绝保存草稿'))""")
+                page.get_by_role("button", name="生成源", exact=True).click()
+                page.mouse.click(860, 175)
+                expect(editor).to_have_value(json.dumps(draft, indent=4, ensure_ascii=False))
+                assert len(writes) == before + 1
             page.evaluate("localStorage.funread_web_dark = '0'")
             active_book = found
             responses["/getBookContent"] = "搜索试读正文"
@@ -959,6 +1013,10 @@ with sync_playwright() as playwright:
         if name == "hotkeys":
             # The last action must remain inside the dialog while recording a shortcut.
             assert before.getpixel((683, 528)) == after.getpixel((683, 528)) == (255, 255, 255)
+        if name.startswith("chapter-"):
+            # Verify the paper starts at the inner edge of each desktop popover.
+            rect = (310 if name == "chapter-catalog" else 700, 120, 1030, 575)
+            assert diff.crop(rect).getbbox() is None, (name, "popover texture differs")
         if name.endswith("Source-push"):
             # Failed source border, active source border and fill are independent.
             for point in [(1130, 190), (1130, 236), (1130, 245)]:

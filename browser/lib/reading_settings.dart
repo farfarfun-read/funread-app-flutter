@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
+import 'notice.dart';
 import 'service.dart';
 
 @JS('readLocalFont')
@@ -20,6 +21,18 @@ BoxDecoration popupPaper(int theme) => BoxDecoration(
     fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
 );
 
+Widget readerPopover(Size screen, Widget child) {
+  final width = (service.config['readWidth'] as num).toDouble();
+  // The 60px toolbar starts 68px before the page. Popper adds a 12px gap.
+  return Align(alignment: Alignment.topLeft,
+    child: Container(margin: EdgeInsets.only(left: (screen.width - width) / 2 + 4, top: 2),
+      width: width - 33,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xffebeef5)),
+        boxShadow: const [BoxShadow(color: Color(0x1f000000), blurRadius: 12)]),
+      child: ClipRRect(borderRadius: BorderRadius.circular(11), child: child)));
+}
+
 class ReadingSettings extends StatefulWidget {
   const ReadingSettings({required this.changed, super.key});
   final VoidCallback changed;
@@ -28,7 +41,7 @@ class ReadingSettings extends StatefulWidget {
   State<ReadingSettings> createState() => _ReadingSettingsState();
 }
 
-class _ReadingSettingsState extends State<ReadingSettings> {
+class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
   final config = service.config;
   late String custom = config['customFontName'];
   bool downloading = false;
@@ -98,10 +111,9 @@ class _ReadingSettingsState extends State<ReadingSettings> {
       config['customFontName'] = family;
       config['font'] = -1;
       widget.changed();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('字体加载成功！')));
+      notify('字体加载成功！', info: true);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        network ? '下载失败，请检查您输入的 url' : '无法读取本地字体，请检查字体名称和浏览器权限')));
+      if (mounted) notify(network ? '下载失败，请检查您输入的 url' : '无法读取本地字体，请检查字体名称和浏览器权限');
     } finally {
       if (mounted) setState(() => downloading = false);
     }
@@ -139,7 +151,8 @@ class _ReadingSettingsState extends State<ReadingSettings> {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         side: BorderSide(color: selected ? accent : edge),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-      ), child: Text(label, style: const TextStyle(fontSize: 13))));
+      ), child: Text(label, style: TextStyle(fontSize: 13,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.normal))));
 
     Widget adjust(String label, Json map, String key, num step, num min, [num? max, int digits = 0]) {
       final value = map[key] as num;
@@ -163,10 +176,11 @@ class _ReadingSettingsState extends State<ReadingSettings> {
       return row(label, [Container(width: 274, height: 36,
         decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
         child: Row(children: [
-          adjustButton(-1), VerticalDivider(color: edge, indent: 8, endIndent: 8),
+          adjustButton(-1), VerticalDivider(color: edge, width: 1, indent: 8, endIndent: 8),
           Expanded(child: Text(value.toStringAsFixed(digits), textAlign: TextAlign.center,
-            style: TextStyle(color: ink, fontWeight: FontWeight.w600))),
-          VerticalDivider(color: edge, indent: 8, endIndent: 8), adjustButton(1),
+            style: TextStyle(color: night ? ink : const Color(0xff4b5059),
+              fontSize: 14, fontWeight: FontWeight.w600))),
+          VerticalDivider(color: edge, width: 1, indent: 8, endIndent: 8), adjustButton(1),
         ]),
       )]);
     }
@@ -193,8 +207,12 @@ class _ReadingSettingsState extends State<ReadingSettings> {
           row('自定字体', [
             SizedBox(width: 176, height: 34, child: TextFormField(initialValue: custom,
               style: TextStyle(color: ink, fontSize: 13), onChanged: (v) => custom = v,
-              decoration: InputDecoration(hintText: '请输入自定义的字体名称', hintStyle: TextStyle(color: ink),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 9), border: const OutlineInputBorder()))),
+              decoration: InputDecoration(hintText: '请输入自定义的字体名称',
+                hintStyle: TextStyle(color: night ? ink : const Color(0xff757575)),
+                filled: true, fillColor: fill, isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: edge)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: accent))))),
             option(downloading ? '下载中……' : '保存', config['font'] == -1, downloading ? null : chooseFont),
           ]),
           adjust('字体大小', config, 'fontSize', 2, 12, 48),
@@ -209,10 +227,9 @@ class _ReadingSettingsState extends State<ReadingSettings> {
         ]))),
       ]),
     ));
-    return Align(alignment: mobile ? Alignment.bottomCenter : Alignment.topCenter,
-      child: Container(margin: EdgeInsets.only(top: mobile ? 0 : 12),
-        width: mobile ? screen.width : (config['readWidth'] as num).toDouble() - 33,
-        constraints: BoxConstraints(maxHeight: screen.height * .7 + 42),
-        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: body)));
+    final panel = ConstrainedBox(constraints: BoxConstraints(maxHeight: screen.height * .7 + 42), child: body);
+    if (!mobile) return readerPopover(screen, panel);
+    return Align(alignment: Alignment.bottomCenter,
+      child: ClipRRect(borderRadius: BorderRadius.circular(12), child: panel));
   }
 }
