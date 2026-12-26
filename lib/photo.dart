@@ -1,5 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'api.dart';
 
 class PhotoPanel extends StatefulWidget {
   const PhotoPanel({super.key});
@@ -8,21 +14,24 @@ class PhotoPanel extends StatefulWidget {
   State<PhotoPanel> createState() => _PhotoState();
 }
 
-class _PhotoState extends State<PhotoPanel> {
+class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
   static const _channel = MethodChannel('funread/photo');
-  late Future<Map> _image;
-  List<double>? _matrix;
-
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'matrix') {
-        setState(() => _matrix = (call.arguments as List).cast<double>());
-      }
-    });
-    _image = _load();
-  }
+  static const _duration = Duration(milliseconds: 340);
+  late final _motion = AnimationController(vsync: this, duration: _duration);
+  late final _image = _load();
+  final _touches = <int, Offset>{};
+  VelocityTracker? _velocity;
+  VoidCallback? _step;
+  Offset? _down;
+  Offset _tap = Offset.zero;
+  double? _span;
+  Duration? _firstPinch;
+  double _scale = 1;
+  double _degrees = 0;
+  double _ratio = 1;
+  Size _view = Size.zero;
+  Size _pixels = Size.zero;
+  Offset _center = Offset.zero;
 
   Future<Map> _load() async {
     final config = (await _channel.invokeMapMethod('config'))!;
@@ -31,9 +40,122 @@ class _PhotoState extends State<PhotoPanel> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _motion.addListener(() => setState(() => _step?.call()));
+    if (kDebugMode) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'rotate') _degrees += call.arguments as double;
+        final r = _bounds(_center, _scale, _degrees);
+        return [r.left, r.top, r.right, r.bottom, _duration.inMilliseconds, false];
+      });
+    }
+  }
+
+  @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
+    if (kDebugMode) _channel.setMethodCallHandler(null);
+    _motion.dispose();
     super.dispose();
+  }
+
+  double get _fit => math.min(1.0, math.min(_view.width / _pixels.width, _view.height / _pixels.height));
+
+  Rect _bounds(Offset center, double scale, double degrees) {
+    final radians = degrees * math.pi / 180;
+    final x = math.cos(radians).abs(), y = math.sin(radians).abs();
+    final size = _pixels * (_fit * scale);
+    return Rect.fromCenter(center: center, width: size.width * x + size.height * y,
+      height: size.height * x + size.width * y);
+  }
+
+  void _animate(Offset center, double scale, double degrees) {
+    final start = _center, zoom = _scale, angle = _degrees;
+    final rect = _bounds(center, scale, degrees);
+    final end = center - Offset(
+      photoOffset(rect.left, rect.right, _view.width).toDouble(),
+      photoOffset(rect.top, rect.bottom, _view.height).toDouble(),
+    );
+    _step = () {
+      final t = Curves.decelerate.transform(_motion.value);
+      _center = Offset.lerp(start, end, t)!;
+      _scale = zoom + (scale - zoom) * t;
+      _degrees = angle + (degrees - angle) * t;
+    };
+    _motion.forward(from: 0);
+  }
+
+  void _zoom() {
+    final next = _scale > 1 ? 1.0 : 2.5;
+    final focus = next == 1 ? _view.center(Offset.zero) : _tap;
+    _animate(focus + (_center - focus) * (next / _scale), next, _degrees);
+  }
+
+  void _start(PointerDownEvent event) {
+    _motion.stop();
+    final point = event.localPosition * _ratio;
+    _touches[event.pointer] = point;
+    _span = null;
+    _firstPinch = null;
+    if (_touches.length == 1) {
+      _down = point;
+      _velocity = VelocityTracker.withKind(event.kind)..addPosition(event.timeStamp, event.localPosition);
+    } else {
+      _velocity = null;
+      _down = null;
+    }
+  }
+
+  void _move(PointerMoveEvent event) {
+    final old = _touches[event.pointer];
+    if (old == null) return;
+    final point = event.localPosition * _ratio;
+    _touches[event.pointer] = point;
+    if (_touches.length > 1) {
+      final a = _touches.values.first, b = _touches.values.last;
+      final span = (a - b).distance;
+      final previous = _span;
+      _span = span;
+      // Android delivers a separate move for each pointer in the same sample.
+      _firstPinch ??= event.timeStamp;
+      if (previous == null || event.timeStamp == _firstPinch || previous <= 0 || span <= 0) return;
+      final focus = (a + b) / 2;
+      final zoom = (_scale * span / previous).clamp(0.01, 20.0);
+      setState(() {
+        _center = focus + (_center - focus - (point - old) / 2) * (zoom / _scale);
+        _scale = zoom;
+      });
+      return;
+    }
+    _velocity?.addPosition(event.timeStamp, event.localPosition);
+    final delta = point - (_down ?? old);
+    if (_down != null && delta.distance < kTouchSlop * _ratio) return;
+    _down = null;
+    final r = _bounds(_center, _scale, _degrees);
+    final limit = (140 * _ratio).round();
+    setState(() => _center += Offset(
+      photoDrag(r.left, r.right, _view.width, delta.dx, limit),
+      photoDrag(r.top, r.bottom, _view.height, delta.dy, limit),
+    ));
+  }
+
+  void _end(PointerEvent event) {
+    _touches.remove(event.pointer);
+    _span = null;
+    _firstPinch = null;
+    if (_touches.isNotEmpty || _motion.isAnimating) return;
+    if (_down != null && _degrees % 90 == 0 && _scale >= 1 && _scale <= 2.5) return;
+    final speed = _velocity?.getVelocity().pixelsPerSecond ?? Offset.zero;
+    final r = _bounds(_center, _scale, _degrees);
+    double travel(double v, double start, double end, double extent) {
+      if (_down != null || event is PointerCancelEvent || v.abs() < kMinFlingVelocity ||
+          start >= 0 || end <= extent) return 0;
+      final fling = ClampingScrollSimulation(position: 0, velocity: v.clamp(-kMaxFlingVelocity, kMaxFlingVelocity));
+      return (fling.x(_duration.inMilliseconds / 1000) * _ratio).clamp(extent - end, -start);
+    }
+    final offset = Offset(travel(speed.dx, r.left, r.right, _view.width),
+        travel(speed.dy, r.top, r.bottom, _view.height));
+    _animate(_center + offset, _scale.clamp(1.0, 2.5), photoRotation(_degrees));
   }
 
   @override
@@ -42,21 +164,42 @@ class _PhotoState extends State<PhotoPanel> {
     builder: (context, snapshot) {
       if (snapshot.hasError) return const Center(child: Icon(Icons.broken_image_outlined));
       final data = snapshot.data;
-      final m = _matrix;
-      if (data == null || m == null) return const SizedBox.shrink();
+      if (data == null) return const SizedBox.shrink();
       final ratio = MediaQuery.devicePixelRatioOf(context);
-      // The Android gesture detector reports matrix translations in physical pixels.
-      final transform = Matrix4.identity()
-        ..setEntry(0, 0, m[0])..setEntry(0, 1, m[1])..setEntry(0, 3, m[2] / ratio)
-        ..setEntry(1, 0, m[3])..setEntry(1, 1, m[4])..setEntry(1, 3, m[5] / ratio);
-      return ClipRect(child: Stack(children: [
-        Positioned(left: 0, top: 0, width: data['width'] / ratio, height: data['height'] / ratio,
-          child: Transform(transform: transform, child: Image.memory(data['bytes'],
-            fit: BoxFit.fill, filterQuality: FilterQuality.low, excludeFromSemantics: true,
-            frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
-                : Semantics(image: true, label: data['labels']['preview'], child: child),
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)))),
-      ]));
+      return LayoutBuilder(builder: (context, constraints) {
+        final view = constraints.biggest * ratio;
+        if (view != _view || ratio != _ratio) {
+          _motion.stop();
+          _view = view;
+          _ratio = ratio;
+          _pixels = Size(data['width'].toDouble(), data['height'].toDouble());
+          _center = view.center(Offset.zero);
+          _scale = 1;
+          _degrees = 0;
+        }
+        final transform = Matrix4.identity()
+          ..translateByDouble(_center.dx / ratio, _center.dy / ratio, 0, 1)
+          ..rotateZ(_degrees * math.pi / 180)
+          ..scaleByDouble(_scale * _fit, _scale * _fit, 1, 1)
+          ..translateByDouble(-_pixels.width / ratio / 2, -_pixels.height / ratio / 2, 0, 1);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTapDown: (event) => _tap = event.localPosition * ratio,
+          onDoubleTap: _zoom,
+          child: Listener(
+            behavior: HitTestBehavior.opaque, onPointerDown: _start, onPointerMove: _move,
+            onPointerUp: _end, onPointerCancel: _end,
+            child: ClipRect(child: Stack(children: [
+              Positioned(left: 0, top: 0, width: _pixels.width / ratio, height: _pixels.height / ratio,
+                child: Transform(transform: transform, child: Image.memory(data['bytes'],
+                  fit: BoxFit.fill, filterQuality: FilterQuality.low, excludeFromSemantics: true,
+                  frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
+                      : Semantics(image: true, label: data['labels']['preview'], child: child),
+                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)))),
+            ])),
+          ),
+        );
+      });
     },
   );
 }

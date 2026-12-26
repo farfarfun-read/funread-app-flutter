@@ -7,6 +7,8 @@ pub(crate) mod chapters;
 pub(crate) mod complete;
 pub(crate) mod content;
 pub(crate) mod epub;
+pub(crate) mod epub_read;
+pub(crate) mod epub_write;
 mod favorites;
 pub(crate) mod font;
 pub(crate) mod html;
@@ -36,6 +38,7 @@ pub(crate) mod tap;
 pub(crate) mod text_file;
 pub(crate) mod theme;
 pub(crate) mod typography;
+pub(crate) mod umd;
 pub(crate) mod update;
 pub(crate) mod web;
 

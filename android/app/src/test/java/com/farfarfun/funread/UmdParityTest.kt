@@ -1,7 +1,6 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.NativeCore
-import me.ag2s.umdlib.domain.UmdChapters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,21 +13,23 @@ class UmdParityTest {
         var nativeReads = 0
         repeat(300) {
             val bytes = ("开头\u2029😀\n雪\u0000\u2028正文").toByteArray(Charsets.UTF_16LE)
-            val chapters = UmdChapters()
-            chapters.contents.write(bytes)
             val offsets = listOf(Int.MIN_VALUE, 0, 4, 6, 10, random.nextInt(-3, bytes.size + 3), Int.MAX_VALUE)
-            offsets.forEach { start ->
-                chapters.addContentLength(start)
-                chapters.addTitle(if (start == 0) bytes else random.nextBytes(random.nextInt(24)))
+            fun decode(data: ByteArray, start: Int, end: Int, body: Boolean): String {
+                val from = start.coerceIn(0, data.size)
+                val to = end.coerceIn(from, data.size)
+                val original = String(data, from, to - from, Charsets.UTF_16LE)
+                return if (body) original.replace('\u2029', '\n') else original
             }
-            chapters.totalContentLen = random.nextInt()
-            val titles = offsets.indices.map(chapters::getTitle)
-            val contents = offsets.indices.map(chapters::getContentString)
-            chapters.setTextDecoder { data, start, end, body ->
-                NativeCore.umdText(data, start, end, body)?.concatToString()?.also { nativeReads++ }
+            val titles = offsets.map { if (it == 0) bytes else random.nextBytes(random.nextInt(24)) }
+            val ends = offsets.drop(1) + random.nextInt()
+            fun checkSlice(data: ByteArray, start: Int, end: Int, body: Boolean) {
+                val expected = decode(data, start, end, body)
+                val result = NativeCore.umdText(data, start, end, body)?.concatToString()
+                if (result != null) nativeReads++
+                assertEquals(expected, result ?: decode(data, start, end, body))
             }
-            assertEquals(titles, offsets.indices.map(chapters::getTitle))
-            assertEquals(contents, offsets.indices.map(chapters::getContentString))
+            titles.forEach { checkSlice(it, 0, it.size, false) }
+            offsets.indices.forEach { checkSlice(bytes, offsets[it], ends[it], true) }
         }
         assertTrue(nativeReads >= 1200)
     }

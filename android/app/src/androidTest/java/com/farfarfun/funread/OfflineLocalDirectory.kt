@@ -15,6 +15,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.localBook.BaseLocalBookParse
+import com.farfarfun.funread.model.localBook.EpubFile
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.localBook.ParsedDocument
 import com.farfarfun.funread.model.localBook.TextFile
@@ -27,7 +28,6 @@ import com.farfarfun.funread.model.localBook.textRuleHits
 import com.farfarfun.funread.model.localBook.validUmdDirectory
 import com.farfarfun.funread.utils.FileDoc
 import kotlinx.coroutines.runBlocking
-import me.ag2s.umdlib.domain.UmdBook
 import org.junit.Assert.assertEquals
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -39,6 +39,7 @@ import java.util.zip.ZipOutputStream
 
 internal fun checkLocalDirectories() = runBlocking {
     val root = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+    checkEpub(root)
     checkDocumentRanges()
     checkTextRanges(root)
     checkArchiveRecovery(root)
@@ -117,16 +118,8 @@ internal fun checkLocalDirectories() = runBlocking {
     val novel = Book(bookUrl = umd.path, name = umd.name, originName = umd.name,
         type = BookType.local or BookType.text, coverUrl = external.path).apply { setReverseToc(true) }
     try {
-        val sample = UmdBook()
-        sample.header.title = "UMD"
-        sample.header.author = "author"
-        sample.header.bookType = "novel"
-        sample.cover.coverData = byteArrayOf(-1, -40, -1, -32, 0, 2, -1, -39)
-        sample.chapters.addChapter("A", "alpha")
-        sample.chapters.addChapter("B", "beta")
-        umd.outputStream().use {
-            sample.buildUmd(it)
-            it.write(0)
+        InstrumentationRegistry.getInstrumentation().context.assets.open("reverse.umd").use { input ->
+            umd.outputStream().use { input.copyTo(it) }
         }
         books.insert(novel)
         val saved = refreshLocalDetails(novel)
@@ -172,6 +165,46 @@ internal fun checkLocalDirectories() = runBlocking {
         books.delete(pages)
         File(LocalBook.getCoverPath(pages)).delete()
         pdf.delete()
+    }
+}
+
+private fun checkEpub(root: File) {
+    val file = File.createTempFile("book", ".epub", root)
+    try {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun item(path: String, text: String) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(text.toByteArray())
+                zip.closeEntry()
+            }
+            item("META-INF/container.xml", """<container><rootfiles><rootfile full-path="Book/book.opf"/></rootfiles></container>""")
+            item("Book/book.opf", """<package xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <metadata><dc:title>书名</dc:title><dc:creator>作者</dc:creator></metadata>
+              <manifest><item id="toc" href="toc.ncx"/><item id="text" href="Text/雪+1.xhtml"/></manifest>
+              <spine toc="toc"><itemref idref="text"/></spine></package>""")
+            item("Book/toc.ncx", """<ncx><navMap>
+              <navPoint><navLabel><text>开始</text></navLabel><content src="Text/雪+1.xhtml#a"/></navPoint>
+              <navPoint><navLabel><text>结束</text></navLabel><content src="Text/雪+1.xhtml#b"/></navPoint>
+              </navMap></ncx>""")
+            item("Book/Text/雪+1.xhtml", """<html><body><p id="a">上半部分</p><img src="../a+1.png"/>
+                <p id="b">下半部分</p></body></html>""")
+            item("Book/a+1.png", "picture")
+        }
+        val book = Book(bookUrl = file.path, originName = file.name, type = BookType.local or BookType.text)
+        EpubFile(book).use { epub ->
+            epub.upBookInfo()
+            assertEquals("书名", book.name)
+            assertEquals("作者", book.author)
+            val chapters = epub.getChapterList()
+            assertEquals(listOf("开始", "结束"), chapters.map { it.title })
+            assertEquals("Book/Text/雪+1.xhtml#a", chapters.first().url)
+            val first = checkNotNull(epub.getContent(chapters.first()))
+            check("上半部分" in first && "下半部分" !in first && "Book/a+1.png" in first)
+            check("下半部分" in checkNotNull(epub.getContent(chapters.last())))
+            assertEquals("picture", epub.getImage("Book/a+1.png")?.use { it.readBytes().decodeToString() })
+        }
+    } finally {
+        file.delete()
     }
 }
 

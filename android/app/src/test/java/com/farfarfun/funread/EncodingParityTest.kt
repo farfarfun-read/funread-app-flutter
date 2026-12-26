@@ -27,7 +27,6 @@ import com.farfarfun.funread.ui.file.pickerActions
 import com.farfarfun.funread.ui.file.typesOfExtensions
 import java.net.URLEncoder
 import java.net.URLDecoder
-import me.ag2s.epublib.util.ResourceUtil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -143,12 +142,26 @@ class EncodingParityTest {
         fun render(template: String, vararg fields: String) = NativeCore.epubHtml(
             template.toCharArray(), Array(fields.size) { fields[it].toCharArray() }, false
         )
+        val image = Regex("(?i)^<img\\s([^>]+)/?>$")
+        fun paragraphs(text: String) = text.split(Regex("\\r?\\n")).joinToString("") {
+            val line = it.replace(Regex("^\\s+|\\s+$"), "")
+            when {
+                line.isEmpty() -> ""
+                image.matches(line) -> image.replace(line, "<div class=\"duokan-image-single\"><img class=\"picture-80\" $1/></div>")
+                else -> "<p>$line</p>"
+            }
+        }
         for (heading in headings) for (a in pieces) for (b in pieces) {
             val text = a + b
-            val expected = ResourceUtil.createChapterResource(heading.replace("🔒", ""), text, chapter, path)
-            assertArrayEquals(expected.data, chapterResource(heading, text, chapter, path).data)
-            val cover = ResourceUtil.createPublicResource(heading, "作者", text, null, "23", front, path)
-            assertArrayEquals(cover.data, publicResource(heading, "作者", text, null, "23", front, path).data)
+            val original = heading.replace("🔒", "")
+            val split = original.replaceFirst(Regex("\\s+"), "</span><br />")
+            val title = if ("</span>" in split) "<span class=\"chapter-sequence-number\">" + split else split
+            val expected = chapter.replace("{title}", title).replace("{ori_title}", original)
+                .replace("{content}", paragraphs(text))
+            assertArrayEquals(expected.toByteArray(), chapterResource(heading, text, chapter, path).data)
+            val cover = front.replace("{name}", heading).replace("{author}", "作者").replace("{kind}", "")
+                .replace("{wordCount}", "23").replace("{intro}", paragraphs(text))
+            assertArrayEquals(cover.toByteArray(), publicResource(heading, "作者", text, null, "23", front, path).data)
         }
         assertEquals(null, render(chapter, "missing content"))
     }

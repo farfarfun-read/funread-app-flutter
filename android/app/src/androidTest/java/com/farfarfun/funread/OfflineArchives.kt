@@ -13,7 +13,6 @@ import com.farfarfun.funread.lib.mobi.MobiBook
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
 import com.farfarfun.funread.model.localBook.LocalBook
-import me.ag2s.umdlib.domain.UmdBook
 import org.junit.Assert.assertEquals
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -219,22 +218,14 @@ private fun umdFixture(): String {
     )
     val coverBytes = byteArrayOf(-1, -40, -1, -32, 0, 2, -1, -39)
     try {
-        val sample = UmdBook()
-        sample.header.title = "离线 UMD 😀"
-        sample.header.author = "作者 雪"
-        sample.header.bookType = "样本"
-        sample.cover.coverData = coverBytes
-        for ((title, text) in chapters) sample.chapters.addChapter(title, text)
-        file.outputStream().use {
-            sample.buildUmd(it)
-            // The original reader looks for the next section even after the end record.
-            it.write(0)
+        InstrumentationRegistry.getInstrumentation().context.assets.open("ci.umd").use { input ->
+            file.outputStream().use { input.copyTo(it) }
         }
         val book = LocalBook.importFile(android.net.Uri.fromFile(file))
         try {
-            assertEquals(sample.header.title, book.name)
-            assertEquals(sample.header.author, book.author)
-            assertEquals(sample.header.bookType, book.kind)
+            assertEquals("离线 UMD 😀", book.name)
+            assertEquals("作者 雪", book.author)
+            assertEquals("样本", book.kind)
             check(File(LocalBook.getCoverPath(book)).readBytes().contentEquals(coverBytes))
             val toc = LocalBook.getChapterList(book)
             assertEquals(chapters.map { it.first }, toc.map { it.title })

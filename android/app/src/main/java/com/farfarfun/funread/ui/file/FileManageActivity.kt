@@ -6,17 +6,14 @@ import androidx.core.content.FileProvider
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.ui.file.utils.FilePickerIcon
 import com.farfarfun.funread.utils.openFileUri
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import java.io.File
 
-internal fun android.content.Context.fileIcons() = mapOf(
+internal fun android.content.Context.fileColors() = mapOf(
     "card" to ContextCompat.getColor(this, R.color.background_card),
-    "folder" to FilePickerIcon.getFolder(), "file" to FilePickerIcon.getFile(),
-    "up" to FilePickerIcon.getUpDir(), "arrow" to FilePickerIcon.getArrow()
 )
 
 class FileManageActivity : ReaderFlutterActivity("fileManager") {
@@ -26,7 +23,7 @@ class FileManageActivity : ReaderFlutterActivity("fileManager") {
     private var loading = false
 
     override val labels = mapOf("clear" to R.string.clear)
-    override fun settings() = fileIcons() + mapOf(
+    override fun settings() = fileColors() + mapOf(
         "hint" to getString(R.string.screen) + " • " + getString(R.string.file_manage)
     )
 

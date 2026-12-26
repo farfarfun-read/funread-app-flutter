@@ -42,6 +42,38 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaFooter(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn funread_photo_rotation(degrees: f32) -> f32 {
+    photo_rotation(degrees)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_photo_offset(start: f32, end: f32, extent: f32) -> i32 {
+    photo_offset(start, end, extent)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn funread_photo_drag(
+    start: f32,
+    end: f32,
+    extent: f32,
+    delta: f32,
+    limit: i32,
+) -> f32 {
+    if end - start <= extent {
+        return 0.0;
+    }
+    if photo_scroll(start, end, extent, -delta) {
+        return delta.clamp(extent - end, -start);
+    }
+    let over = if delta > 0.0 {
+        start.max(0.0)
+    } else {
+        (end - extent).min(0.0)
+    };
+    photo_resistance(over, delta, limit)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoScroll(
     _env: JNIEnv,
     _object: JObject,

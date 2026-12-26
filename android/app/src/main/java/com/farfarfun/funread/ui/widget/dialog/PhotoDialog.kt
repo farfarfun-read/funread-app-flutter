@@ -7,7 +7,6 @@ import androidx.appcompat.content.res.AppCompatResources
 import com.bumptech.glide.Glide
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.readerBytes
-import com.farfarfun.funread.ui.widget.image.PhotoView
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
@@ -64,15 +63,13 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
         override suspend fun handle(call: MethodCall): Any {
             require(call.method == "image")
             val host = requireParentFragment()
-            val photo = host.requireView().findViewById<PhotoView>(R.id.photo_view)
+            val container = host.requireView()
             val args = host.requireArguments()
             val context = requireContext().applicationContext
             val data = withContext(IO) {
                 load(context, requireNotNull(args.getString("src")), args.getString("sourceOrigin"))
             }
-            check(host.view?.findViewById<PhotoView>(R.id.photo_view) === photo && view != null)
-            photo.onMatrix = { channel.invokeMethod("matrix", it) }
-            photo.setPhotoSize(data.width, data.height)
+            check(host.view === container && view != null)
             return mapOf("width" to data.width, "height" to data.height, "bytes" to data.bytes)
         }
 

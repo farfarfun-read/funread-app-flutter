@@ -91,6 +91,8 @@ internal object NativeCore {
     external fun escapeFields(input: CharArray): ByteArray?
     external fun formRanges(input: CharArray): IntArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
+    external fun detectCharset(bytes: ByteArray): String
+    external fun fontTables(bytes: ByteArray): Array<Any>?
     external fun fontMap(table: ByteArray): IntArray?
     external fun webTarget(scheme: ByteArray, page: Int): Int
     external fun usePageTitle(title: CharArray, url: CharArray, current: CharArray, rss: Boolean): Boolean
@@ -296,6 +298,11 @@ internal object NativeCore {
     external fun textHeadingPlan(points: LongArray, end: Long, characters: Long, split: Boolean): LongArray?
     external fun textRuleHits(input: IntArray, used: Int, last: Int): IntArray?
     external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
+    external fun openDocument(fd: Int, epub: Boolean): Long
+    external fun documentBytes(id: Long, name: String): ByteArray?
+    external fun closeDocument(id: Long, metadata: ByteArray?): Boolean
+    external fun createEpub(path: String): Long
+    external fun writeEpub(id: Long, name: String, data: ByteArray?, file: String?, title: String?, volume: Boolean): Boolean
     external fun epubResources(count: Int, start: Int, next: Int, fragment: Boolean): IntArray?
     external fun validUmdDirectory(offsets: IntArray, count: Int, size: Int, end: Int): Boolean
     external fun documentLinks(ids: IntArray, mobi: Boolean): IntArray?

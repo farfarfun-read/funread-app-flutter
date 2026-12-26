@@ -65,5 +65,4 @@ dependencyResolutionManagement {
 rootProject.name = 'funread'
 
 include ':app'
-include ':modules:book'
 include ':modules:rhino'

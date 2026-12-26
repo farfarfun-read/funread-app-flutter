@@ -1,9 +1,31 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.AppLog
-import me.ag2s.epublib.domain.Resource
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import java.io.File
+
+internal class Resource(val data: ByteArray?, val href: String, val file: File? = null)
+
+internal class EpubOutput(file: File) : java.io.Closeable {
+    private val id = NativeCore.createEpub(file.path).also { check(it != 0L) { "创建 EPUB 失败" } }
+    private var closed = false
+
+    fun add(resource: Resource, title: String? = null, volume: Boolean = false) {
+        check(NativeCore.writeEpub(id, resource.href, resource.data, resource.file?.path, title, volume)) {
+            "写入 EPUB 资源失败 ${resource.href}"
+        }
+    }
+
+    fun finish(metadata: ByteArray) {
+        check(NativeCore.closeDocument(id, metadata)) { "写入 EPUB 目录失败" }
+        closed = true
+    }
+
+    override fun close() {
+        if (!closed) NativeCore.closeDocument(id, null)
+    }
+}
 
 private fun render(model: String, href: String, vararg fields: String): Resource {
     val data = NativeCore.epubHtml(model.toCharArray(), Array(fields.size) { fields[it].toCharArray() },

@@ -28,3 +28,4 @@ flutter:
   assets:
     - assets/image_funread.png
     - assets/image_rss.jpg
+    - assets/file/

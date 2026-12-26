@@ -3,14 +3,17 @@ mod api;
 mod backup;
 mod book_type;
 mod chapters;
+mod charset;
 mod cmap;
 mod codec;
 mod color;
 mod complete;
 mod content;
+mod document;
 mod encoding;
 mod epub;
 mod font;
+mod glyphs;
 mod html;
 mod imports;
 mod layout;
@@ -54,6 +57,18 @@ pub unsafe extern "C" fn funread_free(text: *mut c_char) {
     if !text.is_null() {
         drop(unsafe { CString::from_raw(text) });
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detectCharset(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jni::sys::jstring {
+    env.convert_byte_array(input)
+        .ok()
+        .and_then(|data| env.new_string(charset::detect(&data)).ok())
+        .map_or(ptr::null_mut(), |s| s.into_raw())
 }
 
 #[unsafe(no_mangle)]

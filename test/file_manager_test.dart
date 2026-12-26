@@ -67,7 +67,7 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'arrow': pixel, 'file': pixel, 'folder': pixel, 'create': pixel, 'title': '选择文件',
+        return {'create': pixel, 'title': '选择文件',
           'labels': {'create': '新建', 'ok': '确定', 'cancel': '取消'}, 'card': 0xffffffff,
           'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xa6000000, 'disabled': 0xff888888,
           'accent': 0xff4455ff};
@@ -123,11 +123,9 @@ void main() {
     const channel = MethodChannel('funread/fileManager');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'arrow': pixel, 'file': pixel, 'up': pixel, 'folder': pixel, 'hint': '筛选',
+        return {'hint': '筛选',
           'labels': {'clear': '清空', 'delete': '删除'}, 'card': 0xffffffff, 'primary': 0xff000000,
           'background': 0xffffffff, 'text': 0xff000000};
       }

@@ -82,7 +82,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
 
         override val labels = mapOf("create" to R.string.create_folder)
         override fun settings() = requireContext().run {
-            fileIcons() + mapOf(
+            fileColors() + mapOf(
                 "title" to (picker.arguments?.getString("title")
                     ?: getString(if (model.isSelectDir) R.string.folder_chooser else R.string.file_chooser)),
                 "create" to drawableBytes(R.drawable.ic_create_folder_outline),

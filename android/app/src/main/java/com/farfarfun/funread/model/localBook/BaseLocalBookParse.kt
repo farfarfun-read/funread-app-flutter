@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.model.NativeCore
+import org.json.JSONObject
 import com.farfarfun.funread.utils.GSON
 import java.io.Closeable
 import java.io.File
@@ -46,6 +48,20 @@ abstract class ParsedDocument(var book: Book) : Closeable {
         } finally {
             image.recycle()
         }
+    }
+}
+
+abstract class NativeDocument(book: Book, epub: Boolean) : ParsedDocument(book) {
+    private val id = LocalBook.getBookDescriptor(book).use { descriptor ->
+        NativeCore.openDocument(descriptor.fd, epub).also {
+            check(it != 0L) { if (epub) "无法读取 EPUB 书籍" else "无法读取 UMD 书籍" }
+        }
+    }
+
+    protected fun resource(name: String) = NativeCore.documentBytes(id, name)
+    protected val info by lazy { JSONObject(checkNotNull(resource("")).decodeToString()) }
+    override fun close() {
+        NativeCore.closeDocument(id, null)
     }
 }
 
@@ -95,7 +111,7 @@ abstract class BaseLocalBookParse(private val create: (Book) -> ParsedDocument) 
     @Synchronized
     fun getContent(book: Book, chapter: BookChapter) = parser(book).getContent(chapter)
 
-    // Lazy EPUB image streams still use the ZIP descriptor after leaving this method.
+    // A provider may still be serving the image after leaving this method.
     @Synchronized
     fun getImage(book: Book, href: String): InputStream? {
         val document = parser(book)

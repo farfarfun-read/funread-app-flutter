@@ -5,7 +5,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.OsConstants.S_ISDIR
-import com.farfarfun.funread.lib.icu4j.CharsetDetector
+import com.farfarfun.funread.utils.EncodingDetect
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
@@ -364,11 +364,7 @@ object LibArchiveUtils {
 
     private fun newStringFromBytes(bytes: ByteArray?): String? {
         bytes ?: return null
-        val cd = CharsetDetector()
-        cd.setText(bytes)
-        val c = cd.detectAll().first().name
-        return String(bytes, Charset.forName(c))
-
+        return String(bytes, Charset.forName(EncodingDetect.getEncode(bytes)))
     }
 
 }

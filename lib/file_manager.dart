@@ -230,7 +230,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                 for (var i = 0; i < path.length; i++)
                   InkWell(onTap: () => _action('path', i), child: Row(children: [
                     Text(path[i], style: style.copyWith(color: secondary)),
-                    Image.memory(config['arrow'], width: 20, height: 24),
+                    Image.asset('assets/file/arrow.png', width: 20, height: 24),
                   ])),
               ]))),
           Expanded(child: Scrollbar(child: ListView.separated(
@@ -256,7 +256,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                   border: Border.all(color: text.withValues(alpha: text.a * secondary.a)),
                 ) : const BoxDecoration(),
                 child: Padding(padding: const EdgeInsets.all(5), child: Row(children: [
-                  Image.memory(config[file['icon']], width: 24, height: 24),
+                  Image.asset('assets/file/${file['icon']}.png', width: 24, height: 24),
                   Expanded(child: Text(up ? '..' : file['name'], style: !enabled
                     ? style.copyWith(color: Color(config['disabled']))
                     : style)),

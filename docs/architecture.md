@@ -124,7 +124,7 @@ CI 的核心任务汇总 Rust 检查、Flutter 分析和组件测试结果。And
 - 中文标点断行、字簇、字间距和溢出调整在 rust/src/api/typography.rs。Android 提供字体测量和 Layout 适配，原版断行算法仅用于 JVM 对照。ReadBook 的两处入口均使用 TextChapterLayout，已删除未被调用的同步排版器。
 - 双页模式、边距、插图定位、相邻章节切换与页眉页脚显示归入 api/pages.rs。平台给出屏幕尺寸、平板标识和字体单位，应用结果并执行翻章。自定义颜色由 Flutter 选色器编辑，宿主校验并保存。
 - 更多阅读设置复用 Flutter SettingsPanel，ReaderPreferences 只从 Android XML 读取标题、选项和默认值，绑定存储、窗口与事件。api/reader_settings.rs 按原版键分派实时刷新，决定常亮、定时和跟随系统。宿主通过 AndroidX PreferenceManager 维护 XML 默认值、依赖与事件。
-- EPUB 模板、章节标题锁标记、范围语法、逆序诊断、去重及分卷由 api/epub.rs 负责。JNI 处理 UTF-16 和结果数组。ExportBookService 调度任务，BookExport.kt 负责章节、图片、EPUB 封装及 WebDAV 发送，本地文件由 FolderWrites 发布。
+- EPUB 模板、章节标题锁标记、范围语法、逆序诊断、去重及分卷由 api/epub.rs 负责。api/epub_write.rs 按序写入章节、模板、缓存图片、NCX 和 OPF。导出仅写入私有暂存目录中的新文件，目录生成和刷新成功后由 FolderWrites 发布。ExportBookService 仍调度任务，BookExport.kt 从 Room 取章节、读取用户模板并处理 WebDAV 发送。
 - 翻页阈值、滚动重叠、水平与仿真翻页的终点、折页曲线与反射矩阵在 api/page_motion.rs。Android 负责接收触控和调度滚动，Flutter 负责裁切、阴影和逐帧绘制。
 - 正文搜索的匹配位置与跨行跨页计算归入 api/pages.rs，调用 content.rs 的 UTF-16 匹配。ReadBookActivity 等待分页结束并检查当前选中结果，避免使用已取消或过期的章节。
 - 正文、漫画和音频退出共用 api/books.rs 的临时书决策。Flutter ConfirmationPanel 复用现有标题、消息和按钮样式，Android 窗口只转发确认、拒绝及返回事件，处理宿主销毁。进度应用、购买动作、书架写入仍由 Android 执行。
@@ -155,7 +155,7 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 
 ### 本地文件解析
 
-rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。搜索、详情和本地文件的字数统一由 api/books.rs 解析。超过一万字时保留原有的浮点换算精度，Android 负责本地化小数显示。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
+rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章。api/umd.rs 解析 UMD 标题、封面和正文，校验分块解压结果和 UTF-16 字节偏移。api/epub_read.rs 从 ZIP 按需取资源，识别 OPF、NCX 和 EPUB 3 导航页。Android 打开文件描述符，保留 Jsoup 正文整理、实体装配、封面重编码。rust/src/charset.rs 复用原版 ICU 统计数据，负责编码识别。rust/src/glyphs.rs 读取字体目录、位置表和简单、复合字形。QueryTTF 仍向脚本提供字形查询。搜索、详情和本地文件的字数统一由 api/books.rs 解析。超过一万字时保留原有的浮点换算精度，Android 负责本地化小数显示。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
 
 Rust 识别导入扩展名，按四种命名格式从文件名提取书名与作者的 UTF-16 范围，清理署名，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
 
@@ -609,7 +609,7 @@ SourceVerification 按请求标识交付验证码，SourceCookies 分别处理�
 
 ### 图片预览、授权和文件关联
 
-预览窗口复用图片缓存、书内文件和带来源的 Glide 加载。Android 的 PhotoView 只接收系统触摸事件、计算手势与滚动惯性，回弹和旋转边界使用 Rust。预览窗口只由宿主绘制背景。Flutter 的 PhotoPanel 按设备密度换算平移，在原图尺寸下绘制缩放画面和 GIF。图片只交付一次，手势帧只传六个矩阵分量。加载失败保留本地错误图或默认封面。
+预览窗口复用图片缓存、书内文件和带来源的 Glide 加载。Flutter 的 PhotoPanel 接收缩放、双击和平移，处理惯性滚动并绘制原图和 GIF。平移阻力、回弹和旋转边界由 Flutter 直接通过 FFI 调用 Rust 计算。宿主只绘制窗口背景和交付图片。加载失败保留本地错误图或默认封面。
 
 授权理由复用 Flutter 确认窗口，用户接受后才进入系统授权。文件关联的等待动画复用加书窗口的 Flutter 画笔。净化编辑器的返回、保存、复制、粘贴和表单位于同一 Flutter 页面，保存仍校验编辑会话。音频操作按钮按目标尺寸取图。
 

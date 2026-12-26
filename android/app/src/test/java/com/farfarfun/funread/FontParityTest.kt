@@ -30,6 +30,10 @@ class FontParityTest {
     fun replacementUsesQueryTtfSpacesAndUtf16() {
         val font = QueryTTF(File("src/main/assets/font/number.ttf").readBytes())
         check(font.unicodeToGlyphId.isNotEmpty())
+        val zero = font.getGlyfByUnicode('0'.code)
+        check(!zero.isNullOrEmpty())
+        check(zero == font.getGlyfById(font.getGlyfIdByUnicode('0'.code)))
+        check(font.getGlyfByUnicode(font.getUnicodeByGlyf(zero)) == zero)
         for (target in listOf(-1, 0, 0x1f600)) {
             val pairs = IntArray(65536 * 2) { if (it % 2 == 0) it / 2 else target }
             for (filter in listOf(false, true)) {

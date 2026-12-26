@@ -2,7 +2,7 @@ use crate::api::font::{files, replace_font};
 use crate::cmap::cmap;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
-use jni::sys::{jboolean, jcharArray, jint, jintArray};
+use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -26,6 +26,37 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontFiles(
         let output = env.new_int_array(selected.len() as i32).ok()?;
         env.set_int_array_region(&output, 0, &selected).ok()?;
         Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontTables(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+) -> jobjectArray {
+    let result = (|| {
+        let (pairs, outlines) = crate::glyphs::tables(&env.convert_byte_array(input).ok()?)?;
+        let ids = env.new_int_array(pairs.len() as i32).ok()?;
+        env.set_int_array_region(&ids, 0, &pairs).ok()?;
+        let glyphs = env
+            .new_object_array(outlines.len() as i32, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, outline) in outlines.into_iter().enumerate() {
+            if let Some(text) = outline {
+                let string = env.new_string(text).ok()?;
+                env.set_object_array_element(&glyphs, i as i32, &string)
+                    .ok()?;
+                env.delete_local_ref(string).ok()?;
+            }
+        }
+        let result = env
+            .new_object_array(2, "java/lang/Object", JObject::null())
+            .ok()?;
+        env.set_object_array_element(&result, 0, ids).ok()?;
+        env.set_object_array_element(&result, 1, glyphs).ok()?;
+        Some(result.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }

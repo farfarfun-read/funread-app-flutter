@@ -28,17 +28,10 @@ import com.farfarfun.funread.utils.mapAsync
 import com.farfarfun.funread.utils.mapAsyncIndexed
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectIndexed
-import me.ag2s.epublib.domain.Author
-import me.ag2s.epublib.domain.Date
-import me.ag2s.epublib.domain.EpubBook
-import me.ag2s.epublib.domain.FileResourceProvider
-import me.ag2s.epublib.domain.LazyResource
-import me.ag2s.epublib.domain.LazyResourceProvider
-import me.ag2s.epublib.domain.Metadata
-import me.ag2s.epublib.domain.Resource
-import me.ag2s.epublib.domain.TOCReference
-import me.ag2s.epublib.epub.EpubWriter
-import me.ag2s.epublib.epub.EpubWriterProcessor
+import com.farfarfun.funread.utils.GSON
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import splitties.init.appCtx
 import java.nio.charset.Charset
 import kotlin.coroutines.coroutineContext
@@ -171,188 +164,85 @@ private class BookExport(
         var completed = 0
         return volumes.mapIndexed { volume, indices ->
             context.ensureActive()
-            val epub = EpubBook().apply { version = "2.0" }
-            setEpubMetadata(epub)
-            setCover(epub)
-            val template = setAssets(destination, epub)
-            var parent: TOCReference? = null
-            indices.asFlow().mapAsyncIndexed(threads) { index, chapterIndex ->
-                val chapter = chapters[chapterIndex]
-                val content = BookHelp.getContent(book, chapter)
-                val (text, resources) = fixPic(content ?: if (chapter.isVolume) "" else "null", chapter)
-                chapter.isVip = false
-                val body = contentProcessor.getContent(book, chapter, text, includeTitle = false,
-                    useReplace = useReplace, chineseConvert = false, reSegment = false).toString()
-                val title = chapter.getDisplayTitle(contentProcessor.getTitleReplaceRules(), useReplace = useReplace)
-                ExportChapter(title, chapterResource(title, body, template, "Text/chapter_$index.html"), resources, chapter)
-            }.collectIndexed { index, (title, resource, images, chapter) ->
-                epub.resources.addAll(images)
-                when {
-                    split -> epub.addSection(title, resource)
-                    chapter.isVolume -> parent = epub.addSection(title, resource)
-                    parent != null -> epub.addSection(parent, title, resource)
-                    else -> epub.addSection(title, resource)
-                }
-                progress(if (split) NativeCore.exportProgress(book.totalChapterNum, selected, completed,
-                    index + 1, 0, 0) else index)
-            }
             val file = File(temp, names[volume])
-            file.outputStream().buffered().use { out ->
-                val writer = EpubWriter()
-                writer.setCallback(object : EpubWriterProcessor.Callback {
-                    override fun onProgressing(total: Int, progress: Int) {
+            EpubOutput(file).use { epub ->
+                setCover(epub)
+                val template = setAssets(destination, epub)
+                indices.asFlow().mapAsyncIndexed(threads) { index, chapterIndex ->
+                    val chapter = chapters[chapterIndex]
+                    val content = BookHelp.getContent(book, chapter)
+                    val (text, resources) = fixPic(content ?: if (chapter.isVolume) "" else "null", chapter)
+                    chapter.isVip = false
+                    val body = contentProcessor.getContent(book, chapter, text, includeTitle = false,
+                        useReplace = useReplace, chineseConvert = false, reSegment = false).toString()
+                    val title = chapter.getDisplayTitle(contentProcessor.getTitleReplaceRules(), useReplace = useReplace)
+                    ExportChapter(title, chapterResource(title, body, template, "Text/chapter_$index.html"), resources, chapter)
+                }.collectIndexed { index, (title, resource, images, chapter) ->
+                    for (image in images) {
                         context.ensureActive()
-                        if (split && total > 0) {
-                            this@BookExport.progress(NativeCore.exportProgress(book.totalChapterNum, selected,
-                                completed, indices.size, total, progress))
-                        }
+                        epub.add(image)
                     }
-                })
-                writer.write(epub, out)
+                    epub.add(resource, title, !split && chapter.isVolume)
+                    progress(if (split) NativeCore.exportProgress(book.totalChapterNum, selected, completed,
+                        index + 1, 1, 1) else index)
+                }
+                context.ensureActive()
+                val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                epub.finish(GSON.toJson(listOf(book.name, book.getRealAuthor(), book.getDisplayIntro().orEmpty(),
+                    date, UUID.randomUUID().toString())).toByteArray())
             }
             completed += indices.size
             file
         }
     }
 
-    private fun setAssets(doc: FileDoc, epubBook: EpubBook): String {
-        val customPath = doc.find("Asset")
-        val contentModel = if (customPath == null) {//使用内置模板
-            setAssets(epubBook)
-        } else {//外部模板
-            setAssetsExternal(customPath, epubBook)
+    private fun setAssets(doc: FileDoc, output: EpubOutput): String {
+        fun page(title: String, model: String, href: String) {
+            output.add(publicResource(book.name, book.getRealAuthor(), book.getDisplayIntro(), book.kind,
+                book.wordCount, model, href), title)
         }
-
-        return contentModel
-    }
-
-    private fun setAssetsExternal(doc: FileDoc, epubBook: EpubBook): String {
-        var contentModel = ""
-        doc.list()!!.forEach { folder ->
-            if (folder.isDir && folder.name == "Text") {
-                folder.list()!!.sortedWith { o1, o2 ->
-                    o1.name.cnCompare(o2.name)
-                }.forEach loop@{ file ->
-                    if (file.isDir) {
-                        return@loop
-                    }
-                    when {
-                        //正文模板
-                        file.name.equals("chapter.html", true)
-                                || file.name.equals("chapter.xhtml", true) -> {
-                            contentModel = file.readText()
-                        }
-                        //封面等其他模板
-                        file.name.endsWith("html", true) -> {
-                            epubBook.addSection(
-                                FileUtils.getNameExcludeExtension(file.name),
-                                publicResource(
-                                    book.name,
-                                    book.getRealAuthor(),
-                                    book.getDisplayIntro(),
-                                    book.kind,
-                                    book.wordCount,
-                                    file.readText(),
-                                    "${folder.name}/${file.name}"
-                                )
-                            )
-                        }
-                        //其他格式文件当做资源文件
-                        else -> {
-                            epubBook.resources.add(
-                                Resource(
-                                    file.readBytes(),
-                                    "${folder.name}/${file.name}"
-                                )
-                            )
-                        }
-                    }
+        val custom = doc.find("Asset")
+        if (custom == null) {
+            fun asset(name: String) = appCtx.assets.open("epub/$name").use { it.readBytes() }
+            for (name in listOf("fonts.css", "main.css")) output.add(Resource(asset(name), "Styles/$name"))
+            output.add(Resource(asset("logo.png"), "Images/logo.png"))
+            page(appCtx.getString(R.string.img_cover), asset("cover.html").decodeToString(), "Text/cover.html")
+            page(appCtx.getString(R.string.book_intro), asset("intro.html").decodeToString(), "Text/intro.html")
+            return asset("chapter.html").decodeToString()
+        }
+        var template: String? = null
+        for (folder in checkNotNull(custom.list())) {
+            safeImportName(folder.name)
+            if (!folder.isDir) {
+                output.add(Resource(folder.readBytes(), folder.name))
+                continue
+            }
+            val text = folder.name == "Text"
+            val files = checkNotNull(folder.list())
+            val ordered = if (text) files.sortedWith { a, b -> a.name.cnCompare(b.name) } else files
+            for (file in ordered) {
+                if (file.isDir) continue
+                safeImportName(file.name)
+                val href = "${folder.name}/${file.name}"
+                when {
+                    text && (file.name.equals("chapter.html", true) || file.name.equals("chapter.xhtml", true)) ->
+                        template = file.readText()
+                    text && file.name.endsWith("html", true) ->
+                        page(FileUtils.getNameExcludeExtension(file.name), file.readText(), href)
+                    else -> output.add(Resource(file.readBytes(), href))
                 }
-            } else if (folder.isDir) {
-                //资源文件
-                folder.list()!!.forEach loop2@{
-                    if (it.isDir) {
-                        return@loop2
-                    }
-                    epubBook.resources.add(
-                        Resource(
-                            it.readBytes(),
-                            "${folder.name}/${it.name}"
-                        )
-                    )
-                }
-            } else {//Asset下面的资源文件
-                epubBook.resources.add(
-                    Resource(
-                        folder.readBytes(),
-                        folder.name
-                    )
-                )
             }
         }
-        return contentModel
+        return requireNotNull(template) { "EPUB 模板缺少 Text/chapter.html 或 Text/chapter.xhtml" }
     }
 
-    private fun setAssets(epubBook: EpubBook): String {
-        epubBook.resources.add(
-            Resource(
-                appCtx.assets.open("epub/fonts.css").use { it.readBytes() },
-                "Styles/fonts.css"
-            )
-        )
-        epubBook.resources.add(
-            Resource(
-                appCtx.assets.open("epub/main.css").use { it.readBytes() },
-                "Styles/main.css"
-            )
-        )
-        epubBook.resources.add(
-            Resource(
-                appCtx.assets.open("epub/logo.png").use { it.readBytes() },
-                "Images/logo.png"
-            )
-        )
-        epubBook.addSection(
-            appCtx.getString(R.string.img_cover),
-            publicResource(
-                book.name,
-                book.getRealAuthor(),
-                book.getDisplayIntro(),
-                book.kind,
-                book.wordCount,
-                String(appCtx.assets.open("epub/cover.html").use { it.readBytes() }),
-                "Text/cover.html"
-            )
-        )
-        epubBook.addSection(
-            appCtx.getString(R.string.book_intro),
-            publicResource(
-                book.name,
-                book.getRealAuthor(),
-                book.getDisplayIntro(),
-                book.kind,
-                book.wordCount,
-                String(appCtx.assets.open("epub/intro.html").use { it.readBytes() }),
-                "Text/intro.html"
-            )
-        )
-        return String(appCtx.assets.open("epub/chapter.html").use { it.readBytes() })
-    }
-
-    private fun setCover(epubBook: EpubBook) {
-        kotlin.runCatching {
-            val file = Glide.with(appCtx)
-                .asFile()
-                .load(book.getDisplayCover())
-                .submit()
-                .get()
-            val provider = LazyResourceProvider { _ ->
-                file.inputStream()
-            }
-            epubBook.coverImage = LazyResource(provider, "Images/cover.jpg")
+    private fun setCover(output: EpubOutput) {
+        val file = runCatching {
+            Glide.with(appCtx).asFile().load(book.getDisplayCover()).submit().get()
         }.onFailure {
             AppLog.put("获取书籍封面出错\n${it.localizedMessage}", it)
-        }
+        }.getOrNull()
+        if (file != null) output.add(Resource(null, "Images/cover.jpg", file))
     }
 
     private data class ExportChapter(
@@ -372,21 +262,9 @@ private class BookExport(
             val name = "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
             val href = "Images/$name"
             val file = BookHelp.getImage(book, src)
-            if (file.exists()) resources.add(LazyResource(FileResourceProvider(file.parent), href, name))
+            if (file.isFile) resources.add(Resource(null, href, file))
             src to href
         }
         return data to resources
-    }
-
-    private fun setEpubMetadata(epubBook: EpubBook) {
-        val metadata = Metadata()
-        metadata.titles.add(book.name)//书籍的名称
-        metadata.authors.add(Author(book.getRealAuthor()))//书籍的作者
-        metadata.language = "zh"//数据的语言
-        metadata.dates.add(Date())//数据的创建日期
-        metadata.publishers.add("FunRead")//数据的创建者
-        metadata.descriptions.add(book.getDisplayIntro())//书籍的简介
-        //metadata.subjects.add("")//书籍的主题，在静读天下里面有使用这个分类书籍
-        epubBook.metadata = metadata
     }
 }

@@ -84,6 +84,18 @@ internal fun offlineScript(): String = buildString {
         )
         appendLine("$method=$output")
     }
+    val detect = com.farfarfun.funread.utils.EncodingDetect
+    for (encoding in listOf("UTF-8", "UTF-16LE", "UTF-16BE", "GB18030", "Big5", "Shift_JIS", "EUC-KR", "windows-1251")) {
+        val sample = "第一章 一个人的世界，這是一個故事。日本語の小説を読む 한글 Привет мир".repeat(5).toByteArray(charset(encoding))
+        for (length in listOf(0, 1, 4, 13, 29, sample.size - 1, sample.size)) {
+            record("detect($encoding,$length)") { detect.getEncode(sample.copyOf(length)) }
+        }
+    }
+    val detectionRandom = kotlin.random.Random(131)
+    repeat(80) { n ->
+        val sample = detectionRandom.nextBytes(n)
+        record("detect($n)") { detect.getEncode(sample) }
+    }
     for (text in listOf("", " +~%&*/", "书😀", "\uD800", "\uDFFF", "\u0000\n",
         (0..255).map { it.toChar() }.joinToString(""))) {
         record("encodeURI") { js.encodeURI(text) }

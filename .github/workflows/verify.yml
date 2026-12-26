@@ -162,7 +162,7 @@ jobs:
         run: |
           ./gradlew ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} --stacktrace --continue --build-cache \
             :app:assembleAppDebug :app:assembleAppDebugAndroidTest :app:testAppDebugUnitTest \
-            :modules:book:testDebugUnitTest :modules:rhino:testDebugUnitTest
+            :modules:rhino:testDebugUnitTest
       - name: Check packaged offline web assets and native libraries
         id: packaged
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}

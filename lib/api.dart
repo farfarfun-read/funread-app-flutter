@@ -44,3 +44,12 @@ List<List<double>> mangaTones(int filter) {
   final layers = _process<List>(7, jsonEncode(filter));
   return [for (final layer in layers) (layer as List).cast<double>()];
 }
+
+@Native<Float Function(Float)>(symbol: 'funread_photo_rotation', isLeaf: true)
+external double photoRotation(double degrees);
+
+@Native<Int32 Function(Float, Float, Float)>(symbol: 'funread_photo_offset', isLeaf: true)
+external int photoOffset(double start, double end, double extent);
+
+@Native<Float Function(Float, Float, Float, Float, Int32)>(symbol: 'funread_photo_drag', isLeaf: true)
+external double photoDrag(double start, double end, double extent, double delta, int limit);

@@ -218,7 +218,6 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.json.path)
     implementation(libs.jsoupxpath)
-    implementation(project(path: ':modules:book'))
     implementation(project(path: ':modules:rhino'))
 
     //网络

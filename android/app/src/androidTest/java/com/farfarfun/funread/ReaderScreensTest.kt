@@ -69,7 +69,6 @@ import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
-import com.farfarfun.funread.ui.widget.image.PhotoView
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.about.UpdateDialog
 import com.farfarfun.funread.help.update.AppUpdate
@@ -661,7 +660,7 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
         ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
             expectVisible("GPL-3.0")
             val dialog = PhotoDialog(key)
-            lateinit var photo: PhotoView
+            lateinit var photo: View
             scenario.onActivity {
                 dialog.showNow(it.supportFragmentManager, "photo")
                 photo = dialog.requireView().findViewById(R.id.photo_view)
@@ -671,23 +670,40 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             if (InstrumentationRegistry.getArguments().getString("phase") in listOf(null, "upgrade")) {
                 expectVisible(instrumentation.targetContext.getString(R.string.preview_image_by_click))
             }
-            fun bounds() = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()).also {
-                photo.imageMatrix.mapRect(it)
+            val original = photo as? android.widget.ImageView
+            fun readPhoto(method: String = "bounds", degrees: Float? = null): List<*> {
+                val result = java.util.concurrent.CompletableFuture<List<*>>()
+                scenario.onActivity {
+                    if (original == null) {
+                        inspectFlutterPhoto(dialog, method, degrees?.toDouble(), result)
+                    } else {
+                        val type = original.javaClass
+                        if (degrees != null) type.getMethod("rotate", java.lang.Float.TYPE).invoke(original, degrees)
+                        val rect = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+                        original.imageMatrix.mapRect(rect)
+                        result.complete(listOf(rect.left, rect.top, rect.right, rect.bottom,
+                            type.getMethod("getAnimDuring").invoke(original), type.getMethod("isRotateEnable").invoke(original)))
+                    }
+                }
+                return result.get(5, java.util.concurrent.TimeUnit.SECONDS)
             }
+            fun bounds(): RectF {
+                val values = readPhoto()
+                fun point(index: Int) = (values[index] as Number).toFloat()
+                return RectF(point(0), point(1), point(2), point(3))
+            }
+            val settings = readPhoto()
             fun touch(down: Long, elapsed: Long, action: Int, x: Float, y: Float = 0.5f) {
                 val event = MotionEvent.obtain(down, down + elapsed, action, photo.width * x, photo.height * y, 0)
                 try {
-                    check(photo.dispatchTouchEvent(event))
+                    scenario.onActivity { check(photo.dispatchTouchEvent(event)) }
                 } finally {
                     event.recycle()
                 }
             }
             fun animate(gesture: () -> Unit) {
-                var duration = 0
-                scenario.onActivity {
-                    duration = photo.getAnimDuring()
-                    gesture()
-                }
+                val duration = settings[4] as Int
+                gesture()
                 SystemClock.sleep(duration + 100L)
                 instrumentation.waitForIdleSync()
             }
@@ -698,7 +714,7 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                     touch(down, 40, MotionEvent.ACTION_UP, 0.1f)
                 }
             }
-            fun centered() = scenario.onActivity {
+            fun centered() {
                 val rect = bounds()
                 check(photo.width > 0 && photo.height > 0)
                 assertEquals(minOf(bitmap.width, photo.width).toFloat(), rect.width(), 1f)
@@ -717,7 +733,7 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             }
             captureView("photo")
             animate {
-                check(!photo.isRotateEnable)
+                check(settings[5] == false)
                 val initial = bounds().width()
                 val start = SystemClock.uptimeMillis() - 240
                 val fingers = Array(2) { index ->
@@ -739,7 +755,7 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                     val event = MotionEvent.obtain(start, start + elapsed, action, 2, fingers, points,
                         0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
                     try {
-                        check(photo.dispatchTouchEvent(event))
+                        scenario.onActivity { check(photo.dispatchTouchEvent(event)) }
                     } finally {
                         event.recycle()
                     }
@@ -777,7 +793,7 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 check(delta > 0 && delta < photo.width * 0.1f)
                 touch(start, 300, MotionEvent.ACTION_UP, 0.55f)
             }
-            scenario.onActivity {
+            run {
                 val rect = bounds()
                 assertEquals(0f, rect.left, 1f)
                 assertEquals(photo.height / 2f, rect.centerY(), 1f)
@@ -789,11 +805,11 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             fun rotate(degrees: Float) = animate {
                 val start = SystemClock.uptimeMillis() - 60
                 touch(start, 0, MotionEvent.ACTION_DOWN, 0.5f)
-                photo.rotate(degrees)
+                readPhoto("rotate", degrees)
                 touch(start, 60, MotionEvent.ACTION_UP, 0.5f)
             }
             rotate(50f)
-            scenario.onActivity {
+            run {
                 val rect = bounds()
                 val width = minOf(bitmap.width, photo.width).toFloat()
                 assertEquals(width, rect.height(), 1f)

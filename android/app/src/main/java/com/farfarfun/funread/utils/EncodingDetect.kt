@@ -1,7 +1,7 @@
 package com.farfarfun.funread.utils
 
 import android.text.TextUtils
-import com.farfarfun.funread.lib.icu4j.CharsetDetector
+import com.farfarfun.funread.model.NativeCore
 import org.jsoup.Jsoup
 import java.io.File
 
@@ -52,10 +52,7 @@ object EncodingDetect {
         return getEncode(bytes)
     }
 
-    fun getEncode(bytes: ByteArray): String {
-        val match = CharsetDetector().setText(bytes).detect()
-        return match?.name ?: "UTF-8"
-    }
+    fun getEncode(bytes: ByteArray): String = NativeCore.detectCharset(bytes)
 
     /**
      * 得到文件的编码
