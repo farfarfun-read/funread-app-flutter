@@ -204,6 +204,74 @@ def replay(browser, version, checkout):
         page.set_viewport_size({"width": 1366, "height": 900})
         page.wait_for_timeout(350)
 
+    def reading_controls(original):
+        # The width control moves its own popover. Apply it last, then undo it first.
+        with page.expect_request(base + "/saveReadConfig") as changed:
+            for y in [245, 299, 353, 407, 515, 461]:
+                page.mouse.click(605, y)
+        assert changed.value.post_data_json == dict(original, fontSize=20, readWidth=880, jumpDuration=100,
+            spacing=dict(letter=.01, line=.9, paragraph=1.1)), changed.value.post_data_json
+        with page.expect_request(base + "/saveReadConfig") as restored:
+            page.mouse.click(383, 461)
+            page.wait_for_timeout(100)
+            for y in [245, 299, 353, 407, 515]:
+                page.mouse.click(425, y)
+        assert restored.value.post_data_json == original
+        before = len(writes)
+        page.mouse.click(460, 193)
+        type_field("离线字体")
+
+        def download_font(url):
+            page.get_by_role("button", name="保存", exact=True).click()
+            page.get_by_role("button", name="网络下载", exact=True).click()
+            type_field(url)
+            page.get_by_role("button", name="确定", exact=True).click()
+
+        download_font("file:///missing.ttf")
+        page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+            .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('请输入有效的 http/https 字体链接'))""")
+        assert len(writes) == before
+        page.get_by_role("button", name="取消", exact=True).click()
+        page.wait_for_timeout(350)
+        with page.expect_request(base + "/saveReadConfig") as font:
+            download_font(base + "/flutter/assets/fonts/ReaderIcons.ttf")
+        assert font.value.post_data_json == dict(original, font=-1, customFontName="离线字体")
+        with page.expect_request(base + "/saveReadConfig") as preset:
+            page.get_by_role("button", name="宋体", exact=True).click()
+        assert preset.value.post_data_json == dict(original, customFontName="离线字体")
+
+    def source_help(name):
+        if flutter:
+            page.mouse.click(1020, 70)
+            page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('常用正则提示'))""")
+        else:
+            page.get_by_role("tab", name="帮助信息", exact=True).click()
+            expect(page.locator(".tips-title")).to_have_text("常用正则提示")
+            expect(page.locator(".help-links a")).to_have_count(11)
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(350)
+        page.screenshot(path=out / f"{version}-{name}-help.png", caret="hide")
+        if flutter:
+            # Capture the real link action without opening a second browser or any public URL.
+            page.evaluate("""() => {
+                window.previousOpen = window.open
+                window.helpLinks = []
+                window.open = (url, target, features) => {
+                    window.helpLinks.push([new URL(url, document.baseURI).href, target, features])
+                    return null
+                }
+            }""")
+            page.mouse.click(821, 113)
+            page.wait_for_function("window.helpLinks.length === 1")
+            assert page.evaluate("window.helpLinks") == [
+                [base + "/flutter/help/appHelp.html", "_blank", "noopener,noreferrer"]]
+            page.evaluate("() => { window.open = window.previousOpen; delete window.previousOpen }")
+            page.mouse.click(776, 70)
+        else:
+            page.get_by_role("tab", name="编辑源", exact=True).click()
+        page.wait_for_timeout(300)
+
     def check_shortcuts():
         def button(label):
             if flutter:
@@ -532,6 +600,7 @@ def replay(browser, version, checkout):
             assert setting.value.post_data_json["infiniteLoading"] is False
             page.wait_for_timeout(600)
             assert sum(path == "/saveReadConfig" for path, _ in writes) == saves + 1
+            reading_controls(setting.value.post_data_json)
             page.mouse.click(1230, 300)
             page.wait_for_timeout(350)
             page.mouse.click(244, 33)
@@ -610,6 +679,7 @@ def replay(browser, version, checkout):
                 type_field("离线编辑测试")
                 frame(name, title)
                 assert page.url.endswith("#/" + name)
+                source_help(name)
                 if name == "bookSource":
                     check_shortcuts()
                 page.keyboard.press("Control+g")
@@ -777,8 +847,12 @@ def replay(browser, version, checkout):
                 page.mouse.click(180, y)
                 page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
                     .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('粘贴的源格式错误'))""")
-                page.mouse.click(860, 175)
+                # Flutter can emit the warning before Chrome has replaced the editing host.
                 editor = page.locator("textarea:focus").first
+                editor.wait_for(state="attached")
+                page.wait_for_timeout(250)
+                expect(editor).to_have_value("")
+                page.mouse.click(860, 175)
                 expect(editor).to_have_value("{")
                 page.keyboard.press("Control+a")
                 type_field(json.dumps(draft, ensure_ascii=False))
@@ -941,6 +1015,7 @@ def replay(browser, version, checkout):
             field.fill("离线编辑测试")
             expect(field).to_have_value("离线编辑测试")
             capture(name, "/" + name)
+            source_help(name)
             if name == "bookSource":
                 check_shortcuts()
                 page.locator('.mode-tab[href$="/rssSource"]').click()
@@ -1003,7 +1078,8 @@ def replay(browser, version, checkout):
         if sys.exc_info()[0] is not None or len(snapshots) != (4 if version == "original" else 5):
             page.screenshot(path=out / f"{version}-error.png")
             (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
-                "nodes => nodes.map(n => [n.tagName,n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
+                "nodes => nodes.map(n => [n.tagName,n === document.activeElement ? 'focused' : '',"
+                "n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
         (out / f"{version}.json").write_text(json.dumps(
             dict(url=page.url, pages=snapshots, requests=requests, writes=writes, commands=commands, frames=frames, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
@@ -1033,6 +1109,21 @@ def help_documents(browser):
 
     page.route("**/*", serve)
     try:
+        page.goto(base + "/help/index.html")
+        page.wait_for_load_state("networkidle")
+        assert page.locator("#mdviewer").inner_html() == ""
+        page.screenshot(path=out / "original-help-index.png")
+        page.goto(base + "/flutter/help/index.html")
+        expect(page.get_by_role("heading", level=1)).to_have_text("FunRead 帮助文档")
+        assert page.locator("script").count() == 0
+        links = page.locator("#mdviewer a")
+        assert sorted(links.evaluate_all("nodes => nodes.map(n => n.getAttribute('href'))")) == [
+            topic + ".html" for topic in documents]
+        page.screenshot(path=out / "flutter-help-index.png")
+        page.locator('a[href="appHelp.html"]').click()
+        expect(page.get_by_role("heading", level=1).first).to_contain_text("趣读")
+        page.go_back()
+        expect(links).to_have_count(len(documents))
         for topic in documents:
             page.goto(base + "/help/index.html#" + topic)
             page.wait_for_function("document.querySelector('#mdviewer').childElementCount > 0", timeout=10000)
@@ -1175,7 +1266,8 @@ with sync_playwright() as playwright:
     upload(browser, False)
     upload(browser, True)
     for name in ("navigation-390", "navigation-1366", "upload", "upload-list", "upload-list-390",
-                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push", "hotkeys",
+                 "bookSource-list", "rssSource-list", "bookSource-push", "rssSource-push",
+                 "bookSource-help", "rssSource-help", "hotkeys",
                  "chapter-catalog", "chapter-settings", "chapter-mobile", "chapter-mobile-tools",
                  "chapter-mobile-settings", "shelf-hover", "shelf-390", "shelf-750", "shelf-search"):
         baseline = "original-diagnostic" if "Source-" in name or name == "hotkeys" or name.startswith(("chapter-", "shelf-")) else "original"
@@ -1192,6 +1284,14 @@ with sync_playwright() as playwright:
             # Verify the paper starts at the inner edge of each desktop popover.
             rect = (310 if name == "chapter-catalog" else 700, 120, 1030, 575)
             assert diff.crop(rect).getbbox() is None, (name, "popover texture differs")
+        if name in ("chapter-mobile", "chapter-mobile-tools"):
+            assert diff.crop((12, 270, 380, 730)).getbbox() is None, (name, "page texture differs")
+        if name == "chapter-mobile-tools":
+            for rect in [(3, 11, 17, 54), (109, 779, 280, 829)]:
+                assert diff.crop(rect).getbbox() is None, (name, rect, "toolbar texture differs")
+        if name == "chapter-mobile-settings":
+            # Narrow drawers place the seven themes vertically, before the three font choices.
+            assert diff.crop((220, 362, 354, 448)).getbbox() is None, (name, "settings layout differs")
         if name in ("shelf-390", "shelf-750"):
             # At and below 750px the book covers a full row, including the right side.
             for point in [(14, 300), (before.width - 15, 300), (before.width - 30, 300), (48, 302)]:

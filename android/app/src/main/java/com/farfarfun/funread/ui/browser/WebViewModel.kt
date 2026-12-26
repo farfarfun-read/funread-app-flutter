@@ -9,56 +9,48 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.constant.SourceType
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.api.BrowserPage
 import com.farfarfun.funread.help.http.newCallResponseBody
 import com.farfarfun.funread.help.http.okHttpClient
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.help.source.SourceVerificationHelp
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.openOutputStream
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.help.http.webViewContent
 import java.util.Date
 
 class WebViewModel(application: Application) : BaseViewModel(application) {
-    var intent: Intent? = null
-    var baseUrl: String = ""
-    var html: String? = null
-    val headerMap: HashMap<String, String> = hashMapOf()
-    var sourceVerificationEnable: Boolean = false
-    var refetchAfterSuccess: Boolean = true
-    var sourceName: String = ""
-    var sourceOrigin: String = ""
-    var sourceType = SourceType.book
+    private var page: BrowserPage? = null
+    private var generation = 0
+    private var verifying = false
+    private var refetch = true
+    val baseUrl get() = page?.url.orEmpty()
+    var sourceOrigin = ""
+        private set
+    var sourceName = ""
+        private set
+    var sourceVerificationEnable = false
+        private set
 
-    fun initData(
-        intent: Intent,
-        success: () -> Unit
-    ) {
-        execute {
-            this@WebViewModel.intent = intent
-            val url = intent.getStringExtra("url")
-                ?: throw NoStackTraceException("url不能为空")
-            sourceName = intent.getStringExtra("sourceName") ?: ""
-            sourceOrigin = intent.getStringExtra("sourceOrigin") ?: ""
-            sourceType = intent.getIntExtra("sourceType", SourceType.book)
-            sourceVerificationEnable = intent.getBooleanExtra("sourceVerificationEnable", false)
-            refetchAfterSuccess = intent.getBooleanExtra("refetchAfterSuccess", true)
-            val source = SourceHelp.getSource(sourceOrigin, sourceType)
-            val analyzeUrl = AnalyzeUrl(url, source = source, coroutineContext = coroutineContext)
-            baseUrl = analyzeUrl.url
-            headerMap.putAll(analyzeUrl.headerMap)
-            if (analyzeUrl.isPost()) {
-                html = analyzeUrl.getStrResponseAwait(useWebView = false).body
-            }
-        }.onSuccess {
-            success.invoke()
+    internal fun initData(intent: Intent, success: (BrowserPage) -> Unit) {
+        val current = ++generation
+        val input = intent.getStringExtra("url")
+        val origin = intent.getStringExtra("sourceOrigin").orEmpty()
+        val type = intent.getIntExtra("sourceType", SourceType.book)
+        sourceName = intent.getStringExtra("sourceName").orEmpty()
+        sourceOrigin = origin
+        sourceVerificationEnable = intent.getBooleanExtra("sourceVerificationEnable", false)
+        refetch = intent.getBooleanExtra("refetchAfterSuccess", true)
+        verifying = false
+        page = null
+        execute { BrowserPage.load(input, origin, type) }.onSuccess {
+            if (generation != current) return@onSuccess
+            page = it
+            success(it)
         }.onError {
+            if (generation != current) return@onError
             context.toastOnUi("error\n${it.localizedMessage}")
             it.printOnDebug()
         }
@@ -94,49 +86,39 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun saveVerificationResult(webView: WebView, success: () -> Unit) {
-        if (!sourceVerificationEnable) {
-            return success.invoke()
-        }
-        if (refetchAfterSuccess) {
-            execute {
-                val url = intent!!.getStringExtra("url")!!
-                val source = appDb.bookSourceDao.getBookSource(sourceOrigin)
-                html = AnalyzeUrl(
-                    url,
-                    headerMapF = headerMap,
-                    source = source,
-                    coroutineContext = coroutineContext
-                ).getStrResponseAwait(useWebView = false).body
-                SourceVerificationHelp.setResult(sourceOrigin, html ?: "")
-            }.onSuccess {
-                success.invoke()
-            }
-        } else {
-            webView.evaluateJavascript("document.documentElement.outerHTML") {
-                execute {
-                    html = webViewContent(it, trimQuotes = true)
-                    SourceVerificationHelp.setResult(sourceOrigin, html ?: "")
-                }.onSuccess {
-                    success.invoke()
-                }
+        if (!sourceVerificationEnable) return success()
+        val current = page ?: return
+        if (verifying) return
+        verifying = true
+        fun verify(dom: String?) {
+            if (page !== current) return
+            execute { current.verification(dom) }.onSuccess {
+                if (page !== current) return@onSuccess
+                SourceVerificationHelp.setResult(current.origin, it)
+                success()
+            }.onError {
+                if (page !== current) return@onError
+                verifying = false
+                context.toastOnUi(it.localizedMessage.orEmpty())
             }
         }
+        if (refetch) verify(null)
+        else webView.evaluateJavascript("document.documentElement.outerHTML") { verify(it.orEmpty()) }
     }
 
-    fun disableSource(block: () -> Unit) {
-        execute {
-            SourceHelp.enableSource(sourceOrigin, sourceType, false)
-        }.onSuccess {
-            block.invoke()
+    fun close() {
+        generation++
+        page = null
+        if (sourceOrigin.isNotEmpty()) SourceVerificationHelp.checkResult(sourceOrigin)
+        sourceOrigin = ""
+    }
+
+    fun changeSource(delete: Boolean, done: () -> Unit) {
+        val current = page ?: return
+        execute { current.changeSource(delete) }.onSuccess {
+            if (page === current) done()
+        }.onError {
+            if (page === current) context.toastOnUi(it.localizedMessage.orEmpty())
         }
     }
-
-    fun deleteSource(block: () -> Unit) {
-        execute {
-            SourceHelp.deleteSource(sourceOrigin, sourceType)
-        }.onSuccess {
-            block.invoke()
-        }
-    }
-
 }

@@ -23,6 +23,5 @@ internal fun unusedGroup(used: Long): Long {
 }
 
 internal fun selectGroup(mask: Long, id: Long, checked: Boolean): Long {
-    if (checked == (mask and id > 0)) return mask
-    return if (checked) mask + id else mask - id
+    return if (checked) mask or id else mask and id.inv()
 }

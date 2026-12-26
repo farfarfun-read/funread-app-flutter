@@ -26,7 +26,6 @@ import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.databinding.ActivityWebViewBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieStore
-import com.farfarfun.funread.help.source.SourceVerificationHelp
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.dialogs.selector
@@ -69,11 +68,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         attachBrowserActions(binding.titleBar, intent.getStringExtra("title") ?: getString(R.string.loading))
-        viewModel.initData(intent) {
-            val url = viewModel.baseUrl
-            val headerMap = viewModel.headerMap
+        viewModel.initData(intent) { page ->
+            val url = page.url
+            val headerMap = page.headers
             initWebView(url, headerMap)
-            val html = viewModel.html
+            val html = page.html
             if (html.isNullOrEmpty()) {
                 binding.webView.loadUrl(url, headerMap)
             } else {
@@ -111,7 +110,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
             R.id.menu_full_screen -> toggleFullScreen()
             R.id.menu_disable_source -> {
-                viewModel.disableSource {
+                viewModel.changeSource(delete = false) {
                     finish()
                 }
             }
@@ -121,7 +120,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                     setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
                     noButton()
                     yesButton {
-                        viewModel.deleteSource {
+                        viewModel.changeSource(delete = true) {
                             finish()
                         }
                     }
@@ -226,7 +225,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun finish() {
-        SourceVerificationHelp.checkResult(viewModel.sourceOrigin)
+        viewModel.close()
         super.finish()
     }
 

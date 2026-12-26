@@ -29,16 +29,23 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: ServersPanel()));
     await tester.pumpAndSettle();
+    var revision = 0;
     Future<void> rows(List<int> ids) async {
       await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall(
-        'rows', [for (final key in ids) {'id': key, 'name': 'Duplicate'}])), null);
+        'rows', {'revision': ++revision, 'items': [for (final key in ids) {'id': key, 'name': 'Duplicate'}]})), null);
       await tester.pumpAndSettle();
     }
     await rows([id, id + 1]);
     await tester.tap(find.text('Duplicate').first);
     await rows([id + 1, id]);
     await tester.tap(find.byTooltip('edit').last);
-    expect(calls.last.arguments, id);
+    expect(calls.last.arguments, {'id': id, 'revision': 2});
+    await tester.tap(find.byTooltip('delete').first);
+    await tester.pumpAndSettle();
+    await rows([id + 1, id]);
+    await tester.tap(find.text('yes'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'edit');
     for (final answer in ['no', 'yes']) {
       await tester.tap(find.byTooltip('delete').first);
       await tester.pumpAndSettle();
@@ -46,12 +53,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.last.method, answer == 'yes' ? 'delete' : 'edit');
     }
-    expect(calls.last.arguments, id + 1);
+    expect(calls.last.arguments, {'id': id + 1, 'revision': 3});
     await tester.tap(find.text('ok'));
-    expect(calls.last.arguments, id);
+    expect(calls.last.arguments, {'id': id, 'revision': 3});
+    await rows([id + 1]);
+    await tester.tap(find.text('ok'));
+    expect(calls.last.arguments, {'id': -1, 'revision': 4});
     await tester.tap(find.byTooltip('add'));
     await tester.tap(find.text('cancel'));
     await tester.tap(find.text('default'));
-    expect(calls.map((c) => c.method), ['ready', 'edit', 'delete', 'ok', 'add', 'cancel', 'default']);
+    expect(calls.map((c) => c.method), ['ready', 'edit', 'delete', 'ok', 'ok', 'add', 'cancel', 'default']);
   });
 }

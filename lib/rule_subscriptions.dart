@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +17,8 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
   Map? _config;
   List<Map> _rows = [];
   int _request = 0;
+  bool _moving = false;
+  List<int>? _dragOrder;
   String? _error;
 
   String label(String key) => _config!['labels'][key];
@@ -67,13 +70,16 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     if (type < 0 || type >= types.length) type = 0;
     String name = row?['name'] ?? '';
     String url = row?['url'] ?? '';
-    final save = await showDialog<bool>(
+    var saving = false;
+    String? failure;
+    await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
         backgroundColor: color('background'),
         title: Text(label('title')),
         contentPadding: const EdgeInsets.all(16),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: AbsorbPointer(absorbing: saving,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             Padding(padding: const EdgeInsets.all(3), child: Text(label('type'), style: TextStyle(color: color('accent')))),
             Flexible(child: DropdownButton<int>(
@@ -86,25 +92,49 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
             decoration: InputDecoration(labelText: label('name'))),
           TextFormField(initialValue: url, maxLines: null, onChanged: (value) => url = value,
             decoration: const InputDecoration(labelText: 'Url')),
-        ])),
+          if (failure != null) Semantics(liveRegion: true, child: Text(failure!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ]))),
         actions: [
-          for (final ok in [false, true]) TextButton(
-            onPressed: () => Navigator.pop(context, ok),
-            child: Text(label(ok ? 'ok' : 'cancel'), style: TextStyle(color: color('accent'))),
-          ),
+          TextButton(onPressed: saving ? null : () => Navigator.pop(context),
+            child: Text(label('cancel'), style: TextStyle(color: color('accent')))),
+          TextButton(onPressed: saving ? null : () async {
+            if (saving) return;
+            update(() {
+              saving = true;
+              failure = null;
+            });
+            try {
+              await _channel.invokeMethod<void>('save', {
+                'id': row?['id'], if (row != null) 'before': row, 'name': name, 'url': url, 'type': type,
+              });
+              if (context.mounted) Navigator.pop(context);
+            } on PlatformException catch (e) {
+              if (context.mounted) {
+                update(() {
+                  saving = false;
+                  failure = e.message ?? e.code;
+                });
+              }
+            }
+          }, child: Text(label('ok'), style: TextStyle(color: color('accent')))),
         ],
       )),
     );
-    if (save == true && mounted) {
-      await _send('save', {'id': row?['id'], 'name': name, 'url': url, 'type': type});
-    }
   }
 
   void _move(int from, int to) {
-    if (from == to) return;
-    final data = {'id': _rows[from]['id'], 'target': _rows[to]['id']};
+    if (_moving || from == to || from < 0 || to < 0 || from >= _rows.length || to >= _rows.length) return;
+    final order = [for (final row in _rows) row['id'] as int];
+    final original = _dragOrder;
+    _dragOrder = null;
+    if (original != null && !listEquals(original, order)) return;
+    final data = {
+      'id': order[from], 'target': order[to], 'order': order,
+    };
+    _moving = true;
     setState(() => _rows.insert(to, _rows.removeAt(from)));
-    _send('move', data);
+    _send('move', data).whenComplete(() { _moving = false; });
   }
 
   Widget _row(BuildContext context, int index) {
@@ -114,7 +144,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     return ReorderableDelayedDragStartListener(
       key: ValueKey(row['id']), index: index,
       child: InkWell(
-        onTap: () => _send('open', {'id': row['id']}),
+        onTap: () => _send('open', {'id': row['id'], 'before': row}),
         child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(padding: const EdgeInsets.all(3),
@@ -137,7 +167,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
           SizedBox.square(dimension: 36, child: PopupMenuButton<String>(
             tooltip: label('more'), padding: EdgeInsets.zero, icon: ImageIcon(MemoryImage(_config!['more']), color: color('text')),
             itemBuilder: (_) => [PopupMenuItem(value: 'delete', child: Text(label('delete')))],
-            onSelected: (method) => _send(method, {'id': row['id']}),
+            onSelected: (method) => _send(method, {'id': row['id'], 'before': row}),
           )),
         ])),
       ),
@@ -190,6 +220,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
             child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(color: color('secondary')))))
         : ReorderableListView.builder(
             buildDefaultDragHandles: false, itemCount: _rows.length, onReorderItem: _move,
+            onReorderStart: (_) => _dragOrder = [for (final row in _rows) row['id'] as int],
             itemBuilder: _row, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           ),
     )));

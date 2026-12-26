@@ -5,24 +5,23 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import kotlinx.coroutines.launch
 import com.farfarfun.funread.base.BasePrefDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.SpeechEngines
+import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.help.IntentHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.TintHelper
 import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.service.BaseReadAloudService
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
@@ -60,17 +59,24 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         private val switches = mutableSetOf<String>()
         private var ready = false
 
+        private var engines = emptyList<HttpTTS>()
         private val speakEngineSummary: String
-            get() {
-                val ttsEngine = ReadAloud.ttsEngine
-                    ?: return getString(R.string.system_tts)
-                if (StringUtils.isNumeric(ttsEngine)) {
-                    return appDb.httpTTSDao.getName(ttsEngine.toLong())
-                        ?: getString(R.string.system_tts)
+            get() = SpeechEngines.summary(ReadAloud.ttsEngine, engines, getString(R.string.system_tts))
+
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            viewLifecycleOwner.lifecycleScope.launch {
+                SpeechEngines.rows().collect {
+                    engines = it
+                    upSpeakEngineSummary()
                 }
-                return GSON.fromJsonObject<SelectItem<String>>(ttsEngine).getOrNull()?.title
-                    ?: getString(R.string.system_tts)
             }
+        }
+
+        override fun onDestroyView() {
+            ready = false
+            super.onDestroyView()
+        }
 
         override fun settings(): Map<String, Any> {
             val ns = "http://schemas.android.com/apk/res/android"
@@ -124,7 +130,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             if (!ready || key == null) return
             if ((key == PreferKey.readAloudByPage || key == PreferKey.streamReadAloudAudio) &&
                 BaseReadAloudService.isRun) postEvent(EventBus.MEDIA_BUTTON, false)
-            if (key in switches) channel.invokeMethod("changed", null)
+            if (key == PreferKey.ttsEngine || key in switches) channel.invokeMethod("changed", null)
         }
 
         override fun upSpeakEngineSummary() {

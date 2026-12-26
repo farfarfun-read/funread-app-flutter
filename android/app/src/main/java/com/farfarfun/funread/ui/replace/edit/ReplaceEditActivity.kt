@@ -22,13 +22,13 @@ class ReplaceEditActivity : ReplaceEditForm() {
 
         fun startIntent(
             context: Context,
-            id: Long = -1,
+            id: Long = -1L,
             pattern: String? = null,
             isRegex: Boolean = false,
             scope: String? = null
         ): Intent {
             val intent = Intent(context, ReplaceEditActivity::class.java)
-            intent.putExtra("id", id)
+            if (id != -1L) intent.putExtra("id", id)
             intent.putExtra("pattern", pattern)
             intent.putExtra("isRegex", isRegex)
             intent.putExtra("scope", scope)
@@ -43,6 +43,12 @@ class ReplaceEditActivity : ReplaceEditForm() {
         viewModel.initData(intent) {
             upReplaceView(it)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.initData(intent, ::upReplaceView)
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

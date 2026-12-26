@@ -11,7 +11,7 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     const draft = {
-      'name': 'Rule', 'group': 'A', 'pattern': 'abcd', 'replacement': 'after',
+      'session': 1, 'name': 'Rule', 'group': 'A', 'pattern': 'abcd', 'replacement': 'after',
       'scope': '雪', 'exclude': '雨', 'timeout': '3000', 'regex': true, 'title': false, 'content': true,
     };
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -60,9 +60,11 @@ void main() {
     await send('draft', false);
     expect(calls.last.method, 'submit');
     expect(calls.last.arguments, {...draft, 'pattern': 'a雪😀d', 'title': true, 'save': false});
-    await send('fill', {...draft, 'regex': false, 'name': 'Pasted'});
+    await send('fill', {...draft, 'session': 2, 'regex': false, 'name': 'Pasted'});
+    await send('fill', draft);
+    expect(find.text('Pasted'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '9a00');
     await send('draft', true);
-    expect(calls.last.arguments, {...draft, 'regex': false, 'name': 'Pasted', 'timeout': '900', 'save': true});
+    expect(calls.last.arguments, {...draft, 'session': 2, 'regex': false, 'name': 'Pasted', 'timeout': '900', 'save': true});
   });
 }

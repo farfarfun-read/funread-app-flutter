@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.source.manage
 
 import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.sameSourceEntry
 
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
@@ -79,7 +80,7 @@ class BookSourceActivity : BookSourceHost() {
                 }
                 status(key)?.let { messages[key] = it }
             }
-            display(items)
+            display(items, BookSourcePart::sameSourceEntry)
         }
 
         private fun status(key: String): List<Any>? {
@@ -112,7 +113,7 @@ class BookSourceActivity : BookSourceHost() {
         )
 
         override fun reorder(changes: Map<BookSourcePart, Int>) {
-            host.upOrder(changes.map { (row, order) -> row.copy(customOrder = order) })
+            host.viewModel.reorder(changes)
         }
 
         override fun action(row: BookSourcePart, call: MethodCall) {
@@ -128,7 +129,7 @@ class BookSourceActivity : BookSourceHost() {
                 "search" -> host.searchBook(row)
                 "debug" -> host.debug(row)
                 "delete" -> host.del(row)
-                "enableExplore", "disableExplore" -> host.enableExplore(!row.enabledExplore, row)
+                "enableExplore", "disableExplore" -> host.enableExplore(call.method == "enableExplore", row)
                 else -> error("Unknown book source action")
             }
         }

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.manage
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MenuItem
 import androidx.activity.viewModels
@@ -13,6 +12,8 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
 import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
+import com.farfarfun.funread.api.ShelfGroupSelection
+import com.farfarfun.funread.api.isUserGroupId
 import com.farfarfun.funread.api.shelfBooks
 import com.farfarfun.funread.api.shelfGroups
 import com.farfarfun.funread.api.shelfFilter
@@ -56,6 +57,8 @@ abstract class BookshelfManageHost :
     protected abstract fun upMenu()
     private var query = ""
     private var booksFlowJob: Job? = null
+    private var loadedGroup: Long? = null
+    private var loadedSort: Int? = null
     private var books: List<Book>? = null
     private val waitDialog by lazy { WaitDialog(this) }
     private val exportDir = registerForActivityResult(HandleFileContract()) {
@@ -65,12 +68,11 @@ abstract class BookshelfManageHost :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        viewModel.groupId = intent.getLongExtra("groupId", -1)
+        if (savedInstanceState == null) viewModel.groupId = intent.getLongExtra("groupId", BookGroup.IdAll)
         adapter = BookAdapter.attach(this, binding)
         initSearchView()
         initOtherView()
         initGroupData()
-        upBookDataByGroupId()
     }
 
     override fun observeLiveBus() {
@@ -105,17 +107,15 @@ abstract class BookshelfManageHost :
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     private fun initGroupData() {
         lifecycleScope.launch {
             shelfGroups().catch {
                 AppLog.put("书架管理界面获取分组数据失败\n${it.localizedMessage}", it)
+                emit(emptyList())
             }.flowOn(IO).conflate().collect {
                 groupList.clear()
                 groupList.addAll(it)
-                viewModel.groupName = it.firstOrNull { group -> group.groupId == viewModel.groupId }?.groupName
-                    ?: getString(R.string.no_group)
-                upTitle()
+                upBookDataByGroupId()
                 adapter.redraw()
                 upMenu()
             }
@@ -123,10 +123,25 @@ abstract class BookshelfManageHost :
     }
 
     private fun upBookDataByGroupId() {
+        if (viewModel.groupId.isUserGroupId() && groupList.none { it.groupId == viewModel.groupId }) {
+            viewModel.groupId = BookGroup.IdAll
+        }
+        val id = viewModel.groupId
+        val group = groupList.firstOrNull { it.groupId == id }
+        viewModel.groupName = group?.groupName ?: getString(R.string.no_group)
+        upTitle()
+        val bookSort = group?.getRealBookSort() ?: AppConfig.bookshelfSort
+        if (loadedGroup == id && loadedSort == bookSort && booksFlowJob?.isActive == true) return
         booksFlowJob?.cancel()
+        if (loadedGroup != null && loadedGroup != id) {
+            books = emptyList()
+            adapter.selectBooks(false)
+            upBookData()
+        }
+        loadedGroup = id
+        loadedSort = bookSort
         booksFlowJob = lifecycleScope.launch {
-            val bookSort = AppConfig.getBookSortByGroupId(viewModel.groupId)
-            shelfBooks(viewModel.groupId, bookSort).catch {
+            shelfBooks(id, bookSort).catch {
                 AppLog.put("书架管理界面获取书籍列表失败\n${it.localizedMessage}", it)
             }.flowOn(IO)
                 .conflate().collect {
@@ -143,9 +158,7 @@ abstract class BookshelfManageHost :
     }
 
     internal fun switchGroup(group: BookGroup) {
-        viewModel.groupName = group.groupName
         viewModel.groupId = group.groupId
-        upTitle()
         upBookDataByGroupId()
     }
 
@@ -206,17 +219,15 @@ abstract class BookshelfManageHost :
     }
 
     fun selectGroup(requestCode: Int, groupId: Long) {
-        showDialogFragment(
-            GroupSelectDialog(groupId, requestCode)
-        )
+        val targets = if (requestCode == adapter.groupRequestCode) listOfNotNull(adapter.actionItem)
+            else adapter.selection
+        if (targets.isEmpty()) return
+        viewModel.prepareGroups(targets)
+        showDialogFragment(GroupSelectDialog(groupId, requestCode))
     }
 
-    override fun upGroup(requestCode: Int, groupId: Long) {
-        when (requestCode) {
-            groupRequestCode -> viewModel.setGroups(adapter.selection, groupId)
-            adapter.groupRequestCode -> adapter.actionItem?.let { viewModel.setGroups(listOf(it), groupId) }
-            addToGroupRequestCode -> viewModel.setGroups(adapter.selection, groupId, append = true)
-        }
+    override fun upGroup(requestCode: Int, selection: ShelfGroupSelection) {
+        viewModel.setGroups(selection, append = requestCode == addToGroupRequestCode)
     }
 
     fun reorder(changes: Map<String, Int>) = viewModel.reorder(changes)

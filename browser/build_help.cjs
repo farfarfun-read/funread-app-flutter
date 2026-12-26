@@ -20,10 +20,21 @@ const template = fs.readFileSync(path.join(help, 'index.html'), 'utf8')
 if (template.includes('<script') || !template.includes('id="mdviewer"')) throw Error('Unexpected help template');
 fs.mkdirSync(output, {recursive: true});
 fs.cpSync(path.join(help, 'css'), path.join(output, 'css'), {recursive: true});
-fs.writeFileSync(path.join(output, 'index.html'), template);
-for (const file of fs.readdirSync(path.join(help, 'md'))) {
-  if (!file.endsWith('.md')) continue;
-  const html = marked.parse(fs.readFileSync(path.join(help, 'md', file), 'utf8'));
-  const document = template.replace('class="markdown-body"></div>', () => 'class="markdown-body">' + html + '</div>');
-  fs.writeFileSync(path.join(output, file.slice(0, -3) + '.html'), document);
+function writePage(name, markdown) {
+  const html = marked.parse(markdown);
+  const page = template.replace('class="markdown-body"></div>', () => 'class="markdown-body">' + html + '</div>');
+  fs.writeFileSync(path.join(output, name + '.html'), page);
 }
+
+// The navigation link has no hash. Give it a static directory of the packaged articles.
+const links = [];
+for (const file of fs.readdirSync(path.join(help, 'md')).sort()) {
+  if (!file.endsWith('.md')) continue;
+  const topic = file.slice(0, -3);
+  const markdown = fs.readFileSync(path.join(help, 'md', file), 'utf8');
+  const title = markdown.match(/^#+[ \t]+(.+)/m)?.[1].trim()
+    ?? (topic === 'ExtensionContentType' ? '文件扩展名与 MIME 类型' : topic);
+  writePage(topic, markdown);
+  links.push('- [' + title + '](' + topic + '.html)');
+}
+writePage('index', '# FunRead 帮助文档\n\n' + links.join('\n'));

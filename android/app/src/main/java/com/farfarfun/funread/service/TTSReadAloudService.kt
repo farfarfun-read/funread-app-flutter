@@ -14,12 +14,11 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.dialogs.SelectItem
+import com.farfarfun.funread.api.SpeechEngines
+import com.farfarfun.funread.api.SpeechRate
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.LogUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.servicePendingIntent
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.delay
@@ -53,7 +52,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     @Synchronized
     private fun initTts() {
         ttsInitFinish = false
-        val engine = GSON.fromJsonObject<SelectItem<String>>(ReadAloud.ttsEngine).getOrNull()?.value
+        val engine = SpeechEngines.system(ReadAloud.ttsEngine)?.value
         LogUtils.d(TAG, "initTts engine:$engine")
         textToSpeech = if (engine.isNullOrBlank()) {
             TextToSpeech(this, this)
@@ -165,7 +164,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 initTts()
             }
         } else {
-            val speechRate = (AppConfig.ttsSpeechRate + 5) / 10f
+            val speechRate = SpeechRate.playback / 10f
             textToSpeech?.setSpeechRate(speechRate)
         }
     }

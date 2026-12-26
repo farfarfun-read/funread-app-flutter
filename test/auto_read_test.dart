@@ -54,6 +54,22 @@ void main() {
     expect(calls, hasLength(1));
     speed().onChangeEnd!(12);
     expect(calls.last.arguments, 12);
+    for (final (limit, action, label) in [(0.0, 'reduce', '0.5'), (45.0, 'add', '5.0')]) {
+      speed().onChanged!(limit);
+      speed().onChangeEnd!(limit);
+      await tester.pump();
+      expect(find.text(label), findsOneWidget);
+      expect(tester.widget<IconButton>(find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == action)).onPressed, isNull);
+      expect(calls.last.arguments, limit.toInt());
+    }
+    await tester.tap(find.text('跟随系统'));
+    await tester.pumpAndSettle();
+    expect(speed().onChanged, isNull);
+    await tester.tap(find.text('跟随系统'));
+    await tester.pumpAndSettle();
+    expect(speed().value, 45);
+    expect(find.text('5.0'), findsOneWidget);
     await tester.tap(find.byTooltip('play'));
     expect(calls.last.method, 'play');
     for (final call in [const MethodCall('paused', false), const MethodCall('timer', 9)]) {

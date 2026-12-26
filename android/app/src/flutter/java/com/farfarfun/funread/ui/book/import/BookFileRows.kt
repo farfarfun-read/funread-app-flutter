@@ -102,6 +102,7 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
 
     fun setItems(items: List<T>) {
         rows = items
+        if (selected.isNotEmpty()) selected.retainAll(items.filterNot { folder(it) || shelved(it) }.toSet())
         notifyDataSetChanged()
     }
 
@@ -162,7 +163,11 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
                 if (parentEnabled) host.goBackDir()
                 return null
             }
-            "filter" -> return host.onSearchTextChange(call.arguments as? String ?: return null)
+            "filter" -> {
+                // Reject taps on the pre-filter list while the new order is computed.
+                revision++
+                return host.onSearchTextChange(call.arguments as? String ?: return null)
+            }
             "item" -> {
                 val item = menu.findItem(call.arguments as? Int ?: return null) ?: return null
                 if (item.isEnabled && item.isVisible && !item.hasSubMenu()) {

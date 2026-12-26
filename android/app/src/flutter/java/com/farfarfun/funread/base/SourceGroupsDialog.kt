@@ -6,16 +6,14 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
     BaseDialogFragment(R.layout.dialog_flutter_content) {
-    protected abstract fun groups(): Flow<List<String>>
-    protected abstract fun add(name: String)
-    protected abstract fun rename(group: String, name: String)
-    protected abstract fun delete(group: String)
+    protected abstract val model: SourceManageViewModel
+    private var names = emptyList<String>()
 
     override fun onStart() {
         super.onStart()
@@ -34,13 +32,15 @@ abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
             childFragmentManager, getString(title), group.orEmpty(), getString(R.string.group_name),
             requestKeyboard = true
         ) ?: return
-        if (group != null) rename(group, name)
-        else if (name.isNotBlank()) add(name)
+        if (!isAdded) return
+        if (group == null) {
+            if (name.isNotBlank()) model.addGroup(name)
+        } else if (group in names) model.upGroup(group, name)
     }
 
     class Groups : ReaderPane("sourceGroups") {
         private val dialog get() = requireParentFragment() as SourceGroupsDialog
-        private var names = emptyList<String>()
+        private var observer: Job? = null
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf(
             "title" to R.string.group_manage, "edit" to R.string.edit, "add" to R.string.add_group
@@ -52,17 +52,20 @@ abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
 
         override suspend fun handle(call: MethodCall) {
             when (call.method) {
-                "ready" -> lifecycleScope.launch {
-                    dialog.groups().conflate().collect {
-                        names = it
-                        channel.invokeMethod("groups", it)
+                "ready" -> {
+                    observer?.cancel()
+                    observer = viewLifecycleOwner.lifecycleScope.launch {
+                        dialog.model.groups().conflate().collect {
+                            dialog.names = it
+                            channel.invokeMethod("groups", it)
+                        }
                     }
                 }
                 "add" -> dialog.edit()
                 "edit", "delete" -> {
                     val name = call.arguments as String
-                    if (name !in names) return
-                    if (call.method == "edit") dialog.edit(name) else dialog.delete(name)
+                    if (name !in dialog.names) return
+                    if (call.method == "edit") dialog.edit(name) else dialog.model.delGroup(name)
                 }
                 "ok" -> dialog.dismissAllowingStateLoss()
                 else -> error("Unknown group action")

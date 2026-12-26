@@ -59,27 +59,25 @@ internal fun Book.sameSourceBook(other: Book) =
     bookUrl == other.bookUrl && origin == other.origin && name == other.name && author == other.author && isLocal == other.isLocal
 
 internal class SourceCatalog {
-    private val chapters = mutableMapOf<Pair<String, String>, List<BookChapter>>()
-    private val books = mutableMapOf<Pair<String, String>, Book>()
+    private class Entry(
+        val book: Book, val chapters: List<BookChapter>?, val resultTime: Long, val sourceTime: Long
+    )
+    private val entries = mutableMapOf<Pair<String, String>, Entry>()
     private var used = 0
 
     @Synchronized
-    fun book(row: SearchBook) = books[row.origin to row.bookUrl] ?: row.toBook()
+    fun cached(row: SearchBook, sourceTime: Long): Pair<Book, List<BookChapter>?>? {
+        val item = entries[row.origin to row.bookUrl] ?: return null
+        if (item.resultTime != row.time || item.sourceTime != sourceTime) return null
+        return item.book to item.chapters
+    }
 
     @Synchronized
-    fun toc(book: Book) = chapters[book.origin to book.bookUrl]
-
-    @Synchronized
-    fun remember(book: Book, toc: List<BookChapter>) {
+    fun remember(book: Book, toc: List<BookChapter>, resultTime: Long, sourceTime: Long) {
         val key = book.origin to book.bookUrl
-        books[key] = book
-        val previous = chapters.remove(key)?.size ?: 0
+        val previous = entries[key]?.chapters?.size ?: 0
         val next = candidateCache(used, previous, toc.size)
-        if (next < 0) {
-            used -= previous
-        } else {
-            used = next
-            chapters[key] = toc
-        }
+        used = if (next < 0) used - previous else next
+        entries[key] = Entry(book, toc.takeIf { next >= 0 }, resultTime, sourceTime)
     }
 }

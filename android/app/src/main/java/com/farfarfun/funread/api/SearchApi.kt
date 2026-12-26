@@ -36,6 +36,11 @@ internal fun searchShelfKeys() = appDb.bookDao.flowAll().map { books ->
     }
 }.flowOn(IO)
 
+internal fun SearchBook.onSearchShelf(keys: Set<String>): Boolean {
+    val key = if (author.isNotBlank()) "$name-$author" else name
+    return key in keys || bookUrl in keys
+}
+
 internal fun recordSearch(key: String) {
     if (key.isBlank()) return
     appDb.runInTransaction {
@@ -79,6 +84,9 @@ internal fun searchSource(part: BookSourcePart) = editedBookSource(part.bookSour
         it.bookSourceGroup == part.bookSourceGroup && it.bookSourceName == part.bookSourceName
 }
 
+internal fun BookSource.sameSearchSource(other: BookSource) =
+    enabled == other.enabled && lastUpdateTime == other.lastUpdateTime && matchesEditor(other)
+
 internal suspend fun storeSearchResults(
     source: BookSource,
     books: List<SearchBook>,
@@ -90,10 +98,10 @@ internal suspend fun storeSearchResults(
         context.ensureActive()
         checkRequest()
         val current = editedBookSource(source.bookSourceUrl) ?: return@Callable false
-        if (current.enabled != source.enabled || current.lastUpdateTime != source.lastUpdateTime ||
-            !current.matchesEditor(source) || books.any { it.origin != source.bookSourceUrl }
-        ) return@Callable false
-        appDb.searchBookDao.insert(*books.toTypedArray())
+        if (!current.sameSearchSource(source) || books.any { it.origin != source.bookSourceUrl }) {
+            return@Callable false
+        }
+        if (books.isNotEmpty()) appDb.searchBookDao.insert(*books.toTypedArray())
         checkRequest()
         context.ensureActive()
         true

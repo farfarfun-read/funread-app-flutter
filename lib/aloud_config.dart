@@ -70,9 +70,13 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   }
 
   Future<void> _activate(Map item, [String action = 'select']) async {
+    final revision = _revision;
     try {
       if (widget.engines) {
-        await _channel.invokeMethod(action, item['id']);
+        final id = item['id'] as String;
+        await _channel.invokeMethod(action, id.startsWith('sys:') ? id : {
+          'id': id, 'version': item['version'],
+        });
         return;
       }
       final String key = item['key'];
@@ -82,7 +86,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
         await _channel.invokeMethod('set', {'key': key, 'value': !item['value']});
       }
     } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? error.code);
+      if (mounted && revision == _revision) setState(() => _error = error.message ?? error.code);
     }
   }
 
@@ -92,7 +96,10 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     final selected = items.where((item) => item['checked'] == true).firstOrNull;
     return Material(color: Color(config['background']), child: RadioGroup<String>(
       groupValue: selected?['id'],
-      onChanged: (id) => _activate(items.firstWhere((item) => item['id'] == id)),
+      onChanged: (id) {
+        final item = items.where((item) => item['id'] == id).firstOrNull;
+        if (item != null) _activate(item);
+      },
       child: ListView.builder(padding: EdgeInsets.zero, itemCount: items.length, itemBuilder: (_, index) {
         final item = items[index];
         final String id = item['id'];
@@ -126,7 +133,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     if (config == null) return const SizedBox.shrink();
     final items = (config['items'] as List).cast<Map>();
     if (widget.engines) return _engines(config, items);
-    final ignoreFocus = items.firstWhere((row) => row['key'] == 'ignoreAudioFocus')['value'] == true;
+    final ignoreFocus = items.any((row) => row['key'] == 'ignoreAudioFocus' && row['value'] == true);
     final accent = Color(config['accent']);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final height = _content.currentContext?.size?.height.ceil();

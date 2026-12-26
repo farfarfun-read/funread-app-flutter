@@ -45,14 +45,18 @@ internal class SourceEdition(val book: Book, val chapters: List<BookChapter>, va
 }
 
 internal suspend fun SourceCatalog.open(row: SearchBook): SourceEdition {
-    val book = book(row)
-    val source = appDb.bookSourceDao.getBookSource(book.origin)
-        ?: throw NoStackTraceException("书源不存在")
-    val chapters = toc(book) ?: run {
+    row.requireCurrentCandidate()
+    val source = editedBookSource(row.origin)?.takeIf { it.enabled }
+        ?: throw NoStackTraceException("书源已禁用或不存在")
+    val cached = cached(row, source.lastUpdateTime)
+    val book = cached?.first ?: row.toBook()
+    val chapters = cached?.second ?: run {
         if (book.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, book)
         val loaded = WebBook.getChapterListAwait(source, book).getOrThrow()
         currentCoroutineContext().ensureActive()
-        remember(book, loaded)
+        row.requireCurrentCandidate()
+        source.requireCurrentSource()
+        remember(book, loaded, row.time, source.lastUpdateTime)
         loaded
     }
     if (chapters.isEmpty()) throw NoStackTraceException("换源目录为空")

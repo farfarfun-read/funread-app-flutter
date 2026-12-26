@@ -16,8 +16,6 @@ import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.widget.SelectActionBar
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -48,12 +46,11 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
                 return@launch
             }
             initView()
+            viewModel.loading.observe(this@RemoteBookActivity) { showLoading(it) }
             launch {
-                viewModel.dataFlow.conflate().collect { sortedRemoteBooks ->
-                    showLoading(false)
+                viewModel.dataFlow.collect { sortedRemoteBooks ->
                     showEmpty(sortedRemoteBooks.isEmpty())
                     adapter.setItems(sortedRemoteBooks)
-                    delay(500)
                 }
             }
             viewModel.initData {
@@ -88,19 +85,19 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_refresh -> upPath()
+            R.id.menu_refresh -> reloadServer()
             R.id.menu_server_config -> showDialogFragment<ServersDialog>()
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             R.id.menu_help -> showHelp("webDavBookHelp")
             R.id.menu_sort_name -> {
                 item.isChecked = true
                 sortCheck(RemoteBookSort.Name)
-                upPath()
+                viewModel.refresh()
             }
             R.id.menu_sort_time -> {
                 item.isChecked = true
                 sortCheck(RemoteBookSort.Default)
-                upPath()
+                viewModel.refresh()
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -116,13 +113,11 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
 
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
-        showLoading(true)
         val batch = adapter.selected.toHashSet()
         viewModel.addToBookshelf(batch) { completed ->
             adapter.selected.finishImport(completed)
             completed.forEach { it.isOnBookShelf = true }
             adapter.notifyDataSetChanged()
-            showLoading(false)
         }
     }
 
@@ -145,13 +140,9 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
             path = path + it.filename + File.separator
         }
         showPath(path, viewModel.dirList.isNotEmpty())
-        viewModel.dataCallback?.clear()
         adapter.selected.clear()
-        viewModel.loadRemoteBookList(
-            viewModel.dirList.lastOrNull()?.path
-        ) {
-            showLoading(it)
-        }
+        adapter.clearItems()
+        viewModel.loadRemoteBookList(viewModel.dirList.lastOrNull()?.path)
     }
 
     override fun openDir(remoteBook: RemoteBook) {
@@ -163,7 +154,12 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         showCount(adapter.selected.size, adapter.checkableCount)
     }
 
-    override fun onDialogDismiss(tag: String) {
+    override fun onDialogDismiss(tag: String) = reloadServer()
+
+    private fun reloadServer() {
+        adapter.selected.clear()
+        adapter.clearItems()
+        showPath("", false)
         viewModel.initData {
             upPath()
         }
@@ -176,7 +172,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     override fun startRead(remoteBook: RemoteBook) {
         openShelfFile(remoteBook.filename) {
             readerConfirmation(R.string.draw, getString(R.string.archive_not_found)) { yes ->
-                if (yes == true) viewModel.addToBookshelf(setOf(remoteBook)) { completed ->
+                if (yes == true) viewModel.addToBookshelf(setOf(remoteBook), replace = true) { completed ->
                     if (completed.isNotEmpty()) openShelfFile(remoteBook.filename)
                 }
             }
@@ -186,10 +182,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     override fun addToBookShelfAgain(remoteBook: RemoteBook) {
         readerConfirmation(R.string.sure, "是否重新加入书架？", positive = R.string.yes) { yes ->
             if (yes == true) {
-                showLoading(true)
-                viewModel.addToBookshelf(setOf(remoteBook)) {
-                    showLoading(false)
-                }
+                viewModel.addToBookshelf(setOf(remoteBook), replace = true) {}
             }
         }
     }

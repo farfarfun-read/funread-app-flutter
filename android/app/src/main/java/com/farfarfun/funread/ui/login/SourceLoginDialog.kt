@@ -6,7 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import com.script.rhino.runScriptWithContext
+import com.farfarfun.funread.api.loginAction
+import com.farfarfun.funread.api.submitLogin
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
@@ -16,18 +17,15 @@ import com.farfarfun.funread.databinding.DialogLoginBinding
 import com.farfarfun.funread.lib.dialogs.alert
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.about.AppLogDialog
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.openUrl
-import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,9 +84,11 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         }
     }
 
+    private var submitting = false
+
     internal fun applyFields(button: Int?, values: List<*>) {
         val source = source ?: return
-        if (values.size != rows.size) return
+        if (submitting || values.size != rows.size) return
         val data = hashMapOf<String, String>()
         rows.forEachIndexed { index, row ->
             if (row.type == RowUi.Type.text || row.type == RowUi.Type.password) {
@@ -98,19 +98,12 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         if (button == null) return login(source, data)
         val rowUi = rows.getOrNull(button) ?: return
         if (rowUi.type != RowUi.Type.button) return
-        lifecycleScope.launch(IO) {
+        viewLifecycleOwner.lifecycleScope.launch(IO) {
             if (rowUi.action.isAbsUrl()) {
                 context?.openUrl(rowUi.action!!)
             } else if (rowUi.action != null) {
-                // JavaScript
-                val buttonFunctionJS = rowUi.action!!
-                val loginJS = source.getLoginJs() ?: return@launch
                 kotlin.runCatching {
-                    runScriptWithContext {
-                        source.evalJS("$loginJS\n$buttonFunctionJS") {
-                            put("result", data)
-                        }
-                    }
+                    source.loginAction(rowUi.action!!, data)
                 }.onFailure { e ->
                     ensureActive()
                     AppLog.put("LoginUI Button ${rowUi.name} JavaScript error", e)
@@ -120,26 +113,18 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
     }
 
     private fun login(source: BaseSource, loginData: HashMap<String, String>) {
-        lifecycleScope.launch(IO) {
-            if (loginData.isEmpty()) {
-                source.removeLoginInfo()
-                withContext(Main) {
-                    dismiss()
-                }
-            } else if (source.putLoginInfo(GSON.toJson(loginData))) {
-                try {
-                    runScriptWithContext {
-                        source.login()
-                    }
-                    context?.toastOnUi(R.string.success)
-                    withContext(Main) {
-                        dismiss()
-                    }
-                } catch (e: Exception) {
-                    AppLog.put("登录出错\n${e.localizedMessage}", e)
-                    context?.toastOnUi("登录出错\n${e.localizedMessage}")
-                    e.printOnDebug()
-                }
+        submitting = true
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(IO) { source.submitLogin(loginData) }
+                if (loginData.isNotEmpty()) context?.toastOnUi(R.string.success)
+                dismissAllowingStateLoss()
+            } catch (e: Exception) {
+                ensureActive()
+                AppLog.put("登录出错", e)
+                context?.toastOnUi("登录出错\n${e.localizedMessage}")
+            } finally {
+                submitting = false
             }
         }
     }

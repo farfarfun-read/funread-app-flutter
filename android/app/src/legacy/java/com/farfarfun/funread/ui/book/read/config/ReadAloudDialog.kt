@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.SeekBar
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.SpeechRate
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.databinding.DialogReadAloudBinding
@@ -88,7 +89,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
     private fun initData() = binding.run {
         upPlayState()
         upTimerText(BaseReadAloudService.timeMinute)
-        cbTtsFollowSys.isChecked = requireContext().getPrefBoolean("ttsFollowSys", true)
+        cbTtsFollowSys.isChecked = AppConfig.ttsFlowSys
         upTtsSpeechRateEnabled(!cbTtsFollowSys.isChecked)
         upSeekTimer()
     }
@@ -117,16 +118,14 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             upTtsSpeechRateEnabled(!isChecked)
             upTtsSpeechRate()
         }
-        ivTtsSpeechReduce.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate - 1
-            AppConfig.ttsSpeechRate -= 1
-            upTtsSpeechRate()
+        fun changeRate(value: Int) {
+            if (SpeechRate.change(value)) {
+                seekTtsSpeechRate.progress = SpeechRate.manual
+                upTtsSpeechRate()
+            }
         }
-        ivTtsSpeechAdd.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate + 1
-            AppConfig.ttsSpeechRate += 1
-            upTtsSpeechRate()
-        }
+        ivTtsSpeechReduce.setOnClickListener { changeRate(SpeechRate.manual - 1) }
+        ivTtsSpeechAdd.setOnClickListener { changeRate(SpeechRate.manual + 1) }
         ivTimer.setOnClickListener {
             AppConfig.ttsTimer = seekTimer.progress
             toastOnUi("保存设定时间成功！")
@@ -139,7 +138,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             }
         }
         //设置保存的默认值
-        seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate
+        seekTtsSpeechRate.progress = SpeechRate.manual
         seekTtsSpeechRate.setOnSeekBarChangeListener(object : SeekBarChangeListener {
 
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
@@ -148,8 +147,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {
-                AppConfig.ttsSpeechRate = seekBar.progress
-                upTtsSpeechRate()
+                changeRate(seekBar.progress)
             }
         })
         seekTimer.setOnSeekBarChangeListener(object : SeekBarChangeListener {
@@ -165,7 +163,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
 
     private fun upTtsSpeechRateEnabled(enabled: Boolean) {
         binding.run {
-            upTtsSpeechRateText(AppConfig.ttsSpeechRate)
+            upTtsSpeechRateText(SpeechRate.manual)
             tvTtsSpeedValue.visible(enabled)
             seekTtsSpeechRate.isEnabled = enabled
             ivTtsSpeechReduce.isEnabled = enabled

@@ -4,91 +4,63 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
-import com.farfarfun.funread.BuildConfig
+import com.farfarfun.funread.api.ExplorePages
+import com.farfarfun.funread.api.SourceRequests
+import com.farfarfun.funread.api.onSearchShelf
+import com.farfarfun.funread.api.searchShelfKeys
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.help.book.isNotShelf
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.stackTraceStr
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.mapLatest
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.launch
 
-
-@OptIn(ExperimentalCoroutinesApi::class)
 class ExploreShowViewModel(application: Application) : BaseViewModel(application) {
-    val bookshelf: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    class Page(val request: Long, val books: List<SearchBook>, val error: String? = null)
+
     val upAdapterLiveData = MutableLiveData<String>()
-    val booksData = MutableLiveData<List<SearchBook>>()
-    val errorLiveData = MutableLiveData<String>()
-    private var bookSource: BookSource? = null
-    private var exploreUrl: String? = null
-    private var page = 1
-    private var books = linkedSetOf<SearchBook>()
+    val page = MutableLiveData<Page?>()
+    private var bookshelf = emptySet<String>()
+    private val requests = SourceRequests()
+    private var pages: ExplorePages? = null
+    private var loading = false
 
     init {
-        execute {
-            appDb.bookDao.flowAll().mapLatest { books ->
-                val keys = arrayListOf<String>()
-                books.filterNot { it.isNotShelf }
-                    .forEach {
-                        keys.add("${it.name}-${it.author}")
-                        keys.add(it.name)
-                        keys.add(it.bookUrl)
-                    }
-                keys
-            }.catch {
+        viewModelScope.launch {
+            searchShelfKeys().catch {
                 AppLog.put("发现列表界面获取书籍数据失败\n${it.localizedMessage}", it)
             }.collect {
-                bookshelf.clear()
-                bookshelf.addAll(it)
-                upAdapterLiveData.postValue("isInBookshelf")
+                bookshelf = it
+                upAdapterLiveData.value = "isInBookshelf"
             }
-        }.onError {
-            AppLog.put("加载书架数据失败", it)
         }
     }
 
-    fun initData(intent: Intent) {
-        execute {
-            val sourceUrl = intent.getStringExtra("sourceUrl")
-            exploreUrl = intent.getStringExtra("exploreUrl")
-            if (bookSource == null && sourceUrl != null) {
-                bookSource = appDb.bookSourceDao.getBookSource(sourceUrl)
-            }
-            explore()
+    fun initData(intent: Intent, request: Long = 0) {
+        pages?.invalidate()
+        requests.cancel()
+        pages = ExplorePages(intent.getStringExtra("sourceUrl").orEmpty(), intent.getStringExtra("exploreUrl").orEmpty())
+        loading = false
+        page.value = null
+        explore(request)
+    }
+
+    fun explore(request: Long = 0) {
+        val selected = pages ?: return
+        if (loading) return
+        loading = true
+        requests.start(viewModelScope, selected::load) { result ->
+            if (pages !== selected) return@start
+            loading = false
+            page.value = result.fold({ books ->
+                Page(request, books)
+            }, { error ->
+                error.printOnDebug()
+                Page(request, page.value?.books.orEmpty(), error.stackTraceStr)
+            })
         }
     }
 
-    fun explore() {
-        val source = bookSource
-        val url = exploreUrl
-        if (source == null || url == null) return
-        WebBook.exploreBook(viewModelScope, source, url, page)
-            .timeout(if (BuildConfig.DEBUG) 0L else 30000L)
-            .onSuccess(IO) { searchBooks ->
-                books.addAll(searchBooks)
-                booksData.postValue(books.toList())
-                appDb.searchBookDao.insert(*searchBooks.toTypedArray())
-                page++
-            }.onError {
-                it.printOnDebug()
-                errorLiveData.postValue(it.stackTraceStr)
-            }
-    }
-
-    fun isInBookShelf(book: SearchBook): Boolean {
-        val name = book.name
-        val author = book.author
-        val bookUrl = book.bookUrl
-        val key = if (author.isNotBlank()) "$name-$author" else name
-        return bookshelf.contains(key) || bookshelf.contains(bookUrl)
-    }
-
+    fun isInBookShelf(book: SearchBook) = book.onSearchShelf(bookshelf)
 }

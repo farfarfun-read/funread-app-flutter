@@ -13,8 +13,6 @@ import com.farfarfun.funread.base.onlineImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.replaceRuleRows
-import com.farfarfun.funread.api.sourceGroups
-import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
@@ -26,7 +24,6 @@ import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
@@ -109,7 +106,7 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
 
     private fun observeGroupData() {
         lifecycleScope.launch {
-            sourceGroups(GroupList.Replace).collect {
+            viewModel.groups().collect {
                 groups.clear()
                 groups.addAll(it)
                 upGroupMenu()
@@ -149,13 +146,11 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
             R.id.menu_disable_selection -> viewModel.enable(selection, false)
             R.id.menu_top_sel -> viewModel.topSelect(selection)
             R.id.menu_bottom_sel -> viewModel.bottomSelect(selection)
-            R.id.menu_export_selection -> exportResult.launch {
-                mode = HandleFileContract.EXPORT
-                fileData = HandleFileContract.FileData(
-                    "exportReplaceRule.json",
-                    GSON.toJson(selection).toByteArray(),
-                    "application/json"
-                )
+            R.id.menu_export_selection -> viewModel.export(selection) { data ->
+                exportResult.launch {
+                    mode = HandleFileContract.EXPORT
+                    fileData = HandleFileContract.FileData("exportReplaceRule.json", data, "application/json")
+                }
             }
         }
         return false
@@ -183,12 +178,11 @@ abstract class ReplaceRuleHost : VMBaseActivity<ActivityReplaceRuleBinding, Repl
     fun delete(rule: ReplaceRule) {
         confirmRemoval(rule.name) {
             setResult(RESULT_OK)
-            viewModel.delete(rule)
+            viewModel.delSelection(listOf(rule))
         }
     }
 
     fun edit(rule: ReplaceRule) {
-        setResult(RESULT_OK)
         editActivity.launch(ReplaceEditActivity.startIntent(this, rule.id))
     }
 

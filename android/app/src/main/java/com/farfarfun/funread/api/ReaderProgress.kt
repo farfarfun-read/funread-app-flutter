@@ -78,7 +78,7 @@ internal fun Book.markProgressSynced(url: String, source: String, progress: Book
     return true
 }
 
-// Reader options and TOC/simulation preferences share one serialized Room column.
+// SpeechChoice, TOC and simulation settings share this column and have their own writers.
 internal fun Book.saveReaderOptions() {
     val options = readConfig?.copy() ?: return
     val url = bookUrl
@@ -90,7 +90,7 @@ internal fun Book.saveReaderOptions() {
                 if (stored.origin != source) return@runInTransaction
                 val merged = stored.config.copy(
                     pageAnim = options.pageAnim, reSegment = options.reSegment, imageStyle = options.imageStyle,
-                    useReplaceRule = options.useReplaceRule, delTag = options.delTag, ttsEngine = options.ttsEngine
+                    useReplaceRule = options.useReplaceRule, delTag = options.delTag
                 )
                 if (stored.readConfig != merged) {
                     stored.readConfig = merged

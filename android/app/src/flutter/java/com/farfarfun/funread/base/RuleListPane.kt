@@ -35,6 +35,7 @@ abstract class RuleListPane<T>(
     override fun getRenderMode() = RenderMode.surface
     override fun shouldAttachEngineToActivity() = !picker
     private var revision = 0L
+    private val previousSelections = mutableMapOf<String, T>()
     private fun inflateActions(id: Int) =
         PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(id) }.menu
 
@@ -119,7 +120,18 @@ abstract class RuleListPane<T>(
         mapOf("id" to id(it), "selected" to (id(it) in selected)) + fields(it)
     }
 
-    fun display(rules: List<T>) {
+    fun display(rules: List<T>, sameEntry: ((T, T) -> Boolean)? = null) {
+        if (sameEntry != null) {
+            // A filter can hide checked rows temporarily. Drop removed ids only for a complete list.
+            if (query.isEmpty()) selected.retainAll(rules.mapTo(hashSetOf(), ::id))
+            previousSelections.keys.retainAll(selected)
+            for (row in rows) if (id(row) in selected) previousSelections[id(row)] = row
+            for (row in rules) {
+                val key = id(row)
+                val before = previousSelections.remove(key) ?: continue
+                if (!sameEntry(before, row)) selected.remove(key)
+            }
+        }
         rows = rules
         initialRows.complete(Unit)
         refresh(full = true)
@@ -220,9 +232,10 @@ abstract class RuleListPane<T>(
             "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()
             "batch" -> batch(call)
             "select" -> {
-                val ids = requireNotNull(call.argument<List<String>>("ids"))
-                if (call.argument<Boolean>("checked") == true) selected.addAll(ids)
-                else selected.removeAll(ids.toSet())
+                val ids = requireNotNull(call.argument<List<String>>("ids")).toSet()
+                if (call.argument<Boolean>("checked") == true) {
+                    for (row in rows) if (id(row) in ids) selected.add(id(row))
+                } else selected.removeAll(ids)
                 refresh()
             }
             else -> {

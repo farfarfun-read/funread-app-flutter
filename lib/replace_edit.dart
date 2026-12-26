@@ -22,6 +22,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
   final _flags = {'regex': false, 'title': false, 'content': true};
   List<List> _keys = [];
   Map? _config;
+  int? _session;
   String? _error;
 
   @override
@@ -41,7 +42,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
           _insert(call.arguments as String);
         case 'draft':
           await _channel.invokeMethod<void>('submit', {
-            'save': call.arguments,
+            'save': call.arguments, 'session': _session,
             for (final field in _fields.entries) field.key: field.value.text,
             ..._flags,
           });
@@ -53,6 +54,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
   Future<void> _load() async {
     try {
       final config = await _channel.invokeMapMethod('config');
+      if (!mounted) return;
       final data = await _channel.invokeMapMethod('ready');
       if (!mounted) return;
       _config = config;
@@ -66,6 +68,9 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
   void _fill(Map? row) {
     setState(() {
       if (row == null) return;
+      final session = row['session'] as int?;
+      if (session != null && session < (_session ?? 0)) return;
+      _session = session;
       for (final entry in _fields.entries) {
         entry.value.text = row[entry.key] ?? '';
       }

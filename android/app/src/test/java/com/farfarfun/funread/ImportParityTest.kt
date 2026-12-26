@@ -7,7 +7,7 @@ import com.farfarfun.funread.api.EditorKind
 import com.farfarfun.funread.api.editorInput
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.book.import.finishImport
-import com.farfarfun.funread.ui.association.importGroup
+import com.farfarfun.funread.api.importGroup
 import com.farfarfun.funread.ui.association.importKind
 import com.farfarfun.funread.ui.association.importRoute
 import com.farfarfun.funread.ui.association.historyAction

@@ -1077,6 +1077,7 @@ class ReaderScreensTest {
 
     @Test
     fun manageFilteredBooks() {
+        checkShelfGroups()
         shelfManageFixture({})
     }
 
@@ -1122,6 +1123,7 @@ class ReaderScreensTest {
 
     @Test
     fun localFiles() {
+        checkFolderImport()
         bookFilesFixture(false) {}
     }
 
@@ -1769,6 +1771,21 @@ class ReaderScreensTest {
     }
 
     @Test
+    fun verifySpeechEngineChanges() {
+        checkSpeechEngines()
+    }
+
+    @Test
+    fun verifySourceIdentityDuringLoginAndSwitching() {
+        checkSourceAccess()
+    }
+
+    @Test
+    fun validateImportPreviewsAndConflicts() {
+        checkRuleImports()
+    }
+
+    @Test
     fun reloadLocalBooksAndRestoreDirectoryAccess() {
         checkLocalDirectories()
     }
@@ -1953,6 +1970,7 @@ class ReaderScreensTest {
 
     @Test
     fun discoveryFetchesPagesFromAnOfflineSource() {
+        checkExplorePages()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = object : NanoHTTPD("127.0.0.1", 0) {

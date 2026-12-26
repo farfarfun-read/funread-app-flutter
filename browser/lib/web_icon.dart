@@ -20,4 +20,5 @@ abstract final class WebIcons {
   static const circleCheckFilled = IconData(0xf00f, fontFamily: 'WebIcons');
   static const edit = IconData(0xf010, fontFamily: 'WebIcons');
   static const folder = IconData(0xf011, fontFamily: 'WebIcons');
+  static const link = IconData(0xf012, fontFamily: 'WebIcons');
 }

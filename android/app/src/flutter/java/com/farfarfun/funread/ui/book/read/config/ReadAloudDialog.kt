@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.read.config
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.SpeechRate
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
@@ -33,7 +34,7 @@ class ReadAloudDialog : ReaderBottomDialog(221) {
         )
 
         override fun settings() = mapOf(
-            "speed" to AppConfig.ttsSpeechRate, "follow" to AppConfig.ttsFlowSys,
+            "speed" to SpeechRate.manual, "follow" to AppConfig.ttsFlowSys,
             "paused" to BaseReadAloudService.pause,
             "timer" to (BaseReadAloudService.timeMinute.takeIf { it > 0 } ?: AppConfig.ttsTimer),
             "bar" to bottomBackground,
@@ -74,14 +75,17 @@ class ReadAloudDialog : ReaderBottomDialog(221) {
                 "forward" -> ReadAloud.nextParagraph(reader)
                 "toc" -> reader.openChapterList()
                 "background" -> reader.finish()
-                "follow", "speed", "reduce", "add" -> {
-                    when (call.method) {
-                        "follow" -> AppConfig.ttsFlowSys = call.arguments as Boolean
-                        "speed" -> AppConfig.ttsSpeechRate = (call.arguments as Int).coerceIn(0, 45)
-                        "reduce" -> AppConfig.ttsSpeechRate--
-                        "add" -> AppConfig.ttsSpeechRate++
-                    }
+                "follow" -> {
+                    AppConfig.ttsFlowSys = call.arguments as Boolean
                     dialog.updateSpeechRate()
+                }
+                "speed", "reduce", "add" -> {
+                    val speed = when (call.method) {
+                        "reduce" -> SpeechRate.manual - 1
+                        "add" -> SpeechRate.manual + 1
+                        else -> call.arguments as Int
+                    }
+                    if (SpeechRate.change(speed)) dialog.updateSpeechRate()
                 }
                 "saveTimer" -> {
                     AppConfig.ttsTimer = (call.arguments as Int).coerceIn(0, 180)

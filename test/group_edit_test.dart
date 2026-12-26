@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       final calls = <MethodCall>[];
       var previews = 0;
+      final save = Completer<bool>();
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'preview') {
           previews++;
@@ -27,7 +29,10 @@ void main() {
           };
         }
         calls.add(call);
-        if (call.method == 'save') return call.arguments['name'] != '';
+        if (call.method == 'save') {
+          if (call.arguments['name'] == '') return false;
+          return save.isCompleted ? true : await save.future;
+        }
         return null;
       });
       addTearDown(() {
@@ -60,6 +65,17 @@ void main() {
       expect(previews, 2);
       expect(find.byType(Image), findsOneWidget);
       await tester.tap(find.text('确定'));
+      await tester.pump();
+      expect(calls.last.arguments, {'name': '雪😀', 'sort': 1, 'refresh': false});
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+      await tester.tap(find.text('允许下拉刷新'));
+      await tester.tap(find.text('确定'));
+      expect(calls.where((c) => c.method == 'save'), hasLength(2));
+      save.complete(false);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isFalse);
+      await tester.tap(find.text('确定'));
+      expect(calls.where((c) => c.method == 'save'), hasLength(3));
       expect(calls.last.arguments, {'name': '雪😀', 'sort': 1, 'refresh': false});
     });
   }

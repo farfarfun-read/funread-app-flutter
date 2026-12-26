@@ -13,11 +13,17 @@ interface RuleSubDao {
     @Query("select * from ruleSubs order by customOrder")
     fun flowAll(): Flow<List<RuleSub>>
 
-    @get:Query("select customOrder from ruleSubs order by customOrder limit 0,1")
+    @get:Query("select coalesce(max(customOrder), 0) from ruleSubs")
     val maxOrder: Int
 
     @Query("select * from ruleSubs where url = :url")
     fun findByUrl(url: String): RuleSub?
+
+    @Query("select * from ruleSubs where id = :id")
+    fun get(id: Long): RuleSub?
+
+    @Query("update ruleSubs set customOrder = :order where id = :id")
+    fun upOrder(id: Long, order: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg ruleSub: RuleSub)

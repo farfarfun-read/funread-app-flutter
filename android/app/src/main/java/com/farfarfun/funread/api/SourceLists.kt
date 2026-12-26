@@ -1,6 +1,12 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.BookSourcePart
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.SortableBookSource
+import com.farfarfun.funread.help.source.SourceHelp
+import com.farfarfun.funread.utils.NetworkUtils
+import kotlinx.coroutines.flow.map
 
 internal enum class SourceFilter {
     All, Enabled, Disabled, Login, Ungrouped, ExploreOn, ExploreOff, Group, Text
@@ -52,5 +58,60 @@ internal fun replaceRuleRows(query: String, shortcut: Int) = with(appDb.replaceR
         SourceFilter.Group -> flowGroupSearch("%${query.substringAfter(':')}%")
         SourceFilter.Text -> flowSearch("%$query%")
         else -> error("Invalid replacement filter")
+    }
+}
+
+internal class SourceRows(val sources: List<BookSourcePart>, val hosts: Map<String, String>)
+
+internal fun sortedBookSourceRows(
+    query: String, shortcut: Int, sort: BookSourceSort, ascending: Boolean, byDomain: Boolean
+) = bookSourceRows(query, shortcut).map { rows ->
+    if (!byDomain) return@map SourceRows(rows.sourceOrder(sort, ascending), emptyMap())
+    val hosts = rows.associate { it.bookSourceUrl to (NetworkUtils.getSubDomainOrNull(it.bookSourceUrl) ?: "#") }
+    SourceRows(rows.sourceOrder(sort, ascending, hosts::getValue), hosts)
+}
+
+// Lightweight source rows compare equal by URL even after an editor has replaced the source.
+internal fun BookSourcePart.sameSourceEntry(other: SortableBookSource) =
+    bookSourceUrl == other.bookSourceUrl && bookSourceName == other.bookSourceName &&
+        lastUpdateTime == other.lastUpdateTime
+
+internal fun withBookSelection(rows: Collection<BookSourcePart>, action: (List<BookSourcePart>) -> Unit) {
+    if (rows.isEmpty()) return
+    appDb.runInTransaction {
+        val byKey = rows.map { it.bookSourceUrl }.chunked(900)
+            .flatMap { appDb.bookSourceDao.getBookSourceParts(it) }
+            .associateBy { it.bookSourceUrl }
+        val current = rows.map { row ->
+            val saved = byKey[row.bookSourceUrl]
+            check(saved != null && row.sameSourceEntry(saved)) { "所选书源已变更，请重新选择" }
+            saved
+        }
+        action(current)
+    }
+}
+
+internal fun currentRssSelection(rows: Collection<RssSource>): List<RssSource> {
+    val current = rows.map { it.sourceUrl }.chunked(900)
+        .flatMap { appDb.rssSourceDao.getRssSources(*it.toTypedArray()) }
+        .associateBy { it.sourceUrl }
+    return rows.map { row ->
+        val saved = current[row.sourceUrl]
+        check(saved != null && row.sameRules(saved)) { "所选订阅源已变更，请重新选择" }
+        saved
+    }
+}
+
+internal fun deleteBookSelection(rows: List<BookSourcePart>) =
+    withBookSelection(rows, SourceHelp::deleteBookSourceParts)
+
+internal fun deleteRssSelection(rows: List<RssSource>) {
+    appDb.runInTransaction { SourceHelp.deleteRssSources(currentRssSelection(rows)) }
+}
+
+internal fun enableBookSources(rows: List<BookSourcePart>, enabled: Boolean, explore: Boolean = false) {
+    withBookSelection(rows) { current ->
+        if (explore) appDb.bookSourceDao.enableExplore(enabled, current)
+        else appDb.bookSourceDao.enable(enabled, current)
     }
 }

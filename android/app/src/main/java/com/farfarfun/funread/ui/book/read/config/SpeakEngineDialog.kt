@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.read.config
 
-import com.farfarfun.funread.api.saveReaderOptions
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -8,29 +7,23 @@ import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.SpeechEngines
 import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
-import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.HttpTTS
-import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.model.ReadAloud
-import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.association.ImportHttpTtsDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.login.SourceLoginActivity
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * tts引擎管理
@@ -68,25 +61,20 @@ class SpeakEngineDialog() : SpeakEngineList(),
         attachList()
         tvFooterLeft.setText(R.string.book)
         tvFooterLeft.visible()
-        tvFooterLeft.setOnClickListener {
-            ReadBook.book?.setTtsEngine(ttsEngine)
-            ReadBook.book?.saveReaderOptions()
-            callBack?.upSpeakEngineSummary()
-            ReadAloud.upReadAloudClass()
-            dismissAllowingStateLoss()
-        }
+        tvFooterLeft.setOnClickListener { commitChoice(bookOnly = true) }
         tvOk.setText(R.string.general)
         tvOk.visible()
-        tvOk.setOnClickListener {
-            ReadBook.book?.setTtsEngine(null)
-            ReadBook.book?.saveReaderOptions()
-            AppConfig.ttsEngine = ttsEngine
-            callBack?.upSpeakEngineSummary()
-            ReadAloud.upReadAloudClass()
-            dismissAllowingStateLoss()
-        }
+        tvOk.setOnClickListener { commitChoice(bookOnly = false) }
         tvCancel.visible()
         tvCancel.setOnClickListener {
+            dismissAllowingStateLoss()
+        }
+    }
+
+    private fun commitChoice(bookOnly: Boolean) {
+        viewModel.save(bookOnly) {
+            if (!isAdded) return@save
+            callBack?.upSpeakEngineSummary()
             dismissAllowingStateLoss()
         }
     }
@@ -99,9 +87,8 @@ class SpeakEngineDialog() : SpeakEngineList(),
 
     private fun initData() {
         viewLifecycleOwner.lifecycleScope.launch {
-            appDb.httpTTSDao.flowAll().catch {
-                AppLog.put("朗读引擎界面获取数据失败\n${it.localizedMessage}", it)
-            }.flowOn(IO).conflate().collect {
+            SpeechEngines.rows().conflate().collect {
+                viewModel.update(it)
                 adapter.setItems(it)
             }
         }
@@ -117,14 +104,14 @@ class SpeakEngineDialog() : SpeakEngineList(),
             }
 
             R.id.menu_import_onLine -> importAlert()
-            R.id.menu_export -> exportDirResult.launch {
-                mode = HandleFileContract.EXPORT
-                fileData = HandleFileContract.FileData(
-                    "httpTts.json",
-                    GSON.toJson(adapter.getItems()).toByteArray(),
-                    "application/json"
-                )
+            R.id.menu_export -> viewModel.export { bytes ->
+                if (!isAdded) return@export
+                exportDirResult.launch {
+                    mode = HandleFileContract.EXPORT
+                    fileData = HandleFileContract.FileData("httpTts.json", bytes, "application/json")
+                }
             }
+
         }
         return true
     }
@@ -136,7 +123,12 @@ class SpeakEngineDialog() : SpeakEngineList(),
     override fun chooseHttp(httpTTS: HttpTTS) {
         val id = httpTTS.id.toString()
         upTts(id)
-        if (!httpTTS.loginUrl.isNullOrBlank() && httpTTS.getLoginInfo().isNullOrBlank()) {
+        if (httpTTS.loginUrl.isNullOrBlank()) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val needsLogin = withContext(IO) {
+                SpeechEngines.http(id) == httpTTS && httpTTS.getLoginInfo().isNullOrBlank()
+            }
+            if (!needsLogin || ttsEngine != id || !isResumed) return@launch
             startActivity<SourceLoginActivity> {
                 putExtra("type", "httpTts")
                 putExtra("key", id)

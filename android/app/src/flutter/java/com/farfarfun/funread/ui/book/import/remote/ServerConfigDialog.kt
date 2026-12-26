@@ -4,17 +4,17 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ImportServerEdit
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.Server
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class ServerConfigDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
@@ -34,8 +34,8 @@ class ServerConfigDialog() : BaseDialogFragment(R.layout.dialog_flutter_content,
     }
 
     class Editor : ReaderPane("ruleEdit") {
-        private lateinit var server: Server
-        private val keys = listOf("url", "username", "password")
+        private var edit: ImportServerEdit? = null
+        private var saving = false
         override fun getTransparencyMode() = TransparencyMode.transparent
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf(
@@ -49,23 +49,25 @@ class ServerConfigDialog() : BaseDialogFragment(R.layout.dialog_flutter_content,
 
         override suspend fun handle(call: MethodCall): Any? {
             val host = requireParentFragment() as ServerConfigDialog
+            if (saving) return false
             when (call.method) {
                 "load" -> {
                     val id = host.arguments?.getLong("id")
-                    return withContext(IO) {
-                        server = id?.let { appDb.serverDao.get(it) } ?: Server()
-                        val config = server.getConfigJsonObject()
-                        keys.associateWith { config?.optString(it).orEmpty() } + ("name" to server.name)
-                    }
+                    val session = withContext(IO) { ImportServerEdit(id) }
+                    edit = session
+                    return session.fields()
                 }
                 "save" -> {
-                    val config = hashMapOf<String, String>()
-                    for (key in keys) config[key] = requireNotNull(call.argument<String>(key))
-                    val draft = server.copy(name = requireNotNull(call.argument<String>("name")),
-                        type = Server.TYPE.WEBDAV, config = GSON.toJson(config))
+                    val session = edit ?: return false
+                    saving = true
                     try {
-                        withContext(IO) { appDb.serverDao.insert(draft) }
-                    } catch (error: android.database.SQLException) {
+                        fun field(key: String) = requireNotNull(call.argument<String>(key))
+                        withContext(IO) {
+                            session.save(field("name"), field("url"), field("username"), field("password"))
+                        }
+                    } catch (error: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        saving = false
                         context?.toastOnUi("保存出错\n${error.localizedMessage}")
                         return false
                     }

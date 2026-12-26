@@ -30,6 +30,7 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
 
     protected fun upReplaceView(rule: ReplaceRule) {
         fields = mapOf(
+            "session" to viewModel.session,
             "name" to rule.name, "group" to rule.group.orEmpty(), "pattern" to rule.pattern,
             "regex" to rule.isRegex, "replacement" to rule.replacement,
             "title" to rule.scopeTitle, "content" to rule.scopeContent,
@@ -40,7 +41,7 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
     }
 
     protected fun requestDraft(save: Boolean) {
-        editor?.send("draft", save)
+        if (viewModel.replaceRule != null) editor?.send("draft", save)
     }
 
     override fun sendText(text: String) {
@@ -48,6 +49,8 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
     }
 
     private fun draft(call: MethodCall) {
+        if (call.argument<Number>("session")?.toLong() != viewModel.session) return
+        val original = viewModel.replaceRule ?: return
         fun text(key: String) = requireNotNull(call.argument<String>(key))
         fun checked(key: String) = requireNotNull(call.argument<Boolean>(key))
         val timeout = text("timeout").ifEmpty { "3000" }.toLongOrNull()
@@ -56,7 +59,7 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
             return
         }
         // Pasting a rule replaces the visible fields but keeps the original identity and order.
-        val row = (viewModel.replaceRule ?: ReplaceRule()).copy(
+        val row = original.copy(
             name = text("name"), group = text("group"), pattern = text("pattern"),
             isRegex = checked("regex"), replacement = text("replacement"),
             scopeTitle = checked("title"), scopeContent = checked("content"),
@@ -81,6 +84,11 @@ abstract class ReplaceEditForm : VMBaseActivity<FlutterReplaceEditBinding, Repla
 
         fun send(method: String, value: Any?) {
             if (ready) channel.invokeMethod(method, value)
+        }
+
+        override fun onDestroyView() {
+            ready = false
+            super.onDestroyView()
         }
 
         override suspend fun handle(call: MethodCall): Any? {

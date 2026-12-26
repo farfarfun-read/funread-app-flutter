@@ -4,18 +4,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
-  testWidgets('import preview distinguishes duplicate names, edits and bulk selection', (tester) async {
+  testWidgets('preview preserves duplicate labels, per-row edits, menus and selection', (tester) async {
     const channel = MethodChannel('funread/importRows');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <String>[];
+    final state = {
+      'book': true, 'name': false, 'keepGroup': true, 'enabled': false, 'group': 'Group',
+      'count': 'All (1/2)', 'busy': false,
+    };
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
           'primary': 0xff001122, 'background': 0xffffffff, 'accent': 0xff003366, 'text': 0xff101010,
-          'secondary': 0xff666666, 'extent': 52.0, 'labels': {'open': 'Open'},
+          'secondary': 0xff666666, 'labels': {
+            'open': 'Open', 'cancel': 'Cancel', 'ok': 'Save', 'title': 'Import', 'more': 'More',
+            'new': 'New', 'updated': 'Updated', 'name': 'Keep name', 'keepGroup': 'Keep group',
+            'enabled': 'Keep status',
+          },
         };
       }
-      if (call.method == 'ready') return [['Same', '已有', false], ['Same', '更新', true]];
+      if (call.method == 'ready') {
+        return {...state, 'revision': 1, 'rows': [['Same', '已有', false], ['Same', '更新', true]]};
+      }
       calls.add('${call.method} ${call.arguments}');
       return null;
     });
@@ -27,16 +37,37 @@ void main() {
     await tester.tap(find.text('Open').first);
     await tester.tap(find.byType(Checkbox).first);
     expect(calls, ['toggle 1', 'open 0', 'toggle 0']);
-    Future<void> send(String method, List data) async {
+    Future<void> send(int revision, Map data) async {
       await messenger.handlePlatformMessage(channel.name,
-          const StandardMethodCodec().encodeMethodCall(MethodCall(method, data)), (_) {});
-      await tester.pumpAndSettle();
+          const StandardMethodCodec().encodeMethodCall(MethodCall('changed', {...state, ...data, 'revision': revision})), (_) {});
+      await tester.pump();
     }
-    await send('row', [1, ['Edited', '更新', false]]);
+    await send(3, {'index': 1, 'row': ['Edited', '更新', false], 'count': 'All (0/2)'});
+    await send(2, {'index': 1, 'row': ['Late', '更新', true]});
     expect(find.text('Edited'), findsOneWidget);
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).every((c) => !c.value!), isTrue);
-    await send('rows', [['Same', '已有', true], ['Edited', '更新', true], ['书' * 100, '新增', true]]);
+    await tester.tap(find.text('All (0/2)'));
+    expect(calls.last, 'all null');
+    await send(4, {'rows': [['Same', '已有', true], ['Edited', '更新', true], ['书' * 100, '新增', true]]});
     expect(find.text('新增'), findsOneWidget);
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).every((c) => c.value!), isTrue);
+    await tester.tap(find.text('Group'));
+    expect(calls.last, 'group null');
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep group'), findsOneWidget);
+    await tester.tap(find.text('Updated'));
+    await tester.pumpAndSettle();
+    expect(calls.sublist(calls.length - 3), ['menu true', 'updated null', 'menu false']);
+    await tester.tap(find.text('Save'));
+    expect(calls.last, 'ok null');
+    await send(5, {'busy': true, 'rows': [['Edited', '更新', true]]});
+    await tester.tap(find.text('Save'));
+    expect(calls.where((c) => c == 'ok null'), hasLength(1));
+    await send(6, {'rows': [['Edited', '更新', true]], 'error': 'conflict'});
+    expect(find.text('conflict'), findsOneWidget);
+    expect(find.text('Edited'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    expect(calls.last, 'cancel null');
   });
 }

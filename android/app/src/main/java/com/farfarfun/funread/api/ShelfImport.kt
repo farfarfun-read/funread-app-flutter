@@ -22,10 +22,13 @@ import kotlinx.coroutines.ensureActive
 
 internal enum class ShelfInput { Invalid, Url, Json }
 
-internal fun insertShelfBook(book: Book, atTop: Boolean = false) {
+internal fun insertShelfBook(book: Book, atTop: Boolean = false) = insertShelfBook(book, atTop, null)
+
+private fun insertShelfBook(book: Book, atTop: Boolean, selection: ShelfGroupSelection?) {
     val dao = appDb.bookDao
     appDb.runInTransaction {
         if (dao.has(book.bookUrl) || dao.has(book.name, book.author)) return@runInTransaction
+        if (selection != null) book.group = selection.confirm()
         if (atTop) book.order = dao.minOrder - 1
         dao.insert(book)
     }
@@ -101,6 +104,10 @@ internal suspend fun shelfJson(input: String, fetch: suspend (String) -> String)
 }
 
 internal suspend fun importShelf(input: String, group: Long, threads: Int, error: (String?) -> Unit) {
+    val selection = if (group.isUserGroupId()) {
+        val row = checkNotNull(appDb.bookGroupDao.getByID(group)) { "分组已删除，请重新选择" }
+        ShelfGroupSelection(group, mapOf(group to row.groupName))
+    } else null
     val json = shelfJson(input) { address ->
         okHttpClient.newCallResponseBody { url(address) }.decompressed().text()
     }
@@ -121,8 +128,7 @@ internal suspend fun importShelf(input: String, group: Long, threads: Int, error
                             val source = part.getBookSource() ?: continue
                             val book = WebBook.preciseSearchAwait(source, name, author).getOrNull() ?: continue
                             ensureActive()
-                            if (group > 0) book.group = group
-                            insertShelfBook(book)
+                            insertShelfBook(book, atTop = false, selection = selection)
                             return@withPermit
                         }
                         throw NoStackTraceException("没有搜索到<$name>$author")

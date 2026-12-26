@@ -303,6 +303,15 @@ class UpgradeParityTest {
             runCatching { checkReaderProgressWrites() },
             runCatching { checkBookVariables() },
             runCatching { checkLocalDirectories() },
+            runCatching { checkFolderImport() },
+            runCatching { checkRuleImports() },
+            runCatching { checkSourceAccess() },
+            runCatching { checkSpeechEngines() },
+            runCatching { checkShelfGroups() },
+            runCatching { checkExplorePages() },
+            runCatching { SourceManagementTest().editDoesNotRestoreDeletedRulesOrRevertOtherManagementChanges() },
+            runCatching { SourceManagementTest().dragUpdatesSearchOrderAndStaleSelectionsAreAtomic() },
+            runCatching { SourceManagementTest().suspendedRssSelectionUsesCurrentGroupsAndRejectsChangedRules() },
             runCatching { checkContentSearch() },
             runCatching { checkBookSearch() },
             runCatching { checkRssArticles() }
@@ -598,7 +607,7 @@ class UpgradeParityTest {
         }
     }
 
-    private fun checkArchiveSelection() {
+    private fun checkArchiveSelection() = kotlinx.coroutines.runBlocking {
         val saved = AppConfig.defaultBookTreeUri
         val folder = directory.resolve("archive-selection")
         check(folder.mkdir())
@@ -626,11 +635,9 @@ class UpgradeParityTest {
             val empty = folder.resolve("CIEmpty.txt").apply { check(createNewFile()) }
             val bad = com.farfarfun.funread.utils.FileDoc.fromFile(empty)
             val dir = com.farfarfun.funread.utils.FileDoc.fromFile(folder)
-            kotlinx.coroutines.runBlocking {
-                assertEquals(setOf(good.uri), com.farfarfun.funread.api.importLocalFiles(listOf(bad, good, dir)))
-                assertEquals(setOf(bad.uri), com.farfarfun.funread.api.deleteLocalFiles(listOf(dir, bad)))
-                check(!empty.exists() && folder.isDirectory && archive.isFile)
-            }
+            assertEquals(setOf(good.uri), com.farfarfun.funread.api.importLocalFiles(listOf(bad, good, dir)))
+            assertEquals(setOf(bad.uri), com.farfarfun.funread.api.deleteLocalFiles(listOf(dir, bad)))
+            check(!empty.exists() && folder.isDirectory && archive.isFile)
         } finally {
             AppConfig.defaultBookTreeUri = saved
             dao.getBookByFileName(entry)?.let { dao.delete(it) }

@@ -60,6 +60,9 @@ void main() {
     await tester.tap(find.text('全选（0/1）'));
     expect(calls.last.arguments, {'revision': 7, 'value': true});
     await send('checked', {'revision': 8, 'indices': [2], 'enabled': true, 'all': true, 'count': '取消全选（1/1）'});
+    await send('rows', {...empty, 'revision': 7, 'items': []});
+    await send('checked', {...empty, 'revision': 6, 'indices': []});
+    expect(find.text('新书.txt'), findsOneWidget);
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).every((item) => item.value!), isTrue);
     await tester.tap(find.text('反选'));
     await tester.tap(find.text('Add to Bookshelf'));

@@ -126,12 +126,10 @@ pub(crate) fn unused_group(used: i64) -> i64 {
 }
 
 pub(crate) fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
-    if (mask & id > 0) == checked {
-        mask
-    } else if checked {
-        mask.wrapping_add(id)
+    if checked {
+        mask | id
     } else {
-        mask.wrapping_sub(id)
+        mask & !id
     }
 }
 
@@ -245,12 +243,14 @@ mod tests {
     #[test]
     fn group_selection_preserves_other_bits_and_reuses_holes() {
         assert_eq!(unused_group(i64::MAX), i64::MIN);
-        for bit in 0..63 {
+        assert_eq!(unused_group(-1), 0);
+        for bit in 0..64 {
             let id = 1_i64 << bit;
             let mask = select_group(-1, id, false);
             assert_eq!(unused_group(mask), id);
             assert_eq!(select_group(mask, id, false), mask);
             assert_eq!(select_group(mask, id, true), -1);
+            assert_eq!(select_group(-1, id, true), -1);
         }
     }
 

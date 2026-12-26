@@ -57,7 +57,10 @@ class _GroupEditState extends State<GroupEditPanel> {
         final bytes = await _channel.invokeMethod<Uint8List>('preview');
         if (mounted && revision == _revision) setState(() => _cover = bytes);
       } else if (key == 'save') {
-        setState(() => _saving = true);
+        setState(() {
+          _saving = true;
+          _error = null;
+        });
         final accepted = await _channel.invokeMethod<bool>(key, {
           'name': _name.text, 'sort': _sort, 'refresh': _refresh,
         });
@@ -100,7 +103,7 @@ class _GroupEditState extends State<GroupEditPanel> {
               automaticallyImplyLeading: false, title: Text(labels['title']))),
             ColoredBox(color: Color(config['card']), child: Padding(
               padding: const EdgeInsets.all(6), child: Row(children: [
-                InkWell(onTap: () => _action('cover'), child: SizedBox(width: 90, height: 126,
+                InkWell(onTap: _saving ? null : () => _action('cover'), child: SizedBox(width: 90, height: 126,
                   child: Semantics(image: true, label: labels['cover'], child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: _cover == null ? null : Image.memory(_cover!, fit: BoxFit.cover),
@@ -108,7 +111,7 @@ class _GroupEditState extends State<GroupEditPanel> {
                 )),
                 const SizedBox(width: 6),
                 Expanded(child: Column(children: [
-                  TextField(controller: _name, maxLines: 2, minLines: 1,
+                  TextField(controller: _name, readOnly: _saving, maxLines: 2, minLines: 1,
                     style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
                     decoration: ruleInput(labels['name'], accent)),
                   Row(children: [
@@ -116,16 +119,16 @@ class _GroupEditState extends State<GroupEditPanel> {
                       style: TextStyle(color: text))),
                     Expanded(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
                       value: _sort, isDense: true, isExpanded: true,
-                      onChanged: (value) { if (value != null) setState(() => _sort = value); },
+                      onChanged: _saving ? null : (value) { if (value != null) setState(() => _sort = value); },
                       items: [
                         for (var i = 0; i < sorts.length; i++) DropdownMenuItem(value: i - 1,
                           child: Text(sorts[i], maxLines: 1, overflow: TextOverflow.ellipsis)),
                       ],
                     ))),
                   ]),
-                  MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
+                  MergeSemantics(child: InkWell(onTap: _saving ? null : toggle, child: Row(children: [
                     SizedBox(width: 32, height: 36, child: Checkbox(
-                      activeColor: accent, value: _refresh, onChanged: (_) => toggle())),
+                      activeColor: accent, value: _refresh, onChanged: _saving ? null : (_) => toggle())),
                     Expanded(child: Text(labels['refresh'], style: TextStyle(color: text))),
                   ]))),
                 ])),

@@ -4,13 +4,16 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.currentSubscription
+import com.farfarfun.funread.api.deleteSubscription
+import com.farfarfun.funread.api.moveSubscription
+import com.farfarfun.funread.api.ruleSubscriptionChanges
+import com.farfarfun.funread.api.ruleSubscriptions
+import com.farfarfun.funread.api.saveSubscription
 import com.farfarfun.funread.data.entities.RuleSub
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.association.ImportBookSourceDialog
 import com.farfarfun.funread.ui.association.ImportReplaceRuleDialog
 import com.farfarfun.funread.ui.association.ImportRssSourceDialog
-import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -35,52 +38,42 @@ class RuleSubActivity : ReaderFlutterActivity("subscriptions") {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         lifecycleScope.launch {
-            appDb.ruleSubDao.flowAll().collect { channel.invokeMethod("changed", null) }
+            ruleSubscriptionChanges().collect { channel.invokeMethod("changed", null) }
         }
     }
 
     override suspend fun handle(call: MethodCall): Any? = withContext(IO) {
-        val dao = appDb.ruleSubDao
-        val rows = dao.all
-        if (call.method == "all") return@withContext rows.map {
+        if (call.method == "all") return@withContext ruleSubscriptions().map {
             mapOf("id" to it.id, "name" to it.name, "url" to it.url, "type" to it.type)
         }
         val id = call.argument<Number>("id")?.toLong()
-        val item = if (id != null) rows.find { it.id == id } ?: return@withContext null
-            else RuleSub(customOrder = dao.maxOrder + 1)
+        val before = call.argument<Map<String, Any>>("before")?.let {
+            require((it["id"] as Number).toLong() == id)
+            RuleSub(requireNotNull(id), it["name"] as String, it["url"] as String, it["type"] as Int)
+        }
         when (call.method) {
-            "open" -> withContext(Main) {
-                val dialog = when (item.type) {
-                    0 -> ImportBookSourceDialog(item.url)
-                    1 -> ImportRssSourceDialog(item.url)
-                    2 -> ImportReplaceRuleDialog(item.url)
-                    else -> return@withContext
+            "open" -> {
+                val item = currentSubscription(requireNotNull(before))
+                withContext(Main) {
+                    val dialog = when (item.type) {
+                        0 -> ImportBookSourceDialog(item.url)
+                        1 -> ImportRssSourceDialog(item.url)
+                        2 -> ImportReplaceRuleDialog(item.url)
+                        else -> error("未知订阅类型")
+                    }
+                    dialog.show(supportFragmentManager, dialog::class.simpleName)
                 }
-                dialog.show(supportFragmentManager, dialog::class.simpleName)
             }
-            "delete" -> dao.delete(item)
+            "delete" -> deleteSubscription(requireNotNull(before))
             "save" -> {
-                val url = requireNotNull(call.argument<String>("url"))
-                val type = requireNotNull(call.argument<Int>("type"))
-                require(type in types.indices)
-                val other = dao.findByUrl(url)
-                if (other != null && other.id != item.id) {
-                    toastOnUi("${getString(R.string.url_already)}(${other.name})")
-                } else {
-                    dao.insert(item.copy(url = url, name = requireNotNull(call.argument<String>("name")), type = type))
-                }
+                require((id == null) == (before == null))
+                saveSubscription(before, requireNotNull(call.argument<String>("name")),
+                    requireNotNull(call.argument<String>("url")), requireNotNull(call.argument<Int>("type")))
             }
-            "move" -> {
-                val target = requireNotNull(call.argument<Number>("target")).toLong()
-                val to = rows.indexOfFirst { it.id == target }
-                if (to < 0) return@withContext null
-                val orders = IntArray(rows.size) { rows[it].customOrder }
-                val moved = checkNotNull(NativeCore.moveOrders(orders, rows.indexOf(item), to))
-                val changes = rows.mapIndexedNotNull { i, row ->
-                    if (orders[i] == moved[i]) null else row.copy(customOrder = moved[i])
-                }
-                if (changes.isNotEmpty()) dao.update(*changes.toTypedArray())
-            }
+            "move" -> moveSubscription(
+                requireNotNull(call.argument<List<Number>>("order")).map { it.toLong() },
+                requireNotNull(id), requireNotNull(call.argument<Number>("target")).toLong()
+            )
             else -> error("Unknown subscription action")
         }
         null

@@ -8,11 +8,6 @@ internal fun importRoute(path: String?, host: String?) =
 
 internal fun importKind(keys: Set<String>) = checkNotNull(NativeCore.importKind(keys.toTypedArray()))
 
-internal fun importGroup(old: String?, group: String, append: Boolean): String {
-    if (!append || old == null) return group
-    return checkNotNull(NativeCore.appendImportGroup(old.toCharArray(), group.toCharArray())).concatToString()
-}
-
 internal fun historyAction(value: String, known: Boolean, remove: Boolean) =
     NativeCore.historyAction(value.toCharArray(), known, remove)
 

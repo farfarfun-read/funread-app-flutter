@@ -14,7 +14,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.databinding.DialogEditTextBinding
 import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
 import com.farfarfun.funread.databinding.ItemGroupManageBinding
@@ -60,8 +59,8 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
     }
 
     private fun initData() {
-        lifecycleScope.launch {
-            appDb.replaceRuleDao.flowGroups().conflate().collect {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.groups().conflate().collect {
                 adapter.setItems(it)
             }
         }

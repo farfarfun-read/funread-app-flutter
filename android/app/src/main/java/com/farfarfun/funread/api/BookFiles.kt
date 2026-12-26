@@ -24,7 +24,6 @@ import com.farfarfun.funread.utils.find
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runBlocking
 
 internal class WebFile(val bookUrl: String, val url: String, val name: String) {
     val kind = fileKind(name)
@@ -52,7 +51,7 @@ internal fun archiveBooks(file: FileDoc) =
 
 internal fun archiveBooks(uri: Uri) = archiveBooks(FileDoc.fromUri(uri, false))
 
-internal fun shelfFile(name: String, local: FileDoc? = null): Book? {
+internal suspend fun shelfFile(name: String, local: FileDoc? = null): Book? {
     val dao = appDb.bookDao
     if (local != null) {
         require(!local.isDir && local.name == name)
@@ -64,7 +63,7 @@ internal fun shelfFile(name: String, local: FileDoc? = null): Book? {
     }
     val original = dao.getBookByFileName(name)?.takeIf { it.isLocal } ?: return null
     if (local == null) return original
-    val saved = runBlocking { reloadLocalDirectory(original, original.copy(bookUrl = local.toString())) }
+    val saved = reloadLocalDirectory(original, original.copy(bookUrl = local.toString()))
     ReadBook.onChapterListUpdated(saved, previous = original)
     return saved
 }
@@ -80,18 +79,17 @@ internal fun importArchiveEntry(uri: Uri, entry: String, book: Book? = null): Bo
     return LocalBook.importArchiveFile(uri, name) { it == entry }.first()
 }
 
-internal suspend fun importLocalFiles(files: List<FileDoc>) = files.completedFiles { file ->
-    LocalBook.importFiles(file.uri)
-    true
+internal suspend fun importLocalFiles(files: List<FileDoc>): Set<Uri> {
+    val storage = AppConfig.defaultBookTreeUri
+    return files.completedFiles { file ->
+        addFolderFile(file, storage)
+        true
+    }
 }
 
-internal suspend fun deleteLocalFiles(files: List<FileDoc>) = files.completedFiles { file ->
-    val local = file.asFile()
-    if (local != null) local.isFile && local.delete()
-    else file.asDocumentFile()?.let { it.isFile && it.delete() } == true
-}
+internal suspend fun deleteLocalFiles(files: List<FileDoc>) = files.completedFiles(::removeFolderFile)
 
-private suspend fun List<FileDoc>.completedFiles(action: (FileDoc) -> Boolean): Set<Uri> {
+private suspend fun List<FileDoc>.completedFiles(action: suspend (FileDoc) -> Boolean): Set<Uri> {
     val completed = mutableSetOf<Uri>()
     for (file in this) {
         coroutineContext.ensureActive()
@@ -107,13 +105,7 @@ private suspend fun List<FileDoc>.completedFiles(action: (FileDoc) -> Boolean): 
     return completed
 }
 
-internal suspend fun RemoteBookWebDav.importRemoteFile(file: RemoteBook) {
-    require(!file.isDir)
-    val uri = downloadRemoteBook(file)
-    coroutineContext.ensureActive()
+internal suspend fun RemoteBookWebDav.importRemoteFile(file: RemoteBook, replace: Boolean, checkServer: () -> Unit) {
     val source = BookType.webDavTag + CustomUrl(file.path).putAttribute("serverID", serverID).toString()
-    LocalBook.importFiles(uri).forEach { book ->
-        book.origin = source
-        book.save()
-    }
+    addDownloadedFile(file, source, replace, checkServer) { openRemoteFile(file) }
 }

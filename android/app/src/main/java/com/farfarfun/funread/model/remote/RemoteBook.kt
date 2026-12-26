@@ -2,7 +2,6 @@ package com.farfarfun.funread.model.remote
 
 import androidx.annotation.Keep
 import com.farfarfun.funread.lib.webdav.WebDavFile
-import com.farfarfun.funread.model.localBook.LocalBook
 
 @Keep
 data class RemoteBook(
@@ -24,7 +23,6 @@ data class RemoteBook(
     ) {
         if (!webDavFile.isDir) {
             contentType = webDavFile.displayName.substringAfterLast(".")
-            isOnBookShelf = LocalBook.isOnBookShelf(webDavFile.displayName)
         }
     }
 

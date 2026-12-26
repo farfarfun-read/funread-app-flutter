@@ -242,26 +242,12 @@ object LocalBook {
      * 导入本地文件
      */
     fun importFile(uri: Uri): Book {
-        val bookUrl: String
-        //updateTime变量不要修改,否则会导致读取不到缓存
-        val (fileName, _, _, updateTime, _) = FileDoc.fromUri(uri, false).apply {
-            if (size == 0L) throw EmptyFileException("Unexpected empty File")
-
-            bookUrl = toString()
-        }
+        val file = FileDoc.fromUri(uri, false)
+        if (file.size == 0L) throw EmptyFileException("Unexpected empty File")
+        val bookUrl = file.toString()
         var book = appDb.bookDao.getBook(bookUrl)
         if (book == null) {
-            val nameAuthor = analyzeNameAuthor(fileName)
-            book = Book(
-                type = BookType.text or BookType.local,
-                bookUrl = bookUrl,
-                name = nameAuthor.first,
-                author = nameAuthor.second,
-                originName = fileName,
-                latestChapterTime = updateTime,
-                order = appDb.bookDao.minOrder - 1
-            )
-            upBookInfo(book)
+            book = newFileBook(file)
             appDb.bookDao.insert(book)
         } else {
             deleteBook(book, false)
@@ -272,6 +258,20 @@ object LocalBook {
             appDb.bookChapterDao.delByBook(bookUrl)
         }
         return book
+    }
+
+    internal fun newFileBook(file: FileDoc): Book {
+        if (file.size == 0L) throw EmptyFileException("Unexpected empty File")
+        val (name, author) = analyzeNameAuthor(file.name)
+        return Book(
+            type = BookType.text or BookType.local,
+            bookUrl = file.toString(),
+            name = name,
+            author = author,
+            originName = file.name,
+            latestChapterTime = file.lastModified,
+            order = appDb.bookDao.minOrder - 1
+        ).also(::upBookInfo)
     }
 
     fun upBookInfo(book: Book) {
@@ -468,7 +468,7 @@ object LocalBook {
         }
     }
 
-    private inline fun <T> stageBookFile(input: InputStream, dir: File, publish: (File) -> T): T {
+    internal inline fun <T> stageBookFile(input: InputStream, dir: File, publish: (File) -> T): T {
         val staged = File.createTempFile("book-recovery", ".tmp", dir)
         try {
             staged.outputStream().use { check(input.copyTo(it) > 0) { "下载书籍为空" } }

@@ -20,6 +20,7 @@ class _DictState extends State<DictPanel> {
   List<String> _rules = [];
   int _selected = -1;
   int _height = 0;
+  int _request = 0;
   bool _loading = false;
   TextSpan _result = const TextSpan();
 
@@ -27,7 +28,9 @@ class _DictState extends State<DictPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'result') _display(List<Map>.from(call.arguments));
+      if (call.method == 'result' && call.arguments['request'] == _request) {
+        _display(List<Map>.from(call.arguments['parts']));
+      }
     });
     _load();
   }
@@ -46,12 +49,17 @@ class _DictState extends State<DictPanel> {
 
   Future<void> _search(int index) async {
     if (_selected == index) return;
+    final request = ++_request;
     _selected = index;
-    setState(() => _loading = true);
+    _clearLinks();
+    setState(() {
+      _loading = true;
+      _result = const TextSpan();
+    });
     try {
-      await _channel.invokeMethod('search', index);
+      await _channel.invokeMethod('search', {'index': index, 'request': request});
     } on PlatformException catch (error) {
-      if (_selected == index) _display([{'text': error.message ?? error.code}]);
+      if (request == _request) _display([{'text': error.message ?? error.code}]);
     }
   }
 
@@ -72,7 +80,9 @@ class _DictState extends State<DictPanel> {
   TextSpan _part(Map part) {
     final link = part['link'];
     if (link != null) {
-      _links.add(TapGestureRecognizer()..onTap = () => _channel.invokeMethod('link', link));
+      final request = _request;
+      _links.add(TapGestureRecognizer()..onTap = () =>
+        _channel.invokeMethod('link', {'index': link, 'request': request}));
     }
     return TextSpan(
       text: part['text'],

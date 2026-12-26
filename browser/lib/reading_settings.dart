@@ -138,7 +138,9 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
     Widget row(String label, List<Widget> controls, {bool themes = false}) {
       final name = Text(label, style: TextStyle(fontSize: 13, height: 18/13,
         color: Color(night ? 0xff9ca3af : 0xff555962)));
-      final options = Wrap(spacing: themes ? 12 : 10, runSpacing: 8, children: controls);
+      final options = narrow
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: controls)
+          : Wrap(spacing: themes ? 12 : 10, runSpacing: 8, children: controls);
       return Padding(padding: EdgeInsets.only(top: themes ? 20 : 18),
         child: narrow ? Column(crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [name, const SizedBox(height: 12), options])
@@ -169,7 +171,9 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
           icon: readerGlyph(code, ink),
           onPressed: disabled ? null : () {
             num next = value + step * direction;
-            if (digits != 0) next = ((next * 100).round() / 100).clamp(min, max!);
+            if (digits != 0) next = (next * 100).round() / 100;
+            if (next < min) next = min;
+            if (max != null && next > max) next = max;
             change(map, key, next);
           },
         ));
@@ -212,7 +216,7 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
               decoration: InputDecoration(hintText: '请输入自定义的字体名称',
                 hintStyle: TextStyle(color: night ? ink : const Color(0xff757575)),
                 filled: true, fillColor: fill, isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: edge)),
                 focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: accent))))),
             option(downloading ? '下载中……' : '保存', config['font'] == -1, downloading ? null : chooseFont),

@@ -6,6 +6,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.api.setShelfUpdates
 import com.farfarfun.funread.api.exportBookSources
+import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.setShelfGroups
 import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.removeShelfBooks
@@ -38,8 +39,18 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
         execute { setShelfUpdates(books.map { it.bookUrl }, canUpdate) }
     }
 
-    fun setGroups(books: List<Book>, groupId: Long, append: Boolean = false) {
-        execute { setShelfGroups(books.map { it.bookUrl }, groupId, append) }
+    private var groupTargets = emptyList<Book>()
+
+    internal fun prepareGroups(books: List<Book>) {
+        groupTargets = books.map { it.copy() }
+    }
+
+    internal fun setGroups(selection: ShelfGroupSelection, append: Boolean) {
+        val targets = groupTargets
+        groupTargets = emptyList()
+        if (targets.isEmpty()) return
+        executeLazy { setShelfGroups(targets, selection, append) }
+            .onError { context.toastOnUi(it.localizedMessage) }.start()
     }
 
     fun reorder(changes: Map<String, Int>) {

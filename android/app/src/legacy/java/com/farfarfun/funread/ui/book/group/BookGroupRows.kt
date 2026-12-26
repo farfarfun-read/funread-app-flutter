@@ -73,8 +73,7 @@ class BookGroupRows(private val host: BookGroupsDialog) :
 
     override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         if (moved) {
-            getItems().forEachIndexed { index, group -> group.order = index + 1 }
-            host.viewModel.upGroup(*getItems().toTypedArray())
+            host.viewModel.reorder(getItems().mapIndexed { index, group -> group to index + 1 }.toMap())
             moved = false
         }
     }

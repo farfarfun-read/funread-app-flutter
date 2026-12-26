@@ -1,7 +1,8 @@
 package com.farfarfun.funread.ui.book.source.manage
 
 import com.farfarfun.funread.api.BookSourceSort
-import com.farfarfun.funread.api.sourceOrder
+import com.farfarfun.funread.api.sortedBookSourceRows
+import com.farfarfun.funread.api.sameSourceEntry
 
 import android.os.Bundle
 import android.view.MenuItem
@@ -20,9 +21,6 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.api.bookSourceRows
-import com.farfarfun.funread.api.sourceGroups
-import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.ActivityBookSourceBinding
@@ -39,7 +37,6 @@ import com.farfarfun.funread.ui.config.CheckSourceConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.qrcode.QrCodeResult
 import com.farfarfun.funread.ui.widget.SelectActionBar
-import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
 import com.farfarfun.funread.utils.launch
@@ -57,7 +54,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -91,7 +87,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     var groupSourcesByDomain = false
         private set
     val canDrag get() = sort == BookSourceSort.Default && !groupSourcesByDomain
-    private val hostMap = hashMapOf<String, String>()
+    private var hostMap = emptyMap<String, String>()
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
         showDialogFragment(ImportBookSourceDialog(it))
@@ -218,16 +214,16 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         query = searchKey
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
-            bookSourceRows(searchKey, sourceShortcut(searchKey)).map { data ->
-                hostMap.clear()
-                data.sourceOrder(sort, sortAscending, if (groupSourcesByDomain) ::getSourceHost else null)
-            }.flowWithLifecycleAndDatabaseChange(
+            sortedBookSourceRows(
+                searchKey, sourceShortcut(searchKey), sort, sortAscending, groupSourcesByDomain
+            ).flowWithLifecycleAndDatabaseChange(
                 lifecycle,
                 table = AppDatabase.BOOK_SOURCE_TABLE_NAME
             ).catch {
                 AppLog.put("书源界面更新书源出错", it)
             }.flowOn(IO).conflate().collect { data ->
-                displaySources(data)
+                hostMap = data.hosts
+                displaySources(data.sources)
                 delay(500)
             }
         }
@@ -235,7 +231,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
     private fun initLiveDataGroup() {
         lifecycleScope.launch {
-            sourceGroups(GroupList.Books)
+            viewModel.groups()
                 .flowWithLifecycleAndDatabaseChange(
                     lifecycle,
                     table = AppDatabase.BOOK_SOURCE_TABLE_NAME
@@ -303,13 +299,17 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     private fun checkSource() {
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
         TextPrompt(
             R.string.search_book_key, "search word", CheckSource.keyword,
             extra = R.string.check_source_config to { showDialogFragment<CheckSourceConfig>() }
         ) { keyword, _ ->
+            val wanted = targets.associateBy { it.bookSourceUrl }
+            val selectItems = sources.filter { wanted[it.bookSourceUrl]?.sameSourceEntry(it) == true }
+            if (selectItems.isEmpty()) return@TextPrompt
             keepScreenOn(true)
             if (keyword.isNotEmpty()) CheckSource.keyword = keyword
-            val selectItems = selection
             CheckSource.start(this, selectItems)
             val adapterItems = sources
             val firstItem = adapterItems.indexOf(selectItems.firstOrNull())
@@ -329,14 +329,18 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     private fun selectionAddToGroups() {
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
         TextPrompt(R.string.add_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
-            if (group.isNotEmpty()) viewModel.selectionAddToGroups(selection, group)
+            if (group.isNotEmpty()) viewModel.selectionAddToGroups(targets, group)
         }.show(this)
     }
 
     private fun selectionRemoveFromGroups() {
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
         TextPrompt(R.string.remove_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
-            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(selection, group)
+            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(targets, group)
         }.show(this)
     }
 
@@ -398,11 +402,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         }
     }
 
-    fun getSourceHost(origin: String): String {
-        return hostMap.getOrPut(origin) {
-            NetworkUtils.getSubDomainOrNull(origin) ?: "#"
-        }
-    }
+    fun getSourceHost(origin: String): String = hostMap[origin] ?: "#"
 
     fun del(bookSource: BookSourcePart) {
         confirmRemoval(bookSource.bookSourceName) {

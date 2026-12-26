@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.sameRules
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.model.filteredTieOrders
@@ -17,7 +18,7 @@ class RssSourceActivity : RssSourceHost() {
     }
 
     override fun displaySources(rows: List<RssSource>) {
-        panel?.display(rows)
+        panel?.display(rows, RssSource::sameRules)
     }
 
     override fun setFilter(value: String) {

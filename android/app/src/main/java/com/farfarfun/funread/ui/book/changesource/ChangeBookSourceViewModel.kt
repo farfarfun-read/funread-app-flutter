@@ -9,31 +9,30 @@ import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.api.fallback
 import com.farfarfun.funread.api.SourceCatalog
 import com.farfarfun.funread.api.SourceLookup
-import com.farfarfun.funread.api.moveBookSources
+import com.farfarfun.funread.utils.toastOnUi
+import com.farfarfun.funread.api.probe
+import com.farfarfun.funread.api.sourceCandidates
+import com.farfarfun.funread.api.candidateSources
+import com.farfarfun.funread.api.editedBookSource
+import com.farfarfun.funread.api.searchSource
+import com.farfarfun.funread.api.moveCandidate
+import com.farfarfun.funread.api.removeCandidate
+import com.farfarfun.funread.api.scoreCandidate
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.asFlow
-import com.farfarfun.funread.help.book.releaseHtmlData
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.utils.internString
 import com.farfarfun.funread.utils.mapParallel
 import com.farfarfun.funread.utils.mapParallelSafe
 import com.farfarfun.funread.utils.onEachIndexed
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,9 +65,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         private set
     private val _changeSourceProgress = MutableStateFlow(0 to "")
     val changeSourceProgress = _changeSourceProgress.asStateFlow()
-    private val contentProcessor by lazy {
-        oldBook?.let { ContentProcessor.get(it) }
-    }
     private val updates = MutableStateFlow(0L)
     private fun changed() = updates.update { it + 1 }
 
@@ -80,14 +76,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             .onFailure { AppLog.put("换源排序出错\n${it.localizedMessage}", it) }
             .getOrDefault(books)
     }.flowOn(IO)
-
-    private suspend fun publish(book: SearchBook) {
-        currentCoroutineContext().ensureActive()
-        book.releaseHtmlData()
-        appDb.searchBookDao.insert(book)
-        currentCoroutineContext().ensureActive()
-        append(book)
-    }
 
     @Synchronized
     private fun append(book: SearchBook) {
@@ -119,7 +107,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     @Synchronized
     fun refresh(): Boolean {
         val key = screenKey
-        val rows = getDbSearchBooks(key)
+        val rows = sourceCandidates(name, author, key)
         if (screenKey != key) return false
         synchronized(searchBooks) {
             searchBooks.clear()
@@ -134,28 +122,18 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             try {
                 catalog = SourceCatalog()
                 _changeSourceProgress.value = 0 to ""
-                val dao = appDb.bookSourceDao
-                val sources = if (origin != null) {
-                    val source = dao.getBookSourcePart(origin) ?: return@start
-                    searchBooks.removeIf { it.origin == origin }
-                    listOf(source)
-                } else {
-                    val old = synchronized(searchBooks) {
-                        searchBooks.toTypedArray().also { searchBooks.clear() }
-                    }
-                    if (old.isNotEmpty()) appDb.searchBookDao.delete(*old)
-                    val group = AppConfig.searchGroup
-                    if (group.isBlank()) dao.allEnabledPart
-                    else dao.getEnabledPartByGroup(group).ifEmpty {
-                        ensureActive()
-                        AppConfig.searchGroup = ""
-                        dao.allEnabledPart
+                val old = synchronized(searchBooks) {
+                    if (origin == null) searchBooks.toList().also { searchBooks.clear() }
+                    else {
+                        searchBooks.removeAll { it.origin == origin }
+                        emptyList()
                     }
                 }
+                val sources = candidateSources(origin, old)
                 totalSourceCount = sources.size
                 changed()
                 flow {
-                    for (part in sources) part.getBookSource()?.let { emit(it) }
+                    for (part in sources) searchSource(part)?.let { emit(it) }
                 }.mapParallel(threadCount) {
                     try {
                         withTimeout(60000L) { search(it) }
@@ -184,8 +162,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 fName == name && (!checkAuthor || fAuthor.contains(author))
             })
         resultBooks.forEach { searchBook ->
-            if (depth == 0) publish(searchBook)
-            else loadBookInfo(source, searchBook.toBook(), depth)
+            catalog.probe(source, searchBook, depth, oldBook, fromReadBookActivity)?.let(::append)
         }
     }
 
@@ -193,64 +170,6 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         refresh || AppConfig.changeSourceLoadInfo, AppConfig.changeSourceLoadToc,
         AppConfig.changeSourceLoadWordCount
     )
-
-    private suspend fun loadBookInfo(source: BookSource, book: Book, depth: Int) {
-        if (book.tocUrl.isEmpty()) WebBook.getBookInfoAwait(source, book)
-        if (depth == 1) {
-            publish(book.toSearchBook())
-            return
-        }
-        val session = catalog
-        val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
-        currentCoroutineContext().ensureActive()
-        for (chapter in chapters) {
-            chapter.internString()
-        }
-        book.releaseHtmlData()
-        session.remember(book, chapters)
-        if (depth == 3 && chapters.isNotEmpty()) {
-            loadBookWordCount(source, book, chapters)
-        } else {
-            val searchBook = book.toSearchBook()
-            publish(searchBook)
-        }
-    }
-
-    private suspend fun loadBookWordCount(
-        source: BookSource,
-        book: Book,
-        chapters: List<BookChapter>
-    ) = coroutineScope {
-        val original = oldBook ?: book
-        val chapterIndex = if (fromReadBookActivity) {
-            BookHelp.getDurChapter(original, chapters)
-        } else {
-            chapters.lastIndex
-        }
-        val bookChapter = chapters[chapterIndex]
-        var title = bookChapter.title.trim()
-        if (title.length > 20) {
-            title = title.substring(0, 20) + "…"
-        }
-        val startTime = System.currentTimeMillis()
-        val pair = try {
-            val nextChapterUrl = chapters.getOrNull(chapterIndex + 1)?.url
-            var content = WebBook.getContentAwait(source, book, bookChapter, nextChapterUrl, false)
-            content = (contentProcessor ?: ContentProcessor.get(original)).getContent(original, bookChapter, content, false).toString()
-            val len = content.length
-            len to "[${chapterIndex + 1}] ${title}\n字数：${len}"
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            -1 to "[${chapterIndex + 1}] ${title}\n获取字数失败：${t.localizedMessage}"
-        }
-        val endTime = System.currentTimeMillis()
-        val searchBook = book.toSearchBook().apply {
-            chapterWordCountText = pair.second
-            chapterWordCount = pair.first
-            respondTime = (endTime - startTime).toInt()
-        }
-        publish(searchBook)
-    }
 
     fun onLoadWordCountChecked(isChecked: Boolean) {
         if (isChecked) {
@@ -270,22 +189,13 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             }
             changed()
             rows.asFlow().mapParallelSafe(threadCount) {
-                val source = appDb.bookSourceDao.getBookSource(it.origin) ?: return@mapParallelSafe
+                val source = editedBookSource(it.origin)?.takeIf { source -> source.enabled } ?: return@mapParallelSafe
                 withTimeout(60000L) {
-                    loadBookInfo(source, it.toBook(), lookupDepth(refresh = true))
+                    catalog.probe(source, it, lookupDepth(refresh = true), oldBook, fromReadBookActivity)?.let(::append)
                 }
             }.catch {
                 AppLog.put("换源刷新列表出错\n${it.localizedMessage}", it)
             }.collect()
-        }
-    }
-
-    private fun getDbSearchBooks(key: String): List<SearchBook> {
-        val authorFilter = if (AppConfig.changeSourceCheckAuthor) author else ""
-        return if (key.isEmpty()) {
-            appDb.searchBookDao.changeSourceByGroup(name, authorFilter, AppConfig.searchGroup)
-        } else {
-            appDb.searchBookDao.changeSourceSearch(name, authorFilter, key, AppConfig.searchGroup)
         }
     }
 
@@ -303,12 +213,15 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun stopSearch() = lookup.stop()
 
-    fun disableSource(searchBook: SearchBook) {
+    fun disableSource(searchBook: SearchBook) = removeSource(searchBook, false)
+    fun del(searchBook: SearchBook) = removeSource(searchBook, true)
+
+    private fun removeSource(book: SearchBook, delete: Boolean) {
         execute {
-            appDb.bookSourceDao.enable(searchBook.origin, false)
-            searchBooks.remove(searchBook)
+            book.removeCandidate(delete)
+            searchBooks.removeIf { it.origin == book.origin }
             changed()
-        }
+        }.onError { context.toastOnUi(it.localizedMessage.orEmpty()) }
     }
 
     fun topSource(searchBook: SearchBook) = move(searchBook, true)
@@ -316,18 +229,9 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     private fun move(book: SearchBook, top: Boolean) {
         execute {
-            book.originOrder = moveBookSources(listOf(book.origin), intArrayOf(book.originOrder), top).single()
+            book.originOrder = book.moveCandidate(top)
             changed()
-        }
-    }
-
-    fun del(searchBook: SearchBook) {
-        execute {
-            SourceHelp.deleteBookSource(searchBook.origin)
-            appDb.searchBookDao.delete(searchBook)
-        }
-        searchBooks.remove(searchBook)
-        changed()
+        }.onError { context.toastOnUi(it.localizedMessage.orEmpty()) }
     }
 
     internal suspend fun fallback(bookType: Int?) =
@@ -335,7 +239,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun setBookScore(searchBook: SearchBook, score: Int) {
         execute {
-            SourceConfig.setBookScore(searchBook.origin, searchBook.name, searchBook.author, score)
+            searchBook.scoreCandidate(score)
             changed()
         }
     }

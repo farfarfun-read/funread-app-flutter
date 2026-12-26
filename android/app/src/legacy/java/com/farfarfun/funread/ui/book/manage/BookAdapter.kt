@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import androidx.core.os.bundleOf
 import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.inShelfMask
 import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
 import com.farfarfun.funread.data.entities.Book
@@ -187,7 +188,7 @@ class BookAdapter(private val callBack: BookshelfManageHost, private val binding
     private fun getGroupList(groupId: Long): List<String> {
         val groupNames = arrayListOf<String>()
         callBack.groupList.forEach {
-            if (it.groupId > 0 && it.groupId and groupId > 0) {
+            if (it.inShelfMask(groupId)) {
                 groupNames.add(it.groupName)
             }
         }

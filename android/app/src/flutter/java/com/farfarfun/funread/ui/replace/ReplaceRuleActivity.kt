@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.replace
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.sameContent
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.model.filteredTieOrders
@@ -17,7 +18,7 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
     }
 
     override fun displayRules(rows: List<ReplaceRule>) {
-        panel?.display(rows)
+        panel?.display(rows, ReplaceRule::sameContent)
     }
 
     override fun setFilter(value: String) {

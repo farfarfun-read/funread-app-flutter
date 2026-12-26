@@ -27,6 +27,7 @@ class _RuleListState extends State<RuleListScreen> {
   Map? _selection;
   final _viewport = GlobalKey();
   List<Map> _rows = [];
+  List<Map>? _dragRows;
   String? _error;
   Timer? _edge;
   int _first = 0;
@@ -70,6 +71,8 @@ class _RuleListState extends State<RuleListScreen> {
 
   void _display(List<Map> rows) {
     if (!mounted) return;
+    _edge?.cancel();
+    _first = _last = -1;
     final ids = rows.map((row) => row['id']).toSet();
     _tiles.removeWhere((id, _) => !ids.contains(id));
     setState(() => _rows = rows);
@@ -113,9 +116,14 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   void _move(int from, int to) {
-    if (from == to || _rows[from]['drag'] == false) return;
+    final before = _dragRows;
+    _dragRows = null;
+    if (before != null && !identical(before, _rows)) return;
+    if (from == to || from < 0 || to < 0 || from >= _rows.length || to >= _rows.length ||
+        _rows[from]['drag'] == false) return;
     _send('move', {'id': _rows[from]['id'], 'target': _rows[to]['id']});
-    setState(() => _rows.insert(to, _rows.removeAt(from)));
+    // The source managers can reject a stale reorder. Wait for their persisted order.
+    if (!_rows[from].containsKey('manual')) setState(() => _rows.insert(to, _rows.removeAt(from)));
   }
 
   void _select(Iterable<Map> rows, bool checked) {
@@ -124,7 +132,7 @@ class _RuleListState extends State<RuleListScreen> {
 
   // ToggleAndReverse restores the first row's old value when sliding back.
   void _extend(double y) {
-    if (_first >= _rows.length || _last >= _rows.length) return;
+    if (_first < 0 || _first >= _rows.length || _last >= _rows.length) return;
     for (var i = 0; i < _rows.length; i++) {
       final box = _tiles[_rows[i]['id']]?.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) continue;
@@ -149,6 +157,7 @@ class _RuleListState extends State<RuleListScreen> {
 
   void _slide(DragUpdateDetails event) {
     _edge?.cancel();
+    if (_first < 0) return;
     final box = _viewport.currentContext!.findRenderObject() as RenderBox;
     final h = box.size.height;
     final y = box.globalToLocal(event.globalPosition).dy.clamp(0.0, h - 1).toDouble();
@@ -288,10 +297,14 @@ class _RuleListState extends State<RuleListScreen> {
               onPressed: () => _send(key, {'id': id}),
             )),
             if ((toc || source) && !picker) SizedBox.square(dimension: 36, child: Stack(children: [
-              PopupMenuButton<String>(
+              PopupMenuButton<(String, Map)>(
                 tooltip: labels['more'], padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_vert, color: text),
-                onSelected: (action) => _send(action, {'id': id}),
+                onSelected: (choice) {
+                  final (action, opened) = choice;
+                  if (source && !_rows.contains(opened)) return;
+                  _send(action, {'id': opened['id']});
+                },
                 itemBuilder: (_) => [
                   for (final action in [
                     if (row['manual'] != false) ...['top', 'bottom'],
@@ -299,7 +312,7 @@ class _RuleListState extends State<RuleListScreen> {
                     if (row.containsKey('login')) ...['search', 'debug'],
                     'delete',
                     if (explore != null) explore ? 'disableExplore' : 'enableExplore',
-                  ]) PopupMenuItem(value: action, child: Text(labels[action])),
+                  ]) PopupMenuItem(value: (action, row), child: Text(labels[action])),
                 ],
               ),
               if (explore != null) Positioned(right: 0, top: 0, child: IgnorePointer(child: Semantics(
@@ -369,7 +382,7 @@ class _RuleListState extends State<RuleListScreen> {
             if (value is String) {
               if (config['books'] == true) {
                 _send('shelfGroup', {'id': value});
-              } else {
+              } else if (_groups.contains(value)) {
                 apply('group:$value');
               }
             }
@@ -439,6 +452,7 @@ class _RuleListState extends State<RuleListScreen> {
       child: ReorderableListView.builder(
         scrollController: _scroll, padding: EdgeInsets.zero, buildDefaultDragHandles: false,
         itemCount: _rows.length, itemBuilder: _row, onReorderItem: _move,
+        onReorderStart: (_) => _dragRows = _rows,
       ));
     return ReaderTheme(config: config, child: Material(
       color: Color(_config!['background']),

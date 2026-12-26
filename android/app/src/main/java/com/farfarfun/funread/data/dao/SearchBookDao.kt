@@ -59,6 +59,9 @@ interface SearchBookDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg searchBook: SearchBook): List<Long>
 
+    @Query("delete from searchBooks where bookUrl = :url and origin = :origin and time = :time")
+    fun deleteCandidate(url: String, origin: String, time: Long)
+
     @Query("delete from searchBooks where name = :name and author = :author")
     fun clear(name: String, author: String)
 

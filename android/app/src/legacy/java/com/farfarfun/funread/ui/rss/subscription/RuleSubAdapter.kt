@@ -25,17 +25,17 @@ class RuleSubAdapter(context: Context, val callBack: Callback) :
         item: RuleSub,
         payloads: MutableList<Any>
     ) {
-        binding.tvType.text = typeArray[item.type]
+        binding.tvType.text = typeArray.getOrElse(item.type) { typeArray.first() }
         binding.tvName.text = item.name
         binding.tvUrl.text = item.url
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemRuleSubBinding) {
         binding.root.setOnClickListener {
-            callBack.openSubscription(getItem(holder.layoutPosition)!!)
+            getItem(holder.bindingAdapterPosition)?.let(callBack::openSubscription)
         }
         binding.ivEdit.setOnClickListener {
-            callBack.editSubscription(getItem(holder.layoutPosition)!!)
+            getItem(holder.bindingAdapterPosition)?.let(callBack::editSubscription)
         }
         binding.ivMenuMore.setOnClickListener {
             showMenu(binding.ivMenuMore, holder.layoutPosition)

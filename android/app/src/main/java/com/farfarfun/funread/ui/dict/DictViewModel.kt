@@ -2,7 +2,8 @@ package com.farfarfun.funread.ui.dict
 
 import android.app.Application
 import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.enabledDictionaries
+import com.farfarfun.funread.api.lookupDictionary
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.help.coroutine.Coroutine
 
@@ -12,7 +13,7 @@ class DictViewModel(application: Application) : BaseViewModel(application) {
 
     fun initData(onSuccess: (List<DictRule>) -> Unit) {
         execute {
-            appDb.dictRuleDao.enabled
+            enabledDictionaries()
         }.onSuccess {
             onSuccess.invoke(it)
         }
@@ -25,7 +26,7 @@ class DictViewModel(application: Application) : BaseViewModel(application) {
     ) {
         dictJob?.cancel()
         dictJob = execute {
-            dictRule.search(word)
+            lookupDictionary(dictRule, word)
         }.onSuccess {
             onFinally.invoke(it)
         }.onError {

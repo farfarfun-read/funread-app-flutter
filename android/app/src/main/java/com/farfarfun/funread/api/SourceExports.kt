@@ -6,6 +6,8 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.google.gson.stream.JsonWriter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.toBookSource
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.writeToOutputStream
@@ -16,9 +18,9 @@ internal fun selectedSources(
     ascending: Boolean, sort: BookSourceSort
 ): List<BookSource> {
     if (selection.isEmpty()) return emptyList()
-    if (selection.size.toFloat() / total < 0.3) return selection.toBookSource()
-    val selected = selection.mapTo(hashSetOf()) { it.bookSourceUrl }
-    val sources = with(appDb.bookSourceDao) {
+    val bulk = selection.size.toFloat() / total >= 0.3
+    val selected = selection.associateBy { it.bookSourceUrl }
+    val sources = if (!bulk) selection.toBookSource() else with(appDb.bookSourceDao) {
         when (sourceFilter(GroupList.Books, shortcut, query)) {
             SourceFilter.All -> all
             SourceFilter.Enabled -> allEnabled
@@ -29,10 +31,13 @@ internal fun selectedSources(
             SourceFilter.ExploreOff -> allDisabledExplore
             SourceFilter.Group -> groupSearch(query.substringAfter(':'))
             SourceFilter.Text -> search(query)
-        }
+        }.filter { it.bookSourceUrl in selected }
     }
     // Even Select All must not include sources inserted after the tap.
-    return sources.filter { it.bookSourceUrl in selected }.sourceOrder(sort, ascending)
+    check(sources.size == selected.size && sources.all {
+        selected[it.bookSourceUrl]?.sameSourceEntry(it) == true
+    }) { "所选书源已变更，请重新选择" }
+    return if (bulk) sources.sourceOrder(sort, ascending) else sources
 }
 
 internal fun exportBookSources(
@@ -41,6 +46,18 @@ internal fun exportBookSources(
     val file = File(directory, "shareBookSource.json")
     file.outputStream().buffered().use { GSON.writeToOutputStream(it, sources) }
     return file
+}
+
+internal fun exportRssSources(directory: File, selection: List<RssSource>): File {
+    val current = appDb.runInTransaction(java.util.concurrent.Callable { currentRssSelection(selection) })
+    val file = File(directory, "shareRssSource.json")
+    file.outputStream().buffered().use { GSON.writeToOutputStream(it, current) }
+    return file
+}
+
+internal fun exportReplacementRules(selection: List<ReplaceRule>): ByteArray {
+    val current = appDb.runInTransaction(java.util.concurrent.Callable { currentReplacementSelection(selection) })
+    return GSON.toJson(current).toByteArray()
 }
 
 internal fun exportShelf(directory: File, books: List<Book>?): File {

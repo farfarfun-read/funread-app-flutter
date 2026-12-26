@@ -30,7 +30,12 @@ internal fun detailGroups(mask: Long) = appDb.bookGroupDao.getGroupNames(mask).j
 
 internal enum class DetailWrite { Save, Preview, Add }
 
-internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: DetailWrite): Book {
+internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: DetailWrite): Book =
+    persistDetails(book, chapters, action, null)
+
+internal fun persistDetails(
+    book: Book, chapters: List<BookChapter>?, action: DetailWrite, selection: ShelfGroupSelection?
+): Book {
     require(chapters.orEmpty().all { it.bookUrl == book.bookUrl }) { "目录与书籍不匹配" }
     return appDb.runInTransaction(Callable {
         val dao = appDb.bookDao
@@ -39,7 +44,8 @@ internal fun persistDetails(book: Book, chapters: List<BookChapter>?, action: De
         check(!occupied || current?.bookUrl == book.bookUrl) { "书籍地址已被占用" }
         check(current == null || current.isNotShelf || current.bookUrl == book.bookUrl) { "书架已有其他来源的同名书籍" }
         check(action != DetailWrite.Preview || current == null || current.isNotShelf) { "书籍已加入书架，请重新打开" }
-        val saved = book.copy(type = detailType(book.type, action))
+        val mask = selection?.confirm() ?: current?.group ?: book.group
+        val saved = book.copy(type = detailType(book.type, action), group = mask)
         if (saved.order == 0) saved.order = dao.minOrder - 1
         if (current != null) {
             saved.durChapterIndex = current.durChapterIndex

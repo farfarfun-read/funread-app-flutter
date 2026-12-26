@@ -8,23 +8,22 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.preference.ListPreference
 import androidx.preference.Preference
+import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import kotlinx.coroutines.launch
 import com.farfarfun.funread.base.BasePrefDialogFragment
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.SpeechEngines
+import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.help.IntentHelp
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.prefs.SwitchPreference
 import com.farfarfun.funread.lib.prefs.fragment.PreferenceFragment
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.service.BaseReadAloudService
-import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.StringUtils
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setEdgeEffectColor
 import com.farfarfun.funread.utils.setLayout
@@ -66,17 +65,9 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         SpeakEngineDialog.CallBack,
         SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private var engines = emptyList<HttpTTS>()
         private val speakEngineSummary: String
-            get() {
-                val ttsEngine = ReadAloud.ttsEngine
-                    ?: return getString(R.string.system_tts)
-                if (StringUtils.isNumeric(ttsEngine)) {
-                    return appDb.httpTTSDao.getName(ttsEngine.toLong())
-                        ?: getString(R.string.system_tts)
-                }
-                return GSON.fromJsonObject<SelectItem<String>>(ttsEngine).getOrNull()?.title
-                    ?: getString(R.string.system_tts)
-            }
+            get() = SpeechEngines.summary(ReadAloud.ttsEngine, engines, getString(R.string.system_tts))
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             addPreferencesFromResource(R.xml.pref_config_aloud)
@@ -89,11 +80,18 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
             listView.setEdgeEffectColor(primaryColor)
+            viewLifecycleOwner.lifecycleScope.launch {
+                SpeechEngines.rows().collect {
+                    engines = it
+                    upSpeakEngineSummary()
+                }
+            }
         }
 
         override fun onResume() {
             super.onResume()
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+            upSpeakEngineSummary()
         }
 
         override fun onPause() {
@@ -114,6 +112,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             key: String?
         ) {
             when (key) {
+                PreferKey.ttsEngine -> upSpeakEngineSummary()
                 PreferKey.readAloudByPage, PreferKey.streamReadAloudAudio -> {
                     if (BaseReadAloudService.isRun) {
                         postEvent(EventBus.MEDIA_BUTTON, false)

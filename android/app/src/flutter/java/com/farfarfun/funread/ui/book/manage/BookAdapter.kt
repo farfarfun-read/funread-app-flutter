@@ -1,6 +1,7 @@
 package com.farfarfun.funread.ui.book.manage
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.inShelfMask
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
@@ -64,7 +65,7 @@ class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menag
         "author" to row.author,
         "openTitle" to AppConfig.openBookInfoByClickTitle,
         "origin" to if (row.isLocal) getString(R.string.local_book) else row.originName,
-        "groups" to host.groupList.filter { it.groupId > 0 && it.groupId and row.group > 0 }
+        "groups" to host.groupList.filter { it.inShelfMask(row.group) }
             .joinToString(",") { it.groupName },
         "drag" to manual
     )

@@ -390,11 +390,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final contentBorder = BorderSide(color: night ? const Color(0xff2b313d) : Colors.black.withValues(alpha: .08));
     BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
       color: Color(colors[theme]),
-      border: kind == 'content' ? Border.symmetric(vertical: contentBorder) : null,
+      border: kind == 'content' && !mobile ? Border.symmetric(vertical: contentBorder) : null,
       image: theme == 4 ? null : DecorationImage(
         image: AssetImage('textures/${kind}_$theme.png'),
         // CSS repeats the 50px paper under the border, starting at the padding edge.
-        alignment: kind == 'content' ? Alignment(-1 + 2 / ((mobile ? screen : width + 2) - 50), -1) : Alignment.topLeft,
+        alignment: kind == 'content' && !mobile ? Alignment(-1 + 2 / (width + 2 - 50), -1) : Alignment.topLeft,
         fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
     );
     final background = paper('body', [0xffebe5d8, 0xffe8dec4, 0xffd8e7d6, 0xffd8e6ec, 0xffebcece, 0xffdcdde0, 0xff111318]);
@@ -443,7 +443,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         for (final step in [-1, 1]) TextButton(onPressed: () => turn(step),
-          style: TextButton.styleFrom(minimumSize: const Size(92, 67),
+          style: TextButton.styleFrom(minimumSize: const Size(92, 67), visualDensity: VisualDensity.standard,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
           child: Row(spacing: 6, children: [
             if (step < 0) glyph(58920),
@@ -459,7 +459,9 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
       offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
       child: AnimatedOpacity(opacity: showTools ? 1 : 0, duration: const Duration(milliseconds: 220),
-        child: Material(elevation: 4, child: Ink(decoration: popup, child: child)))));
+        child: DecoratedBox(decoration: BoxDecoration(boxShadow: [
+          BoxShadow(color: const Color(0x1f000000), blurRadius: 9.53, offset: Offset(0, top ? 2 : -2)),
+        ]), child: Material(type: MaterialType.transparency, child: Ink(decoration: popup, child: child))))));
     return PopScope(canPop: !temporary, onPopInvokedWithResult: (popped, _) {
       if (popped) {
         if (!leaving) save();
@@ -482,7 +484,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
                       event.timeStamp - start.timeStamp < const Duration(milliseconds: 500)) {
                     setState(() => showTools = !showTools);
                   }
-                }, child: content)),
+                }, child: Container(decoration: BoxDecoration(border: Border.all(color: contentBorder.color)), child: content))),
               Positioned(left: 0, right: 0, top: 0, child: bar(tools, true)),
               Positioned(left: 0, right: 0, bottom: 0, child: bar(arrows, false)),
             ])

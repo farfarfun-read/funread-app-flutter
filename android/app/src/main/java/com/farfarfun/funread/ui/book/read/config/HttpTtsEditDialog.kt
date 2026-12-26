@@ -41,27 +41,35 @@ class HttpTtsEditDialog() : HttpTtsForm(),
         super.onFragmentCreated(view, savedInstanceState)
         toolbar.setBackgroundColor(primaryColor)
         viewModel.initData(arguments) {
-            initView(httpTTS = it)
+            if (this.view === view) initView(httpTTS = it)
         }
         initMenu()
     }
 
-    fun initMenu() {
+    override fun onDestroyView() {
+        viewModel.cancelLoad()
+        super.onDestroyView()
+    }
+
+    private fun initMenu() {
         toolbar.inflateMenu(R.menu.speak_engine_edit)
         toolbar.menu.applyTint(requireContext())
         toolbar.setOnMenuItemClickListener(this)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
+        if (!viewModel.ready) return true
+        val current = view ?: return true
         when (item?.itemId) {
             R.id.menu_save -> viewModel.save(dataFromView()) {
-                toastOnUi("保存成功")
+                if (view === current) toastOnUi("保存成功")
             }
             R.id.menu_login -> dataFromView().let { httpTts ->
                 if (httpTts.loginUrl.isNullOrBlank()) {
                     toastOnUi("登录url不能为空")
                 } else {
                     viewModel.save(httpTts) {
+                        if (view !== current) return@save
                         startActivity<SourceLoginActivity> {
                             putExtra("type", "httpTts")
                             putExtra("key", httpTts.id.toString())
@@ -80,7 +88,7 @@ class HttpTtsEditDialog() : HttpTtsForm(),
                 context?.sendToClip(GSON.toJson(it))
             }
             R.id.menu_paste_source -> viewModel.importFromClip {
-                initView(it)
+                if (view === current) initView(it)
             }
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             R.id.menu_help -> showHelp("httpTTSHelp")
@@ -88,5 +96,5 @@ class HttpTtsEditDialog() : HttpTtsForm(),
         return true
     }
 
-    private fun dataFromView() = formData(viewModel.id ?: System.currentTimeMillis())
+    private fun dataFromView() = viewModel.draft(formData(viewModel.id))
 }

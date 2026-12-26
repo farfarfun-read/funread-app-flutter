@@ -3,6 +3,7 @@ package com.farfarfun.funread.help.config
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.AtomicFile
 import android.util.DisplayMetrics
 import androidx.annotation.Keep
 import androidx.appcompat.app.AppCompatDelegate
@@ -100,45 +101,52 @@ object ThemeConfig {
     }
 
     fun upConfig() {
-        getConfigs()?.forEach { config ->
-            addConfig(config)
+        val valid = getConfigs()?.filter(::validateConfig).orEmpty()
+        if (valid.isNotEmpty()) importConfigs(valid)
+    }
+
+    private fun persist(configs: List<Config>) {
+        val file = AtomicFile(File(configFilePath))
+        val output = file.startWrite()
+        try {
+            output.write(GSON.toJson(configs).toByteArray())
+            file.finishWrite(output)
+        } catch (error: Throwable) {
+            file.failWrite(output)
+            throw error
         }
     }
 
-    fun save() {
-        val json = GSON.toJson(configList)
-        FileUtils.delete(configFilePath)
-        FileUtils.createFileIfNotExist(configFilePath).writeText(json)
-    }
-
+    @Synchronized
     fun delConfig(index: Int) {
+        val next = ArrayList(configList)
+        next.removeAt(index)
+        persist(next)
         configList.removeAt(index)
-        save()
     }
 
     fun addConfig(json: String): Boolean {
-        GSON.fromJsonObject<Config>(json.trim { it < ' ' }).getOrNull()
-            ?.let {
-                if (validateConfig(it)) {
-                    addConfig(it)
-                    return true
-                }
-            }
-        return false
+        val config = GSON.fromJsonObject<Config>(json.trim()).getOrNull() ?: return false
+        if (!validateConfig(config)) return false
+        addConfig(config)
+        return true
     }
 
     fun addConfig(newConfig: Config) {
-        if (!validateConfig(newConfig)) {
-            return
+        if (validateConfig(newConfig)) importConfigs(listOf(newConfig))
+    }
+
+    @Synchronized
+    internal fun importConfigs(configs: List<Config>) {
+        val next = ArrayList(configList)
+        for (config in configs) {
+            require(validateConfig(config)) { "主题颜色格式不对" }
+            val index = next.indexOfFirst { it.themeName == config.themeName }
+            if (index < 0) next.add(config) else next[index] = config
         }
-        configList.forEachIndexed { index, config ->
-            if (newConfig.themeName == config.themeName) {
-                configList[index] = newConfig
-                return
-            }
-        }
-        configList.add(newConfig)
-        save()
+        persist(next)
+        configList.clear()
+        configList.addAll(next)
     }
 
     private fun validateConfig(config: Config): Boolean {
@@ -155,9 +163,9 @@ object ThemeConfig {
 
     private fun getConfigs(): List<Config>? {
         val configFile = File(configFilePath)
-        if (configFile.exists()) {
+        if (configFile.exists() || File("$configFilePath.bak").exists()) {
             kotlin.runCatching {
-                val json = configFile.readText()
+                val json = AtomicFile(configFile).openRead().bufferedReader().use { it.readText() }
                 return GSON.fromJsonArray<Config>(json).getOrThrow()
             }.onFailure {
                 it.printOnDebug()

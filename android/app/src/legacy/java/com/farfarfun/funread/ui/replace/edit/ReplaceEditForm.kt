@@ -8,6 +8,8 @@ import com.farfarfun.funread.databinding.ActivityReplaceEditBinding
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import com.farfarfun.funread.ui.widget.keyboard.installKeyboard
 import com.farfarfun.funread.utils.showHelp
+import com.farfarfun.funread.utils.toastOnUi
+import com.farfarfun.funread.R
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 abstract class ReplaceEditForm : VMBaseActivity<ActivityReplaceEditBinding, ReplaceEditViewModel>(),
@@ -21,7 +23,15 @@ abstract class ReplaceEditForm : VMBaseActivity<ActivityReplaceEditBinding, Repl
         binding.ivHelp.setOnClickListener { showHelp("regexHelp") }
     }
 
-    protected fun requestDraft(save: Boolean) = submit(getReplaceRule(), save)
+    protected fun requestDraft(save: Boolean) {
+        val original = viewModel.replaceRule ?: return
+        val timeout = binding.etTimeout.text.toString().ifEmpty { "3000" }.toLongOrNull()
+        if (timeout == null) {
+            toastOnUi(getString(R.string.timeout_millisecond))
+            return
+        }
+        submit(getReplaceRule(original.copy(timeoutMillisecond = timeout)), save)
+    }
 
     protected fun upReplaceView(replaceRule: ReplaceRule) = binding.run {
         etName.setText(replaceRule.name)
@@ -36,8 +46,7 @@ abstract class ReplaceEditForm : VMBaseActivity<ActivityReplaceEditBinding, Repl
         etTimeout.setText(replaceRule.timeoutMillisecond.toString())
     }
 
-    private fun getReplaceRule(): ReplaceRule = binding.run {
-        val replaceRule: ReplaceRule = viewModel.replaceRule ?: ReplaceRule()
+    private fun getReplaceRule(replaceRule: ReplaceRule): ReplaceRule = binding.run {
         replaceRule.name = etName.text.toString()
         replaceRule.group = etGroup.text.toString()
         replaceRule.pattern = etReplaceRule.text.toString()
@@ -47,7 +56,6 @@ abstract class ReplaceEditForm : VMBaseActivity<ActivityReplaceEditBinding, Repl
         replaceRule.scopeContent = cbScopeContent.isChecked
         replaceRule.scope = etScope.text.toString()
         replaceRule.excludeScope = etExcludeScope.text.toString()
-        replaceRule.timeoutMillisecond = etTimeout.text.toString().ifEmpty { "3000" }.toLong()
         return replaceRule
     }
 

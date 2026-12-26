@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 import com.jayway.jsonpath.DocumentContext
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.jsonPath
+import com.farfarfun.funread.utils.readBool
 import com.farfarfun.funread.utils.readLong
 import com.farfarfun.funread.utils.readString
 
@@ -55,6 +56,8 @@ data class HttpTTS(
                     loginUrl = doc.readString("$.loginUrl"),
                     loginUi = if (loginUi is List<*>) GSON.toJson(loginUi) else loginUi?.toString(),
                     header = doc.readString("$.header"),
+                    jsLib = doc.readString("$.jsLib"),
+                    enabledCookieJar = doc.readBool("$.enabledCookieJar") ?: false,
                     loginCheckJs = doc.readString("$.loginCheckJs"),
                     lastUpdateTime = doc.readLong("$.lastUpdateTime") ?: System.currentTimeMillis()
                 )

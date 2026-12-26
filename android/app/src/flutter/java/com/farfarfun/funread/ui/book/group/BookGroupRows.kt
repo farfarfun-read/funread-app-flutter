@@ -28,7 +28,7 @@ class BookGroupRows : RuleListPane<BookGroup>(toc = false, picker = true) {
     )
 
     override fun reorder(changes: Map<BookGroup, Int>) {
-        host.viewModel.upGroup(*changes.map { (group, order) -> group.copy(order = order) }.toTypedArray())
+        host.viewModel.reorder(changes)
     }
 
     override fun action(row: BookGroup, call: MethodCall) {

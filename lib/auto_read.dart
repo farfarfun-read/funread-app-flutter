@@ -57,7 +57,7 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
       if (!mounted) return;
       setState(() {
         _config = config;
-        _speed = config['speed'];
+        _speed = widget.aloud ? (config['speed'] as int).clamp(0, 45) : config['speed'];
         _failed = false;
       });
     } on PlatformException {
@@ -96,8 +96,8 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
         tooltip: labels[action], padding: EdgeInsets.zero, iconSize: 30,
         icon: ImageIcon(MemoryImage(config['icons'][action]), color: fg, size: 30),
         onPressed: !enabled ? null : () {
-          if (action == 'reduce') setState(() => _speed--);
-          if (action == 'add') setState(() => _speed++);
+          if (action == 'reduce') setState(() => _speed = (_speed - 1).clamp(0, 45));
+          if (action == 'add') setState(() => _speed = (_speed + 1).clamp(0, 45));
           _send(action, action == 'saveTimer' ? _timer : null);
         },
       ),
@@ -154,7 +154,7 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
           ]),
         )),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Row(children: [
-          button('reduce', enabled: !_follow),
+          button('reduce', enabled: !_follow && _speed > 0),
           Expanded(child: SizedBox(height: 30, child: Slider(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             value: _speed.clamp(0, 45).toDouble(), max: 45, divisions: 45, activeColor: accent,
@@ -162,7 +162,7 @@ class _AutoReadPanelState extends State<AutoReadPanel> {
             onChanged: _follow ? null : (v) => setState(() => _speed = v.round()),
             onChangeEnd: _follow ? null : (v) => _send('speed', v.round()),
           ))),
-          button('add', enabled: !_follow),
+          button('add', enabled: !_follow && _speed < 45),
         ])),
       ]),
     );

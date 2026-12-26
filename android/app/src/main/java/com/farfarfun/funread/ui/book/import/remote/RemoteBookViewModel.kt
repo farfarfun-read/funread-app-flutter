@@ -2,67 +2,38 @@ package com.farfarfun.funread.ui.book.import.remote
 
 import android.app.Application
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
+import com.farfarfun.funread.api.ImportRows
+import com.farfarfun.funread.api.ImportServer
+import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.api.importRemoteFile
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.webdav.Authorization
 import com.farfarfun.funread.model.remote.RemoteBook
-import com.farfarfun.funread.model.remote.RemoteBookWebDav
 import com.farfarfun.funread.utils.fileOrder
 import com.farfarfun.funread.utils.toastOnUi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import java.util.Collections
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RemoteBookViewModel(application: Application) : BaseViewModel(application) {
-    var sortKey = RemoteBookSort.Default
-    var sortAscending = false
+    @Volatile var sortKey = RemoteBookSort.Default
+    @Volatile var sortAscending = false
     val dirList = arrayListOf<RemoteBook>()
     val permissionDenialLiveData = MutableLiveData<Int>()
+    val loading = MutableLiveData(false)
+    private val listing = SourceRequests()
+    private var fetching = false
+    private var writing: Job? = null
+    private var directory = 0L
+    private var server: ImportServer? = null
+    val isDefaultWebdav get() = server?.isDefault == true
 
-    @Volatile private var query: String? = null
-    var dataCallback: DataCallback? = null
-
-    val dataFlow = callbackFlow<List<RemoteBook>> {
-
-        val list = Collections.synchronizedList(ArrayList<RemoteBook>())
-
-        dataCallback = object : DataCallback {
-
-            override fun setItems(remoteFiles: List<RemoteBook>) {
-                list.clear()
-                list.addAll(remoteFiles)
-                trySend(list)
-            }
-
-            override fun addItems(remoteFiles: List<RemoteBook>) {
-                list.addAll(remoteFiles)
-                trySend(list)
-            }
-
-            override fun clear() {
-                list.clear()
-                trySend(emptyList())
-            }
-
-            override fun upAdapter() {
-                trySend(list)
-            }
-        }
-
-        awaitClose {
-            dataCallback = null
-        }
-    }.map { list ->
+    private val rows = ImportRows<RemoteBook> { list, query ->
         val byName = sortKey == RemoteBookSort.Name
-        list.toList().fileOrder(
+        list.fileOrder(
             directory = { it.isDir },
             key = { if (byName) 0L else it.lastModify },
             descending = !sortAscending,
@@ -70,81 +41,102 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
             query = query,
             sortByName = byName
         )
-    }.flowOn(Dispatchers.IO)
+    }
+    val dataFlow = rows.data
 
-    private var remoteBookWebDav: RemoteBookWebDav? = null
-    var isDefaultWebdav = false
+    interface DataCallback {
+        fun setItems(remoteFiles: List<RemoteBook>)
+    }
+
+    var dataCallback: DataCallback? = null
+        private set
+
+    private fun beginListing() {
+        directory++
+        rows.replace(emptyList())
+        dataCallback = object : DataCallback {
+            override fun setItems(remoteFiles: List<RemoteBook>) {
+                if (dataCallback === this) rows.replace(remoteFiles)
+            }
+        }
+        fetching = true
+        loading.value = true
+    }
+
+    private fun finishListing() {
+        fetching = false
+        loading.value = writing?.isActive == true
+    }
 
     fun initData(onSuccess: () -> Unit) {
-        execute {
-            isDefaultWebdav = false
-            appDb.serverDao.get(AppConfig.remoteServerId)?.getWebDavConfig()?.let {
-                val authorization = Authorization(it)
-                remoteBookWebDav = RemoteBookWebDav(it.url, authorization, AppConfig.remoteServerId)
-                return@execute
+        val previous = server
+        server = null
+        beginListing()
+        listing.start(viewModelScope, { ImportServer.open() }) { result ->
+            finishListing()
+            result.onSuccess {
+                if (!it.sameRoot(previous)) dirList.clear()
+                server = it
+                onSuccess()
+            }.onFailure {
+                dirList.clear()
+                context.toastOnUi("初始化webDav出错:${it.localizedMessage}")
             }
-            isDefaultWebdav = true
-            remoteBookWebDav = AppWebDav.defaultBookWebDav
-                ?: throw NoStackTraceException("webDav没有配置")
-        }.onError {
-            context.toastOnUi("初始化webDav出错:${it.localizedMessage}")
-        }.onSuccess {
-            onSuccess.invoke()
         }
     }
 
-    fun loadRemoteBookList(path: String?, loadCallback: (loading: Boolean) -> Unit) {
-        executeLazy {
-            val bookWebDav = remoteBookWebDav
-                ?: throw NoStackTraceException("没有配置webDav")
-            dataCallback?.clear()
-            val url = path ?: bookWebDav.rootBookUrl
-            val bookList = bookWebDav.getRemoteBookList(url)
-            dataCallback?.setItems(bookList)
-        }.onError {
-            AppLog.put("获取webDav书籍出错\n${it.localizedMessage}", it)
-            context.toastOnUi("获取webDav书籍出错\n${it.localizedMessage}")
-        }.onStart {
-            loadCallback.invoke(true)
-        }.onFinally {
-            loadCallback.invoke(false)
-        }.start()
+    fun loadRemoteBookList(path: String?) {
+        val selected = server ?: return
+        beginListing()
+        val callback = dataCallback
+        listing.start(viewModelScope, { selected.files(path) }) { result ->
+            finishListing()
+            result.onSuccess { callback?.setItems(it) }.onFailure {
+                AppLog.put("获取webDav书籍出错\n${it.localizedMessage}", it)
+                context.toastOnUi("获取webDav书籍出错\n${it.localizedMessage}")
+            }
+        }
     }
 
-    fun addToBookshelf(remoteBooks: Set<RemoteBook>, done: (Set<RemoteBook>) -> Unit) {
+    fun addToBookshelf(remoteBooks: Set<RemoteBook>, replace: Boolean = false, done: (Set<RemoteBook>) -> Unit) {
+        val selected = server ?: return
+        if (writing?.isActive == true || remoteBooks.isEmpty()) return
+        if (remoteBooks.any { file -> rows.rows.none { it === file } }) return
+        val before = directory
+        val storage = AppConfig.defaultBookTreeUri
         val completed = mutableSetOf<RemoteBook>()
-        val server = remoteBookWebDav
-        executeLazy {
-            val bookWebDav = server ?: throw NoStackTraceException("没有配置webDav")
-            for (file in remoteBooks) {
-                bookWebDav.importRemoteFile(file)
-                completed.add(file)
+        loading.value = true
+        writing = viewModelScope.launch {
+            try {
+                withContext(IO) {
+                    var failure: Exception? = null
+                    for (file in remoteBooks) {
+                        ensureActive()
+                        try {
+                            selected.addFile(file, replace, storage)
+                            completed.add(file)
+                        } catch (error: Exception) {
+                            ensureActive()
+                            if (error is SecurityException) throw error
+                            if (failure == null) failure = error
+                        }
+                    }
+                    failure?.let { throw it }
+                }
+            } catch (error: Exception) {
+                ensureActive()
+                AppLog.put("导入出错\n${error.localizedMessage}", error)
+                if (before == directory) {
+                    context.toastOnUi("导入出错\n${error.localizedMessage}")
+                    if (error is SecurityException) permissionDenialLiveData.value = 1
+                }
+            } finally {
+                loading.value = fetching
             }
-        }.onError {
-            AppLog.put("导入出错\n${it.localizedMessage}", it)
-            context.toastOnUi("导入出错\n${it.localizedMessage}")
-            if (it is SecurityException) {
-                permissionDenialLiveData.postValue(1)
-            }
-        }.onFinally {
-            done(completed)
-        }.start()
+            if (before == directory) done(completed)
+        }
     }
 
-    fun updateCallBackFlow(filterKey: String?) {
-        query = filterKey
-        dataCallback?.upAdapter()
-    }
-
-    interface DataCallback {
-
-        fun setItems(remoteFiles: List<RemoteBook>)
-
-        fun addItems(remoteFiles: List<RemoteBook>)
-
-        fun clear()
-
-        fun upAdapter()
-
-    }
+    fun refresh() = rows.filter()
+    fun updateCallBackFlow(filterKey: String?) = rows.filter(filterKey)
 }

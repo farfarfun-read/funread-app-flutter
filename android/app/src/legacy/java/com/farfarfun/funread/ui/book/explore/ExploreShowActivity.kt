@@ -30,10 +30,10 @@ class ExploreShowActivity : VMBaseActivity<ActivityExploreShowBinding, ExploreSh
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.titleBar.title = intent.getStringExtra("exploreName")
         initRecyclerView()
-        viewModel.booksData.observe(this) { upData(it) }
         viewModel.initData(intent)
-        viewModel.errorLiveData.observe(this) {
-            loadMoreView.error(it)
+        viewModel.page.observe(this) { page ->
+            page ?: return@observe
+            if (page.error == null) upData(page.books) else loadMoreView.error(page.error)
         }
         viewModel.upAdapterLiveData.observe(this) {
             adapter.notifyItemRangeChanged(0, adapter.itemCount, bundleOf(it to null))

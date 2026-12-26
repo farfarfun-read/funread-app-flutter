@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
@@ -25,12 +26,7 @@ import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isUri
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.putPrefInt
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.Dispatchers.Main
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -43,7 +39,8 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     override val viewModel by viewModels<ImportBookViewModel>()
     private lateinit var adapter: ImportBookAdapter
-    private var scanDocJob: Job? = null
+    private val rootRequest = SourceRequests()
+    private var rootRevision = 0
 
     private val selectFolder = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -122,17 +119,22 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initData() {
-        viewModel.dataFlowStart = {
-            initRootDoc()
-        }
+        viewModel.loading.observe(this) { showLoading(it) }
         lifecycleScope.launch {
-            viewModel.dataFlow.conflate().collect { docs ->
-                adapter.setItems(docs)
-            }
+            viewModel.dataFlow.collect { docs -> adapter.setItems(docs) }
         }
+        initRootDoc()
     }
 
     private fun initRootDoc(changedFolder: Boolean = false) {
+        rootRevision++
+        rootRequest.cancel()
+        if (changedFolder) {
+            viewModel.clearFolder()
+            adapter.selected.clear()
+            adapter.clearItems()
+            showPath("", false)
+        }
         if (viewModel.rootDoc != null && !changedFolder) {
             upPath()
         } else {
@@ -155,28 +157,28 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initRootPath(rootUri: Uri) {
-        kotlin.runCatching {
-            val doc = DocumentFile.fromTreeUri(this, rootUri)
-            if (doc == null || doc.name.isNullOrEmpty() || !doc.isDirectory) {
+        rootRequest.start(lifecycleScope, {
+            val doc = checkNotNull(DocumentFile.fromTreeUri(this, rootUri))
+            FileDoc.fromDocumentFile(doc).also { check(it.isDir && it.name.isNotEmpty()) }
+        }) { result ->
+            result.onSuccess {
+                viewModel.rootDoc = it
+                upPath()
+            }.onFailure {
                 showEmpty(true)
                 selectFolder.launch()
-            } else {
-                viewModel.subDocs.clear()
-                viewModel.rootDoc = FileDoc.fromDocumentFile(doc)
-                upPath()
             }
-        }.onFailure {
-            showEmpty(true)
-            selectFolder.launch()
         }
     }
 
     private fun initRootPath(path: String) {
+        val revision = rootRevision
         showEmpty(true)
         PermissionsCompat.Builder()
             .addPermissions(*Permissions.Group.STORAGE)
             .rationale(R.string.tip_perm_request_storage)
             .onGranted {
+                if (revision != rootRevision || isFinishing || isDestroyed) return@onGranted
                 kotlin.runCatching {
                     val file = File(path)
                     if (!file.isDirectory) {
@@ -198,16 +200,12 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     private fun upSort(sort: Int) {
         viewModel.sort = sort
         putPrefInt(PreferKey.localBookImportSort, sort)
-        if (scanDocJob?.isActive != true) {
-            viewModel.dataCallback?.upAdapter()
-        }
+        viewModel.refresh()
     }
 
     @Synchronized
     private fun upPath() {
         viewModel.rootDoc?.let {
-            scanDocJob?.cancel()
-            showLoading(false)
             upDocs(it)
         }
     }
@@ -231,16 +229,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
      */
     private fun scanFolder() {
         viewModel.rootDoc?.let { doc ->
+            adapter.selected.clear()
             adapter.clearItems()
             val lastDoc = viewModel.subDocs.lastOrNull() ?: doc
-            showLoading(true)
-            scanDocJob?.cancel()
-            scanDocJob = lifecycleScope.launch(IO) {
-                viewModel.scanDoc(lastDoc)
-                withContext(Main) {
-                    showLoading(false)
-                }
-            }
+            viewModel.loadDoc(lastDoc, scan = true)
         }
     }
 

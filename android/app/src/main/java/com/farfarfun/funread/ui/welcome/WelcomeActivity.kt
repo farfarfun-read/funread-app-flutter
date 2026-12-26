@@ -8,7 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Theme
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.readerBook
 import com.farfarfun.funread.databinding.ActivityWelcomeBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
@@ -86,7 +86,7 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
         lifecycleScope.launch {
             val openLastRead = if (getPrefBoolean(PreferKey.defaultToRead)) {
                 withContext(Dispatchers.IO) {
-                    appDb.bookDao.lastReadBook != null
+                    readerBook(null) != null
                 }
             } else {
                 false

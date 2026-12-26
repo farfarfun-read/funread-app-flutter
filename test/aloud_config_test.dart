@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ void main() {
     const id = '4611686018427387904';
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
+    final delayed = Completer<void>();
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -20,12 +22,16 @@ void main() {
           'labels': {'edit': 'Edit', 'delete': 'Delete'}, 'edit': pixel, 'delete': pixel,
           'items': [
             {'id': 'sys:', 'title': '系统默认', 'checked': calls.isEmpty},
-            {'id': '-8', 'title': 'Voice', 'checked': false},
-            {'id': id, 'title': 'Voice', 'checked': calls.isNotEmpty},
+            {'id': '-8', 'version': '3', 'title': 'Voice', 'checked': false},
+            {'id': id, 'version': '7', 'title': 'Voice', 'checked': calls.isNotEmpty},
           ],
         };
       }
       calls.add(call);
+      if (calls.length == 1) {
+        await delayed.future;
+        throw PlatformException(code: 'stale');
+      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -46,12 +52,20 @@ void main() {
     await messenger.handlePlatformMessage(channel.name,
       channel.codec.encodeMethodCall(const MethodCall('changed')), null);
     await tester.pumpAndSettle();
+    delayed.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('stale'), findsNothing);
     expect(tester.widget<RadioGroup<String>>(group).groupValue, id);
     await tester.tap(find.byTooltip('Edit').last);
     await tester.tap(find.byTooltip('Delete').first);
     await tester.tap(find.text('系统默认'));
     expect(calls.map((call) => call.method), ['select', 'edit', 'delete', 'select']);
-    expect(calls.map((call) => call.arguments), [id, id, '-8', 'sys:']);
+    expect(calls.map((call) => call.arguments), [
+      {'id': id, 'version': '7'},
+      {'id': id, 'version': '7'},
+      {'id': '-8', 'version': '3'},
+      'sys:',
+    ]);
   });
 
   testWidgets('audio focus gates pause on call and host refresh preserves switches', (tester) async {

@@ -9,7 +9,11 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.deleteSubscription
+import com.farfarfun.funread.api.reorderSubscriptions
+import com.farfarfun.funread.api.ruleSubscriptionChanges
+import com.farfarfun.funread.api.ruleSubscriptions
+import com.farfarfun.funread.api.saveSubscription
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.databinding.ActivityRuleSubBinding
 import com.farfarfun.funread.databinding.DialogRuleSubEditBinding
@@ -22,12 +26,12 @@ import com.farfarfun.funread.utils.applyNavigationBarPadding
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 规则订阅界面
@@ -51,8 +55,7 @@ class RuleSubActivity : BaseActivity<ActivityRuleSubBinding>(),
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_add -> {
-                val order = appDb.ruleSubDao.maxOrder + 1
-                editSubscription(RuleSub(customOrder = order))
+                edit(null)
             }
         }
         return super.onCompatOptionsItemSelected(item)
@@ -68,7 +71,7 @@ class RuleSubActivity : BaseActivity<ActivityRuleSubBinding>(),
 
     private fun initData() {
         lifecycleScope.launch {
-            appDb.ruleSubDao.flowAll().catch {
+            ruleSubscriptionChanges().catch {
                 AppLog.put("规则订阅界面获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect {
                 binding.tvEmptyMsg.isGone = it.isNotEmpty()
@@ -91,58 +94,51 @@ class RuleSubActivity : BaseActivity<ActivityRuleSubBinding>(),
         }
     }
 
-    override fun editSubscription(ruleSub: RuleSub) {
+    override fun editSubscription(ruleSub: RuleSub) = edit(ruleSub.copy())
+
+    private fun edit(before: RuleSub?) {
+        val ruleSub = before ?: RuleSub()
         alert(R.string.rule_subscription) {
             val alertBinding = DialogRuleSubEditBinding.inflate(layoutInflater).apply {
-                if (ruleSub.type !in 0..<spType.count) {
-                    ruleSub.type = 0
-                }
-                spType.setSelection(ruleSub.type)
+                spType.setSelection(ruleSub.type.takeIf { it in 0 until spType.count } ?: 0)
                 etName.setText(ruleSub.name)
                 etUrl.setText(ruleSub.url)
             }
             customView { alertBinding.root }
             okButton {
-                lifecycleScope.launch {
-                    ruleSub.type = alertBinding.spType.selectedItemPosition
-                    ruleSub.name = alertBinding.etName.text?.toString() ?: ""
-                    ruleSub.url = alertBinding.etUrl.text?.toString() ?: ""
-                    val rs = withContext(IO) {
-                        appDb.ruleSubDao.findByUrl(ruleSub.url)
-                    }
-                    if (rs != null && rs.id != ruleSub.id) {
-                        toastOnUi("${getString(R.string.url_already)}(${rs.name})")
-                        return@launch
-                    }
-                    withContext(IO) {
-                        appDb.ruleSubDao.insert(ruleSub)
-                    }
-                }
+                val type = alertBinding.spType.selectedItemPosition
+                val name = alertBinding.etName.text.toString()
+                val url = alertBinding.etUrl.text.toString()
+                write { saveSubscription(before, name, url, type) }
             }
             cancelButton()
         }
     }
 
-    override fun delSubscription(ruleSub: RuleSub) {
+    private fun write(block: () -> Unit) {
         lifecycleScope.launch(IO) {
-            appDb.ruleSubDao.delete(ruleSub)
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toastOnUi(e.localizedMessage.orEmpty())
+            }
         }
+    }
+
+    override fun delSubscription(ruleSub: RuleSub) {
+        write { deleteSubscription(ruleSub) }
     }
 
     override fun updateSourceSub(vararg ruleSub: RuleSub) {
-        lifecycleScope.launch(IO) {
-            appDb.ruleSubDao.update(*ruleSub)
-        }
+        val orders = ruleSub.associate { it.id to it.customOrder }
+        write { reorderSubscriptions(orders) }
     }
 
     override fun upOrder() {
-        lifecycleScope.launch(IO) {
-            val sourceSubs = appDb.ruleSubDao.all
-            for ((index: Int, ruleSub: RuleSub) in sourceSubs.withIndex()) {
-                ruleSub.customOrder = index + 1
-            }
-            appDb.ruleSubDao.update(*sourceSubs.toTypedArray())
+        write {
+            reorderSubscriptions(ruleSubscriptions().mapIndexed { index, row -> row.id to index + 1 }.toMap())
         }
     }
-
 }

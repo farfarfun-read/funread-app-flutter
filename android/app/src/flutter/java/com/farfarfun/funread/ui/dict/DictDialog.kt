@@ -10,7 +10,7 @@ import androidx.fragment.app.viewModels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.enabledDictionaries
 import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.utils.toastOnUi
@@ -48,19 +48,25 @@ class DictPanel : ReaderPane("dict") {
         val host = requireParentFragment() as DictDialog
         when (call.method) {
             "rules" -> {
-                rules = withContext(IO) { appDb.dictRuleDao.enabled }
+                rules = withContext(IO) { enabledDictionaries() }
                 return rules.map { it.name }
             }
             "search" -> {
-                val rule = rules[call.arguments as Int]
+                val rule = rules[requireNotNull(call.argument<Int>("index"))]
+                val current = requireNotNull(call.argument<Int>("request"))
                 val word = requireNotNull(host.requireArguments().getString("word"))
-                val current = ++request
+                request = current
+                links.clear()
                 model.dict(rule, word) { html ->
-                    if (isAdded && current == request) channel.invokeMethod("result", spans(html))
+                    if (isAdded && view != null && current == request) {
+                        channel.invokeMethod("result", mapOf("request" to current, "parts" to spans(html)))
+                    }
                 }
             }
             "height" -> host.resize(call.arguments as Int)
-            "link" -> links.getOrNull(call.arguments as Int)?.onClick(requireView())
+            "link" -> if (call.argument<Int>("request") == request) {
+                links.getOrNull(requireNotNull(call.argument<Int>("index")))?.onClick(requireView())
+            }
             else -> error("Unknown dictionary action")
         }
         return null

@@ -356,6 +356,20 @@ void main() {
         expect(find.text('校验成功'), findsOneWidget);
         await update('messages', {'a': null});
         expect(find.text('校验成功'), findsNothing);
+        final list = tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+        list.onReorderStart!(2);
+        await tester.tap(find.byTooltip('More').last);
+        await tester.pumpAndSettle();
+        final before = calls.length;
+        await update('rows', [
+          {'id': 'a', 'name': 'New', 'selected': false, 'enabled': false, 'manual': true},
+          {'id': 'b', 'name': 'Other', 'selected': false, 'enabled': true, 'manual': true},
+          {'id': 'rss', 'name': 'Changed', 'selected': false, 'enabled': true, 'manual': true},
+        ]);
+        list.onReorderItem!(2, 0);
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(calls, hasLength(before));
         return;
       }
       if (picker) {

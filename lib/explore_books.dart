@@ -19,6 +19,7 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
   Map? _config;
   List _books = [];
   String? _error;
+  int _request = 0;
   bool _loading = true;
   bool _end = false;
 
@@ -28,9 +29,11 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
     _scroll.addListener(_atEnd);
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      final data = call.arguments as Map;
+      if (data['request'] != _request || (!_loading && call.method != 'shelf')) return;
       switch (call.method) {
         case 'books':
-          final books = call.arguments as List;
+          final books = data['items'] as List;
           setState(() {
             _end = books.length == _books.length;
             _books = books;
@@ -39,14 +42,14 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
           });
           WidgetsBinding.instance.addPostFrameCallback((_) => _atEnd());
         case 'shelf':
-          final keys = (call.arguments as List).toSet();
+          final keys = (data['keys'] as List).toSet();
           setState(() {
             for (final book in _books) {
               book['inShelf'] = keys.contains(book['key']);
             }
           });
         case 'error':
-          _showFailure(call.arguments);
+          _showFailure(data['message']);
       }
     });
     _start();
@@ -60,13 +63,20 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
   }
 
   Future<void> _start() async {
+    final request = ++_request;
+    if (!_loading) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final config = await coverListConfig(_channel);
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() => _config = config);
-      await _channel.invokeMethod('ready');
+      await _channel.invokeMethod('ready', request);
     } on PlatformException catch (e) {
-      _showFailure(e.message ?? e.code);
+      if (request == _request && _loading) _showFailure(e.message ?? e.code);
     }
   }
 
@@ -87,6 +97,7 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
 
   Future<void> _more() async {
     if (_loading) return;
+    final before = _request;
     final error = _error;
     if (error != null && error.isNotEmpty) {
       final labels = _config!['labels'];
@@ -97,16 +108,17 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
           actions: [TextButton(onPressed: () => Navigator.pop(context, true), child: Text(labels['retry']))],
         ),
       );
-      if (!mounted || retry != true) return;
+      if (!mounted || retry != true || before != _request || _loading) return;
     }
+    final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      await _channel.invokeMethod('more');
+      await _channel.invokeMethod('more', request);
     } on PlatformException catch (e) {
-      _showFailure(e.message ?? e.code);
+      if (request == _request && _loading) _showFailure(e.message ?? e.code);
     }
   }
 

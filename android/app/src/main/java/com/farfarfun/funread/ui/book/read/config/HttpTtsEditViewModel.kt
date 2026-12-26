@@ -2,62 +2,70 @@ package com.farfarfun.funread.ui.book.read.config
 
 import android.app.Application
 import android.os.Bundle
-import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.HttpTTS
+import androidx.lifecycle.viewModelScope
+import com.farfarfun.funread.api.SourceRequests
+import com.farfarfun.funread.api.SpeechEngines
 import com.farfarfun.funread.api.importTtsDraft
-import com.farfarfun.funread.model.ReadAloud
+import com.farfarfun.funread.base.BaseViewModel
+import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.utils.getClipText
 import com.farfarfun.funread.utils.toastOnUi
 
 class HttpTtsEditViewModel(app: Application) : BaseViewModel(app) {
+    private val requests = SourceRequests()
+    private var original: HttpTTS? = null
+    private val newId = System.currentTimeMillis()
+    var ready = false
+        private set
+    private var saving = false
+    val id get() = original?.id ?: newId
 
-    var id: Long? = null
-
-    fun initData(arguments: Bundle?, success: (httpTTS: HttpTTS) -> Unit) {
-        execute {
-            if (id == null) {
-                val argumentId = arguments?.getLong("id")
-                if (argumentId != null && argumentId != 0L) {
-                    id = argumentId
-                    return@execute appDb.httpTTSDao.get(argumentId)
-                }
-            }
-            return@execute null
-        }.onSuccess {
-            it?.let {
-                success.invoke(it)
-            }
+    fun initData(arguments: Bundle?, display: (HttpTTS) -> Unit) {
+        if (ready) return // The restored form already holds any unsaved edits.
+        if (arguments?.containsKey("id") != true) {
+            ready = true
+            return
+        }
+        val key = arguments.getLong("id")
+        requests.start(viewModelScope, { SpeechEngines.open(key) }) { result ->
+            result.onSuccess {
+                original = it
+                ready = true
+                display(it)
+            }.onFailure { context.toastOnUi(it.localizedMessage) }
         }
     }
 
-    fun save(httpTTS: HttpTTS, success: (() -> Unit)? = null) {
-        id = httpTTS.id
-        execute {
-            appDb.httpTTSDao.insert(httpTTS)
-            if (ReadAloud.ttsEngine == httpTTS.id.toString()) ReadAloud.upReadAloudClass()
-        }.onSuccess {
-            success?.invoke()
-        }
-    }
+    fun draft(fields: HttpTTS) = SpeechEngines.draft(original, fields)
 
-    fun importFromClip(onSuccess: (httpTTS: HttpTTS) -> Unit) {
-        val text = context.getClipText()
-        if (text.isNullOrBlank()) {
-            context.toastOnUi("剪贴板为空")
-        } else {
-            importSource(text, onSuccess)
-        }
-    }
-
-    fun importSource(text: String, onSuccess: (httpTTS: HttpTTS) -> Unit) {
-        executeLazy {
-            importTtsDraft(text)
-        }.onSuccess {
-            onSuccess.invoke(it)
+    fun save(fields: HttpTTS, success: () -> Unit) {
+        if (!ready || saving || id != fields.id) return
+        requests.cancel()
+        saving = true
+        val base = original
+        executeLazy { SpeechEngines.save(base, fields) }.onSuccess {
+            original = it
+            success()
         }.onError {
             context.toastOnUi(it.localizedMessage)
-        }.start()
+        }.onFinally { saving = false }.start()
     }
 
+    fun importFromClip(display: (HttpTTS) -> Unit) {
+        val text = runCatching { context.getClipText() }.getOrElse {
+            context.toastOnUi(it.localizedMessage)
+            return
+        }
+        if (text.isNullOrBlank()) context.toastOnUi("剪贴板为空")
+        else importSource(text, display)
+    }
+
+    fun cancelLoad() = requests.cancel()
+
+    private fun importSource(text: String, display: (HttpTTS) -> Unit) {
+        if (!ready || saving) return
+        requests.start(viewModelScope, { importTtsDraft(text) }) { result ->
+            result.onSuccess(display).onFailure { context.toastOnUi(it.localizedMessage) }
+        }
+    }
 }

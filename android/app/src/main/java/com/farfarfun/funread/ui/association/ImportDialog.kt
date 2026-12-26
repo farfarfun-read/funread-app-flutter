@@ -1,80 +1,117 @@
 package com.farfarfun.funread.ui.association
 
-import android.app.Application
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
+import androidx.core.os.bundleOf
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.ImportOptions
+import com.farfarfun.funread.api.ImportRow
+import com.farfarfun.funread.api.RuleImports
 import com.farfarfun.funread.base.TextPrompt
-import com.farfarfun.funread.base.BaseDialogFragment
-import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
-import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.widget.dialog.CodeDialog
-import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.setLayout
+import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
-import com.farfarfun.funread.utils.visible
+import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-abstract class ImportViewModel<T, Local>(app: Application) : BaseViewModel(app) {
-    val errorLiveData = MutableLiveData<String>()
-    val successLiveData = MutableLiveData<Int>()
-    val allSources = arrayListOf<T>()
-    val checkSources = arrayListOf<Local?>()
-    val selectStatus = arrayListOf<Boolean>()
-    abstract fun importSource(text: String)
-    abstract fun importSelect(finally: () -> Unit)
+internal class ImportViewModel<T : Any, L : Any>(
+    private val rules: RuleImports<T, L>, source: String
+) : ViewModel() {
+    val changed = MutableLiveData<Int?>()
+    var rows = mutableListOf<ImportRow<T, L>>()
+        private set
+    var group = ""
+    var append = false
+    var busy = false
+        private set
+    var saved = false
+        private set
+    var error: String? = null
+        private set
+
+    init {
+        submit { rows = withContext(IO) { rules.load(source).toMutableList() } }
+    }
+
+    private fun submit(index: Int? = null, block: suspend () -> Unit) {
+        if (busy || saved) return
+        busy = true
+        error = null
+        changed.value = null
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = "ImportError:${e.localizedMessage}"
+            } finally {
+                busy = false
+                changed.value = index
+            }
+        }
+    }
+
+    fun edit(index: Int, code: String) {
+        val old = rows.getOrNull(index) ?: return
+        submit(index) { rows[index] = withContext(IO) { rules.edit(old, code) } }
+    }
+
+    fun save() {
+        if (rows.isEmpty()) return
+        val options = ImportOptions(group, append)
+        submit {
+            withContext(IO) { rules.save(rows, options) }
+            saved = true
+        }
+    }
+
+    fun select(state: String?) {
+        if (busy) return
+        val matching = if (state == null) rows else rows.filter { it.state == state }
+        val selected = !matching.all { it.selected }
+        matching.forEach { it.selected = selected }
+        changed.value = null
+    }
 }
 
-abstract class ImportDialog<T, Local>(private val title: Int) :
-    BaseDialogFragment(R.layout.dialog_recycler_view) {
-    protected abstract val viewModel: ImportViewModel<T, Local>
-    internal val binding by viewBinding(DialogRecyclerViewBinding::bind)
-    private lateinit var rows: ImportRows
-    internal val selected get() = viewModel.selectStatus
-    protected abstract fun name(item: T): String?
-    protected abstract fun updated(item: T, local: Local): Boolean
-    protected open fun initMenu() = Unit
-
-    protected fun editImportGroup(
-        item: MenuItem, groups: List<String>, cancel: Int = android.R.string.cancel,
-        save: (String, Boolean) -> Unit
-    ) {
-        TextPrompt(
-            R.string.diy_edit_source_group, getString(R.string.group_name),
-            options = groups, customGroup = true, cancel = cancel
-        ) { name, append ->
-            save(name, append)
-            item.title = if (name.isBlank()) getString(R.string.diy_source_group)
-            else (if (append) "+" else "") + getString(R.string.diy_edit_source_group_title, name)
-        }.show(this)
-    }
-
-    internal fun label(index: Int): Pair<String, String> {
-        val item = viewModel.allSources[index]
-        val local = viewModel.checkSources[index]
-        val state = when {
-            local == null -> "新增"
-            updated(item, local) -> "更新"
-            else -> "已有"
+abstract class ImportDialog<T : Any, L : Any> internal constructor(
+    internal val title: Int, internal val rules: RuleImports<T, L>
+) : ImportRows(), CodeDialog.Callback {
+    internal val model by viewModels<ImportViewModel<T, L>> {
+        viewModelFactory {
+            initializer { ImportViewModel(rules, requireArguments().getString("source").orEmpty()) }
         }
-        return name(item).orEmpty() to state
     }
 
-    internal fun open(index: Int) {
-        val source = viewModel.allSources[index]
-        showDialogFragment(CodeDialog(GSON.toJson(source), disableEdit = false, requestId = index.toString()))
+    protected fun initSource(source: String, finish: Boolean) {
+        arguments = bundleOf("source" to source, "finishOnDismiss" to finish)
     }
 
-    override fun onStart() {
-        super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    internal val book get() = title == R.string.import_book_source
+    internal val source get() = rules.sources != null
+    internal val groupLabel: String get() = if (model.group.isBlank()) getString(R.string.diy_source_group)
+        else (if (model.append) "+" else "") + getString(R.string.diy_edit_source_group_title, model.group)
+    internal val countLabel: String get() {
+        val size = model.rows.size
+        val count = model.rows.count { it.selected }
+        return getString(if (count == size) R.string.select_cancel_count else R.string.select_all_count, count, size)
     }
+    internal val message get() = model.error ?: if (!model.busy && model.rows.isEmpty()) getString(R.string.wrong_format) else null
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
@@ -82,55 +119,71 @@ abstract class ImportDialog<T, Local>(private val title: Int) :
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.setTitle(title)
-        binding.rotateLoading.visible()
-        initMenu()
-        rows = ImportRows.attach(this)
-        binding.tvCancel.visible()
-        binding.tvCancel.setOnClickListener { dismissAllowingStateLoss() }
-        binding.tvOk.visible()
-        binding.tvOk.setOnClickListener {
-            val waitDialog = WaitDialog(requireContext())
-            waitDialog.show()
-            viewModel.importSelect {
-                waitDialog.dismiss()
-                dismissAllowingStateLoss()
-            }
+        if (arguments?.getString("source").isNullOrEmpty()) {
+            dismissAllowingStateLoss()
+            return
         }
-        binding.tvFooterLeft.visible()
-        binding.tvFooterLeft.setOnClickListener {
-            selected.fill(!selected.all { it })
-            refresh()
+        super.onFragmentCreated(view, savedInstanceState)
+        model.changed.observe(viewLifecycleOwner) {
+            isCancelable = !model.busy || model.rows.isEmpty()
+            if (model.saved) dismissAllowingStateLoss() else render(it)
         }
-        viewModel.errorLiveData.observe(viewLifecycleOwner) {
-            binding.rotateLoading.gone()
-            binding.tvMsg.text = it
-            binding.tvMsg.visible()
-        }
-        viewModel.successLiveData.observe(viewLifecycleOwner) {
-            binding.rotateLoading.gone()
-            if (it > 0) {
-                refresh()
-            } else {
-                binding.tvMsg.setText(R.string.wrong_format)
-                binding.tvMsg.visible()
-            }
-        }
-        val source = arguments?.getString("source")
-        if (source.isNullOrEmpty()) dismiss()
-        else if (viewModel.successLiveData.value == null) viewModel.importSource(source)
     }
 
     internal fun toggle(index: Int) {
-        selected[index] = !selected[index]
-        refresh(index)
+        if (model.busy) return
+        val row = model.rows.getOrNull(index) ?: return
+        row.selected = !row.selected
+        render(index)
     }
 
-    protected fun refresh(index: Int? = null) {
-        val count = selected.count { it }
-        val label = if (count == selected.size) R.string.select_cancel_count else R.string.select_all_count
-        binding.tvFooterLeft.text = getString(label, count, viewModel.allSources.size)
-        rows.refresh(index)
+    internal fun open(index: Int) {
+        if (model.busy) return
+        val item = model.rows.getOrNull(index)?.item ?: return
+        showDialogFragment(CodeDialog(GSON.toJson(item), disableEdit = false, requestId = index.toString()))
+    }
+
+    override fun onCodeSave(code: String, requestId: String?) {
+        requestId?.toIntOrNull()?.let { model.edit(it, code) }
+    }
+
+    internal fun action(key: String) {
+        if (key == "cancel" && isCancelable) return dismissAllowingStateLoss()
+        if (model.busy) return
+        when (key) {
+            "ok" -> model.save()
+            "all" -> model.select(null)
+            "new" -> if (book) model.select("新增")
+            "updated" -> if (book) model.select("更新")
+            "group" -> editGroup()
+            "name" -> if (source) putPrefBoolean(PreferKey.importKeepName, !AppConfig.importKeepName)
+            "keepGroup" -> if (source) putPrefBoolean(PreferKey.importKeepGroup, !AppConfig.importKeepGroup)
+            "enabled" -> if (source) AppConfig.importKeepEnable = !AppConfig.importKeepEnable
+        }
+        if (key == "name" || key == "keepGroup" || key == "enabled") render(null)
+    }
+
+    private fun editGroup() {
+        val groups = rules.groups ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val choices = try {
+                withContext(IO) { groups() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toastOnUi(e.localizedMessage.orEmpty())
+                return@launch
+            }
+            if (model.busy || childFragmentManager.isStateSaved) return@launch
+            TextPrompt(
+                R.string.diy_edit_source_group, getString(R.string.group_name), model.group,
+                options = choices, customGroup = true,
+                cancel = if (source) android.R.string.cancel else R.string.no
+            ) { name, append ->
+                model.group = name
+                model.append = append
+                render(null)
+            }.show(this@ImportDialog)
+        }
     }
 }

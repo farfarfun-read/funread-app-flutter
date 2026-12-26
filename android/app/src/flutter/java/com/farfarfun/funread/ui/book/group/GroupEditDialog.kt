@@ -70,7 +70,7 @@ class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
                 "cover" -> host.chooseCover()
                 "cancel" -> host.dismiss()
                 "delete" -> host.deleteGroup()
-                "save" -> return host.save(requireNotNull(call.argument<String>("name")),
+                "save" -> return host.saveAndWait(requireNotNull(call.argument<String>("name")),
                     requireNotNull(call.argument<Int>("sort")), requireNotNull(call.argument<Boolean>("refresh")))
             }
             return null

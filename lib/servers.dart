@@ -15,13 +15,19 @@ class _ServersState extends State<ServersPanel> {
   Map? _config;
   List<Map> _rows = [];
   int? _selected;
+  int _revision = 0;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'rows') setState(() => _rows = List<Map>.from(call.arguments));
+      if (!mounted || call.method != 'rows' || call.arguments['revision'] <= _revision) return;
+      setState(() {
+        _revision = call.arguments['revision'];
+        _rows = List<Map>.from(call.arguments['items']);
+        if (!_rows.any((row) => row['id'] == _selected)) _selected = -1;
+      });
     });
     _load();
   }
@@ -54,6 +60,8 @@ class _ServersState extends State<ServersPanel> {
     if (config == null) return const SizedBox.shrink();
     String label(String key) => config['labels'][key];
     final text = Color(config['text']), accent = Color(config['accent']);
+    final revision = _revision;
+    Map target(int? id) => {'id': id, 'revision': revision};
     Future<void> remove(int id) async {
       final yes = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
         title: Text(label('prompt')), content: Text(label('confirm')),
@@ -62,10 +70,10 @@ class _ServersState extends State<ServersPanel> {
           TextButton(onPressed: () => Navigator.pop(context, true), child: Text(label('yes'))),
         ],
       ));
-      if (mounted && yes == true) await _channel.invokeMethod('delete', id);
+      if (mounted && yes == true && revision == _revision) await _channel.invokeMethod('delete', target(id));
     }
     Widget action(String key) => InkWell(
-      onTap: () => _channel.invokeMethod(key, key == 'ok' ? _selected : null),
+      onTap: () => _channel.invokeMethod(key, key == 'ok' ? target(_selected) : null),
       child: Padding(padding: const EdgeInsets.all(12), child: Text(label(key),
         style: TextStyle(color: key == 'cancel' ? Color(config['secondary']) : accent))),
     );
@@ -82,7 +90,7 @@ class _ServersState extends State<ServersPanel> {
         for (final key in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
           tooltip: label(key), padding: const EdgeInsets.all(6),
           icon: ImageIcon(MemoryImage(config[key]), color: text),
-          onPressed: () => key == 'delete' ? remove(id) : _channel.invokeMethod('edit', id),
+          onPressed: () => key == 'delete' ? remove(id) : _channel.invokeMethod('edit', target(id)),
         )),
       ]));
     }

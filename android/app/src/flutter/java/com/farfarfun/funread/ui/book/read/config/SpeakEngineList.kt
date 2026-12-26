@@ -5,16 +5,11 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.databinding.DialogRecyclerViewBinding
-import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.gone
-import com.farfarfun.funread.utils.isJsonObject
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
@@ -24,7 +19,9 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
     protected val binding by viewBinding(DialogRecyclerViewBinding::bind)
     protected val viewModel: SpeakEngineViewModel by viewModels()
     protected lateinit var adapter: Panel
-    protected var ttsEngine: String? = ReadAloud.ttsEngine
+    protected var ttsEngine: String?
+        get() = viewModel.selected
+        set(value) { viewModel.selected = value }
 
     protected abstract fun chooseHttp(httpTTS: HttpTTS)
 
@@ -44,18 +41,21 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
 
     class Panel : ReaderPane("speakEngines") {
         private val host get() = requireParentFragment() as SpeakEngineList
-        private val systems by lazy {
-            listOf(SelectItem("系统默认", "")) + host.viewModel.sysEngines.map { SelectItem(it.label, it.name) }
-        }
+        private val systems get() = host.viewModel.systems
+        private var revision = 0L
         private var engines = emptyList<HttpTTS>()
         private var ready = false
 
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("edit" to R.string.edit)
 
-        fun getItems() = engines
+        override fun onDestroyView() {
+            ready = false
+            super.onDestroyView()
+        }
 
         fun setItems(items: List<HttpTTS>) {
+            if (engines != items) revision++
             engines = items
             refresh()
         }
@@ -66,15 +66,12 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
 
         override fun settings(): Map<String, Any> {
             val selected = host.ttsEngine
-            val system = when {
-                selected == null -> ""
-                selected.isJsonObject() -> GSON.fromJsonObject<SelectItem<String>>(selected).getOrNull()?.value.orEmpty()
-                else -> null
-            }
+            val system = host.viewModel.selectedSystem
             val rows = systems.map {
                 mapOf("id" to "sys:${it.value}", "title" to it.title, "checked" to (system == it.value))
             } + engines.map {
-                mapOf("id" to it.id.toString(), "title" to it.name, "checked" to (selected == it.id.toString()))
+                mapOf("id" to it.id.toString(), "version" to revision.toString(),
+                    "title" to it.name, "checked" to (selected == it.id.toString()))
             }
             ready = true
             return mapOf("items" to rows,
@@ -83,18 +80,23 @@ abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_recycler_vie
         }
 
         override suspend fun handle(call: MethodCall): Any? {
-            val id = call.arguments as String
+            val id = when (val args = call.arguments) {
+                is String -> args
+                is Map<*, *> -> args["id"] as? String
+                else -> null
+            } ?: return null
             if (id.startsWith("sys:")) {
                 require(call.method == "select")
-                val system = systems.first { it.value == id.removePrefix("sys:") }
+                val system = systems.firstOrNull { it.value == id.removePrefix("sys:") } ?: return null
                 host.upTts(GSON.toJson(system))
                 return null
             }
+            if (call.arguments !is Map<*, *> || call.argument<String>("version") != revision.toString()) return null
             val engine = engines.firstOrNull { it.id.toString() == id } ?: return null
             when (call.method) {
                 "select" -> host.chooseHttp(engine)
                 "edit" -> host.showDialogFragment(HttpTtsEditDialog(engine.id))
-                "delete" -> appDb.httpTTSDao.delete(engine)
+                "delete" -> host.viewModel.delete(engine)
                 else -> error("Unknown speech engine action")
             }
             return null

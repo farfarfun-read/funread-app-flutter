@@ -654,12 +654,27 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         'debugHelp': '书源调试说明', 'httpTTSHelp': '在线朗读规则', 'webDavBookHelp': 'WebDav书籍简明使用教程',
         'webDavHelp': 'WebDav备份教程', 'regexr': '正则表达式在线验证工具',
       };
-      return ListView(children: [
-        for (final entry in links.entries) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-          onPressed: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
-            '_blank', 'noopener,noreferrer'), icon: const Icon(Icons.link), label: Text(entry.value))),
-        SelectableText('常用正则提示\n^\$()[]{}.?+*| 这些是 Java 正则特殊符号，匹配需转义\n'
-          '(?s) 前缀表示跨行解析\n(?m) 前缀表示逐行匹配\n(?i) 前缀表示忽略大小写', style: TextStyle(color: ink)),
+      const hints = {
+        r'^$()[]{}.?+*|': '这些是 Java 正则特殊符号，匹配需转义',
+        '(?s)': '前缀表示跨行解析', '(?m)': '前缀表示逐行匹配', '(?i)': '前缀表示忽略大小写',
+      };
+      return ListView(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6), children: [
+        for (final entry in links.entries) Padding(padding: const EdgeInsets.only(bottom: 8),
+          child: Align(alignment: Alignment.centerLeft, child: Semantics(link: true, child: InkWell(
+            onTap: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
+              '_blank', 'noopener,noreferrer'),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                Icon(WebIcons.link, size: 14, color: subtle),
+                Flexible(child: Text(entry.value, style: TextStyle(color: subtle, fontSize: 14, height: 20/14))),
+              ])))))),
+        Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
+            border: Border.all(color: night ? line : const Color(0xffebeef5)), borderRadius: BorderRadius.circular(10)),
+          child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+            Text('常用正则提示', style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600)),
+            for (final tip in hints.entries) Text('${tip.key} ${tip.value}', style: TextStyle(color: subtle, fontSize: 14)),
+          ]))),
       ]);
     }
     return TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,

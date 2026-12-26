@@ -28,6 +28,18 @@ internal fun setShelfGroups(urls: List<String>, chosen: Long, append: Boolean) {
     }
 }
 
+internal fun setShelfGroups(targets: List<Book>, selection: ShelfGroupSelection, append: Boolean) {
+    val dao = appDb.bookDao
+    appDb.runInTransaction {
+        val mask = selection.confirm()
+        for (target in targets) {
+            val current = dao.getBook(target.bookUrl)
+            check(current != null && current.sameSourceBook(target)) { "所选书籍已变更，请重新选择" }
+            dao.setGroups(current.bookUrl, assignGroups(current.group, mask, append))
+        }
+    }
+}
+
 internal fun setShelfOrder(changes: Map<String, Int>) {
     appDb.runInTransaction {
         changes.forEach { (url, order) -> appDb.bookDao.setOrder(url, order) }
@@ -57,6 +69,11 @@ internal fun Book.saveShelfCover(cover: String) {
 internal fun Book.saveShelfGroup(mask: Long) {
     setShelfGroups(listOf(bookUrl), mask, append = false)
     updateActive { it.group = mask }
+}
+
+internal fun Book.saveShelfGroup(selection: ShelfGroupSelection) {
+    setShelfGroups(listOf(this), selection, append = false)
+    updateActive { if (it.sameSourceBook(this)) it.group = selection.mask }
 }
 
 internal fun Book.saveShelfVariable(value: String?) {

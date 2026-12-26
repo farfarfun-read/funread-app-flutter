@@ -1,69 +1,44 @@
 package com.farfarfun.funread.ui.book.source.manage
 
 import android.app.Application
-import com.farfarfun.funread.api.moveBookSources
+import com.farfarfun.funread.api.BookSourceSort
 import com.farfarfun.funread.api.GroupList
-import com.farfarfun.funread.api.changeGroup
-import com.farfarfun.funread.api.editSourceGroups
-import com.farfarfun.funread.base.BaseViewModel
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.deleteBookSelection
+import com.farfarfun.funread.api.editBookSourceGroups
+import com.farfarfun.funread.api.enableBookSources
+import com.farfarfun.funread.api.exportBookSources
+import com.farfarfun.funread.api.moveBookSelection
+import com.farfarfun.funread.api.reorderBookSources
+import com.farfarfun.funread.api.selectedSources
+import com.farfarfun.funread.base.SourceManageViewModel
+import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.BookSourcePart
-import com.farfarfun.funread.help.source.SourceHelp
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.api.BookSourceSort
-import com.farfarfun.funread.api.selectedSources
-import com.farfarfun.funread.api.exportBookSources
-import com.farfarfun.funread.base.sourceShortcut
 import java.io.File
 
-/**
- * 书源管理数据修改
- * 修改数据要copy,直接修改会导致界面不刷新
- */
-class BookSourceViewModel(application: Application) : BaseViewModel(application) {
+class BookSourceViewModel(application: Application) : SourceManageViewModel(application, GroupList.Books) {
+    fun topSource(vararg sources: BookSourcePart) = write { moveBookSelection(sources.asList(), true) }
+    fun bottomSource(vararg sources: BookSourcePart) = write { moveBookSelection(sources.asList(), false) }
+    fun del(sources: List<BookSourcePart>) = write { deleteBookSelection(sources) }
 
-    fun topSource(vararg sources: BookSourcePart) = move(sources, true)
-    fun bottomSource(vararg sources: BookSourcePart) = move(sources, false)
+    fun reorder(changes: Map<BookSourcePart, Int>) = write { reorderBookSources(changes) }
 
-    private fun move(sources: Array<out BookSourcePart>, top: Boolean) {
-        execute {
-            moveBookSources(sources.map { it.bookSourceUrl }, IntArray(sources.size) { sources[it].customOrder }, top)
-        }
-    }
-
-    fun del(sources: List<BookSourcePart>) {
-        execute {
-            SourceHelp.deleteBookSourceParts(sources)
-        }
-    }
-
+    // The legacy adapter mutates the displayed objects before ending the drag.
     fun upOrder(items: List<BookSourcePart>) {
-        if (items.isEmpty()) return
-        execute {
-            appDb.bookSourceDao.upOrder(items)
-        }
+        val changes = items.associate { it.copy() to it.customOrder }
+        write { reorderBookSources(changes, checkOrder = false) }
     }
 
-    fun enable(enable: Boolean, items: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enable(enable, items)
-        }
-    }
+    fun enable(enable: Boolean, items: List<BookSourcePart>) = write { enableBookSources(items, enable) }
+    fun enableExplore(enable: Boolean, items: List<BookSourcePart>) =
+        write { enableBookSources(items, enable, explore = true) }
 
-    fun enableExplore(enable: Boolean, items: List<BookSourcePart>) {
-        execute {
-            appDb.bookSourceDao.enableExplore(enable, items)
-        }
-    }
+    fun selectionAddToGroups(sources: List<BookSourcePart>, groups: String) =
+        write { editBookSourceGroups(sources, add = groups) }
 
-    fun selectionAddToGroups(sources: List<BookSourcePart>, groups: String) {
-        execute { editSourceGroups(sources.map { it.bookSourceUrl }, rss = false, add = groups) }
-    }
-
-    fun selectionRemoveFromGroups(sources: List<BookSourcePart>, groups: String) {
-        execute { editSourceGroups(sources.map { it.bookSourceUrl }, rss = false, remove = groups) }
-    }
+    fun selectionRemoveFromGroups(sources: List<BookSourcePart>, groups: String) =
+        write { editBookSourceGroups(sources, remove = groups) }
 
     fun saveToFile(
         selection: List<BookSourcePart>,
@@ -73,25 +48,10 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         sort: BookSourceSort,
         success: (file: File) -> Unit
     ) {
-        execute {
+        executeLazy(context = writes) {
             val sources = selectedSources(selection, itemCount, searchKey.orEmpty(),
                 context.sourceShortcut(searchKey), sortAscending, sort)
             exportBookSources(context.filesDir, sources)
-        }.onSuccess {
-            success(it)
-        }.onError {
-            context.toastOnUi(it.stackTraceStr)
-        }
+        }.onSuccess { success(it) }.onError { context.toastOnUi(it.stackTraceStr) }.start()
     }
-
-    fun addGroup(group: String) {
-        execute { changeGroup(GroupList.Books, null, group) }
-    }
-
-    fun upGroup(oldGroup: String, newGroup: String?) {
-        execute { changeGroup(GroupList.Books, oldGroup, newGroup) }
-    }
-
-    fun delGroup(group: String) = upGroup(group, null)
-
 }

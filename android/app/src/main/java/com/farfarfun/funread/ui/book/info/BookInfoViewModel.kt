@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.info
 
 import com.farfarfun.funread.api.DetailWrite
+import com.farfarfun.funread.api.ShelfGroupSelection
+import com.farfarfun.funread.api.saveShelfGroup
 import com.farfarfun.funread.api.acceptDetails
 import com.farfarfun.funread.api.persistDetails
 import com.farfarfun.funread.api.findDetails
@@ -347,14 +349,31 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         writeDetails(book, DetailWrite.Add, success)
     }
 
-    private fun writeDetails(book: Book, action: DetailWrite, success: (() -> Unit)? = null) {
+    internal fun assignGroups(selection: ShelfGroupSelection, success: () -> Unit) {
+        val book = getBook() ?: return
+        if (inBookshelf) {
+            executeLazy(context = detailWrites) { book.saveShelfGroup(selection) }.onSuccess {
+                if (bookData.value === book) success()
+            }.onError { context.toastOnUi(it.localizedMessage) }.start()
+        } else if (selection.mask != 0L) {
+            writeDetails(book, DetailWrite.Add, success, selection)
+        } else {
+            book.group = 0L
+            success()
+        }
+    }
+
+    private fun writeDetails(
+        book: Book, action: DetailWrite, success: (() -> Unit)? = null, selection: ShelfGroupSelection? = null
+    ) {
         val chapters = if (action == DetailWrite.Save) null else chapterListData.value?.toList()
         val snapshot = book.copy()
         executeLazy(context = detailWrites) {
-            persistDetails(snapshot, chapters, action)
+            persistDetails(snapshot, chapters, action, selection)
         }.onSuccess {
             if (bookData.value !== book || book.bookUrl != it.bookUrl) return@onSuccess
             book.acceptDetails(it)
+            if (selection != null) book.group = it.group
             if (action == DetailWrite.Add) inBookshelf = true
             success?.invoke()
         }.onError { context.toastOnUi(it.localizedMessage) }.start()

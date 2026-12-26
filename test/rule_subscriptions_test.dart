@@ -10,6 +10,7 @@ void main() {
     const channel = MethodChannel('funread/subscriptions');
     final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <MethodCall>[];
+    var reject = true;
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     final rows = [
@@ -28,6 +29,7 @@ void main() {
       }
       if (call.method == 'all') return rows;
       actions.add(call);
+      if (reject && call.method == 'save') throw PlatformException(code: 'conflict', message: 'Already exists');
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -38,13 +40,21 @@ void main() {
     await tester.tap(find.text('News'));
     await tester.pump();
     expect(actions.single.method, 'open');
-    expect(actions.single.arguments, {'id': 12});
+    expect(actions.single.arguments, {'id': 12, 'before': rows.last});
     await tester.tap(find.byTooltip('edit').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '雪😀');
     await tester.tap(find.text('ok'));
     await tester.pumpAndSettle();
-    expect(actions.last.arguments, {'id': 9000000000, 'type': 0, 'name': '雪😀', 'url': rows.first['url']});
+    expect(find.text('Already exists'), findsOneWidget);
+    expect(find.text('雪😀'), findsOneWidget);
+    reject = false;
+    await tester.tap(find.text('ok'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(actions.last.arguments, {
+      'id': 9000000000, 'before': rows.first, 'type': 0, 'name': '雪😀', 'url': rows.first['url'],
+    });
     await tester.tap(find.byTooltip('add'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<int>));
@@ -55,15 +65,29 @@ void main() {
     await tester.tap(find.text('ok'));
     await tester.pumpAndSettle();
     expect(actions.last.arguments, {'id': null, 'type': 2, 'name': '', 'url': 'local'});
-    tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 1);
+    final list = tester.widget<ReorderableListView>(find.byType(ReorderableListView));
+    list.onReorderStart!(0);
+    final before = actions.length;
+    rows.insert(0, rows.removeLast());
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
+    await tester.pumpAndSettle();
+    list.onReorderItem!(0, 1);
+    expect(actions.length, before);
+    rows.insert(0, rows.removeLast());
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
+    await tester.pumpAndSettle();
+    list.onReorderStart!(0);
+    list.onReorderItem!(0, 1);
     await tester.pumpAndSettle();
     expect(actions.last.method, 'move');
-    expect(actions.last.arguments, {'id': 9000000000, 'target': 12});
+    expect(actions.last.arguments, {'id': 9000000000, 'target': 12, 'order': [9000000000, 12]});
     await tester.tap(find.byTooltip('more').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('delete'));
     await tester.pumpAndSettle();
     expect(actions.last.method, 'delete');
-    expect(actions.last.arguments, {'id': 12});
+    expect(actions.last.arguments, {'id': 12, 'before': rows.last});
   });
 }

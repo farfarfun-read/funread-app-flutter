@@ -6,41 +6,35 @@ import android.os.Bundle
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.SpeechEngines
 import com.farfarfun.funread.data.entities.HttpTTS
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.service.HttpReadAloudService
 import com.farfarfun.funread.service.TTSReadAloudService
 import com.farfarfun.funread.utils.LogUtils
-import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.startForegroundServiceCompat
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 
 object ReadAloud {
-    private var aloudClass: Class<*> = getReadAloudClass()
-    val ttsEngine get() = ReadBook.book?.getTtsEngine() ?: AppConfig.ttsEngine
-    var httpTTS: HttpTTS? = null
+    @Volatile private var aloudClass: Class<*> = TTSReadAloudService::class.java
+    val ttsEngine get() = ReadBook.book?.readConfig?.ttsEngine ?: AppConfig.ttsEngine
+    @Volatile var httpTTS: HttpTTS? = null
+        private set
 
-    private fun getReadAloudClass(): Class<*> {
-        val ttsEngine = ttsEngine
-        if (ttsEngine.isNullOrBlank()) {
-            return TTSReadAloudService::class.java
-        }
-        if (StringUtils.isNumeric(ttsEngine)) {
-            httpTTS = appDb.httpTTSDao.get(ttsEngine.toLong())
-            if (httpTTS != null) {
-                return HttpReadAloudService::class.java
-            }
-        }
-        return TTSReadAloudService::class.java
+    @Synchronized
+    private fun resolveEngine() {
+        val http = SpeechEngines.http(ttsEngine)
+        httpTTS = http
+        aloudClass = if (http == null) TTSReadAloudService::class.java else HttpReadAloudService::class.java
     }
 
+    @Synchronized
     fun upReadAloudClass() {
         stop(appCtx)
-        aloudClass = getReadAloudClass()
+        resolveEngine()
     }
 
     fun play(
@@ -49,6 +43,8 @@ object ReadAloud {
         pageIndex: Int = ReadBook.durPageIndex,
         startPos: Int = 0
     ) {
+        // Shortcuts can begin reading without going through the reader's play button.
+        if (!BaseReadAloudService.isRun) resolveEngine()
         val intent = Intent(context, aloudClass)
         intent.action = IntentAction.play
         intent.putExtra("play", play)

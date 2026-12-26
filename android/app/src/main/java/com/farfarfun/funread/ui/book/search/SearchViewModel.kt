@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.clearSearchHistory
+import com.farfarfun.funread.api.onSearchShelf
 import com.farfarfun.funread.api.recordSearch
 import com.farfarfun.funread.api.removeSearchWord
 import com.farfarfun.funread.api.searchShelfKeys
@@ -48,10 +49,7 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun isInBookShelf(book: SearchBook): Boolean {
-        val key = if (book.author.isNotBlank()) "${book.name}-${book.author}" else book.name
-        return key in bookshelf || book.bookUrl in bookshelf
-    }
+    fun isInBookShelf(book: SearchBook) = book.onSearchShelf(bookshelf)
 
     // The network and the main queue can both outlive a cancelled search.
     private inner class Search : SearchModel.CallBack {

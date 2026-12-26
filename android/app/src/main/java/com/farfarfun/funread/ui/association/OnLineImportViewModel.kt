@@ -3,12 +3,8 @@ package com.farfarfun.funread.ui.association
 import android.app.Application
 import androidx.core.net.toUri
 import com.farfarfun.funread.R
-import com.farfarfun.funread.constant.AppConst
+import com.farfarfun.funread.api.importResponse
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.help.http.decompressed
-import com.farfarfun.funread.help.http.newCallResponseBody
-import com.farfarfun.funread.help.http.okHttpClient
-import com.farfarfun.funread.help.http.text
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.externalCache
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,35 +12,9 @@ import splitties.init.appCtx
 
 class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
 
-    fun getText(url: String, success: (text: String) -> Unit) {
-        execute {
-            okHttpClient.newCallResponseBody {
-                if (url.endsWith("#requestWithoutUA")) {
-                    url(url.substringBeforeLast("#requestWithoutUA"))
-                    header(AppConst.UA_NAME, "null")
-                } else {
-                    url(url)
-                }
-            }.decompressed().text("utf-8")
-        }.onSuccess {
-            success.invoke(it)
-        }.onError {
-            errorLive.postValue(
-                it.localizedMessage ?: context.getString(R.string.unknown_error)
-            )
-        }
-    }
-
     fun getBytes(url: String, success: (bytes: ByteArray) -> Unit) {
         execute {
-            okHttpClient.newCallResponseBody {
-                if (url.endsWith("#requestWithoutUA")) {
-                    url(url.substringBeforeLast("#requestWithoutUA"))
-                    header(AppConst.UA_NAME, "null")
-                } else {
-                    url(url)
-                }
-            }.bytes()
+            importResponse(url).bytes()
         }.onSuccess {
             success.invoke(it)
         }.onError {
@@ -76,14 +46,7 @@ class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
 
     fun determineType(url: String, finally: (title: String, msg: String) -> Unit) {
         execute {
-            val rs = okHttpClient.newCallResponseBody {
-                if (url.endsWith("#requestWithoutUA")) {
-                    url(url.substringBeforeLast("#requestWithoutUA"))
-                    header(AppConst.UA_NAME, "null")
-                } else {
-                    url(url)
-                }
-            }
+            val rs = importResponse(url)
             when (rs.contentType()) {
                 "application/zip".toMediaType(),
                 "application/octet-stream".toMediaType() -> {

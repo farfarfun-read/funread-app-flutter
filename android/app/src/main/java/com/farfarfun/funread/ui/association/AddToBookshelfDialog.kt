@@ -1,34 +1,22 @@
 package com.farfarfun.funread.ui.association
 
-import android.app.Application
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import androidx.fragment.app.viewModels
-import androidx.lifecycle.MutableLiveData
-import com.farfarfun.funread.base.BaseViewModel
+import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.api.previewShelfLink
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
-import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
-import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * 添加书籍链接到书架，需要对应网站书源
- * ${origin}/${path}, {origin: bookSourceUrl}
- * 按以下顺序尝试匹配书源并添加网址
- * - UrlOption中的指定的书源网址bookSourceUrl
- * - 在所有启用的书源中匹配orgin
- * - 在所有启用的书源中使用详情页正则匹配${origin}/${path}, {origin: bookSourceUrl}
- */
 class AddToBookshelfDialog() : ShelfLinkPrompt() {
 
     constructor(bookUrl: String, finishOnDismiss: Boolean = false) : this() {
@@ -38,7 +26,7 @@ class AddToBookshelfDialog() : ShelfLinkPrompt() {
         }
     }
 
-    val viewModel by viewModels<ViewModel>()
+    private var request: Job? = null
 
     override fun onStart() {
         super.onStart()
@@ -46,6 +34,7 @@ class AddToBookshelfDialog() : ShelfLinkPrompt() {
     }
 
     override fun onDismiss(dialog: DialogInterface) {
+        request?.cancel()
         super.onDismiss(dialog)
         if (arguments?.getBoolean("finishOnDismiss") == true) {
             activity?.finish()
@@ -60,99 +49,23 @@ class AddToBookshelfDialog() : ShelfLinkPrompt() {
             return
         }
         showPrompt()
-        viewModel.loadStateLiveData.observe(viewLifecycleOwner) { updateLoading(it) }
-        viewModel.loadErrorLiveData.observe(viewLifecycleOwner) {
-            toastOnUi(it)
-            dismiss()
-        }
-        viewModel.load(bookUrl) {
-            viewModel.saveSearchBook(it) {
+        updateLoading(true)
+        request = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val book = withContext(IO) { previewShelfLink(bookUrl) }
+                if (dialog?.isShowing != true) return@launch
                 startActivity<BookInfoActivity> {
-                    putExtra("name", it.name)
-                    putExtra("author", it.author)
-                    putExtra("bookUrl", it.bookUrl)
+                    putExtra("name", book.name)
+                    putExtra("author", book.author)
+                    putExtra("bookUrl", book.bookUrl)
                 }
-                dismiss()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("添加书籍出错", e)
+                toastOnUi(e.localizedMessage.orEmpty())
             }
+            dismissAllowingStateLoss()
         }
     }
-
-    class ViewModel(application: Application) : BaseViewModel(application) {
-
-        val loadStateLiveData = MutableLiveData<Boolean>()
-        val loadErrorLiveData = MutableLiveData<String>()
-        var book: Book? = null
-
-        fun load(bookUrl: String, success: (book: Book) -> Unit) {
-            execute {
-                appDb.bookDao.getBook(bookUrl)?.let {
-                    throw NoStackTraceException("${it.name} 已在书架")
-                }
-                val baseUrl = NetworkUtils.getBaseUrl(bookUrl)
-                    ?: throw NoStackTraceException("书籍地址格式不对")
-                val options = AnalyzeUrl.splitOptions(bookUrl).second
-                if (options != null) {
-                    val origin = AnalyzeUrl.decodeOptions(options)?.getOrigin()
-                    origin?.let {
-                        val source = appDb.bookSourceDao.getBookSource(it)
-                        source?.let {
-                            getBookInfo(bookUrl, source)?.let { book ->
-                                return@execute book
-                            }
-                        }
-                    }
-                }
-                appDb.bookSourceDao.getBookSourceAddBook(baseUrl)?.let { source ->
-                    getBookInfo(bookUrl, source)?.let { book ->
-                        return@execute book
-                    }
-                }
-                appDb.bookSourceDao.hasBookUrlPattern.forEach { source ->
-                    try {
-                        val bs = source.getBookSource()!!
-                        if (bookUrl.matches(bs.bookUrlPattern!!.toRegex())) {
-                            getBookInfo(bookUrl, bs)?.let { book ->
-                                return@execute book
-                            }
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
-                throw NoStackTraceException("未找到匹配书源")
-            }.onError {
-                AppLog.put("添加书籍 $bookUrl 出错", it)
-                loadErrorLiveData.postValue(it.localizedMessage)
-            }.onSuccess {
-                book = it
-                success.invoke(it)
-            }.onStart {
-                loadStateLiveData.postValue(true)
-            }.onFinally {
-                loadStateLiveData.postValue(false)
-            }
-        }
-
-        private suspend fun getBookInfo(bookUrl: String, source: BookSource): Book? {
-            return kotlin.runCatching {
-                val book = Book(
-                    bookUrl = bookUrl,
-                    origin = source.bookSourceUrl,
-                    originName = source.bookSourceName
-                )
-                WebBook.getBookInfoAwait(source, book)
-            }.getOrNull()
-        }
-
-        fun saveSearchBook(book: Book, success: () -> Unit) {
-            execute {
-                val searchBook = book.toSearchBook()
-                appDb.searchBookDao.insert(searchBook)
-                searchBook
-            }.onSuccess {
-                success.invoke()
-            }
-        }
-
-    }
-
 }

@@ -60,12 +60,15 @@ class RemoteBookWebDav(
     internal suspend fun downloadRemoteBook(remoteBook: RemoteBook, owner: Book?): Uri {
         AppConfig.defaultBookTreeUri
             ?: throw NoStackTraceException("没有设置书籍保存位置!")
-        if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络不可用")
-        val webdav = WebDav(remoteBook.path, authorization)
-        return webdav.downloadInputStream().let { inputStream ->
+        return openRemoteFile(remoteBook).let { inputStream ->
             if (owner == null) LocalBook.saveBookFile(inputStream, remoteBook.filename)
             else LocalBook.restoreBookFile(owner, inputStream)
         }
+    }
+
+    internal suspend fun openRemoteFile(remoteBook: RemoteBook): java.io.InputStream {
+        if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络不可用")
+        return WebDav(remoteBook.path, authorization).downloadInputStream()
     }
 
     override suspend fun upload(book: Book) {

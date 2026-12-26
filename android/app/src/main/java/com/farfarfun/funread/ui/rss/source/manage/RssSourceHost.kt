@@ -12,8 +12,6 @@ import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.rssSourceRows
-import com.farfarfun.funread.api.sourceGroups
-import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.databinding.ActivityRssSourceBinding
@@ -141,7 +139,7 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
 
     private fun initGroupFlow() {
         lifecycleScope.launch {
-            sourceGroups(GroupList.Rss).conflate().collect {
+            viewModel.groups().conflate().collect {
                 groups.clear()
                 groups.addAll(it)
                 upGroupMenu()
@@ -150,14 +148,18 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
     }
 
     private fun selectionAddToGroups() {
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
         TextPrompt(R.string.add_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
-            if (group.isNotEmpty()) viewModel.selectionAddToGroups(selection, group)
+            if (group.isNotEmpty()) viewModel.selectionAddToGroups(targets, group)
         }.show(this)
     }
 
     private fun selectionRemoveFromGroups() {
+        val targets = selection.toList()
+        if (targets.isEmpty()) return
         TextPrompt(R.string.remove_group, getString(R.string.group_name), options = groups.toList()) { group, _ ->
-            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(selection, group)
+            if (group.isNotEmpty()) viewModel.selectionRemoveFromGroups(targets, group)
         }.show(this)
     }
 

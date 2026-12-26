@@ -9,7 +9,7 @@ void main() {
       const channel = MethodChannel('funread/dict');
       final messenger = tester.binding.defaultBinaryMessenger;
       final searches = <int>[];
-      int? link;
+      Map? link;
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
           case 'config':
@@ -20,9 +20,10 @@ void main() {
           case 'rules':
             return List.generate(count, (i) => 'Dict $i');
           case 'search':
-            searches.add(call.arguments as int);
+            searches.add(call.arguments['index'] as int);
+            expect(call.arguments['request'], searches.length);
           case 'link':
-            link = call.arguments as int;
+            link = call.arguments as Map;
         }
         return null;
       });
@@ -43,17 +44,23 @@ void main() {
       await tester.pump();
       expect(searches, [0, 1]);
       await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('result', [
-          {'text': 'More', 'link': 2, 'underline': true},
-          {'text': ' snow 雪', 'bold': true},
-        ])), null);
+        channel.codec.encodeMethodCall(const MethodCall('result', {
+          'request': 2, 'parts': [
+            {'text': 'More', 'link': 2, 'underline': true},
+            {'text': ' snow 雪', 'bold': true},
+          ],
+        })), null);
+      await messenger.handlePlatformMessage(channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('result', {
+          'request': 1, 'parts': [{'text': 'Old response'}],
+        })), null);
       await tester.pumpAndSettle();
       expect(find.byType(CircularProgressIndicator), findsNothing);
       final text = find.text('More snow 雪');
       final result = tester.widget<Text>(text).textSpan! as TextSpan;
       expect(result.children!.last.style!.fontWeight, FontWeight.bold);
       await tester.tapAt(tester.getTopLeft(text) + const Offset(9, 10));
-      expect(link, 2);
+      expect(link, {'index': 2, 'request': 2});
     });
   }
 }

@@ -26,7 +26,7 @@ import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.api.saveTocPosition
 import com.farfarfun.funread.api.saveShelfCover
-import com.farfarfun.funread.api.saveShelfGroup
+import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.saveShelfVariable
 import com.farfarfun.funread.api.setShelfUpdateEnabled
 import com.farfarfun.funread.help.config.AppConfig
@@ -529,17 +529,11 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         }
     }
 
-    override fun upGroup(requestCode: Int, groupId: Long) {
-        upGroup(groupId)
-        viewModel.getBook()?.let { book ->
-            book.group = groupId
-            if (viewModel.inBookshelf) {
-                viewModel.editDetails { book.saveShelfGroup(groupId) }
-            } else if (groupId > 0) {
-                viewModel.addToBookshelf {
-                    upTvBookshelf()
-                }
-            }
+    override fun upGroup(requestCode: Int, selection: ShelfGroupSelection) {
+        val adding = !viewModel.inBookshelf && selection.mask != 0L
+        viewModel.assignGroups(selection) {
+            upGroup(selection.mask)
+            if (adding) upTvBookshelf()
         }
     }
 

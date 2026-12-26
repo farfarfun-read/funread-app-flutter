@@ -1,0 +1,109 @@
+package com.farfarfun.funread
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.farfarfun.funread.api.GroupList
+import com.farfarfun.funread.api.changeGroup
+import com.farfarfun.funread.api.deleteBookSelection
+import com.farfarfun.funread.api.deleteReplacementRules
+import com.farfarfun.funread.api.deleteRssSelection
+import com.farfarfun.funread.api.editBookSourceGroups
+import com.farfarfun.funread.api.editRssSourceGroups
+import com.farfarfun.funread.api.enableBookSources
+import com.farfarfun.funread.api.enableRssSources
+import com.farfarfun.funread.api.reorderBookSources
+import com.farfarfun.funread.api.replacementRule
+import com.farfarfun.funread.api.saveReplacementRule
+import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.entities.BookSource
+import com.farfarfun.funread.data.entities.ReplaceRule
+import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.data.entities.SearchBook
+import com.farfarfun.funread.model.splitGroups
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SourceManagementTest {
+    @Test
+    fun editDoesNotRestoreDeletedRulesOrRevertOtherManagementChanges() {
+        val dao = appDb.replaceRuleDao
+        val key = -9007199254740993L
+        val group = "CI-${System.nanoTime()}"
+        val rule = ReplaceRule(id = key, name = "Old", group = group, pattern = "before")
+        check(dao.findById(key) == null)
+        try {
+            saveReplacementRule(null, rule)
+            val initial = replacementRule(key)
+            check(initial.order != Int.MIN_VALUE)
+            check(runCatching { saveReplacementRule(null, rule.copy(name = "Duplicate")) }.isFailure)
+            dao.upOrder(key, -222)
+            dao.enable(key, false)
+            changeGroup(GroupList.Replace, group, "$group-renamed")
+            val edited = initial.copy(name = "Edited", scope = "", excludeScope = "")
+            saveReplacementRule(initial, edited)
+            val saved = replacementRule(key)
+            check(saved.order == -222 && !saved.isEnabled && saved.group == "$group-renamed")
+            check(saved.name == "Edited" && saved.scope == null && saved.excludeScope == null)
+            check(runCatching { saveReplacementRule(initial, edited.copy(name = "Stale")) }.isFailure)
+            check(runCatching { saveReplacementRule(saved, saved.copy(pattern = "[")) }.isFailure)
+            check(runCatching { deleteReplacementRules(listOf(initial)) }.isFailure)
+            check(replacementRule(key).name == "Edited")
+            deleteReplacementRules(listOf(saved))
+            check(runCatching { saveReplacementRule(saved, edited) }.isFailure)
+            check(dao.findById(key) == null)
+        } finally {
+            dao.delete(rule)
+        }
+    }
+
+    @Test
+    fun dragUpdatesSearchOrderAndStaleSelectionsAreAtomic() {
+        val dao = appDb.bookSourceDao
+        val url = "https://manage.invalid/${System.nanoTime()}"
+        val one = BookSource(bookSourceUrl = url, bookSourceName = "A", customOrder = 12)
+        val two = one.copy(bookSourceUrl = "$url/other", bookSourceName = "B", customOrder = 14)
+        val search = SearchBook(bookUrl = "$url/book", origin = url, originOrder = one.customOrder)
+        fun row() = checkNotNull(dao.getBookSourcePart(url))
+        try {
+            dao.insert(one, two)
+            appDb.searchBookDao.insert(search)
+            val first = row()
+            val second = checkNotNull(dao.getBookSourcePart(two.bookSourceUrl))
+            dao.upGroup(url, "Another")
+            editBookSourceGroups(listOf(first), add = "雪")
+            check(splitGroups(row().bookSourceGroup.orEmpty()).toSet() == setOf("Another", "雪"))
+            reorderBookSources(mapOf(first to 14, second to 12))
+            check(row().customOrder == 14 && appDb.searchBookDao.getSearchBook(search.bookUrl)?.originOrder == 14)
+            check(runCatching { reorderBookSources(mapOf(first to 18)) }.isFailure)
+            dao.update(two.copy(bookSourceName = "Replaced"))
+            val stale = listOf(first, second)
+            check(runCatching { enableBookSources(stale, false) }.isFailure)
+            check(runCatching { deleteBookSelection(stale) }.isFailure)
+            check(row().enabled && dao.getBookSourcePart(two.bookSourceUrl)?.bookSourceName == "Replaced")
+        } finally {
+            appDb.searchBookDao.delete(search)
+            dao.delete(one, two)
+        }
+    }
+
+    @Test
+    fun suspendedRssSelectionUsesCurrentGroupsAndRejectsChangedRules() {
+        val dao = appDb.rssSourceDao
+        val url = "https://rss-manage.invalid/${System.nanoTime()}"
+        val source = RssSource(sourceUrl = url, sourceName = "Test", sourceGroup = "Old")
+        fun row() = checkNotNull(dao.getByKey(url))
+        try {
+            dao.insert(source)
+            dao.upGroup(url, "New")
+            editRssSourceGroups(listOf(source), add = "雪")
+            enableRssSources(listOf(source), false)
+            check(!row().enabled && splitGroups(row().sourceGroup.orEmpty()).toSet() == setOf("New", "雪"))
+            dao.update(row().copy(ruleContent = "@CSS:main@text"))
+            check(runCatching { editRssSourceGroups(listOf(source), remove = "雪") }.isFailure)
+            check(runCatching { deleteRssSelection(listOf(source)) }.isFailure)
+            check(row().sourceGroup.orEmpty().contains("雪"))
+        } finally {
+            dao.delete(source)
+        }
+    }
+}
