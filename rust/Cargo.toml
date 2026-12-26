@@ -9,6 +9,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs", "encoders", "decoders", "full_barcode_format_support"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "collation"] }
 base64 = "0.22.1"
 jni = "0.21.1"
