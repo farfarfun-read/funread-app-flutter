@@ -50,6 +50,19 @@ class FontParityTest {
     }
 
     @Test
+    fun cmapSubtablesCannotReadPastTheirDirectoryEntry() {
+        val bytes = File("src/main/assets/font/number.ttf").readBytes()
+        val font = ByteBuffer.wrap(bytes)
+        val entry = (0 until font.getShort(4).toInt()).map { 12 + 16 * it }
+            .single { font.getInt(it) == 0x636d6170 } // cmap
+        val offset = font.getInt(entry + 8)
+        val count = font.getShort(offset + 2).toInt()
+        check(count > 0)
+        font.putInt(entry + 12, 4 + 8 * count)
+        check(QueryTTF(bytes).unicodeToGlyphId.isEmpty())
+    }
+
+    @Test
     fun segmentedCmapMatchesQueryTtf() {
         val random = Random(131)
         repeat(500) {

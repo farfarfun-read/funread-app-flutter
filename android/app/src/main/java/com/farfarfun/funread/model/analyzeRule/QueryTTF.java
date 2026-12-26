@@ -8,6 +8,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 
 @Keep
@@ -225,162 +226,6 @@ public class QueryTTF {
     }
 
     /**
-     * 字符到字形索引映射表
-     */
-    private static class CmapLayout {
-        /**
-         * uint16
-         */
-        public int version;
-        /**
-         * uint16   后面的编码表的数量
-         */
-        public int numTables;
-        public LinkedList<CmapRecord> records = new LinkedList<>();
-        public HashMap<Integer, CmapFormat> tables = new HashMap<>();
-    }
-
-    /**
-     * Encoding records and encodings
-     */
-    private static class CmapRecord {
-        /**
-         * uint16   Platform ID.
-         * <p> 0、Unicode
-         * <p> 1、Macintosh
-         * <p> 2、ISO
-         * <p> 3、Windows
-         * <p> 4、Custom
-         */
-        public int platformID;
-        /**
-         * uint16   Platform-specific encoding ID.
-         * <p> platform ID = 3
-         * <p>  0、Symbol
-         * <p>  1、Unicode BMP
-         * <p>  2、ShiftJIS
-         * <p>  3、PRC
-         * <p>  4、Big5
-         * <p>  5、Wansung
-         * <p>  6、Johab
-         * <p>  7、Reserved
-         * <p>  8、Reserved
-         * <p>  9、Reserved
-         * <p> 10、Unicode full repertoire
-         */
-        public int encodingID;
-        /**
-         * uint32   从 cmap 表开头到子表的字节偏移量
-         */
-        public int offset;
-    }
-
-    private static class CmapFormat {
-        /**
-         * uint16
-         * <p> cmapFormat 子表的格式类型
-         */
-        public int format;
-        /**
-         * uint16
-         * <p> 这个 Format 表的长度（以字节为单位）
-         */
-        public int length;
-        /**
-         * uint16
-         * <p> 仅 platformID=1 时有效
-         */
-        public int language;
-        /**
-         * uint16[256]
-         * <p> 仅 Format=2
-         * <p> 将高字节映射到 subHeaders 的数组：值为 subHeader 索引x8
-         */
-        public int[] subHeaderKeys;
-        /**
-         * uint16[]
-         * <p> 仅 Format=2
-         * <p> subHeader 子标头的可变长度数组
-         * <p> 其结构为 uint16[][4]{ {uint16,uint16,int16,uint16}, ... }
-         */
-        public int[] subHeaders;
-        /**
-         * uint16   segCount x2
-         * <p> 仅 Format=4
-         * <p> seg段计数乘以 2。这是因为每个段用两个字节表示，所以这个值是实际段数的两倍。
-         */
-        public int segCountX2;
-        /**
-         * uint16
-         * <p> 仅 Format=4
-         * <p> 小于或等于段数的最大二次幂，再乘以 2。这是为二分查找优化搜索过程。
-         */
-        public int searchRange;
-        /**
-         * uint16
-         * <p> 仅 Format=4
-         * <p> 等于 log2(searchRange/2)，这是最大二次幂的对数。
-         */
-        public int entrySelector;
-        /**
-         * uint16
-         * <p> 仅 Format=4
-         * <p> segCount * 2 - searchRange 用于调整搜索范围的偏移。
-         */
-        public int rangeShift;
-        /**
-         * uint16[segCount]
-         * <p> 仅 Format=4
-         * <p> 每个段的结束字符码，最后一个是 0xFFFF，表示 Unicode 范围的结束。
-         */
-        public int[] endCode;
-        /**
-         * uint16
-         * <p> 仅 Format=4
-         * <p> 固定设置为 0，用于填充保留位以保持数据对齐。
-         */
-        public int reservedPad;
-        /**
-         * uint16[segCount]
-         * <p> 仅 Format=4
-         * <p> 每个段的起始字符码。
-         */
-        public int[] startCode;
-        /**
-         * int16[segCount]
-         * <p> 仅 Format=4
-         * <p> 用于计算字形索引的偏移值。该值被加到从 startCode 到 endCode 的所有字符码上，得到相应的字形索引。
-         */
-        public int[] idDelta;
-        /**
-         * uint16[segCount]
-         * <p> 仅 Format=4
-         * <p> 偏移到 glyphIdArray 中的起始位置，如果没有额外的字形索引映射，则为 0。
-         */
-        public int[] idRangeOffsets;
-        /**
-         * uint16
-         * <p> 仅 Format=6
-         * <p> 子范围的第一个字符代码。这是连续字符代码范围的起始点。
-         */
-        public int firstCode;
-        /**
-         * uint16
-         * <p> 仅 Format=6
-         * <p> 子范围中字符代码的数量。这表示从 firstCode 开始，连续多少个字符代码被包含
-         */
-        public int entryCount;
-        /**
-         * 字形索引数组
-         * <p> Format=0 为 bye[256]数组
-         * <p> Format>0 为 uint16[] 数组
-         * <p> Format>12 为 uint32[] 数组
-         * <p> @url <a href="https://learn.microsoft.com/zh-cn/typography/opentype/spec/cmap#language">Microsoft cmap文档</a>
-         */
-        public int[] glyphIdArray;
-    }
-
-    /**
      * 字形轮廓数据表
      */
     private static class GlyfLayout {
@@ -521,10 +366,6 @@ public class QueryTTF {
             byteBuffer.position(index); // 设置起始索引
         }
 
-        public int position() {
-            return byteBuffer.position();
-        }
-
         public long ReadUInt64() {
             return byteBuffer.getLong();
         }
@@ -567,13 +408,6 @@ public class QueryTTF {
             return result;
         }
 
-        public int[] ReadInt16Array(int len) {
-            assert len >= 0;
-            var result = new int[len];
-            for (int i = 0; i < len; ++i) result[i] = byteBuffer.getShort();
-            return result;
-        }
-
         public int[] ReadUInt16Array(int len) {
             assert len >= 0;
             var result = new int[len];
@@ -594,9 +428,6 @@ public class QueryTTF {
     private final NameLayout name = new NameLayout();
     private final HeadLayout head = new HeadLayout();
     private final MaxpLayout maxp = new MaxpLayout();
-    private final CmapLayout Cmap = new CmapLayout();
-    private final int[][] pps = new int[][]{{3, 10}, {0, 4}, {3, 1}, {1, 0}, {0, 3}, {0, 1}};
-
     private void readNameTable(byte[] buffer) {
         var dataTable = directorys.get("name");
         assert dataTable != null;
@@ -661,105 +492,24 @@ public class QueryTTF {
     }
 
     private void readCmapTable(byte[] buffer) {
-        var dataTable = directorys.get("cmap");
-        assert dataTable != null;
-        var reader = new BufferReader(buffer, dataTable.offset);
-        Cmap.version = reader.ReadUInt16();
-        Cmap.numTables = reader.ReadUInt16();
-        for (int i = 0; i < Cmap.numTables; ++i) {
-            CmapRecord record = new CmapRecord();
-            record.platformID = reader.ReadUInt16();
-            record.encodingID = reader.ReadUInt16();
-            record.offset = reader.ReadUInt32();
-            Cmap.records.add(record);
-        }
-
-        for (var formatTable : Cmap.records) {
-            int fmtOffset = formatTable.offset;
-            if (Cmap.tables.containsKey(fmtOffset)) continue;
-            reader.position(dataTable.offset + fmtOffset);
-
-            CmapFormat f = new CmapFormat();
-            f.format = reader.ReadUInt16();
-            f.length = reader.ReadUInt16();
-            f.language = reader.ReadUInt16();
-            int start = reader.position() - 6;
-            if (NativeCore.INSTANCE.getAvailable() && f.length >= 6 && f.length <= buffer.length - start) {
-                int[] pairs = NativeCore.INSTANCE.fontMap(Arrays.copyOfRange(buffer, start, start + f.length));
-                if (pairs != null) {
-                    for (int i = 0; i < pairs.length; i += 2) {
-                        unicodeToGlyphId.put(pairs[i], pairs[i + 1]);
-                    }
-                    Cmap.tables.put(fmtOffset, f);
-                    continue;
-                }
+        var table = directorys.get("cmap");
+        var cmap = ByteBuffer.wrap(buffer, table.offset, table.length).slice();
+        int count = cmap.getShort(2) & 0xffff;
+        int header = 4 + count * 8;
+        if (header > cmap.limit()) throw new IllegalArgumentException("Truncated cmap directory");
+        // Several encodings may share one subtable. Preserve the order of first occurrence.
+        var seen = new HashSet<Integer>();
+        for (int i = 0; i < count; i++) {
+            int offset = cmap.getInt(8 + i * 8);
+            if (offset < header || offset > cmap.limit() - 6 || !seen.add(offset)) continue;
+            int length = cmap.getShort(offset + 2) & 0xffff;
+            if (length < 6 || length > cmap.limit() - offset) continue;
+            int start = table.offset + offset;
+            int[] pairs = NativeCore.INSTANCE.fontMap(Arrays.copyOfRange(buffer, start, start + length));
+            if (pairs == null) continue;
+            for (int j = 0; j < pairs.length; j += 2) {
+                unicodeToGlyphId.put(pairs[j], pairs[j + 1]);
             }
-            switch (f.format) {
-                case 0: {
-                    f.glyphIdArray = reader.ReadUInt8Array(f.length - 6);
-                    // 记录 unicode->glyphId 映射表
-                    int unicodeInclusive = 0;
-                    int unicodeExclusive = f.glyphIdArray.length;
-                    for (; unicodeInclusive < unicodeExclusive; unicodeInclusive++) {
-                        if (f.glyphIdArray[unicodeInclusive] == 0) continue; // 排除轮廓索引为0的Unicode
-                        unicodeToGlyphId.put(unicodeInclusive, f.glyphIdArray[unicodeInclusive]);
-                    }
-                    break;
-                }
-                case 4: {
-                    f.segCountX2 = reader.ReadUInt16();
-                    int segCount = f.segCountX2 / 2;
-                    f.searchRange = reader.ReadUInt16();
-                    f.entrySelector = reader.ReadUInt16();
-                    f.rangeShift = reader.ReadUInt16();
-                    f.endCode = reader.ReadUInt16Array(segCount);
-                    f.reservedPad = reader.ReadUInt16();
-                    f.startCode = reader.ReadUInt16Array(segCount);
-                    f.idDelta = reader.ReadInt16Array(segCount);
-                    f.idRangeOffsets = reader.ReadUInt16Array(segCount);
-                    // 一个包含字形索引的数组，其长度是任意的，取决于映射的复杂性和字体中的字符数量。
-                    int glyphIdArrayLength = (f.length - 16 - (segCount * 8)) / 2;
-                    f.glyphIdArray = reader.ReadUInt16Array(glyphIdArrayLength);
-
-                    // 记录 unicode->glyphId 映射表
-                    for (int segmentIndex = 0; segmentIndex < segCount; segmentIndex++) {
-                        int unicodeInclusive = f.startCode[segmentIndex];
-                        int unicodeExclusive = f.endCode[segmentIndex];
-                        int idDelta = f.idDelta[segmentIndex];
-                        int idRangeOffset = f.idRangeOffsets[segmentIndex];
-                        for (int unicode = unicodeInclusive; unicode <= unicodeExclusive; unicode++) {
-                            int glyphId = 0;
-                            if (idRangeOffset == 0) {
-                                glyphId = (unicode + idDelta) & 0xFFFF;
-                            } else {
-                                int gIndex = (idRangeOffset / 2) + unicode - unicodeInclusive + segmentIndex - segCount;
-                                if (gIndex < glyphIdArrayLength) glyphId = f.glyphIdArray[gIndex] + idDelta;
-                            }
-                            if (glyphId == 0) continue; // 排除轮廓索引为0的Unicode
-                            unicodeToGlyphId.put(unicode, glyphId);
-                        }
-                    }
-                    break;
-                }
-                case 6: {
-                    f.firstCode = reader.ReadUInt16();
-                    f.entryCount = reader.ReadUInt16();
-                    // 范围内字符代码的字形索引值数组。
-                    f.glyphIdArray = reader.ReadUInt16Array(f.entryCount);
-
-                    // 记录 unicode->glyphId 映射表
-                    int unicodeIndex = f.firstCode;
-                    int unicodeCount = f.entryCount;
-                    for (int gIndex = 0; gIndex < unicodeCount; gIndex++) {
-                        unicodeToGlyphId.put(unicodeIndex, f.glyphIdArray[gIndex]);
-                        unicodeIndex++;
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-            Cmap.tables.put(fmtOffset, f);
         }
     }
 
