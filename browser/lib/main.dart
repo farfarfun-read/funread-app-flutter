@@ -10,6 +10,7 @@ import 'navigation.dart';
 import 'service.dart';
 import 'sources.dart';
 import 'upload.dart';
+import 'web_icon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
@@ -264,7 +265,7 @@ class _ShelfState extends State<Shelf> {
         Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
           child: IconButton(onPressed: toggle, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(
             width: 24, height: 24), tooltip: night ? '切换浅色模式' : '切换深色模式',
-            icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 13, color: secondary))),
+            icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: secondary))),
       ]),
       const SizedBox(height: 8),
       Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 18/13, color: secondary)),
@@ -282,7 +283,8 @@ class _ShelfState extends State<Shelf> {
         }),
         decoration: InputDecoration(isDense: true, filled: true, fillColor: surface,
           contentPadding: const EdgeInsets.symmetric(vertical: 10), hintText: '搜索书籍，在线书籍自动加入书架',
-          hintStyle: TextStyle(color: Color(night ? 0xff8d9095 : 0xffa8abb2)), prefixIcon: const Icon(Icons.search, size: 16),
+          hintStyle: TextStyle(color: Color(night ? 0xff8d9095 : 0xffa8abb2)),
+          prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
           prefixIconConstraints: const BoxConstraints.tightFor(width: 32),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border))))),
       if (mobile) ...[
@@ -292,10 +294,12 @@ class _ShelfState extends State<Shelf> {
         const SizedBox(height: 28), history, const SizedBox(height: 24), status,
         const Spacer(),
         Row(children: [
-          IconButton(icon: Icon(Icons.code, color: secondary), tooltip: 'GitHub', onPressed: () {
+          IconButton(icon: Icon(WebIcons.github, size: 22, color: secondary),
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34), padding: EdgeInsets.zero,
+            tooltip: 'GitHub', onPressed: () {
             web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
           }),
-          const SizedBox(width: 4),
+          const SizedBox(width: 10),
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
             Padding(padding: const EdgeInsets.only(right: 10), child: OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: secondary, textStyle: const TextStyle(fontSize: 12),
@@ -336,7 +340,7 @@ class _ShelfState extends State<Shelf> {
       side: BorderSide(color: border)), child: InkWell(onTap: () => open(book),
       child: Padding(padding: const EdgeInsets.all(17), child: Row(children: [
         Container(clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6),
-          boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 12, offset: Offset(0, 4))]),
+          boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 9.53, offset: Offset(0, 4))]),
           child: image(direct ? cover : proxy)),
         const SizedBox(width: 16),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,

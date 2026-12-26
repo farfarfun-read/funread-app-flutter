@@ -265,8 +265,11 @@ def replay(browser, version, checkout):
                 print(name, "Flutter changed pixels", changed, "bounds", diff.getbbox())
                 # Sidebar, tag interiors, editor divider and active tab underlines.
                 if name in ("shelf", "night", "bookSource", "rssSource"):
-                    points = ([(1000, 48), (24, 88), (753, 88)] if name.endswith("Source")
+                    points = ([(1000, 48), (24, 88), (753, 88), (629, 455), (629, 575), (641, 561)] if name.endswith("Source")
                               else [(279, 10), (36, 139), (35, 220), (36, 310)])
+                    if name == "rssSource":
+                        # The category placeholder must display both lines of the example.
+                        assert after.crop((99, 383, 201, 399)).convert("L").getextrema()[0] < 200
                     for point in points:
                         assert before.getpixel(point) == after.getpixel(point), (name, point, before.getpixel(point), after.getpixel(point))
                 if name == "chapter":
@@ -883,6 +886,13 @@ with sync_playwright() as playwright:
             print(name, "different page sizes", before.size, after.size)
             continue
         diff = ImageChops.difference(before, after)
+        if name.startswith("upload-list"):
+            mobile = name.endswith("-390")
+            middle = 164 if mobile else 500
+            positions = [71, 449, 509, 550, 645, 740] if mobile else [95, 427, 487, 528, 623, 718]
+            for y in positions:
+                point = (middle, y)
+                assert before.getpixel(point) == after.getpixel(point), (name, point, before.getpixel(point), after.getpixel(point))
         red, green, blue = diff.split()
         changed = ImageChops.lighter(red, ImageChops.lighter(green, blue))
         print(name, "Flutter changed pixels", before.width * before.height - changed.histogram()[0], "bounds", diff.getbbox())

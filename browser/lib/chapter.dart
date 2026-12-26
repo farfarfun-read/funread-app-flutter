@@ -358,17 +358,23 @@ class _ChapterState extends State<Chapter> {
     final fallbacks = [if (config['font'] == 2) 'Noto Serif CJK SC', 'Roboto', 'Emoji'];
     final theme = (config['theme'] as int).clamp(0, 6);
     final night = theme == 6;
+    final mobile = screen < 776;
+    final edge = BorderSide(color: Color(night ? 0xff303642 : 0x1a000000));
+    final seam = BorderSide(color: Color(night ? 0xff303642 : 0x31000000));
+    final contentBorder = BorderSide(color: Color(night ? 0xff2b313d : 0x14000000));
     BoxDecoration paper(String kind, List<int> colors) => BoxDecoration(
       color: Color(colors[theme]),
+      border: kind == 'content' && !mobile ? Border.symmetric(vertical: contentBorder) : null,
       image: theme == 4 ? null : DecorationImage(
         image: AssetImage('textures/${kind}_$theme.png'),
-        alignment: Alignment.topLeft, fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
+        // CSS repeats the 50px paper under the border, starting at the padding edge.
+        alignment: kind == 'content' && !mobile ? Alignment(-1 + 2 / (width + 2 - 50), -1) : Alignment.topLeft,
+        fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
     );
     final background = paper('body', [0xffebe5d8, 0xffe8dec4, 0xffd8e7d6, 0xffd8e6ec, 0xffebcece, 0xffdcdde0, 0xff111318]);
     final color = Color(night ? 0xffc8cdd3 : 0xff23201c);
     final popup = popupPaper(theme);
-    final mobile = MediaQuery.sizeOf(context).width < 776;
-    final content = DecoratedBox(decoration: paper('content',
+    final content = Container(decoration: paper('content',
       [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
       child: SingleChildScrollView(controller: scroll,
         padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: 64),
@@ -380,18 +386,20 @@ class _ChapterState extends State<Chapter> {
                 fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
             else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
               child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
+                leadingDistribution: TextLeadingDistribution.even,
                 height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),
         ]))));
-    final edge = BorderSide(color: Color(night ? 0xff303642 : 0x1a000000));
-    final toolEdges = BoxDecoration(border: Border(left: edge, right: edge, bottom: edge));
+    // Adjacent CSS buttons overlap their one-pixel edges.
+    BoxDecoration toolEdges({bool last = false}) =>
+      BoxDecoration(border: Border(left: edge, right: edge, bottom: last ? edge : seam));
     Widget glyph(int code) => ExcludeSemantics(child: Text(String.fromCharCode(code),
       style: TextStyle(fontFamily: 'ReaderIcons', color: night ? color : const Color(0xff1f2329),
         height: 1, fontSize: 16)));
-    Widget tool(String label, int icon, VoidCallback action) => Container(width: 60, height: 61,
-      foregroundDecoration: mobile ? null : toolEdges,
-      child: InkWell(onTap: action, child: Padding(padding: const EdgeInsets.only(top: 12),
+    Widget tool(String label, int icon, VoidCallback action, {bool last = false}) => Container(width: 60, height: 61,
+      foregroundDecoration: mobile ? null : toolEdges(last: last),
+      child: InkWell(onTap: action, child: Padding(padding: const EdgeInsets.only(top: 13),
         child: Column(children: [
-          glyph(icon), const SizedBox(height: 6),
+          glyph(icon), const SizedBox(height: 5),
           Text(label, style: TextStyle(fontSize: 12, color: Color(night ? 0xff9ca3af : 0xad000000))),
         ]))));
     final tools = Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
@@ -400,7 +408,7 @@ class _ChapterState extends State<Chapter> {
         tool('目录', 58905, catalog), tool('设置', 58971, settings),
         tool('书架', 58892, () => Navigator.maybePop(context)),
         tool('顶部', 58914, () => scroll.jumpTo(0)),
-        tool('底部', 58915, () => scroll.jumpTo(scroll.position.maxScrollExtent)),
+        tool('底部', 58915, () => scroll.jumpTo(scroll.position.maxScrollExtent), last: true),
       ]);
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -411,8 +419,8 @@ class _ChapterState extends State<Chapter> {
             if (step > 0) glyph(58913),
           ])),
       ])) : Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final step in [-1, 1]) Container(width: 44, height: 44, foregroundDecoration: toolEdges,
-          child: IconButton(color: color,
+        for (final step in [-1, 1]) Container(width: 44, height: 44, foregroundDecoration: toolEdges(last: step > 0),
+          child: IconButton(color: color, padding: const EdgeInsets.only(bottom: 2),
             tooltip: step < 0 ? '上一章' : '下一章', onPressed: () => turn(step),
             icon: glyph(step < 0 ? 58920 : 58913))),
       ]);
@@ -450,11 +458,11 @@ class _ChapterState extends State<Chapter> {
             Positioned.fill(top: -1, child: DecoratedBox(decoration: background)),
             Center(child: Material(type: MaterialType.transparency, child: SizedBox(
               width: width + 136, child: Stack(children: [
-              Positioned.fill(left: 67, right: 67, child: Container(decoration: BoxDecoration(
-                border: Border.symmetric(vertical: BorderSide(color: Color(night ? 0xff2b313d : 0x14000000)))),
-                child: content)),
+              Positioned.fill(left: 67, right: 67, child: content),
               Positioned(top: 0, right: width + 76, child: Ink(decoration: popup, child: tools)),
-              Positioned(bottom: 0, left: width + 76, child: Ink(decoration: popup, child: arrows)),
+              Positioned(bottom: 0, left: width + 76, child: DecoratedBox(
+                decoration: BoxDecoration(border: Border(top: edge)),
+                child: Padding(padding: const EdgeInsets.only(top: 1), child: Ink(decoration: popup, child: arrows)))),
             ])))),
           ]),
         )));

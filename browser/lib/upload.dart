@@ -207,7 +207,7 @@ class _UploadBooksState extends State<UploadBooks> {
           spacing: 20, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(spacing: 12, children: [
               Expanded(child: Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('WiFi 传书', style: TextStyle(fontSize: 24, fontFamily: 'Noto Serif CJK SC',
+                Text('WiFi 传书', style: TextStyle(fontSize: 24, height: 35/24, fontFamily: 'Noto Serif CJK SC',
                   fontWeight: FontWeight.bold, color: ink)), Padding(padding: const EdgeInsets.only(top: 8), child: label('FunRead 局域网传输', 13)),
               ])),
               TextButton(onPressed: () {
@@ -255,7 +255,7 @@ class _UploadBooksState extends State<UploadBooks> {
               ))))),
             card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                label('传输列表', 15, color: ink, bold: true),
+                label('传输列表', 15, color: ink, bold: true, height: 21/15),
                 Semantics(liveRegion: true, child: label(summary, 12)),
               ]),
               SizedBox(height: tasks.isEmpty ? 14 : 4),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
 import 'service.dart';
+import 'web_icon.dart';
 
 class Sources extends StatefulWidget {
   const Sources({super.key, required this.book});
@@ -237,8 +238,9 @@ class _SourcesState extends State<Sources> {
     }
   }
 
-  InputDecoration decoration(String? hint) => InputDecoration(isDense: true,
-    hintText: hint, hintStyle: const TextStyle(fontSize: 14, color: Color(0xffa8abb2)), hintMaxLines: 1,
+  InputDecoration decoration(String? hint, {double size = 14}) => InputDecoration(isDense: true,
+    hintText: hint, hintStyle: TextStyle(fontSize: size, color: const Color(0xffa8abb2)),
+    hintMaxLines: hint?.split('\n').length ?? 1,
     contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 11),
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
     focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: blue)));
@@ -257,6 +259,8 @@ class _SourcesState extends State<Sources> {
       }
     }
     final number = spec['type'] == 'Number';
+    final hint = spec['hint'] as String?;
+    final multiline = (value == null || value == '' ? hint : value.toString())?.contains('\n') == true;
     final choices = spec['array'] as List?;
     final option = value is int ? value : value is String ? int.tryParse(value) : null;
     final input = switch (spec['type']) {
@@ -266,28 +270,28 @@ class _SourcesState extends State<Sources> {
         initialValue: option != null && option >= 0 && option < choices!.length ? option : null,
         hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
         decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
-        icon: const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xffa8abb2)),
+        icon: const Padding(padding: EdgeInsets.only(right: 11), child: Icon(WebIcons.arrowDown, size: 14, color: Color(0xffa8abb2))),
         style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
       _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: number ? 1 : null,
         keyboardType: number ? TextInputType.number : TextInputType.multiline,
         inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
-        decoration: decoration(spec['hint']).copyWith(
+        decoration: decoration(hint).copyWith(
           contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11)),
         style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
         onChanged: (v) => change(number ? int.tryParse(v) ?? 0 : v)),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32), child: Row(children: [
-        SizedBox(width: 56, child: Text.rich(TextSpan(children: [
-          if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Colors.red)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 56, height: 32, child: Align(alignment: Alignment.centerRight, child: Text.rich(TextSpan(children: [
+          if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Color(0xfff56c6c))),
           TextSpan(text: spec['title']),
-        ]), textAlign: TextAlign.end, style: TextStyle(color: subtle, fontSize: 14))),
+        ]), textAlign: TextAlign.end, style: TextStyle(color: subtle, fontSize: 14)))),
         const SizedBox(width: 12),
-        Expanded(child: Semantics(container: true, label: spec['title'], child: spec['type'] == 'String'
+        Expanded(child: Semantics(container: true, label: spec['title'], child: spec['type'] == 'String' && !multiline
           ? Padding(padding: const EdgeInsets.only(top: 1), child: input) : input)),
-      ])));
+      ]));
   }
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
@@ -301,9 +305,9 @@ class _SourcesState extends State<Sources> {
       ])));
 
   static const actions = {
-      '推送源': Icons.upload, '拉取源': Icons.download, '生成源': Icons.keyboard_double_arrow_right,
-      '编辑源': Icons.keyboard_double_arrow_left, '清空表单': Icons.delete_outline, '撤销操作': Icons.undo,
-      '清除历史': Icons.delete, '调试源': Icons.play_circle_outline, '保存源': Icons.check,
+      '推送源': WebIcons.upload, '拉取源': WebIcons.download, '生成源': WebIcons.dArrowRight,
+      '编辑源': WebIcons.dArrowLeft, '清空表单': WebIcons.delete, '撤销操作': WebIcons.refreshLeft,
+      '清除历史': WebIcons.deleteFilled, '调试源': WebIcons.videoPlay, '保存源': WebIcons.check,
     };
 
   late final JSFunction shortcut;
@@ -415,7 +419,7 @@ class _SourcesState extends State<Sources> {
                   Navigator.pop(ctx);
                 }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line),
                   minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  icon: const Icon(Icons.check_circle, size: 14), label: const Text('保存')),
+                  icon: const Icon(WebIcons.circleCheckFilled, size: 14), label: const Text('保存')),
               ]),
               const SizedBox(height: 16),
               for (var i = 0; i < draft.length; i++) Row(children: [
@@ -441,7 +445,7 @@ class _SourcesState extends State<Sources> {
                   notifyRecording();
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
                   minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  icon: const Icon(Icons.edit_outlined, size: 14), label: const Text('编辑')),
+                  icon: const Icon(WebIcons.edit, size: 14), label: const Text('编辑')),
               ]),
             ])),
           ),
@@ -454,11 +458,15 @@ class _SourcesState extends State<Sources> {
 
   Widget tools(bool narrow) {
     final buttons = <Widget>[];
-    for (final e in {...actions, '快捷键': Icons.settings_outlined}.entries) {
+    for (final e in {...actions, '快捷键': WebIcons.setting}.entries) {
       final danger = e.key.startsWith('清');
       final debug = e.key == '调试源';
       final save = e.key == '保存源';
       final tint = danger ? const Color(0xfff56c6c) : blue;
+      final edge = save ? blue : danger ? Color(night ? 0xff854040 : 0xfffab6b6)
+          : debug ? Color(night ? 0xff9cb9ff : 0xff70a0ff) : line;
+      final fill = save ? blue : danger ? Color(night ? 0xff2b1d1d : 0xfffef0f0)
+          : debug ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : surface;
       buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton.icon(
         onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
         icon: Icon(e.value, size: 14), label: Text(e.key),
@@ -466,8 +474,7 @@ class _SourcesState extends State<Sources> {
           padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 0),
           visualDensity: VisualDensity.standard,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
-          side: BorderSide(color: save || debug || danger ? Color.lerp(surface, tint, save ? 1 : .4)! : line),
-          backgroundColor: save ? blue : debug || danger ? Color.lerp(surface, tint, .1) : null,
+          side: BorderSide(color: edge), backgroundColor: fill,
           foregroundColor: save ? Colors.white : debug || danger ? tint : subtle),
       )));
     }
@@ -552,16 +559,16 @@ class _SourcesState extends State<Sources> {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
           decoration: decoration('筛选源').copyWith(
-            prefixIcon: const Icon(Icons.search, color: Color(0xffa8abb2), size: 16),
+            prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
             prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32), contentPadding: EdgeInsets.zero),
           style: TextStyle(color: ink, fontSize: 14),
           onChanged: (v) => setState(() => filter = v))),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          action('打开', Icons.folder_outlined, busy ? null : importFile),
-          action('导出', Icons.download_outlined, rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked)),
-          action('删除', Icons.delete_outline, busy || checked.isEmpty ? null : () => deleteRows(checked), danger: true),
-          action('清空', Icons.delete_outline, busy || sources.isEmpty ? null : () => setState(() {
+          action('打开', WebIcons.folder, busy ? null : importFile),
+          action('导出', WebIcons.download, rows.isEmpty ? null : () => exportFile(selected.isEmpty ? rows : checked)),
+          action('删除', WebIcons.delete, busy || checked.isEmpty ? null : () => deleteRows(checked), danger: true),
+          action('清空', WebIcons.delete, busy || sources.isEmpty ? null : () => setState(() {
             lists[!widget.book]!.clear();
             savedUrls.clear();
             selected.clear();
@@ -605,7 +612,7 @@ class _SourcesState extends State<Sources> {
                       fontFamilyFallback: const ['Emoji'])))),
                 ])))),
               Semantics(container: true, excludeSemantics: true, button: true, label: '编辑 $title', onTap: edit,
-                child: IconButton(tooltip: '编辑 $title', icon: Icon(Icons.edit_outlined, color: subtle, size: 16),
+                child: IconButton(tooltip: '编辑 $title', icon: Icon(WebIcons.edit, size: 16, color: subtle),
                   onPressed: edit)),
             ]));
         })),
@@ -613,7 +620,8 @@ class _SourcesState extends State<Sources> {
     }
     if (tab == 'editDebug') return Column(children: [
       if (widget.book) Padding(padding: const EdgeInsets.only(bottom: 4), child: TextField(
-        controller: keyword, decoration: decoration('搜索书名、作者').copyWith(prefixIcon: const Icon(Icons.search, size: 16)),
+        controller: keyword, decoration: decoration('搜索书名、作者').copyWith(
+          prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2))),
         style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
       Expanded(child: ValueListenableBuilder(
         valueListenable: log,
@@ -642,7 +650,7 @@ class _SourcesState extends State<Sources> {
     }
     return TextField(controller: text, expands: true, minLines: null, maxLines: null,
       textAlignVertical: TextAlignVertical.top, style: TextStyle(fontSize: 13, color: ink),
-      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP"));
+      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13));
   }
 
   @override
@@ -686,7 +694,7 @@ class _SourcesState extends State<Sources> {
             IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
               constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
               style: IconButton.styleFrom(side: BorderSide(color: line)),
-              icon: Icon(night ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 14, color: subtle)),
+              icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)),
           ])),
         Expanded(child: FutureBuilder<Json>(future: schema, builder: (_, snap) {
           if (snap.hasError) return Text('${snap.error}');

@@ -1,0 +1,23 @@
+import 'package:flutter/widgets.dart';
+
+/// build-browser.sh reads the code points here and packages the original SVGs.
+abstract final class WebIcons {
+  static const github = IconData(0xf000, fontFamily: 'WebIcons');
+  static const moon = IconData(0xf001, fontFamily: 'WebIcons');
+  static const sunny = IconData(0xf002, fontFamily: 'WebIcons');
+  static const search = IconData(0xf003, fontFamily: 'WebIcons');
+  static const arrowDown = IconData(0xf004, fontFamily: 'WebIcons');
+  static const upload = IconData(0xf005, fontFamily: 'WebIcons');
+  static const download = IconData(0xf006, fontFamily: 'WebIcons');
+  static const dArrowRight = IconData(0xf007, fontFamily: 'WebIcons');
+  static const dArrowLeft = IconData(0xf008, fontFamily: 'WebIcons');
+  static const delete = IconData(0xf009, fontFamily: 'WebIcons');
+  static const refreshLeft = IconData(0xf00a, fontFamily: 'WebIcons');
+  static const deleteFilled = IconData(0xf00b, fontFamily: 'WebIcons');
+  static const videoPlay = IconData(0xf00c, fontFamily: 'WebIcons');
+  static const check = IconData(0xf00d, fontFamily: 'WebIcons');
+  static const setting = IconData(0xf00e, fontFamily: 'WebIcons');
+  static const circleCheckFilled = IconData(0xf00f, fontFamily: 'WebIcons');
+  static const edit = IconData(0xf010, fontFamily: 'WebIcons');
+  static const folder = IconData(0xf011, fontFamily: 'WebIcons');
+}
