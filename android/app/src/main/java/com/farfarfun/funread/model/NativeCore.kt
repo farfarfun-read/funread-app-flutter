@@ -47,7 +47,7 @@ internal object NativeCore {
     external fun importKind(keys: Array<String>): String?
     external fun pickerActions(mode: Int): IntArray?
     external fun pickerTypes(extensions: Array<String>): ByteArray?
-    external fun importFileKind(name: CharArray): Int
+    external fun importFileKind(name: CharArray, extraBreaks: Boolean, foldI: Boolean): Int
     external fun shareHasLink(text: CharArray, unicodeSpaces: Boolean): Boolean
     external fun appendImportGroup(old: CharArray, group: CharArray): CharArray?
     external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
@@ -186,7 +186,7 @@ internal object NativeCore {
     external fun replaceLiteral(
         text: CharArray, pattern: CharArray, replacement: CharArray, extractFirst: Boolean = false
     ): CharArray?
-    external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean): CharArray?
+    external fun stripCredit(text: CharArray, author: Boolean, unicode: Boolean, extraBreaks: Boolean): CharArray?
     external fun ruleFlag(text: CharArray, nullIsTrue: Boolean, foldLongS: Boolean): Boolean
     external fun formatHtml(text: CharArray, keepImages: Boolean, unicode: Boolean): CharArray?
     external fun reflow(
@@ -249,6 +249,8 @@ internal object NativeCore {
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
     ): Boolean
     external fun palmDoc(input: ByteArray, size: Int): ByteArray?
+    external fun mobiHuffDictionary(records: Array<ByteArray>): ByteArray?
+    external fun mobiHuff(input: ByteArray, dictionary: java.nio.ByteBuffer, size: Int): ByteArray?
     external fun pdbOffsets(table: ByteArray): IntArray?
     external fun mobiHeader(data: ByteArray): IntArray?
     external fun mobiCncx(data: ByteArray): IntArray?
@@ -315,6 +317,8 @@ internal object NativeCore {
     external fun progressTarget(remoteIndex: Int, remotePos: Int, index: Int, pos: Int, chapters: Int): Int
     external fun progressAction(mode: Int, present: Boolean, remoteIndex: Int, remotePos: Int,
         index: Int, pos: Int, chapters: Int): Int
+    external fun normalizeFileName(name: CharArray): CharArray?
+    external fun exportFileName(name: CharArray, author: CharArray?, volume: Int, suffix: CharArray): CharArray?
     external fun cachePrefix(title: CharArray): CharArray?
     external fun downloadType(raw: CharArray): CharArray?
     external fun downloadName(raw: CharArray): Boolean
@@ -366,6 +370,9 @@ internal object NativeCore {
     external fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean): Int
     external fun candidateChapter(text: CharArray): Int
     external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
+    external fun sourceDragDirection(mode: Int, ascending: Boolean, byDomain: Boolean): Int
+    external fun filteredTieOrders(orders: IntArray, from: Int, to: Int): IntArray?
+    external fun renumberOrders(overrides: IntArray): IntArray?
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?

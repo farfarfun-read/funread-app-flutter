@@ -17,6 +17,7 @@ import com.farfarfun.funread.api.editRssSourceGroups
 import com.farfarfun.funread.api.enableBookSources
 import com.farfarfun.funread.api.enableRssSources
 import com.farfarfun.funread.api.reorderBookSources
+import com.farfarfun.funread.api.reorderRssSources
 import com.farfarfun.funread.api.replacementRule
 import com.farfarfun.funread.api.saveReplacementRule
 import com.farfarfun.funread.data.appDb
@@ -186,6 +187,12 @@ class SourceManagementTest {
             editRssSourceGroups(listOf(source), add = "雪")
             enableRssSources(listOf(source), false)
             check(!row().enabled && splitGroups(row().sourceGroup.orEmpty()).toSet() == setOf("New", "雪"))
+            val beforeDrag = row()
+            dao.upOrder(url, -77)
+            check(runCatching { reorderRssSources(mapOf(beforeDrag to 18)) }.isFailure)
+            check(row().customOrder == -77)
+            reorderRssSources(mapOf(row() to -88))
+            check(row().customOrder == -88 && !row().enabled)
             dao.update(row().copy(ruleContent = "@CSS:main@text"))
             check(runCatching { editRssSourceGroups(listOf(source), remove = "雪") }.isFailure)
             check(runCatching { deleteRssSelection(listOf(source)) }.isFailure)

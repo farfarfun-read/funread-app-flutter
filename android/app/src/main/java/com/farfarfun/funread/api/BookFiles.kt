@@ -27,7 +27,6 @@ import com.farfarfun.funread.utils.exists
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.list
 import com.farfarfun.funread.utils.openInputStream
-import com.farfarfun.funread.utils.normalizeFileName
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.coroutines.coroutineContext
@@ -57,7 +56,7 @@ internal suspend fun Book.saveDownload(
     require(file.bookUrl == bookUrl && source.bookSourceUrl == origin)
     checkRequest()
     val storage = AppConfig.defaultBookTreeUri?.takeIf { it.isNotBlank() } ?: throw NoBooksDirException()
-    val name = getExportFileName(file.suffix).normalizeFileName()
+    val name = getExportFileName(file.suffix)
     val online = copy()
     return storeBookStream(LocalBook.openDownload(file.url, source), name, storage,
         importBook = file.kind == FileKind.BOOK, online = online, context = coroutineContext) {
@@ -175,7 +174,7 @@ internal fun importArchiveEntry(
     validate: () -> Unit = {}
 ): Book {
     require(fileKind(entry) == FileKind.BOOK)
-    val name = book?.getExportFileName(entry.substringAfterLast('.'))?.normalizeFileName() ?: File(entry).name
+    val name = book?.getExportFileName(entry.substringAfterLast('.')) ?: File(entry).name
     return importBookArchive(file, saveAs = name, filter = { it == entry }, online = book,
         context = context, validate = validate).single()
 }

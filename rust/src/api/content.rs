@@ -245,7 +245,16 @@ pub(crate) fn file_credits(text: &[u16]) -> Option<Vec<i32>> {
     Some(Vec::new())
 }
 
-pub(crate) fn strip_credit(text: &[u16], author: bool, unicode: bool) -> Vec<u16> {
+pub(crate) fn regex_line_end(c: u16, extra_breaks: bool) -> bool {
+    matches!(c, 10 | 13 | 133 | 8232 | 8233) || (extra_breaks && matches!(c, 11 | 12))
+}
+
+pub(crate) fn strip_credit(
+    text: &[u16],
+    author: bool,
+    unicode: bool,
+    extra_breaks: bool,
+) -> Vec<u16> {
     let space = |unit| regex_space(unit, unicode);
     let skip = |mut i: usize| {
         while i < text.len() && space(text[i]) {
@@ -281,7 +290,7 @@ pub(crate) fn strip_credit(text: &[u16], author: bool, unicode: bool) -> Vec<u16
         let mut suffix = word;
         if !author {
             if let Some(mut end) = label(word) {
-                while end < text.len() && !matches!(text[end], 10 | 13 | 0x85 | 0x2028 | 0x2029) {
+                while end < text.len() && !regex_line_end(text[end], extra_breaks) {
                     end += 1;
                 }
                 pos = end;
@@ -540,10 +549,22 @@ mod tests {
     #[test]
     fn author_prefix_and_book_credit_have_different_boundaries() {
         let clean = |s: &str, author, unicode| {
-            let value = strip_credit(&s.encode_utf16().collect::<Vec<_>>(), author, unicode);
+            let value = strip_credit(
+                &s.encode_utf16().collect::<Vec<_>>(),
+                author,
+                unicode,
+                false,
+            );
             String::from_utf16(&value).unwrap()
         };
         assert_eq!(clean("雪😀 作 者：甲\n乙", false, false), "雪😀\n乙");
+        let text = "书 作者：甲\x0b乙";
+        assert_eq!(clean(text, false, true), "书");
+        let units: Vec<_> = text.encode_utf16().collect();
+        assert_eq!(
+            String::from_utf16(&strip_credit(&units, false, true, true)).unwrap(),
+            "书\x0b乙"
+        );
         assert_eq!(clean("书 甲 著 名", false, false), "书 名");
         assert_eq!(clean(" 作者： 甲 著 ", true, true), "甲 ");
         assert_eq!(clean("作者　甲", true, false), "作者　甲");

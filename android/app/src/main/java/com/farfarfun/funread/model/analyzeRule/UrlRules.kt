@@ -4,11 +4,8 @@ import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl.UrlOption
 
-// Android ICU and the host JVM disagree on vertical tabs and form feeds.
-private val extraBreaks by lazy { !Regex(".").matches("\u000b") }
-
 internal fun resolvePage(url: String, page: Int): String {
-    val result = NativeCore.pageUrl(url.toCharArray(), page, extraBreaks)
+    val result = NativeCore.pageUrl(url.toCharArray(), page, AppPattern.extraBreaks)
     if (result == null && page <= 0) throw IndexOutOfBoundsException("page=$page")
     return checkNotNull(result).concatToString()
 }

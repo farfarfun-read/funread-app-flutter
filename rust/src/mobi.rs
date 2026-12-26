@@ -1,6 +1,6 @@
 use crate::api::mobi::*;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JIntArray, JObject};
+use jni::objects::{JByteArray, JByteBuffer, JIntArray, JObject, JObjectArray};
 use jni::sys::{jboolean, jbyteArray, jint, jintArray};
 use std::ptr;
 
@@ -140,6 +140,53 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_palmDoc(
     let result = (|| {
         let data = env.convert_byte_array(input).ok()?;
         let out = decompress(&data, u16::try_from(size).ok()? as usize)?;
+        Some(env.byte_array_from_slice(&out).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuffDictionary(
+    mut env: JNIEnv,
+    _object: JObject,
+    records: JObjectArray,
+) -> jbyteArray {
+    let result = (|| {
+        let count = u16::try_from(env.get_array_length(&records).ok()?).ok()?;
+        let dictionary = huff::dictionary(count, |index| {
+            let record = JByteArray::from(
+                env.get_object_array_element(&records, i32::from(index))
+                    .ok()?,
+            );
+            let data = env.convert_byte_array(&record).ok()?;
+            env.delete_local_ref(record).ok()?;
+            Some(data)
+        })?;
+        Some(env.byte_array_from_slice(&dictionary).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuff(
+    env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    dictionary: JByteBuffer,
+    size: jint,
+) -> jbyteArray {
+    let result = (|| {
+        let data = env.convert_byte_array(input).ok()?;
+        let limit = u16::try_from(size).ok()?;
+        let len = env.get_direct_buffer_capacity(&dictionary).ok()?;
+        if len > isize::MAX as usize {
+            return None;
+        }
+        let ptr = env.get_direct_buffer_address(&dictionary).ok()?;
+        // SAFETY: HuffcdicDecompressor owns a private, read-only direct buffer.
+        // Its local JNI reference keeps the allocation alive throughout this call.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        let out = huff::decompress(bytes, &data, limit)?;
         Some(env.byte_array_from_slice(&out).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

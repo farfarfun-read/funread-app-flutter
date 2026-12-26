@@ -30,9 +30,9 @@ private fun ActivityScenario<Activity>.variableMenu(id: Int) {
     }
 }
 
-private fun bookVariables(source: BookSource, capture: (String) -> Unit) {
+private fun bookVariables(source: BookSource, sameUrl: Boolean, capture: (String) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val url = "${source.bookSourceUrl}/variable"
+    val url = if (sameUrl) source.bookSourceUrl else "${source.bookSourceUrl}/variable"
     val book = Book(bookUrl = url, name = "CI Variable", author = "Tester",
         origin = source.bookSourceUrl, originName = source.bookSourceName, tocUrl = "$url/chapters",
         totalChapterNum = 1, durChapterPos = 7, durChapterTitle = "Only chapter",
@@ -50,7 +50,7 @@ private fun bookVariables(source: BookSource, capture: (String) -> Unit) {
             scenario.variableMenu(R.id.menu_set_book_variable)
             expectVisible(hint, "Initial book", save)
             capture("bookVariable")
-            changeField("Initial book", "Book 雪😀")
+            changeFieldAndWait("Initial book", "Book 雪😀")
             clickLabel(save)
             expectVisible(book.name, absent = hint)
             val until = SystemClock.elapsedRealtime() + 10000
@@ -61,7 +61,7 @@ private fun bookVariables(source: BookSource, capture: (String) -> Unit) {
             assertEquals("Book value", source.getVariable())
             scenario.variableMenu(R.id.menu_set_source_variable)
             expectVisible("source.getVariable()", "Book value", save)
-            changeField("Book value", "Changed source")
+            changeFieldAndWait("Book value", "Changed source")
             clickLabel(save)
             expectVisible(book.name, absent = "source.getVariable()")
             assertEquals("Changed source", source.getVariable())
@@ -75,7 +75,9 @@ private fun bookVariables(source: BookSource, capture: (String) -> Unit) {
     }
 }
 
-internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null) {
+internal fun sourceEditorsFixture(
+    capture: (String) -> Unit, edit: ((String, String) -> Unit)? = null, sameUrl: Boolean = false
+) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val books = appDb.bookSourceDao
     val feeds = appDb.rssSourceDao
@@ -96,7 +98,7 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
         books.insert(book)
         feeds.insert(rss)
         book.setVariable("Book value")
-        bookVariables(book, capture)
+        bookVariables(book, sameUrl, capture)
         book.setVariable("Book value")
         rss.setVariable("RSS value")
         for (feed in listOf(false, true)) {
@@ -139,7 +141,7 @@ internal fun sourceEditorsFixture(capture: (String) -> Unit, edit: ((String, Str
                 val newValue = if (feed) "新值 雪" else "新值 😀"
                 openVariable(initial)
                 capture(if (feed) "rssVariable" else "sourceVariable")
-                changeField(initial, newValue)
+                changeFieldAndWait(initial, newValue)
                 clickLabel(context.getString(R.string.action_save))
                 expectVisible(name, url, absent = "source.getVariable()")
                 assertEquals(newValue, source.getVariable())

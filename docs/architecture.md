@@ -155,7 +155,9 @@ rust/src/api/search.rs 和 sources.rs 处理搜索合并与去重、书源排序
 
 ### 本地文件解析
 
-rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。MOBI 原头部解析与 PalmDOC 解压算法仅用于 JVM 对照。Huff/CDIC、目录组装、JS 文件名规则、异常换行文件名的正则兼容等仍需迁移。
+rust/src/api/mobi.rs 负责 PalmDOC 解压、PDB 记录偏移、MOBI 与 EXTH 字段、INDX/TAGX 表范围、CNCX 文本偏移、KF6 跨记录分页和 KF8 片段拼接。rust/src/api/text_file.rs 负责 TXT 无目录分章及 UMD 正文单元。Android 仍管理文件描述符、文件读取、字符集、设备空白字符分类、损坏 UMD 文本的系统解码及实体装配。rust/src/api/mobi/huff.rs 解析 HUFF/CDIC 词典，校验引用并按记录大小限制解压输出。Android 保留每本书的只读词典缓冲区。头部解析与两种解压的 Kotlin 算法仅用于 JVM 对照，目录组装仍在 Android。
+
+Rust 识别导入扩展名，清理书名与作者，处理导出默认名称、分卷号、脚本输出和文件名保留字符。Android 提供系统换行和大小写规则的探测结果，并用 Rhino 执行自定义命名脚本。整本可用 name 和 author，分卷另有 epubIndex。
 
 ### 书源规则解析
 
@@ -383,7 +385,7 @@ Rust source_choice 根据地址、媒体类型和本地标记返回忽略、确�
 
 Rust edit_groups 处理逗号、分号及中文分隔符，按完整名称去重和增删。平台沿用设备 HashSet 输出顺序以兼容书源导出。SourceGroups 在事务内读取当前行并只更新分组，覆盖书源、RSS 和替换规则。
 
-Flutter 列表分别提交启停和拖动操作，SourceOrder 在 Room 事务内按主键写目标列。同序时读取完整列表重编号，普通移动只写受影响行。已删除行不重建。表单保存仍走原有完整记录入口，Room 事务仍需迁出 Android。
+Flutter 列表分别提交启停和拖动操作，Rust 计算手动逆序、拖动方向、筛选列表中的同号交换与全表重编号。SourceOrder 在 Room 事务内复核记录并按主键写目标列，普通移动只写受影响行。已删除行不重建。表单保存仍走原有完整记录入口，Room 事务仍需迁出 Android。
 
 书源、RSS、TXT 目录、字典、替换规则与书架管理复用文件导入的 Flutter SelectionBar。RuleListPane 用原菜单资源给出允许的操作与文案，列表或选中状态刷新后拒绝旧版本的批量请求。Flutter 绘制管理页顶栏，宿主执行选中的命令。
 

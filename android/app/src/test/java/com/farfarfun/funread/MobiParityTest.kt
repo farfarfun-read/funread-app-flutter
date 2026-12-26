@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.lib.mobi.decompress.Lz77Decompressor
+import com.farfarfun.funread.lib.mobi.decompress.OriginalHuffcdic
 import com.farfarfun.funread.lib.mobi.decompress.OriginalPalmDoc
 import com.farfarfun.funread.lib.mobi.KF6Book
 import com.farfarfun.funread.lib.mobi.MobiReader
@@ -15,6 +16,52 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MobiParityTest {
+    @Test
+    fun huffRecordsMatchOriginalAcrossDictionaryBlocksAndBitBoundaries() {
+        fun huff(prefix: Int): ByteBuffer = ByteBuffer.allocate(24 + 1024 + 256).apply {
+            put("HUFF".toByteArray()).putInt(24).putInt(24).putInt(1048)
+            position(24)
+            repeat(256) { putInt(prefix) }
+        }
+        fun cdic(literal: Boolean, first: ByteArray, second: ByteArray): ByteArray {
+            val flag = if (literal) 0x8000 else 0
+            return ByteBuffer.allocate(24 + first.size + second.size).apply {
+                put("CDIC".toByteArray()).putInt(16).putInt(4).putInt(1)
+                putShort(4).putShort((6 + first.size).toShort())
+                putShort((flag or first.size).toShort()).put(first)
+                putShort((flag or second.size).toShort()).put(second)
+            }.array()
+        }
+        val literals = cdic(true, "A".toByteArray(), "雪😀".toByteArray())
+        // Two-bit codes 11,10,01,00 address entries 0..3 in reverse order.
+        val nested = cdic(false, byteArrayOf(0xee.toByte()), byteArrayOf(0x76))
+        fun compare(table: ByteBuffer, samples: List<ByteArray>) {
+            val records = arrayOf(table.array(), literals, nested)
+            val original = OriginalHuffcdic(records)
+            val packed = checkNotNull(NativeCore.mobiHuffDictionary(records))
+            val dictionary = ByteBuffer.allocateDirect(packed.size).apply { put(packed); flip() }.asReadOnlyBuffer()
+            for (input in samples) {
+                val expected = original.decompress(input)
+                assertArrayEquals(expected, NativeCore.mobiHuff(input, dictionary, expected.size))
+                if (expected.isNotEmpty()) assertNull(NativeCore.mobiHuff(input, dictionary, expected.size - 1))
+            }
+            assertNull(NativeCore.mobiHuff(byteArrayOf(0), ByteBuffer.wrap(packed), 4096))
+            assertNull(NativeCore.mobiHuffDictionary(records.copyOfRange(0, 2)))
+        }
+        val random = Random(17480)
+        compare(huff(0x382), List(128) { random.nextBytes(it % 32) } + byteArrayOf(0, 0, 0))
+
+        // A zero nine-bit prefix takes a tenth bit. Ending mid-code only drops that code.
+        val longCodes = huff(9).apply {
+            position(1048 + 8 * 8)
+            putInt(1).putInt(2).putInt(0).putInt(1)
+        }
+        val stream = buildString {
+            repeat(40) { append("000000001" + "0000000001" + "000000010" + "0000000000") }
+        }.chunked(8).map { it.toInt(2).toByte() }.toByteArray()
+        compare(longCodes, (0..stream.size).map { stream.copyOf(it) })
+    }
+
     @Test
     fun indexHeaderBoundsAreCheckedBeforeCopyingTagDefinitions() {
         val header = ByteBuffer.allocate(72)

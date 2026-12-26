@@ -108,7 +108,7 @@ private class BookExport(
     private data class SrcData(val chapterTitle: String, val index: Int, val src: String)
 
     private suspend fun exportTxt(temp: File, chapters: List<BookChapter>): File {
-        val file = File(temp, book.getExportFileName("txt").normalizeFileName())
+        val file = File(temp, book.getExportFileName("txt"))
         file.bufferedWriter(Charset.forName(AppConfig.exportCharset)).use { writer ->
             val author = appCtx.getString(R.string.author_show, book.getRealAuthor())
             val intro = appCtx.getString(R.string.intro_show, "\n" + HtmlFormatter.format(book.getDisplayIntro()))
@@ -171,7 +171,7 @@ private class BookExport(
         val selected = volumes.sumOf { it.size }
         require(selected > 0) { "未选择可导出的章节" }
         val names = volumes.indices.map {
-            (if (split) book.getExportFileName("epub", it + 1) else book.getExportFileName("epub")).normalizeFileName()
+            book.getExportFileName("epub", if (split) it + 1 else null)
         }
         require(names.distinct().size == names.size) { "分卷文件名重复" }
         val context = coroutineContext

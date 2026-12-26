@@ -240,6 +240,9 @@ pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> O
     let text = |&i: &i32| &keys[i as usize];
     let number = |&i: &i32| values[i as usize];
     match mode {
+        // Room already supplies manual order. Descending reverses ties as well.
+        0 if asc => (),
+        0 => rows.reverse(),
         1 | 2 if asc => rows.sort_by_key(text),
         1 | 2 => rows.sort_by_key(|i| Reverse(text(i))),
         3 | 4 | 6 if asc != (mode == 4) => rows.sort_by_key(number),
@@ -251,8 +254,15 @@ pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> O
     Some(rows)
 }
 
-// Return customOrder in the original id order. Equal neighbours trigger
-// RuleSubAdapter.upOrder(), then the moved items are written on drag end.
+// Only ungrouped manual ordering follows the stored source order.
+pub(crate) fn source_drag_direction(mode: i32, ascending: bool, by_domain: bool) -> i32 {
+    match (mode, by_domain, ascending) {
+        (0, false, true) => 1,
+        (0, false, false) => -1,
+        _ => 0,
+    }
+}
+
 // Return new positions in input order, including v1.3.1's inclusive replacement-rule edge.
 pub(crate) fn edge_orders(values: &[i32], edge: i32, top: bool, mode: i32) -> Option<Vec<i32>> {
     let count = i32::try_from(values.len()).ok()?;
@@ -276,10 +286,61 @@ pub(crate) fn edge_orders(values: &[i32], edge: i32, top: bool, mode: i32) -> Op
     Some(orders)
 }
 
+fn has_tie(segment: &[i32]) -> bool {
+    segment.windows(2).any(|pair| pair[0] == pair[1])
+}
+
+// The RSS and replacement managers renumber the entire DAO on the first tie.
+// Return the visible (index, order) overrides from unequal adjacent swaps.
+// None means ordinary drag. An empty override list still triggers renumbering.
+pub(crate) fn filtered_tie_orders(orders: &[i32], from: usize, to: usize) -> Option<Vec<i32>> {
+    let start = from.min(to);
+    let segment = orders.get(start..=from.max(to))?;
+    if !has_tie(segment) {
+        return None;
+    }
+    let mut changes = Vec::new();
+    for (i, pair) in segment.windows(2).enumerate() {
+        if pair[0] == pair[1] {
+            continue;
+        }
+        let index = start + i;
+        if from < to {
+            changes.extend([(index + 1) as i32, pair[0]]);
+        } else {
+            changes.extend([index as i32, pair[1]]);
+        }
+    }
+    // Grouped RSS rows can return to the original order after unequal swaps.
+    if !changes.is_empty() {
+        changes.extend([from as i32, orders[to]]);
+    }
+    Some(changes)
+}
+
+// Each DAO row supplies a presence flag and an optional override. All i32 values,
+// including zero and MIN, are valid stored orders.
+pub(crate) fn renumber_orders(rows: &[i32]) -> Option<Vec<i32>> {
+    let (rows, tail) = rows.as_chunks::<2>();
+    if !tail.is_empty() {
+        return None;
+    }
+    rows.iter()
+        .enumerate()
+        .map(|(index, &[present, value])| match present {
+            0 => i32::try_from(index + 1).ok(),
+            1 => Some(value),
+            _ => None,
+        })
+        .collect()
+}
+
+// Return customOrder in the original id order. Equal neighbours trigger
+// RuleSubAdapter.upOrder(), then the moved items are written on drag end.
 pub(crate) fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) -> Option<()> {
     let range = from.min(to)..=from.max(to);
     let segment = orders.get(range.clone())?;
-    let renumber = segment.windows(2).any(|pair| pair[0] == pair[1]);
+    let renumber = has_tie(segment);
     let original = (renumber && dir == 0).then(|| segment.to_vec());
     if renumber && dir != 0 {
         // Book sources with tied order values are reindexed in display order.
@@ -486,6 +547,47 @@ mod tests {
         assert_eq!(source_comment(notes, None), "备注\n // Error: 示例\n");
         assert_eq!(source_comment("　", Some("错")), "// Error: 错");
         assert_eq!(source_comment("📖", Some("错")), "// Error: 错\n\n📖");
+    }
+
+    #[test]
+    fn drag_is_only_enabled_for_manual_ungrouped_book_sources() {
+        assert_eq!(order(0, true, &[2, 2, 4], &[]).unwrap(), [0, 1, 2]);
+        assert_eq!(order(0, false, &[2, 2, 4], &[]).unwrap(), [2, 1, 0]);
+        assert_eq!(source_drag_direction(0, true, false), 1);
+        assert_eq!(source_drag_direction(0, false, false), -1);
+        assert_eq!(source_drag_direction(0, true, true), 0);
+        assert_eq!(source_drag_direction(6, false, false), 0);
+        assert_eq!(source_drag_direction(-1, true, false), 0);
+    }
+
+    #[test]
+    fn filtered_ties_restore_unequal_swaps_even_when_the_dragged_order_returns() {
+        let orders = [3, 7, 7, 8, 7, 12];
+        assert_eq!(filtered_tie_orders(&orders, 0, 1), None);
+        assert_eq!(filtered_tie_orders(&orders, 1, 2), Some(vec![]));
+        assert_eq!(
+            filtered_tie_orders(&orders, 1, 4),
+            Some(vec![3, 7, 4, 8, 1, 7])
+        );
+        assert_eq!(
+            filtered_tie_orders(&orders, 4, 1),
+            Some(vec![2, 8, 3, 7, 4, 7])
+        );
+        assert_eq!(filtered_tie_orders(&orders, 2, 4), None);
+        assert_eq!(filtered_tie_orders(&orders, 2, 6), None);
+        assert_eq!(filtered_tie_orders(&[], 0, 0), None);
+    }
+
+    #[test]
+    fn renumbering_follows_dao_order_and_accepts_all_integer_overrides() {
+        let rows = [1, i32::MIN, 0, 0, 1, i32::MAX, 1, 0, 0, 0];
+        assert_eq!(
+            renumber_orders(&rows).unwrap(),
+            [i32::MIN, 2, i32::MAX, 0, 5]
+        );
+        assert_eq!(renumber_orders(&[]), Some(vec![]));
+        assert_eq!(renumber_orders(&[1]), None);
+        assert_eq!(renumber_orders(&[2, 4]), None);
     }
 
     #[test]

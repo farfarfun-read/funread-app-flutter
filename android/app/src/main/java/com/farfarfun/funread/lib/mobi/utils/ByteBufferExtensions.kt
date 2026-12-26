@@ -16,13 +16,6 @@ fun ByteBuffer.readByteArray(len: Int): ByteArray {
     return b
 }
 
-fun ByteBuffer.readIntArray(offset: Int, len: Int): IntArray {
-    position(offset)
-    return IntArray(len) {
-        getInt()
-    }
-}
-
 fun ByteBuffer.readUInt16Array(offset: Int, len: Int): IntArray {
     position(offset)
     return IntArray(len) {

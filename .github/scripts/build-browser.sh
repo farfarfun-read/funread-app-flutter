@@ -67,6 +67,32 @@ cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
 flutter pub get
 flutter analyze --no-pub
 flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+# Flutter copies every web renderer, even for a Dart2JS-only build. Check the
+# generated targets and loader options before dropping any offline variant.
+web = Path("build/web")
+bootstrap = (web / "flutter_bootstrap.js").read_text()
+settings = bootstrap.split("_flutter.buildConfig = ", 1)[1]
+config, end = json.JSONDecoder().raw_decode(settings)
+builds = [build for build in config["builds"] if build]
+if (config.get("useLocalCanvasKit") is not True or not builds or
+        any(build.get("compileTarget") != "dart2js" or build.get("renderer") != "canvaskit"
+            for build in builds) or "preferWebParagraph" in settings[end:]):
+    raise SystemExit("Review the offline renderer list for the new Flutter web configuration")
+
+kit = web / "canvaskit"
+for name in ("canvaskit", "chromium/canvaskit"):
+    for ext in ("js", "wasm"):
+        if not (kit / f"{name}.{ext}").stat().st_size:
+            raise SystemExit(f"Empty offline renderer file: {name}.{ext}")
+    (kit / f"{name}.js.symbols").unlink(missing_ok=True)
+for name in ("skwasm", "skwasm_heavy", "wimp", "webparagraph/canvaskit"):
+    for ext in ("js", "wasm", "js.symbols"):
+        (kit / f"{name}.{ext}").unlink(missing_ok=True)
+PY
 node build_help.cjs
 cp "$art/LICENSE" build/web/COPYRIGHT-ElementPlus-Icons.txt
 cp /usr/share/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt

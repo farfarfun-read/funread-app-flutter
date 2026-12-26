@@ -67,21 +67,21 @@ class EncodingParityTest {
 
     @Test
     fun localAndRemoteImportFiltersMatchTheOriginalRegexes() {
-        val stems = listOf("", "file", "a.b", "a.zip/", "甲😀", "a\nb", "a\u000bb", "a\u2028b", "\ud800")
+        val bookFileRegex = Regex(".*\\.(txt|epub|umd|pdf|mobi|azw3|azw)", RegexOption.IGNORE_CASE)
+        val archiveFileRegex = Regex(".*\\.(zip|rar|7z)$", RegexOption.IGNORE_CASE)
+        val stems = listOf("", "file", "a.b", "a.zip/", "甲😀", "a\nb", "a\u000bb", "a\u000cb", "a\u2028b", "\ud800")
         val extensions = listOf("txt", "epub", "umd", "pdf", "mobi", "azw3", "azw", "zip", "rar", "7z",
             "zİp", "mobı", "cbz", "azw4", "")
         for (stem in stems) for (ext in extensions) for (suffix in listOf("", ".", " ", "\n", "?x", ".zip")) {
             for (ending in listOf(ext, ext.uppercase(), ext.replaceFirstChar { it.uppercase() })) {
                 val name = "$stem.$ending$suffix"
                 val expected = when {
-                    AppPattern.bookFileRegex.matches(name) -> FileKind.BOOK
-                    AppPattern.archiveFileRegex.matches(name) -> FileKind.ARCHIVE
+                    bookFileRegex.matches(name) -> FileKind.BOOK
+                    archiveFileRegex.matches(name) -> FileKind.ARCHIVE
                     else -> FileKind.UNKNOWN
                 }
                 assertEquals(name, expected, AppPattern.fileKind(name))
-                if (name.all { it.code in 32..126 }) {
-                    assertEquals(name, expected.ordinal, NativeCore.importFileKind(name.toCharArray()))
-                }
+                assertEquals(name, expected.ordinal, NativeCore.importFileKind(name.toCharArray(), false, true))
             }
         }
     }

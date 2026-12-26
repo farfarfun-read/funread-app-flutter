@@ -160,6 +160,39 @@ fn order_array(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceDragDirection(
+    _env: JNIEnv,
+    _object: JObject,
+    mode: jint,
+    ascending: jboolean,
+    by_domain: jboolean,
+) -> jint {
+    source_drag_direction(mode, ascending != 0, by_domain != 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_filteredTieOrders(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+    from: jint,
+    to: jint,
+) -> jintArray {
+    order_array(&env, input, |rows| {
+        filtered_tie_orders(rows, from as usize, to as usize)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renumberOrders(
+    env: JNIEnv,
+    _object: JObject,
+    input: JIntArray,
+) -> jintArray {
+    order_array(&env, input, renumber_orders)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_edgeOrders(
     env: JNIEnv,
     _object: JObject,

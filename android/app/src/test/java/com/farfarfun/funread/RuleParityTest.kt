@@ -274,17 +274,19 @@ class RuleParityTest {
 
     @Test
     fun bookAndAuthorCreditsKeepCallerWhitespace() {
+        val nameRegex = Regex("\\s+作\\s*者.*|\\s+\\S+\\s+著")
+        val authorRegex = Regex("^\\s*作\\s*者[:：\\s]+|\\s+著")
         val parts = listOf("", " ", "　", "雪", "甲 著", "作者", " 作 者", "著", "😀", "\ud800",
-            "\r\n", "\t", "\u2028", "\u0085", "\u00a0", "：", ":", " 作者：乙 著")
+            "\r\n", "\t", "\u000b", "\u000c", "\u2028", "\u0085", "\u00a0", "：", ":", " 作者：乙 著")
         for (a in parts) for (b in parts) for (c in parts) {
             val text = a + b + c
             for (author in listOf(false, true)) {
-                val pattern = if (author) AppPattern.authorRegex else AppPattern.nameRegex
+                val pattern = if (author) authorRegex else nameRegex
                 val expected = text.replace(pattern, "")
                 assertEquals(text, expected, AppPattern.stripCredit(text, author))
                 for (unicode in listOf(false, true)) {
                     val reference = if (unicode) Regex("(?U)" + pattern.pattern) else pattern
-                    val actual = NativeCore.stripCredit(text.toCharArray(), author, unicode)
+                    val actual = NativeCore.stripCredit(text.toCharArray(), author, unicode, false)
                     assertEquals(text, text.replace(reference, ""), actual?.concatToString())
                 }
             }

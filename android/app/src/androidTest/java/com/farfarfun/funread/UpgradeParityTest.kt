@@ -842,12 +842,7 @@ class UpgradeParityTest {
         ActivityScenario.launch<BookInfoEditActivity>(intent).use { scenario ->
             expectVisible(saved.name, saved.author, "Original intro")
             screenshot("edit")
-            val focused = focusField(saved.name)
-            val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-            }
-            check(focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
-            expectVisible(updated)
+            changeFieldAndWait(saved.name, updated)
             screenshot("edited")
             checkNotNull(field(updated)) { "Title field reverted after an input frame" }
             lateinit var model: BookInfoEditViewModel
@@ -1663,29 +1658,54 @@ class UpgradeParityTest {
     }
 }
 
-internal fun changeField(value: String, updated: String) {
-    check(focusField(value).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+private fun AccessibilityNodeInfo.replaceText(updated: String) {
+    check(performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
     }))
+}
+
+internal fun changeField(value: String, updated: String) {
+    focusField(value).replaceText(updated)
     expectVisible(updated)
 }
 
-// ACTION_SET_TEXT can update a virtual node before the editor consumes it.
-// A matching list row is not evidence that the input has changed.
 internal fun changeFieldAndWait(value: String, updated: String) {
     val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
     focusField(value)
     ui.waitForIdle(300, 5000)
-    changeField(value, updated)
-    ui.waitForIdle(300, 5000)
-    val input = checkNotNull(field(updated)) { "Field reverted after input" }
-    check(input.refresh())
-    assertEquals(updated, input.text.toString())
+    if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+    val input = focusField(value)
+    val previous = input.text?.toString().orEmpty()
+    input.replaceText(updated)
+    // A row may already contain the query. Re-read this editor across frames,
+    // including after the keyboard has delivered its initial editing state.
+    val started = SystemClock.elapsedRealtime()
+    var stableSince = 0L
+    var resent = false
+    var actual: String? = null
+    while (SystemClock.elapsedRealtime() - started < 10000) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+        val current = field("", focused = true)?.takeIf { it.windowId == input.windowId }
+        val now = SystemClock.elapsedRealtime()
+        actual = current?.let { it.text?.toString().orEmpty() }
+        if (actual == updated) {
+            if (stableSince == 0L) stableSince = now
+            if (now - stableSince >= 300) return
+        } else {
+            stableSince = 0L
+            if (!resent && now - started >= 1200 && actual == previous && current != null && current == input) {
+                current.replaceText(updated)
+                resent = true
+            }
+        }
+        SystemClock.sleep(80)
+    }
+    error("Expected focused editor '$updated', last value '$actual', repeated input=$resent")
 }
 
-internal fun field(value: String): AccessibilityNodeInfo? {
+internal fun field(value: String, focused: Boolean = false): AccessibilityNodeInfo? {
     fun find(node: AccessibilityNodeInfo, value: String): AccessibilityNodeInfo? {
-        if (node.isEditable && node.text?.toString().orEmpty().contains(value)) return node
+        if (node.isEditable && (!focused || node.isFocused) && node.text?.toString().orEmpty().contains(value)) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             find(child, value)?.let { return it }

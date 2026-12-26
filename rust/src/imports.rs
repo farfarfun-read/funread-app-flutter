@@ -120,8 +120,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_importFileKin
     env: JNIEnv,
     _object: JObject,
     name: JCharArray,
+    extra_breaks: jboolean,
+    fold_i: jboolean,
 ) -> jint {
-    read(&env, &name)
-        .and_then(|units| String::from_utf16(&units).ok())
-        .map_or(-1, |name| file_kind(&name))
+    read(&env, &name).map_or(-1, |units| {
+        file_kind(&units, extra_breaks != 0, fold_i != 0)
+    })
 }

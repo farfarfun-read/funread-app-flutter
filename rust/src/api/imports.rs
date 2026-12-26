@@ -1,4 +1,4 @@
-use super::content::regex_space;
+use super::content::{regex_line_end, regex_space};
 use crate::codec::trim_utf16;
 use std::collections::HashSet;
 
@@ -90,19 +90,27 @@ pub(crate) fn picker_actions(mode: i32) -> &'static [i32] {
     }
 }
 
-pub(crate) fn file_kind(name: &str) -> i32 {
-    let Some((_, extension)) = name.rsplit_once('.') else {
+pub(crate) fn file_kind(name: &[u16], extra_breaks: bool, fold_i: bool) -> i32 {
+    let Some(dot) = name.iter().rposition(|&c| c == 46) else {
         return 0;
     };
-    // ICU and JVM regexes differ on line terminators and Unicode case folding.
-    if !extension.is_ascii()
-        || name.contains(['\n', '\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}'])
+    let extension = &name[dot + 1..];
+    if !(2..=4).contains(&extension.len())
+        || name[..dot].iter().any(|&c| regex_line_end(c, extra_breaks))
     {
-        return -1;
+        return 0;
     }
-    match extension.to_ascii_lowercase().as_str() {
-        "txt" | "epub" | "umd" | "pdf" | "mobi" | "azw3" | "azw" => 1,
-        "zip" | "rar" | "7z" => 2,
+    let mut lower = [0; 4];
+    for (out, &unit) in lower.iter_mut().zip(extension) {
+        *out = match unit {
+            0x130 | 0x131 if fold_i => b'i',
+            0..=127 => (unit as u8).to_ascii_lowercase(),
+            _ => return 0,
+        };
+    }
+    match &lower[..extension.len()] {
+        b"txt" | b"epub" | b"umd" | b"pdf" | b"mobi" | b"azw3" | b"azw" => 1,
+        b"zip" | b"rar" | b"7z" => 2,
         _ => 0,
     }
 }
@@ -178,12 +186,17 @@ mod tests {
 
     #[test]
     fn imports_use_only_the_last_extension() {
-        assert_eq!(file_kind("雪😀.zip.ePub"), 1);
-        assert_eq!(file_kind(".7Z"), 2);
-        assert_eq!(file_kind("mobi"), 0);
-        assert_eq!(file_kind("book.txt "), 0);
-        assert_eq!(file_kind("book.zİp"), -1);
-        assert_eq!(file_kind("one\ntwo.rar"), -1);
+        let kind = |s: &str| file_kind(&s.encode_utf16().collect::<Vec<_>>(), true, false);
+        assert_eq!(kind("雪😀.zip.ePub"), 1);
+        assert_eq!(kind(".7Z"), 2);
+        assert_eq!(kind("mobi"), 0);
+        assert_eq!(kind("book.txt "), 0);
+        assert_eq!(kind("book.zİp"), 0);
+        assert_eq!(kind("one\ntwo.rar"), 0);
+        assert_eq!(kind("one\x0ctwo.zip"), 0);
+        let name: Vec<_> = "one\x0ctwo.zİp".encode_utf16().collect();
+        assert_eq!(file_kind(&name, false, true), 2);
+        assert_eq!(file_kind(&[0xd800, 46, 84, 120, 116], true, false), 1);
     }
 
     #[test]

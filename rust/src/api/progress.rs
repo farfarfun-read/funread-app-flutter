@@ -177,6 +177,44 @@ pub(crate) fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i3
     }
 }
 
+fn invalid_file_unit(unit: u16) -> bool {
+    matches!(unit, 34 | 42 | 47 | 58 | 60 | 62 | 63 | 92 | 124)
+}
+
+fn file_unit(unit: u16) -> u16 {
+    if invalid_file_unit(unit) {
+        u16::from(b'_')
+    } else {
+        unit
+    }
+}
+
+pub(crate) fn normalize_file_name(name: &[u16]) -> Vec<u16> {
+    name.iter().copied().map(file_unit).collect()
+}
+
+// A script supplies the complete stem. Only the default stem includes author and volume.
+pub(crate) fn export_file_name(
+    mut name: Vec<u16>,
+    author: Option<&[u16]>,
+    volume: i32,
+    suffix: &[u16],
+) -> Vec<u16> {
+    if let Some(author) = author {
+        name.extend(" 作者：".encode_utf16());
+        name.extend_from_slice(author);
+        if volume > 0 {
+            name.extend(format!(" [{volume}]").encode_utf16());
+        }
+    }
+    name.push(u16::from(b'.'));
+    name.extend_from_slice(suffix);
+    for unit in &mut name {
+        *unit = file_unit(*unit);
+    }
+    name
+}
+
 pub(crate) fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
     let mut name = Vec::with_capacity(title.len() + author.len() + 6);
     let hex = b"0123456789ABCDEF";
@@ -185,10 +223,10 @@ pub(crate) fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
         .copied()
         .chain([u16::from(b'_')])
         .chain(author.iter().copied())
+        .map(file_unit)
     {
         // v1.3.1 replaces invalid filename characters before escaping URL delimiters.
         match u8::try_from(unit) {
-            Ok(ch) if br#"\/:*?"<>|"#.contains(&ch) => name.push(b'_' as u16),
             Ok(ch) if b"% #&()+,;=@".contains(&ch) => {
                 name.push(b'%' as u16);
                 name.push(hex[(ch >> 4) as usize] as u16);
@@ -205,7 +243,7 @@ pub(crate) fn cache_prefix(title: &[u16]) -> Vec<u16> {
     title
         .iter()
         .copied()
-        .filter(|&unit| !matches!(unit, 34 | 42 | 46 | 47 | 58 | 60 | 62 | 63 | 92 | 124))
+        .filter(|&unit| unit != u16::from(b'.') && !invalid_file_unit(unit))
         .take(9)
         .collect()
 }

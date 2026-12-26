@@ -12,6 +12,9 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.contentSample
 import org.junit.Assert.assertEquals
 import com.farfarfun.funread.model.filteredTieOrders
+import com.farfarfun.funread.model.renumberOrders
+import com.farfarfun.funread.api.BookSourceSort
+import com.farfarfun.funread.api.sourceDragDirection
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
@@ -348,6 +351,20 @@ class SourceOrderTest {
     }
 
     @Test
+    fun manualBookSourceDragFollowsTheSortDirectionExceptWhenGrouped() {
+        for (sort in BookSourceSort.entries) for (ascending in listOf(true, false)) {
+            for (grouped in listOf(true, false)) {
+                val expected = when {
+                    grouped || sort != BookSourceSort.Default -> null
+                    ascending -> 1
+                    else -> -1
+                }
+                assertEquals(expected, sourceDragDirection(sort, ascending, grouped))
+            }
+        }
+    }
+
+    @Test
     fun filteredRssTiesRestoreOnlyUnequalSwapsAfterGlobalRenumbering() {
         val all = listOf(7, 0, 7, 8, 11, 3, 7).mapIndexed { index, value ->
             RssSource(sourceUrl = index.toString(), customOrder = value)
@@ -375,9 +392,21 @@ class SourceOrderTest {
             val moved = filteredTieOrders(visible, from, to, RssSource::customOrder)
             check(tied == (moved != null))
             if (moved == null) continue
+            assertEquals(changed, moved.keys.map { it.sourceUrl.toInt() }.toSet())
             for (j in all.indices) if (j !in changed) expected[j] = j + 1
-            assertArrayEquals(expected, IntArray(all.size) { moved[all[it]] ?: (it + 1) })
+            assertArrayEquals(expected, renumberOrders(all.map { it.copy() }, moved))
         }
+    }
+
+    @Test
+    fun renumberingKeepsEveryOrderValueAndNumbersRowsOutsideTheFilter() {
+        val rows = listOf("one", "hidden", "two", "three", "other")
+        val moved = mapOf("one" to Int.MIN_VALUE, "two" to Int.MAX_VALUE, "three" to 0)
+        assertArrayEquals(intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE, 0, 5), renumberOrders(rows, moved))
+        assertArrayEquals(intArrayOf(1, 2, 3, 4, 5), renumberOrders(rows, emptyMap()))
+        assertArrayEquals(intArrayOf(), renumberOrders(emptyList(), moved))
+        assertEquals(null, NativeCore.renumberOrders(intArrayOf(1)))
+        assertEquals(null, NativeCore.renumberOrders(intArrayOf(2, 0)))
     }
 
     @Test
@@ -430,15 +459,16 @@ class SourceOrderTest {
             val rows = values.indices.toList()
             fun key(i: Int) = keys[i][1].toInt() and 255
             for (asc in listOf(false, true)) {
-                for (mode in 1..7) {
+                for (mode in 0..7) {
                     val expected = when (mode) {
+                        0 -> if (asc) rows else rows.reversed()
                         1, 2 -> if (asc) rows.sortedBy(::key) else rows.sortedByDescending(::key)
                         3, 6 -> if (asc) rows.sortedBy { values[it] } else rows.sortedByDescending { values[it] }
                         4 -> if (asc) rows.sortedByDescending { values[it] } else rows.sortedBy { values[it] }
                         5 -> rows.sortedWith(compareBy<Int> { (values[it] != 0L) != asc }.thenBy(::key))
                         else -> rows.sortedWith(compareBy<Int> { key(it) == 35 }.thenBy(::key).thenByDescending { values[it] })
                     }
-                    val text = if (mode == 3 || mode == 4 || mode == 6) null else keys
+                    val text = if (mode == 0 || mode == 3 || mode == 4 || mode == 6) null else keys
                     assertArrayEquals(expected.toIntArray(), NativeCore.sourceOrder(mode, asc, values, text))
                 }
             }

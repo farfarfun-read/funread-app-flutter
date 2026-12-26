@@ -22,6 +22,7 @@ import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.help.storage.BackupConfig
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.help.book.getExportFileName
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.data.entities.BookSource
@@ -1109,7 +1110,7 @@ class ReaderScreensTest {
 
     @Test
     fun sourceEditors() {
-        sourceEditorsFixture({})
+        sourceEditorsFixture({}, sameUrl = true)
     }
 
     @Test
@@ -1299,6 +1300,15 @@ class ReaderScreensTest {
     @Test
     fun logDialogs() {
         logDialogsFixture {}
+    }
+
+    @Test
+    fun exportNamesUseTheVolumeIndexOnlyForSplitBooks() {
+        val book = Book(name = "雪/山", author = "甲")
+        assertEquals("雪_山 作者：甲.txt", book.getExportFileName("txt", script = ""))
+        assertEquals("雪_山_甲.txt", book.getExportFileName("txt", script = "name + ':' + author"))
+        assertEquals("undefined.txt", book.getExportFileName("txt", script = "typeof epubIndex"))
+        assertEquals("雪_山2.epub", book.getExportFileName("epub", 2, "name + epubIndex"))
     }
 
     @Test

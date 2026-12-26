@@ -55,11 +55,7 @@ class BookSourceActivity : BookSourceHost() {
         private val host get() = requireActivity() as BookSourceActivity
         private val headers = hashMapOf<String, String>()
         private val messages = hashMapOf<String, List<Any>>()
-        override val dragDirection: Int? get() = when {
-            !host.canDrag -> null
-            host.sortAscending -> 1
-            else -> -1
-        }
+        override val dragDirection: Int? get() = host.dragDirection
 
         override val labels = super.labels + mapOf(
             "login" to R.string.login, "search" to R.string.search, "debug" to R.string.debug,
@@ -104,7 +100,7 @@ class BookSourceActivity : BookSourceHost() {
         override fun fields(row: BookSourcePart) = mapOf(
             "name" to row.getDisPlayNameGroup(), "enabled" to row.enabled,
             "host" to headers[id(row)], "status" to messages[id(row)],
-            "manual" to (host.sort == BookSourceSort.Default), "drag" to host.canDrag,
+            "manual" to (host.sort == BookSourceSort.Default), "drag" to (dragDirection != null),
             "login" to row.hasLoginUrl, "explore" to row.enabledExplore.takeIf { row.hasExploreUrl }
         )
 

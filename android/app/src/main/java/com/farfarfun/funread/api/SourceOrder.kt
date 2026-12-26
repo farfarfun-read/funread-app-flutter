@@ -6,6 +6,7 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.TxtTocRule
+import com.farfarfun.funread.model.renumberOrders
 
 internal enum class OrderMode { Source, Selection, ReplaceBatch }
 
@@ -135,7 +136,9 @@ private fun <T> applyOrder(
     appDb.runInTransaction {
         validate()
         if (renumber) {
-            all().forEachIndexed { index, row -> write(row, changes[row] ?: (index + 1)) }
+            val current = all()
+            val next = renumberOrders(current, changes)
+            current.forEachIndexed { index, row -> write(row, next[index]) }
         } else {
             changes.forEach { (row, order) -> write(row, order) }
         }

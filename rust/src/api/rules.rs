@@ -162,9 +162,7 @@ pub(crate) fn request_options(json: &str) -> Option<[Option<String>; 13]> {
 
 pub(crate) fn page_url(input: &[u16], page: usize, extra_breaks: bool) -> Option<Vec<u16>> {
     let mut output = input.to_vec();
-    let line_end = |&c: &u16| {
-        matches!(c, 10 | 13 | 133 | 8232 | 8233) || (extra_breaks && matches!(c, 11 | 12))
-    };
+    let line_end = |&c: &u16| super::content::regex_line_end(c, extra_breaks);
     // Match the original string but replace all copies in the current result.
     for mut line in input.split(line_end) {
         while let Some(start) = line.iter().position(|&c| c == 60) {

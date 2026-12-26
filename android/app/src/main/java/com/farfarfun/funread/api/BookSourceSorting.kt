@@ -5,6 +5,9 @@ import android.icu.util.ULocale
 import com.farfarfun.funread.data.entities.SortableBookSource
 import com.farfarfun.funread.model.NativeCore
 
+internal fun sourceDragDirection(sort: BookSourceSort, ascending: Boolean, byDomain: Boolean): Int? =
+    NativeCore.sourceDragDirection(sort.ordinal, ascending, byDomain).takeUnless { it == 0 }
+
 // Preserve String.compareTo order even for unpaired surrogates.
 private fun String.sortBytes() = ByteArray(length * 2) { i ->
     val unit = this[i / 2].code
@@ -17,7 +20,7 @@ internal fun <T : SortableBookSource> List<T>.sourceOrder(
     host: ((String) -> String)? = null
 ): List<T> {
     if (size < 2) return this
-    if (host == null && mode == BookSourceSort.Default) return if (ascending) this else reversed()
+    if (host == null && mode == BookSourceSort.Default && ascending) return this
     val values = LongArray(size) { i ->
         val source = this[i]
         when {

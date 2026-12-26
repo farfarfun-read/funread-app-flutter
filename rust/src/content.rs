@@ -124,9 +124,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
     text: JCharArray,
     author: jboolean,
     unicode: jboolean,
+    extra_breaks: jboolean,
 ) -> jcharArray {
     let result = (|| {
-        let value = strip_credit(&read(&env, &text)?, author != 0, unicode != 0);
+        let value = strip_credit(
+            &read(&env, &text)?,
+            author != 0,
+            unicode != 0,
+            extra_breaks != 0,
+        );
         let output = env.new_char_array(value.len() as i32).ok()?;
         env.set_char_array_region(&output, 0, &value).ok()?;
         Some(output.into_raw())

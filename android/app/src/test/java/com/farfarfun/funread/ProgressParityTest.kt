@@ -970,11 +970,26 @@ class ProgressParityTest {
         }
     }
 
+    private val fileNameRegex = Regex("[\\\\/:*?\"<>|.]")
+    private val fileNameRegex2 = Regex("[\\\\/:*?\"<>|]")
+
+    @Test
+    fun exportNamesKeepUtf16AndNormalizeOnceForPlainAndSplitBooks() {
+        val titles = listOf("", "雪😀", "A/B:..", "\ud800", (0..255).map { it.toChar() }.joinToString(""))
+        for (name in titles) for (author in listOf(null, "", "作者?甲")) for (index in listOf(0, 1, 200)) {
+            val title = if (author == null) name else name + " 作者：" + author + if (index == 0) "" else " [$index]"
+            val expected = (title + ".epub").replace(fileNameRegex2, "_")
+            val actual = NativeCore.exportFileName(name.toCharArray(), author?.toCharArray(), index, "epub".toCharArray())
+            assertEquals(expected, actual?.concatToString())
+        }
+    }
+
     @Test
     fun cachePrefixesUseTheOriginalRegexAndUtf16Limit() {
         for (unit in Char.MIN_VALUE..Char.MAX_VALUE) {
             val name = "1234.5678$unit/😀"
-            val prefix = name.replace(AppPattern.fileNameRegex, "").take(9)
+            val prefix = name.replace(fileNameRegex, "").take(9)
+            assertEquals(name.replace(fileNameRegex2, "_"), name.normalizeFileName())
             assertEquals(prefix, NativeCore.cachePrefix(name.toCharArray())?.concatToString())
         }
     }
@@ -996,7 +1011,7 @@ class ProgressParityTest {
     fun webDavSelectionMatchesTheOriginalReverseScanAndLastDuplicateWinsMap() {
         val random = kotlin.random.Random(131)
         val keys = listOf("书_作者", "a/b_😀", "a:b_😀", " %2F_&", "x_\uD800", "_")
-        fun filename(key: String) = UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
+        fun filename(key: String) = UrlUtil.replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
         val names = keys.map(::filename) + listOf("backup", "backup2.zip", "Backup", "other")
         val times = listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)
         repeat(200) { n ->
@@ -1031,7 +1046,7 @@ class ProgressParityTest {
         )
         for (name in parts) for (author in parts) {
             val key = "${name}_$author"
-            val expected = UrlUtil.replaceReservedChar(key.normalizeFileName()) + ".json"
+            val expected = UrlUtil.replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
             val actual = NativeCore.progressFileName(name.toCharArray(), author.toCharArray())
             assertEquals(expected, actual?.concatToString())
         }

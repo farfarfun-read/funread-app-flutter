@@ -21,7 +21,7 @@ import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.inputStream
 import com.farfarfun.funread.utils.isUri
-import com.farfarfun.funread.utils.normalizeFileName
+import com.farfarfun.funread.model.NativeCore
 import splitties.init.appCtx
 import java.io.File
 import java.time.LocalDate
@@ -219,46 +219,26 @@ fun Book.isSameNameAuthor(other: Any?): Boolean {
     return false
 }
 
-fun Book.getExportFileName(suffix: String): String {
-    val jsStr = AppConfig.bookExportFileName
-    if (jsStr.isNullOrBlank()) {
-        return "$name 作者：${getRealAuthor()}.$suffix"
-    }
-    val bindings = buildScriptBindings { bindings ->
-        bindings["epubIndex"] = ""// 兼容老版本,修复可能存在的错误
-        bindings["name"] = name
-        bindings["author"] = getRealAuthor()
-    }
-    return kotlin.runCatching {
-        RhinoScriptEngine.eval(jsStr, bindings).toString() + "." + suffix
-    }.onFailure {
-        AppLog.put("导出书名规则错误,使用默认规则\n${it.localizedMessage}", it)
-    }.getOrDefault("$name 作者：${getRealAuthor()}.$suffix")
-}
-
-/**
- * 获取分割文件后的文件名
- */
-fun Book.getExportFileName(
+internal fun Book.getExportFileName(
     suffix: String,
-    epubIndex: Int,
-    jsStr: String? = AppConfig.episodeExportFileName
+    epubIndex: Int? = null,
+    script: String? = if (epubIndex == null) AppConfig.bookExportFileName else AppConfig.episodeExportFileName
 ): String {
-    // 默认规则
-    val default = "$name 作者：${getRealAuthor()} [${epubIndex}].$suffix"
-    if (jsStr.isNullOrBlank()) {
-        return default
-    }
-    val bindings = buildScriptBindings { bindings ->
-        bindings["name"] = name
-        bindings["author"] = getRealAuthor()
-        bindings["epubIndex"] = epubIndex
-    }
-    return kotlin.runCatching {
-        RhinoScriptEngine.eval(jsStr, bindings).toString() + "." + suffix
+    val credit = getRealAuthor()
+    val custom = if (script.isNullOrBlank()) null else runCatching {
+        val bindings = buildScriptBindings {
+            it["name"] = name
+            it["author"] = credit
+            if (epubIndex != null) it["epubIndex"] = epubIndex
+        }
+        RhinoScriptEngine.eval(script, bindings).toString()
     }.onFailure {
         AppLog.put("导出书名规则错误,使用默认规则\n${it.localizedMessage}", it)
-    }.getOrDefault(default).normalizeFileName()
+    }.getOrNull()
+    return checkNotNull(NativeCore.exportFileName(
+        (custom ?: name).toCharArray(), if (custom == null) credit.toCharArray() else null,
+        epubIndex ?: 0, suffix.toCharArray()
+    )).concatToString()
 }
 
 fun Book.simulatedTotalChapterNum(actual: Int = totalChapterNum): Int {

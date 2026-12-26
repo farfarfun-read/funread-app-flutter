@@ -8,6 +8,7 @@ import android.net.Uri
 import android.text.Editable
 import cn.hutool.core.net.URLEncodeUtil
 import com.farfarfun.funread.constant.AppPattern
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.constant.AppPattern.dataUriRegex
 import java.io.File
 import java.lang.Character.codePointCount
@@ -135,5 +136,5 @@ fun String.escapeRegex(): String {
 fun String.encodeURI(): String = URLEncodeUtil.encodeQuery(this)
 
 fun String.normalizeFileName(): String {
-    return replace(AppPattern.fileNameRegex2, "_")
+    return checkNotNull(NativeCore.normalizeFileName(toCharArray())).concatToString()
 }

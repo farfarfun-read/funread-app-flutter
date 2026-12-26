@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.source.manage
 
 import com.farfarfun.funread.api.BookSourceSort
 import com.farfarfun.funread.api.sortedBookSourceRows
+import com.farfarfun.funread.api.sourceDragDirection
 import com.farfarfun.funread.api.sameSourceEntry
 
 import android.os.Bundle
@@ -86,7 +87,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     private var snackBar: Snackbar? = null
     var groupSourcesByDomain = false
         private set
-    val canDrag get() = sort == BookSourceSort.Default && !groupSourcesByDomain
+    var dragDirection: Int? = null
+        private set
     private var hostMap = emptyMap<String, String>()
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
@@ -212,6 +214,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
 
     protected fun upBookSource(searchKey: String = "") {
         query = searchKey
+        dragDirection = sourceDragDirection(sort, sortAscending, groupSourcesByDomain)
         sourceFlowJob?.cancel()
         sourceFlowJob = lifecycleScope.launch {
             sortedBookSourceRows(

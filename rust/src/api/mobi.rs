@@ -1,3 +1,5 @@
+pub(crate) mod huff;
+
 fn index_number(data: &[u8], pos: &mut usize) -> Option<usize> {
     let mut value = 0;
     for _ in 0..4 {

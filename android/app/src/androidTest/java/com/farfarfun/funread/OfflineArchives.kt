@@ -54,7 +54,7 @@ private fun pdbFixture(): String {
     }
 }
 
-private fun mobiFixture(compressed: Boolean): String {
+private fun mobiFixture(compressed: Boolean, huff: Boolean = false): String {
     val first = "<p>甲😀</p>"
     val split = "<mbp:pagebreak/>"
     val second = "<p>第二节</p>"
@@ -90,11 +90,25 @@ private fun mobiFixture(compressed: Boolean): String {
         }
         return out.toByteArray()
     }
-    // Split the page break itself across PalmDOC records.
+    // Split the page break itself across two text records.
     val midpoint = first.toByteArray().size + 5
     val left = encode(text.copyOf(midpoint))
     val right = encode(text.copyOfRange(midpoint, text.size))
-    return readMobi(listOf(header.array(), left, right)) { mobi ->
+    val records = if (huff) {
+        header.putShort(0, 17480).putInt(108, 5).putInt(112, 3).putInt(116, 2)
+        val table = ByteBuffer.allocate(1304).apply {
+            put("HUFF".toByteArray()).putInt(24).putInt(24).putInt(1048)
+            position(24)
+            repeat(256) { putInt(0xff88) }
+        }
+        val dictionary = ByteBuffer.allocate(24 + left.size + right.size).apply {
+            put("CDIC".toByteArray()).putInt(16).putInt(2).putInt(1)
+            putShort(4).putShort((6 + left.size).toShort())
+            for (part in listOf(left, right)) putShort((0x8000 or part.size).toShort()).put(part)
+        }
+        listOf(header.array(), byteArrayOf(-1), byteArrayOf(-2), table.array(), dictionary.array())
+    } else listOf(header.array(), left, right)
+    return readMobi(records) { mobi ->
         check(mobi is KF6Book)
         assertEquals(if (compressed) "新标题😀" else "离线 MOBI", mobi.metadata.title)
         assertEquals(if (compressed) listOf("作者甲", "B") else emptyList<String>(), mobi.metadata.author)
@@ -244,7 +258,10 @@ internal fun offlineArchives(): String = buildString {
     appendLine("umd=${umdFixture()}")
     appendLine("kf8=${kf8Fixture()}")
     appendLine("pdb=${pdbFixture()}")
-    for (compressed in listOf(false, true)) appendLine("kf6.$compressed=${mobiFixture(compressed)}")
+    val plain = mobiFixture(false)
+    assertEquals(plain, mobiFixture(false, huff = true))
+    appendLine("kf6.false=$plain")
+    appendLine("kf6.true=${mobiFixture(true)}")
     val assets = InstrumentationRegistry.getInstrumentation().context.assets
     val js: JsExtensions = BookSource()
     val analyzer = AnalyzeRule()

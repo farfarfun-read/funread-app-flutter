@@ -504,6 +504,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_urlSuffix(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_normalizeFileName(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+) -> jcharArray {
+    crate::content::transform(env, name, normalize_file_name)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportFileName(
+    env: JNIEnv,
+    _object: JObject,
+    name: JCharArray,
+    author: JCharArray,
+    volume: jint,
+    suffix: JCharArray,
+) -> jcharArray {
+    let result = (|| {
+        let name = crate::content::read(&env, &name)?;
+        let author = if author.is_null() {
+            None
+        } else {
+            Some(crate::content::read(&env, &author)?)
+        };
+        let suffix = crate::content::read(&env, &suffix)?;
+        let filename = export_file_name(name, author.as_deref(), volume, &suffix);
+        let output = env.new_char_array(filename.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &filename).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cachePrefix(
     env: JNIEnv,
     _object: JObject,

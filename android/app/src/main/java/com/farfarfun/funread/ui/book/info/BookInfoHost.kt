@@ -362,7 +362,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             showDialogFragment(
                 VariableDialog(
                     getString(R.string.set_source_variable),
-                    source.getKey(),
+                    "source:${source.getKey()}",
                     variable,
                     comment
                 )
@@ -385,7 +385,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
             showDialogFragment(
                 VariableDialog(
                     getString(R.string.set_book_variable),
-                    book.bookUrl,
+                    "book:${book.bookUrl}",
                     variable,
                     comment
                 )
@@ -394,12 +394,15 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
     }
 
     override fun setVariable(key: String, variable: String?) {
-        when (key) {
-            viewModel.bookSource?.getKey() -> viewModel.bookSource.saveSourceVariable(key, variable)
-            viewModel.bookData.value?.bookUrl -> viewModel.bookData.value?.let {
-                if (viewModel.inBookshelf) it.saveShelfVariable(variable)
-                else it.putCustomVariable(variable)
+        val source = viewModel.bookSource
+        val book = viewModel.bookData.value
+        when {
+            source != null && key == "source:${source.getKey()}" -> source.saveSourceVariable(source.getKey(), variable)
+            book != null && key == "book:${book.bookUrl}" -> {
+                if (viewModel.inBookshelf) book.saveShelfVariable(variable)
+                else book.putCustomVariable(variable)
             }
+            else -> error("书籍或书源已改变，请重新打开变量编辑器")
         }
     }
 
