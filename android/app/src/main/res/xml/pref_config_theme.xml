@@ -1,129 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<settings xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <com.farfarfun.funread.lib.prefs.IconListPreference
+    <icons
         android:defaultValue="ic_launcher"
         android:entries="@array/icon_names"
         android:entryValues="@array/icons"
         android:key="launcherIcon"
         android:summary="@string/change_icon_summary"
-        android:title="@string/change_icon"
-        app:icons="@array/icons" />
+        android:title="@string/change_icon" />
 
-    <com.farfarfun.funread.lib.prefs.Preference
+    <action
         android:key="welcomeStyle"
         android:title="@string/welcome_style"
         android:summary="@string/welcome_style_summary" />
 
-    <com.farfarfun.funread.lib.prefs.SwitchPreference
+    <toggle
         android:defaultValue="true"
         android:key="transparentStatusBar"
         android:summary="@string/status_bar_immersion"
         android:title="@string/immersion_status_bar" />
 
-    <com.farfarfun.funread.lib.prefs.SwitchPreference
+    <toggle
         android:defaultValue="true"
         android:key="immNavigationBar"
         android:summary="@string/imm_navigation_bar_s"
         android:title="@string/imm_navigation_bar" />
 
-    <com.farfarfun.funread.lib.prefs.Preference
+    <action
         android:key="barElevation"
         android:summary="@string/bar_elevation_s"
         android:title="@string/bar_elevation" />
 
-    <com.farfarfun.funread.lib.prefs.Preference
+    <action
         android:key="fontScale"
         android:summary="@string/font_scale_summary"
         android:title="@string/font_scale" />
 
-    <com.farfarfun.funread.lib.prefs.Preference
+    <action
         android:key="coverConfig"
         android:title="@string/cover_config"
         android:summary="@string/cover_config_summary" />
 
-    <com.farfarfun.funread.lib.prefs.Preference
+    <action
         android:key="themeList"
         android:summary="@string/theme_list_summary"
         android:title="@string/theme_list" />
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:key="dayThemeCategory"
         android:title="@string/day">
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/funread_primary"
             android:key="colorPrimary"
             android:summary="@string/day_color_primary"
             android:title="@string/primary" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/funread_accent"
             android:key="colorAccent"
             android:summary="@string/day_color_accent"
             android:title="@string/accent" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/md_grey_100"
             android:key="colorBackground"
             android:summary="@string/day_background_color"
             android:title="@string/background_color" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/md_grey_200"
             android:key="colorBottomBackground"
             android:summary="@string/day_navbar_color"
             android:title="@string/navbar_color" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="backgroundImage"
             android:title="@string/background_image" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="saveDayTheme"
             android:summary="@string/save_day_theme_summary"
             android:title="@string/save_theme_config" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:key="nightThemeCategory"
         android:title="@string/night">
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/funread_primary_night"
             android:key="colorPrimaryNight"
             android:summary="@string/night_primary"
             android:title="@string/primary" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/funread_accent_night"
             android:key="colorAccentNight"
             android:summary="@string/night_accent"
             android:title="@string/accent" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/md_grey_900"
             android:key="colorBackgroundNight"
             android:summary="@string/night_background_color"
             android:title="@string/background_color" />
 
-        <com.farfarfun.funread.lib.prefs.ColorPreference
+        <color
             android:defaultValue="@color/md_grey_850"
             android:key="colorBottomBackgroundNight"
             android:summary="@string/night_navbar_color"
             android:title="@string/navbar_color" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="backgroundImageNight"
             android:title="@string/background_image" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="saveNightTheme"
             android:summary="@string/save_night_theme_summary"
             android:title="@string/save_theme_config" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-</androidx.preference.PreferenceScreen>
+</settings>

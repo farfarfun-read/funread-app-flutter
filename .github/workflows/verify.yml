@@ -206,30 +206,19 @@ jobs:
           path: build/app/outputs/apk/app/debug/*.apk
           if-no-files-found: error
           retention-days: 5
-      - name: Restore original v1.3.1
-        uses: actions/cache@v5
-        if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
-        id: reference
-        with:
-          path: ${{ runner.temp }}/reference/original.apk
-          key: original-${{ runner.os }}-${{ hashFiles('.github/scripts/reference.sh', 'android/settings.gradle') }}
-      - name: Prepare original v1.3.1 with the current runner's debug certificate
+      - name: Build original v1.3.1 and check the shared debug certificate
         if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
         id: original
-        env:
-          REFERENCE_CACHE: ${{ steps.reference.outputs.cache-hit }}
         run: |
-          if [[ "$REFERENCE_CACHE" != true ]]; then bash .github/scripts/reference.sh; fi
+          bash .github/scripts/reference.sh
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           original="$RUNNER_TEMP/original-universal.apk"
-          "$signer" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android --out "$original" "$RUNNER_TEMP/reference/original.apk"
           certificate() {
             "$signer" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
           }
           actual=$(certificate "$original")
           expected=$(certificate build/app/outputs/apk/app/debug/*.apk)
-          [[ "$actual" == "$expected" ]]
+          [[ -n "$actual" && "$actual" == "$expected" ]]
       # All three APKs must be signed by this runner's debug key.
       - name: Collect device fixtures
         id: collect

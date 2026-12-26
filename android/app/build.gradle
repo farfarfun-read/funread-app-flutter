@@ -182,7 +182,6 @@ dependencies {
     implementation(libs.appcompat.appcompat)
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)
-    implementation(libs.preference)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.webkit)

@@ -4,7 +4,7 @@ import android.os.Bundle
 import android.view.View
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.base.preferenceRows
+import com.farfarfun.funread.base.settingsLayout
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -28,7 +28,8 @@ abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("set
         PreferKey.welcomeShowText to images[0], PreferKey.welcomeShowIcon to images[0],
         PreferKey.welcomeShowTextDark to images[1], PreferKey.welcomeShowIconDark to images[1]
     )
-    private val switches = offByDefault + dependencies.keys + if (cover) dependencies.values else emptyList()
+    private val layout by lazy { requireContext().settingsLayout(xml) }
+    private val switches by lazy { layout.filter { it.kind == "toggle" }.mapNotNull { it.key } }
     private val prefs get() = requireContext().defaultSharedPreferences
     private val picker = registerForActivityResult(HandleFileContract()) { result ->
         val key = images.getOrNull(result.requestCode - firstCode) ?: return@registerForActivityResult
@@ -48,11 +49,7 @@ abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("set
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().setTitle(pageTitle)
-        val defaults = prefs.edit()
-        for (key in switches) {
-            if (!prefs.contains(key)) defaults.putBoolean(key, key !in offByDefault)
-        }
-        defaults.apply()
+        check(switches.isNotEmpty())
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
@@ -67,8 +64,9 @@ abstract class ImageConfigFragment(private val cover: Boolean) : ReaderPane("set
     }
 
     private val xml get() = if (cover) R.xml.pref_config_cover else R.xml.pref_config_welcome
-    private fun rows() = requireContext().preferenceRows(xml).map { row ->
-        val key = row["key"] as? String
+    private fun rows() = layout.map { item ->
+        val row = item.row(requireContext())
+        val key = item.key
         when {
             key == null || key == "coverRule" -> row
             key in images -> {

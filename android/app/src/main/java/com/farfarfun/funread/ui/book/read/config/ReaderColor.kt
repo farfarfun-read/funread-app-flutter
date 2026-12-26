@@ -4,7 +4,6 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFormDialog
-import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.ui.config.SettingsFragment
 import io.flutter.plugin.common.MethodCall
 
@@ -57,8 +56,7 @@ class ReaderColorDialog : ReaderFormDialog() {
                     if (key == null) {
                         (requireActivity() as ReaderColorListener).onColorSelected(args.getInt("id"), color)
                     } else {
-                        val item = (host.requireParentFragment() as SettingsFragment).findPreference<ColorPreference>(key)
-                        if (item != null && item.isEnabled && item.isVisible) item.select(color)
+                        (host.requireParentFragment() as SettingsFragment).saveColor(key, color)
                     }
                 }
                 else -> error("Unknown color action")

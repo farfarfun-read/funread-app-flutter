@@ -350,8 +350,7 @@ internal fun restoreIgnoreFixture(capture: (String) -> Unit) {
             repeat(2) { pass ->
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.BACKUP_CONFIG) as BackupConfigFragment
-                    val pref = checkNotNull(fragment.findPreference<androidx.preference.Preference>("restoreIgnore"))
-                    fragment.onPreferenceTreeClick(pref)
+                    openSetting(fragment, "restoreIgnore")
                 }
                 val read = context.getString(R.string.read_config)
                 val theme = context.getString(R.string.theme_mode)

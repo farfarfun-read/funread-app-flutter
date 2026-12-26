@@ -78,6 +78,21 @@ class _ChoiceState extends State<ReaderChoicePanel> {
         )),
       ]);
     }
+    return ReaderChoiceList(config: config, select: (index) =>
+      _channel.invokeMethod<void>(index == null ? 'cancel' : 'pick', index));
+  });
+}
+
+class ReaderChoiceList extends StatelessWidget {
+  const ReaderChoiceList({super.key, required this.config, required this.select});
+
+  final Map config;
+  final ValueChanged<int?> select;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(config['text']);
+    final accent = Color(config['accent']);
     final selected = config['selected'] as int;
     final radio = selected != -2;
     final items = config['items'] as List;
@@ -90,7 +105,7 @@ class _ChoiceState extends State<ReaderChoicePanel> {
         Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),
           itemCount: items.length, itemBuilder: (context, index) => Semantics(
             checked: radio ? index == selected : null, inMutuallyExclusiveGroup: radio,
-            child: InkWell(onTap: () => _channel.invokeMethod<void>('pick', index),
+            child: InkWell(onTap: () => select(index),
               child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(padding: EdgeInsets.symmetric(horizontal: radio ? 16 : 24),
                   child: Row(children: [
@@ -105,10 +120,10 @@ class _ChoiceState extends State<ReaderChoicePanel> {
                   ]))))))),
         if (radio) Align(alignment: AlignmentDirectional.centerEnd, child: Padding(
           padding: const EdgeInsetsDirectional.only(end: 16),
-          child: TextButton(onPressed: () => _channel.invokeMethod<void>('cancel'),
+          child: TextButton(onPressed: () => select(null),
             child: Text((config['labels']['cancel'] as String).toUpperCase(), style: TextStyle(color: accent))),
         )),
       ],
     ));
-  });
+  }
 }

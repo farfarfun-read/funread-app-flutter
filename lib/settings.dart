@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_choice.dart';
 import 'reader_theme.dart';
 
 class SettingsPanel extends StatefulWidget {
@@ -36,30 +37,67 @@ class _SettingsState extends State<SettingsPanel> {
     super.dispose();
   }
 
+  Future<T?> _dialog<T>(Map config, WidgetBuilder builder, {double width = .95, double radius = 12}) =>
+    showDialog<T>(context: context, barrierColor: const Color(0x99000000), builder: (context) {
+      final size = MediaQuery.sizeOf(context).width * width;
+      return ReaderTheme(config: config, child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(vertical: 12),
+        constraints: BoxConstraints.tightFor(width: size),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: Color(config['background']),
+        child: SingleChildScrollView(child: Builder(builder: builder)),
+      ));
+    });
+
+  Widget _form<T>(BuildContext context, Map config, String title, Widget content, T Function() value) {
+    final labels = config['labels'] as Map;
+    final accent = Color(config['accent']);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+        child: Text(title, style: TextStyle(color: Color(config['text'] ?? 0xff212121),
+          fontSize: 20, height: 1.2, fontWeight: FontWeight.w500, letterSpacing: 0))),
+      content,
+      Padding(padding: const EdgeInsetsDirectional.only(end: 12, top: 14, bottom: 4),
+        child: Wrap(alignment: WrapAlignment.end, children: [
+          for (final key in ['cancel', 'ok'])
+            TextButton(onPressed: () => Navigator.pop(context, key == 'ok' ? value() : null),
+              child: Text((labels[key] as String).toUpperCase(), style: TextStyle(color: accent, letterSpacing: 0))),
+        ])),
+    ]);
+  }
+
   Future<void> _option(Map option, Map config, bool edit) async {
     final labels = config['labels'] as Map;
     final key = option['key'];
     if (option.containsKey('blur')) {
-      await _image(option, labels);
+      await _image(option, config);
       return;
     }
-    final secret = option['secret'] == true;
+    final secret = key == 'localPassword' || key == 'web_dav_password';
+    final accent = Color(config['accent']);
+    final hint = !edit ? 'name' : switch (key) {
+      'localPassword' => 'password',
+      'userAgent' => option['title'],
+      _ => null,
+    };
     String value = option['initial'] ?? '';
-    final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text(edit ? option['title'] : labels['name']),
-      scrollable: true,
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (option['message'] != null) Text(option['message']),
-        TextFormField(initialValue: value, obscureText: secret, autocorrect: !secret, enableSuggestions: !secret,
-          autofocus: edit && (key as String).startsWith('web'),
-          decoration: InputDecoration(hintText: edit ? option['hint'] : 'name'),
-          onChanged: (text) => value = text),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
-        TextButton(onPressed: () => Navigator.pop(context, value), child: Text(labels['ok'])),
-      ],
-    ));
+    final result = await _dialog<String>(config, (context) => _form<String>(context, config,
+      edit ? option['title'] : labels['name'],
+      Padding(padding: EdgeInsets.symmetric(horizontal: edit ? 24 : 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (key == 'localPassword' && option['summary'] != null)
+            Padding(padding: const EdgeInsets.only(top: 12), child: Text(option['summary'])),
+          TextFormField(initialValue: value, obscureText: secret, autocorrect: !secret, enableSuggestions: !secret,
+            enableIMEPersonalizedLearning: !secret, cursorColor: accent,
+            style: const TextStyle(fontSize: 18, height: 1.3, letterSpacing: 0),
+            autofocus: edit && (key as String).startsWith('web'),
+            decoration: InputDecoration(hintText: hint, isDense: true,
+              contentPadding: const EdgeInsets.only(top: 12, bottom: 4),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2))),
+            onChanged: (text) => value = text),
+        ])), () => value));
     if (!mounted || result == null) return;
     if (edit) {
       await _channel.invokeMethod('edit', {'key': key, 'value': result});
@@ -74,53 +112,69 @@ class _SettingsState extends State<SettingsPanel> {
     final icons = picker['icons'] as List?;
     final values = picker['values'] as List;
     if (icons == null) {
-      final selected = await _channel.invokeMethod<int>('pickOption', {
+      final options = {
         'title': picker['title'], 'items': picker['entries'], 'selected': values.indexOf(picker['value']),
-      }).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
+      };
+      // The reader panel occupies only the lower part of its window.
+      final selection = config['title'] == null
+          ? _channel.invokeMethod<int>('pickOption', options)
+          : showDialog<int>(context: context, barrierColor: const Color(0x99000000), builder: (context) =>
+            ReaderTheme(config: config, child: Dialog(
+              insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              child: SizedBox(width: double.infinity, height: 110 + 48.0 * values.length,
+                child: ReaderChoiceList(config: {...config, ...options},
+                  select: (index) => Navigator.pop(context, index))),
+            )));
+      final selected = await selection.whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
       if (mounted && selected != null) {
         await _channel.invokeMethod('choose', {'key': key, 'value': values[selected]});
       }
       return;
     }
     final accent = Color(config['accent']);
-    final choice = await showDialog<String>(context: context, builder: (context) {
-      Widget item(int index) {
-        final selected = picker['value'] == values[index];
-        final icon = icons[index];
-        return Semantics(checked: selected, inMutuallyExclusiveGroup: true, child: ListTile(
-          onTap: () => Navigator.pop(context, values[index]),
-          leading: icon == null ? null : Image.memory(icon, width: 40, height: 40),
-          title: Text(picker['entries'][index]),
-          trailing: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
-            color: selected ? accent : Color(config['secondary'])),
-        ));
-      }
-      final choices = SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
-        children: List.generate(values.length, item)));
+    final choice = await _dialog<String>(config, (context) {
       final primary = Color(config['primary']);
-      return Dialog(insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .1),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(color: primary, height: kToolbarHeight, padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: AlignmentDirectional.centerStart, child: Text(picker['title'], style: TextStyle(
-              color: readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white,
-              fontSize: 20, fontWeight: FontWeight.w500))),
-          Flexible(child: choices),
-        ]));
-    }).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(color: primary, height: kToolbarHeight, padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: AlignmentDirectional.centerStart, child: Text(picker['title'], style: TextStyle(
+            color: readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white,
+            fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0))),
+        for (final (index, value) in values.indexed)
+          Semantics(checked: value == picker['value'], inMutuallyExclusiveGroup: true, child: InkWell(
+            onTap: () => Navigator.pop(context, value), child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(children: [
+                if (icons[index] != null) ...[
+                  Image.memory(icons[index], width: 24, height: 24), const SizedBox(width: 14),
+                ],
+                Expanded(child: Text(picker['entries'][index], maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, letterSpacing: 0, color: Color(config['text'])))),
+                Icon(value == picker['value'] ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: value == picker['value'] ? accent : Color(config['secondary'])),
+              ])))),
+      ]);
+    }, width: .7, radius: 2).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
     if (choice != null && mounted) await _channel.invokeMethod('choose', {'key': key, 'value': choice});
   }
 
-  Future<void> _image(Map row, Map labels) async {
+  Future<void> _image(Map row, Map config) async {
+    final labels = config['labels'] as Map;
     final theme = row.containsKey('blur');
     final actions = theme
         ? ['blur', 'select', if (row['selected'] == true) 'delete']
         : ['delete', 'select'];
     final action = theme || row['selected'] == true
-        ? await showDialog<String>(context: context, builder: (context) => SimpleDialog(
-            children: [
-              for (final key in actions) SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, key), child: Text(labels[key])),
-            ]))
+        ? await _dialog<String>(config, (context) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8), child: Column(mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final key in actions) InkWell(onTap: () => Navigator.pop(context, key),
+                child: Container(alignment: AlignmentDirectional.centerStart,
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(labels[key], style: const TextStyle(fontSize: 16, letterSpacing: 0)))),
+            ])), width: 1)
         : 'select';
     if (action == null || !mounted) return;
     if (action != 'blur') {
@@ -128,21 +182,16 @@ class _SettingsState extends State<SettingsPanel> {
       return;
     }
     int blur = row['blur'];
-    final value = await showDialog<int>(context: context, builder: (context) => StatefulBuilder(
-      builder: (context, update) => AlertDialog(
-        title: Text(labels['blur']),
-        scrollable: true,
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+    final value = await _dialog<int>(config, (context) => StatefulBuilder(
+      builder: (context, update) => _form<int>(context, config, labels['blur'], Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('$blur', style: const TextStyle(fontSize: 17)),
-          Slider(value: blur.toDouble(), max: 25, divisions: 25,
+          Slider(value: blur.toDouble(), max: 25, divisions: 25, activeColor: Color(config['accent']),
             onChanged: (v) => update(() => blur = v.round())),
-          Text(labels['hint']),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['cancel'])),
-          TextButton(onPressed: () => Navigator.pop(context, blur), child: Text(labels['ok'])),
-        ],
-      ),
+          Text(labels['hint'], style: TextStyle(color: Color(config['secondary'] ?? 0xff757575),
+            fontSize: 14, height: 1.15, letterSpacing: 0)),
+        ])), () => blur),
     ));
     if (mounted && value != null) await _channel.invokeMethod('blur', {'key': row['key'], 'value': value});
   }
@@ -177,7 +226,7 @@ class _SettingsState extends State<SettingsPanel> {
             if (key == 'coverRule') {
               _channel.invokeMethod('coverRule', {'key': key});
             } else if (row.containsKey('selected')) {
-              _image(row, config['labels']);
+              _image(row, config);
             } else if (checked == null) {
               _tap(key, config);
             } else {
@@ -201,10 +250,11 @@ class _SettingsState extends State<SettingsPanel> {
                   border: Border.all(color: Color(config['divider'])))),
               if (row['icon'] != null) Padding(padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
                 child: Image.memory(row['icon'], width: 50, height: 50)),
-              if (row['entry'] != null) Flexible(child: Container(
+              if (row['entry'] != null) ConstrainedBox(constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .45), child: Container(
                 margin: const EdgeInsets.only(left: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(color: Color(config['divider']), borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(color: Color(config['divider']), borderRadius: BorderRadius.circular(16)),
                 child: Text(row['entry'], maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 14, color: Color(config['text']))))),
               if (checked != null) Switch(value: checked, activeThumbColor: accent,

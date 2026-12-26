@@ -1,6 +1,6 @@
 set -euo pipefail
 
-# Keep the reference revision, source adjustments and cache invalidation together.
+# Build with the same Gradle debug signing configuration as the app and its instrumentation.
 git worktree add --detach "$RUNNER_TEMP/original" 576786196d75cdc2494b056fa1424dea5e490630
 original="$RUNNER_TEMP/original/android"
 # The source tag has 16 commits, the imported snapshot has one.
@@ -10,5 +10,4 @@ sed -n '/^    buildscript {$/,/^    }$/p' android/settings.gradle > "$RUNNER_TEM
 grep -Fq 'com.android.tools:r8:' "$RUNNER_TEMP/d8.gradle"
 sed -i "/^pluginManagement {/r $RUNNER_TEMP/d8.gradle" "$original/settings.gradle"
 "$original/gradlew" -p "$original" --build-cache -PVERSION_NAME=1.3.1 :app:assembleAppDebug
-mkdir -p "$RUNNER_TEMP/reference"
-cp "$original"/app/build/outputs/apk/app/debug/*universal.apk "$RUNNER_TEMP/reference/original.apk"
+cp "$original"/app/build/outputs/apk/app/debug/*universal.apk "$RUNNER_TEMP/original-universal.apk"

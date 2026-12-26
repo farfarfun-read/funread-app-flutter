@@ -789,3 +789,5 @@
 | 缓存、数据库与列表 | 删除历史库迁移和破坏性回退，保留 v1.3.1 的 75 版库。文件缓存、默认分组初始化转入 Rust。Flutter 直接调用 Rust 组织收藏、书签和阅读统计 | 增加 78 份旧库拒绝打开且数据保留检查和脚本缓存读写对照。固定原版 APK 在 Actions 缓存并使用当轮调试证书签名。待统一验证 |
 | [426c274a 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51986949406) | Rust 266 项、Clippy 和 Flutter 分析通过。Flutter 168/169，新增捏合回正测试暴露 0.093 逻辑像素残差。Android 默认按键的混合参数数组类型推断失败，设备任务未执行 | 修正捏合中心公式和 SQL 参数类型 |
 | MOBI 与 AZW3 | Rust 负责 PDB 会话、双格式书头、索引、目录、图片、章节合并和范围读取。移除生产 lib/mobi。Android 只向解析器交付文件描述符并整理正文和封面 | 新增跨记录寻址、截断目录和多字节片段检查。原版和新实现共用设备样本，待统一验证 |
+| [76ef9bf3 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51987926054) | Rust 269 项、静态检查、Android 构建和宿主通过。Flutter 168/169，捏合后的双击仍有浮点位置残差。原版通过 Gradle 缓存构建耗时 24 秒，额外重签时未找到预设的调试密钥路径，设备任务未执行 | 图片回到适配尺寸时直接对齐视口中心。取消额外的 APK 缓存与重签，使用 Gradle 构建并核对同轮签名 |
+| 设置与依赖 | 移除 AndroidX Preference、5 个自定义偏好控件、隐藏列表适配器和两份菜单。9 份页面资源采用同一套本地化设置数据，独立设置页直接在 Flutter 窗口处理选项、主题和密码弹窗 | 读取同一 SharedPreferences，密码不启用输入法个性化学习。回放入口通过原版 APK 和 Flutter 宿主分别执行，待统一验证 |

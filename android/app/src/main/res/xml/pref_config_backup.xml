@@ -1,82 +1,82 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<settings xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:title="@string/web_dav_set">
 
-        <androidx.preference.EditTextPreference
+        <text
             android:key="web_dav_url"
             android:summary="@string/web_dav_url_s"
             android:title="@string/web_dav_url" />
 
-        <androidx.preference.EditTextPreference
+        <text
             android:key="web_dav_account"
             android:summary="@string/web_dav_account_s"
             android:title="@string/web_dav_account" />
 
-        <androidx.preference.EditTextPreference
+        <text
             android:key="web_dav_password"
             android:summary="@string/web_dav_pw_s"
             android:title="@string/web_dav_pw" />
 
-        <androidx.preference.EditTextPreference
+        <text
             android:key="webDavDir"
             android:title="@string/sub_dir" />
 
-        <androidx.preference.EditTextPreference
+        <text
             android:key="webDavDeviceName"
             android:title="@string/webdav_device_name" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="syncBookProgress"
             android:summary="@string/sync_book_progress_s"
             android:title="@string/sync_book_progress_t" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="false"
             android:dependency="syncBookProgress"
             android:key="syncBookProgressPlus"
             android:summary="@string/sync_book_progress_plus_s"
             android:title="@string/sync_book_progress_plus_t" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:title="@string/backup_restore">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="backupUri"
             android:summary="@string/select_backup_path"
             android:title="@string/backup_path" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="web_dav_backup"
             android:summary="@string/backup_summary"
             android:title="@string/backup" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="web_dav_restore"
             android:summary="@string/restore_summary"
             android:title="@string/restore" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="restoreIgnore"
             android:summary="@string/restore_ignore_summary"
             android:title="@string/restore_ignore" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="onlyLatestBackup"
             android:summary="@string/only_latest_backup_s"
             android:title="@string/only_latest_backup_t" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="autoCheckNewBackup"
             android:summary="@string/auto_check_new_backup_s"
             android:title="@string/auto_check_new_backup_t" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-</androidx.preference.PreferenceScreen>
+</settings>

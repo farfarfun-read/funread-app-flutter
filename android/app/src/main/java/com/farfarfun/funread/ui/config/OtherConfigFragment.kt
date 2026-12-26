@@ -1,14 +1,11 @@
 package com.farfarfun.funread.ui.config
 
 import android.content.ComponentName
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.postDelayed
 import androidx.fragment.app.activityViewModels
-import androidx.preference.ListPreference
-import androidx.preference.Preference
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.EventBus
@@ -34,8 +31,7 @@ import splitties.init.appCtx
 /**
  * 其它设置
  */
-class OtherConfigFragment : SettingsFragment(),
-    SharedPreferences.OnSharedPreferenceChangeListener {
+class OtherConfigFragment : SettingsFragment(R.xml.pref_config_other, R.string.other_setting) {
 
     internal val viewModel by activityViewModels<ConfigViewModel>()
     private val packageManager = appCtx.packageManager
@@ -49,27 +45,9 @@ class OtherConfigFragment : SettingsFragment(),
         }
     }
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        putPrefBoolean(PreferKey.processText, isProcessTextEnabled())
-        addPreferencesFromResource(R.xml.pref_config_other)
-        numberTitles.keys.forEach { key -> upPreferenceSummary(key, numberSetting(key).toString()) }
-        upPreferenceSummary(PreferKey.userAgent, AppConfig.userAgent)
-        AppConfig.defaultBookTreeUri?.let {
-            upPreferenceSummary(PreferKey.defaultBookTreeUri, it)
-        }
-        upPreferenceSummary(PreferKey.checkSource, CheckSource.summary)
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        putPrefBoolean(PreferKey.processText, isProcessTextEnabled())
         super.onViewCreated(view, savedInstanceState)
-        activity?.setTitle(R.string.other_setting)
-        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-        bindSettingsViews()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
     }
 
     private val numberTitles = mapOf(
@@ -81,8 +59,7 @@ class OtherConfigFragment : SettingsFragment(),
         PreferKey.sourceEditMaxLine to R.string.source_edit_text_max_line
     )
 
-    override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        val key = preference.key ?: return false
+    override fun action(key: String) {
         numberTitles[key]?.let { title ->
             val bounds = checkNotNull(numberBounds(key))
             NumberPickerDialog(requireContext())
@@ -91,10 +68,9 @@ class OtherConfigFragment : SettingsFragment(),
                 .setMinValue(bounds.first)
                 .setValue(numberSetting(key))
                 .show { saveNumberSetting(key, it) }
-            return true
+            return
         }
         when (key) {
-            PreferKey.userAgent -> showUserAgentDialog()
             PreferKey.defaultBookTreeUri -> localBookTreeSelect.launch {
                 title = getString(R.string.select_book_folder)
                 mode = HandleFileContract.DIR_SYS
@@ -104,23 +80,13 @@ class OtherConfigFragment : SettingsFragment(),
             PreferKey.uploadRule -> showDialogFragment<DirectLinkUploadConfig>()
             PreferKey.checkSource -> showDialogFragment<CheckSourceConfig>()
             PreferKey.clearWebViewData -> confirmMaintenance(Maintenance.WEB)
-            "localPassword" -> alertLocalPassword()
             PreferKey.shrinkDatabase -> confirmMaintenance(Maintenance.DATABASE)
         }
-        return super.onPreferenceTreeClick(preference)
     }
 
-    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        if (key != null && key in numberTitles) {
-            upPreferenceSummary(key, numberSetting(key).toString())
-            if (key == PreferKey.threadCount) postEvent(key, "")
-            return
-        }
+    override fun changed(key: String) {
         when (key) {
-            PreferKey.defaultBookTreeUri -> {
-                upPreferenceSummary(key, AppConfig.defaultBookTreeUri)
-            }
-
+            PreferKey.threadCount -> postEvent(key, "")
             PreferKey.recordLog -> {
                 AppConfig.recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)
                 LogUtils.upLevel()
@@ -130,50 +96,32 @@ class OtherConfigFragment : SettingsFragment(),
                 DispatchersMonitor.init()
             }
 
-            PreferKey.processText -> sharedPreferences?.let {
-                setProcessTextEnable(it.getBoolean(key, true))
-            }
+            PreferKey.processText -> setProcessTextEnable(prefs.getBoolean(key, true))
 
             PreferKey.showDiscovery, PreferKey.showRss -> postEvent(EventBus.NOTIFY_MAIN, true)
             PreferKey.language -> view?.postDelayed(1000) {
                 appCtx.restart()
             }
 
-            PreferKey.userAgent -> view?.post {
-                upPreferenceSummary(PreferKey.userAgent, AppConfig.userAgent)
-            }
-
-            PreferKey.checkSource -> view?.post {
-                upPreferenceSummary(PreferKey.checkSource, CheckSource.summary)
-            }
-
         }
     }
 
-    private fun upPreferenceSummary(preferenceKey: String, value: String?) {
-        val preference = findPreference<Preference>(preferenceKey) ?: return
-        when (preferenceKey) {
-            PreferKey.preDownloadNum -> preference.summary =
-                getString(R.string.pre_download_s, value)
-
-            PreferKey.threadCount -> preference.summary = getString(R.string.threads_num, value)
-            PreferKey.webPort -> preference.summary = getString(R.string.web_port_summary, value)
-            PreferKey.bitmapCacheSize -> preference.summary =
-                getString(R.string.bitmap_cache_size_summary, value)
-            PreferKey.imageRetainNum -> preference.summary =
-                getString(R.string.image_retain_number_summary, value)
-
-            PreferKey.sourceEditMaxLine -> preference.summary =
-                getString(R.string.source_edit_max_line_summary, value)
-
-            else -> if (preference is ListPreference) {
-                val index = preference.findIndexOfValue(value)
-                // Set the summary to reflect the new value.
-                preference.summary = if (index >= 0) preference.entries[index] else null
-            } else {
-                preference.summary = value
+    override fun description(key: String, fallback: String?) = when (key) {
+        PreferKey.defaultBookTreeUri -> AppConfig.defaultBookTreeUri ?: fallback
+        PreferKey.userAgent -> AppConfig.userAgent
+        PreferKey.checkSource -> CheckSource.summary
+        in numberTitles -> {
+            val format = when (key) {
+                PreferKey.preDownloadNum -> R.string.pre_download_s
+                PreferKey.threadCount -> R.string.threads_num
+                PreferKey.webPort -> R.string.web_port_summary
+                PreferKey.bitmapCacheSize -> R.string.bitmap_cache_size_summary
+                PreferKey.imageRetainNum -> R.string.image_retain_number_summary
+                else -> R.string.source_edit_max_line_summary
             }
+            getString(format, numberSetting(key).toString())
         }
+        else -> fallback
     }
 
     private fun isProcessTextEnabled(): Boolean {

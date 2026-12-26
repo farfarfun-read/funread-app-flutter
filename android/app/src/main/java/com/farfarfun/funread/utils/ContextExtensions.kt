@@ -34,7 +34,6 @@ import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.preference.PreferenceManager
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppConst
@@ -158,7 +157,7 @@ fun Context.startForegroundServiceCompat(intent: Intent) {
 }
 
 val Context.defaultSharedPreferences: SharedPreferences
-    get() = PreferenceManager.getDefaultSharedPreferences(this)
+    get() = getSharedPreferences("${packageName}_preferences", Context.MODE_PRIVATE)
 
 fun Context.getPrefBoolean(key: String, defValue: Boolean = false) =
     defaultSharedPreferences.getBoolean(key, defValue)

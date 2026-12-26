@@ -104,6 +104,45 @@ void main() {
     ]);
   });
 
+  testWidgets('standalone choices share the current Flutter window and dismiss without writing', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final writes = <Map>[];
+    var closed = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'config':
+          return {
+            'primary': 0xff333333, 'text': 0xff111111, 'secondary': 0xff888888,
+            'accent': 0xff0000ff, 'background': 0xffffffff, 'labels': {'cancel': '取消'},
+            'title': '其他设置', 'rows': [{'title': '语言', 'key': 'language'}],
+          };
+        case 'tap':
+          return {'title': '选择语言', 'entries': ['自动', '中文'], 'values': ['auto', 'zh'], 'value': 'auto'};
+        case 'choose':
+          writes.add(call.arguments);
+        case 'pickerClosed':
+          closed++;
+        default:
+          fail('Unexpected platform request ${call.method}');
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    for (final action in ['取消', '中文']) {
+      await tester.tap(find.text('语言'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择语言'), findsOneWidget);
+      expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+    expect(closed, 2);
+    expect(writes, [{'key': 'language', 'value': 'zh'}]);
+  });
+
   testWidgets('theme names, image actions and blur are committed only on confirmation', (tester) async {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -131,8 +170,10 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
-    await show({'key': 'web_dav_password', 'title': '密码', 'initial': 'test', 'secret': true}, 'edit');
+    await show({'key': 'web_dav_password', 'title': '密码', 'initial': 'test'}, 'edit');
     final password = tester.widget<TextField>(find.byType(TextField));
+    expect(tester.getSize(find.byType(SingleChildScrollView)).width, 760);
+    expect(password.enableIMEPersonalizedLearning, isFalse);
     expect(password.obscureText, isTrue);
     expect(password.enableSuggestions, isFalse);
     expect(password.controller!.text, 'test');

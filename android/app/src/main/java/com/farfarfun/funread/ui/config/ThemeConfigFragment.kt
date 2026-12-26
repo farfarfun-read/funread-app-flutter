@@ -1,16 +1,7 @@
 package com.farfarfun.funread.ui.config
 
-import android.annotation.SuppressLint
-import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
-import android.view.View
-import androidx.core.view.MenuProvider
-import androidx.preference.Preference
+import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.AppContextWrapper
 import com.farfarfun.funread.constant.AppConst
@@ -19,13 +10,11 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.LauncherIconHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
-import com.farfarfun.funread.lib.prefs.ColorPreference
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.api.themeBackgroundAllowed
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.MD5Utils
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.inputStream
@@ -40,9 +29,7 @@ import java.io.FileOutputStream
 
 
 @Suppress("SameParameterValue")
-class ThemeConfigFragment : SettingsFragment(),
-    SharedPreferences.OnSharedPreferenceChangeListener,
-    MenuProvider {
+class ThemeConfigFragment : SettingsFragment(R.xml.pref_config_theme, R.string.theme_setting) {
 
     private val requestCodeBgLight = 121
     private val requestCodeBgDark = 122
@@ -60,59 +47,15 @@ class ThemeConfigFragment : SettingsFragment(),
         }
     }
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        addPreferencesFromResource(R.xml.pref_config_theme)
-        if (Build.VERSION.SDK_INT < 26) {
-            preferenceScreen.removePreferenceRecursively(PreferKey.launcherIcon)
-        }
-        upPreferenceSummary(PreferKey.bgImage, getPrefString(PreferKey.bgImage))
-        upPreferenceSummary(PreferKey.bgImageN, getPrefString(PreferKey.bgImageN))
-        upPreferenceSummary(PreferKey.barElevation, AppConfig.elevation.toString())
-        upPreferenceSummary(PreferKey.fontScale)
-        for (key in listOf(PreferKey.cBackground, PreferKey.cNBackground)) {
-            val night = key == PreferKey.cNBackground
-            findPreference<ColorPreference>(key)?.onSaveColor = { color ->
-                val rejected = !themeBackgroundAllowed(color, night)
-                if (rejected) toastOnUi(if (night) R.string.night_background_too_light else R.string.day_background_too_dark)
-                rejected
-            }
-        }
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        activity?.setTitle(R.string.theme_setting)
-        bindSettingsViews()
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
-    }
-
-    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-        menuInflater.inflate(R.menu.theme_config, menu)
-        menu.applyTint(requireContext())
-    }
-
-    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-        when (menuItem.itemId) {
-            R.id.menu_theme_mode -> {
-                AppConfig.isNightTheme = !AppConfig.isNightTheme
-                ThemeConfig.applyDayNight(requireContext())
-                return true
-            }
-        }
+    internal fun validColor(key: String, color: Int): Boolean {
+        if (key != PreferKey.cBackground && key != PreferKey.cNBackground) return true
+        val night = key == PreferKey.cNBackground
+        if (themeBackgroundAllowed(color, night)) return true
+        toastOnUi(if (night) R.string.night_background_too_light else R.string.day_background_too_dark)
         return false
     }
 
-    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        sharedPreferences ?: return
+    override fun changed(key: String) {
         when (key) {
             PreferKey.launcherIcon -> LauncherIconHelp.changeIcon(getPrefString(key))
             PreferKey.transparentStatusBar -> recreateActivities()
@@ -131,17 +74,15 @@ class ThemeConfigFragment : SettingsFragment(),
                 upTheme(true)
             }
 
-            PreferKey.bgImage,
-            PreferKey.bgImageN -> {
-                upPreferenceSummary(key, getPrefString(key))
-            }
         }
-
     }
 
-    @SuppressLint("PrivateResource")
-    override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        when (val key = preference.key) {
+    override fun action(key: String) {
+        when (key) {
+            "mode" -> {
+                AppConfig.isNightTheme = !AppConfig.isNightTheme
+                ThemeConfig.applyDayNight(requireContext())
+            }
             PreferKey.barElevation -> NumberPickerDialog(requireContext())
                 .setTitle(getString(R.string.bar_elevation))
                 .setMaxValue(32)
@@ -171,7 +112,11 @@ class ThemeConfigFragment : SettingsFragment(),
                 }
 
             "themeList" -> ThemeListDialog().show(childFragmentManager, "themeList")
-            PreferKey.bgImage, PreferKey.bgImageN, "saveDayTheme", "saveNightTheme" -> themeOption(key)
+            PreferKey.bgImage, PreferKey.bgImageN -> channel.invokeMethod("themeOption", mapOf(
+                "key" to key, "selected" to !getPrefString(key).isNullOrEmpty(),
+                "blur" to prefs.getInt(blurKey(key), 0).coerceIn(0, 25)
+            ))
+            "saveDayTheme", "saveNightTheme" -> channel.invokeMethod("themeOption", mapOf("key" to key))
 
             "coverConfig" -> startActivity<ConfigActivity> {
                 putExtra("configTag", ConfigTag.COVER_CONFIG)
@@ -181,10 +126,24 @@ class ThemeConfigFragment : SettingsFragment(),
                 putExtra("configTag", ConfigTag.WELCOME_CONFIG)
             }
         }
-        return super.onPreferenceTreeClick(preference)
     }
 
-    internal fun chooseBackground(isNight: Boolean) {
+    private fun blurKey(key: String) =
+        if (key == PreferKey.bgImageN) PreferKey.bgImageNBlurring else PreferKey.bgImageBlurring
+
+    internal fun updateImage(key: String, call: MethodCall) {
+        require(key == PreferKey.bgImage || key == PreferKey.bgImageN)
+        val isNight = key == PreferKey.bgImageN
+        if (call.method != "select") {
+            if (call.method == "delete") prefs.edit().remove(key).apply()
+            else {
+                val value = requireNotNull(call.argument<Int>("value"))
+                require(value in 0..25)
+                putPrefInt(blurKey(key), value)
+            }
+            upTheme(isNight)
+            return
+        }
         selectImage.launch {
             requestCode = if (isNight) requestCodeBgDark else requestCodeBgLight
             mode = HandleFileContract.IMAGE
@@ -204,26 +163,12 @@ class ThemeConfigFragment : SettingsFragment(),
         postEvent(EventBus.RECREATE, "")
     }
 
-    private fun upPreferenceSummary(preferenceKey: String, value: String? = null) {
-        val preference = findPreference<Preference>(preferenceKey) ?: return
-        when (preferenceKey) {
-            PreferKey.barElevation -> preference.summary =
-                getString(R.string.bar_elevation_s, value)
-
-            PreferKey.fontScale -> {
-                val fontScale = AppContextWrapper.getFontScale(requireContext())
-                preference.summary = getString(R.string.font_scale_summary, fontScale)
-            }
-
-            PreferKey.bgImage,
-            PreferKey.bgImageN -> preference.summary = if (value.isNullOrBlank()) {
-                getString(R.string.select_image)
-            } else {
-                value
-            }
-
-            else -> preference.summary = value
-        }
+    override fun description(key: String, fallback: String?) = when (key) {
+        PreferKey.barElevation -> getString(R.string.bar_elevation_s, AppConfig.elevation.toString())
+        PreferKey.fontScale -> getString(R.string.font_scale_summary, AppContextWrapper.getFontScale(requireContext()))
+        PreferKey.bgImage, PreferKey.bgImageN ->
+            getPrefString(key)?.takeIf { it.isNotBlank() } ?: getString(R.string.select_image)
+        else -> fallback
     }
 
     private fun setBgFromUri(uri: Uri, preferenceKey: String, success: () -> Unit) {

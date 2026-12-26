@@ -1,58 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<settings xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:title="@string/about_section_project">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="project_home"
             android:summary="@string/project_home_summary"
             android:title="@string/about_project_home" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="releases_page"
             android:summary="@string/about_releases_summary"
             android:title="@string/about_releases_page" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="contributors"
             android:summary="@string/contributors_summary"
             android:title="@string/contributors" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:title="@string/about_section_diagnostics">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="crashLog"
             android:title="@string/crash_log" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="saveLog"
             android:title="@string/save_log" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="createHeapDump"
             android:title="@string/create_heap_dump" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:title="@string/about_section_legal">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="privacyPolicy"
             android:title="@string/privacy_policy" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="license"
             android:title="@string/license" />
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="disclaimer"
             android:title="@string/disclaimer" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-</androidx.preference.PreferenceScreen>
+</settings>

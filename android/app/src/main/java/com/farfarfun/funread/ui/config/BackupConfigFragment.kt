@@ -1,17 +1,10 @@
 package com.farfarfun.funread.ui.config
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
-import androidx.core.view.MenuProvider
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.ListPreference
-import androidx.preference.Preference
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
@@ -30,7 +23,6 @@ import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.isContentScheme
@@ -47,9 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 
-class BackupConfigFragment : SettingsFragment(),
-    SharedPreferences.OnSharedPreferenceChangeListener,
-    MenuProvider {
+class BackupConfigFragment : SettingsFragment(R.xml.pref_config_backup, R.string.backup_restore) {
 
     private val viewModel by activityViewModels<ConfigViewModel>()
     private val waitDialog by lazy { WaitDialog(requireContext()) }
@@ -93,117 +83,38 @@ class BackupConfigFragment : SettingsFragment(),
         }
     }
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        addPreferencesFromResource(R.xml.pref_config_backup)
-        upPreferenceSummary(PreferKey.webDavUrl, getPrefString(PreferKey.webDavUrl))
-        upPreferenceSummary(PreferKey.webDavAccount, getPrefString(PreferKey.webDavAccount))
-        upPreferenceSummary(PreferKey.webDavPassword, getPrefString(PreferKey.webDavPassword))
-        upPreferenceSummary(PreferKey.webDavDir, AppConfig.webDavDir)
-        upPreferenceSummary(PreferKey.webDavDeviceName, AppConfig.webDavDeviceName)
-        upPreferenceSummary(PreferKey.backupPath, getPrefString(PreferKey.backupPath))
-        findPreference<com.farfarfun.funread.lib.prefs.Preference>("web_dav_restore")
-            ?.onLongClick {
-                restoreFromLocal()
-                true
-            }
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        activity?.setTitle(R.string.backup_restore)
-        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
-        bindSettingsViews()
         if (!LocalConfig.backupHelpVersionIsLast) {
             showHelp("webDavHelp")
         }
     }
 
-    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-        menuInflater.inflate(R.menu.backup_restore, menu)
-        menu.applyTint(requireContext())
-    }
-
-    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-        when (menuItem.itemId) {
-            R.id.menu_help -> {
-                showHelp("webDavHelp")
-                return true
-            }
-
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-        }
-        return false
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
-    }
-
-    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
+    override fun changed(key: String) {
         when (key) {
-            PreferKey.backupPath -> upPreferenceSummary(key, getPrefString(key))
-            PreferKey.webDavUrl,
-            PreferKey.webDavAccount,
-            PreferKey.webDavPassword,
-            PreferKey.webDavDir -> view?.post {
-                upPreferenceSummary(key, appCtx.getPrefString(key))
-                viewModel.upWebDavConfig()
-            }
-
-            PreferKey.webDavDeviceName -> upPreferenceSummary(key, getPrefString(key))
+            PreferKey.webDavUrl, PreferKey.webDavAccount, PreferKey.webDavPassword, PreferKey.webDavDir ->
+                view?.post { if (isAdded) viewModel.upWebDavConfig() }
         }
     }
 
-    private fun upPreferenceSummary(preferenceKey: String, value: String?) {
-        val preference = findPreference<Preference>(preferenceKey) ?: return
-        when (preferenceKey) {
-            PreferKey.webDavUrl ->
-                if (value.isNullOrBlank()) {
-                    preference.summary = getString(R.string.web_dav_url_s)
-                } else {
-                    preference.summary = value
-                }
-
-            PreferKey.webDavAccount ->
-                if (value.isNullOrBlank()) {
-                    preference.summary = getString(R.string.web_dav_account_s)
-                } else {
-                    preference.summary = value
-                }
-
-            PreferKey.webDavPassword ->
-                if (value.isNullOrEmpty()) {
-                    preference.summary = getString(R.string.web_dav_pw_s)
-                } else {
-                    preference.summary = "*".repeat(value.length)
-                }
-
-            PreferKey.webDavDir -> preference.summary = when (value) {
-                null -> "funread"
-                else -> value
-            }
-
-            else -> {
-                if (preference is ListPreference) {
-                    val index = preference.findIndexOfValue(value)
-                    // Set the summary to reflect the new value.
-                    preference.summary = if (index >= 0) preference.entries[index] else null
-                } else {
-                    preference.summary = value
-                }
-            }
-        }
+    override fun description(key: String, fallback: String?) = when (key) {
+        PreferKey.webDavUrl, PreferKey.webDavAccount -> getPrefString(key)?.takeIf { it.isNotBlank() } ?: fallback
+        PreferKey.webDavPassword -> getPrefString(key)?.takeIf { it.isNotEmpty() }?.let { "*".repeat(it.length) } ?: fallback
+        PreferKey.webDavDir -> AppConfig.webDavDir
+        PreferKey.webDavDeviceName -> AppConfig.webDavDeviceName
+        PreferKey.backupPath -> AppConfig.backupPath
+        else -> fallback
     }
 
-    override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        when (preference.key) {
+    override fun action(key: String) {
+        when (key) {
+            "help" -> showHelp("webDavHelp")
+            "log" -> showDialogFragment<AppLogDialog>()
             PreferKey.backupPath -> selectBackupPath.launch()
             PreferKey.restoreIgnore -> backupIgnore()
             "web_dav_backup" -> backup()
             "web_dav_restore" -> restore()
         }
-        return super.onPreferenceTreeClick(preference)
     }
 
     fun backup() {
@@ -321,7 +232,7 @@ class BackupConfigFragment : SettingsFragment(),
         }
     }
 
-    private fun restoreFromLocal() {
+    internal fun restoreFromLocal() {
         restoreDoc.launch {
             title = getString(R.string.select_restore_file)
             mode = HandleFileContract.FILE

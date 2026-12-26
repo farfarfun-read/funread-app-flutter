@@ -64,8 +64,4 @@
         <attr name="speed" format="dimension" />
     </declare-styleable>
 
-    <declare-styleable name="IconListPreference">
-        <attr name="icons" format="reference" />
-    </declare-styleable>
-
 </resources>

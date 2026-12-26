@@ -73,9 +73,11 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
   void _animate(Offset center, double scale, double degrees) {
     final start = _center, zoom = _scale, angle = _degrees;
     final rect = _bounds(center, scale, degrees);
-    final end = center - Offset(
-      photoOffset(rect.left, rect.right, _view.width).toDouble(),
-      photoOffset(rect.top, rect.bottom, _view.height).toDouble(),
+    double settle(double point, double start, double end, double extent) =>
+      end - start <= extent ? extent / 2 : point - photoOffset(start, end, extent);
+    final end = Offset(
+      settle(center.dx, rect.left, rect.right, _view.width),
+      settle(center.dy, rect.top, rect.bottom, _view.height),
     );
     _step = () {
       final t = Curves.decelerate.transform(_motion.value);

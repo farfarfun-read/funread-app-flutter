@@ -26,7 +26,7 @@ import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
-import org.xmlpull.v1.XmlPullParser
+import com.farfarfun.funread.base.settingsLayout
 
 class ReadAloudConfigDialog : BasePrefDialogFragment() {
     override fun onStart() {
@@ -77,27 +77,16 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         }
 
         override fun settings(): Map<String, Any> {
-            val ns = "http://schemas.android.com/apk/res/android"
-            val rows = mutableListOf<Map<String, Any>>()
-            val defaults = prefs.edit()
-            resources.getXml(R.xml.pref_config_aloud).use { xml ->
-                while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                    if (xml.eventType != XmlPullParser.START_TAG) continue
-                    val key = xml.getAttributeValue(ns, "key") ?: continue
-                    val title = getString(xml.getAttributeResourceValue(ns, "title", 0))
-                    val summary = if (key == PreferKey.ttsEngine) speakEngineSummary
-                        else getString(xml.getAttributeResourceValue(ns, "summary", 0))
-                    val row = mutableMapOf<String, Any>("key" to key, "title" to title, "summary" to summary)
-                    if (xml.name.endsWith(".SwitchPreference")) {
-                        switches.add(key)
-                        val default = xml.getAttributeBooleanValue(ns, "defaultValue", false)
-                        if (!prefs.contains(key)) defaults.putBoolean(key, default)
-                        row["value"] = prefs.getBoolean(key, default)
-                    }
-                    rows.add(row)
+            val rows = requireContext().settingsLayout(R.xml.pref_config_aloud).mapNotNull { item ->
+                val key = item.key ?: return@mapNotNull null
+                val summary = if (key == PreferKey.ttsEngine) speakEngineSummary else item.summary.orEmpty()
+                val row = mutableMapOf<String, Any>("key" to key, "title" to item.title, "summary" to summary)
+                if (item.kind == "toggle") {
+                    switches.add(key)
+                    row["value"] = prefs.getBoolean(key, false)
                 }
+                row
             }
-            defaults.apply()
             ready = true
             val context = requireContext()
             return mapOf("items" to rows, "summary" to context.getCompatColor(R.color.tv_text_summary),

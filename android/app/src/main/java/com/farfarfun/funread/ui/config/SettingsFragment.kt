@@ -1,89 +1,34 @@
 package com.farfarfun.funread.ui.config
 
-import android.annotation.SuppressLint
+import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
 import android.view.View
-import androidx.appcompat.widget.PopupMenu
-import androidx.core.view.MenuProvider
-import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
-import androidx.preference.Preference
-import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceGroupAdapter
-import androidx.preference.PreferenceManager
-import androidx.preference.TwoStatePreference
-import androidx.recyclerview.widget.RecyclerView
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.ui.book.read.config.ReaderColorDialog
+import com.farfarfun.funread.base.Setting
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.lib.prefs.ColorPreference
-import com.farfarfun.funread.lib.prefs.IconListPreference
-import com.farfarfun.funread.lib.prefs.NameListPreference
-import com.farfarfun.funread.lib.prefs.Preference as ActionPreference
+import com.farfarfun.funread.base.settingsLayout
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ThemeConfig
-import com.farfarfun.funread.utils.putPrefString
-import com.farfarfun.funread.utils.getPrefInt
-import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.putPrefInt
-import com.farfarfun.funread.utils.removePref
+import com.farfarfun.funread.ui.book.read.config.ReaderColorDialog
+import com.farfarfun.funread.utils.defaultSharedPreferences
 import io.flutter.plugin.common.MethodCall
 
-@SuppressLint("RestrictedApi")
-abstract class SettingsFragment : ReaderPane("settings") {
-    protected lateinit var preferenceManager: PreferenceManager
-        private set
-    protected val preferenceScreen get() = checkNotNull(preferenceManager.preferenceScreen)
-    private lateinit var adapter: PreferenceGroupAdapter
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val context = requireContext()
-        val theme = android.util.TypedValue()
-        context.theme.resolveAttribute(androidx.preference.R.attr.preferenceTheme, theme, true)
-        context.theme.applyStyle(theme.resourceId.takeIf { it != 0 } ?: androidx.preference.R.style.PreferenceThemeOverlay, false)
-        preferenceManager = PreferenceManager(context)
-        onCreatePreferences(savedInstanceState, null)
-        adapter = PreferenceGroupAdapter(preferenceScreen)
-    }
-
-    abstract fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?)
-
-    protected fun addPreferencesFromResource(xml: Int) {
-        preferenceManager.setPreferences(preferenceManager.inflateFromResource(requireContext(), xml, null))
-    }
-
-    fun <T : Preference> findPreference(key: CharSequence): T? = preferenceManager.findPreference(key)
-
-    open fun onPreferenceTreeClick(preference: Preference) = false
-
-    protected fun bindSettingsViews() {
-        preferenceManager.setOnPreferenceTreeClickListener { onPreferenceTreeClick(it) }
-        preferenceManager.setOnDisplayPreferenceDialogListener { if (it is EditTextPreference) edit(it) }
-    }
-
-    internal fun edit(item: Preference) {
-        val key = item.key
-        val initial = when (key) {
-            PreferKey.webDavDir -> AppConfig.webDavDir
-            PreferKey.webDavDeviceName -> AppConfig.webDavDeviceName
-            PreferKey.userAgent -> AppConfig.userAgent
-            else -> (item as? EditTextPreference)?.text
+abstract class SettingsFragment(private val layout: Int, private val title: Int) : ReaderPane("settings") {
+    protected val prefs get() = requireContext().defaultSharedPreferences
+    private val items by lazy {
+        requireContext().settingsLayout(layout).filterNot {
+            it.key == PreferKey.launcherIcon && Build.VERSION.SDK_INT < 26
         }
-        val title = item.title?.toString().orEmpty()
-        channel.invokeMethod("edit", mapOf(
-            "key" to key, "title" to title, "initial" to initial.orEmpty(),
-            "hint" to when (key) {
-                "localPassword" -> "password"
-                PreferKey.userAgent -> title
-                else -> null
-            },
-            "message" to if (key == "localPassword") item.summary?.toString() else null,
-            "secret" to (key == PreferKey.webDavPassword || key == "localPassword")
-        ))
+    }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null && items.any { it.key == key }) {
+            changed(key)
+            view?.post { if (view != null) channel.invokeMethod("rows", rows()) }
+        }
     }
 
     override val labels = mapOf(
@@ -91,57 +36,31 @@ abstract class SettingsFragment : ReaderPane("settings") {
         "blur" to R.string.background_image_blurring, "hint" to R.string.background_image_hint
     )
 
-    internal fun themeOption(key: String) {
-        val info = mutableMapOf<String, Any>("key" to key)
-        if (key == PreferKey.bgImage || key == PreferKey.bgImageN) {
-            info["selected"] = !getPrefString(key).isNullOrEmpty()
-            info["blur"] = getPrefInt(blurKey(key)).coerceIn(0, 25)
-        }
-        channel.invokeMethod("themeOption", info)
-    }
-
-    private val observer = object : RecyclerView.AdapterDataObserver() {
-        override fun onChanged() = refresh()
-        override fun onItemRangeChanged(start: Int, count: Int) = refresh()
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        preferenceScreen.onAttached()
-        adapter.registerAdapterDataObserver(observer)
+        requireActivity().setTitle(title)
+        // Apply initial defaults before subscribing to recreation and service events.
+        check(items.isNotEmpty())
+        prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     override fun onDestroyView() {
-        adapter.unregisterAdapterDataObserver(observer)
-        preferenceScreen.onDetached()
-        preferenceManager.setOnPreferenceTreeClickListener(null)
-        preferenceManager.setOnDisplayPreferenceDialogListener(null)
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
         super.onDestroyView()
     }
 
-    private fun refresh() {
-        channel.invokeMethod("rows", rows())
-    }
-
-    private fun menu(provider: MenuProvider) = PopupMenu(requireContext(), requireActivity().window.decorView).menu.also {
-        provider.onCreateMenu(it, requireActivity().menuInflater)
-    }
+    abstract fun action(key: String)
+    protected abstract fun changed(key: String)
+    protected abstract fun description(key: String, fallback: String?): String?
 
     override fun settings(): Map<String, Any> = buildMap {
         put("rows", rows())
-        put("title", getString(when (this@SettingsFragment) {
-            is ThemeConfigFragment -> R.string.theme_setting
-            is BackupConfigFragment -> R.string.backup_restore
-            else -> R.string.other_setting
-        }))
-        (this@SettingsFragment as? MenuProvider)?.let { provider ->
-            val menu = menu(provider)
-            menu.findItem(R.id.menu_theme_mode)?.let { put("mode", it.title.toString()) }
-            menu.findItem(R.id.menu_help)?.let {
-                put("help", it.title.toString())
-                put("helpIcon", requireContext().drawableBytes(R.drawable.ic_help))
-            }
-            menu.findItem(R.id.menu_log)?.let { put("log", it.title.toString()) }
+        put("title", getString(title))
+        if (layout == R.xml.pref_config_theme) put("mode", getString(R.string.theme_mode))
+        if (layout == R.xml.pref_config_backup) {
+            put("help", getString(R.string.help))
+            put("helpIcon", requireContext().drawableBytes(R.drawable.ic_help))
+            put("log", getString(R.string.log))
         }
     }
 
@@ -151,111 +70,91 @@ abstract class SettingsFragment : ReaderPane("settings") {
         return if (id == 0) null else requireContext().drawableBytes(id)
     }
 
-    private fun rows() = (0 until adapter.itemCount).mapNotNull { index ->
-        val item = adapter.getItem(index) ?: return@mapNotNull null
-        val row = mutableMapOf<String, Any?>("title" to item.title?.toString().orEmpty())
-        if (item is PreferenceCategory) return@mapNotNull row
-        row["key"] = item.key
-        row["enabled"] = item.isEnabled && item.isSelectable
-        row["description"] = item.summary?.toString()
-        when (item) {
-            is TwoStatePreference -> row["checked"] = item.isChecked
-            is NameListPreference -> row["entry"] = item.entry?.toString()
-            is IconListPreference -> row["icon"] = icon(item.iconName(item.value))
-            is ColorPreference -> row["color"] = item.color
-            is ActionPreference -> row["hold"] = item.onLongClick != null
+    private fun enabled(item: Setting) = item.dependency?.let { prefs.getBoolean(it, false) } ?: true
+
+    private fun rows() = items.map { item ->
+        val row = item.row(requireContext())
+        val key = item.key ?: return@map row
+        row["description"] = description(key, item.summary)
+        row["enabled"] = enabled(item)
+        when (item.kind) {
+            "toggle" -> row["checked"] = prefs.getBoolean(key, false)
+            "choice" -> row["entry"] = item.entries.getOrNull(item.values.indexOf(prefs.getString(key, null)))
+            "icons" -> row["icon"] = icon(prefs.getString(key, null))
+            "color" -> row["color"] = prefs.getInt(key, 0)
         }
+        if (key == "web_dav_restore") row["hold"] = true
         row
     }
 
+    private fun edit(item: Setting) {
+        val initial = when (val key = item.key) {
+            PreferKey.webDavDir -> AppConfig.webDavDir
+            PreferKey.webDavDeviceName -> AppConfig.webDavDeviceName
+            PreferKey.userAgent -> AppConfig.userAgent
+            "localPassword" -> ""
+            else -> prefs.getString(key, null)
+        }
+        channel.invokeMethod("edit", mapOf(
+            "key" to item.key, "title" to item.title, "initial" to initial.orEmpty(), "summary" to item.summary
+        ))
+    }
+
     override suspend fun handle(call: MethodCall): Any? {
-        if (activity is ConfigActivity && call.method == "back") {
-            requireActivity().finish()
-            return null
-        }
-        if (call.method == "menu") {
-            val provider = this as? MenuProvider ?: return null
-            val id = when (call.arguments) {
-                "mode" -> R.id.menu_theme_mode
-                "help" -> R.id.menu_help
-                "log" -> R.id.menu_log
-                else -> error("Unknown settings action")
-            }
-            menu(provider).findItem(id)?.takeIf { it.isVisible && it.isEnabled }
-                ?.let(provider::onMenuItemSelected)
-            return null
-        }
-        if (call.method == "pickerClosed") {
-            releasePickerBack()
-            return null
-        }
-        val key = call.argument<String>("key") ?: return null
-        val item = findPreference<Preference>(key) ?: return null
-        if (!item.isEnabled || !item.isVisible || !item.isSelectable) return null
         when (call.method) {
-            "tap" -> if (item is ColorPreference) {
-                ReaderColorDialog.theme(this, key, item.color)
-            } else if (item is ListPreference) {
-                val values = item.entryValues.map { it.toString() }
-                if (item is IconListPreference) capturePickerBack(null)
-                return mapOf(
-                    "title" to item.title.toString(), "value" to item.value, "values" to values,
-                    "entries" to item.entries.map { it.toString() },
-                    "icons" to if (item is IconListPreference) values.map { icon(item.iconName(it)) } else null
-                )
-            } else item.performClick()
-            "choose" -> if (item is ListPreference) {
-                val value = call.argument<String>("value") ?: return null
-                if (item.findIndexOfValue(value) >= 0 && item.callChangeListener(value)) item.value = value
-            }
-            "edit" -> {
-                val value = call.argument<String>("value") ?: return null
-                when {
-                    item is EditTextPreference && item.callChangeListener(value) -> item.text = value
-                    key == PreferKey.userAgent -> if (value.isBlank()) removePref(key) else putPrefString(key, value)
-                    key == "localPassword" -> LocalConfig.password = value
+            "back" -> return requireActivity().finish()
+            "menu" -> return action(call.arguments as String)
+            "pickerClosed" -> return releasePickerBack()
+        }
+        val key = requireNotNull(call.argument<String>("key"))
+        val item = items.singleOrNull { it.key == key } ?: return null
+        if (!enabled(item)) return null
+        when (call.method) {
+            "tap" -> when {
+                item.kind == "color" -> ReaderColorDialog.theme(this, key, prefs.getInt(key, 0))
+                item.kind == "text" || key == PreferKey.userAgent || key == "localPassword" -> edit(item)
+                item.values.isNotEmpty() -> {
+                    val icons = item.kind == "icons"
+                    capturePickerBack(null)
+                    return mapOf(
+                        "title" to item.title, "value" to prefs.getString(key, null), "values" to item.values,
+                        "entries" to item.entries, "icons" to if (icons) item.values.map(::icon) else null
+                    )
                 }
+                else -> action(key)
+            }
+            "choose", "edit" -> {
+                val value = requireNotNull(call.argument<String>("value"))
+                if (call.method == "choose") {
+                    require(value in item.values)
+                } else if (key == "localPassword") {
+                    LocalConfig.password = value
+                    return null
+                } else require(item.kind == "text" || key == PreferKey.userAgent)
+                if (key == PreferKey.userAgent && value.isBlank()) prefs.edit().remove(key).apply()
+                else prefs.edit().putString(key, value).apply()
+            }
+            "toggle" -> {
+                require(item.kind == "toggle")
+                prefs.edit().putBoolean(key, requireNotNull(call.argument<Boolean>("value"))).apply()
             }
             "saveTheme" -> {
-                val name = call.argument<String>("name") ?: return null
+                val name = requireNotNull(call.argument<String>("name"))
                 when (key) {
                     "saveDayTheme" -> ThemeConfig.saveDayTheme(requireContext(), name)
                     "saveNightTheme" -> ThemeConfig.saveNightTheme(requireContext(), name)
                 }
             }
-            "blur", "delete", "select" -> {
-                val theme = this as? ThemeConfigFragment ?: return null
-                if (key != PreferKey.bgImage && key != PreferKey.bgImageN) return null
-                val night = key == PreferKey.bgImageN
-                if (call.method == "select") {
-                    theme.chooseBackground(night)
-                } else {
-                    if (call.method == "delete") removePref(key)
-                    else {
-                        val value = call.argument<Int>("value") ?: return null
-                        require(value in 0..25)
-                        putPrefInt(blurKey(key), value)
-                    }
-                    theme.upTheme(night)
-                }
-            }
-            "toggle" -> if (item is TwoStatePreference) {
-                val value = call.argument<Boolean>("value") ?: return null
-                if (item.isChecked != value && item.callChangeListener(value)) item.isChecked = value
-            }
-            "hold" -> if (item is ActionPreference) item.onLongClick?.invoke(item)
+            "hold" -> if (key == "web_dav_restore" && this is BackupConfigFragment) restoreFromLocal()
+            "blur", "delete", "select" -> if (this is ThemeConfigFragment) updateImage(key, call)
         }
         return null
     }
-}
 
-private fun blurKey(key: String) =
-    if (key == PreferKey.bgImageN) PreferKey.bgImageNBlurring else PreferKey.bgImageBlurring
-
-internal fun OtherConfigFragment.showUserAgentDialog() {
-    findPreference<Preference>(PreferKey.userAgent)?.let(this::edit)
-}
-
-internal fun OtherConfigFragment.alertLocalPassword() {
-    findPreference<Preference>("localPassword")?.let(this::edit)
+    internal fun saveColor(key: String, color: Int) {
+        val item = items.singleOrNull { it.key == key && it.kind == "color" } ?: return
+        if (this is ThemeConfigFragment && enabled(item) && validColor(key, color)) {
+            prefs.edit().putInt(key, color).apply()
+        }
+    }
 }

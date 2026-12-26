@@ -3,7 +3,6 @@ package com.farfarfun.funread
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.preference.Preference
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.help.DirectLinkUpload
@@ -106,7 +105,7 @@ internal fun themesFixture(capture: (String) -> Unit) {
             assertEquals(launcher, prefs.getString("launcherIcon", null))
             fun open(key: String) = scenario.onActivity {
                 val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.THEME_CONFIG) as ThemeConfigFragment
-                fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
+                openSetting(fragment, key)
             }
             val scale = prefs.all["fontScale"]
             open("fontScale")
@@ -314,7 +313,7 @@ internal fun maintenanceFixture(capture: (String) -> Unit) {
                 check(!prefs.contains(key))
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG) as OtherConfigFragment
-                    fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
+                    openSetting(fragment, key)
                 }
                 expectVisible(context.getString(heading), context.getString(message))
                 capture(key)
@@ -378,7 +377,7 @@ internal fun uploadRuleFixture(capture: (String) -> Unit) {
             for (save in listOf(false, true)) {
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG) as OtherConfigFragment
-                    fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>("uploadRule")))
+                    openSetting(fragment, "uploadRule")
                 }
                 val compress = context.getString(R.string.is_compress)
                 expectVisible(rule.summary, rule.downloadUrlRule, compress)
@@ -402,5 +401,17 @@ internal fun uploadRuleFixture(capture: (String) -> Unit) {
         check(prefs.edit().apply {
             if (process == null) remove("process_text") else putBoolean("process_text", process)
         }.commit())
+    }
+}
+
+// Only v1.3.1 inflates AndroidX preferences. Both paths invoke the installed page's actual action.
+internal fun openSetting(fragment: androidx.fragment.app.Fragment, key: String) {
+    val type = fragment.javaClass
+    val action = type.methods.singleOrNull { it.name == "action" && it.parameterTypes.contentEquals(arrayOf(String::class.java)) }
+    if (action != null) {
+        action.invoke(fragment, key)
+    } else {
+        val preference = checkNotNull(type.getMethod("findPreference", CharSequence::class.java).invoke(fragment, key))
+        type.getMethod("onPreferenceTreeClick", Class.forName("androidx.preference.Preference")).invoke(fragment, preference)
     }
 }

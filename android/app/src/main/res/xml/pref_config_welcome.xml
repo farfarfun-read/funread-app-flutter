@@ -1,54 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<settings xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <com.farfarfun.funread.lib.prefs.SwitchPreference
+    <toggle
         android:defaultValue="false"
         android:key="customWelcome"
         android:summary="@string/custom_welcome_summary"
         android:title="@string/custom_welcome" />
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:key="dayThemeCategory"
         android:title="@string/day">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="welcomeImagePath"
             android:title="@string/background_image" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="welcomeShowText"
             android:summary="@string/welcome_text"
             android:title="@string/show_welcome_text" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="welcomeShowIcon"
             android:summary="@string/show_default_book_icon"
             android:title="@string/show_icon" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-    <androidx.preference.PreferenceCategory
+    <group
         android:key="nightThemeCategory"
         android:title="@string/night">
 
-        <com.farfarfun.funread.lib.prefs.Preference
+        <action
             android:key="welcomeImagePathDark"
             android:title="@string/background_image" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="welcomeShowTextDark"
             android:summary="@string/welcome_text"
             android:title="@string/show_welcome_text" />
 
-        <com.farfarfun.funread.lib.prefs.SwitchPreference
+        <toggle
             android:defaultValue="true"
             android:key="welcomeShowIconDark"
             android:summary="@string/show_default_book_icon"
             android:title="@string/show_icon" />
 
-    </androidx.preference.PreferenceCategory>
+    </group>
 
-</androidx.preference.PreferenceScreen>
+</settings>

@@ -23,19 +23,20 @@ import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.postEvent
 import io.flutter.plugin.common.MethodCall
-import org.xmlpull.v1.XmlPullParser
+import com.farfarfun.funread.base.settingsLayout
 
 open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnSharedPreferenceChangeListener {
     override fun shouldAttachEngineToActivity() = false
     override val labels = emptyMap<String, Int>()
     private val prefs get() = requireContext().defaultSharedPreferences
-    private val switches = mutableSetOf<String>()
-    private data class Picker(val title: String, val values: List<String>, val entries: List<String>)
-    private val pickers = mutableMapOf<String, Picker>()
-    private val items = mutableListOf<Map<String, String>>()
+    private val items by lazy {
+        prefs.unregisterOnSharedPreferenceChangeListener(this)
+        requireContext().settingsLayout(R.xml.pref_config_read).also {
+            if (isResumed) prefs.registerOnSharedPreferenceChangeListener(this)
+        }
+    }
 
     override fun settings(): Map<String, Any> {
-        if (items.isEmpty()) readPreferences()
         val context = requireContext()
         val light = ColorUtils.isColorLight(context.bottomBackground)
         return mapOf(
@@ -44,54 +45,19 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
         )
     }
 
-    private fun readPreferences() {
-        val ns = "http://schemas.android.com/apk/res/android"
-        val defaults = prefs.edit()
-        resources.getXml(R.xml.pref_config_read).use { xml ->
-            while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                if (xml.eventType != XmlPullParser.START_TAG) continue
-                val key = xml.getAttributeValue(ns, "key") ?: continue
-                val title = getString(xml.getAttributeResourceValue(ns, "title", 0))
-                val row = mutableMapOf<String, String>("key" to key, "title" to title)
-                when {
-                    xml.name.endsWith(".SwitchPreference") -> {
-                        switches.add(key)
-                        val default = xml.getAttributeBooleanValue(ns, "defaultValue", false)
-                        if (!prefs.contains(key)) defaults.putBoolean(key, default)
-                    }
-                    xml.name.endsWith(".NameListPreference") -> {
-                        fun strings(attr: String) = resources.getStringArray(xml.getAttributeResourceValue(ns, attr, 0)).toList()
-                        val values = strings("entryValues")
-                        val entries = strings("entries")
-                        check(values.size == entries.size)
-                        pickers[key] = Picker(title, values, entries)
-                        if (!prefs.contains(key)) defaults.putString(key, xml.getAttributeValue(ns, "defaultValue"))
-                    }
-                    key == PreferKey.pageTouchSlop -> {
-                        val slop = ViewConfiguration.get(requireContext()).scaledTouchSlop
-                        row["description"] = getString(R.string.page_touch_slop_summary, slop.toString())
-                    }
-                }
-                items.add(row)
-            }
-        }
-        // Installing defaults must not trigger a recreation or chapter reload.
-        prefs.unregisterOnSharedPreferenceChangeListener(this)
-        defaults.apply()
-        if (isResumed) prefs.registerOnSharedPreferenceChangeListener(this)
-    }
-
-    private fun rows() = items.map { row ->
-        val key = row.getValue("key")
-        val picker = pickers[key]
+    private fun rows() = items.map { item ->
+        val key = item.key
+        val row = item.row(requireContext())
         when {
-            key in switches -> row + ("checked" to prefs.getBoolean(key, false))
-            picker != null -> {
-                val index = picker.values.indexOf(prefs.getString(key, null))
-                row + ("entry" to picker.entries.getOrNull(index))
+            key == null -> Unit
+            item.kind == "toggle" -> row["checked"] = prefs.getBoolean(key, false)
+            item.kind == "choice" -> row["entry"] = item.entries.getOrNull(item.values.indexOf(prefs.getString(key, null)))
+            key == PreferKey.pageTouchSlop -> {
+                val slop = ViewConfiguration.get(requireContext()).scaledTouchSlop
+                row["description"] = getString(R.string.page_touch_slop_summary, slop.toString())
             }
-            else -> row
         }
+        row
     }
 
     override fun onResume() {
@@ -106,7 +72,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        if (key == null || items.none { it["key"] == key }) return
+        if (key == null || items.none { it.key == key }) return
         channel.invokeMethod("rows", rows())
         when (readerSettingChange(key)) {
             "recreate" -> activity?.recreate()
@@ -145,10 +111,11 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
     override suspend fun handle(call: MethodCall): Any? {
         if (call.method == "pickerClosed") return null
         val key = requireNotNull(call.argument<String>("key"))
-        val picker = pickers[key]
+        val item = items.single { it.key == key }
+        val picker = item.takeIf { it.kind == "choice" }
         when (call.method) {
             "toggle" -> {
-                require(key in switches)
+                require(item.kind == "toggle")
                 prefs.edit().putBoolean(key, requireNotNull(call.argument<Boolean>("value"))).apply()
             }
             "choose" -> {

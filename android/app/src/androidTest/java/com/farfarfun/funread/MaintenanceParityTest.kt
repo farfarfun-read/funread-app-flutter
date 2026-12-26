@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
-import androidx.preference.Preference
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -57,7 +56,7 @@ class MaintenanceParityTest {
                 check(!context.defaultSharedPreferences.contains(key))
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG) as OtherConfigFragment
-                    fragment.onPreferenceTreeClick(checkNotNull(fragment.findPreference<Preference>(key)))
+                    openSetting(fragment, key)
                 }
                 expectVisible(context.getString(title), context.getString(message))
                 clickLabel(context.getString(android.R.string.ok), ignoreCase = true)
