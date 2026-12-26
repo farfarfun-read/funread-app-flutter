@@ -278,7 +278,17 @@ mod tests {
         assert!(valid(&"雪".repeat(85)));
         assert!(!valid(&"雪".repeat(86)));
         assert!(!download_name(&[0xd800]));
-        for name in ["", ".", "..", "../x", "a\\b", "x\0", "x\n", "x\u{202e}txt.apk", "a. "] {
+        for name in [
+            "",
+            ".",
+            "..",
+            "../x",
+            "a\\b",
+            "x\0",
+            "x\n",
+            "x\u{202e}txt.apk",
+            "a. ",
+        ] {
             assert!(!valid(name));
         }
     }

@@ -13,17 +13,11 @@ import com.bumptech.glide.request.target.Target
 import com.farfarfun.funread.R
 import com.farfarfun.funread.help.glide.ImageLoader
 import com.farfarfun.funread.help.glide.OkHttpModelLoader
-import com.farfarfun.funread.help.source.SourceVerificationHelp
+import com.farfarfun.funread.api.SourceVerification
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.utils.showDialogFragment
 
-/**
- * 图片验证码对话框
- * 结果保存在内存中
- * val key = "${sourceOrigin ?: ""}_verificationResult"
- * CacheManager.get(key)
- */
 class VerificationCodeDialog() : VerificationPrompt() {
 
     constructor(
@@ -40,11 +34,11 @@ class VerificationCodeDialog() : VerificationPrompt() {
         }
     }
 
-    private var sourceOrigin: String? = null
+    private val requestId get() = activity?.intent?.getStringExtra("verificationId")
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
         val arguments = arguments ?: return@run
-        sourceOrigin = arguments.getString("sourceOrigin")
+        val sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run
         loadImage(imageUrl, sourceOrigin)
     }
@@ -86,13 +80,13 @@ class VerificationCodeDialog() : VerificationPrompt() {
 
     override fun submit(code: String) {
         if (dialog?.isShowing != true) return
-        sourceOrigin?.let { SourceVerificationHelp.setResult(it, code) }
+        SourceVerification.answer(requestId, code)
         dismiss()
     }
 
 
     override fun onDestroy() {
-        if (activity?.isChangingConfigurations != true) sourceOrigin?.let(SourceVerificationHelp::checkResult)
+        if (activity?.isChangingConfigurations != true) SourceVerification.answer(requestId, "")
         super.onDestroy()
         activity?.takeUnless { it.isChangingConfigurations }?.finish()
     }

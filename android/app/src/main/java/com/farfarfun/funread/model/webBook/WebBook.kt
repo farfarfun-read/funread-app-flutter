@@ -1,6 +1,6 @@
 package com.farfarfun.funread.model.webBook
 
-import com.farfarfun.funread.api.withContentVariables
+import com.farfarfun.funread.api.loadSourceChapter
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -303,17 +303,8 @@ object WebBook {
         nextChapterUrl: String? = null,
         needSave: Boolean = true
     ): String {
-        if (bookSource.getContentRule().content.isNullOrEmpty()) {
-            Debug.log(bookSource.bookSourceUrl, "⇒正文规则为空,使用章节链接:${bookChapter.url}")
-            return bookChapter.url
-        }
-        if (bookChapter.isVolumePlaceholder()) {
-            Debug.log(bookSource.bookSourceUrl, "⇒一级目录正文不解析规则")
-            return bookChapter.tag ?: ""
-        }
-        if (!needSave) return loadContent(bookSource, book, bookChapter, nextChapterUrl, false)
-        return withContentVariables(bookSource, book, bookChapter) {
-            loadContent(bookSource, book, bookChapter, nextChapterUrl, true)
+        return loadSourceChapter(bookSource, book, bookChapter, needSave) {
+            loadContent(bookSource, book, bookChapter, nextChapterUrl, needSave)
         }
     }
 

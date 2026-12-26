@@ -123,5 +123,6 @@ internal class BackupRecords(private val dir: File, private val context: Corouti
             if (servers != null) appDb.serverDao.insert(*servers.toTypedArray())
             context.ensureActive()
         }
+        ContentRules.invalidate()
     }
 }

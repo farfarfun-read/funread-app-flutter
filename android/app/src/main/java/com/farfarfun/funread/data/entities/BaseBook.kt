@@ -1,6 +1,6 @@
 package com.farfarfun.funread.data.entities
 
-import com.farfarfun.funread.help.RuleBigDataHelp
+import com.farfarfun.funread.api.RuleFiles
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.splitNotBlank
@@ -32,11 +32,11 @@ interface BaseBook : RuleDataInterface {
     }
 
     override fun putBigVariable(key: String, value: String?) {
-        RuleBigDataHelp.putBookVariable(bookUrl, key, value)
+        RuleFiles.putBookVariable(bookUrl, key, value)
     }
 
     override fun getBigVariable(key: String): String? {
-        return RuleBigDataHelp.getBookVariable(bookUrl, key)
+        return RuleFiles.getBookVariable(bookUrl, key)
     }
 
     fun getKindList(): List<String> {

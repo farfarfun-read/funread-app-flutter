@@ -306,6 +306,7 @@ class UpgradeParityTest {
         val upgradeChecks = if (phase == "upgrade") listOf(
             runCatching { checkSourceTransaction() },
             runCatching { checkBackupFailures() },
+            runCatching { checkVerificationSessions() },
             runCatching { checkReaderProgressWrites() },
             runCatching { checkBookVariables() },
             runCatching { checkLocalDirectories() },

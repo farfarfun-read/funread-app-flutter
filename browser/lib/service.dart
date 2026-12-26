@@ -5,13 +5,13 @@ import 'package:web/web.dart' as web;
 
 typedef Json = Map<String, dynamic>;
 
-Uri readEndpoint(String? url) {
+Uri? readEndpoint(String? url) {
   final uri = Uri.tryParse(url ?? '');
   if (uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty &&
-      uri.userInfo.isEmpty && uri.port < 65535) {
+      uri.userInfo.isEmpty && uri.port > 0 && uri.port < 65535) {
     return uri.replace(path: uri.path.endsWith('/') ? uri.path : '${uri.path}/').resolve('./');
   }
-  return Uri.parse('${web.window.location.origin}/');
+  return null;
 }
 
 class Service {
@@ -123,7 +123,8 @@ class Service {
       ? url : base.resolve('cover?path=${Uri.encodeComponent(url)}').toString();
 }
 
-final service = Service(readEndpoint(web.window.localStorage.getItem('remoteUrl')));
+final service = Service(readEndpoint(web.window.localStorage.getItem('remoteUrl')) ??
+    Uri.parse('${web.window.location.origin}/'));
 
 Json? readRecent() {
   const key = 'readingRecent';

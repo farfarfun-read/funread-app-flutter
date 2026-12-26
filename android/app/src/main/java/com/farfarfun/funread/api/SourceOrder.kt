@@ -63,6 +63,7 @@ internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: Orde
         val next = edgeOrders(IntArray(current.size), if (top) dao.minOrder else dao.maxOrder, top, mode)
         current.forEachIndexed { index, rule -> dao.upOrder(rule.id, next[index]) }
     }
+    ContentRules.invalidate()
 }
 
 internal fun enableTxtTocRules(rows: List<TxtTocRule>, enabled: Boolean) {
@@ -80,6 +81,7 @@ internal fun enableReplaceRules(rows: List<ReplaceRule>, enabled: Boolean) {
     appDb.runInTransaction {
         currentReplacementSelection(rows).forEach { appDb.replaceRuleDao.enable(it.id, enabled) }
     }
+    ContentRules.invalidate()
 }
 
 internal fun reorderReplaceRules(changes: Map<ReplaceRule, Int>, renumber: Boolean = false) {
@@ -95,6 +97,7 @@ internal fun reorderReplaceRules(changes: Map<ReplaceRule, Int>, renumber: Boole
             }
         }
     }) { row, order -> dao.upOrder(row.id, order) }
+    ContentRules.invalidate()
 }
 
 internal fun enableRssSources(rows: List<RssSource>, enabled: Boolean) {

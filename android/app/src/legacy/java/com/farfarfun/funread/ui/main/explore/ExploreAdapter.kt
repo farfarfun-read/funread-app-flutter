@@ -12,6 +12,7 @@ import com.farfarfun.funread.base.adapter.ItemViewHolder
 import com.farfarfun.funread.base.adapter.RecyclerAdapter
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.rule.ExploreKind
+import com.farfarfun.funread.data.entities.rule.applyTo
 import com.farfarfun.funread.databinding.ItemFilletTextBinding
 import com.farfarfun.funread.databinding.ItemFindBookBinding
 import com.farfarfun.funread.help.coroutine.Coroutine
@@ -91,7 +92,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                 val tv = getFlexboxChild(flexbox)
                 flexbox.addView(tv)
                 tv.text = kind.title
-                kind.style().apply(tv)
+                kind.style().applyTo(tv)
                 if (kind.url.isNullOrBlank()) {
                     tv.setOnClickListener(null)
                 } else {

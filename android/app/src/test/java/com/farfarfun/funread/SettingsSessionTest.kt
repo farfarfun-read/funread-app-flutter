@@ -7,6 +7,7 @@ import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.NativeCore
 import fi.iki.elonen.NanoHTTPD
 import java.io.IOException
+import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
@@ -42,14 +43,24 @@ class SettingsSessionTest {
             override fun stop() { events.add(-port) }
         }
         val session = WebSession(::listener, ::listener)
+        val hosts = listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("::1"))
+        assertEquals(emptyList<String>(), session.addresses(hosts))
+        assertEquals(1, session.command(null))
+        assertEquals(0, session.command("copyHostAddress"))
         session.start(2000)
         session.start(2000)
         assertEquals(2000, session.port)
+        assertEquals(2, session.command("copyHostAddress"))
+        assertEquals(0, session.command("stop"))
+        assertEquals(listOf("http://127.0.0.1:2000", "http://[${hosts.last().hostAddress}]:2000"),
+            session.addresses(hosts))
         try {
             session.start(3000)
             fail("expected a busy socket")
         } catch (_: IOException) {
             assertNull(session.port)
+            assertEquals(emptyList<String>(), session.addresses(hosts))
+            assertEquals(0, session.command("copyHostAddress"))
         }
         session.start(4000)
         session.stop()

@@ -28,7 +28,8 @@ internal class ChapterEdit(val book: Book, val chapter: BookChapter, private var
         return row
     }
 
-    fun rename(title: String): ChapterEdit = editTocCache(book) { cache ->
+    fun rename(title: String, verify: () -> Unit = {}): ChapterEdit = editTocCache(book) { cache ->
+        verify()
         val previous = unchanged()
         if (previous.title == title) return@editTocCache this
         val renamed = previous.copy(title = title)

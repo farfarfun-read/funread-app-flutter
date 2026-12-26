@@ -170,11 +170,14 @@ private fun sourceMenuFixture(capture: (String) -> Unit) {
             ActivityScenario.launch<OpenUrlConfirmActivity>(intent).use { scenario ->
                 fun choose(action: Int) {
                     expectVisible(name, url, absent = question)
+                    var flutter = false
                     scenario.onActivity { activity ->
                         val prompt = activity.supportFragmentManager.fragments
                             .filterIsInstance<OpenUrlConfirmDialog>().single()
-                        check(checkNotNull(prompt.requireView().findViewById<Toolbar>(R.id.tool_bar)).showOverflowMenu())
+                        val toolbar = prompt.requireView().findViewById<Toolbar>(R.id.tool_bar)
+                        if (toolbar == null) flutter = true else check(toolbar.showOverflowMenu())
                     }
+                    if (flutter) clickLabel(context.getString(androidx.appcompat.R.string.abc_action_menu_overflow_description))
                     val label = context.getString(action)
                     expectVisible(label)
                     clickLabel(label)

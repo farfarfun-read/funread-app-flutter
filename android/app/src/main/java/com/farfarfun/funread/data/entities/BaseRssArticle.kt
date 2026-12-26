@@ -1,6 +1,6 @@
 package com.farfarfun.funread.data.entities
 
-import com.farfarfun.funread.help.RuleBigDataHelp
+import com.farfarfun.funread.api.RuleFiles
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
 import com.farfarfun.funread.utils.GSON
 
@@ -19,11 +19,11 @@ interface BaseRssArticle : RuleDataInterface {
     }
 
     override fun putBigVariable(key: String, value: String?) {
-        RuleBigDataHelp.putRssVariable(origin, link, key, value)
+        RuleFiles.putRssVariable(origin, link, key, value)
     }
 
     override fun getBigVariable(key: String): String? {
-        return RuleBigDataHelp.getRssVariable(origin, link, key)
+        return RuleFiles.getRssVariable(origin, link, key)
     }
 
 }

@@ -126,3 +126,19 @@ internal fun removeShelfBooks(targets: List<Book>, deleteOriginal: Boolean) {
         if (book.isLocal) LocalBook.deleteBook(book, deleteOriginal)
     }
 }
+
+// Public Book.save()/delete() remain available to downloaded source scripts.
+internal fun saveBookRow(book: Book) {
+    val dao = appDb.bookDao
+    appDb.runInTransaction {
+        if (dao.has(book.bookUrl)) dao.update(book) else {
+            check(!dao.has(book.name, book.author)) { "书架已存在同名书籍《${book.name}》" }
+            dao.insert(book)
+        }
+    }
+}
+
+internal fun deleteBookRow(book: Book) {
+    appDb.bookDao.delete(book)
+    if (ReadBook.book?.bookUrl == book.bookUrl) ReadBook.book = null
+}

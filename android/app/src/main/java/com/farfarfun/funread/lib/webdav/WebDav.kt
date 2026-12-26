@@ -8,7 +8,6 @@ import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.http.newCallResponse
 import com.farfarfun.funread.help.http.strictOkHttpClient
 import com.farfarfun.funread.help.http.text
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.findNS
@@ -43,12 +42,6 @@ open class WebDav(
     val authorization: Authorization
 ) {
     companion object {
-
-        fun fromPath(path: String): WebDav {
-            val id = AnalyzeUrl(path).serverID ?: throw WebDavException("没有serverID")
-            val authorization = Authorization(id)
-            return WebDav(path, authorization)
-        }
 
         @SuppressLint("DateTimeFormatter")
         private val dateTimeFormatter = DateTimeFormatter.RFC_1123_DATE_TIME

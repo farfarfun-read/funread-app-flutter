@@ -28,14 +28,14 @@ internal suspend fun webSocketRequest(
     val search = endpoint == "searchBook"
     val rss = endpoint == "rssSourceDebug"
     val finish = if (search) SEARCH_FINISH else DEBUG_FINISH
-    val command = if (payload.isJson()) socketCommand(payload) else null
-    if (command == null) return reply("数据必须为Json格式", finish)
-    val tag = command.tag
-    val key = command.key
-    if ((!search && tag.isNullOrBlank()) || (!rss && key.isNullOrBlank())) {
-        return reply(appCtx.getString(R.string.cannot_empty), finish)
-    }
     try {
+        val command = if (payload.isJson()) socketCommand(payload) else null
+        if (command == null) return reply("数据必须为Json格式", finish)
+        val tag = command.tag
+        val key = command.key
+        if ((!search && tag.isNullOrBlank()) || (!rss && key.isNullOrBlank())) {
+            return reply(appCtx.getString(R.string.cannot_empty), finish)
+        }
         if (search) {
             // The search model and every database write belong to this request's job.
             coroutineScope {

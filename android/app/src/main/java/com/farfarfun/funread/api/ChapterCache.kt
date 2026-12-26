@@ -2,6 +2,7 @@ package com.farfarfun.funread.api
 
 import android.util.AtomicFile
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
@@ -18,19 +19,21 @@ import com.farfarfun.funread.utils.StringUtils
 import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.postEvent
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 /** Cache identity follows the stored directory. Always enter Room before taking the write lock. */
 internal class ChapterCache(private val book: Book, private val chapter: BookChapter) {
-    private fun file(suffix: String = "nb") = File(File(BookHelp.cachePath, book.getFolderName()), chapter.getFileName(suffix))
+    private fun file(suffix: String = "nb") =
+        File(File(BookHelp.cachePath, book.getFolderName()), chapter.getFileName(suffix))
 
     private fun current(): Boolean {
         if (chapter.bookUrl != book.bookUrl) return false
+        // Online previews may precede the first directory write. A removed local book cannot.
         val stored = readerChapter(book.bookUrl, chapter.index)
-            // Online previews may precede the first directory write. A removed local book cannot.
             ?: return (!book.isLocal || appDb.bookDao.has(book.bookUrl)) &&
-                appDb.bookChapterDao.getChapterCount(book.bookUrl) == 0
+                readerChapterCount(book.bookUrl) == 0
         return stored.url == chapter.url && stored.title == chapter.title &&
             (!book.isLocalTxt || (stored.start == chapter.start && stored.end == chapter.end))
     }
@@ -39,6 +42,17 @@ internal class ChapterCache(private val book: Book, private val chapter: BookCha
         if (book.isLocalTxt || chapter.isVolumePlaceholder()) return true
         val target = file()
         return BookHelp.chapterLock.read { target.isFile || File(target.path + ".bak").isFile } && current()
+    }
+
+    fun hasImages(): Boolean {
+        if (!hasContent()) return false
+        val text = read(strict = false) ?: return true
+        var complete = true
+        for ((_, _, src) in AppPattern.images(text)) {
+            // Inspect every image so all corrupt files are discarded before retrying.
+            if (!BookHelp.checkCachedImage(book, src)) complete = false
+        }
+        return complete
     }
 
     fun read(strict: Boolean): String? {
@@ -51,10 +65,11 @@ internal class ChapterCache(private val book: Book, private val chapter: BookCha
         return local
     }
 
-    fun save(content: String) {
-        if (content.isEmpty()) return
+    fun save(content: String, verify: () -> Unit = {}) {
+        if (content.isEmpty()) return verify()
         val bytes = content.toByteArray()
         appDb.runInTransaction {
+            verify()
             check(current()) { "目录已变化，不能覆盖其他章节" }
             BookHelp.writeCache(file(), bytes)
             if (book.isOnLineTxt && AppConfig.tocCountWords) {
@@ -65,10 +80,12 @@ internal class ChapterCache(private val book: Book, private val chapter: BookCha
         }
     }
 
-    fun downloaded(content: String) {
+    fun downloaded(content: String, verify: () -> Unit = {}) {
         try {
-            save(content)
+            save(content, verify)
             postEvent(EventBus.SAVE_CONTENT, book to chapter)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             AppLog.put("保存正文失败 ${book.name} ${chapter.title}", error)
         }

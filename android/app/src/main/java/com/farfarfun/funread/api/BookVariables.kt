@@ -11,7 +11,16 @@ import kotlinx.coroutines.withContext
 
 // Rules, including JS and paginated requests, keep the original Book reference.
 // Defer putVariable itself: even a short value can delete an existing large-value file.
-internal class ContentVariables(val owner: Book, val allowRename: Boolean) {
+internal class ContentVariables(val owner: Book, val allowRename: Boolean, source: BookSource) {
+    // Take the revision before fetching the first page. A deleted source must not become a preview.
+    private val revision = source.copy(ruleContent = source.ruleContent?.copy())
+    private val persisted = appDb.bookSourceDao.has(revision.bookSourceUrl)
+
+    fun currentSource(): Boolean {
+        val current = editedBookSource(revision.bookSourceUrl) ?: return !persisted
+        return current.sameContentSource(revision)
+    }
+
     val original = owner.copy()
     val changes = mutableMapOf<String, String?>()
     val conflicts = mutableSetOf<String>()
@@ -49,7 +58,8 @@ internal suspend fun withContentVariables(
     val index = chapter.index
     val url = chapter.url
     val initialTitle = chapter.title
-    val request = synchronized(pending) { ContentVariables(book, allowRename).also { pending.add(it) } }
+    val request = ContentVariables(book, allowRename, source)
+    synchronized(pending) { pending.add(request) }
     try {
         val result = try {
             withContext(active.asContextElement(request)) { load() }
@@ -67,7 +77,7 @@ internal suspend fun withContentVariables(
             context.ensureActive()
             val before = request.original
             val current = editedBook(before.bookUrl) ?: return@runInTransaction
-            if (!current.sameSourceBook(before) || !book.sameSourceBook(before) ||
+            if (!request.currentSource() || !current.sameSourceBook(before) || !book.sameSourceBook(before) ||
                 source.bookSourceUrl != before.origin || chapter.bookUrl != before.bookUrl ||
                 chapter.index != index || chapter.url != url ||
                 readerChapter(before.bookUrl, index)?.let { it.url == url && it.title == chapter.title } != true

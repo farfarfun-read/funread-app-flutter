@@ -38,7 +38,7 @@ import com.farfarfun.funread.help.CrashHandler
 import com.farfarfun.funread.api.DefaultRules
 import com.farfarfun.funread.help.DispatchersMonitor
 import com.farfarfun.funread.help.LifecycleHelp
-import com.farfarfun.funread.help.RuleBigDataHelp
+import com.farfarfun.funread.api.RuleFiles
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -123,7 +123,7 @@ class App : Application() {
                 MaintenanceApi.expireRecords(getPrefBoolean(PreferKey.autoClearExpired, true))
             }
             launch {
-                RuleBigDataHelp.clearInvalid()
+                RuleFiles.clearInvalid()
                 BookHelp.clearInvalidCache()
                 Backup.clearStartupCache()
                 ReadBookConfig.clearBgAndCache()

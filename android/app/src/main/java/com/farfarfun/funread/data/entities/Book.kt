@@ -12,7 +12,8 @@ import com.farfarfun.funread.api.contentVariables
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.constant.PageAnim
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.saveBookRow
+import com.farfarfun.funread.api.deleteBookRow
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.getFolderNameNoCache
@@ -21,7 +22,6 @@ import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
@@ -383,22 +383,9 @@ data class Book(
         )
     }
 
-    fun save() {
-        appDb.runInTransaction {
-            if (appDb.bookDao.has(bookUrl)) {
-                appDb.bookDao.update(this)
-            } else {
-                appDb.bookDao.insert(this)
-            }
-        }
-    }
+    fun save() = saveBookRow(this)
 
-    fun delete() {
-        if (ReadBook.book?.bookUrl == bookUrl) {
-            ReadBook.book = null
-        }
-        appDb.bookDao.delete(this)
-    }
+    fun delete() = deleteBookRow(this)
 
     @Suppress("ConstPropertyName")
     companion object {

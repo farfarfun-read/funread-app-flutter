@@ -10,6 +10,18 @@
 
     <item name="menu_1" type="id" />
 
+    <!-- Keep the view IDs available to both variants and the old APK replay. -->
+    <item name="tool_bar" type="id" />
+    <item name="tv_chapter_name" type="id" />
+    <item name="tv_book_text" type="id" />
+    <item name="tv_content" type="id" />
+    <item name="cb_file_name" type="id" />
+    <item name="refresh_progress_bar" type="id" />
+    <item name="recycler_view" type="id" />
+    <item name="fastscroll_bubble" type="id" />
+    <item name="fastscroll_scrollbar" type="id" />
+    <item name="fastscroll_track" type="id" />
+    <item name="fastscroll_handle" type="id" />
     <item name="fast_scroller" type="id" />
 
     <item name="bettermovementmethod_highlight_background_span" type="id" />

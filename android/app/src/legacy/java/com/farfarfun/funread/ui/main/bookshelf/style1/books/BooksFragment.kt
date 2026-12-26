@@ -27,6 +27,7 @@ import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.main.MainViewModel
+import com.farfarfun.funread.ui.main.bookshelf.ShelfViewPools
 import com.farfarfun.funread.help.book.shelfOrder
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChangeFirst
 import com.farfarfun.funread.utils.observeEvent
@@ -62,6 +63,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
 
     private val binding by viewBinding(FragmentBooksBinding::bind)
     private val activityViewModel by activityViewModels<MainViewModel>()
+    private val pools by activityViewModels<ShelfViewPools>()
     private val bookshelfLayout by lazy { AppConfig.bookshelfLayout }
     private val booksAdapter: BaseBooksAdapter<*> by lazy {
         if (bookshelfLayout == 0) {
@@ -102,13 +104,10 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
         }
         if (bookshelfLayout == 0) {
             binding.rvBookshelf.layoutManager = LinearLayoutManager(context)
+            binding.rvBookshelf.setRecycledViewPool(pools.list)
         } else {
             binding.rvBookshelf.layoutManager = GridLayoutManager(context, bookshelfLayout + 2)
-        }
-        if (bookshelfLayout == 0) {
-            binding.rvBookshelf.setRecycledViewPool(activityViewModel.booksListRecycledViewPool)
-        } else {
-            binding.rvBookshelf.setRecycledViewPool(activityViewModel.booksGridRecycledViewPool)
+            binding.rvBookshelf.setRecycledViewPool(pools.grid)
         }
         booksAdapter.stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
         binding.rvBookshelf.adapter = booksAdapter

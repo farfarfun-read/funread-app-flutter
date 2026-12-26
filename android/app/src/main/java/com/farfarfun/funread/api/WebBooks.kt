@@ -24,9 +24,9 @@ internal fun webBookshelf(): ReturnData {
 internal suspend fun writeWebBook(body: String?, delete: Boolean): ReturnData {
     val book = GSON.fromJsonObject<Book>(body).getOrNull() ?: return ReturnData().setErrorMsg("格式不对")
     if (delete) {
-        book.delete()
+        deleteBookRow(book)
     } else {
-        book.save()
+        saveBookRow(book)
         AppWebDav.uploadBookProgress(book)
     }
     return ReturnData().setData("")

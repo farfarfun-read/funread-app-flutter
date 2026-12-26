@@ -535,3 +535,11 @@ RSS 列表与阅读使用 RssFeed 和 RssReading。网络结果提交前检查�
 ## 启动与本地封面
 
 WelcomeActivity 负责窗口、背景、桌面重复启动和原来的 600 毫秒跳转。Flutter 透明面板使用原图标与主题色。图标和文字都隐藏时省去面板。旧系统继续使用原生布局。书籍和分组编辑共享 EditorCover，文件选择器返回的授权只读取一次，临时文件通过长度和解码检查后按内容摘要命名并在同目录替换。完成前禁用重复选择和保存。
+
+## 阅读、来源和网页服务
+
+RSS 分类栏、菜单和普通文本面板使用 Flutter，Android ViewPager 仍管理页面，富文本由 Markwon 和 Android TextView 排版。正文绘制与翻页、图片缩放和 WebView 仍用 Android。API 21–23 保留原生界面和旧版排版逻辑。旧列表适配器、书架视图池、Flexbox、下拉刷新和 Glide 列表预加载只供兼容包使用。
+
+SourceVerification 按请求标识交付验证码，SourceCookies 分别处理会话与持久化数据。RuleFiles 保留书籍、章节和 RSS 的原文件路径。SourceChapters 处理目录排序、标题、页间变量与提交前复核。ContentRules 管理规则缓存，恢复数据后使其失效。系统下载使用持久化的任务 ID，取消前检查归属。阅读样式和书籍导出先在私有目录生成，再通过 FolderWrites 发布，写入失败时尝试恢复原文件。存储提供方失联时保留恢复副本。
+
+局域网服务由 Android 提供 HTTP 和 WebSocket，Flutter Web 负责网页。旧 Vue 地址和上传页书签转到新客户端，离线帮助与 Android 共用 Markdown 原文。原版和修复启动顺序的 Vue 参考版只在 Actions 中从固定提交提取，不随应用发布。

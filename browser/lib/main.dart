@@ -212,13 +212,13 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
     final next = await showDialog<Uri>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (_, update) {
         Future<void> validate() async {
-          final uri = Uri.tryParse(address);
-          if (uri == null || !['http', 'https'].contains(uri.scheme) ||
-              uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.port >= 65535) {
+          if (checking) return;
+          final uri = readEndpoint(address);
+          if (uri == null) {
             update(() => problem = '输入的格式不对');
             return;
           }
-          final candidate = Service(readEndpoint(address));
+          final candidate = Service(uri);
           update(() {
             checking = true;
             problem = null;

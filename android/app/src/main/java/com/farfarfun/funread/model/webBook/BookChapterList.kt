@@ -4,15 +4,12 @@ import android.text.TextUtils
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.R
-import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.api.sourceDirectory
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.TocRule
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.exception.TocEmptyException
-import com.farfarfun.funread.help.book.ContentProcessor
-import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
@@ -113,50 +110,28 @@ object BookChapterList {
                 }
             }
         }
-        if (chapterList.isEmpty()) {
-            throw TocEmptyException(appCtx.getString(R.string.chapter_list_empty))
-        }
-        coroutineContext.ensureActive()
-        val list = chapterList.uniqueByUrl(fromEnd = !reverse, reverse = !book.getReverseToc()) { it.url }
-        Debug.log(book.origin, "◇目录总数:${list.size}")
-        coroutineContext.ensureActive()
-        list.forEachIndexed { index, bookChapter ->
-            bookChapter.index = index
-        }
-        val formatJs = tocRule.formatJs
-        if (!formatJs.isNullOrBlank()) {
-            Context.enter().use {
-                val bindings = ScriptBindings()
-                bindings["gInt"] = 0
-                list.forEachIndexed { index, bookChapter ->
-                    bindings["index"] = index + 1
-                    bindings["chapter"] = bookChapter
-                    bindings["title"] = bookChapter.title
-                    RhinoScriptEngine.runCatching {
-                        eval(formatJs, bindings)?.toString()?.let {
-                            bookChapter.title = it
+        return sourceDirectory(book, chapterList, reverse) { list ->
+            Debug.log(book.origin, "◇目录总数:${list.size}")
+            val formatJs = tocRule.formatJs
+            if (!formatJs.isNullOrBlank()) {
+                Context.enter().use {
+                    val bindings = ScriptBindings()
+                    bindings["gInt"] = 0
+                    list.forEachIndexed { index, bookChapter ->
+                        bindings["index"] = index + 1
+                        bindings["chapter"] = bookChapter
+                        bindings["title"] = bookChapter.title
+                        RhinoScriptEngine.runCatching {
+                            eval(formatJs, bindings)?.toString()?.let {
+                                bookChapter.title = it
+                            }
+                        }.onFailure {
+                            Debug.log(book.origin, "格式化标题出错, ${it.localizedMessage}")
                         }
-                    }.onFailure {
-                        Debug.log(book.origin, "格式化标题出错, ${it.localizedMessage}")
                     }
                 }
             }
         }
-        val replaceRules = ContentProcessor.get(book).getTitleReplaceRules()
-        book.durChapterTitle = list.getOrElse(book.durChapterIndex) { list.last() }
-            .getDisplayTitle(replaceRules, book.getUseReplaceRule())
-        if (book.totalChapterNum < list.size) {
-            book.lastCheckCount = list.size - book.totalChapterNum
-            book.latestChapterTime = System.currentTimeMillis()
-        }
-        book.lastCheckTime = System.currentTimeMillis()
-        book.totalChapterNum = list.size
-        book.latestChapterTitle =
-            list.getOrElse(book.simulatedTotalChapterNum() - 1) { list.last() }
-                .getDisplayTitle(replaceRules, book.getUseReplaceRule())
-        coroutineContext.ensureActive()
-        getWordCount(list, book)
-        return list
     }
 
     private suspend fun analyzeChapterList(
@@ -260,21 +235,4 @@ object BookChapterList {
         }
         return Pair(chapterList, nextUrlList)
     }
-
-    private fun getWordCount(list: ArrayList<BookChapter>, book: Book) {
-        if (!AppConfig.tocCountWords) {
-            return
-        }
-        val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)
-        if (chapterList.isNotEmpty()) {
-            val map = chapterList.associateBy({ it.getFileName() }, { it.wordCount })
-            for (bookChapter in list) {
-                val wordCount = map[bookChapter.getFileName()]
-                if (wordCount != null) {
-                    bookChapter.wordCount = wordCount
-                }
-            }
-        }
-    }
-
 }

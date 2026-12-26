@@ -1786,6 +1786,7 @@ class ReaderScreensTest {
     @Test
     fun verifySourceIdentityDuringLoginAndSwitching() {
         checkSourceAccess()
+        checkVerificationSessions()
     }
 
     @Test
@@ -1911,9 +1912,13 @@ class ReaderScreensTest {
                     )
                     return newFixedLengthResponse(Response.Status.OK, "image/png", bytes.inputStream(), bytes.size.toLong())
                 }
-                val id = if (session.uri == "/first") "Alpha" else "Beta"
+                val id = when (session.uri) {
+                    "/first" -> "Alpha"
+                    "/other" -> "Gamma"
+                    else -> "Beta"
+                }
                 val html = "<article><a href='/$id'>RSS-$id</a><img src='/$id.png'></article>" +
-                    "<a class='next' href='/next'>Next</a>"
+                    if (id == "Gamma") "" else "<a class='next' href='/next'>Next</a>"
                 return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
             }
         }
@@ -1926,13 +1931,44 @@ class ReaderScreensTest {
         try {
             appDb.rssSourceDao.insert(feed)
             val intent = Intent(context, RssSortActivity::class.java).putExtra("url", url)
-            ActivityScenario.launch<RssSortActivity>(intent).use {
-                expectVisible("RSS-Alpha", "RSS-Beta", context.getString(R.string.bottom_line))
+            ActivityScenario.launch<RssSortActivity>(intent).use { scenario ->
+                expectVisible(feed.sourceName, "RSS-Alpha", "RSS-Beta", context.getString(R.string.bottom_line))
                 val deadline = SystemClock.elapsedRealtime() + 5000
                 while (requests.size < 5 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
                 val (images, pages) = requests.partition { it.endsWith(".png") }
                 assertEquals(listOf("/first", "/next", "/next"), pages)
                 assertEquals(listOf("/Alpha.png", "/Beta.png"), images.sorted())
+                scenario.onActivity { it.openOptionsMenu() }
+                expectVisible(context.getString(R.string.refresh_sort), context.getString(R.string.switchLayout),
+                    absent = context.getString(R.string.login))
+            }
+            appDb.rssArticleDao.delete(url)
+            appDb.rssSourceDao.insert(feed.copy(sortUrl = "Recent::/first&&Other::/other", loginUrl = url))
+            ActivityScenario.launch<RssSortActivity>(intent).use { scenario ->
+                expectVisible(feed.sourceName, "Recent", "Other", "RSS-Alpha")
+                clickLabel("Other")
+                expectVisible("RSS-Gamma")
+                clickLabel(context.getString(R.string.more_menu))
+                expectVisible(context.getString(R.string.login), context.getString(R.string.refresh_sort),
+                    context.getString(R.string.set_source_variable), context.getString(R.string.edit_source),
+                    context.getString(R.string.read_record), context.getString(R.string.clear))
+                clickLabel(context.getString(R.string.switchLayout))
+                val deadline = SystemClock.elapsedRealtime() + 10000
+                while (appDb.rssSourceDao.getByKey(url)?.articleStyle != 1 && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(50)
+                }
+                assertEquals(1, appDb.rssSourceDao.getByKey(url)?.articleStyle)
+                expectVisible("RSS-Gamma", "Recent", "Other")
+                scenario.recreate()
+                expectVisible("RSS-Gamma", "Recent", "Other")
+                scenario.onActivity {
+                    val pager = checkNotNull(it.findViewById<androidx.viewpager.widget.ViewPager>(R.id.view_pager))
+                    assertEquals(1, pager.currentItem)
+                    pager.setCurrentItem(0, false)
+                }
+                expectVisible("RSS-Alpha")
+                clickLabel("Other")
+                expectVisible("RSS-Gamma")
             }
         } finally {
             server.stop()

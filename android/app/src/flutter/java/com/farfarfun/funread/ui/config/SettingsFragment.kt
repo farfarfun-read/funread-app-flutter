@@ -161,7 +161,7 @@ abstract class SettingsFragment : ReaderPane("settings") {
         when (item) {
             is TwoStatePreference -> row["checked"] = item.isChecked
             is NameListPreference -> row["entry"] = item.entry?.toString()
-            is IconListPreference -> row["icon"] = icon(item.value)
+            is IconListPreference -> row["icon"] = icon(item.iconName(item.value))
             is ColorPreference -> row["color"] = item.color
             is ActionPreference -> row["hold"] = item.onLongClick != null
         }
@@ -201,7 +201,7 @@ abstract class SettingsFragment : ReaderPane("settings") {
                 return mapOf(
                     "title" to item.title.toString(), "value" to item.value, "values" to values,
                     "entries" to item.entries.map { it.toString() },
-                    "icons" to if (item is IconListPreference) values.map(::icon) else null
+                    "icons" to if (item is IconListPreference) values.map { icon(item.iconName(it)) } else null
                 )
             } else item.performClick()
             "choose" -> if (item is ListPreference) {

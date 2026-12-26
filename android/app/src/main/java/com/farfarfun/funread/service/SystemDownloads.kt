@@ -26,7 +26,8 @@ internal class SystemDownloads(private val context: Context) : DownloadStore {
         val request = DownloadManager.Request(Uri.parse(file.url))
             .setTitle(file.name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file.name)
+            // DownloadManager appends an encoded URI path. Preserve literal %, # and + in the name.
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, Uri.encode(file.name))
         return manager.enqueue(request)
     }
 

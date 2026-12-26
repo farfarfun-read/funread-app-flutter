@@ -10,19 +10,14 @@ import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
 internal fun TextDialog.showTextPanel(binding: DialogTextViewBinding, text: String?) {
-    binding.toolBar.visibility = View.GONE
     if (text == null) {
         binding.textPanel.updateLayoutParams<ConstraintLayout.LayoutParams> {
             height = 56.dpToPx()
             bottomToBottom = ConstraintLayout.LayoutParams.UNSET
         }
-        binding.textView.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            topToBottom = R.id.text_panel
-        }
     } else {
         binding.textView.visibility = View.GONE
     }
-    binding.textPanel.visibility = View.VISIBLE
     if (childFragmentManager.findFragmentById(R.id.text_panel) == null) {
         val panel = PlainTextPanel().apply {
             requireArguments().putString("text", text)

@@ -12,7 +12,7 @@ import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.api.BrowserPage
 import com.farfarfun.funread.help.http.newCallResponseBody
 import com.farfarfun.funread.help.http.okHttpClient
-import com.farfarfun.funread.help.source.SourceVerificationHelp
+import com.farfarfun.funread.api.SourceVerification
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.createFileIfNotExist
@@ -24,6 +24,7 @@ import java.util.Date
 class WebViewModel(application: Application) : BaseViewModel(application) {
     private var page: BrowserPage? = null
     private var generation = 0
+    private var verificationId: String? = null
     private var verifying = false
     private var refetch = true
     val baseUrl get() = page?.url.orEmpty()
@@ -41,6 +42,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         val type = intent.getIntExtra("sourceType", SourceType.book)
         sourceName = intent.getStringExtra("sourceName").orEmpty()
         sourceOrigin = origin
+        verificationId = intent.getStringExtra("verificationId")
         sourceVerificationEnable = intent.getBooleanExtra("sourceVerificationEnable", false)
         refetch = intent.getBooleanExtra("refetchAfterSuccess", true)
         verifying = false
@@ -94,7 +96,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             if (page !== current) return
             execute { current.verification(dom) }.onSuccess {
                 if (page !== current) return@onSuccess
-                SourceVerificationHelp.setResult(current.origin, it)
+                SourceVerification.answer(verificationId, it)
                 success()
             }.onError {
                 if (page !== current) return@onError
@@ -109,8 +111,14 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     fun close() {
         generation++
         page = null
-        if (sourceOrigin.isNotEmpty()) SourceVerificationHelp.checkResult(sourceOrigin)
+        SourceVerification.answer(verificationId, "")
+        verificationId = null
         sourceOrigin = ""
+    }
+
+    override fun onCleared() {
+        close()
+        super.onCleared()
     }
 
     fun changeSource(delete: Boolean, done: () -> Unit) {

@@ -39,7 +39,8 @@ import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.help.TTS
-import com.farfarfun.funread.help.book.ContentProcessor
+import com.farfarfun.funread.api.readerImageStyles
+import com.farfarfun.funread.api.applyReaderImageStyle
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
@@ -500,20 +501,11 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             R.id.menu_set_charset -> showCharsetConfig()
-            R.id.menu_image_style -> {
-                val imgStyles =
-                    arrayListOf(
-                        Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText,
-                        Book.imgStyleSingle
-                    )
-                chooseOption(R.string.image_style, imgStyles) { index ->
-                    val imageStyle = imgStyles[index]
-                    ReadBook.book?.setImageStyle(imageStyle)
-                    if (imageStyle == Book.imgStyleSingle) {
-                        ReadBook.book?.setPageAnim(0)  // 切换图片样式single后，自动切换为覆盖
-                        binding.readView.upPageAnim()
-                    }
-                    ReadBook.book?.saveReaderOptions()
+            R.id.menu_image_style -> ReadBook.book?.let { book ->
+                chooseOption(R.string.image_style, readerImageStyles) { index ->
+                    if (ReadBook.book !== book) return@chooseOption
+                    val style = readerImageStyles.getOrNull(index) ?: return@chooseOption
+                    if (book.applyReaderImageStyle(style)) binding.readView.upPageAnim()
                     ReadBook.loadContent(false)
                 }
             }
@@ -528,21 +520,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 ReadBook.uploadProgress(true) { toastOnUi(R.string.upload_book_success) }
             }
 
-            R.id.menu_same_title_removed -> {
-                ReadBook.book?.let {
-                    val contentProcessor = ContentProcessor.get(it)
-                    val textChapter = ReadBook.curTextChapter
-                    if (textChapter != null
-                        && !textChapter.sameTitleRemoved
-                        && !contentProcessor.removeSameTitleCache.contains(
-                            textChapter.chapter.getFileName("nr")
-                        )
-                    ) {
-                        toastOnUi("未找到可移除的重复标题")
-                    }
-                }
-                viewModel.reverseRemoveSameTitle()
-            }
+            R.id.menu_same_title_removed -> viewModel.reverseRemoveSameTitle()
 
             R.id.menu_effective_replaces -> showDialogFragment<EffectiveReplacesDialog>()
 

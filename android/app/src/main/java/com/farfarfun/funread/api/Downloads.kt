@@ -6,6 +6,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal data class DownloadFile(val url: String, val name: String)
 
+private val literalPercent = Regex("%(?![a-fA-F0-9]{2})")
+
 // Keep the displayed name verbatim. Only decode escapes to check for hidden delimiters.
 internal fun downloadFile(url: String?, name: String?): DownloadFile? {
     if (url == null || name == null || name.length !in 1..255 || url.any { it.isISOControl() }) return null
@@ -15,7 +17,7 @@ internal fun downloadFile(url: String?, name: String?): DownloadFile? {
     while (true) {
         if (!validDownloadName(candidate)) return null
         if ('%' !in candidate) break
-        val decoded = Uri.decode(candidate)
+        val decoded = Uri.decode(literalPercent.replace(candidate, "%25"))
         if (decoded.length >= candidate.length) break
         candidate = decoded
     }
@@ -65,7 +67,8 @@ internal class DownloadQueue(private val store: DownloadStore) {
             if (ids.isEmpty()) emptyMap() else store.query(ids)
         } catch (error: Exception) {
             // A failed provider query is not an empty cursor. Keep the IDs for a future restart.
-            return DownloadResult(emptyList(), ++queryFailures < 3, error = error)
+            queryFailures++
+            return DownloadResult(emptyList(), queryFailures < 3, error = error)
         }
         queryFailures = 0
         val events = mutableListOf<DownloadEvent>()

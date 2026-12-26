@@ -25,7 +25,7 @@ internal fun checkBackupFailures() {
         val aes = BackupAES("fixture")
         val policy = BackupConfig.snapshot()
         for (value in listOf("雪 &amp; 甲", "乙")) {
-            xml.writeText("""<map><string name="$key">$value</string></map>""")
+            xml.writeText("""<map><string name="$key">$value</string></map>""" + "\n")
             check(xml.readPreferences(policy, aes).commit())
             check(prefs.getString(key, null) == value.replace("&amp;", "&"))
         }

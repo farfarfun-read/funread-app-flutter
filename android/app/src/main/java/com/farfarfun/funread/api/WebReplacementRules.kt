@@ -22,6 +22,7 @@ internal fun writeWebRule(body: String?, delete: Boolean): ReturnData {
             dao.insert(rule)
         }
     }
+    ContentRules.invalidate()
     return result.setData("")
 }
 

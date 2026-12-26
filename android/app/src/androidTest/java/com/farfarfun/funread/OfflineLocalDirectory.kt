@@ -309,6 +309,8 @@ private suspend fun checkArchiveRecovery(root: File) {
         check(runCatching { LocalBook.restoreBookFile(other, "unrelated".byteInputStream()) }.isFailure)
         assertEquals(expected, target.readText())
         check(moved.parentFile!!.mkdir() && target.renameTo(moved))
+        assertEquals(expected, LocalBook.getBookInputStream(restored).bufferedReader().use { it.readText() })
+        check(!target.exists())
         val reopened = checkNotNull(shelfFile(target.name, FileDoc.fromFile(moved)))
         check(!books.has(target.path) && books.has(moved.path))
         assertEquals("edited", BookHelp.getContent(reopened, chapters.getChapterList(moved.path).single()))

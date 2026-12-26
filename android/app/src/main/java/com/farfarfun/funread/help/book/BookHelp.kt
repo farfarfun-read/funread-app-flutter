@@ -240,14 +240,7 @@ object BookHelp {
      * @return
      */
     @Throws(IOException::class, FileNotFoundException::class)
-    fun getBookPFD(book: Book): ParcelFileDescriptor? {
-        val uri = book.getLocalUri()
-        return if (uri.isContentScheme()) {
-            appCtx.contentResolver.openFileDescriptor(uri, "r")
-        } else {
-            ParcelFileDescriptor.open(File(uri.path!!), ParcelFileDescriptor.MODE_READ_ONLY)
-        }
-    }
+    fun getBookPFD(book: Book): ParcelFileDescriptor? = LocalBook.getBookDescriptor(book)
 
     fun getChapterFiles(book: Book): HashSet<String> = chapterLock.read {
         val localText = book.isLocalTxt
@@ -265,34 +258,17 @@ object BookHelp {
 
     fun hasContent(book: Book, bookChapter: BookChapter) = ChapterCache(book, bookChapter).hasContent()
 
-    /**
-     * 检测图片是否下载
-     */
-    fun hasImageContent(book: Book, bookChapter: BookChapter): Boolean {
-        if (!hasContent(book, bookChapter)) {
-            return false
-        }
-        var ret = true
-        val op = BitmapFactory.Options()
-        op.inJustDecodeBounds = true
-        getContent(book, bookChapter)?.let {
-            for ((_, _, src) in AppPattern.images(it)) {
-                val image = getImage(book, src)
-                if (!image.exists()) {
-                    ret = false
-                    continue
-                }
-                BitmapFactory.decodeFile(image.absolutePath, op)
-                if (op.outWidth < 1 && op.outHeight < 1) {
-                    if (SvgUtils.getSize(image.absolutePath) != null) {
-                        continue
-                    }
-                    ret = false
-                    image.delete()
-                }
-            }
-        }
-        return ret
+    fun hasImageContent(book: Book, bookChapter: BookChapter) = ChapterCache(book, bookChapter).hasImages()
+
+    @Synchronized
+    internal fun checkCachedImage(book: Book, src: String): Boolean {
+        val image = getImage(book, src)
+        if (!image.exists()) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(image.absolutePath, bounds)
+        if (bounds.outWidth > 0 || bounds.outHeight > 0 || SvgUtils.getSize(image.absolutePath) != null) return true
+        image.delete()
+        return false
     }
 
     private fun checkImage(bytes: ByteArray): Boolean {

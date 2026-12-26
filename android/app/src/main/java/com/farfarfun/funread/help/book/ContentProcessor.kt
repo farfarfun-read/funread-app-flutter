@@ -1,24 +1,21 @@
 package com.farfarfun.funread.help.book
 
 import android.os.Build
+import com.farfarfun.funread.api.ContentRules
+import com.farfarfun.funread.api.applyToReading
+import com.farfarfun.funread.api.titleMarkerBook
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern.spaceRegex
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.exception.RegexTimeoutException
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.escapeRegex
-import com.farfarfun.funread.utils.replace
-import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import kotlinx.coroutines.CancellationException
 import splitties.init.appCtx
 import java.lang.ref.WeakReference
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.regex.Pattern
 
 class ContentProcessor private constructor(
@@ -27,47 +24,42 @@ class ContentProcessor private constructor(
 ) {
 
     companion object {
-        private val processors = hashMapOf<String, WeakReference<ContentProcessor>>()
+        private val processors = hashMapOf<Pair<String, String>, WeakReference<ContentProcessor>>()
         private val isAndroid8 = Build.VERSION.SDK_INT in 26..27
 
         fun get(book: Book) = get(book.name, book.origin)
 
         fun get(bookName: String, bookOrigin: String): ContentProcessor {
-            val processorWr = processors[bookName + bookOrigin]
-            var processor: ContentProcessor? = processorWr?.get()
-            if (processor == null) {
-                processor = ContentProcessor(bookName, bookOrigin)
-                processors[bookName + bookOrigin] = WeakReference(processor)
-            }
-            return processor
-        }
-
-        fun upReplaceRules() {
-            processors.forEach {
-                it.value.get()?.upReplaceRules()
+            val key = bookName to bookOrigin
+            synchronized(processors) { processors[key]?.get()?.let { return it } }
+            // Database and chapter-file locks may already be held by other callers.
+            val loaded = ContentProcessor(bookName, bookOrigin)
+            return synchronized(processors) {
+                processors[key]?.get() ?: loaded.also {
+                    if (processors.size >= 64) processors.entries.removeAll { entry -> entry.value.get() == null }
+                    processors[key] = WeakReference(it)
+                }
             }
         }
 
+        fun upReplaceRules() = ContentRules.invalidate()
     }
 
-    private val titleReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
-    private val contentReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
+    @Volatile private var rules = ContentRules.load(bookName, bookOrigin)
     val removeSameTitleCache = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     init {
-        upReplaceRules()
-        appDb.bookDao.getBookByOrigin(bookName, bookOrigin)?.let(::upRemoveSameTitle)
+        titleMarkerBook(bookName, bookOrigin)?.let(::upRemoveSameTitle)
     }
 
     fun upReplaceRules() {
-        titleReplaceRules.run {
-            clear()
-            addAll(appDb.replaceRuleDao.findEnabledByTitleScope(bookName, bookOrigin))
-        }
-        contentReplaceRules.run {
-            clear()
-            addAll(appDb.replaceRuleDao.findEnabledByContentScope(bookName, bookOrigin))
-        }
+        rules = ContentRules.load(bookName, bookOrigin)
+    }
+
+    private fun currentRules(): ContentRules {
+        val snapshot = rules
+        if (!snapshot.stale) return snapshot
+        return ContentRules.load(bookName, bookOrigin).also { rules = it }
     }
 
     internal fun upRemoveSameTitle(book: Book) {
@@ -79,12 +71,12 @@ class ContentProcessor private constructor(
     }
 
     fun getTitleReplaceRules(): List<ReplaceRule> {
-        return titleReplaceRules
+        return currentRules().titles
     }
 
     @Suppress("MemberVisibilityCanBePrivate")
     fun getContentReplaceRules(): List<ReplaceRule> {
-        return contentReplaceRules
+        return currentRules().content
     }
 
     fun getContent(
@@ -96,6 +88,7 @@ class ContentProcessor private constructor(
         chineseConvert: Boolean = true,
         reSegment: Boolean = true
     ): BookContent {
+        val snapshot = currentRules()
         var mContent = content
         var sameTitleRemoved = false
         var effectiveReplaceRules: ArrayList<ReplaceRule>? = null
@@ -105,7 +98,7 @@ class ContentProcessor private constructor(
             if (!removeSameTitleCache.contains(fileName)) try {
                 var end = duplicateTitleEnd(mContent, book.name, chapter.title, flexible = true)
                 if (end < 0 && useReplace && book.getUseReplaceRule()) {
-                    val display = chapter.getDisplayTitle(titleReplaceRules, chineseConvert = false)
+                    val display = chapter.getDisplayTitle(snapshot.titles, chineseConvert = false)
                     end = duplicateTitleEnd(mContent, book.name, display, flexible = false)
                 }
                 if (end >= 0) {
@@ -133,41 +126,14 @@ class ContentProcessor private constructor(
             if (useReplace && book.getUseReplaceRule()) {
                 //替换
                 effectiveReplaceRules = arrayListOf()
-                mContent = normalizeRuleLines(mContent)
-                getContentReplaceRules().forEach { item ->
-                    if (item.pattern.isEmpty()) {
-                        return@forEach
-                    }
-                    try {
-                        val tmp = if (item.isRegex) {
-                            mContent.replace(
-                                item.regex,
-                                item.replacement,
-                                item.getValidTimeoutMillisecond()
-                            )
-                        } else {
-                            item.replaceLiteral(mContent)
-                        }
-                        if (mContent != tmp) {
-                            effectiveReplaceRules.add(item)
-                            mContent = tmp
-                        }
-                    } catch (e: RegexTimeoutException) {
-                        item.isEnabled = false
-                        appDb.replaceRuleDao.update(item)
-                        mContent = item.name + e.stackTraceStr
-                    } catch (_: CancellationException) {
-                    } catch (e: Exception) {
-                        AppLog.put("替换净化: 规则 ${item.name}替换出错.\n${mContent}", e)
-                        appCtx.toastOnUi("替换净化: 规则 ${item.name}替换出错")
-                    }
-                }
+                mContent = snapshot.content.applyToReading(normalizeRuleLines(mContent),
+                    title = false, effective = effectiveReplaceRules)
             }
         }
         if (includeTitle) {
             //重新添加标题
             mContent = chapter.getDisplayTitle(
-                getTitleReplaceRules(),
+                snapshot.titles,
                 useReplace = useReplace && book.getUseReplaceRule()
             ) + "\n" + mContent
         }

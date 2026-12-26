@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.api.ImportRows
 import com.farfarfun.funread.api.ImportServerEdit
@@ -50,6 +51,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
 
 internal fun checkFolderImport() = runBlocking(IO) {
+    checkSystemDownloads()
     val previousServer = AppConfig.remoteServerId
     val previousStorage = AppConfig.defaultBookTreeUri
     val previousScript = AppConfig.bookImportFileName
@@ -265,6 +267,9 @@ private suspend fun checkSelectedEntry(folder: File, name: String) {
     val stored = checkNotNull(shelfArchiveEntry(zip, nested))
     check(stored.bookUrl == imported.bookUrl)
     check(LocalBook.getBookInputStream(stored).bufferedReader().use { it.readText() } == nested)
+    check(saved.delete())
+    val restored = ParcelFileDescriptor.AutoCloseInputStream(LocalBook.getBookDescriptor(stored))
+    check(restored.bufferedReader().use { it.readText() } == nested)
     val original = archive.readBytes()
     check(runCatching { LocalBook.restoreBookFile(stored, "broken archive".byteInputStream()) }.isFailure)
     check(original.contentEquals(archive.readBytes()) && saved.readText() == nested)
@@ -314,7 +319,14 @@ private fun checkExportWrites(folder: File, book: File) {
     }
     check(canceled.exceptionOrNull() is CancellationException)
     unchanged()
-    val output = publishExports(folder.path, batch, context) {}
+    val image = staging.resolve("chapter.jpg").apply { writeText("image") }
+    val images = mapOf(image to listOf("images", "第一章"))
+    val target = folder.resolve("images/第一章/chapter.jpg")
+    check(runCatching { publishExports(folder.path, batch, context, images) { check(!created.exists()) } }.isFailure)
+    check(!target.exists())
+    unchanged()
+    val output = publishExports(folder.path, batch, context, images) {}
+    check(target.readText() == "image")
     check(output.map { it.toString() } == listOf(old.path, created.path))
     check(old.readText() == "updated" && created.readText() == "new")
 }

@@ -24,12 +24,13 @@ class DownloadService : BaseService() {
     private data class Command(val startId: Int, val request: DownloadFile? = null, val cancel: Long? = null)
 
     private val commands = Channel<Command>(Channel.UNLIMITED)
+    private lateinit var consumer: Job
     private val notices by lazy { DownloadNotification(this) }
     private val queue by lazy { DownloadQueue(SystemDownloads(this)) }
 
     override fun onCreate() {
         super.onCreate()
-        lifecycleScope.launch {
+        consumer = lifecycleScope.launch {
             var lastStart = 0
             var poll: Job? = null
             for (command in commands) {
@@ -73,10 +74,11 @@ class DownloadService : BaseService() {
     private suspend fun update(command: Command): Boolean {
         val result = withContext(IO) { queue.update(command.request, command.cancel) }
         if (result.duplicate) toastOnUi(R.string.already_in_download)
+        else if (command.request != null && result.error == null) toastOnUi(R.string.download_start)
         result.error?.let { report(it) }
         for (event in result.events) {
             runCatching { notices.show(event) }.onFailure { AppLog.put("更新下载通知失败", it) }
-            if (event.uri != null && LifecycleHelp.hasFocusedActivity()) {
+            if (event.uri != null && event.id != command.cancel && LifecycleHelp.hasFocusedActivity()) {
                 runCatching { notices.openIntent(event)?.let { startActivity(it) } }
                     .onFailure { AppLog.put("打开下载文件失败", it) }
             }
@@ -90,6 +92,7 @@ class DownloadService : BaseService() {
     }
 
     override fun onDestroy() {
+        consumer.cancel()
         commands.close()
         notices.clear()
         super.onDestroy()

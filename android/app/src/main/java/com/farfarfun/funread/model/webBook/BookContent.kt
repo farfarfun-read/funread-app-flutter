@@ -1,19 +1,13 @@
 package com.farfarfun.funread.model.webBook
 
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.ChapterEdit
-import com.farfarfun.funread.api.contentVariables
-import com.farfarfun.funread.api.editedBook
-import com.farfarfun.funread.api.sameSourceBook
+import com.farfarfun.funread.api.SourceChapter
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.ContentRule
-import com.farfarfun.funread.exception.ContentEmptyException
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule
@@ -24,7 +18,6 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.mapAsync
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flow
 import org.apache.commons.text.StringEscapeUtils
@@ -52,12 +45,8 @@ object BookContent {
         )
         Debug.log(bookSource.bookSourceUrl, "≡获取成功:${baseUrl}")
         Debug.log(bookSource.bookSourceUrl, body, state = 40)
-        val mNextChapterUrl = if (nextChapterUrl.isNullOrEmpty()) {
-            appDb.bookChapterDao.getChapter(book.bookUrl, bookChapter.index + 1)?.url
-                ?: appDb.bookChapterDao.getChapter(book.bookUrl, 0)?.url
-        } else {
-            nextChapterUrl
-        }
+        val pending = SourceChapter(book, bookChapter)
+        val mNextChapterUrl = pending.nextUrl(nextChapterUrl)
         val contentList = arrayListOf<String>()
         val nextUrlList = arrayListOf(redirectUrl)
         val contentRule = bookSource.getContentRule()
@@ -69,21 +58,13 @@ object BookContent {
         analyzeRule.setNextChapterUrl(mNextChapterUrl)
         coroutineContext.ensureActive()
         val titleRule = contentRule.title
-        val request = book.contentVariables()
-        var rename: ChapterEdit? = null
         if (!titleRule.isNullOrBlank()) {
             val title = analyzeRule.runCatching {
                 getString(titleRule)
             }.onFailure {
                 Debug.log(bookSource.bookSourceUrl, "获取标题出错, ${it.localizedMessage}")
             }.getOrNull()
-            if (!title.isNullOrBlank() && title != bookChapter.title && request?.allowRename != false) {
-                coroutineContext.ensureActive()
-                // Rules see the new title immediately. Only a completed stored request can commit it.
-                if (request != null) rename = ChapterEdit(request.original, bookChapter.copy())
-                bookChapter.title = title
-                bookChapter.titleMD5 = null
-            }
+            pending.proposeTitle(title)
         }
         var contentData = analyzeContent(
             book, baseUrl, redirectUrl, body, contentRule, bookChapter, bookSource, mNextChapterUrl
@@ -155,19 +136,7 @@ object BookContent {
         Debug.log(bookSource.bookSourceUrl, "└${bookChapter.title}")
         Debug.log(bookSource.bookSourceUrl, "┌获取正文内容")
         Debug.log(bookSource.bookSourceUrl, "└\n$contentStr")
-        if (!bookChapter.isVolume && contentStr.isBlank()) {
-            throw ContentEmptyException("内容为空")
-        }
-        coroutineContext.ensureActive()
-        if (request != null && (!request.original.sameSourceBook(book) ||
-            editedBook(book.bookUrl)?.sameSourceBook(request.original) != true)) {
-            throw CancellationException("书籍已变更")
-        }
-        rename?.rename(bookChapter.title)
-        if (needSave) {
-            BookHelp.saveContent(bookSource, book, bookChapter, contentStr)
-        }
-        return contentStr
+        return pending.complete(contentStr, needSave)
     }
 
     @Throws(Exception::class)

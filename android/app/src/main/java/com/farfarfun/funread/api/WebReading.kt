@@ -1,6 +1,5 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.book.BookHelp
@@ -47,10 +46,10 @@ internal suspend fun webChapters(url: String?, refresh: Boolean): ReturnData {
 private suspend fun awaitWebChapter(url: String, index: Int): BookChapter? {
     // A concurrent refresh may still be writing the chapter list.
     repeat(10) {
-        appDb.bookChapterDao.getChapter(url, index)?.let { return it }
+        readerChapter(url, index)?.let { return it }
         delay(500)
     }
-    return appDb.bookChapterDao.getChapter(url, index)
+    return readerChapter(url, index)
 }
 
 internal suspend fun webChapterContent(url: String?, index: Int?): ReturnData {

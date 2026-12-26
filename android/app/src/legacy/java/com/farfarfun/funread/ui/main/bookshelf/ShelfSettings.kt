@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.main.bookshelf
 
 import com.farfarfun.funread.R
 import androidx.core.view.indices
+import androidx.fragment.app.activityViewModels
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.databinding.DialogBookshelfConfigBinding
 import com.farfarfun.funread.help.config.AppConfig
@@ -11,6 +12,7 @@ import com.farfarfun.funread.utils.getCheckedIndex
 import com.farfarfun.funread.utils.postEvent
 
 internal fun BaseBookshelfFragment.showShelfSettings() {
+    val pools by activityViewModels<ShelfViewPools>()
     alert(titleResource = R.string.bookshelf_layout) {
         var bookshelfLayout = AppConfig.bookshelfLayout
         var bookshelfSort = AppConfig.bookshelfSort
@@ -68,9 +70,9 @@ internal fun BaseBookshelfFragment.showShelfSettings() {
                 if (bookshelfLayout != rgLayout.getCheckedIndex()) {
                     AppConfig.bookshelfLayout = rgLayout.getCheckedIndex()
                     if (AppConfig.bookshelfLayout == 0) {
-                        activityViewModel.booksGridRecycledViewPool.clear()
+                        pools.grid.clear()
                     } else {
-                        activityViewModel.booksListRecycledViewPool.clear()
+                        pools.list.clear()
                     }
                     recreate = true
                 }

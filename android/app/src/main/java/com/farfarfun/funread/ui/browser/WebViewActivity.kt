@@ -10,7 +10,6 @@ import android.view.MenuItem
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
-import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -49,7 +48,6 @@ import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
-import java.net.URLDecoder
 import com.farfarfun.funread.help.http.CookieManager as AppCookieManager
 
 class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
@@ -191,8 +189,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             return@setOnLongClickListener false
         }
         binding.webView.setDownloadListener { downloadUrl, _, contentDisposition, _, _ ->
-            var fileName = URLUtil.guessFileName(downloadUrl, contentDisposition, null)
-            fileName = URLDecoder.decode(fileName, "UTF-8")
+            val fileName = Download.guessFileName(this, downloadUrl, contentDisposition)
+                ?: return@setDownloadListener
             binding.llView.longSnackbar(fileName, getString(R.string.action_download)) {
                 Download.start(this, downloadUrl, fileName)
             }

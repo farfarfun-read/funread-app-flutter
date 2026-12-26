@@ -284,6 +284,7 @@ abstract class BaseReadBookActivity :
     }
 
     fun showPageAnimConfig(success: () -> Unit) {
+        val book = ReadBook.book ?: return
         val items = arrayListOf<String>()
         items.add(getString(R.string.btn_default_s))
         items.add(getString(R.string.page_anim_cover))
@@ -292,8 +293,9 @@ abstract class BaseReadBookActivity :
         items.add(getString(R.string.page_anim_scroll))
         items.add(getString(R.string.page_anim_none))
         chooseOption(R.string.page_anim, items) { i ->
-            ReadBook.book?.setPageAnim(i - 1)
-            ReadBook.book?.saveReaderOptions()
+            if (book !== ReadBook.book || i !in items.indices) return@chooseOption
+            book.setPageAnim(i - 1)
+            book.saveReaderOptions()
             success()
         }
     }

@@ -56,9 +56,7 @@ class UpdateDialog() : BaseDialogFragment(updateLayout) {
     internal fun startDownload() {
         val url = arguments?.getString("url")
         val name = arguments?.getString("name")
-        if (!url.isNullOrBlank() && !name.isNullOrBlank()) {
-            Download.start(requireContext(), url, name)
-            toastOnUi(R.string.download_start)
+        if (Download.start(requireContext(), url, name)) {
             dismiss()
         }
     }

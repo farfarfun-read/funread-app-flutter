@@ -19,6 +19,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.utils.ArchiveUtils
+import com.farfarfun.funread.utils.createFolderIfNotExist
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
@@ -395,16 +396,17 @@ internal fun storeBookStream(
 }
 
 internal fun publishExports(
-    path: String, files: List<File>, context: CoroutineContext, verify: () -> Unit
+    path: String, files: List<File>, context: CoroutineContext,
+    pictures: Map<File, List<String>> = emptyMap(), verify: () -> Unit
 ): List<FileDoc> = synchronized(folderWrites) {
     require(files.isNotEmpty() && files.distinctBy { it.name }.size == files.size) { "导出文件为空或文件名重复" }
     files.forEach { safeImportName(it.name) }
     withImportTargets(path) { targets, _ ->
-        val published = files.map { file ->
+        val published = (pictures.keys.toList() + files).map { file ->
             context.ensureActive()
             verify()
             context.ensureActive()
-            targets.publish(file, replace = true) { owner ->
+            targets.publish(file, replace = true, folders = pictures[file].orEmpty()) { owner ->
                 check(owner == null) { "不能覆盖书架中的书籍" }
             }.first
         }
@@ -416,7 +418,7 @@ internal fun publishExports(
             check(file.shelfOwner() == null) { "导出文件已被书籍占用" }
         }
         context.ensureActive()
-        published
+        published.takeLast(files.size)
     }
 }
 
@@ -465,8 +467,8 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
         return file
     }
 
-    private fun create(name: String, checkRollback: () -> Unit): FileDoc {
-        val dir = root.asFile()
+    private fun FileDoc.create(name: String, checkRollback: () -> Unit): FileDoc {
+        val dir = asFile()
         if (dir != null) {
             val file = File(dir, name)
             check(file.createNewFile()) { "同名文件已存在" }
@@ -476,7 +478,7 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
             }
             return FileDoc.fromFile(file)
         }
-        val doc = root.asDocumentFile()?.createFile(FileUtils.getMimeType(name), name)
+        val doc = asDocumentFile()?.createFile(FileUtils.getMimeType(name), name)
             ?: throw SecurityException("请重新设置书籍保存位置")
         undo.add {
             checkRollback()
@@ -486,14 +488,22 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
     }
 
     fun publish(
-        source: File, replace: Boolean, name: String = source.name, checkOwner: (Book?) -> Unit
+        source: File, replace: Boolean, name: String = source.name,
+        folders: List<String> = emptyList(), checkOwner: (Book?) -> Unit
     ): Pair<FileDoc, Book?> {
         safeImportName(name)
         check(source.isFile && source.length() > 0) { "导入文件为空" }
-        val existing = root.lookup(name)
+        val destination = folders.fold(root) { parent, folder ->
+            safeImportName(folder)
+            // lookup rejects symlinks before creating a child directory.
+            val next = parent.lookup(folder) ?: parent.createFolderIfNotExist(folder)
+            check(next.isDir && next.name == folder) { "无效的导出目录" }
+            next
+        }
+        val existing = destination.lookup(name)
         var written: FileDoc? = null
         var replacing = false
-        val target = existing ?: create(name) { written?.requireUnchanged() }
+        val target = existing ?: destination.create(name) { written?.requireUnchanged() }
         val owner = target.shelfOwner()
         if (existing != null || owner != null) {
             check(replace && !target.isDir) { "同名文件已存在" }

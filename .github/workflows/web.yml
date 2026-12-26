@@ -1,14 +1,10 @@
 name: Browser parity
 on:
-  push:
-    paths:
-      - android/app/src/main/assets/web/**
-      - android/modules/web/**
-      - browser/**
-      - .github/scripts/build-browser.sh
-      - .github/workflows/web.yml
-      - .github/scripts/browser.py
-      - .github/scripts/browser_assets.py
+  workflow_call:
+    inputs:
+      reuse:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -23,17 +19,25 @@ jobs:
         with:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
+        if: ${{ !inputs.reuse }}
         with:
           flutter-version: '3.47.7'
           cache: true
       - name: Build the independent Flutter browser client with local fonts
+        if: ${{ !inputs.reuse }}
         run: bash .github/scripts/build-browser.sh
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.reuse }}
         with:
           name: flutter-web
           path: browser/build/web/
           retention-days: 5
-      - name: Compare the packaged Vue application and Flutter with v1.3.1
+      - uses: actions/download-artifact@v8
+        if: inputs.reuse
+        with:
+          name: flutter-web
+          path: browser/build/web/
+      - name: Compare the packaged Flutter application with v1.3.1 and the pinned Vue reference
         run: |
           mkdir "$RUNNER_TEMP/original"
           git archive 576786196d75cdc2494b056fa1424dea5e490630 android/app/src/main/assets/web/index.html android/app/src/main/assets/web/help android/app/src/main/assets/web/vue android/app/src/main/assets/web/uploadBook | tar -x -C "$RUNNER_TEMP/original"

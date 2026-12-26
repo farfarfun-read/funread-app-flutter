@@ -29,7 +29,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
 import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
-import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.ViewPager
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.TintHelper
@@ -81,16 +80,6 @@ fun View.applyBackgroundTint(
         setBackgroundColor(color)
     } else {
         TintHelper.setTintAuto(this, color, true, isDark)
-    }
-}
-
-fun RecyclerView.setEdgeEffectColor(@ColorInt color: Int) {
-    edgeEffectFactory = object : RecyclerView.EdgeEffectFactory() {
-        override fun createEdgeEffect(view: RecyclerView, direction: Int): EdgeEffect {
-            val edgeEffect = super.createEdgeEffect(view, direction)
-            edgeEffect.color = color
-            return edgeEffect
-        }
     }
 }
 

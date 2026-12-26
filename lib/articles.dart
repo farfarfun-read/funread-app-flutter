@@ -245,3 +245,77 @@ class _ArticleState extends State<_Article> {
     );
   }
 }
+
+class RssHeader extends StatefulWidget {
+  const RssHeader({super.key});
+
+  @override
+  State<RssHeader> createState() => _RssHeaderState();
+}
+
+class _RssHeaderState extends State<RssHeader> {
+  static const channel = MethodChannel('funread/rssSort');
+  late final _config = channel.invokeMapMethod('config');
+  Map? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == 'update') setState(() => _state = call.arguments);
+    });
+  }
+
+  @override
+  void dispose() {
+    channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map?>(
+    future: _config,
+    builder: (context, result) {
+      final config = result.data;
+      if (config == null) return const SizedBox.shrink();
+      final state = _state ?? config['state'] as Map;
+      final tabs = List<String>.from(state['tabs'] ?? const []);
+      final index = state['index'] as int? ?? 0;
+      final accent = Color(config['accent']);
+      final ink = config['ink'] == true;
+      return ReaderTheme(config: config, child: Column(children: [
+        Expanded(child: AppBar(
+          primary: false,
+          elevation: ink ? 0 : null,
+          leading: BackButton(onPressed: () => channel.invokeMethod<void>('back')),
+          title: Text(state['title'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(
+              tooltip: config['labels']['more'],
+              onPressed: () => channel.invokeMethod<void>('more'),
+              icon: const Icon(Icons.more_vert),
+            ),
+          ],
+        )),
+        if (tabs.length > 1)
+          Material(
+            color: Color(config['background']),
+            child: DefaultTabController(
+              key: ValueKey((state['revision'], index)),
+              length: tabs.length,
+              initialIndex: index.clamp(0, tabs.length - 1).toInt(),
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                indicatorColor: accent,
+                labelColor: ink ? Color(config['text']) : accent,
+                unselectedLabelColor: Color(config['secondary']),
+                onTap: (i) => channel.invokeMethod<void>('tab', {'index': i, 'revision': state['revision']}),
+                tabs: [for (final name in tabs) Tab(text: name)],
+              ),
+            ),
+          ),
+      ]));
+    },
+  );
+}

@@ -2,14 +2,9 @@
 
 package com.farfarfun.funread.help.http
 
-import android.text.TextUtils
 import androidx.annotation.Keep
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.Cookie
-import com.farfarfun.funread.help.CacheManager
-import com.farfarfun.funread.help.http.CookieManager.getCookieNoSession
-import com.farfarfun.funread.help.http.CookieManager.mergeCookiesToMap
+import com.farfarfun.funread.api.SourceCookies
 import com.farfarfun.funread.help.http.api.CookieManagerInterface
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.removeCookie
@@ -21,62 +16,29 @@ object CookieStore : CookieManagerInterface {
      *保存cookie到数据库，会自动识别url的二级域名
      */
     override fun setCookie(url: String, cookie: String?) {
+        save { SourceCookies.store(NetworkUtils.getSubDomain(url), cookie.orEmpty()) }
+    }
+
+    private inline fun save(action: () -> Unit) {
         try {
-            val domain = NetworkUtils.getSubDomain(url)
-            CacheManager.putMemory("${domain}_cookie", cookie ?: "")
-            val cookieBean = Cookie(domain, cookie ?: "")
-            appDb.cookieDao.insert(cookieBean)
+            action()
         } catch (e: Exception) {
             AppLog.put("保存Cookie失败\n$e", e)
         }
     }
 
     override fun replaceCookie(url: String, cookie: String) {
-        if (TextUtils.isEmpty(url) || TextUtils.isEmpty(cookie)) {
-            return
-        }
-        val oldCookie = getCookieNoSession(url)
-        if (TextUtils.isEmpty(oldCookie)) {
-            setCookie(url, cookie)
-        } else {
-            val newCookie = CookieManager.mergeCookies(oldCookie, cookie)
-            setCookie(url, newCookie)
+        if (url.isNotEmpty() && cookie.isNotEmpty()) save {
+            SourceCookies.merge(NetworkUtils.getSubDomain(url), cookie)
         }
     }
 
-    /**
-     *获取url所属的二级域名的cookie
-     */
-    override fun getCookie(url: String): String {
-        val domain = NetworkUtils.getSubDomain(url)
+    override fun getCookie(url: String) = SourceCookies.header(url)
 
-        val cookie = getCookieNoSession(url)
-        val sessionCookie = CookieManager.getSessionCookie(domain)
-
-        val cookieMap = mergeCookiesToMap(cookie, sessionCookie)
-
-        var ck = mapToCookie(cookieMap) ?: ""
-        while (ck.length > 4096) {
-            val removeKey = cookieMap.keys.random()
-            CookieManager.removeCookie(url, removeKey)
-            cookieMap.remove(removeKey)
-            ck = mapToCookie(cookieMap) ?: ""
-        }
-        return ck
-    }
-
-    fun getKey(url: String, key: String): String {
-        val cookie = getCookie(url)
-        val sessionCookie = CookieManager.getSessionCookie(url)
-        val cookieMap = mergeCookiesToMap(cookie, sessionCookie)
-        return cookieMap[key] ?: ""
-    }
+    fun getKey(url: String, key: String) = cookieToMap(getCookie(url))[key].orEmpty()
 
     override fun removeCookie(url: String) {
-        val domain = NetworkUtils.getSubDomain(url)
-        appDb.cookieDao.delete(domain)
-        CacheManager.deleteMemory("${domain}_cookie")
-        CacheManager.deleteMemory("${domain}_session_cookie")
+        SourceCookies.remove(NetworkUtils.getSubDomain(url))
         android.webkit.CookieManager.getInstance().removeCookie(url)
     }
 
@@ -95,7 +57,7 @@ object CookieStore : CookieManagerInterface {
     }
 
     fun clear() {
-        appDb.cookieDao.deleteOkHttp()
+        SourceCookies.clearOkHttp()
     }
 
 }

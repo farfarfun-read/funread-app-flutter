@@ -13,7 +13,7 @@ import com.farfarfun.funread.data.entities.BaseBook
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
-import com.farfarfun.funread.help.RuleBigDataHelp
+import com.farfarfun.funread.api.RuleFiles
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.CustomUrl
 import com.farfarfun.funread.model.localBook.LocalBook
@@ -120,6 +120,8 @@ fun Book.removeLocalUriCache() {
     localUriCache.remove(bookUrl)
 }
 
+internal fun Book.discardLocalUri(uri: Uri) = localUriCache.remove(bookUrl, uri)
+
 fun Book.getRemoteUrl(): String? {
     if (origin.startsWith(BookType.webDavTag)) {
         return origin.substring(BookType.webDavTag.length)
@@ -187,7 +189,7 @@ fun Book.updateTo(newBook: Book): Book {
 }
 
 fun Book.hasVariable(key: String): Boolean {
-    return variableMap.contains(key) || RuleBigDataHelp.hasBookVariable(bookUrl, key)
+    return variableMap.contains(key) || RuleFiles.hasBookVariable(bookUrl, key)
 }
 
 fun Book.getFolderNameNoCache(): String {

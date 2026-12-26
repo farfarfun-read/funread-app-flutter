@@ -76,19 +76,19 @@ internal fun BookSourcePart.sameSourceEntry(other: SortableBookSource) =
     bookSourceUrl == other.bookSourceUrl && bookSourceName == other.bookSourceName &&
         lastUpdateTime == other.lastUpdateTime
 
-internal fun withBookSelection(rows: Collection<BookSourcePart>, action: (List<BookSourcePart>) -> Unit) {
-    if (rows.isEmpty()) return
-    appDb.runInTransaction {
-        val byKey = rows.map { it.bookSourceUrl }.chunked(900)
-            .flatMap { appDb.bookSourceDao.getBookSourceParts(it) }
-            .associateBy { it.bookSourceUrl }
-        val current = rows.map { row ->
-            val saved = byKey[row.bookSourceUrl]
-            check(saved != null && row.sameSourceEntry(saved)) { "所选书源已变更，请重新选择" }
-            saved
-        }
-        action(current)
+private fun currentBookSelection(rows: Collection<BookSourcePart>): List<BookSourcePart> {
+    val byKey = rows.map { it.bookSourceUrl }.chunked(900)
+        .flatMap { appDb.bookSourceDao.getBookSourceParts(it) }
+        .associateBy { it.bookSourceUrl }
+    return rows.map { row ->
+        val saved = byKey[row.bookSourceUrl]
+        check(saved != null && row.sameSourceEntry(saved)) { "所选书源已变更，请重新选择" }
+        saved
     }
+}
+
+internal fun withBookSelection(rows: Collection<BookSourcePart>, action: (List<BookSourcePart>) -> Unit) {
+    if (rows.isNotEmpty()) appDb.runInTransaction { action(currentBookSelection(rows)) }
 }
 
 internal fun currentRssSelection(rows: Collection<RssSource>): List<RssSource> {
@@ -103,7 +103,7 @@ internal fun currentRssSelection(rows: Collection<RssSource>): List<RssSource> {
 }
 
 internal fun deleteBookSelection(rows: List<BookSourcePart>) =
-    SourceRegistry.remove(rows.map { it.bookSourceUrl }, SourceType.book) { withBookSelection(rows) {} }
+    SourceRegistry.remove(rows.map { it.bookSourceUrl }, SourceType.book) { currentBookSelection(rows) }
 
 internal fun deleteRssSelection(rows: List<RssSource>) =
     SourceRegistry.remove(rows.map { it.sourceUrl }, SourceType.rss) { currentRssSelection(rows) }

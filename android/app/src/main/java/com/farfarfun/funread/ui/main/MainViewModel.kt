@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.main
 import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
-import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
 import com.farfarfun.funread.api.ShelfRefresh
 import com.farfarfun.funread.api.installDefaultSpeech
 import com.farfarfun.funread.api.removeTemporaryBooks
@@ -21,9 +20,6 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         changed = { postEvent(EventBus.UP_BOOKSHELF, it) },
         count = { if (AppConfig.showWaitUpCount) onUpBooksLiveData.postValue(it) },
         serviceRunning = { CacheBookService.isRun })
-
-    val booksListRecycledViewPool by lazy { RecycledViewPool().apply { setMaxRecycledViews(0, 30) } }
-    val booksGridRecycledViewPool by lazy { RecycledViewPool().apply { setMaxRecycledViews(0, 100) } }
 
     init {
         execute { removeTemporaryBooks() }

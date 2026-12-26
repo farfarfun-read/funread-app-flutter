@@ -74,11 +74,11 @@ data class FileDoc(
         }
 
         fun fromDir(path: String): FileDoc {
-            return fromUri(path.toUri(), true)
+            return if (path.startsWith('/')) fromFile(File(path)) else fromUri(path.toUri(), true)
         }
 
         fun fromFile(path: String): FileDoc {
-            return fromUri(path.toUri(), false)
+            return if (path.startsWith('/')) fromFile(File(path)) else fromUri(path.toUri(), false)
         }
 
         fun fromDir(uri: Uri): FileDoc {

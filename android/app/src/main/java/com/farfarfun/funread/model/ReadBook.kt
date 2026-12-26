@@ -91,7 +91,7 @@ object ReadBook : CoroutineScope by MainScope() {
     @Volatile var webBookProgress: BookProgress? = null
 
     var preDownloadTask: Job? = null
-    private val downloadedChapters: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    private val downloadedChapters = java.util.Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
     private val downloadFailChapters = ConcurrentHashMap<Int, Int>()
     var contentProcessor: ContentProcessor? = null
     val downloadScope = CoroutineScope(SupervisorJob() + IO)

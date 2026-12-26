@@ -22,7 +22,6 @@ import com.farfarfun.funread.utils.HtmlFormatter
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.cnCompare
-import com.farfarfun.funread.utils.delete
 import com.farfarfun.funread.utils.find
 import com.farfarfun.funread.utils.list
 import com.farfarfun.funread.utils.mapAsync
@@ -43,7 +42,6 @@ import me.ag2s.epublib.epub.EpubWriterProcessor
 import splitties.init.appCtx
 import java.nio.charset.Charset
 import kotlin.coroutines.coroutineContext
-import com.farfarfun.funread.utils.createFolderIfNotExist
 import com.farfarfun.funread.utils.normalizeFileName
 import java.io.File
 import java.util.UUID
@@ -87,13 +85,14 @@ private class BookExport(
     private val contentProcessor = ContentProcessor.get(book.name, book.origin)
     private val threads = if (AppConfig.parallelExportBook) AppConst.MAX_THREAD else 1
     private val destination = FileDoc.fromDir(config.path)
+    private val stagedImages = linkedMapOf<File, List<String>>()
 
     suspend fun write(chapters: List<BookChapter>) {
         val temp = File(appCtx.cacheDir, "export-${UUID.randomUUID()}")
         check(temp.mkdir())
         try {
             val files = if (config.type == "epub") exportEpub(temp, chapters) else listOf(exportTxt(temp, chapters))
-            val targets = publishExports(config.path, files, coroutineContext) {
+            val targets = publishExports(config.path, files, coroutineContext, stagedImages) {
                 currentToc(book)
                 check(!book.isLocalModified()) { "本地文件已变更" }
             }
@@ -120,14 +119,13 @@ private class BookExport(
                     coroutineContext.ensureActive()
                     val source = BookHelp.getImage(book, image.src)
                     if (!source.isFile) continue
-                    val folder = image.chapterTitle.normalizeFileName()
-                    require(folder.isNotBlank() && folder != "." && folder != "..")
-                    val target = destination.createFolderIfNotExist(
-                        "${book.name}_${book.author}".normalizeFileName(), "images", folder)
-                    val staged = File(temp, "${image.index}-${MD5Utils.md5Encode16(image.src)}.jpg")
+                    val folders = listOf("${book.name}_${book.author}".normalizeFileName(), "images",
+                        image.chapterTitle.normalizeFileName())
+                    folders.forEach(::safeImportName)
+                    val name = "${image.index}-${MD5Utils.md5Encode16(image.src)}.jpg"
+                    val staged = File(File(temp, index.toString()), name)
                     source.copyTo(staged, overwrite = true)
-                    publishExports(target.toString(), listOf(staged), coroutineContext) { currentToc(book) }
-                    staged.delete()
+                    stagedImages[staged] = folders
                 }
                 progress(index)
             }
@@ -173,7 +171,7 @@ private class BookExport(
         val selected = volumes.sumOf { it.size }
         require(selected > 0) { "未选择可导出的章节" }
         val names = volumes.indices.map {
-            if (split) book.getExportFileName("epub", it + 1) else book.getExportFileName("epub").normalizeFileName()
+            (if (split) book.getExportFileName("epub", it + 1) else book.getExportFileName("epub")).normalizeFileName()
         }
         require(names.distinct().size == names.size) { "分卷文件名重复" }
         val context = coroutineContext

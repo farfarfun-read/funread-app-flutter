@@ -2,8 +2,7 @@ package com.farfarfun.funread.help
 
 import androidx.annotation.Keep
 import androidx.collection.LruCache
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.Cache
+import com.farfarfun.funread.api.ScriptCache
 import com.farfarfun.funread.model.analyzeRule.QueryTTF
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.memorySize
@@ -69,15 +68,8 @@ object CacheManager {
      */
     @JvmOverloads
     fun put(key: String, value: Any, saveTime: Int = 0) {
-        val deadline =
-            if (saveTime == 0) 0L else System.currentTimeMillis() + saveTime.toLong() * 1000L
-        when (value) {
-            is ByteArray -> ACache.get().put(key, value, saveTime)
-            else -> {
-                val cache = Cache(key, value.toString(), deadline)
-                appDb.cacheDao.insert(cache)
-            }
-        }
+        if (value is ByteArray) ACache.get().put(key, value, saveTime)
+        else ScriptCache.put(key, value.toString(), saveTime)
     }
 
     fun putMemory(key: String, value: Any) {
@@ -93,13 +85,7 @@ object CacheManager {
         memoryLruCache.remove(key)
     }
 
-    fun get(key: String): String? {
-        val cache = appDb.cacheDao.get(key)
-        if (cache != null && (cache.deadline == 0L || cache.deadline > System.currentTimeMillis())) {
-            return cache.value
-        }
-        return null
-    }
+    fun get(key: String): String? = ScriptCache.get(key)
 
     fun getInt(key: String): Int? {
         return get(key)?.toIntOrNull()
@@ -130,7 +116,7 @@ object CacheManager {
     }
 
     fun delete(key: String) {
-        appDb.cacheDao.delete(key)
+        ScriptCache.delete(key)
         deleteMemory(key)
         ACache.get().remove(key)
     }

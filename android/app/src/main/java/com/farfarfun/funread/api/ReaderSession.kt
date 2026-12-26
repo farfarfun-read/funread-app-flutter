@@ -29,10 +29,18 @@ internal class ReaderSession(
         var style = source?.getContentRule()?.imageStyle
         if (style.isNullOrBlank() && (book.isImage || book.isPdf)) style = Book.imgStyleFull
         if (style.isNullOrBlank()) return
-        book.setImageStyle(style)
-        if (style.equals(Book.imgStyleSingle, true)) book.setPageAnim(0)
-        book.saveReaderOptions()
+        book.applyReaderImageStyle(style)
     }
+}
+
+internal val readerImageStyles = listOf(Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText, Book.imgStyleSingle)
+
+internal fun Book.applyReaderImageStyle(style: String): Boolean {
+    setImageStyle(style)
+    val cover = style.equals(Book.imgStyleSingle, true)
+    if (cover) setPageAnim(0)
+    saveReaderOptions()
+    return cover
 }
 
 internal fun readerSession(url: String?): ReaderSession? {

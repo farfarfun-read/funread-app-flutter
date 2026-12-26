@@ -103,6 +103,7 @@ class FunRead extends StatelessWidget {
       "/favoriteEditor" => const ReaderForm.favorite(),
       "/variableEditor" => const ReaderForm.variable(),
       "/rss" => const SourcesScreen(explore: false),
+      "/rssSort" => const RssHeader(),
       "/articles" => const ArticlesScreen(),
       "/rssHistory" => const RssHistoryPanel(),
       "/subscriptions" => const RuleSubscriptionsScreen(),

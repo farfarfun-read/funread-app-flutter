@@ -1,6 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.api.ImportOptions
+import com.farfarfun.funread.api.externalImport
 import com.farfarfun.funread.api.bookImports
 import com.farfarfun.funread.api.dictImports
 import com.farfarfun.funread.api.currentSubscription
@@ -28,6 +29,11 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 internal fun checkRuleImports() = runBlocking {
+    fun route(source: String) = externalImport(android.net.Uri.parse("funread://bookSource")
+        .buildUpon().appendQueryParameter("src", source).build())
+    check(route("content://ungranted/document") == null && route("file:///private.json") == null)
+    check(route("legado://bookSource?src=file:///private.json") == null)
+    check(route("https://example.invalid/list")?.second == "https://example.invalid/list")
     val name = "CI-import-${System.nanoTime()}"
     val url = "https://import.invalid/$name"
     val books = appDb.bookSourceDao

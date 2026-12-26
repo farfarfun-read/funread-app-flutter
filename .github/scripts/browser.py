@@ -1183,7 +1183,10 @@ def help_documents(browser):
         expect(page).to_have_title("趣读 · FunRead Web 服务")
         page.wait_for_function("""() => Array.from(document.querySelectorAll('flt-semantics'))
             .some(e => (e.textContent + ' ' + e.getAttribute('aria-label')).includes('帮助文档'))""")
-        page.mouse.click(589, 755)
+        link = page.locator('flt-semantics[aria-label="帮助文档"]').or_(page.get_by_text("帮助文档", exact=True))
+        box = link.first.bounding_box()
+        assert box, "Missing help link"
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         expect(page).to_have_url(base + "/flutter/help/index.html")
         expect(page.get_by_role("heading", level=1)).to_have_text("FunRead 帮助文档")
         assert page.locator("script").count() == 0

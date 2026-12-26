@@ -86,6 +86,7 @@ internal fun saveReplacementRule(original: ReplaceRule?, draft: ReplaceRule) {
             ))
         }
     }
+    ContentRules.invalidate()
 }
 
 internal fun currentReplacementSelection(rows: Collection<ReplaceRule>): List<ReplaceRule> {
@@ -104,4 +105,5 @@ internal fun deleteReplacementRules(rows: List<ReplaceRule>) {
         check(rows.indices.all { current[it].group == rows[it].group }) { "所选规则分组已变更，请重新选择" }
         appDb.replaceRuleDao.delete(*current.toTypedArray())
     }
+    ContentRules.invalidate()
 }

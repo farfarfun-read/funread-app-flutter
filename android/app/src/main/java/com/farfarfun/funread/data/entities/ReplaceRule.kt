@@ -47,7 +47,7 @@ data class ReplaceRule(
     var excludeScope: String? = null,
     //是否启用
     @ColumnInfo(defaultValue = "1")
-    var isEnabled: Boolean = true,
+    @Volatile var isEnabled: Boolean = true,
     //是否正则
     @ColumnInfo(defaultValue = "1")
     var isRegex: Boolean = true,

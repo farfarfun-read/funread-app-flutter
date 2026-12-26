@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
 import android.graphics.Bitmap
+import com.farfarfun.funread.api.SourceCookies
+import com.farfarfun.funread.help.http.CookieStore
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.webkit.WebView
@@ -178,4 +180,39 @@ internal fun verificationFixture(capture: (String) -> Unit, edit: ((String, Stri
     } finally {
         server.stop()
     }
+}
+
+internal fun checkVerificationSessions() {
+    val origin = "https://ci.invalid/session"
+    val domain = "ci-${System.nanoTime()}.invalid"
+    try {
+        SourceCookies.merge(domain, "first=1", "session=2")
+        check(CookieStore.getKey(domain, "session") == "2")
+        SourceCookies.remove(domain, "session")
+        check(CookieStore.getCookie(domain) == "first=1")
+        SourceCookies.merge(domain, "large=" + "x".repeat(5000))
+        check(CookieStore.getCookie(domain) == "first=1")
+        check(SourceCookies.persistent(domain).contains("large="))
+        SourceCookies.remove(domain, "first")
+        SourceCookies.remove(domain, "large")
+        check(SourceCookies.persistent(domain).isEmpty())
+    } finally {
+        SourceCookies.remove(domain)
+    }
+    val queue = com.farfarfun.funread.api.SourceVerification
+    var previous = ""
+    check(queue.await(origin, EmptyCoroutineContext) { id ->
+        previous = id
+        queue.answer(id, "first")
+        queue.answer(id, "duplicate")
+    } == "first")
+    check(queue.await(origin, EmptyCoroutineContext) { id ->
+        queue.answer(previous, "late")
+        queue.answer(null, "unrelated browser")
+        queue.answer(id, "second")
+    } == "second")
+    check(queue.result(origin) == null)
+    val job = kotlinx.coroutines.Job()
+    check(runCatching { queue.await(origin, job) { job.cancel() } }.exceptionOrNull() is
+        java.util.concurrent.CancellationException)
 }

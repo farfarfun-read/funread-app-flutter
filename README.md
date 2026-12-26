@@ -20,3 +20,5 @@
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。编译、测试、打包均在 GitHub Actions 执行。调试包使用独立的 .debug 应用 ID。
 
 默认 Android 构建面向 API 24 及以上。书架、搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理目录、搜索、进度、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。API 21–23 保留单独的 `-Plegacy` 原生构建，未完成 Flutter 迁移。
+
+在 Verify 中勾选 `upgrade` 并留空四个专项选项，可一次运行完整升级、新装页面和浏览器设备回放。三个模拟器共用同一批调试包，网页对照与 APK 使用同一份 Flutter Web。只选专项时，设备回放限于该组。测试备份留在临时模拟器和运行器上。

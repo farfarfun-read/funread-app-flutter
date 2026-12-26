@@ -6,26 +6,17 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Ignore
 import androidx.room.Index
-import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.exception.RegexTimeoutException
-import com.farfarfun.funread.help.RuleBigDataHelp
-import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.api.RuleFiles
+import com.farfarfun.funread.api.readerTitle
 import com.farfarfun.funread.api.volumePlaceholder
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.RuleDataInterface
-import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.fromJsonObject
-import com.farfarfun.funread.utils.replace
-import com.farfarfun.funread.utils.toastOnUi
-import kotlinx.coroutines.CancellationException
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
-import splitties.init.appCtx
 
 @Parcelize
 @Entity(
@@ -78,11 +69,11 @@ data class BookChapter(
     }
 
     override fun putBigVariable(key: String, value: String?) {
-        RuleBigDataHelp.putChapterVariable(bookUrl, url, key, value)
+        RuleFiles.putChapterVariable(bookUrl, url, key, value)
     }
 
     override fun getBigVariable(key: String): String? {
-        return RuleBigDataHelp.getChapterVariable(bookUrl, url, key)
+        return RuleFiles.getChapterVariable(bookUrl, url, key)
     }
 
     override fun hashCode() = url.hashCode()
@@ -102,44 +93,7 @@ data class BookChapter(
         replaceRules: List<ReplaceRule>? = null,
         useReplace: Boolean = true,
         chineseConvert: Boolean = true,
-    ): String {
-        var displayTitle = title.replace(AppPattern.rnRegex, "")
-        if (chineseConvert) {
-            when (AppConfig.chineseConverterType) {
-                1 -> displayTitle = ChineseUtils.t2s(displayTitle)
-                2 -> displayTitle = ChineseUtils.s2t(displayTitle)
-            }
-        }
-        if (useReplace && replaceRules != null) kotlin.run {
-            replaceRules.forEach { item ->
-                if (item.pattern.isNotEmpty()) {
-                    try {
-                        val mDisplayTitle = if (item.isRegex) {
-                            displayTitle.replace(
-                                item.regex,
-                                item.replacement,
-                                item.getValidTimeoutMillisecond()
-                            )
-                        } else {
-                            item.replaceLiteral(displayTitle)
-                        }
-                        if (mDisplayTitle.isNotBlank()) {
-                            displayTitle = mDisplayTitle
-                        }
-                    } catch (e: RegexTimeoutException) {
-                        item.isEnabled = false
-                        appDb.replaceRuleDao.update(item)
-                    } catch (e: CancellationException) {
-                        return@run
-                    } catch (e: Exception) {
-                        AppLog.put("${item.name}替换出错\n替换内容\n${displayTitle}", e)
-                        appCtx.toastOnUi("${item.name}替换出错")
-                    }
-                }
-            }
-        }
-        return displayTitle
-    }
+    ): String = readerTitle(title, replaceRules, useReplace, chineseConvert)
 
     fun isVolumePlaceholder(): Boolean {
         if (!isVolume) return false

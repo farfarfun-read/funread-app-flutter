@@ -2,8 +2,7 @@ package com.farfarfun.funread.help.http
 
 import android.webkit.CookieManager
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.CacheManager
+import com.farfarfun.funread.api.SourceCookies
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.splitNotBlank
 import okhttp3.Cookie
@@ -42,11 +41,10 @@ object CookieManager {
         val domain = NetworkUtils.getSubDomain(url.toString())
         val cookies = Cookie.parseAll(url, headers)
 
-        val sessionCookie = cookies.filter { !it.persistent }.getString()
-        updateSessionCookie(domain, sessionCookie)
-
-        val cookieString = cookies.filter { it.persistent }.getString()
-        CookieStore.replaceCookie(domain, cookieString)
+        if (cookies.isEmpty()) return
+        val (saved, temporary) = cookies.partition { it.persistent }
+        runCatching { SourceCookies.merge(domain, saved.getString(), temporary.getString()) }
+            .onFailure { AppLog.put("保存Cookie失败", it) }
     }
 
     /**
@@ -74,24 +72,7 @@ object CookieManager {
         return request
     }
 
-    private fun getSessionCookieMap(domain: String): MutableMap<String, String>? {
-        return getSessionCookie(domain)?.let { CookieStore.cookieToMap(it) }
-    }
-
-    fun getSessionCookie(domain: String): String? {
-        return CacheManager.getFromMemory("${domain}_session_cookie") as? String
-    }
-
-    private fun updateSessionCookie(domain: String, cookies: String) {
-        val sessionCookie = getSessionCookie(domain)
-        if (sessionCookie.isNullOrEmpty()) {
-            CacheManager.putMemory("${domain}_session_cookie", cookies)
-            return
-        }
-
-        val ck = mergeCookies(sessionCookie, cookies) ?: return
-        CacheManager.putMemory("${domain}_session_cookie", ck)
-    }
+    fun getSessionCookie(domain: String) = SourceCookies.session(domain)
 
     fun mergeCookies(vararg cookies: String?): String? {
         val cookieMap = mergeCookiesToMap(*cookies)
@@ -106,35 +87,10 @@ object CookieManager {
      * 删除单个Cookie
      */
     fun removeCookie(url: String, key: String) {
-        val domain = NetworkUtils.getSubDomain(url)
-
-        getSessionCookieMap(domain)?.let {
-            it.remove(key)
-            CookieStore.mapToCookie(it)?.let { cookie ->
-                CacheManager.putMemory("${domain}_session_cookie", cookie)
-            }
-        }
-
-        val cookie = getCookieNoSession(url)
-        if (cookie.isNotEmpty()) {
-            val cookieMap = CookieStore.cookieToMap(cookie).apply { remove(key) }
-            CookieStore.mapToCookie(cookieMap)?.let {
-                CookieStore.setCookie(url, it)
-            }
-        }
+        SourceCookies.remove(NetworkUtils.getSubDomain(url), key)
     }
 
-    fun getCookieNoSession(url: String): String {
-        val domain = NetworkUtils.getSubDomain(url)
-        val cacheCookie = CacheManager.getFromMemory("${domain}_cookie") as? String
-
-        return if (cacheCookie != null) {
-            cacheCookie
-        } else {
-            val cookieBean = appDb.cookieDao.get(domain)
-            cookieBean?.cookie ?: ""
-        }
-    }
+    fun getCookieNoSession(url: String) = SourceCookies.persistent(NetworkUtils.getSubDomain(url))
 
     fun applyToWebView(url: String) {
         val baseUrl = NetworkUtils.getBaseUrl(url) ?: return

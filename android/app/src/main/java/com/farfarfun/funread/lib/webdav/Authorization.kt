@@ -1,6 +1,5 @@
 package com.farfarfun.funread.lib.webdav
 
-import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Server.WebDavConfig
 import okhttp3.Credentials
 import java.nio.charset.Charset
@@ -21,11 +20,6 @@ data class Authorization(
     override fun toString(): String {
         return "$username:***"
     }
-
-    constructor(serverID: Long) : this(
-        appDb.serverDao.get(serverID)?.getWebDavConfig()
-            ?: throw WebDavException("Unexpected WebDav Authorization")
-    )
 
     constructor(webDavConfig: WebDavConfig) : this(webDavConfig.username, webDavConfig.password)
 

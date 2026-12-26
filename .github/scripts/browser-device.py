@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_assets import build_vue_reference, diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
+from browser_assets import (build_vue_reference, diagnostic_bundle, flutter_asset, original_uploader,
+                            watch_frames, expect_partial_push)
 
 app = "com.farfarfun.funread.debug"
 out = Path(os.environ["RUNNER_TEMP"]) / "browser-device"
@@ -48,7 +49,6 @@ def wait_file(name):
 def exercise(origin, fixture):
     faults = []
     reference = False
-    uploader = Path(os.environ["RUNNER_TEMP"]) / "original/android/app/src/main/assets/web/uploadBook/index.html"
     with sync_playwright() as driver:
         browser = driver.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
@@ -103,7 +103,8 @@ def exercise(origin, fixture):
                 # Reuse the device's HTTP origin so Chrome's local-network checks still apply.
                 # Only comparison markup and assets come from the host. HTTP/WS calls reach the APK.
                 assert 'src="flutter_bootstrap.js"' in response.text()
-                page.set_content((uploader if route is None else vue / "index.html").read_text())
+                html = original_uploader() if route is None else (vue / "index.html").read_text()
+                page.set_content(html)
                 assert page.url == origin + path
 
         def visible(token):
@@ -333,6 +334,15 @@ def exercise(origin, fixture):
                 page.goto(origin + "/help/#appHelp")
                 expect(page).to_have_url(origin + "/flutter/help/appHelp.html")
                 expect(page.get_by_role("heading", level=1).first).to_contain_text("趣读")
+                if phase == "screens":
+                    page.goto(origin + "/uploadBook/")
+                    expect(page).to_have_url(origin + "/flutter/#/uploadBook")
+                    expect(page).to_have_title("WiFi 传书 · FunRead")
+                    visible("等待选择文件")
+                    page.screenshot(path=out / "upload.png")
+                    page.get_by_role("button", name="返回导航", exact=True).click()
+                    visible("帮助文档")
+                    expect(page).to_have_url(origin + "/flutter/#/navigation")
             open_flutter("")
             visible("书架空空如也")
             with page.expect_response(origin + "/saveReadConfig") as result:

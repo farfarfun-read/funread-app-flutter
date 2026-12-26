@@ -82,7 +82,9 @@ internal fun File.readPreferences(policy: BackupPolicy, aes: BackupAES): SharedP
             }
         }
         parser.require(XmlPullParser.END_TAG, null, "map")
-        require(parser.next() == XmlPullParser.END_DOCUMENT)
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            require(parser.eventType == XmlPullParser.TEXT && parser.isWhitespace)
+        }
     }
     return changes
 }

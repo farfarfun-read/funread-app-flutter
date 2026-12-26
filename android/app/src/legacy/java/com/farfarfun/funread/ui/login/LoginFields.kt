@@ -6,6 +6,7 @@ import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.applyTint
 import androidx.core.view.setPadding
 import com.farfarfun.funread.data.entities.rule.RowUi
+import com.farfarfun.funread.data.entities.rule.applyTo
 import com.farfarfun.funread.databinding.ItemFilletTextBinding
 import com.farfarfun.funread.databinding.ItemSourceEditBinding
 import com.farfarfun.funread.utils.dpToPx
@@ -52,7 +53,7 @@ internal class LoginFields(private val dialog: SourceLoginDialog) {
                 RowUi.Type.button -> {
                     val button = ItemFilletTextBinding.inflate(dialog.layoutInflater, binding.root, false)
                     binding.flexbox.addView(button.root)
-                    row.style().apply(button.root)
+                    row.style().applyTo(button.root)
                     button.root.id = index + 1000
                     button.textView.text = row.name
                     button.textView.setPadding(16.dpToPx())

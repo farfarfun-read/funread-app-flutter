@@ -1,7 +1,10 @@
 package com.farfarfun.funread
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.farfarfun.funread.api.ContentRules
+import com.farfarfun.funread.api.applyToReading
 import com.farfarfun.funread.api.SourceValidation
+import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.api.saveValidation
 import kotlinx.coroutines.runBlocking
 import com.farfarfun.funread.api.GroupList
@@ -57,6 +60,55 @@ class SourceManagementTest {
             check(!saveValidation(source, result) && !dao.has(key))
         } finally {
             dao.delete(source)
+        }
+    }
+
+    @Test
+    fun scopedReadingRulesKeepConcurrentEditsWhenAnOldRegexTimesOut() {
+        val dao = appDb.replaceRuleDao
+        val name = "Scoped-${System.nanoTime()}"
+        val origin = "https://rules.invalid/$name"
+        val original = ReplaceRule(id = -9007199254741200L, name = "Both", scope = name, pattern = "old",
+            replacement = "fixed", scopeTitle = true, scopeContent = true, order = -902)
+        val body = original.copy(id = original.id - 1, name = "Body", scope = origin,
+            scopeTitle = false, pattern = "x", isRegex = false, replacement = "y", order = -903)
+        val title = original.copy(id = original.id - 2, name = "Title", scopeContent = false,
+            isRegex = false, pattern = "x", replacement = " ", order = -904)
+        val excluded = original.copy(id = original.id - 3, excludeScope = name)
+        val rules = listOf(original, body, title, excluded)
+        val ids = rules.map { it.id }
+        check(ids.all { dao.findById(it) == null })
+        try {
+            dao.insert(*rules.toTypedArray())
+            val processor = ContentProcessor.get(name, origin)
+            check(ContentProcessor.get(name + "h", origin.drop(1)) !== processor)
+            val titles = processor.getTitleReplaceRules().filter { it.id in ids }
+            val contents = processor.getContentReplaceRules().filter { it.id in ids }
+            check(titles == listOf(title, original) && contents == listOf(body, original))
+            check(titles.last() === contents.last())
+            check(titles.take(1).applyToReading("x", title = true) == "x")
+            val effective = mutableListOf<ReplaceRule>()
+            check(contents.take(1).applyToReading("x", title = false, effective = effective) == "y")
+            check(effective.single().id == body.id)
+            val repaired = original.copy(pattern = "user-edit", timeoutMillisecond = 4500L)
+            saveReplacementRule(original, repaired)
+            check(!ContentRules.disableTimedOut(titles.last()))
+            check(replacementRule(original.id).toString() == repaired.toString())
+            val updated = processor.getContentReplaceRules().single { it.id == original.id }
+            check(updated.pattern == repaired.pattern)
+            dao.upOrder(updated.id, -111)
+            dao.upGroup(updated.id, "New group")
+            check(ContentRules.disableTimedOut(updated))
+            val disabled = replacementRule(original.id)
+            check(!disabled.isEnabled && disabled.group == "New group" && disabled.order == -111)
+            check(processor.getTitleReplaceRules().none { it.id == original.id })
+            check(processor.getContentReplaceRules().none { it.id == original.id })
+            check(!ContentRules.disableTimedOut(updated))
+            dao.delete(disabled)
+            check(!ContentRules.disableTimedOut(updated) && dao.findById(updated.id) == null)
+        } finally {
+            dao.delete(*rules.toTypedArray())
+            ContentRules.invalidate()
         }
     }
 

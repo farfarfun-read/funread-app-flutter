@@ -339,10 +339,15 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     fun reverseRemoveSameTitle() {
         val book = ReadBook.book ?: return
         val text = ReadBook.curTextChapter ?: return
-        executeLazy { BookHelp.setRemoveSameTitle(book, text.chapter, !text.sameTitleRemoved) }
-            .onSuccess {
-                if (ReadBook.book === book && ReadBook.curTextChapter === text) ReadBook.loadContent(text.chapter.index)
-            }.onError { AppLog.put("修改章节标题显示失败", it, true) }.start()
+        executeLazy {
+            val absent = !text.sameTitleRemoved && BookHelp.removeSameTitle(book, text.chapter)
+            if (!absent) BookHelp.setRemoveSameTitle(book, text.chapter, !text.sameTitleRemoved)
+            absent
+        }.onSuccess { absent ->
+            if (ReadBook.book !== book || ReadBook.curTextChapter !== text) return@onSuccess
+            if (absent) context.toastOnUi("未找到可移除的重复标题")
+            else ReadBook.loadContent(text.chapter.index)
+        }.onError { AppLog.put("修改章节标题显示失败", it, true) }.start()
     }
 
     fun refreshImage(src: String) {

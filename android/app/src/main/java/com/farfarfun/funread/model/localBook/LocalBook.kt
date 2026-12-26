@@ -1,6 +1,7 @@
 package com.farfarfun.funread.model.localBook
 
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Base64
 import androidx.documentfile.provider.DocumentFile
 import com.script.ScriptBindings
@@ -29,6 +30,7 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.book.archiveName
 import com.farfarfun.funread.help.book.cacheLocalUri
+import com.farfarfun.funread.help.book.discardLocalUri
 import com.farfarfun.funread.help.book.getArchiveUri
 import com.farfarfun.funread.help.book.getLocalUri
 import com.farfarfun.funread.help.book.getRemoteUrl
@@ -37,7 +39,6 @@ import com.farfarfun.funread.help.book.isEpub
 import com.farfarfun.funread.help.book.isMobi
 import com.farfarfun.funread.help.book.isPdf
 import com.farfarfun.funread.help.book.isUmd
-import com.farfarfun.funread.help.book.removeLocalUriCache
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
@@ -54,6 +55,7 @@ import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isDataUrl
 import com.farfarfun.funread.utils.printOnDebug
+import com.farfarfun.funread.utils.toReadPfd
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.text.StringEscapeUtils
 import splitties.init.appCtx
@@ -78,10 +80,19 @@ object LocalBook {
     )
 
     @Throws(FileNotFoundException::class, SecurityException::class)
-    fun getBookInputStream(book: Book): InputStream {
+    fun getBookInputStream(book: Book): InputStream = openBook(book) { it.inputStream(appCtx) }
+
+    internal fun getBookDescriptor(book: Book): ParcelFileDescriptor = openBook(book) { it.toReadPfd(appCtx) }
+
+    private inline fun <T : Any> openBook(book: Book, open: (Uri) -> Result<T>): T {
         val uri = book.getLocalUri()
-        uri.inputStream(appCtx).getOrNull()?.let { return it }
-        book.removeLocalUriCache()
+        val first = open(uri)
+        first.getOrNull()?.let { return it }
+        if (book.discardLocalUri(uri)) {
+            // A cached URI may predate a move. Prefer the remaining copy over restoring from an older archive.
+            val current = book.getLocalUri()
+            if (current != uri) open(current).getOrNull()?.let { return it }
+        }
         // Recovery only resolves the file. Reimporting here would delete the user's directory and edits.
         val archive = book.getArchiveUri()
         val restored = when {
@@ -89,13 +100,10 @@ object LocalBook {
             book.getRemoteUrl() != null -> downloadRemoteBook(book)
             else -> null
         }
-        if (restored != null) {
-            restored.inputStream(appCtx).getOrNull()?.let {
-                book.cacheLocalUri(restored)
-                return it
-            }
-        }
-        throw FileNotFoundException("${uri.path} 文件不存在")
+        if (restored != null) return open(restored).getOrThrow().also { book.cacheLocalUri(restored) }
+        val cause = first.exceptionOrNull()
+        if (cause is SecurityException) throw cause
+        throw FileNotFoundException("${uri.path} 文件不存在").also { it.initCause(cause) }
     }
 
     internal fun restoreBookFile(book: Book, input: InputStream): Uri =

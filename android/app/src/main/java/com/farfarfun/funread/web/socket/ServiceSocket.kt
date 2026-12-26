@@ -53,7 +53,11 @@ internal class ServiceSocket(handshake: NanoHTTPD.IHTTPSession, private val endp
                     if (!isOpen) return@frame
                     try {
                         if (text != null) send(text)
-                        if (reason != null) close(WebSocketFrame.CloseCode.NormalClosure, reason, false)
+                        if (reason != null) {
+                            // A close control frame has 125 bytes including the two-byte status.
+                            val detail = reason.takeIf { it.toByteArray().size <= 123 } ?: "Search finish"
+                            close(WebSocketFrame.CloseCode.NormalClosure, detail, false)
+                        }
                     } catch (error: IOException) {
                         error.printOnDebug()
                         onException(error)
