@@ -27,6 +27,12 @@ class ChapterPaginationTest {
             review, inline, single, false, false
         )
 
+        val requests = mutableListOf<List<String>>()
+
+        override fun loadImages(sources: Array<String>) {
+            requests.add(sources.toList())
+        }
+
         override fun widths(text: String, title: Boolean) =
             FloatArray(text.length) { if (text[it].isLowSurrogate()) 0f else 10f }
 
@@ -38,8 +44,8 @@ class ChapterPaginationTest {
             pages += Page(text, images.toList(), data)
         }
 
-        fun feed(text: String?, sizes: IntArray? = null) =
-            NativeCore.layoutBlock(id, text?.toCharArray(), sizes, this)
+        fun feed(text: String?) = NativeCore.layoutBlock(id, text?.toCharArray(), null, this)
+        fun resume(vararg sizes: Int) = NativeCore.layoutBlock(id, null, sizes, this)
 
         override fun close() {
             check(NativeCore.closeDocument(id, null))
@@ -73,18 +79,29 @@ class ChapterPaginationTest {
     @Test
     fun singleImageBreaksAndInlineMarkersKeepTheirSources() {
         Chapter(single = true).use { book ->
-            check(book.feed("") && book.feed("<img src='甲.png'>", intArrayOf(40, 10)))
+            check(book.feed("") && book.feed("<img src='甲.png'>"))
+            assertEquals(listOf("甲.png"), book.requests.single())
+            assertFalse(book.feed(null))
+            assertFalse(book.feed("next"))
+            check(book.resume(40, 10))
+            assertFalse(book.resume(40, 10))
             check(book.feed("文") && book.feed(null))
             assertEquals(listOf(" \n", "文\n"), book.pages.map { it.text })
             assertEquals(listOf("甲.png"), book.pages.first().images)
             assertEquals(listOf(2), book.pages.last().offsets)
         }
         Chapter(inline = true, hidden = false, review = true).use { book ->
-            check(book.feed("  标题 ") && book.feed("▩<img src='图'>文") && book.feed(null))
+            check(book.feed("  标题 ") && book.feed("▩<img src='图▩'>文"))
+            assertEquals(listOf("图▣"), book.requests.single())
+            check(book.resume() && book.feed(null))
             val page = book.pages.single()
             assertEquals("标题▨\n▣▩文\n", page.text)
-            assertEquals(listOf("图"), page.images)
+            assertEquals(book.requests.single(), page.images)
             assertEquals(listOf(0, 4), page.offsets)
+            // The second cluster of the second line contains an image, followed by a text cluster.
+            val row = 13 + 11 + 3 * page.data[23]
+            assertEquals(4, page.data[row + 2] and 4)
+            assertEquals(listOf(1, 2.inv(), 3), List(3) { page.data[row + 11 + 3 * it] })
         }
     }
 
@@ -96,7 +113,8 @@ class ChapterPaginationTest {
         }
         Chapter().use { book ->
             check(book.feed(""))
-            assertFalse(book.feed("<img src='bad'>", intArrayOf(5)))
+            check(book.feed("<img src='bad'>"))
+            assertFalse(book.resume(5))
         }
         val failure = java.util.concurrent.CancellationException("stop")
         Chapter(fail = failure).use { book ->

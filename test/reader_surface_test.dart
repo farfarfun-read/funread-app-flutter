@@ -6,10 +6,65 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/reader_decor.dart';
+import 'package:funread_app_flutter/reader_pages.dart';
 import 'package:funread_app_flutter/reader_surface.dart';
 import 'package:funread_app_flutter/reader_curl.dart';
 
+int _bits(double value) => Int32List.sublistView(Float32List.fromList([value])).first;
+
+List<Object> _layout(String text, int kind, List<int> ends, {List<double> edges = const [10, 40, 70, 100]}) =>
+    [text, Int32List.fromList([
+      1, 0, _bits(44), 0, 1, _bits(12), _bits(36), _bits(44),
+      ~0, text.length, kind,
+      if (kind == 8) ...[_bits(10), _bits(40)] else ...[
+        _bits(10), 0, 0, _bits(3), _bits(.1), _bits(-1), 0, ends.length,
+        for (var i = 0; i < ends.length; i++) ...[ends[i], _bits(edges[i]), _bits(edges[i + 1])],
+      ],
+    ])];
+
+Map<String, Object> _page(int id, {List<int> images = const [], double offset = 0}) => {
+  'id': id, 'offset': offset, 'message': false, 'first': 1, 'last': 0, 'highlight': 0, 'images': images,
+};
+
 void main() {
+  test('screen and capture share all 1024 shaping and underline decisions', () {
+    for (var flags = 0; flags < 1024; flags++) {
+      bool bit(int i) => flags & (1 << i) != 0;
+      final whole = bit(0) && !bit(1) && bit(2) && !bit(3) && bit(4) && !bit(6);
+      final stroke = bit(7) && (bit(5) || bit(6)) ? 2 : bit(8) && !bit(9) ? 1 : 0;
+      final style = readerLineStyle(bit(0), bit(1), bit(2), bit(3), bit(4), bit(5), bit(6), bit(7), bit(8), bit(9));
+      expect(style & 1 != 0, whole);
+      expect(style >> 1, stroke);
+    }
+  });
+
+  test('one cached layout can scroll, reveal images and highlight a UTF-16 cluster after an image', () {
+    final pages = ReaderPages();
+    final page = _page(7, images: [89]);
+    final view = <String, dynamic>{
+      'layouts': {7: _layout('甲▩𠮷', 6, [1, ~2, 4])}, 'pages': [page],
+      'clip': [0, 0, 320, 100], 'wordSpacing': true, 'optimize': true, 'ink': true, 'underline': false,
+    };
+    pages.update(view);
+    final line = view['lines'].single as ReaderLine;
+    expect(line.whole, isFalse);
+    expect([line.word(0), line.word(1), line.word(2)], ['甲', null, '𠮷']);
+    expect(view['images'].single, {
+      'id': 89, 'left': 40.0, 'top': 12.0, 'width': 30.0, 'height': 32.0, 'block': false,
+    });
+    pages.update(view..addAll({'layouts': {}, 'pages': [{...page, 'offset': -45.0}]}));
+    expect(view['lines'], isEmpty);
+    expect(view['images'], isEmpty);
+    pages.update(view..addAll({'layouts': {}, 'pages': [
+      {...page, 'highlight': 2, 'marks': Uint8List.fromList([0, 0, 3]), 'offset': -10.0},
+    ]}));
+    final marked = view['lines'].single as ReaderLine;
+    expect(marked.flags(2), 2);
+    expect(marked.underline, 2);
+    expect(marked.top, 2);
+    expect(marked.base, 26);
+  });
+
   test('footer positions follow insets, ignore unbound slots and retain the numeral font', () {
     final decor = <String, dynamic>{
       'width': 180, 'height': 300, 'left': 13, 'divider': 42,
@@ -88,10 +143,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       if (call.method == 'cursorDown') {
-        return [
-          Float32List.fromList([-1, 0, 48, 0, 0, 0, 40, 1, 4, 0, 50, 50, 100, 100, 150, 150, 200]),
-          Int32List.fromList([0, 0, 0, 0, 0, 3]),
-        ];
+        return Int32List.fromList([-1, 0, 48, 400, 0, 0, 0, 0, 0, 3]);
       }
       return null;
     });
@@ -104,11 +156,9 @@ void main() {
       'font': 1, 'system': 2, 'body': style, 'title': style, 'x': 4, 'y': 32,
       'color': 0xff121212, 'accent': 0xff990000, 'selection': 0x3300ff00,
       'stroke': 2, 'halfSpacing': true, 'clip': <double>[0, 0, 400, 400],
-      'lines': [
-        {'top': 12.0, 'base': 36.0, 'bottom': 44.0, 'left': 10.0, 'right': 100.0,
-          'runs': ['字', '𠮷', '字'], 'title': true, 'underline': 2,
-          'positions': <double>[10, 40, 3, 40, 70, 0, 70, 100, 2]},
-      ],
+      'wordSpacing': true, 'optimize': true, 'ink': true, 'underline': false,
+      'layouts': {1: _layout('字𠮷字', 3, [1, 3, 4])},
+      'pages': [{..._page(1), 'highlight': 3, 'marks': Uint8List.fromList([1, 0, 1])}],
     };
     Future<void> send() async {
       await messenger.handlePlatformMessage(channel.name,
@@ -124,10 +174,10 @@ void main() {
       ..line(p1: const Offset(10, 42), p2: const Offset(100, 42), strokeWidth: 2));
     await send();
     expect(calls.map((call) => call.method), ['ready', 'font', 'painted']);
-    frame['lines'] = [
-      {'text': 'office 字', 'accent': true, 'start': 10.0, 'offset': -1.0, 'extra': .1,
-        'words': 3.0, 'runs': [], 'positions': [25.0, 40.0, 1.0],
-        'top': 12.0, 'base': 36.0, 'bottom': 44.0},
+    frame['ink'] = false;
+    frame['layouts'] = {2: _layout('office 字', 2, [1, 2, 3, 8], edges: [10, 25, 40, 100, 200])};
+    frame['pages'] = [
+      {..._page(2), 'first': 0, 'last': 0, 'highlight': 1, 'marks': Uint8List.fromList([0, 1, 0, 0])},
     ];
     await send();
     expect(painted, paints
@@ -172,12 +222,13 @@ void main() {
     frame['handles'] = [];
     await send();
     expect(painted, isNot(paints..path()));
-    frame['images'] = [{'id': 3}];
+    frame['layouts'] = {3: _layout(' ', 8, [])};
+    frame['pages'] = [_page(3, images: [3])];
     await send();
     await send();
     expect(calls.where((call) => call.method == 'image'), hasLength(1));
-    frame['images'] = [];
-    frame['lines'] = [];
+    frame['layouts'] = {};
+    frame['pages'] = [];
     await send();
     expect(painted, isNot(paints..line()));
     frame['decor'] = {...frame['decor'] as Map, 'frame': List.filled(29, 0), 'layout': List.filled(8, 0)};

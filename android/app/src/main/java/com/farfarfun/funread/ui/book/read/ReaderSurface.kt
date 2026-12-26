@@ -1,5 +1,7 @@
 package com.farfarfun.funread.ui.book.read
 
+import android.annotation.SuppressLint
+import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.view.TextureView
 import android.view.ViewGroup
@@ -16,7 +18,7 @@ import android.view.View
 import com.farfarfun.funread.constant.PageAnim
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.ui.book.read.page.drawStyle
+import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
@@ -25,9 +27,8 @@ import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
-import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
+import com.farfarfun.funread.ui.book.read.page.entities.PageImage
 import com.farfarfun.funread.ui.book.read.page.ReadView
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.isContentScheme
@@ -59,7 +60,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
     private var font = ""
     private var fontId = 0
     private var nextImage = 0
-    private var imageIds = IdentityHashMap<ImageColumn, Int>()
+    private var imageIds = IdentityHashMap<PageImage, Int>()
+    private var layoutIds = IdentityHashMap<IntArray, Int>()
+    private var nextLayout = 0
     private var imageBook = ReadBook.book
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -84,6 +87,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
         beforeDraw = null
         background = null
         imageIds.clear()
+        layoutIds.clear()
         imageBook = null
         lastFrame = null
         ready = false
@@ -99,6 +103,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
         when (call.method) {
             "ready" -> {
                 lastFrame = null
+                layoutIds.clear()
                 ready = true
                 pendingNotice?.let { notice(it) }
                 pendingNotice = null
@@ -144,7 +149,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 when (call.method) {
                     "cursorDown" -> {
                         host.textActionMenu.dismiss()
-                        return reader.curPage.cursorGeometry()
+                        return reader.curPage.cursorState()
                     }
                     "cursorMove" -> reader.curPage.setRange(call.arguments as IntArray)
                     "cursorUp" -> host.showTextActionMenu()
@@ -163,8 +168,8 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 if (ReadBook.book !== book) return null
                 val column = imageIds.entries.firstOrNull { it.value == call.arguments }?.key ?: return null
                 val src = column.src
-                val width = (column.end - column.start).toInt().coerceAtLeast(1)
-                val height = column.textLine.height.toInt().coerceAtLeast(1)
+                val width = column.width.toInt().coerceAtLeast(1)
+                val height = column.height.toInt().coerceAtLeast(1)
                 return withContext(Dispatchers.IO) {
                     encode(ImageProvider.getImage(book, src, width, height))
                 }
@@ -207,12 +212,14 @@ class ReaderSurface : ReaderPane("readerSurface") {
     }
 
     private fun drawPage(reader: ReadView, text: PageView) {
-        val visible = IdentityHashMap<ImageColumn, Int>()
+        val visible = IdentityHashMap<PageImage, Int>()
         if (imageBook !== ReadBook.book) {
             imageBook = ReadBook.book
             imageIds.clear()
         }
-        val frame = pageFrame(text, visible).toMutableMap()
+        val layouts = IdentityHashMap<IntArray, Int>()
+        val added = mutableMapOf<Int, List<Any>>()
+        val frame = pageFrame(text, visible, layouts, added).toMutableMap()
         frame["input"] = reader.input()
         frame["handles"] = listOf(text.startHandle, text.endHandle).mapIndexedNotNull { index, rect ->
             if (rect == null) return@mapIndexedNotNull null
@@ -232,13 +239,14 @@ class ReaderSurface : ReaderPane("readerSurface") {
             turn = mapOf("reveal" to true)
         }
         if (neighbor != null) {
-            frame["neighbor"] = pageFrame(text, visible, neighbor)
+            frame["neighbor"] = pageFrame(text, visible, layouts, added, neighbor)
         }
         imageIds = visible
+        layoutIds = layouts
         // Keep gesture-only frames small even for pages with thousands of characters.
         if (frame != lastFrame) {
             lastFrame = frame
-            channel.invokeMethod("frame", frame + ("turn" to turn))
+            channel.invokeMethod("frame", frame + mapOf("turn" to turn, "layouts" to added))
         } else if (turn != lastTurn) {
             channel.invokeMethod("turn", turn)
         }
@@ -246,54 +254,25 @@ class ReaderSurface : ReaderPane("readerSurface") {
     }
 
     private fun pageFrame(
-        text: PageView, visible: IdentityHashMap<ImageColumn, Int>, neighbor: TurnPage? = null
+        text: PageView, visible: IdentityHashMap<PageImage, Int>, layouts: IdentityHashMap<IntArray, Int>,
+        added: MutableMap<Int, List<Any>>, neighbor: TurnPage? = null
     ): Map<String, Any> {
         val clip = ChapterProvider.visibleRect
-        val lines = ArrayList<Map<String, Any>>()
-        val images = ArrayList<Map<String, Any>>()
+        val pages = mutableListOf<Map<String, Any?>>()
         text.visitPages(neighbor) { page, offset ->
-            for (line in page.lines) {
-                val top = offset + line.lineTop
-                if (top > clip.bottom || top + line.height < clip.top) continue
-                val runs = ArrayList<String>()
-                val style = line.drawStyle()
-                val whole = style.whole
-                val positions = ArrayList<Float>()
-                for (column in line.columns) {
-                    if (column is ImageColumn) {
-                        val token = imageIds[column] ?: ++nextImage
-                        visible[column] = token
-                        images.add(mapOf(
-                            "id" to token, "left" to column.start, "top" to top,
-                            "width" to column.end - column.start, "height" to line.height, "block" to line.isImage
-                        ))
-                        continue
-                    }
-                    if (column !is TextColumn) continue
-                    if (whole && !column.selected) continue
-                    if (!whole) runs.add(column.charData)
-                    positions.add(column.start)
-                    positions.add(column.end)
-                    positions.add((if (column.selected) 1f else 0f) +
-                        (if (line.isReadAloud || column.isSearchResult) 2f else 0f))
-                }
-                if (!whole && runs.isEmpty()) continue
-                val row = mutableMapOf<String, Any>(
-                    "runs" to runs, "positions" to positions, "title" to line.isTitle,
-                    "top" to top, "base" to offset + line.lineBase, "bottom" to offset + line.lineBottom,
-                    "left" to line.lineStart + line.indentWidth, "right" to line.lineEnd,
-                    "underline" to style.underline
-                )
-                if (whole) {
-                    row["text"] = line.text.drop(line.indentSize)
-                    row["start"] = line.startX
-                    row["offset"] = line.extraLetterSpacingOffsetX
-                    row["extra"] = line.extraLetterSpacing
-                    row["words"] = line.wordSpacing
-                    row["accent"] = line.isReadAloud
-                }
-                lines.add(row)
+            val data = page.layout
+            if (data.isEmpty()) return@visitPages
+            val id = layouts.getOrPut(data) {
+                layoutIds[data] ?: (++nextLayout).also { added[it] = listOf(page.text, data) }
             }
+            pages.add(mapOf(
+                "id" to id, "offset" to offset, "message" to page.isMsgPage,
+                "first" to page.reading.first, "last" to page.reading.last,
+                "highlight" to page.highlight, "marks" to page.marks,
+                "images" to page.images.map { image ->
+                    visible.getOrPut(image) { imageIds[image] ?: ++nextImage }
+                }
+            ))
         }
         val path = ReadBookConfig.textFont
         if (font != path) {
@@ -302,7 +281,10 @@ class ReaderSurface : ReaderPane("readerSurface") {
         }
         return mapOf(
             "decor" to pageDecor(text, neighbor),
-            "images" to images, "lines" to lines, "x" to text.left, "y" to text.top,
+            "pages" to pages, "x" to text.left, "y" to text.top,
+            "optimize" to AppConfig.optimizeRender, "ink" to AppConfig.isEInkMode,
+            "underline" to (ReadBookConfig.underline && ReadBook.book?.isImage != true),
+            "wordSpacing" to (Build.VERSION.SDK_INT >= 26 && wordSpacingWorking),
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
             "color" to ReadBookConfig.textColor, "accent" to ThemeStore.accentColor,
@@ -310,5 +292,20 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "font" to if (font.isEmpty()) 0 else fontId, "system" to AppConfig.systemTypefaces,
             "halfSpacing" to (Build.VERSION.SDK_INT >= 35)
         )
+    }
+}
+
+@delegate:SuppressLint("NewApi")
+private val wordSpacingWorking by lazy {
+    // issue 3785 3846
+    val paint = Paint()
+    val text = "一二 三"
+    val width1 = paint.measureText(text)
+    try {
+        paint.wordSpacing = 10f
+        val width2 = paint.measureText(text)
+        width2 - width1 == 10f
+    } catch (e: NoSuchMethodError) {
+        false
     }
 }

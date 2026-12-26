@@ -757,26 +757,22 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                     lateinit var decor: View
                     scenario.onActivity { decor = dialog.requireDialog().window!!.decorView }
                     for (layer in listOf(photo, decor)) {
-                        val previous = layer.layerType
+                        // Repeat the same frame with the original layer type and different damage rectangles.
+                        scenario.onActivity { layer.invalidate() }
+                        instrumentation.waitForIdleSync()
+                        SystemClock.sleep(250)
+                        val frame = checkNotNull(automation.takeScreenshot())
                         try {
-                            scenario.onActivity { layer.setLayerType(View.LAYER_TYPE_HARDWARE, null) }
-                            instrumentation.waitForIdleSync()
-                            SystemClock.sleep(250)
-                            val frame = checkNotNull(automation.takeScreenshot())
-                            try {
-                                val pixels = IntArray(area.width() * area.height())
-                                frame.getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
-                                val colors = pixels.toList().groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-                                    .take(10).map { Integer.toHexString(it.key) + "=" + it.value }
-                                instrumentation.sendStatus(2, android.os.Bundle().apply {
-                                    putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,
-                                        "\nzoom layer=${layer.javaClass.simpleName} colors=$colors\n")
-                                })
-                            } finally {
-                                frame.recycle()
-                            }
+                            val pixels = IntArray(area.width() * area.height())
+                            frame.getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
+                            val colors = pixels.toList().groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+                                .take(10).map { Integer.toHexString(it.key) + "=" + it.value }
+                            instrumentation.sendStatus(2, android.os.Bundle().apply {
+                                putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,
+                                    "\nzoom redraw=${layer.javaClass.simpleName} colors=$colors\n")
+                            })
                         } finally {
-                            scenario.onActivity { layer.setLayerType(previous, null) }
+                            frame.recycle()
                         }
                     }
                 }

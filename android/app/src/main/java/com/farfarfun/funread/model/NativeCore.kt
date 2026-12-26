@@ -2,6 +2,7 @@ package com.farfarfun.funread.model
 
 @androidx.annotation.Keep
 internal interface LayoutHost {
+    fun loadImages(sources: Array<String>)
     fun widths(text: String, title: Boolean): FloatArray
     fun lineEnds(text: String, title: Boolean): IntArray?
     fun page(text: String, images: Array<String>, data: IntArray)
@@ -219,10 +220,6 @@ internal object NativeCore {
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
     ): IntArray?
-    external fun lineStyle(
-        optimize: Boolean, overflow: Boolean, textOnly: Boolean, message: Boolean, spacing: Boolean,
-        reading: Boolean, hits: Int, ink: Boolean, normal: Boolean, image: Boolean
-    ): Int
     external fun scriptParts(input: CharArray, foldLongS: Boolean, url: Boolean, skipColon: Boolean): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
@@ -341,8 +338,9 @@ internal object NativeCore {
     external fun prefetchAction(index: Int, count: Int, downloaded: Boolean, failures: Int): Int
     external fun pageLookup(starts: IntArray, pos: Int, direction: Int, lastEnd: Int): Int
     external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
-    external fun messageLine(
-        text: CharArray, widths: FloatArray, origin: Int, width: Int, font: Float
+    external fun messagePage(
+        text: CharArray, widths: FloatArray, lines: IntArray, origin: Int, width: Int, font: Float,
+        top: Int, height: Int, measured: Int
     ): IntArray?
     external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double

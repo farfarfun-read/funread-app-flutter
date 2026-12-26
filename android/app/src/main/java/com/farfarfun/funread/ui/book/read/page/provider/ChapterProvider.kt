@@ -35,9 +35,6 @@ import kotlinx.coroutines.CoroutineScope
  */
 @Suppress("DEPRECATION", "ConstPropertyName")
 object ChapterProvider {
-    //用于图片字的替换
-    const val srcReplaceChar = "▩"
-
     const val indentChar = "　"
 
     @JvmStatic

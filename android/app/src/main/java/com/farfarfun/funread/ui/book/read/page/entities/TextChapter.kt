@@ -213,11 +213,7 @@ data class TextChapter(
     fun clearSearchResult() {
         for (i in pages.indices) {
             val page = pages[i]
-            page.searchResult.forEach {
-                it.selected = false
-                it.isSearchResult = false
-            }
-            page.searchResult.clear()
+            if (page.highlight and 2 != 0) page.clearMarks(true)
         }
     }
 

@@ -1,7 +1,5 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.model.NativeCore
-
 // Integer offsets and exact Float bits share one buffer per paragraph.
 internal class Typography(private val values: IntArray, private var position: Int = 0) {
     val hasRow get() = position < values.size
@@ -18,6 +16,3 @@ internal class Typography(private val values: IntArray, private var position: In
         }
     }
 }
-
-internal fun messageLine(text: String, widths: FloatArray, origin: Int, width: Int, font: Float) =
-    Typography(checkNotNull(NativeCore.messageLine(text.toCharArray(), widths, origin, width, font)))

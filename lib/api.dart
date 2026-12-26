@@ -133,6 +133,11 @@ external int readerTouch(int state, int event, double dx, double dy, int slop, b
 external int horizontalDrag(double sx, double sy, double x, double y, int pointers,
     int threshold, int direction, double last);
 
+@Native<Int32 Function(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool)>(
+  symbol: 'funread_line_style', isLeaf: true)
+external int readerLineStyle(bool optimize, bool overflow, bool textOnly, bool message, bool spacing,
+    bool reading, bool hits, bool ink, bool underline, bool image);
+
 @Native<Bool Function(Float, Float, Int32)>(symbol: 'funread_page_drag', isLeaf: true)
 external bool pageDrag(double x, double y, int threshold);
 

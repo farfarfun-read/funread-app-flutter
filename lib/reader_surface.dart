@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'reader_curl.dart';
+import 'reader_pages.dart';
 import 'reader_input.dart';
 import 'reader_decor.dart';
 
@@ -20,6 +21,7 @@ class ReaderSurface extends StatefulWidget {
 
 class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateMixin {
   static const _channel = MethodChannel('funread/readerSurface');
+  final _pages = ReaderPages();
   Map? _frame;
   int _font = 0;
   String? _family;
@@ -216,6 +218,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       }
       if (call.method != 'frame') return null;
       final data = call.arguments as Map;
+      _pages.update(data);
       if ((data['handles'] as List?)?.isEmpty == true) {
         _drag = null;
         _cursor = null;
@@ -278,11 +281,11 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   Future<(Float32List, Int32List)?>? _cursor;
 
   Future<(Float32List, Int32List)?> _beginCursor(int edge) async {
-    final geometry = await _channel.invokeListMethod('cursorDown');
-    if (geometry == null) return null;
-    return (geometry[0] as Float32List, Int32List.fromList([...(geometry[1] as Int32List), edge]));
+    final state = await _channel.invokeMethod<Int32List>('cursorDown');
+    final frame = _frame;
+    if (state == null || frame == null || !mounted) return null;
+    return (_pages.cursor(frame, state), Int32List.fromList([...state.skip(4), edge]));
   }
-
 
   Widget _handle(List handle, double scale) {
     void finish(PointerEvent event) {
@@ -457,16 +460,11 @@ class ReaderTextPainter extends CustomPainter {
         ..isAntiAlias = data['antiAlias'] == true
         ..filterQuality = FilterQuality.low);
     }
-    for (final line in data['lines'] as List) {
-      final title = line['title'] == true;
+    for (final line in data['lines'] as List<ReaderLine>) {
+      final title = line.title;
       final style = data[title ? 'title' : 'body'];
       final weight = ((style['weight'] as int) ~/ 100 - 1).clamp(0, 8);
-      final top = line['top'] as double;
-      final bottom = line['bottom'] as double;
-      final base = line['base'] as double;
       final shift = data['halfSpacing'] == true ? (style['spacing'] as double) / 2 : 0.0;
-      final runs = line['runs'] as List;
-      final positions = line['positions'] as List;
       ui.Paragraph shape(String text, bool accent, {double? letters, double? words}) {
         final builder = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: TextDirection.ltr))
           ..pushStyle(ui.TextStyle(fontFamily: family, fontSize: style['size'],
@@ -475,31 +473,32 @@ class ReaderTextPainter extends CustomPainter {
           ..addText(text);
         return builder.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
       }
-      final whole = line['text'] as String?;
-      if (whole != null) {
-        final letters = (style['spacing'] as double) + (line['extra'] as double) * (style['size'] as double);
-        final paragraph = shape(whole, line['accent'] == true, letters: letters, words: line['words']);
-        final offset = data['halfSpacing'] == true ? shift : line['offset'] as double;
-        canvas.drawParagraph(paragraph, Offset(line['start'] + offset, base - paragraph.alphabeticBaseline));
+      if (line.whole) {
+        final letters = (style['spacing'] as double) + line.extra * (style['size'] as double);
+        final paragraph = shape(line.text, line.reading, letters: letters, words: line.words);
+        final offset = data['halfSpacing'] == true ? shift : line.offset;
+        canvas.drawParagraph(paragraph, Offset(line.x + offset, line.base - paragraph.alphabeticBaseline));
         paragraph.dispose();
       }
-      for (var i = 0; i < positions.length ~/ 3; i++) {
-        final left = positions[3 * i] as double;
-        final right = positions[3 * i + 1] as double;
-        final flags = (positions[3 * i + 2] as double).toInt();
-        final accent = flags & 2 != 0;
-        final text = whole == null ? runs[i] as String : '';
-        if (text.trim().isNotEmpty) {
-          final glyph = glyphs.putIfAbsent((text, title, accent), () => shape(text, accent));
-          canvas.drawParagraph(glyph, Offset(left + shift, base - glyph.alphabeticBaseline));
+      if (!line.whole || line.hasSelection) {
+        for (var i = 0; i < line.count; i++) {
+          final text = line.whole ? '' : line.word(i);
+          if (text == null) continue;
+          final flags = line.flags(i);
+          final accent = flags & 2 != 0;
+          if (text.trim().isNotEmpty) {
+            final glyph = glyphs.putIfAbsent((text, title, accent), () => shape(text, accent));
+            canvas.drawParagraph(glyph, Offset(line.left(i) + shift, line.base - glyph.alphabeticBaseline));
+          }
+          if (flags & 1 != 0) {
+            canvas.drawRect(Rect.fromLTRB(line.left(i), line.top, line.right(i), line.bottom), selection);
+          }
         }
-        if (flags & 1 != 0) canvas.drawRect(Rect.fromLTRB(left, top, right, bottom), selection);
       }
-      final decoration = line['underline'] as int? ?? 0;
-      if (decoration != 0) {
-        final y = bottom - stroke;
-        underline.strokeWidth = decoration == 2 ? stroke : 0;
-        canvas.drawLine(Offset(line['left'], y), Offset(line['right'], y), underline);
+      if (line.underline != 0 && line.count != 0) {
+        final y = line.bottom - stroke;
+        underline.strokeWidth = line.underline == 2 ? stroke : 0;
+        canvas.drawLine(Offset(line.left(0) + line.indentWidth, y), Offset(line.right(line.count - 1), y), underline);
       }
     }
     canvas.restore();

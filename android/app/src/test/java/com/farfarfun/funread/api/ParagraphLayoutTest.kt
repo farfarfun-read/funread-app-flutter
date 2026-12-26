@@ -93,9 +93,29 @@ class ParagraphLayoutTest {
     @Test
     fun centeredMessageKeepsJoinersAndRejectsShortMetrics() {
         val sizes = widths(phrase)
-        val row = messageLine(phrase, sizes, 11, 186, 14f)
+        fun page(input: FloatArray, end: Int = phrase.length) = NativeCore.messagePage(
+            phrase.toCharArray(), input, intArrayOf(end, 0, 15, 23, end, 23, 38, 46),
+            11, 186, 14f, 4, 123, 46)
+        val row = Typography(checkNotNull(page(sizes)))
+        assertEquals(2, row.int())
+        assertEquals(0, row.int())
+        assertEquals(123f.toBits(), row.int())
+        for (y in listOf(0, 23)) {
+            repeat(2) { assertEquals(0, row.int()) }
+            for (edge in listOf(0, 15, 23)) assertEquals((42.5f + y + edge).toBits(), row.int())
+        }
+        assertEquals(0, row.int())
+        assertEquals(phrase.length, row.int())
+        assertEquals(2, row.int())
         assertLine(row, phrase, sizes, 0, LineAlignment.CENTER, 11, 186, true)
+        assertEquals(phrase.length, row.int())
+        assertEquals(0, row.int())
+        assertEquals(2, row.int())
+        repeat(7) { row.int() }
+        assertEquals(0, row.int())
         assertFalse(row.hasRow)
-        assertNull(NativeCore.messageLine(phrase.toCharArray(), FloatArray(1), 0, 30, 14f))
+        assertNull(page(FloatArray(1)))
+        assertNull(page(sizes, phrase.length - 1))
+        assertNull(page(sizes, phrase.length + 1))
     }
 }

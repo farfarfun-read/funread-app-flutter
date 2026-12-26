@@ -4,8 +4,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.os.Build
-import com.farfarfun.funread.api.Typography
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.LayoutHost
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PageAnim
@@ -20,10 +18,7 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
-import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
-import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import kotlinx.coroutines.CancellationException
@@ -184,6 +179,12 @@ class TextChapterLayout(
         val host = object : LayoutHost {
             private var advances = FloatArray(128)
 
+            var pending: Array<String>? = null
+
+            override fun loadImages(sources: Array<String>) {
+                pending = sources
+            }
+
             override fun widths(text: String, title: Boolean): FloatArray {
                 context.ensureActive()
                 if (advances.size < text.length) advances = FloatArray(text.length)
@@ -201,7 +202,7 @@ class TextChapterLayout(
 
             override fun page(text: String, images: Array<String>, data: IntArray) {
                 context.ensureActive()
-                onPageCompleted(decodePage(text, images.iterator(), data))
+                onPageCompleted(TextPage(text = text).load(data, images.iterator()))
             }
         }
         val contents = bookContent.textList
@@ -222,8 +223,13 @@ class TextChapterLayout(
             check(NativeCore.layoutBlock(id, displayTitle.toCharArray(), null, host))
             for (content in contents) {
                 context.ensureActive()
-                val sizes = if ("<img" in content) imageSizes(content) else null
-                check(NativeCore.layoutBlock(id, content.toCharArray(), sizes, host))
+                check(NativeCore.layoutBlock(id, content.toCharArray(), null, host))
+                host.pending?.let { sources ->
+                    host.pending = null
+                    val sizes = imageSizes(sources)
+                    context.ensureActive()
+                    check(NativeCore.layoutBlock(id, null, sizes, host))
+                }
             }
             context.ensureActive()
             check(NativeCore.layoutBlock(id, null, null, host))
@@ -233,58 +239,17 @@ class TextChapterLayout(
         onCompleted()
     }
 
-    private suspend fun imageSizes(text: String): IntArray? {
-        val tags = AppPattern.images(text).toList()
+    private suspend fun imageSizes(sources: Array<String>): IntArray {
         if (inlineImage) {
-            for (tag in tags) ImageProvider.cacheImage(book, tag.src, ReadBook.bookSource)
-            return null
+            for (src in sources) ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+            return IntArray(0)
         }
-        val sizes = IntArray(tags.size * 2)
-        for ((i, tag) in tags.withIndex()) {
-            val size = ImageProvider.getImageSize(book, tag.src, ReadBook.bookSource)
+        val sizes = IntArray(sources.size * 2)
+        for ((i, src) in sources.withIndex()) {
+            val size = ImageProvider.getImageSize(book, src, ReadBook.bookSource)
             sizes[i * 2] = size.width
             sizes[i * 2 + 1] = size.height
         }
         return sizes
-    }
-
-    // Page header, five vertical/position fields per line, then variable-width column records.
-    private fun decodePage(text: String, images: Iterator<String>, data: IntArray): TextPage {
-        val page = TextPage(text = text, leftLineSize = data[1], height = Float.fromBits(data[2]))
-        val rows = Typography(data, 3 + 5 * data[0])
-        repeat(data[0]) { i ->
-            val at = 3 + 5 * i
-            val offset = rows.int()
-            val start = if (offset < 0) offset.inv() else offset
-            val value = text.substring(start, start + rows.int())
-            val kind = rows.int()
-            val line = TextLine(
-                text = value, chapterPosition = data[at], paragraphNum = data[at + 1],
-                lineTop = Float.fromBits(data[at + 2]), lineBase = Float.fromBits(data[at + 3]),
-                lineBottom = Float.fromBits(data[at + 4]), pagePosition = start, isParagraphEnd = offset < 0,
-                isImage = kind == 8, isTitle = kind and 1 != 0, isLeftLine = kind == 8 || kind and 2 != 0
-            )
-            if (line.isImage) {
-                line.addColumn(ImageColumn(rows.float(), rows.float(), images.next()))
-            } else {
-                line.startX = rows.float()
-                line.indentWidth = rows.float()
-                line.indentSize = rows.float().toInt()
-                line.wordSpacing = rows.float()
-                line.extraLetterSpacing = rows.float()
-                line.extraLetterSpacingOffsetX = rows.float()
-                line.exceed = rows.float() != 0f
-                rows.columns(value, line.indentSize, ChapterProvider.indentChar) { char, left, right ->
-                    if (kind and 4 != 0 && char == ChapterProvider.srcReplaceChar) {
-                        line.addColumn(ImageColumn(left, right, images.next()))
-                    } else {
-                        line.addColumn(TextColumn(left, right, char))
-                    }
-                }
-            }
-            page.addLine(line)
-        }
-        check(!rows.hasRow && !images.hasNext())
-        return page
     }
 }

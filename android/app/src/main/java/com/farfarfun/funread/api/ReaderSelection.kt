@@ -5,7 +5,6 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -17,7 +16,7 @@ internal class ReaderSelection private constructor(
         fun capture(page: TextPage, start: TextPos): ReaderSelection? {
             val book = ReadBook.book ?: return null
             val line = page.lines.getOrNull(start.lineIndex) ?: return null
-            if (start.relativePagePos !in 0..2 || start.columnIndex !in 0..line.columns.size) return null
+            if (start.relativePagePos !in 0..2 || start.columnIndex !in 0..line.columnCount) return null
             val chapter = page.textChapter
             if (page.isMsgPage || chapter.chapter.bookUrl != book.bookUrl ||
                 chapter.getPage(page.index) !== page ||
@@ -51,7 +50,7 @@ internal class ReaderSelection private constructor(
 
 internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> TextPage): String {
     val pages = (start.relativePagePos..end.relativePagePos).map(pageAt)
-    val layout = IntArray(6 + pages.sumOf { page -> 1 + page.lines.sumOf { 1 + it.columns.size } })
+    val layout = IntArray(6 + pages.sumOf { page -> 1 + page.lines.sumOf { 1 + it.columnCount } })
     var i = 0
     for (cursor in listOf(start, end)) {
         layout[i++] = cursor.relativePagePos
@@ -62,9 +61,9 @@ internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> 
     for (page in pages) {
         layout[i++] = page.lines.size
         for (line in page.lines) {
-            layout[i++] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
-            for (column in line.columns) {
-                val value = (column as? TextColumn)?.charData
+            layout[i++] = if (line.isParagraphEnd) line.columnCount.inv() else line.columnCount
+            for (column in 0 until line.columnCount) {
+                val value = line.word(column)
                 layout[i++] = value?.length ?: -1
                 if (value != null) text.append(value)
             }
@@ -74,9 +73,7 @@ internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> 
     return checkNotNull(NativeCore.selectedText(layout, units)).concatToString()
 }
 
-internal inline fun TextPage.visitSelection(
-    pageIndex: Int, start: TextPos, end: TextPos, visit: (TextColumn, Int) -> Unit
-) {
+internal fun TextPage.setSelection(pageIndex: Int, start: TextPos, end: TextPos, search: Boolean) {
     val input = IntArray(7 + lines.size)
     input[0] = pageIndex
     input[1] = start.relativePagePos
@@ -86,14 +83,8 @@ internal inline fun TextPage.visitSelection(
     input[5] = end.lineIndex
     input[6] = end.columnIndex
     lines.forEachIndexed { i, line ->
-        input[i + 7] = if (line.isParagraphEnd) line.columns.size.inv() else line.columns.size
+        input[i + 7] = if (line.isParagraphEnd) line.columnCount.inv() else line.columnCount
     }
-    val actions = PageSelection.selectionActions(input)
-    var offset = 0
-    for (line in lines) {
-        for ((index, column) in line.columns.withIndex()) {
-            if (column is TextColumn) visit(column, actions[offset + index].toInt())
-        }
-        offset += line.columns.size
-    }
+    marks = PageSelection.selectionActions(input)
+    highlight = if (search) 3 else 1
 }

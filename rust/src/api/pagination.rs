@@ -6,6 +6,7 @@ use super::{
 };
 
 pub(crate) trait Host {
+    fn load_images(&mut self, sources: Vec<Vec<u16>>) -> Option<()>;
     fn measure(&mut self, text: &[u16], title: bool) -> Option<(Vec<f32>, Option<Vec<i32>>)>;
     fn publish(&mut self, text: Vec<u16>, images: Vec<Vec<u16>>, data: &[i32]) -> Option<()>;
 }
@@ -50,6 +51,41 @@ fn number(x: i32) -> f32 {
     f32::from_bits(x as u32)
 }
 
+// System line ends and metrics use the same packed page format as chapter text.
+pub(crate) fn message_page(
+    text: &[u16],
+    widths: &[f32],
+    lines: &[i32],
+    frame: &Frame,
+    height: i32,
+    measured: i32,
+) -> Option<Vec<i32>> {
+    let (lines, tail) = lines.as_chunks::<4>();
+    if !tail.is_empty() || widths.len() != text.len() || frame.width <= 0 {
+        return None;
+    }
+    let y = frame.padding_top as f32 + (height.checked_sub(measured)? as f32 / 2.0).max(0.0);
+    let mut data = vec![i32::try_from(lines.len()).ok()?, 0, bits(height as f32)];
+    for &[_, top, base, bottom] in lines {
+        data.extend([
+            0,
+            0,
+            bits(y + top as f32),
+            bits(y + base as f32),
+            bits(y + bottom as f32),
+        ]);
+    }
+    let mut start = 0;
+    for &[end, ..] in lines {
+        let stop = usize::try_from(end).ok()?;
+        let line = text.get(start..stop)?;
+        data.extend([start as i32, line.len() as i32, LEFT]);
+        paragraph::append_line(&mut data, line, &widths[start..stop], false, 2, frame)?;
+        start = stop;
+    }
+    (start == text.len()).then_some(data)
+}
+
 // A single unfinished page is retained between paragraphs, including across image loads.
 #[derive(Default)]
 struct Page {
@@ -91,12 +127,18 @@ const LEFT: i32 = 2;
 const INLINE: i32 = 4;
 const IMAGE: i32 = 8;
 
+enum Block {
+    Inline(Vec<u16>, Vec<Vec<u16>>),
+    Body(Vec<u16>, Vec<i32>),
+}
+
 pub(crate) struct Pager {
     style: Style,
     page: Page,
     previous: Option<[i32; 3]>,
     y: f32,
     pending_break: bool,
+    pending: Option<Block>,
     started: bool,
     done: bool,
 }
@@ -110,6 +152,7 @@ impl Pager {
             previous: None,
             y: 0.0,
             pending_break: false,
+            pending: None,
             started: false,
             done: false,
         }
@@ -264,21 +307,26 @@ impl Pager {
             if row[8] != 0 {
                 kind |= LEFT;
             }
+            self.page
+                .add(line, kind, [row[5], row[6], row[7]], geometry)?;
             if !images.as_slice().is_empty() {
-                kind |= INLINE;
+                // Complement just the image cluster ends. Clients can advance without rescanning text.
+                let last = self.page.last;
+                let row = &mut self.page.rows[last..];
                 let mut offset = 0;
-                for (i, col) in geometry[8..].as_chunks::<3>().0.iter().enumerate() {
+                for (i, col) in row[11..].as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let end = col[0] as usize;
                     if i >= number(geometry[2]) as usize
                         && line.get(offset..end) == Some(&['▩' as u16][..])
                     {
                         self.page.images.push(images.next()?);
+                        col[0] = !col[0];
+                        kind |= INLINE;
                     }
                     offset = end;
                 }
+                row[2] = kind;
             }
-            self.page
-                .add(line, kind, [row[5], row[6], row[7]], geometry)?;
             self.style.frame.lines += 1;
             self.y = number(row[3]);
             self.page.height = self.page.height.max(self.y);
@@ -293,10 +341,17 @@ impl Pager {
     pub fn feed(
         &mut self,
         input: Option<Vec<u16>>,
-        sizes: &[i32],
+        sizes: Option<&[i32]>,
         host: &mut impl Host,
     ) -> Option<()> {
-        if self.done {
+        if self.done || (input.is_some() && sizes.is_some()) {
+            return None;
+        }
+        if let Some(sizes) = sizes {
+            let block = self.pending.take()?;
+            return self.layout_block(block, sizes, host);
+        }
+        if self.pending.is_some() {
             return None;
         }
         if !self.started {
@@ -337,36 +392,66 @@ impl Pager {
             }
             return Some(());
         };
-        if self.style.inline {
+        let (block, sources) = if self.style.inline {
             let mut parts = inline_paragraph(text).into_iter();
-            self.text(&parts.next()?, false, true, parts.collect(), host)?;
+            let line = parts.next()?;
+            let sources: Vec<_> = parts.collect();
+            (Block::Inline(line, sources.clone()), sources)
         } else {
             let parts = body_parts(&text, self.style.single, self.pending_break);
-            self.pending_break = parts[0] != 0;
-            let (sizes, tail) = sizes.as_chunks::<2>();
-            if !tail.is_empty()
-                || parts[1..]
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .filter(|p| p[0] == 1)
-                    .count()
-                    != sizes.len()
-            {
-                return None;
+            let sources = parts[1..]
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|p| p[0] == 1)
+                .map(|p| text[p[1] as usize..p[2] as usize].to_vec())
+                .collect();
+            (Block::Body(text, parts), sources)
+        };
+        if sources.is_empty() {
+            return self.layout_block(block, &[], host);
+        }
+        // The host may suspend while loading images. Never retain a JNI reference or lock here.
+        host.load_images(sources)?;
+        self.pending = Some(block);
+        Some(())
+    }
+
+    fn layout_block(&mut self, block: Block, sizes: &[i32], host: &mut impl Host) -> Option<()> {
+        match block {
+            Block::Inline(line, images) => {
+                if !sizes.is_empty() {
+                    return None;
+                }
+                self.text(&line, false, true, images, host)?;
             }
-            let mut sizes = sizes.iter();
-            for &[kind, start, end] in parts[1..].as_chunks::<3>().0 {
-                let part = &text[start as usize..end as usize];
-                match kind {
-                    0 if self.style.review && end as usize == text.len() => {
-                        let mut marked = part.to_vec();
-                        marked.push('▨' as u16);
-                        self.text(&marked, false, start == 0, vec![], host)?;
+            Block::Body(text, parts) => {
+                self.pending_break = parts[0] != 0;
+                let (sizes, tail) = sizes.as_chunks::<2>();
+                if !tail.is_empty()
+                    || parts[1..]
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .filter(|p| p[0] == 1)
+                        .count()
+                        != sizes.len()
+                {
+                    return None;
+                }
+                let mut sizes = sizes.iter();
+                for &[kind, start, end] in parts[1..].as_chunks::<3>().0 {
+                    let part = &text[start as usize..end as usize];
+                    match kind {
+                        0 if self.style.review && end as usize == text.len() => {
+                            let mut marked = part.to_vec();
+                            marked.push('▨' as u16);
+                            self.text(&marked, false, start == 0, vec![], host)?;
+                        }
+                        0 => self.text(part, false, start == 0, vec![], host)?,
+                        1 => self.image(part, *sizes.next()?, host)?,
+                        _ => self.page_break(-1.0, host)?,
                     }
-                    0 => self.text(part, false, start == 0, vec![], host)?,
-                    1 => self.image(part, *sizes.next()?, host)?,
-                    _ => self.page_break(-1.0, host)?,
                 }
             }
         }
@@ -385,6 +470,10 @@ mod tests {
     }
 
     impl Host for Capture {
+        fn load_images(&mut self, _: Vec<Vec<u16>>) -> Option<()> {
+            panic!("unexpected image load")
+        }
+
         fn measure(&mut self, text: &[u16], _: bool) -> Option<(Vec<f32>, Option<Vec<i32>>)> {
             Some((vec![10.0; text.len()], None))
         }
@@ -443,12 +532,12 @@ mod tests {
             let text = "甲乙丙丁戊己庚辛壬癸".repeat(25);
             for input in ["hidden", &text, "末"] {
                 layout
-                    .feed(Some(input.encode_utf16().collect()), &[], &mut output)
+                    .feed(Some(input.encode_utf16().collect()), None, &mut output)
                     .unwrap();
             }
             assert!(output.pages.len() > 10);
-            layout.feed(None, &[], &mut output).unwrap();
-            assert!(layout.feed(None, &[], &mut output).is_none());
+            layout.feed(None, None, &mut output).unwrap();
+            assert!(layout.feed(None, None, &mut output).is_none());
             let mut joined = String::new();
             for (s, data) in output.pages {
                 let position = joined.encode_utf16().count();

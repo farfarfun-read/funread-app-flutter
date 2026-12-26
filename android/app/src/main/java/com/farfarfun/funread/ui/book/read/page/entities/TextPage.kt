@@ -5,13 +5,12 @@ import android.text.Layout
 import android.text.StaticLayout
 import androidx.annotation.Keep
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.messageLine
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import java.text.DecimalFormat
 import kotlin.math.min
@@ -34,26 +33,29 @@ data class TextPage(
 
     companion object {
         val readProgressFormatter = DecimalFormat("0.0%")
-        val emptyTextPage = TextPage()
     }
 
     val lines: List<TextLine> get() = textLines
     val lineSize: Int get() = textLines.size
     val charSize: Int get() = text.length.coerceAtLeast(1)
     val chapterPosition: Int get() = textLines.first().chapterPosition
-    val searchResult = hashSetOf<TextColumn>()
+    internal var layout = IntArray(0)
+        private set
+    internal val images = arrayListOf<PageImage>()
+    internal var reading = IntRange.EMPTY
+        private set
+    internal var marks: ByteArray? = null
+    internal var highlight = 0
     var isMsgPage: Boolean = false
     var doublePage = false
     var paddingTop = ChapterProvider.paddingTop
     var isCompleted = false
-    var hasReadAloudSpan = false
 
     @JvmField
     var textChapter = emptyTextChapter
     val pageSize get() = textChapter.pageSize
 
     fun addLine(line: TextLine) {
-        line.textPage = this
         textLines.add(line)
     }
 
@@ -63,72 +65,70 @@ data class TextPage(
         }
     }
 
-    /**
-     * 计算文字位置,只用作单页面内容
-     */
+    internal fun load(data: IntArray, sources: Iterator<String>): TextPage {
+        layout = data
+        leftLineSize = data[1]
+        height = Float.fromBits(data[2])
+        var row = 3 + 5 * data[0]
+        var column = 0
+        repeat(data[0]) { index ->
+            val line = TextLine(this, index, row, column, images.size)
+            line.loadImages(sources)
+            addLine(line)
+            row = line.nextRow
+            column += line.columnCount
+        }
+        check(row == data.size && !sources.hasNext())
+        return this
+    }
+
     @Suppress("DEPRECATION")
     fun format(): TextPage {
         if (textLines.isEmpty()) isMsgPage = true
-        if (isMsgPage && ChapterProvider.viewWidth > 0) {
-            textLines.clear()
-            val visibleWidth = ChapterProvider.visibleRight - ChapterProvider.paddingLeft
-            if (visibleWidth <= 0) return this
-            val paint = ChapterProvider.contentPaint
-            val layout = StaticLayout(
-                text, paint, visibleWidth,
-                Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false
-            )
-            var y = (ChapterProvider.visibleHeight - layout.height) / 2f
-            if (y < 0) y = 0f
-            for (lineIndex in 0 until layout.lineCount) {
-                val textLine = TextLine()
-                textLine.lineTop = ChapterProvider.paddingTop + y + layout.getLineTop(lineIndex)
-                textLine.lineBase =
-                    ChapterProvider.paddingTop + y + layout.getLineBaseline(lineIndex)
-                textLine.lineBottom =
-                    ChapterProvider.paddingTop + y + layout.getLineBottom(lineIndex)
-                val value = text.substring(layout.getLineStart(lineIndex), layout.getLineEnd(lineIndex))
-                textLine.text = value
-                if (value.isNotEmpty()) {
-                    val advances = FloatArray(value.length)
-                    paint.getTextWidthsCompat(value, advances)
-                    val row = messageLine(value, advances, ChapterProvider.paddingLeft, visibleWidth, paint.textSize)
-                    textLine.startX = row.float()
-                    repeat(6) { row.int() }
-                    row.columns(value, 0, "") { word, left, right ->
-                        textLine.addColumn(TextColumn(left, right, word))
-                    }
-                }
-                addLine(textLine)
-            }
-            height = ChapterProvider.visibleHeight.toFloat()
-            isCompleted = true
-        }
-        return this
-    }
-
-    /**
-     * 移除朗读标志
-     */
-    fun removePageAloudSpan(): TextPage {
-        if (!hasReadAloudSpan) {
-            return this
-        }
-        hasReadAloudSpan = false
-        for (i in textLines.indices) {
-            textLines[i].isReadAloud = false
-        }
-        return this
-    }
-
-    /**
-     * 更新朗读标志
-     * @param aloudSpanStart 朗读文字开始位置
-     */
-    fun upPageAloudSpan(aloudSpanStart: Int) {
+        if (!isMsgPage || ChapterProvider.viewWidth <= 0) return this
+        textLines.clear()
+        layout = IntArray(0)
+        clearMarks(true)
         removePageAloudSpan()
+        val width = ChapterProvider.visibleRight - ChapterProvider.paddingLeft
+        if (width <= 0) return this
+        val paint = ChapterProvider.contentPaint
+        val lines = StaticLayout(text, paint, width, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+        val advances = FloatArray(text.length)
+        val bounds = IntArray(lines.lineCount * 4)
+        for (i in 0 until lines.lineCount) {
+            val start = lines.getLineStart(i)
+            val end = lines.getLineEnd(i)
+            bounds[i * 4] = end
+            bounds[i * 4 + 1] = lines.getLineTop(i)
+            bounds[i * 4 + 2] = lines.getLineBaseline(i)
+            bounds[i * 4 + 3] = lines.getLineBottom(i)
+            if (start < end) {
+                val span = FloatArray(end - start)
+                paint.getTextWidthsCompat(text.substring(start, end), span)
+                span.copyInto(advances, start)
+            }
+        }
+        val data = checkNotNull(NativeCore.messagePage(text.toCharArray(), advances, bounds,
+            ChapterProvider.paddingLeft, width, paint.textSize, ChapterProvider.paddingTop,
+            ChapterProvider.visibleHeight, lines.height))
+        isCompleted = true
+        return load(data, emptyList<String>().iterator())
+    }
+
+    fun removePageAloudSpan(): TextPage {
+        reading = IntRange.EMPTY
+        return this
+    }
+
+    fun upPageAloudSpan(aloudSpanStart: Int) {
         val (start, end) = aloudSpan(IntArray(lineSize, ::encodedLineLength), aloudSpanStart)
-        for (i in start until end) textLines[i].isReadAloud = true
+        reading = start until end
+    }
+
+    internal fun clearMarks(clearSearch: Boolean) {
+        highlight = if (clearSearch) 0 else highlight and 2
+        if (highlight == 0) marks = null
     }
 
     /**
@@ -150,11 +150,11 @@ data class TextPage(
      */
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
         val maxIndex = min(lineIndex, lineSize - 1)
-        val columns = textLines[maxIndex].columns
-        if (columnIndex > columns.size) throw IndexOutOfBoundsException("column $columnIndex")
+        val line = textLines[maxIndex]
+        if (columnIndex > line.columnCount) throw IndexOutOfBoundsException("column $columnIndex")
         val parts = IntArray(maxIndex + columnIndex.coerceAtLeast(0)) { i ->
             if (i < maxIndex) encodedLineLength(i)
-            else (columns[i - maxIndex] as? TextColumn)?.charData?.length ?: 0
+            else line.word(i - maxIndex)?.length ?: 0
         }
         return columnPosition(parts)
     }

@@ -52,7 +52,7 @@ pub(crate) fn open_chapter(pager: crate::api::pagination::Pager) -> Option<i64> 
 pub(crate) fn layout_block(
     id: i64,
     input: Option<Vec<u16>>,
-    sizes: &[i32],
+    sizes: Option<&[i32]>,
     host: &mut impl crate::api::pagination::Host,
 ) -> Option<()> {
     let handle = session(id)?;

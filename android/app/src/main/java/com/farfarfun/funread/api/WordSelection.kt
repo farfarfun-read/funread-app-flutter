@@ -2,7 +2,6 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.model.NativeCore
 import java.text.BreakIterator
 
@@ -13,13 +12,13 @@ internal fun wordSelection(page: TextPage, textPos: TextPos, boundary: BreakIter
         val last = rest.indexOfFirst { it.isParagraphEnd }
         if (last < 0) rest else rest.subList(0, last + 1)
     }
-    val columns = IntArray(lines.sumOf { it.columns.size + 1 })
+    val columns = IntArray(lines.sumOf { it.columnCount + 1 })
     var index = 0
     boundary.setText(buildString {
         for (line in lines) {
             append(line.text)
-            for (column in line.columns) {
-                columns[index++] = (column as? TextColumn)?.charData?.length ?: 1
+            for (i in 0 until line.columnCount) {
+                columns[index++] = line.word(i)?.length ?: 1
             }
             columns[index++] = -1
         }

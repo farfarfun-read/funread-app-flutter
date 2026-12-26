@@ -75,7 +75,7 @@ import com.farfarfun.funread.ui.book.read.ReadBookViewModel
 import com.farfarfun.funread.ui.book.searchContent.SearchResult
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
+import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudDialog
@@ -132,6 +132,7 @@ class UpgradeParityTest {
         val scanRow = when (name) {
             "auto", "playback", "audio" -> 548
             "edit", "edited" -> 106
+            "backupSettings" -> 52
             "bookGroups" -> 98
             "tocPicker" -> 130 // Picker toolbar, between the first rule and its example underneath.
             "speechEngines" -> 202
@@ -142,12 +143,12 @@ class UpgradeParityTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
                 val y = bitmap.height * scanRow / 640
-                val ready = if (name == "tocPicker" || name == "bookGroups") {
+                val ready = if (name == "tocPicker" || name == "bookGroups" || name == "backupSettings") {
                     // Wait for the dialog title to reach the compositor.
                     val left = bitmap.width * 48 / 320
                     val right = bitmap.width * 186 / 320
                     val background = bitmap.getPixel(bitmap.width * 42 / 320, y)
-                    if (name == "bookGroups") {
+                    if (name != "tocPicker") {
                         // Shelf rows can also have text here, but only the dialog has light text on a dark bar.
                         android.graphics.Color.red(background) < 128 && (left until right).any {
                             android.graphics.Color.red(bitmap.getPixel(it, y)) > 200
@@ -1010,15 +1011,40 @@ class UpgradeParityTest {
         TextFile.clear()
     }
 
+    private class Column(val start: Float, val end: Float, val text: String?, val selected: () -> Boolean)
+
+    private fun columns(page: TextPage, row: Int): List<Column> {
+        val line = page.lines[row]
+        if (phase == "upgrade") {
+            return List(line.columnCount) { i ->
+                Column(line.left(i), line.right(i), line.word(i)) {
+                    page.highlight and 1 != 0 && (page.marks?.get(line.firstColumn + i)?.toInt() ?: 0) and 1 != 0
+                }
+            }
+        }
+        // Only the original APK has the per-glyph Android objects.
+        val list = line.javaClass.getMethod("getColumns").invoke(line) as List<*>
+        return list.map { item ->
+            val column = checkNotNull(item)
+            val type = column.javaClass
+            val text = type.methods.firstOrNull { it.name == "getCharData" }?.invoke(column) as String?
+            Column(type.getMethod("getStart").invoke(column) as Float,
+                type.getMethod("getEnd").invoke(column) as Float, text) {
+                type.getMethod("getSelected").invoke(column) as Boolean
+            }
+        }
+    }
+
     private fun selectionReport(view: ReadView) = buildString {
         val page = view.curPage
         val lines = page.textPage.lines
-        val row = lines.indices.first { i ->
-            i < lines.lastIndex && lines[i].columns.any { it is TextColumn && "😀" in it.charData }
+        val rows = lines.indices.map { columns(page.textPage, it) }
+        val row = rows.indices.first { i ->
+            i < rows.lastIndex && rows[i].any { "😀" in it.text.orEmpty() }
         }
-        val columns = lines[row].columns
-        val next = lines[row + 1].columns
-        val text = lines.flatMap { it.columns }.filterIsInstance<TextColumn>()
+        val columns = rows[row]
+        val next = rows[row + 1]
+        val text = rows.flatten().filter { it.text != null }
         appendLine("page ${page.textPage.index} row $row")
         try {
             val y = page.headerHeight + (lines[row].lineTop + lines[row].lineBottom) / 2
@@ -1042,7 +1068,7 @@ class UpgradeParityTest {
                 val mark = checkNotNull(page.createBookmark())
                 assertEquals(page.selectedText, mark.bookText)
                 appendLine("$start:$first-$end:$last ${mark.chapterIndex}:${mark.chapterPos} ${mark.chapterName}")
-                appendLine(text.indices.filter { text[it].selected })
+                appendLine(text.indices.filter { text[it].selected() })
                 appendLine(page.selectedText.map { it.code })
             }
             select(row, 0, row, columns.lastIndex)
@@ -1054,7 +1080,7 @@ class UpgradeParityTest {
         } finally {
             page.cancelSelect()
         }
-        check(text.none { it.selected })
+        check(text.none { it.selected() })
     }
 
     private fun speechSettings(scenario: ActivityScenario<ReadBookActivity>) {
@@ -1435,8 +1461,9 @@ class UpgradeParityTest {
                         appendLine("line ${line.paragraphNum} ${line.chapterPosition} ${line.pagePosition} " +
                             "${line.lineTop} ${line.lineBase} ${line.lineBottom} ${line.indentWidth} " +
                             "${line.wordSpacing} ${line.extraLetterSpacing} ${line.extraLetterSpacingOffsetX}")
-                        appendLine(line.columns.joinToString(" ") { "${it.start.toRawBits()}:${it.end.toRawBits()}" })
-                        appendLine((-1..line.columns.size).joinToString(" ") { page.getPosByLineColumn(row, it).toString() })
+                        val cells = columns(page, row)
+                        appendLine(cells.joinToString(" ") { "${it.start.toRawBits()}:${it.end.toRawBits()}" })
+                        appendLine((-1..cells.size).joinToString(" ") { page.getPosByLineColumn(row, it).toString() })
                     }
                     for (position in listOf(page.chapterPosition - 1, page.chapterPosition,
                         page.chapterPosition + 1, page.chapterPosition + page.charSize)) {

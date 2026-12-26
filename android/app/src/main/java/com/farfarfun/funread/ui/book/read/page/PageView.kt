@@ -18,7 +18,7 @@ import com.farfarfun.funread.api.ReaderSelection
 import com.farfarfun.funread.api.pageTips
 import com.farfarfun.funread.api.scrollStep
 import com.farfarfun.funread.api.extractSelectedText
-import com.farfarfun.funread.api.visitSelection
+import com.farfarfun.funread.api.setSelection
 import com.farfarfun.funread.constant.AppConst.timeFormat
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
@@ -30,9 +30,6 @@ import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
-import com.farfarfun.funread.ui.book.read.page.entities.column.BaseColumn
-import com.farfarfun.funread.ui.book.read.page.entities.column.ImageColumn
-import com.farfarfun.funread.ui.book.read.page.entities.column.TextColumn
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
@@ -278,15 +275,9 @@ class PageView(context: Context) : View(context) {
         y: Float,
         select: (textPos: TextPos) -> Unit,
     ) {
-        touch(x, y - headerHeight) { textPos, column ->
-            when (column) {
-                is ImageColumn -> callBack.onImageLongPress(x, y - headerHeight, column.src)
-                is TextColumn -> {
-                    if (!selectAble) return@touch
-                    column.selected = true
-                    select(textPos)
-                }
-            }
+        touch(x, y - headerHeight) { textPos, image ->
+            if (image != null) callBack.onImageLongPress(x, y - headerHeight, image)
+            else if (selectAble) select(textPos)
         }
     }
 
@@ -298,8 +289,8 @@ class PageView(context: Context) : View(context) {
         if (!AppConfig.previewImageByClick) return false
         var handled = false
         touch(x, y - headerHeight) { _, column ->
-            if (column is ImageColumn) {
-                activity?.showDialogFragment(PhotoDialog(column.src))
+            if (column != null) {
+                activity?.showDialogFragment(PhotoDialog(column))
                 handled = true
             }
         }
@@ -315,40 +306,15 @@ class PageView(context: Context) : View(context) {
         select: (textPos: TextPos) -> Unit,
     ) {
         touch(x, y - headerHeight, drag = true) { textPos, column ->
-            if (column is TextColumn) {
-                column.selected = true
-                select(textPos)
-            }
+            if (column == null) select(textPos)
         }
     }
 
-    // Freeze the geometry once per drag. Flutter sends back only a changed text range.
-    internal fun cursorGeometry(): List<Any> {
-        val bounds = ArrayList<Float>()
-        bounds.add(if (textPage.doublePage) (width / 2).toFloat() else -1f)
-        bounds.add(headerHeight.toFloat())
-        bounds.add(cursorWidth.toFloat())
-        for (pos in 0..2) {
-            val offset = relativeOffset(pos)
-            if (pos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) break
-            relativePage(pos).lines.forEachIndexed { row, line ->
-                bounds.add(pos.toFloat())
-                bounds.add(row.toFloat())
-                bounds.add(line.lineTop + offset)
-                bounds.add(line.lineBottom + offset)
-                bounds.add(if (line.isLeftLine) 1f else 0f)
-                bounds.add(line.columns.size.toFloat())
-                line.columns.forEach {
-                    bounds.add(it.start)
-                    bounds.add(it.end)
-                }
-            }
-        }
-        return listOf(bounds.toFloatArray(), intArrayOf(
-            selectStart.relativePagePos, selectStart.lineIndex, selectStart.columnIndex,
-            selectEnd.relativePagePos, selectEnd.lineIndex, selectEnd.columnIndex
-        ))
-    }
+    internal fun cursorState() = intArrayOf(
+        if (textPage.doublePage) width / 2 else -1, headerHeight, cursorWidth, ChapterProvider.visibleHeight,
+        selectStart.relativePagePos, selectStart.lineIndex, selectStart.columnIndex,
+        selectEnd.relativePagePos, selectEnd.lineIndex, selectEnd.columnIndex
+    )
 
     internal fun setRange(range: IntArray) {
         if (range.size != 7) return
@@ -356,17 +322,17 @@ class PageView(context: Context) : View(context) {
             val page = range[index]
             if (page !in 0..2 || (page > 0 && !callBack.isScroll)) return
             val line = relativePage(page).lines.getOrNull(range[index + 1]) ?: return
-            if (line.columns.isEmpty() || range[index + 2] !in -1..line.columns.size) return
+            if (line.columnCount == 0 || range[index + 2] !in -1..line.columnCount) return
         }
         selectStartMoveIndex(range[0], range[1], range[2])
         selectEndMoveIndex(range[3], range[4], range[5])
     }
 
     private fun TextLine.hitColumn(x: Float, drag: Boolean): Int {
-        val bounds = FloatArray(columns.size * 2)
-        columns.forEachIndexed { i, column ->
-            bounds[i * 2] = column.start
-            bounds[i * 2 + 1] = column.end
+        val bounds = FloatArray(columnCount * 2)
+        for (i in 0 until columnCount) {
+            bounds[i * 2] = left(i)
+            bounds[i * 2 + 1] = right(i)
         }
         return PageSelection.hitColumn(bounds, x, drag)
     }
@@ -388,7 +354,7 @@ class PageView(context: Context) : View(context) {
         x: Float,
         y: Float,
         drag: Boolean = false,
-        touched: (TextPos, BaseColumn) -> Unit
+        touched: (TextPos, String?) -> Unit
     ) {
         if (!drag && !visibleRect.contains(x, y)) return
         for (relativePos in 0..2) {
@@ -398,11 +364,11 @@ class PageView(context: Context) : View(context) {
             val row = page.hitLine(x, y, offset, drag)
             if (row < 0) continue
             val line = page.getLine(row)
-            if (line.columns.isEmpty()) return
+            if (line.columnCount == 0) return
             val index = line.hitColumn(x, drag)
             if (index < 0 && !drag) return
             // Keep out-of-range cursor positions while delivering an actual edge column.
-            val column = line.columns[index.coerceIn(0, line.columns.lastIndex)]
+            val column = line.image(index.coerceIn(0, line.columnCount - 1))
             touched(TextPos(relativePos, row, index), column)
             return
         }
@@ -424,10 +390,7 @@ class PageView(context: Context) : View(context) {
             val flags = PageSelection.visibleLines(bounds, offset, ChapterProvider.paddingTop, ChapterProvider.visibleBottom)
             lines.forEachIndexed { i, line ->
                 if (flags[i].toInt() != 0) {
-                    visit(page.chapterIndex, line.copy().apply {
-                        lineTop += offset
-                        lineBottom += offset
-                    })
+                    visit(page.chapterIndex, line.shifted(offset))
                 }
             }
         }
@@ -456,9 +419,9 @@ class PageView(context: Context) : View(context) {
         selectStart.lineIndex = lineIndex
         selectStart.columnIndex = max(0, charIndex)
         val textLine = relativePage(relativePagePos).getLine(lineIndex)
-        val textColumn = textLine.getColumn(charIndex)
+        val column = if (charIndex in 0 until textLine.columnCount) charIndex else textLine.columnCount - 1
         upSelectedStart(
-            if (charIndex < textLine.columns.size) textColumn.start else textColumn.end,
+            if (charIndex < textLine.columnCount) textLine.left(column) else textLine.right(column),
             textLine.lineBottom + relativeOffset(relativePagePos),
             textLine.lineTop + relativeOffset(relativePagePos)
         )
@@ -480,10 +443,10 @@ class PageView(context: Context) : View(context) {
         selectEnd.relativePagePos = relativePage
         selectEnd.lineIndex = lineIndex
         val textLine = relativePage(relativePage).getLine(lineIndex)
-        selectEnd.columnIndex = min(charIndex, textLine.columns.lastIndex)
-        val textColumn = textLine.getColumn(charIndex)
+        selectEnd.columnIndex = min(charIndex, textLine.columnCount - 1)
+        val column = if (charIndex in 0 until textLine.columnCount) charIndex else textLine.columnCount - 1
         upSelectedEnd(
-            if (charIndex > -1) textColumn.end else textColumn.start,
+            if (charIndex > -1) textLine.right(column) else textLine.left(column),
             textLine.lineBottom + relativeOffset(relativePage)
         )
         upSelectChars()
@@ -497,12 +460,7 @@ class PageView(context: Context) : View(context) {
         if (!selectStart.isSelected() && !selectEnd.isSelected()) return
         val last = if (callBack.isScroll) 2 else 0
         for (relativePos in 0..last) {
-            val page = relativePage(relativePos)
-            page.visitSelection(relativePos, selectStart, selectEnd) { column, action ->
-                column.selected = action and 1 != 0
-                column.isSearchResult = column.selected && callBack.isSelectingSearchResult
-                if (column.isSearchResult) page.searchResult.add(column)
-            }
+            relativePage(relativePos).setSelection(relativePos, selectStart, selectEnd, callBack.isSelectingSearchResult)
         }
         postInvalidate()
     }
@@ -519,18 +477,7 @@ class PageView(context: Context) : View(context) {
     fun cancelSelect(clearSearchResult: Boolean = false) {
         val last = if (callBack.isScroll) 2 else 0
         for (relativePos in 0..last) {
-            val textPage = relativePage(relativePos)
-            textPage.lines.forEach { textLine ->
-                textLine.columns.forEach {
-                    if (it is TextColumn) {
-                        it.selected = false
-                        if (clearSearchResult) {
-                            it.isSearchResult = false
-                            textPage.searchResult.remove(it)
-                        }
-                    }
-                }
-            }
+            relativePage(relativePos).clearMarks(clearSearchResult)
         }
         startHandle = null
         endHandle = null

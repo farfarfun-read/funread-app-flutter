@@ -1,7 +1,9 @@
 use crate::api::page_motion;
 use crate::api::pages;
 use crate::api::pagination::{Font, Host, Pager, Style};
-use crate::api::paragraph::{self, Frame};
+#[cfg(not(target_os = "android"))]
+use crate::api::paragraph;
+use crate::api::paragraph::Frame;
 use crate::api::reader_settings;
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
 #[cfg(not(target_os = "android"))]
@@ -14,28 +16,26 @@ use jni::sys::{jboolean, jfloat, jint, jintArray, jlong, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lineStyle(
-    _env: JNIEnv,
-    _object: JObject,
-    optimize: jboolean,
-    overflow: jboolean,
-    text_only: jboolean,
-    message: jboolean,
-    spacing: jboolean,
-    reading: jboolean,
-    hits: jint,
-    ink: jboolean,
-    normal: jboolean,
-    image: jboolean,
-) -> jint {
+pub extern "C" fn funread_line_style(
+    optimize: bool,
+    overflow: bool,
+    text_only: bool,
+    message: bool,
+    spacing: bool,
+    reading: bool,
+    hits: bool,
+    ink: bool,
+    normal: bool,
+    image: bool,
+) -> i32 {
     crate::api::typography::line_style(
-        optimize != 0,
-        overflow != 0,
-        text_only != 0,
-        message != 0,
-        spacing != 0,
-        (reading != 0, hits),
-        (ink != 0, normal != 0, image != 0),
+        optimize,
+        overflow,
+        text_only,
+        message,
+        spacing,
+        (reading, i32::from(hits)),
+        (ink, normal, image),
     )
 }
 
@@ -739,6 +739,19 @@ struct AndroidLayout<'a, 'b> {
 }
 
 impl Host for AndroidLayout<'_, '_> {
+    fn load_images(&mut self, sources: Vec<Vec<u16>>) -> Option<()> {
+        let array = crate::html::strings(&mut self.env, sources)?;
+        self.env
+            .call_method(
+                &self.host,
+                "loadImages",
+                "([Ljava/lang/String;)V",
+                &[JValue::Object(&array)],
+            )
+            .ok()?;
+        Some(())
+    }
+
     fn measure(&mut self, text: &[u16], title: bool) -> Option<(Vec<f32>, Option<Vec<i32>>)> {
         let env = &mut self.env;
         let value = crate::java_text(env, text)?;
@@ -897,11 +910,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_layoutBlock(
             Some(crate::content::read(&env, &text)?)
         };
         let sizes = if sizes.is_null() {
-            Vec::new()
+            None
         } else {
-            crate::ints(&env, &sizes)?
+            Some(crate::ints(&env, &sizes)?)
         };
-        crate::document::layout_block(id, text, &sizes, &mut AndroidLayout { env, host })
+        crate::document::layout_block(id, text, sizes.as_deref(), &mut AndroidLayout { env, host })
     })();
     result.is_some().into()
 }
@@ -1005,14 +1018,18 @@ pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_measureParagr
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messageLine(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messagePage(
     env: JNIEnv,
     _object: JObject,
     text: JCharArray,
     widths: JFloatArray,
+    lines: JIntArray,
     origin: jint,
     width: jint,
     font: jfloat,
+    top: jint,
+    height: jint,
+    measured: jint,
 ) -> jintArray {
     let result = (|| {
         let (units, advances) = measured_text(&env, text, widths)?;
@@ -1020,11 +1037,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messageLine(
             origin,
             width,
             font,
+            padding_top: top,
             ..Frame::default()
         };
-        let mut row = Vec::new();
-        paragraph::append_line(&mut row, &units, &advances, false, 2, &frame)?;
-        crate::output_ints(&env, &row)
+        let data = crate::api::pagination::message_page(
+            &units,
+            &advances,
+            &crate::ints(&env, &lines)?,
+            &frame,
+            height,
+            measured,
+        )?;
+        crate::output_ints(&env, &data)
     })();
     result.unwrap_or(ptr::null_mut())
 }
