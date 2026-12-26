@@ -60,13 +60,14 @@ class MediaButtonReceiver : BroadcastReceiver() {
             }
             val chapters = context.getPrefBoolean(PreferKey.mediaButtonPerNext, false)
             val command = playbackKey(event.action, event.keyCode, event.repeatCount, chapters, audio)
-            if (command == MediaCommand.Ignore) return false
             val running = if (audio) AudioPlayService.isRun else BaseReadAloudService.isRun
             val paused = if (audio) AudioPlayService.pause else BaseReadAloudService.pause
             if (command == MediaCommand.Play && !running && restore?.isActive == true) return true
-            cancelRestore()
+            // v1.3.1 consumes a media key even when its release requires no playback action.
+            // A release or repeat must also leave the initial press's pending restore alone.
+            if (command != MediaCommand.Ignore) cancelRestore()
             when (command) {
-                MediaCommand.Ignore -> return false
+                MediaCommand.Ignore -> Unit
                 MediaCommand.PrevChapter -> when {
                     audio -> AudioPlay.prev()
                     running -> ReadAloud.prevChapter(context)

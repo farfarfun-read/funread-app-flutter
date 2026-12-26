@@ -4,13 +4,11 @@ import com.farfarfun.funread.api.searchPositions
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ReaderSearchParityTest {
     @Test
     fun utf16HitsAtPageAndLineEdges() {
-        assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)
         val pieces = listOf("", "甲", "😀", "甲乙", "雪\n", "ab", "a", "aa", "𠮷", "\uD800")
         repeat(400) {

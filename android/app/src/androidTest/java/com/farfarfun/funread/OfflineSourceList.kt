@@ -2,6 +2,7 @@ package com.farfarfun.funread
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.SystemClock
@@ -51,6 +52,7 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.ui.replace.ReplaceRuleActivity
 import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.ui.replace.GroupManageDialog as RuleGroups
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 
 internal fun shelfManageFixture(capture: (String) -> Unit) {
@@ -511,7 +513,7 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
             return results.poll(2, TimeUnit.SECONDS)
         }
         fun ActivityScenario<ReadRssActivity>.awaitDocument() {
-            // Chromium initializes a new WebView's virtual accessibility tree on first request.
+            // Request the accessibility tree before the initial screen-reader check.
             onActivity { host ->
                 host.findViewById<WebView>(R.id.web_view).accessibilityNodeProvider
                     ?.createAccessibilityNodeInfo(android.view.View.NO_ID)
@@ -525,7 +527,7 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                     !!document.body && document.body.innerText.includes('雪与风')]""")
             } while (state != "[true,true,true,true]" && SystemClock.elapsedRealtime() < deadline)
             assertEquals("RSS new document, complete, title, body", "[true,true,true,true]", state)
-            // DOM readiness can precede Chromium's next rendered accessibility tree.
+            // Wait for the frame containing this document before checking its pixels.
             val rendered = CountDownLatch(1)
             onActivity { host ->
                 val web = host.findViewById<WebView>(R.id.web_view)
@@ -544,6 +546,56 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                 InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
             }
         }
+        // After reload or recreation Chromium can expose only the host node to UiAutomation.
+        // Locate both text runs in the live document and check for ink in each screen region.
+        fun ActivityScenario<ReadRssActivity>.expectArticle(action: String, absent: String? = null) {
+            expectVisible(action, absent = absent)
+            val bounds = JSONArray(checkNotNull(inspect("""
+                [['h2', 'CI Offline RSS'], ['p', '雪与风']].map(([tag, text]) => {
+                    const node = document.querySelector(tag);
+                    if (!node || node.innerText !== text) return null;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    const r = range.getBoundingClientRect();
+                    if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== node) return null;
+                    return [r.left, r.top, r.right, r.bottom].map(n => n / innerWidth);
+                })
+            """)))
+            val area = Rect()
+            onActivity { host ->
+                val web = host.findViewById<WebView>(R.id.web_view)
+                val xy = IntArray(2)
+                web.getLocationOnScreen(xy)
+                check(web.isShown && web.alpha > 0f)
+                area.set(xy[0], xy[1], xy[0] + web.width, xy[1] + web.height)
+            }
+            val lines = listOf("CI Offline RSS", "雪与风").mapIndexed { index, text ->
+                val row = checkNotNull(bounds.optJSONArray(index)) { "RSS text missing or hidden: $text" }
+                fun px(i: Int) = (row.getDouble(i) * area.width()).toInt()
+                val line = Rect(area.left + px(0), area.top + px(1), area.left + px(2), area.top + px(3))
+                check(!line.isEmpty && area.contains(line)) { "RSS text outside WebView: $text $line" }
+                text to line
+            }
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            do {
+                val raw = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                val frame = checkNotNull(raw.copy(Bitmap.Config.ARGB_8888, false))
+                raw.recycle()
+                val missing = try {
+                    lines.firstOrNull { (_, line) ->
+                        val pixels = IntArray(line.width() * line.height())
+                        frame.getPixels(pixels, 0, line.width(), line.left, line.top, line.width(), line.height())
+                        // This fixture renders monochrome text on a solid background in both themes.
+                        pixels.count { Color.red(it) < 96 } < 10 || pixels.count { Color.red(it) > 160 } < 10
+                    }
+                } finally {
+                    frame.recycle()
+                }
+                if (missing == null) return
+                check(SystemClock.elapsedRealtime() < deadline) { "Unpainted RSS text: $missing" }
+                SystemClock.sleep(100)
+            } while (true)
+        }
         ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
             val share = context.getString(R.string.share)
             val narrow = context.resources.configuration.screenWidthDp < 360
@@ -557,42 +609,42 @@ private fun rssReading(origin: String, capture: (String) -> Unit) {
                 InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 expectVisible(refresh, add, "CI Offline RSS", absent = share)
             }
-            // Wait for a new document so the old accessibility tree cannot satisfy the refresh check.
+            // A redraw of the existing page must not satisfy the refresh check.
             assertEquals("true", scenario.inspect("window.ciBeforeRefresh = true"))
             clickLabel(refresh)
             scenario.awaitDocument()
-            expectVisible(add, "CI Offline RSS")
+            scenario.expectArticle(add)
             clickLabel(add)
             expectVisible(article.title, article.group, delete)
             awaitFavorite(article.title, article.group)
             capture("rssFavoriteEdit")
             changeField(article.title, "discarded")
             clickLabel(context.getString(R.string.cancel))
-            expectVisible(edit, "CI Offline RSS", absent = add)
+            scenario.expectArticle(edit, absent = add)
             awaitFavorite(article.title, article.group)
             clickLabel(edit)
             expectVisible(article.title, article.group, delete, absent = "discarded")
             changeField(article.title, "CI Saved")
             changeField(article.group, "\u3000")
             clickLabel(context.getString(R.string.ok))
-            expectVisible(edit, "CI Offline RSS", absent = add)
+            scenario.expectArticle(edit, absent = add)
             awaitFavorite("CI Saved", article.group)
         }
         ActivityScenario.launch<ReadRssActivity>(intent).use { scenario ->
             scenario.awaitDocument()
+            scenario.expectArticle(edit, absent = add)
             capture("rssReopened")
-            expectVisible(edit, "CI Offline RSS", absent = add)
             clickLabel(edit)
             expectVisible("CI Saved", article.group, delete)
             changeField("CI Saved", "\u3000")
             changeField(article.group, "风与雪")
             clickLabel(context.getString(R.string.ok))
-            expectVisible(edit, "CI Offline RSS", absent = add)
+            scenario.expectArticle(edit, absent = add)
             awaitFavorite("CI Saved", "风与雪")
             clickLabel(edit)
             expectVisible("CI Saved", "风与雪", delete)
             clickLabel(delete)
-            expectVisible(add, "CI Offline RSS")
+            scenario.expectArticle(add)
             check(saved() == null)
         }
     } finally {

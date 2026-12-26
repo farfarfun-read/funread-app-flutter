@@ -7,13 +7,11 @@ import com.farfarfun.funread.model.webBook.originalSearchBooks
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SearchMergeTest {
     @Test
     fun scopeOffsetsMatchSourceNamesAndTrimmedGroupLists() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", " ", " a ", "雪😀", "a,b", "::", "x::url", "\u3000", "\u00a0", "\ud800", "\u0000")
         for (a in parts) for (b in parts) for (c in parts) {
             val value = "$a,$b,$c"
@@ -27,8 +25,6 @@ class SearchMergeTest {
 
     @Test
     fun duplicateBookAndChapterUrlsKeepTheOriginalRowAndOrder() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") check(NativeCore.available)
-        assumeTrue(NativeCore.available)
         val urls = listOf("", "Aa", "BB", "甲😀", "\uD800", "\uDFFF", "a\u0000b", "a", "a%20b")
         fun compare(input: Array<String>) {
             for (fromEnd in listOf(true, false)) for (reverse in listOf(true, false)) {
@@ -46,7 +42,6 @@ class SearchMergeTest {
 
     @Test
     fun pagesAndRepeatedSources() = runBlocking {
-        assumeTrue(NativeCore.available)
         assertNull(NativeCore.mergeSearch("", true, 1, emptyArray()))
         assertNull(NativeCore.mergeSearch("", true, 0, arrayOf(arrayOf("name", "author"))))
         val keys = listOf("雪", "雪山", "雪😀", "山", "作者", "别名", "雪", "", "x::y", "\uD800", "\uD83D", "\u0000", "雪\u0000山")

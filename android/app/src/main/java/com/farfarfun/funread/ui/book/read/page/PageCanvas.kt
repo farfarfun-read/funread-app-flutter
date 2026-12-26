@@ -19,7 +19,7 @@ import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.toastOnUi
 import splitties.init.appCtx
 
-// Android long screenshots, first-frame fallback and the API 21 build.
+// Android long screenshots and the first frame before Flutter is ready.
 internal fun TextPage.draw(view: ContentTextView, canvas: Canvas, offset: Float) {
     canvas.withTranslation(0f, offset) {
         for (line in lines) {

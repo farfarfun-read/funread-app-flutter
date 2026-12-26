@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Debug
 import android.os.Looper
 import android.webkit.WebSettings
+import android.widget.Toast
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -19,7 +20,7 @@ import com.farfarfun.funread.utils.createFileIfNotExist
 import com.farfarfun.funread.utils.createFolderReplace
 import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.getFile
-import com.farfarfun.funread.utils.longToastOnUiLegacy
+import com.farfarfun.funread.utils.runOnUI
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.writeText
 import splitties.init.appCtx
@@ -81,7 +82,8 @@ class CrashHandler(val context: Context) : Thread.UncaughtExceptionHandler {
         if ((ex is OutOfMemoryError || ex.cause is OutOfMemoryError) && AppConfig.recordHeapDump) {
             doHeapDump()
         }
-        context.longToastOnUiLegacy(ex.stackTraceStr)
+        // Avoid inflating a custom view while handling a crash.
+        runOnUI { runCatching { Toast.makeText(context, ex.stackTraceStr, Toast.LENGTH_LONG).show() } }
         Thread.sleep(3000)
     }
 

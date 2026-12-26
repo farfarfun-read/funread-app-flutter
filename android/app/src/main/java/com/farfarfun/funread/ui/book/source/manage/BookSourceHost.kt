@@ -415,10 +415,6 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         }
     }
 
-    fun upOrder(items: List<BookSourcePart>) {
-        viewModel.upOrder(items)
-    }
-
     fun enable(enable: Boolean, bookSource: BookSourcePart) {
         viewModel.enable(enable, listOf(bookSource))
     }

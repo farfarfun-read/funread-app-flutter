@@ -4,15 +4,12 @@ import com.farfarfun.funread.model.NativeCore
 import me.ag2s.umdlib.domain.UmdChapters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.random.Random
 
 class UmdParityTest {
     @Test
     fun chapterSlicesKeepJavaBoundsAndInvalidUtf16Fallback() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         var nativeReads = 0
         repeat(300) {

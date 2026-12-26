@@ -9,7 +9,6 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
-import android.os.Build
 import android.os.Bundle
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -376,18 +375,14 @@ class AudioPlayService : BaseService(),
     /**
      * 调节速度
      */
-    @SuppressLint(value = ["ObsoleteSdkInt"])
     private fun upSpeed(adjust: Float) {
         kotlin.runCatching {
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val requested = playbackRate(playSpeed, adjust)
-                if (requested == playSpeed) return
-                exoPlayer.setPlaybackSpeed(requested)
-                playSpeed = exoPlayer.playbackParameters.speed
-                postEvent(EventBus.AUDIO_SPEED, playSpeed)
-                upMediaSessionPlaybackState(if (pause) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING)
-            }
+            val requested = playbackRate(playSpeed, adjust)
+            if (requested == playSpeed) return
+            exoPlayer.setPlaybackSpeed(requested)
+            playSpeed = exoPlayer.playbackParameters.speed
+            postEvent(EventBus.AUDIO_SPEED, playSpeed)
+            upMediaSessionPlaybackState(if (pause) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING)
         }
     }
 

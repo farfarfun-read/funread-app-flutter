@@ -47,7 +47,7 @@ object AppPattern {
 
     internal fun stripCredit(text: String, author: Boolean): String {
         if ('著' !in text && '作' !in text) return text
-        if (NativeCore.available && '\u000b' !in text && '\u000c' !in text) {
+        if ('\u000b' !in text && '\u000c' !in text) {
             NativeCore.stripCredit(text.toCharArray(), author, unicodeSpaces)?.let { return it.concatToString() }
         }
         return text.replace(if (author) authorRegex else nameRegex, "")
@@ -68,9 +68,7 @@ object AppPattern {
     enum class FileKind { UNKNOWN, BOOK, ARCHIVE }
 
     fun fileKind(name: String): FileKind {
-        if (NativeCore.available) {
-            FileKind.entries.getOrNull(NativeCore.importFileKind(name.toCharArray()))?.let { return it }
-        }
+        FileKind.entries.getOrNull(NativeCore.importFileKind(name.toCharArray()))?.let { return it }
         return when {
             bookFileRegex.matches(name) -> FileKind.BOOK
             archiveFileRegex.matches(name) -> FileKind.ARCHIVE

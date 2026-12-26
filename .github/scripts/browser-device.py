@@ -1,6 +1,7 @@
 """Run the bundled Flutter client against the installed APK in airplane mode."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -334,16 +335,26 @@ def exercise(origin, fixture):
                 page.goto(origin + "/help/#appHelp")
                 expect(page).to_have_url(origin + "/flutter/help/appHelp.html")
                 expect(page.get_by_role("heading", level=1).first).to_contain_text("趣读")
-                if phase == "screens":
-                    page.goto(origin + "/uploadBook/")
-                    expect(page).to_have_url(origin + "/flutter/#/uploadBook")
-                    expect(page).to_have_title("WiFi 传书 · FunRead")
-                    visible("等待选择文件")
-                    page.screenshot(path=out / "upload.png")
-                    page.get_by_role("button", name="返回导航", exact=True).click()
-                    visible("帮助文档")
-                    expect(page).to_have_url(origin + "/flutter/#/navigation")
-            open_flutter("")
+            if phase == "screens":
+                page.goto(origin + "/uploadBook/")
+                expect(page).to_have_url(origin + "/flutter/#/uploadBook")
+                expect(page).to_have_title("WiFi 传书 · FunRead")
+                visible("等待选择文件")
+                page.screenshot(path=out / "upload.png")
+                page.get_by_role("button", name="返回导航", exact=True).click()
+                visible("帮助文档")
+                expect(page).to_have_url(origin + "/flutter/#/navigation")
+                shelf = page.locator('flt-semantics[aria-label*="网页书架"]').or_(page.get_by_text("网页书架")).first
+                with page.expect_response(origin + "/getBookshelf") as initial:
+                    shelf.click()
+                empty = initial.value.json()
+                assert not empty["isSuccess"] and empty["errorMsg"] == "还没有添加小说", empty
+                # Flutter's in-document navigation can omit the root hash.
+                shelf.wait_for(state="detached")
+                expect(page).to_have_title("书架")
+                expect(page).to_have_url(re.compile("^" + re.escape(origin) + r"/flutter/(?:#/)?$"))
+            else:
+                open_flutter("")
             visible("书架空空如也")
             with page.expect_response(origin + "/saveReadConfig") as result:
                 page.mouse.click(239, 55)
@@ -409,7 +420,7 @@ def exercise(origin, fixture):
                     upload(client)
                 assert not faults, faults
         except Exception:
-            print(faults)
+            print("Browser failure", phase, page.url, faults)
             page.screenshot(path=out / "failure.png")
             raise
         finally:

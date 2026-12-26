@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.farfarfun.funread.R
@@ -174,19 +173,15 @@ class WebService : BaseService(), SharedPreferences.OnSharedPreferenceChangeList
         startDataSyncForeground(NotificationId.WebService, notification)
     }
 
-    @SuppressLint("ObsoleteSdkInt")
     private fun upTile(active: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            kotlin.runCatching {
-                startService<WebTileService> {
-                    action = if (active) {
-                        IntentAction.start
-                    } else {
-                        IntentAction.stop
-                    }
+        kotlin.runCatching {
+            startService<WebTileService> {
+                action = if (active) {
+                    IntentAction.start
+                } else {
+                    IntentAction.stop
                 }
             }
-
         }
     }
 }

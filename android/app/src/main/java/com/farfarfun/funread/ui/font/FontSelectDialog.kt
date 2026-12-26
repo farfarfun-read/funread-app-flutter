@@ -155,9 +155,7 @@ class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
         items2: ArrayList<FileDoc>
     ): List<FileDoc> {
         val all = items1 + items2
-        val selected = if (NativeCore.available) {
-            NativeCore.fontFiles(Array(all.size) { all[it].name.toCharArray() }, items1.size)
-        } else null
+        val selected = NativeCore.fontFiles(Array(all.size) { all[it].name.toCharArray() }, items1.size)
         val items = selected?.map { all[it] } ?: all.filterIndexed { index, item ->
             item.name.matches(fontRegex) && (index < items1.size || items1.none { it.name == item.name })
         }

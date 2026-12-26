@@ -5,8 +5,6 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -88,50 +86,22 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun openOptionsMenu() {
-        if (flutterBrowserActions) showBrowserMenu() else super.openOptionsMenu()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        if (flutterBrowserActions) return false
-        menuInflater.inflate(R.menu.web_view, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (flutterBrowserActions) return false
+        val actions = linkedMapOf<Int, () -> Unit>(
+            R.string.open_in_browser to { openUrl(viewModel.baseUrl) },
+            R.string.copy_url to { sendToClip(viewModel.baseUrl) },
+            R.string.full_screen to ::toggleFullScreen
+        )
         if (viewModel.sourceOrigin.isNotEmpty()) {
-            menu.findItem(R.id.menu_disable_source)?.isVisible = true
-            menu.findItem(R.id.menu_delete_source)?.isVisible = true
-        }
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        browserAction(item.itemId)
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    internal val hasSource get() = viewModel.sourceOrigin.isNotEmpty()
-
-    internal fun browserAction(id: Int) {
-        when (id) {
-            R.id.menu_open_in_browser -> openUrl(viewModel.baseUrl)
-            R.id.menu_copy_url -> sendToClip(viewModel.baseUrl)
-            R.id.menu_ok -> confirmBrowser()
-
-            R.id.menu_full_screen -> toggleFullScreen()
-            R.id.menu_disable_source -> {
-                viewModel.changeSource(delete = false) {
-                    finish()
-                }
+            actions[R.string.disable_source] = {
+                viewModel.changeSource(delete = false) { finish() }
             }
-
-            R.id.menu_delete_source -> {
+            actions[R.string.delete_source] = {
                 confirmRemoval(viewModel.sourceName) {
                     viewModel.changeSource(delete = true) { finish() }
                 }
             }
         }
+        showBrowserMenu(actions)
     }
 
     internal fun confirmBrowser() {
@@ -255,23 +225,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     inner class CustomWebViewClient : WebViewClient() {
-        override fun shouldOverrideUrlLoading(
-            view: WebView?,
-            request: WebResourceRequest?
-        ): Boolean {
-            request?.let {
-                return shouldOverrideUrlLoading(it.url)
-            }
-            return true
-        }
-
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION", "KotlinRedundantDiagnosticSuppress")
-        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-            url?.let {
-                return shouldOverrideUrlLoading(Uri.parse(it))
-            }
-            return true
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            shouldOverrideUrlLoading(request.url)
 
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
@@ -281,9 +236,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
             view?.title?.let { title ->
                 if (WebPage.BROWSER.useTitle(title, url, view.url)) {
-                    updateBrowserTitle(binding.titleBar, title)
+                    updateBrowserTitle(title)
                 } else {
-                    updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
+                    updateBrowserTitle(intent.getStringExtra("title"))
                 }
                 view.evaluateJavascript("!!window._cf_chl_opt") {
                     if (it == "true") {

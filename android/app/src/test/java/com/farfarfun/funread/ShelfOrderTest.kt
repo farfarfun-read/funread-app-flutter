@@ -6,13 +6,11 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ShelfOrderTest {
     @Test
     fun linkedShelfImportsStopOnCyclesAndRejectNonArrays() = kotlinx.coroutines.runBlocking {
-        assumeTrue(NativeCore.available)
         val visited = mutableListOf<String>()
         val result = com.farfarfun.funread.api.shelfJson(" https://a ") { url ->
             visited.add(url)
@@ -32,7 +30,6 @@ class ShelfOrderTest {
 
     @Test
     fun shelfInputUsesOriginalTrimAndKeepsDuplicateUrls() {
-        assumeTrue(NativeCore.available)
         val text = "　😀\r\n\n a b  \na b"
         assertEquals(listOf("😀", "a b", "a b"), com.farfarfun.funread.api.bookUrls(text))
         assertEquals(1, NativeCore.shelfInput("  HTTPS://a".toCharArray()))
@@ -42,7 +39,6 @@ class ShelfOrderTest {
 
     @Test
     fun shelfSearchPreservesUtf16AndFieldBoundaries() {
-        assumeTrue(NativeCore.available)
         val fields = arrayOf("雪😀", "Snow", "CI", "url", "", "简介", "雪", "", "", "", " A ", "x\u0000y")
         assertArrayEquals(intArrayOf(0, 1), NativeCore.shelfFilter("雪", fields))
         assertArrayEquals(intArrayOf(0), NativeCore.shelfFilter("\ud83d", fields))
@@ -75,7 +71,6 @@ class ShelfOrderTest {
 
     @Test
     fun mainPagesResolveOnlyVisibleDestinations() {
-        assumeTrue(NativeCore.available)
         val names = listOf("bookshelf", "explore", "rss", "my", "unknown")
         for (discovery in listOf(true, false)) for (rss in listOf(true, false)) {
             val pages = listOfNotNull(0, 1.takeIf { discovery }, 2.takeIf { rss }, 3)
@@ -88,7 +83,6 @@ class ShelfOrderTest {
 
     @Test
     fun shelfSettingsDispatchOnlyChangedEffects() {
-        assumeTrue(NativeCore.available)
         val initial = IntArray(7)
         assertEquals(null, NativeCore.shelfSettings(initial, IntArray(8)))
         assertEquals(null, NativeCore.shelfSettings(IntArray(6), initial))
@@ -105,7 +99,6 @@ class ShelfOrderTest {
 
     @Test
     fun groupAllocationAndChecksKeepTheOriginalLongArithmetic() {
-        assumeTrue(NativeCore.available)
         val masks = (0..63).map { (1L shl it) - 1 } + listOf(-1L, Long.MIN_VALUE, 0x5555555555555555L)
         for (mask in masks) {
             var free = 1L
@@ -122,7 +115,6 @@ class ShelfOrderTest {
 
     @Test
     fun manualDragRenumbersBeforeSwappingTies() {
-        assumeTrue(NativeCore.available)
         for (mask in 0 until 81) for (from in 0..3) for (to in 0..3) {
             val orders = intArrayOf(mask % 3, mask / 3 % 3, mask / 9 % 3, mask / 27)
             val expected = orders.copyOf()
@@ -148,7 +140,6 @@ class ShelfOrderTest {
 
     @Test
     fun unsignedCollationAndTimestampOrdering() {
-        assumeTrue(NativeCore.available)
         val keys = arrayOf(byteArrayOf(-1), byteArrayOf(2), byteArrayOf(2, 0), byteArrayOf(2))
         assertArrayEquals(intArrayOf(1, 3, 2, 0), NativeCore.shelfOrder(2, null, keys))
         val times = longArrayOf(Long.MIN_VALUE, 5, 0, 4, 2, -1, 4, 4, 0)

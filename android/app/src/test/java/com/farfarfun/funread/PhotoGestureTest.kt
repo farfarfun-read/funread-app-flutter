@@ -4,13 +4,11 @@ import com.farfarfun.funread.model.NativeCore
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class PhotoGestureTest {
     @Test
     fun rotationSnapsOnlyBeyondHalfAQuarterTurn() {
-        assumeTrue(NativeCore.available)
         for (quarter in -12..12) {
             for (delta in listOf(-45.01f, -45f, -44.99f, -0.1f, 0f, 0.1f, 44.99f, 45f, 45.01f)) {
                 val degrees = quarter * 90f + delta
@@ -24,7 +22,6 @@ class PhotoGestureTest {
 
     @Test
     fun draggingStopsAtBothRoundedImageEdges() {
-        assumeTrue(NativeCore.available)
         for (extent in listOf(1f, 320f, 607f, 1920f)) {
             for (start in listOf(-200f, -1.51f, -1.5f, -0.5f, -0.49f, 0f, 0.5f, 1.5f)) {
                 for (end in listOf(extent - 1, extent, extent + 0.49f, extent + 0.5f, extent + 200)) {
@@ -44,7 +41,6 @@ class PhotoGestureTest {
 
     @Test
     fun centeringAndClampingMatchBothPhotoViewAxes() {
-        assumeTrue(NativeCore.available)
         for (extent in listOf(1f, 320f, 607f, 1920f)) {
             for (length in listOf(0.5f, 1f, extent / 2, extent - 0.5f, extent, extent + 1, extent * 2.5f)) {
                 val centered = (extent - length) / 2
@@ -70,7 +66,6 @@ class PhotoGestureTest {
 
     @Test
     fun overscrollResistanceKeepsFloatRoundingAndSign() {
-        assumeTrue(NativeCore.available)
         for (limit in listOf(105, 140, 210, 385, 560)) {
             for (distance in listOf(-2f, -1f, -0.75f, -0.1f, 0f, 0.25f, 1f, 1.1f, 2f)) {
                 val over = limit * distance

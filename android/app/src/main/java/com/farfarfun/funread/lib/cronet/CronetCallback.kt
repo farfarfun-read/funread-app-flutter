@@ -1,0 +1,41 @@
+package com.farfarfun.funread.lib.cronet
+
+import androidx.annotation.Keep
+import okhttp3.Call
+import okhttp3.Request
+import okhttp3.Response
+import org.chromium.net.UrlRequest
+import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+@Keep
+class CronetCallback(originalRequest: Request, mCall: Call, readTimeoutMillis: Int) :
+    AbsCallBack(originalRequest, mCall, readTimeoutMillis) {
+
+    private val responseFuture = CompletableFuture<Response>()
+
+    @Throws(IOException::class)
+    fun waitForDone(urlRequest: UrlRequest): Response {
+        urlRequest.start()
+        startCheckCancelJob(urlRequest)
+        val timeout = mCall.timeout().timeoutNanos()
+        return if (timeout > 0) responseFuture.get(timeout, TimeUnit.NANOSECONDS) else responseFuture.get()
+    }
+
+    /**
+     * 当发生错误时，通知子类终止阻塞抛出错误
+     * @param error
+     */
+    override fun onError(error: IOException) {
+        responseFuture.completeExceptionally(error)
+    }
+
+    /**
+     * 请求成功后，通知子类结束阻塞，返回response
+     * @param response
+     */
+    override fun onSuccess(response: Response) {
+        responseFuture.complete(response)
+    }
+}

@@ -28,13 +28,11 @@ import com.farfarfun.funread.constant.AppPattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class RuleParityTest {
     @Test
     fun directTextNodesAreJoinedPerElementWithoutNestedText() {
-        assumeTrue(NativeCore.available)
         val values = listOf(" ", "\t雪😀\n", "", "\u00a0", "\u0000", "\uD801", " a b ", "\u3000") +
             List(2048) { " \t" + it % 21 + " " }
         val expected = values.map { it.trim { unit -> unit <= ' ' } }.filter { it.isNotEmpty() }.joinToString("\n")
@@ -48,7 +46,6 @@ class RuleParityTest {
 
     @Test
     fun attributeResultsKeepFirstOccurrencesAndSkipOnlyBlankValues() {
-        assumeTrue(NativeCore.available)
         val edges = listOf("", " ", "\u2007", "\u00A0\u3000", "\u0085", "\u0000", "\uD800", "\uD801",
             "a", "A", " a", "a ", "雪😀", "Aa", "BB")
         val values = edges + List(4096) { "/book/" + it % 1023 } + edges.reversed()
@@ -63,7 +60,6 @@ class RuleParityTest {
 
     @Test
     fun headerAndVariableMapsMatchGsonOrderWarningsAndCoercion() {
-        assumeTrue(NativeCore.available)
         val many = (1..2048).associate { "a$it" to "雪😀$it" }
         for (row in listOf(emptyMap(), linkedMapOf("z" to " ", "Cookie" to "a=b", "cookie" to "a=c",
             "\n" to "\u0000", "" to "😀"), many)) {
@@ -86,7 +82,6 @@ class RuleParityTest {
 
     @Test
     fun requestOptionsMatchGsonWithTheSameLenientWarnings() {
-        assumeTrue(NativeCore.available)
         fun compare(json: String, native: Boolean) {
             val strict = GSONStrict.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
             val expected = strict ?: GSON.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
@@ -119,7 +114,6 @@ class RuleParityTest {
 
     @Test
     fun sourceFormsOnlyCheckTrimmedOuterDelimiters() {
-        assumeTrue(NativeCore.available)
         val edges = listOf("", " ", "\n", "\u001c", "\u0085", "\u00a0", "\u2007", "\u3000", "\uFEFF", "\uD800")
         for (left in edges) for (right in edges) {
             for (body in listOf("", "x=1", "{", "[]", "{}", "<>", "{bad}", "[雪😀]", "<a/>", "[}", "<x]", "{\"x\":1}")) {
@@ -140,7 +134,6 @@ class RuleParityTest {
 
     @Test
     fun sourceOptionBodiesDistinguishTextXmlBlankAndStructuredInput() {
-        assumeTrue(NativeCore.available)
         val option = AnalyzeUrl.UrlOption()
         for ((input, expected) in listOf(
             " x=雪 😀 " to " x=雪 😀 ",
@@ -160,7 +153,6 @@ class RuleParityTest {
 
     @Test
     fun embeddedRulesPreserveCallbackOrderAndEmptyResultCursor() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("😀", "{$.a}", "{$.empty}", "{$.missing}", "{$.a['}']}", "{$.a[{b:1}]}",
             "{$.x\\}y}", "{$.outer{$.a}}", "{$.bad", "{{a}}", "{{}}", "{{a{{b}}", "}}", "{{")
         val blocks = Regex("\\{\\{([\\s\\S]*?)}}")
@@ -191,7 +183,6 @@ class RuleParityTest {
 
     @Test
     fun putRangesAndReplacementDelimitersFollowTheOriginalMatcher() {
-        assumeTrue(NativeCore.available)
         val pattern = java.util.regex.Pattern.compile("@put:(\\{[^}]+?\\})", java.util.regex.Pattern.CASE_INSENSITIVE)
         val samples = listOf("", "#", "##", "###", "#####", "######", "　甲😀 ", "\uD800",
             "\u00a0", "@PUT:{a:b}", "@put:{}", "@Put:{", "}", "@put:{nested:{a:1}}", "## \$1 ##")
@@ -215,7 +206,6 @@ class RuleParityTest {
 
     @Test
     fun sourceOptionsStartAtTheFirstCommaFollowedByAnObject() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "x", ",", "{", "  ", "\r\n", "\u000b", "　", "\u00a0", "\u0085", "😀", "\uD800",
             "http://x/a,b ", ", {bad", ",\t{}", "{a:1,b:2}", ",[1,2]")
         for (a in parts) for (b in parts) for (c in parts) {
@@ -228,7 +218,6 @@ class RuleParityTest {
 
     @Test
     fun sourcePageUrlUsesOriginalMatchesAndRepeatedReplacement() {
-        assumeTrue(NativeCore.available)
         val pattern = Regex("<(.*?)>")
         val parts = listOf("", "雪😀", "<>", "<a,b>", "<<", ">", "<a,\n", "<1,\t2 ,>", "<a,b>\u2028",
             "< \$1 ,\\ ,c>", "<,>", "<\ud800,b>", "<a\u000b,b>", "\u0085", " \u0000<　,b>")
@@ -248,7 +237,6 @@ class RuleParityTest {
 
     @Test
     fun htmlFormattingMatchesOrderedJavaReplacements() {
-        assumeTrue(NativeCore.available)
         val pieces = listOf("", "甲😀", " ", "\u3000", "\u0085", "\u2028", "\n", " \n\r\n\t",
             "&nbsp;&nbsp;", "&ensp;&emsp;", "&thinsp;&zwnj;&zwj;", "\u2009\u200c\u200d",
             "<p>", "</pre>", "<h7>", "<br/>", "<!--x-->", "<!--", "-->", "<span title='t'>",
@@ -269,7 +257,6 @@ class RuleParityTest {
 
     @Test
     fun flagsForVolumesVipPaymentAndFeedRules() {
-        assumeTrue(NativeCore.available)
         val negative = Regex("(?i)^(false|no|not|0)$")
         val padding = listOf("", " ", "\t\n", "　", "\u0000", "\u0085", "\u00a0", "\u200b")
         for (default in listOf(false, true)) {
@@ -287,7 +274,6 @@ class RuleParityTest {
 
     @Test
     fun bookAndAuthorCreditsKeepCallerWhitespace() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", " ", "　", "雪", "甲 著", "作者", " 作 者", "著", "😀", "\ud800",
             "\r\n", "\t", "\u2028", "\u0085", "\u00a0", "：", ":", " 作者：乙 著")
         for (a in parts) for (b in parts) for (c in parts) {
@@ -307,7 +293,6 @@ class RuleParityTest {
 
     @Test
     fun interleavedResultsStopAtTheFirstGroup() {
-        assumeTrue(NativeCore.available)
         for (a in 0..8) for (b in 0..8) for (c in 0..8) for (d in 0..8) {
             val lengths = intArrayOf(a, b, c, d)
             val groups = lengths.mapIndexed { i, size -> List(size) { j -> i to j } }
@@ -324,7 +309,6 @@ class RuleParityTest {
 
     @Test
     fun selectorSlicesKeepFirstOccurrenceAndReverseRanges() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("0", "1", "-1", "-3", "100", "-100", ":", "1:", ":-2", "2:0", "1:-1:2",
             "-1:0:3", "3:1:0", "-9:9:-2", "-9:9:-100", "-9:-8", "9:10", "1:2:100")
         val rules = listOf("tag.p.0:-1:1", "tag.p!1:3:-1", "tag.p[ ! -1, 3 : -2 : -10, 2 ]") + parts.flatMap { a ->
@@ -347,7 +331,6 @@ class RuleParityTest {
 
     @Test
     fun sourceParamsUseTheSameGroupsAndModeAsTheOriginalMatchers() {
-        assumeTrue(NativeCore.available)
         val eval = java.util.regex.Pattern.compile(
             "@get:\\{[^}]+?\\}|\\{\\{[\\w\\W]*?\\}\\}", java.util.regex.Pattern.CASE_INSENSITIVE)
         val capture = java.util.regex.Pattern.compile("\\$\\d{1,2}")
@@ -386,7 +369,6 @@ class RuleParityTest {
 
     @Test
     fun literalReplacementsKeepUtf16AndSkipOverlaps() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "a", "aa", "aaa", "雪", "😀", "\ud83d", "\ude00", "\u0000", "\r\n", "\\", "\$1")
         for (from in parts) for (to in parts) {
             val rule = ReplaceRule(pattern = from, replacement = to, isRegex = false)
@@ -409,7 +391,6 @@ class RuleParityTest {
 
     @Test
     fun explicitRulesAndDebugTargetPrecedence() {
-        assumeTrue(NativeCore.available)
         val tokens = listOf("", "@CSS:", "@cSs:", "@cſS:", "@@", "@xPaTh:", "@JSon:", "$.", "$[", "/", "//",
             " ", "中文", "😀", "\u0000", "\ud800", "http://", "HTTPS://", "++", "--", "::", "[::1]", "httpſ://")
         for (a in tokens) for (b in tokens) for (c in tokens) {
@@ -439,7 +420,6 @@ class RuleParityTest {
 
     @Test
     fun discoveryCategoryBoundaries() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "分类", "😀::url", "A::", "::", "X::::Y", "&", "a&b", "x::a::b", "IPv6::http://[::1]", "JS::{{a::b}}")
         for (a in parts) for (b in parts) for (sep in listOf("", "&&", "\n", "\r\n", "&&&&\n", "&&&")) {
             val rule = a + sep + b
@@ -459,8 +439,6 @@ class RuleParityTest {
 
     @Test
     fun compareNativeAndOriginal() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
         val expressions = listOf(
             "div.title@text", "span[data='a||b']@text", "a:not([href='a@b'])",
             "😀正文", "li:matches(a&&b)", "a[b[c]]", "f(')')", "a(b(c))",

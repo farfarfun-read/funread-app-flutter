@@ -20,8 +20,6 @@ import com.farfarfun.funread.utils.fastBinarySearchBy
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.Period
@@ -152,12 +150,6 @@ class ChapterParityTest {
             val source = ("$mark$word$mark，").repeat(copies)
             compareReflow("${source}他说：“$word”旁白", copies)
         }
-    }
-
-    @Before
-    fun requireNative() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
     }
 
     @Test

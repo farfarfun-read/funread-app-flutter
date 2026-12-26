@@ -73,10 +73,11 @@ class BrowserParityTest {
             temp.writeText("${server.listeningPort}$details")
             check(temp.renameTo(ready))
             val deadline = SystemClock.elapsedRealtime() + 240000
-            while (CacheManager.get("webReadConfig") == null && SystemClock.elapsedRealtime() < deadline) {
+            while (CacheManager.get("webReadConfig") == null &&
+                !finished.exists() && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(100)
             }
-            checkNotNull(CacheManager.get("webReadConfig"))
+            checkNotNull(CacheManager.get("webReadConfig")) { "Chrome did not save the reading settings" }
             appDb.bookDao.insert(book)
             appDb.bookChapterDao.insert(first, second)
             BookHelp.saveText(book, first, "缓存第一章。")

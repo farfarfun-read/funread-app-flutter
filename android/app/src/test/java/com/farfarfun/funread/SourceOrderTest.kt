@@ -14,13 +14,11 @@ import org.junit.Assert.assertEquals
 import com.farfarfun.funread.model.filteredTieOrders
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SourceOrderTest {
     @Test
     fun skippedShelfEntriesReportProgressWithoutRequestingOrWaiting() = kotlinx.coroutines.runBlocking {
-        assumeTrue(NativeCore.available)
         val source = BookSource(bookSourceUrl = "https://same.invalid")
         val current = com.farfarfun.funread.data.entities.Book(origin = source.bookSourceUrl, type = 8)
         val books = listOf(current, current.copy(origin = "loc_book", type = 0), current.copy(type = 256))
@@ -34,7 +32,6 @@ class SourceOrderTest {
 
     @Test
     fun homeFiltersAndSingleFeedKeepOriginalStringRules() = kotlinx.coroutines.runBlocking {
-        assumeTrue(NativeCore.available)
         for (key in listOf("", "　", "group:", "group:北:雪", "Group:1", "😀")) {
             for (discovery in listOf(true, false)) {
                 val expected = when {
@@ -56,7 +53,6 @@ class SourceOrderTest {
 
     @Test
     fun localizedFilterCodesRemainSpecificToEachList() {
-        assumeTrue(NativeCore.available)
         for (list in 0..2) {
             assertEquals(7, NativeCore.sourceFilter(list, 0, "group:北:雪".toCharArray()))
             assertEquals(4, NativeCore.sourceFilter(list, 4, "未分组".toCharArray()))
@@ -70,7 +66,6 @@ class SourceOrderTest {
 
     @Test
     fun sourceEditsPreservePlatformGroupOrderAndNullStorage() {
-        assumeTrue(NativeCore.available)
         assertEquals("东北", com.farfarfun.funread.model.editGroups("东北", "北", "南"))
         val current = "东,北,西,东北,北"
         val expected = current.split(",").toTypedArray().toHashSet()
@@ -84,7 +79,6 @@ class SourceOrderTest {
 
     @Test
     fun movingToAnEdgeMatchesSourceAndRuleSelectionOrder() {
-        assumeTrue(NativeCore.available)
         val random = Random(42)
         for (size in 0..32) for (top in listOf(true, false)) {
             val values = IntArray(size) { random.nextInt(-3, 4) }
@@ -144,7 +138,6 @@ class SourceOrderTest {
 
     @Test
     fun candidateCatalogSeparatesAmbiguousKeysAndDropsOversizedReplacements() {
-        assumeTrue(NativeCore.available)
         val catalog = com.farfarfun.funread.api.SourceCatalog()
         val first = com.farfarfun.funread.data.entities.Book(origin = "ab", bookUrl = "c")
         val second = first.copy(origin = "a", bookUrl = "bc")
@@ -164,7 +157,6 @@ class SourceOrderTest {
 
     @Test
     fun changingMediaOrLocalityRequiresConfirmation() {
-        assumeTrue(NativeCore.available)
         val mask = com.farfarfun.funread.constant.BookType.allBookTypeLocal
         for (current in listOf(0, 8, 32, 64, 136, 264)) for (next in 0..2047) {
             assertEquals(0, NativeCore.sourceChoice(current, next, true))
@@ -175,7 +167,6 @@ class SourceOrderTest {
 
     @Test
     fun lookupStagesIncludePrerequisitesAndStoredChapterNumbersMatchTheOriginal() {
-        assumeTrue(NativeCore.available)
         for (flags in 0..7) {
             assertEquals(Integer.SIZE - Integer.numberOfLeadingZeros(flags),
                 NativeCore.candidateDepth(flags and 1 != 0, flags and 2 != 0, flags and 4 != 0))
@@ -189,7 +180,6 @@ class SourceOrderTest {
 
     @Test
     fun skipOnlyPlaceholderVolumesWhenSamplingContent() {
-        assumeTrue(NativeCore.available)
         val values = listOf("", "卷", "卷一", "卷一-1", "😀", "\uD83D", "https://example.invalid", "\u0000")
         for (url in values) for (title in values) for (volume in listOf(true, false)) {
             val chapter = BookChapter(url = url, title = title, isVolume = volume)
@@ -206,7 +196,6 @@ class SourceOrderTest {
 
     @Test
     fun groupingUsesTheOriginalSeparatorsAndKotlinTrimBeforeDeduplication() {
-        assumeTrue(NativeCore.available)
         val values = listOf("", "雪", " a b ", "\u0000", "\ud800", "\u00a0", "\u3000😀\u3000", "\u0085", "校验超时")
         val rule = AppPattern.splitGroupRegex
         for (a in values) for (b in values) for (separator in listOf(",", ";", "，", "；", "|")) {
@@ -221,7 +210,6 @@ class SourceOrderTest {
 
     @Test
     fun sourceValidationDistinguishesMissingRulesAndOnlyClearsBothErrorsAfterContent() {
-        assumeTrue(NativeCore.available)
         for (search in listOf(false, true)) for (passed in listOf(false, true)) {
             val prefix = if (search) "搜索" else "发现"
             val toc = "${prefix}目录失效"
@@ -246,7 +234,6 @@ class SourceOrderTest {
 
     @Test
     fun invalidGroupsPreserveHashSetOrderAndTheOriginalFailureMessage() {
-        assumeTrue(NativeCore.available)
         val values = listOf("搜索链接规则为空", "发现规则为空", "校验超时", "校验超时中", "失效", "失效😀",
             "搜索目录失效", "发现正文失效", "\ud800失效\udfff", "失 效", "js失效", " ")
         val source = BookSource()
@@ -263,7 +250,6 @@ class SourceOrderTest {
 
     @Test
     fun candidateSortingKeepsTiesStableAndOnlyUsesChapterDetailsWhenEnabled() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         val words = listOf(-1, 0, 1000, 1001, 2000, Int.MAX_VALUE)
         repeat(128) {
@@ -285,7 +271,6 @@ class SourceOrderTest {
 
     @Test
     fun votesReplaceThePreviousBookScoreIncludingJvmOverflow() {
-        assumeTrue(NativeCore.available)
         val scores = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
         for (total in scores) for (previous in scores) for (score in -1..1) {
             val delta = if (previous != 0) score - previous else score
@@ -295,7 +280,6 @@ class SourceOrderTest {
 
     @Test
     fun variableNotesKeepOriginalWhitespaceAndUtf16() {
-        assumeTrue(NativeCore.available)
         val book = BookSource()
         val feed = RssSource()
         val notes = listOf(null, "", "\n", "\u001c\u00a0\u3000", " a ", "\u0085", "雪😀", "\ud800")
@@ -314,7 +298,6 @@ class SourceOrderTest {
 
     @Test
     fun variableSizeChangesKeepBothStoresAndDirtyFlagConsistent() {
-        assumeTrue(NativeCore.available)
         val values = listOf(null, "", "a", "😀".repeat(4999) + "雪", "😀".repeat(5000), "x".repeat(10001))
         for (old in values) for (next in values) {
             val data = object : RuleDataInterface {
@@ -339,7 +322,6 @@ class SourceOrderTest {
 
     @Test
     fun sourceCheckErrorNotesUseOriginalBlankAndParagraphRules() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "　", "示例😀", "\uD800", "// Error: x", "// Error: ", "// Error:x", " // Error: ", "a\nb", "\r\n", "\u0085")
         val source = BookSource()
         for (left in parts) for (right in parts) for (gap in listOf("", "\n", "\n\n", "\n\n\n\n")) {
@@ -367,7 +349,6 @@ class SourceOrderTest {
 
     @Test
     fun filteredRssTiesRestoreOnlyUnequalSwapsAfterGlobalRenumbering() {
-        assumeTrue(NativeCore.available)
         val all = listOf(7, 0, 7, 8, 11, 3, 7).mapIndexed { index, value ->
             RssSource(sourceUrl = index.toString(), customOrder = value)
         }
@@ -401,7 +382,6 @@ class SourceOrderTest {
 
     @Test
     fun subscriptionDragMatchesAdjacentSwaps() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(128) {
             val orders = IntArray(9) { random.nextInt(-5, 7) }.sortedArray()
@@ -443,7 +423,6 @@ class SourceOrderTest {
 
     @Test
     fun stableSortAndGroupAcrossJni() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         for (size in listOf(0, 1, 9, 4096)) {
             val values = LongArray(size) { random.nextLong(-4, 5) }

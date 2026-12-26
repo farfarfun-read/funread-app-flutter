@@ -440,16 +440,14 @@ object ReadBookConfig {
     fun getExportConfig(): Config {
         val exportConfig = durConfig.copy()
         if (shareLayout) {
-            if (NativeCore.available) {
-                val merged = try {
-                    NativeCore.exportStyle(GSON.toJson(exportConfig).toCharArray(),
-                        GSON.toJson(shareConfig).toCharArray())
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-                merged?.decodeToString()?.let { json ->
-                    GSON.fromJsonObject<Config>(json).getOrNull()?.let { return it }
-                }
+            val merged = try {
+                NativeCore.exportStyle(GSON.toJson(exportConfig).toCharArray(),
+                    GSON.toJson(shareConfig).toCharArray())
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            merged?.decodeToString()?.let { json ->
+                GSON.fromJsonObject<Config>(json).getOrNull()?.let { return it }
             }
             exportConfig.textFont = shareConfig.textFont
             exportConfig.textBold = shareConfig.textBold

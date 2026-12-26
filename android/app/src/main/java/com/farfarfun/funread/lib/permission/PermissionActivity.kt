@@ -58,10 +58,6 @@ class PermissionActivity : AppCompatActivity() {
                     }
                 }
             }
-            //跳转到设置界面
-            Request.TYPE_REQUEST_SETTING -> showSettingDialog(permissions, rationale) {
-                openSettingsActivity()
-            }
             //所有文件的管理权限
             Request.TYPE_MANAGE_ALL_FILES_ACCESS -> showSettingDialog(permissions, rationale) {
                 try {

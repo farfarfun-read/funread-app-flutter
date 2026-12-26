@@ -21,13 +21,11 @@ import com.farfarfun.funread.api.speechStep
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class AloudParityTest {
     @Test
     fun onlyMediaKeyDownRoutesToChaptersParagraphsOrPlayback() {
-        assumeTrue(NativeCore.available)
         val codes = listOf(KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT,
             KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_UNKNOWN)
         for (action in 0..2) for (code in codes) for (chapters in listOf(false, true)) {
@@ -43,7 +41,6 @@ class AloudParityTest {
 
     @Test
     fun mediaKeysPreferPlayingServicesBeforeCheckingReaderPreferences() {
-        assumeTrue(NativeCore.available)
         val flags = listOf(false, true)
         for (speech in 0..2) for (audio in 0..2) for (key in flags) for (enabled in flags) {
             for (reader in flags) for (afterExit in flags) for (activity in flags) {
@@ -64,7 +61,6 @@ class AloudParityTest {
 
     @Test
     fun focusLossAndRegainRespectPauseAndPendingResume() {
-        assumeTrue(NativeCore.available)
         for (change in -5..5) for (paused in listOf(false, true)) for (pending in listOf(false, true)) {
             val expected = when {
                 change == AudioManager.AUDIOFOCUS_GAIN && pending -> change
@@ -79,7 +75,6 @@ class AloudParityTest {
 
     @Test
     fun manualAndAutomaticStepsUseUtf16AndSignedOffsets() {
-        assumeTrue(NativeCore.available)
         val bounds = listOf(Int.MIN_VALUE, -1, 0, 1, 7, Int.MAX_VALUE)
         for (position in bounds) for (offset in bounds) for (text in listOf("", "…", "雪😀", "\ud800")) {
             val length = text.length
@@ -90,7 +85,6 @@ class AloudParityTest {
 
     @Test
     fun callsOnlyInterruptPlaybackOnRingingAndResumeWhenPending() {
-        assumeTrue(NativeCore.available)
         for (state in -1..3) for (paused in listOf(false, true)) for (pending in listOf(false, true)) {
             val expected = (state == TelephonyManager.CALL_STATE_IDLE && pending) ||
                 (state == TelephonyManager.CALL_STATE_RINGING && !paused)
@@ -100,7 +94,6 @@ class AloudParityTest {
 
     @Test
     fun paragraphSelectionUsesTheFirstInclusiveRange() {
-        assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)
         repeat(128) {
             val ranges = List(random.nextInt(30)) { random.nextInt(21)..random.nextInt(21) }
@@ -114,7 +107,6 @@ class AloudParityTest {
 
     @Test
     fun speechMovesPreserveSilentClipsBoundariesAndPageSplitCorrections() {
-        assumeTrue(NativeCore.available)
         val queue = speechEntries(listOf("甲😀", "……", "第二段")) { it == 2 }
         assertArrayEquals(intArrayOf(3, 0, 2, 1, 3, 2), queue)
         fun move(mode: SpeechMove, index: Int, pos: Int, offset: Int = 0) =
@@ -133,7 +125,6 @@ class AloudParityTest {
 
     @Test
     fun speechStartsAtTheSelectedUtf16OffsetOrPreviousChapterTail() {
-        assumeTrue(NativeCore.available)
         val whole = intArrayOf(0, 8, 1, 9, 16, 2)
         val split = intArrayOf(0, 4, 1, 5, 8, 2, 9, 16, 3)
         val lengths = intArrayOf("甲😀".length, 7)
@@ -153,7 +144,6 @@ class AloudParityTest {
 
     @Test
     fun pageBreaksAndUtf16StartPosition() {
-        assumeTrue(NativeCore.available)
         val pages = listOf("", "甲", "😀", "x\n", "\n", "\r", "\u0000", "\ud800")
         for (a in pages) for (b in pages) for (split in listOf(true, false)) {
             val input = arrayOf(a.toCharArray(), b.toCharArray())
@@ -173,7 +163,6 @@ class AloudParityTest {
 
     @Test
     fun currentParagraphMatchesOriginalBackwardAndForwardScan() {
-        assumeTrue(NativeCore.available)
         val lengths = intArrayOf(0, 2, 3, 0, 7, 1, 0)
         for (mask in 0 until (1 shl lengths.size)) {
             fun end(i: Int) = (mask and (1 shl i)) != 0

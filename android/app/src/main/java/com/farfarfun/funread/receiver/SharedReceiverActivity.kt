@@ -1,8 +1,6 @@
 package com.farfarfun.funread.receiver
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.farfarfun.funread.ui.association.shareHasLink
@@ -21,7 +19,6 @@ class SharedReceiverActivity : AppCompatActivity() {
         finish()
     }
 
-    @SuppressLint("ObsoleteSdkInt")
     private fun initIntent() {
         when {
             intent.action == Intent.ACTION_SEND && intent.type == receivingType -> {
@@ -29,9 +26,7 @@ class SharedReceiverActivity : AppCompatActivity() {
                     dispose(it)
                 }
             }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                    && intent.action == Intent.ACTION_PROCESS_TEXT
-                    && intent.type == receivingType -> {
+            intent.action == Intent.ACTION_PROCESS_TEXT && intent.type == receivingType -> {
                 intent.getStringExtra(Intent.EXTRA_PROCESS_TEXT)?.let {
                     dispose(it)
                 }

@@ -28,10 +28,10 @@ internal fun moveBookSelection(rows: List<BookSourcePart>, top: Boolean) {
     }
 }
 
-internal fun reorderBookSources(changes: Map<BookSourcePart, Int>, checkOrder: Boolean = true) {
+internal fun reorderBookSources(changes: Map<BookSourcePart, Int>) {
     withBookSelection(changes.keys) { current ->
         changes.entries.zip(current).forEach { (entry, row) ->
-            check(!checkOrder || row.customOrder == entry.key.customOrder) { "书源排序已变更，请重新排序" }
+            check(row.customOrder == entry.key.customOrder) { "书源排序已变更，请重新排序" }
             appDb.bookSourceDao.upOrder(row.bookSourceUrl, entry.value)
             appDb.searchBookDao.upOrder(row.bookSourceUrl, entry.value)
         }

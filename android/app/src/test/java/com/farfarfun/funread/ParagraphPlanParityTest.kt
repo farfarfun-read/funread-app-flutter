@@ -5,13 +5,11 @@ import com.farfarfun.funread.api.paragraphPlan
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ParagraphPlanParityTest {
     @Test
     fun spreadsMoveRightBeforePublishingAndNeverEmitAnEmptyPage() {
-        assumeTrue(NativeCore.available)
         fun step(request: Float, origin: Int, lines: Int, left: Int) =
             NativeCore.pageBreak(request, 810, true, origin, 721, 12, lines, left)?.toList()
         assertEquals(listOf(0, 12, 0), step(810f, 12, 2, 0))
@@ -22,7 +20,6 @@ class ParagraphPlanParityTest {
 
     @Test
     fun completedPagesPublishAbsoluteOffsetsAndParagraphNumbers() {
-        assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)
         var chapter = 0
         var length = 0
@@ -53,7 +50,6 @@ class ParagraphPlanParityTest {
 
     @Test
     fun titleOffsetsAndBodyAlignmentPreserveTheOriginalRowOrder() {
-        assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)
         repeat(4096) {
             val title = random.nextBoolean()

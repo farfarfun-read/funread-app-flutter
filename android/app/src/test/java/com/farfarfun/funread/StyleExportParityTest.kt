@@ -7,13 +7,11 @@ import java.io.File
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class StyleExportParityTest {
     @Test
     fun importedFilesUseDevicePathsWithoutMovingBundledImagesOrColors() {
-        assumeTrue(NativeCore.available)
         val root = "/device/阅读😀"
         val gson = Gson()
         fun paths(style: Config, hasFont: Boolean) = NativeCore.styleAssets(
@@ -45,7 +43,6 @@ class StyleExportParityTest {
 
     @Test
     fun sharedLayoutExportsOnlyTypographySpacingAndHeaderFooterOptions() {
-        assumeTrue(NativeCore.available)
         val gson = Gson()
         val selected = Config(name = "雪😀", textFont = "night.otf", bgType = 2, bgStr = "paper.png",
             paragraphIndent = "　", underline = true, pageAnim = 2, tipDividerColor = 42, bgAlpha = 63)

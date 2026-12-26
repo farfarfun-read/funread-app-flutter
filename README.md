@@ -2,7 +2,7 @@
 
 目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-app/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。应用在本机运行，保留离线阅读和可选的局域网服务。
 
-- `android/` 来自原版提交 `2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c` 的 Git 跟踪文件，保留 Android 宿主和待替换的原版实现。原项目版权声明和 GPL-3.0 许可继续适用。
+- `android/` 来自原版提交 `2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c` 的 Git 跟踪文件，使用单一 Android 宿主接入 Flutter 与 Rust。原项目版权声明和 GPL-3.0 许可继续适用。
 - [复现清单](docs/parity.md) 记录基准清点出的 497 个检查项，包含交叉项及综合流程。只有通过新旧版本对照并记录证据才勾选。新增发现单独记录，原生保留部分不计入已迁移。
 - [迁移记录](docs/progress.md) 记录每次变更的范围、验证与遗留项。
 - [三层架构与迁移缺口](docs/architecture.md) 记录 Client、业务 API 和技术核心的职责、状态及回退路径。
@@ -11,7 +11,7 @@
 
 在手机上启动 Web 服务后，用同一局域网内的浏览器打开服务地址，即可进入导航页。`/flutter/` 直接打开书架。原有的 `/vue/`、`/uploadBook/` 和 `/help/#appHelp` 等书签会转到对应的 Flutter 页面或离线帮助文章。网页操作仍需保持与设备服务的连接。
 
-默认 Android 和 `-Plegacy` 构建共用同一份 Flutter Web 产物。打包前，GitHub Actions 通过 `.github/scripts/build-browser.sh` 生成 `browser/build/web`，将其内容放入 `android/app/src/main/assets/web/flutter/`。CanvasKit、中文与表情字体、主题纹理、源表单和帮助文档随包提供。
+Android 包和浏览器对照共用同一份 Flutter Web 产物。打包前，GitHub Actions 通过 `.github/scripts/build-browser.sh` 生成 `browser/build/web`，将其内容放入 `android/app/src/main/assets/web/flutter/`。CanvasKit、中文与表情字体、主题纹理、源表单和帮助文档随包提供。
 
 浏览器对照脚本单独提取历史源码，在运行器临时目录构建修复了 Pinia 启动顺序的 Vue 参考版。对照同时保留原版网页在 Chrome 中启动白屏的记录。Flutter 页面交互与截图仍在对照中。
 
@@ -19,6 +19,6 @@
 
 提交触发 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)，由运行器安装工具、运行 Rust 和 Flutter 测试、构建 Android 调试包并检查两种 ARM 架构的动态库。本地只编辑源代码和提交。编译、测试、打包均在 GitHub Actions 执行。调试包使用独立的 .debug 应用 ID。
 
-默认 Android 构建面向 API 24 及以上。书架、搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理目录、搜索、进度、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。API 21–23 保留单独的 `-Plegacy` 原生构建，未完成 Flutter 迁移。
+最低系统版本为 Android 7.0（API 24）。书架、搜索、目录、书签、缓存、正文编辑、漫画、有声书及部分设置等页面已接入 Flutter。Rust 处理目录、搜索、进度、排版和预取等规则。Android 仍承担 Room、部分网络与脚本处理、WebView、音频及系统接入，详细范围见迁移记录。应用只构建一份包含 Flutter 与 Rust 的通用 APK。原版 v1.3.1 来自固定的历史提交，只用作测试基准。
 
 在 Verify 中勾选 `upgrade` 并留空四个专项选项，可一次运行完整升级、新装页面和浏览器设备回放。三个模拟器共用同一批调试包，网页对照与 APK 使用同一份 Flutter Web。只选专项时，设备回放限于该组。测试备份留在临时模拟器和运行器上。

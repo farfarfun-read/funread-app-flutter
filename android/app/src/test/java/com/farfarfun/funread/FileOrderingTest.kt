@@ -6,7 +6,6 @@ import com.farfarfun.funread.utils.fileOrder
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class FileOrderingTest {
@@ -14,7 +13,6 @@ class FileOrderingTest {
 
     @Test
     fun localAndWebDavOrderingMatchLegacyComparators() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         val parts = listOf("", "0", "1", "01", "23", "９", "😀", "\uE000", "卷", ".txt", "b", "A", "\uD800")
         val byName = compareBy<Row, String>(AlphanumComparator) { it.name }

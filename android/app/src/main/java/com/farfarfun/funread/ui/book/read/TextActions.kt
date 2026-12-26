@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ResolveInfo
 import android.net.Uri
-import android.os.Build
-import androidx.annotation.RequiresApi
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
@@ -33,15 +31,13 @@ interface TextActionCallback {
 internal class TextActions(private val context: Context, private val callBack: TextActionCallback) {
     val menuItems: List<TextAction> = buildList {
         for (action in SelectionAction.entries) add(TextAction(context.getString(action.label), action))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                for (info in getSupportedActivities()) {
-                    val title = info.loadLabel(context.packageManager).toString()
-                    add(TextAction(title, intent = createProcessTextIntentForResolveInfo(info)))
-                }
-            } catch (error: Exception) {
-                context.toastOnUi("获取文字操作菜单出错:${error.localizedMessage}")
+        try {
+            for (info in getSupportedActivities()) {
+                val title = info.loadLabel(context.packageManager).toString()
+                add(TextAction(title, intent = createProcessTextIntentForResolveInfo(info)))
             }
+        } catch (error: Exception) {
+            context.toastOnUi("获取文字操作菜单出错:${error.localizedMessage}")
         }
     }
 
@@ -86,32 +82,27 @@ internal class TextActions(private val context: Context, private val callBack: T
             }
 
             else -> item.intent?.let {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    kotlin.runCatching {
-                        it.putExtra(Intent.EXTRA_PROCESS_TEXT, callBack.selectedText)
-                        context.startActivity(it)
-                    }.onFailure { e ->
-                        AppLog.put("执行文本菜单操作出错\n$e", e, true)
-                    }
+                kotlin.runCatching {
+                    it.putExtra(Intent.EXTRA_PROCESS_TEXT, callBack.selectedText)
+                    context.startActivity(it)
+                }.onFailure { e ->
+                    AppLog.put("执行文本菜单操作出错\n$e", e, true)
                 }
             }
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     private fun createProcessTextIntent(): Intent {
         return Intent()
             .setAction(Intent.ACTION_PROCESS_TEXT)
             .setType("text/plain")
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     private fun getSupportedActivities(): List<ResolveInfo> {
         return context.packageManager
             .queryIntentActivities(createProcessTextIntent(), 0)
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     private fun createProcessTextIntentForResolveInfo(info: ResolveInfo): Intent {
         return createProcessTextIntent()
             .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)

@@ -12,13 +12,11 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import com.farfarfun.funread.api.tipLayout
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ReaderTipsParityTest {
     @Test
     fun themeBackgroundRejectsTheOppositeModeAcrossTheLuminanceThreshold() {
-        assumeTrue(NativeCore.available)
         for (gray in 0..255) {
             val color = 0xff000000.toInt() or (gray * 0x010101)
             assertEquals(gray >= 188, com.farfarfun.funread.api.themeBackgroundAllowed(color, false))
@@ -28,7 +26,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun readerSeekUsesPageAndSimulatedChapterBounds() {
-        assumeTrue(NativeCore.available)
         for (chapter in 0..4) {
             val previous = if (chapter == 0) 0 else 1
             val next = if (chapter == 4) 0 else 1
@@ -51,7 +48,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun pageCountsKeepPendingMarkersAndLocaleSpecificProgress() {
-        assumeTrue(NativeCore.available)
         for (complete in listOf(false, true)) for (count in listOf(-1, 0, 1, 90)) {
             val size = if (complete) count.toString() else if (count > 0) "~$count" else "-"
             assertArrayEquals(
@@ -63,7 +59,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun leavingATemporaryBookOnlyRemovesItOnDeclineOrDisabledPrompt() {
-        assumeTrue(NativeCore.available)
         assertEquals(ExitAction.CLOSE, readerExit(true, true, ExitEvent.REQUEST))
         assertEquals(ExitAction.REMOVE, readerExit(false, false, ExitEvent.REQUEST))
         assertEquals(ExitAction.ASK, readerExit(false, true, ExitEvent.REQUEST))
@@ -75,7 +70,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun liveSettingsMatchTheAndroidPreferenceKeys() {
-        assumeTrue(NativeCore.available)
         assertEquals("timeout", NativeCore.readerSettingChange(PreferKey.keepLight))
         assertEquals("repaginate", NativeCore.readerSettingChange(PreferKey.useZhLayout))
         assertEquals("columns", NativeCore.readerSettingChange(PreferKey.doublePageHorizontal))
@@ -90,7 +84,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun displayUsesFirstMatchingSlotEvenInHiddenRows() {
-        assumeTrue(NativeCore.available)
         val random = kotlin.random.Random(131)
         repeat(4096) {
             val slots = IntArray(6) { random.nextInt(-2, 15) }
@@ -113,7 +106,6 @@ class ReaderTipsParityTest {
 
     @Test
     fun moveItemsBetweenAllSixPositionsWithoutClearingOtherValues() {
-        assumeTrue(NativeCore.available)
         for (slot in 0..5) for (value in 0..11) for (mask in 0..63) {
             val current = IntArray(6) { if (mask and (1 shl it) != 0) value else it - 1 }
             val expected = current.copyOf()

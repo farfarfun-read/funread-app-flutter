@@ -4,8 +4,6 @@ package com.farfarfun.funread.ui.rss.article
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentStatePagerAdapter
@@ -76,49 +74,26 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     }
 
     override fun openOptionsMenu() {
-        if (flutterRssHeader && ::header.isInitialized) header.showMenu() else super.openOptionsMenu()
-    }
-
-    internal fun populateRssMenu(menu: Menu) {
-        menuInflater.inflate(R.menu.rss_articles, menu)
-        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        if (flutterRssHeader) return false
-        populateRssMenu(menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_login)?.isVisible =
-            !viewModel.rssSource?.loginUrl.isNullOrBlank()
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_login -> startActivity<SourceLoginActivity> {
-                putExtra("type", "rssSource")
-                putExtra("key", viewModel.rssSource?.sourceUrl)
-            }
-
-            R.id.menu_refresh_sort -> viewModel.initData(intent.getStringExtra("url"), refresh = true)
-            R.id.menu_set_source_variable -> setSourceVariable()
-            R.id.menu_edit_source -> viewModel.rssSource?.sourceUrl?.let {
-                editSourceResult.launch {
-                    putExtra("sourceUrl", it)
+        if (!::header.isInitialized) return
+        val source = viewModel.rssSource
+        val actions = linkedMapOf<Int, () -> Unit>()
+        if (!source?.loginUrl.isNullOrBlank()) {
+            actions[R.string.login] = {
+                startActivity<SourceLoginActivity> {
+                    putExtra("type", "rssSource")
+                    putExtra("key", source?.sourceUrl)
                 }
             }
-
-            R.id.menu_clear -> viewModel.clearArticles()
-            R.id.menu_switch_layout -> viewModel.switchLayout()
-
-            R.id.menu_read_record -> {
-                showDialogFragment<ReadRecordDialog>()
-            }
         }
-        return super.onCompatOptionsItemSelected(item)
+        actions[R.string.refresh_sort] = { viewModel.initData(intent.getStringExtra("url"), refresh = true) }
+        actions[R.string.set_source_variable] = ::setSourceVariable
+        actions[R.string.edit_source] = {
+            source?.sourceUrl?.let { url -> editSourceResult.launch { putExtra("sourceUrl", url) } }
+        }
+        actions[R.string.switchLayout] = { viewModel.switchLayout() }
+        actions[R.string.read_record] = { showDialogFragment<ReadRecordDialog>() }
+        actions[R.string.clear] = { viewModel.clearArticles() }
+        header.showMenu(actions)
     }
 
     private fun setSourceVariable() {

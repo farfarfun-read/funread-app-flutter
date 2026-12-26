@@ -167,7 +167,6 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
             split.size == 3 && split[0] == "&&" && split[1] == "||" && split[2] == "%%" -> 3
             else -> return splitOriginal(*split)
         }
-        if (!NativeCore.available) return splitOriginal(*split)
         val input = queue.substring(startX)
         val offsets = NativeCore.offsets(input.toCharArray(), mode, code)
             ?: return splitOriginal(*split)
@@ -327,7 +326,7 @@ class RuleAnalyzer(data: String, private val code: Boolean = false) {
 
     // Resume the original scanner at the first malformed token or empty JSONPath result.
     private fun expandInner(st: StringBuilder, json: Boolean, fr: (String) -> String?) {
-        if (pos != 0 || startX != 0 || !NativeCore.available) return
+        if (pos != 0 || startX != 0) return
         val ranges = NativeCore.innerRules(queue.toCharArray(), json) ?: return
         val skip = if (json) 1 else 2
         for (i in ranges.indices step 2) {

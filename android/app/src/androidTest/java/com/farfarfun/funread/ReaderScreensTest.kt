@@ -1323,7 +1323,6 @@ class ReaderScreensTest {
 
     @Test
     fun backupPreferenceGroupsMatchOriginal() {
-        if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
         val previous = BackupConfig.ignoreConfig.toMap()
         val keys = PreferKey::class.java.fields.filter { it.type == String::class.java }
             .map { it.get(null) as String }.toSet()
@@ -1351,7 +1350,6 @@ class ReaderScreensTest {
 
     @Test
     fun readerTapZones() {
-        if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
         fun samples(n: Int) = listOf(-1f, 0f, 1f, n * .33f, n * .36f, n * .66f, n - 1f, n.toFloat(),
             Float.NaN, Math.nextDown(n * .33f), Math.nextDown(n * .66f))
         for ((w, h) in listOf(320 to 640, 1080 to 2340, 2340 to 1080, 1 to 1, 0 to 0)) {
@@ -1588,6 +1586,21 @@ class ReaderScreensTest {
             name = "CI-Shelf", author = "Local Author", durChapterTitle = "Offline Chapter",
             totalChapterNum = 38, durChapterIndex = 0)
         val unread = AppConfig.showUnread
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val showUnread = context.getString(R.string.show_unread)
+        fun expectUnreadSwitch(checked: Boolean) {
+            fun matches(node: AccessibilityNodeInfo): Boolean {
+                if (node.isCheckable && node.isChecked == checked && showUnread in visibleText(node)) return true
+                return (0 until node.childCount).any { node.getChild(it)?.let(::matches) == true }
+            }
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            do {
+                if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache()
+                if (automation.rootInActiveWindow?.let(::matches) == true) return
+                SystemClock.sleep(100)
+            } while (SystemClock.elapsedRealtime() < deadline)
+            error("Unread switch did not reach checked=$checked")
+        }
         val discovery = BookSource(
             bookSourceUrl = "https://example.invalid/${System.nanoTime()}",
             bookSourceName = "CI-Discovery", customOrder = Int.MIN_VALUE,
@@ -1612,14 +1625,16 @@ class ReaderScreensTest {
                             .filterIsInstance<com.farfarfun.funread.ui.main.bookshelf.BaseBookshelfFragment>()
                             .first { it.isVisible }.configBookshelf()
                     }
-                    val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-                    expectVisible(ctx.getString(R.string.bookshelf_layout), ctx.getString(R.string.show_unread))
-                    clickLabel(ctx.getString(R.string.show_unread))
-                    clickLabel(ctx.getString(if (save) android.R.string.ok else android.R.string.cancel), ignoreCase = true)
-                    if (save) expectVisible("CI-Shelf", "37") else expectVisible("CI-Shelf", absent = "37")
+                    expectVisible(context.getString(R.string.bookshelf_layout), showUnread)
+                    expectUnreadSwitch(false)
+                    clickLabel(showUnread)
+                    // Accessibility dispatch returns before Flutter has applied the switch to the draft.
+                    expectUnreadSwitch(true)
+                    clickLabel(context.getString(if (save) android.R.string.ok else android.R.string.cancel), ignoreCase = true)
+                    expectVisible("CI-Shelf", absent = showUnread)
                     assertEquals(save, AppConfig.showUnread)
+                    if (save) expectVisible("CI-Shelf", "37") else expectVisible("CI-Shelf", absent = "37")
                 }
-                val context = InstrumentationRegistry.getInstrumentation().targetContext
                 expectVisible(context.getString(R.string.discovery), context.getString(R.string.my))
                 clickLabel(context.getString(R.string.discovery))
                 expectVisible("CI-Discovery")
@@ -1645,7 +1660,6 @@ class ReaderScreensTest {
 
     @Test
     fun sourceListAndExportKeepOriginalSortOrder() {
-        check(NativeCore.available)
         val names = listOf("甲", "乙", "雪", "😀", "甲", "", "A", "é", "e\u0301", "a", "\ue000", "𠮷")
         val rows = names.mapIndexed { i, name ->
             BookSourcePart(bookSourceUrl = "$name/$i", bookSourceName = name, enabled = i % 2 == 0,
@@ -2064,8 +2078,6 @@ class ReaderScreensTest {
 
     @Test
     fun ruleLibraryInsideApk() {
-        if (InstrumentationRegistry.getArguments().getString("legacy") == "true") return
-        check(NativeCore.available)
         assertArrayEquals(intArrayOf(2), NativeCore.offsets("😀||title".toCharArray(), 3, false))
     }
 }

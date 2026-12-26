@@ -35,7 +35,7 @@ object RuleComplete {
         preRule: String? = null,
         type: Int = 1
     ): String? {
-        if (!rules.isNullOrEmpty() && NativeCore.available) {
+        if (!rules.isNullOrEmpty()) {
             NativeCore.completeRule(rules.toCharArray(), preRule.orEmpty().toCharArray(), type)
                 ?.let { return it }
         }

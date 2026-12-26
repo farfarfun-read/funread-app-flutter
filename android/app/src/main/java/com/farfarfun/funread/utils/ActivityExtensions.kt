@@ -112,7 +112,6 @@ fun Activity.setStatusBarColorAuto(
     setLightStatusBar(isLightBar)
 }
 
-@SuppressLint("ObsoleteSdkInt")
 fun Activity.setLightStatusBar(isLightBar: Boolean) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.insetsController?.let {
@@ -128,7 +127,7 @@ fun Activity.setLightStatusBar(isLightBar: Boolean) {
                 )
             }
         }
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+    } else {
         @Suppress("DEPRECATION")
         val decorView = window.decorView
         @Suppress("DEPRECATION")

@@ -47,7 +47,6 @@ import com.farfarfun.funread.utils.normalizeFileName
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -275,7 +274,6 @@ class ProgressParityTest {
 
     @Test
     fun mangaChapterRowsRetainOnlyAdjacentDeduplicationAndVolumeTitles() {
-        assumeTrue(NativeCore.available)
         val values = listOf("", "相同", "😀", "\ud800", "\ud801")
         for (volume in listOf(false, true)) for (hidden in listOf(false, true)) {
             assertEquals(listOf(if (volume) 2 else 1), mangaRows(emptyList(), volume, hidden).toList())
@@ -317,7 +315,6 @@ class ProgressParityTest {
 
     @Test
     fun mangaFiltersSurviveRestoringTheDisabledGrayFlag() {
-        assumeTrue(NativeCore.available)
         for (threshold in listOf(-1, 0, 150, 255, 256)) {
             assertEquals(threshold.coerceIn(0, 255), mangaFilter(true, false, threshold))
             assertEquals(-1, mangaFilter(false, false, threshold))
@@ -710,7 +707,6 @@ class ProgressParityTest {
 
     @Test
     fun epubScopeChecksSyntaxBeforeResolvingChapterBounds() {
-        assumeTrue(NativeCore.available)
         val pattern = Regex("\\d+(-\\d+)?(,\\d+(-\\d+)?)*")
         val parts = listOf("", "0", "001", "4-2", "999999999999", "3-4-5", "1-", "+2", "１", "١", "😀", "x")
         for (a in parts) for (b in parts) for (join in listOf(",", "-", "", " ", ",,", "\n")) {
@@ -752,7 +748,6 @@ class ProgressParityTest {
 
     @Test
     fun overlappingOfflineRequestsSkipRunningChaptersAndKeepOriginalQueueOrder() {
-        assumeTrue(NativeCore.available)
         for (mask in 0..63) {
             val active = (5 downTo 0).filter { mask and (1 shl it) != 0 }.toSet()
             val expected = linkedSetOf(8, -2)
@@ -767,7 +762,6 @@ class ProgressParityTest {
 
     @Test
     fun shelfAndServiceDownloadsStopBeforeTheReaderTocSentinel() {
-        assumeTrue(NativeCore.available)
         val limits = listOf(Int.MIN_VALUE, -1, 0, 1, 20, Int.MAX_VALUE)
         for (count in limits) for (value in limits) {
             val last = count - 1
@@ -780,7 +774,6 @@ class ProgressParityTest {
 
     @Test
     fun retryChecksTheUpdatedErrorCountAndNeverRequeuesAfterStop() {
-        assumeTrue(NativeCore.available)
         for (errors in listOf(-1, 0, 1, 2, 3, 4, Int.MAX_VALUE)) for (stopped in listOf(true, false)) {
             assertEquals(!stopped, cacheRetry(stopped, true, errors))
             assertEquals(errors < 3 && !stopped, cacheRetry(stopped, false, errors))
@@ -801,12 +794,6 @@ class ProgressParityTest {
             }
         }
         assertEquals(null, NativeCore.cachedChapters(emptyArray(), names, byteArrayOf()))
-    }
-
-    @Before
-    fun loadLibrary() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
     }
 
     @Test

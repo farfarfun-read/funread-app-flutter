@@ -8,7 +8,7 @@
 
 | 方面 | 原版与现有实现 | 决策 |
 |---|---|---|
-| 安装和升级 | 原版 `app/build.gradle` 声明 `minSdk 21`。Flutter 客户端用不同的包名，CI 锁定 3.47.7，该版默认和官方支持下限为 API 24 | 保持原包名、签名兼容和更高版本号，分别验证 arm64、armv7。若保留 API 21–23，需维护兼容版本或单独验证旧工具链。直接提高最低版本会缩小覆盖范围 |
+| 安装和升级 | 原版 `app/build.gradle` 声明 `minSdk 21`。Flutter 客户端用不同的包名，CI 锁定 3.47.7，该版默认和官方支持下限为 API 24 | 保持原包名、签名兼容和更高版本号，分别验证 arm64、armv7。最低系统为 API 24，Android 5 和 6 不再支持。原版 APK 仅用于升级对照 |
 | 首页与阅读器 | 原版为书架、发现、订阅、我的，发现和订阅可隐藏。Flutter 客户端有主页并走 `AuthGate`，翻页选项缺仿真 | 仅复用经比对的图标、主题、控件。按原版录制导航、手势、文字排版和异常状态 |
 | 书源引擎 | `gradle/libs.versions.toml` 因破坏性变更固定 Jsoup 1.16.2。原版 `BaseSource.getLoginHeader()` 读缓存，Python 参考项目的 `quickjs_runtime.py` 中同名桥接函数固定返回 null | 以原版响应、状态变化和报错为准。先保留 Rhino、Jsoup 与登录行为，逐项做差异测试 |
 | 数据 | `AppDatabase.kt` 使用 Room 75。`PreferKey.kt` 有 182 个字符串常量，其中 40 个标识符和存储键不同 | 验证 SQLite、偏好、配置文件、缓存、URI 授权、历史备份。逐项检查真实存储键与默认值 |
@@ -237,6 +237,8 @@
 ## 浏览器页面（4）
 
 验证内嵌 Web 项目的哈希路由和对应页面。
+
+[ccc98da1 的独立 Chrome 对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51888178249) 与 [0de3d868 的设备交叉回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/51887157291/job/160424188946) 均通过。两次使用相同的应用源码，后者之后只改动了网页回放输入步骤。Chrome 对照覆盖两种宽度的移动书架、章节和目录、两类源编辑与保存失败后重试、离线帮助及上传。首次加载原版 Vue 仍白屏。延迟 Pinia 初始化的诊断副本和固定 Vue 参考版在五个桌面场景的差异均为 0。Flutter 书架、夜间、章节、书源和 RSS 源截图仍分别有 14148、14846、7106、48124 和 40575 个像素不同。API 35 回放在原版和升级版中完成了搜索、调试、批量推送、章节进度和上传，升级版从 APK 自带网页启动。
 
 [098ce0a 的双向设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/49473578514) 在 API 35 飞行模式下通过，原版和覆盖升级版均未重试。Flutter 与 Vue 诊断副本通过设备 HTTP、WebSocket 完成书源和订阅源调试、两条源中仅一条保存成功、重新拉取和 Room 检查、搜索、章节与进度回写。原 HTML 和 Flutter 传入的 TXT 字节及入库记录通过检查。原版 APK 无 Flutter 静态文件，由测试机提供这些文件。原 Vue 直接启动仍白屏，诊断副本仅在测试中延迟 Pinia 初始化。该次回放早于 Rust 写入字段校验迁移。
 

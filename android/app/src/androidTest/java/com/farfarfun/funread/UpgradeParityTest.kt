@@ -129,6 +129,7 @@ class UpgradeParityTest {
         val scanRow = when (name) {
             "auto", "playback", "audio" -> 548
             "edit", "edited" -> 106
+            "tocPicker" -> 130 // Picker toolbar, between the first rule and its example underneath.
             else -> null
         }
         if (scanRow != null) {

@@ -4,19 +4,15 @@ plugins {
     alias libs.plugins.kotlin.parcelize
     alias libs.plugins.room
     alias libs.plugins.ksp
+    id 'dev.flutter.flutter-gradle-plugin'
 }
-def legacy = project.hasProperty('legacy')
-if (!legacy) {
-    apply plugin: 'dev.flutter.flutter-gradle-plugin'
-    flutter { source = '../..' }
-}
+flutter { source = '../..' }
 apply from: 'download.gradle'
 
 static def releaseTime() {
     return new Date().format("yy.MMddHH", TimeZone.getTimeZone("GMT+8"))
 }
 
-def name = "funread"
 def version = project.hasProperty("VERSION_NAME")
         ? project.property("VERSION_NAME").toString().replaceFirst(/^[vV]/, "")
         : "1." + releaseTime()
@@ -42,7 +38,7 @@ def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.isEmpty()
 
 android {
     compileSdk = compile_sdk_version
-    if (!legacy) ndkVersion = '28.2.13676358'
+    ndkVersion = '28.2.13676358'
 
     namespace = 'com.farfarfun.funread'
     kotlin {
@@ -67,9 +63,10 @@ android {
     }
     defaultConfig {
         applicationId "com.farfarfun.funread"
-        minSdk = legacy ? 21 : 24
+        minSdk = 24
         targetSdk 36
-        versionCode 10016 + gitCommits
+        // Keep the installed version sequence of universal APKs.
+        versionCode = (10016 + gitCommits) * 10
         versionName version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -108,27 +105,6 @@ android {
         app {
             dimension "mode"
             manifestPlaceholders.put("APP_CHANNEL_VALUE", "app")
-        }
-    }
-
-    splits {
-        abi {
-            enable legacy
-            reset()
-            include 'arm64-v8a', 'armeabi-v7a'
-            universalApk true
-        }
-    }
-
-    def abiCodes = ['armeabi-v7a': 1, 'arm64-v8a': 2]
-    android.applicationVariants.configureEach { variant ->
-        variant.outputs.configureEach { output ->
-            def flavor = variant.productFlavors[0].name
-            def abiFilter = output.filters.find { it.filterType == 'ABI' }?.identifier
-            def abiName = abiFilter ?: "universal"
-            def abiCode = abiCodes.get(abiFilter, 0)
-            output.versionCodeOverride = defaultConfig.versionCode * 10 + abiCode
-            if (legacy) output.outputFileName = "${name}_${flavor}_${variant.versionName}_${abiName}.apk"
         }
     }
 
@@ -174,17 +150,6 @@ android {
     }
 
     sourceSets {
-        main.java.srcDir(legacy ? 'src/legacy/java' : 'src/flutter/java')
-        main.res.srcDir(legacy ? 'src/legacy/res' : 'src/flutter/res')
-        if (legacy) main.java.exclude('io/flutter/plugins/GeneratedPluginRegistrant.java')
-
-        // The v1.3.1 line breaker is the JVM test oracle and the API 21 implementation.
-        if (legacy) main.java.srcDir('src/reference/java')
-        else test.java.srcDir('src/reference/java')
-
-        if (legacy) main.java.srcDir('src/deviceReference/java')
-        else androidTest.java.srcDir('src/deviceReference/java')
-
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
     }
@@ -270,13 +235,6 @@ dependencies {
     //二维码
     //noinspection GradleDependency
     implementation(libs.zxing.lite)
-
-    if (legacy) {
-        implementation(libs.colorpicker)
-        implementation(libs.androidx.swiperefreshlayout)
-        implementation(libs.flexbox)
-        implementation(libs.glide.recyclerview)
-    }
 
     //压缩解压
     implementation libs.libarchive

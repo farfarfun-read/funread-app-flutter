@@ -1,16 +1,13 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.constant.AppPattern.JS_PATTERN
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.forEachScript
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ScriptBlocksTest {
     @Test
     fun scriptOffsetsAndBodiesMatchBothPatternGroups() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "\u0000", "😀", "汉\n", "\ud800", "<js>", "<JS></js>", "</jS>",
             "@jS:", "@jſ:", "@JS:1", "<Js>@js:2</Js>", "<js>\n</JS>", "@result", "@CSS:", "<jſ>")
         for (a in parts) for (b in parts) for (c in parts) {

@@ -4,20 +4,17 @@ import com.farfarfun.funread.api.WebSession
 import com.farfarfun.funread.api.numberBounds
 import com.farfarfun.funread.api.webServicePort
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.model.NativeCore
 import fi.iki.elonen.NanoHTTPD
 import java.io.IOException
 import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SettingsSessionTest {
     @Test
     fun numericLimitsKeepStoredPortsSeparateFromPickerLimits() {
-        assumeTrue(NativeCore.available)
         assertEquals(0..9999, numberBounds(PreferKey.pageTouchSlop))
         assertEquals(0..9999, numberBounds(PreferKey.preDownloadNum))
         assertEquals(1..999, numberBounds(PreferKey.threadCount))
@@ -33,7 +30,6 @@ class SettingsSessionTest {
 
     @Test
     fun bothPortsAreReleasedOnFailedRebindAndRepeatedStop() {
-        assumeTrue(NativeCore.available)
         val events = mutableListOf<Int>()
         fun listener(port: Int) = object : NanoHTTPD(port) {
             override fun start(timeout: Int, daemon: Boolean) {

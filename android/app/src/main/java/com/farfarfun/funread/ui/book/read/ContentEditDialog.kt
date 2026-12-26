@@ -64,12 +64,12 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
         }
     }
 
-    internal fun action(id: Int) {
+    internal fun action(method: String) {
         if (viewModel.loading.value == true || viewModel.saving) return
-        when (id) {
-            R.id.menu_save -> save(close = true)
-            R.id.menu_reset -> viewModel.load(true)
-            R.id.menu_copy_all -> requireContext().sendToClip("$chapterTitle\n${editor.text.orEmpty()}")
+        when (method) {
+            "save" -> save(close = true)
+            "reset" -> viewModel.load(true)
+            "copy" -> requireContext().sendToClip("$chapterTitle\n${editor.text.orEmpty()}")
         }
     }
 

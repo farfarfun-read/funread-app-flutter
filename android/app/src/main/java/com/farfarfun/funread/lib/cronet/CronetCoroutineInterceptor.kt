@@ -81,10 +81,6 @@ class CronetCoroutineInterceptor(private val cookieJar: CookieJar) : Interceptor
         suspendCancellableCoroutine<Response> { coroutine ->
 
             val callBack = object : AbsCallBack(request, call, readTimeoutMillis) {
-                override fun waitForDone(urlRequest: UrlRequest): Response {
-                    TODO("Not yet implemented")
-                }
-
                 override fun onError(error: IOException) {
                     coroutine.resumeWithException(error)
                 }

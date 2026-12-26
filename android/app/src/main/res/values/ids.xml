@@ -1,32 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <item name="tag" type="id" />
     <item name="tag1" type="id" />
-    <item name="tag2" type="id" />
 
-    <item name="menu_group_1" type="id" />
-    <item name="menu_group_2" type="id" />
-
-    <item name="menu_1" type="id" />
-
-    <!-- Keep the view IDs available to both variants and the old APK replay. -->
-    <item name="vw_bg" type="id" />
+    <!-- The instrumentation APK also drives the original application. -->
     <item name="search_view" type="id" />
     <item name="tab_layout" type="id" />
     <item name="tool_bar" type="id" />
     <item name="tv_chapter_name" type="id" />
-    <item name="tv_book_text" type="id" />
-    <item name="tv_content" type="id" />
-    <item name="cb_file_name" type="id" />
-    <item name="refresh_progress_bar" type="id" />
-    <item name="recycler_view" type="id" />
-    <item name="fastscroll_bubble" type="id" />
-    <item name="fastscroll_scrollbar" type="id" />
-    <item name="fastscroll_track" type="id" />
-    <item name="fastscroll_handle" type="id" />
-    <item name="fast_scroller" type="id" />
-
-    <item name="bettermovementmethod_highlight_background_span" type="id" />
 
 </resources>

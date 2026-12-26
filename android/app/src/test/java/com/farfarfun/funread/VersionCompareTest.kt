@@ -26,7 +26,6 @@ class VersionCompareTest {
 
     @Test
     fun releaseRedirectsPreserveEncodedAndUtf16Tags() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         for (prefix in listOf("/tag/", "/tag// /", "/TAG/", "//a/b/tag/\u3000/", "/?tag/", "/tag#tag/"))
             for (tag in listOf("v1.2.3", "雪😀%20", "\uD800", " v1 ", "", "tag"))
                 for (suffix in listOf("", "/other", "?v=2", "#tag/v2")) {
@@ -40,7 +39,6 @@ class VersionCompareTest {
 
     @Test
     fun rustKeepsFirstMatchingAssetWithPlatformFallbacks() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val names = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal", "unspecified")
         for (a in names) for (b in names) for (c in names) {
             val items = listOf(a, b, c).mapIndexed { index, name ->
@@ -58,7 +56,6 @@ class VersionCompareTest {
 
     @Test
     fun rustMatchesVersionOrderingAndUpdatePrompts() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val tags = listOf(
             "", " ", "\u001c", "DEBUG", "V.0", "vV1", "vv1", "1", "v1.0", "1..0",
             "1_10", "1_2", "1-2", "1.+2", "1.3.1-debug", "  V1.3.1_DeBuG ", "1.3.1debug",

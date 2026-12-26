@@ -47,7 +47,6 @@ abstract class AbsCallBack(
     private val responseCallback: Callback? = null
 ) : UrlRequest.Callback() {
 
-    var mResponse: Response
     private var followCount = 0
     private var request: UrlRequest? = null
     private var finished = AtomicBoolean(false)
@@ -70,9 +69,6 @@ abstract class AbsCallBack(
         }
     }
 
-
-    @Throws(IOException::class)
-    abstract fun waitForDone(urlRequest: UrlRequest): Response
 
     /**
      * 当发生错误时，通知子类终止阻塞抛出错误
@@ -149,7 +145,6 @@ abstract class AbsCallBack(
             CookieManager.saveResponse(response)
         }
 
-        mResponse = response
         onSuccess(response)
 
         //打印协议，用于调试
@@ -223,16 +218,6 @@ abstract class AbsCallBack(
             }
             request.cancel()
         }
-    }
-
-    init {
-        mResponse = Response.Builder()
-            .sentRequestAtMillis(System.currentTimeMillis())
-            .request(originalRequest)
-            .protocol(Protocol.HTTP_1_0)
-            .code(0)
-            .message("")
-            .build()
     }
 
     companion object {

@@ -120,10 +120,8 @@ jobs:
           name: flutter-web
           path: android/app/src/main/assets/web/flutter
       - name: Android host tests and hybrid APK
-        id: hybrid
         working-directory: android
         env:
-          REQUIRE_RUST_RULES: "1"
           LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/debug
         run: ./gradlew ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} --stacktrace --continue :app:compileAppDebugAndroidTestKotlin :app:testAppDebugUnitTest :modules:book:testDebugUnitTest :modules:rhino:testDebugUnitTest :app:assembleAppDebug
       - name: Check packaged native libraries
@@ -173,10 +171,6 @@ jobs:
           path: ${{ runner.temp }}/device/
           if-no-files-found: error
           retention-days: 2
-      - name: Android API 21 compatibility build
-        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' }}
-        working-directory: android
-        run: ./gradlew -Plegacy :app:assembleAppDebug
 
   device:
     needs: android

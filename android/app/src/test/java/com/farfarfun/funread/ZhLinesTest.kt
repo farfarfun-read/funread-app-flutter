@@ -28,13 +28,11 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ZhLinesTest {
     @Test
     fun dragAndCornerBoundariesUsePageDirectionOrdinals() {
-        assumeTrue(NativeCore.available)
         val directions = com.farfarfun.funread.ui.book.read.page.entities.PageDirection.entries
         for (dir in directions) {
             val previous = dir.name == "PREV"
@@ -61,7 +59,6 @@ class ZhLinesTest {
 
     @Test
     fun readerTouchPreservesSlopAndSelectionPriority() {
-        assumeTrue(NativeCore.available)
         fun Touch.input(event: TouchEvent, y: Float = 0f, selected: Boolean = false, dragged: Boolean = false) =
             handle(event, 0f, y, 5, selected, dragged)
         assertEquals(Touch.IGNORE, Touch.END.input(TouchEvent.UP))
@@ -79,7 +76,6 @@ class ZhLinesTest {
 
     @Test
     fun finalColumnCoordinatesMatchLegacyIndentAndOverflow() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         val alphabet = listOf(" ", "　", "😀", "字", "a")
         repeat(2048) {
@@ -98,7 +94,6 @@ class ZhLinesTest {
 
     @Test
     fun imageDecodeAndCacheLimitsMatchAndroid() {
-        assumeTrue(NativeCore.available)
         for (w in listOf(1, 128, 1024, 4096)) for (h in listOf(40, 300, 2550)) {
             for (target in listOf(1, 127, 512)) {
                 assertEquals(maxOf(1, w / target, h / target), NativeCore.imageSample(w, h, target, target))
@@ -117,7 +112,6 @@ class ZhLinesTest {
 
     @Test
     fun scrollingHandlesShortLastPagesAndFailedTurns() {
-        assumeTrue(NativeCore.available)
         val result = IntArray(3)
         for (height in listOf(0f, 100f, 800f, 800.75f)) {
             for (offset in listOf(-801, -800, -400, -1, 0, 1, 800)) {
@@ -142,7 +136,6 @@ class ZhLinesTest {
 
     @Test
     fun inlinePicturesPreserveIntegerScalingCenteringAndPageBreaks() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(1024) { i ->
             val width = random.nextInt(1, 5000)
@@ -211,7 +204,6 @@ class ZhLinesTest {
 
     @Test
     fun scrollOverlapAndDragThresholdKeepFloatTruncationAndIntegerOverflow() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         val edges = floatArrayOf(-.9f, .1f, 7.99f, 8f, 8.99f, 9f, 46341f, Float.NaN, Float.POSITIVE_INFINITY)
         repeat(4096) { index ->
@@ -233,7 +225,6 @@ class ZhLinesTest {
 
     @Test
     fun foldedPageKeepsTruncatedShadowAndFullPrecisionReflection() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         val frame = FloatArray(23)
         repeat(8192) { index ->
@@ -257,7 +248,6 @@ class ZhLinesTest {
 
     @Test
     fun horizontalAndCurlAnimationsKeepTheOriginalReleaseAndAbortTargets() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(8192) {
             val width = random.nextInt(1, 2049)
@@ -292,7 +282,6 @@ class ZhLinesTest {
 
     @Test
     fun spreadSettingsKeepForcedAutomaticAndMissingModesDistinct() {
-        assumeTrue(NativeCore.available)
         for (flags in 0 until 16) {
             val wide = flags and 1 != 0
             val tablet = flags and 2 != 0
@@ -310,7 +299,6 @@ class ZhLinesTest {
 
     @Test
     fun pageBoundsKeepTheFullScreenPaddingCheckInDoublePageMode() {
-        assumeTrue(NativeCore.available)
         val sizes = listOf(1, 319, 320, 1081)
         val margins = listOf(-1, 0, 5, 80, 160, 319, Int.MAX_VALUE)
         for (width in sizes) for (height in sizes) for (double in listOf(false, true)) {
@@ -329,7 +317,6 @@ class ZhLinesTest {
 
     @Test
     fun bottomJustificationRetainsJavaRoundingAndOneLineColumns() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(4096) {
             val count = random.nextInt(1, 100)
@@ -352,7 +339,6 @@ class ZhLinesTest {
 
     @Test
     fun naturalAndJustifiedRightEdgesAreBitExact() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(4096) {
             val words = List(random.nextInt(48)) { if (random.nextInt(6) == 0) " " else "字" }
@@ -405,7 +391,6 @@ class ZhLinesTest {
 
     @Test
     fun centeredReaderMessagesKeepSupplementaryCharactersAndMarksTogether() {
-        assumeTrue(NativeCore.available)
         val (words, widths) = measuredClusters("甲😀𠮷a\u0301", floatArrayOf(10f, 12f, 0f, 10f, 0f, 8f, 0f), 0, false)
         assertEquals(listOf("甲", "😀", "𠮷", "a\u0301"), words)
         val edges = lineGeometry(words, widths, LineAlignment.CENTER, 8, 100, 0, 0f, 14f)
@@ -415,7 +400,6 @@ class ZhLinesTest {
 
     @Test
     fun measuredClustersRespectZeroWidthCharactersAndOffsets() {
-        assumeTrue(NativeCore.available)
         val tokens = listOf("甲", "😀", "\u200b", "\u200c", "\u200d", "\u2060", "a\u0301", "\u0000", "")
         for (a in tokens) for (b in tokens) for (c in tokens) {
             val text = a + b + c
@@ -451,7 +435,6 @@ class ZhLinesTest {
 
     @Test
     fun punctuationAndMixedUtf16Widths() {
-        assumeTrue(NativeCore.available)
         assertArrayEquals(intArrayOf(1, 21f.toRawBits()),
             breakZhLines(listOf("。"), listOf(21f), 20, 10f, 0))
         val chars = "我“（《【‘(<[{「，。：？！、”’）》}】)>],.?!:」；;".map { it.toString() }

@@ -1,6 +1,8 @@
 package com.farfarfun.funread
 
+import android.content.Intent
 import android.view.KeyEvent
+import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.api.AudioTrack
 import com.farfarfun.funread.api.ChapterPurchase
 import com.farfarfun.funread.api.SpeechControl
@@ -22,6 +24,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.rule.ContentRule
 import com.farfarfun.funread.help.book.BookHelp
+import com.farfarfun.funread.receiver.MediaButtonReceiver
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +41,21 @@ internal fun checkPlaybackControls() {
     assertEquals(MediaCommand.Ignore, command(KeyEvent.KEYCODE_UNKNOWN))
     assertEquals(MediaCommand.Ignore, playbackKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0, true, true))
     assertEquals(MediaCommand.Ignore, playbackKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 1, false, false))
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    instrumentation.runOnMainSync {
+        val context = instrumentation.targetContext
+        val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+        assertFalse(MediaButtonReceiver.handleIntent(context, intent))
+        for (event in listOf(
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 1)
+        )) {
+            assertEquals(MediaCommand.Ignore, playbackKey(event.action, event.keyCode, event.repeatCount, false, false))
+            intent.putExtra(Intent.EXTRA_KEY_EVENT, event)
+            assertTrue(MediaButtonReceiver.handleIntent(context, intent))
+        }
+    }
     assertEquals(MediaCommand.PrevParagraph, command(KeyEvent.KEYCODE_MEDIA_PREVIOUS))
     assertEquals(MediaCommand.NextParagraph, command(KeyEvent.KEYCODE_MEDIA_NEXT))
     assertEquals(MediaCommand.PrevChapter, command(KeyEvent.KEYCODE_MEDIA_PREVIOUS, audio = true))

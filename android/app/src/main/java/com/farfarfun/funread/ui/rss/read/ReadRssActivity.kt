@@ -8,8 +8,6 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -40,7 +38,6 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.base.confirmCertificate
 import com.farfarfun.funread.base.webImageActions
 import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.theme.primaryTextColor
 import com.farfarfun.funread.model.Download
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -58,7 +55,6 @@ import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.setDarkeningAllowed
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import com.farfarfun.funread.utils.setTintMutate
 import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.splitNotBlank
@@ -70,12 +66,10 @@ import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.ui.browser.attachBrowserActions
 import com.farfarfun.funread.ui.browser.showBrowserMenu
 import com.farfarfun.funread.ui.browser.updateBrowserSpeech
-import com.farfarfun.funread.ui.browser.flutterBrowserActions
 import com.farfarfun.funread.ui.browser.updateArticleStar
 import com.farfarfun.funread.ui.browser.updateBrowserTitle
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
-import kotlinx.coroutines.launch
 import com.farfarfun.funread.help.http.webViewContent
 import org.jsoup.Jsoup
 import splitties.views.bottomPadding
@@ -92,8 +86,6 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     override val viewModel by viewModels<ReadRssViewModel>()
 
     private var clearPreviousPage = false
-    private var starMenuItem: MenuItem? = null
-    private var ttsMenuItem: MenuItem? = null
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private val selectImageDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -108,9 +100,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        viewModel.upStarMenuData.observe(this) { upStarMenu() }
-        viewModel.upTtsMenuData.observe(this) { upTtsMenu(it) }
         attachBrowserActions(binding.titleBar, intent.getStringExtra("title"))
+        viewModel.upStarMenuData.observe(this) {
+            updateArticleStar(viewModel.rssArticle != null, viewModel.isFavorite)
+        }
+        viewModel.upTtsMenuData.observe(this) { updateBrowserSpeech(it) }
         initView()
         initWebView()
         initLiveData()
@@ -134,7 +128,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         binding.webView.stopLoading()
         binding.webView.loadUrl("about:blank")
         binding.webView.clearHistory()
-        updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
+        updateBrowserTitle(intent.getStringExtra("title"))
         viewModel.initData(intent)
     }
 
@@ -156,57 +150,31 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun openOptionsMenu() {
-        if (flutterBrowserActions) showBrowserMenu() else super.openOptionsMenu()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        if (flutterBrowserActions) return false
-        menuInflater.inflate(R.menu.rss_read, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (flutterBrowserActions) return false
-        starMenuItem = menu.findItem(R.id.menu_rss_star)
-        ttsMenuItem = menu.findItem(R.id.menu_aloud)
-        upStarMenu()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank()
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        browserAction(item.itemId)
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    internal val articleSpeaking get() = viewModel.tts?.isSpeaking == true
-
-    internal fun browserAction(id: Int) {
-        when (id) {
-            R.id.menu_rss_refresh -> refreshArticle()
-            R.id.menu_rss_star -> favoriteArticle()
-            R.id.menu_share_it -> {
-                binding.webView.url?.let {
-                    share(it)
-                } ?: viewModel.rssArticle?.let {
-                    share(it.link)
-                } ?: toastOnUi(R.string.null_url)
-            }
-
-            R.id.menu_aloud -> readAloud()
-            R.id.menu_login -> startActivity<SourceLoginActivity> {
-                putExtra("type", "rssSource")
-                putExtra("key", viewModel.rssSource?.sourceUrl)
-            }
-
-            R.id.menu_browser_open -> binding.webView.url?.let {
-                openUrl(it)
-            } ?: toastOnUi("url null")
+        val actions = linkedMapOf<Int, () -> Unit>()
+        val width = resources.configuration.screenWidthDp
+        if (width < 360) actions[R.string.share] = ::shareArticle
+        if (width < 500) {
+            val label = if (viewModel.tts?.isSpeaking == true) R.string.aloud_stop else R.string.read_aloud
+            actions[label] = ::readAloud
         }
+        val source = viewModel.rssSource
+        if (!source?.loginUrl.isNullOrBlank()) {
+            actions[R.string.login] = {
+                startActivity<SourceLoginActivity> {
+                    putExtra("type", "rssSource")
+                    putExtra("key", source?.sourceUrl)
+                }
+            }
+        }
+        actions[R.string.open_in_browser] = {
+            binding.webView.url?.let { openUrl(it) } ?: toastOnUi("url null")
+        }
+        showBrowserMenu(actions)
+    }
+
+    internal fun shareArticle() {
+        val url = binding.webView.url ?: viewModel.rssArticle?.link
+        if (url == null) toastOnUi(R.string.null_url) else share(url)
     }
 
     override fun updateFavorite(title: String?, group: String?) {
@@ -327,38 +295,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         viewModel.rssArticle?.let { showDialogFragment(RssFavoritesDialog(it)) }
     }
 
-    private fun upStarMenu() {
-        updateArticleStar(viewModel.rssArticle != null, viewModel.isFavorite)
-        starMenuItem?.isVisible = viewModel.rssArticle != null
-        if (viewModel.isFavorite) {
-            starMenuItem?.setIcon(R.drawable.ic_star)
-            starMenuItem?.setTitle(R.string.in_favorites)
-        } else {
-            starMenuItem?.setIcon(R.drawable.ic_star_border)
-            starMenuItem?.setTitle(R.string.out_favorites)
-        }
-        starMenuItem?.icon?.setTintMutate(primaryTextColor)
-    }
-
-    private fun upTtsMenu(isPlaying: Boolean) {
-        lifecycleScope.launch {
-            updateBrowserSpeech(isPlaying)
-            if (isPlaying) {
-                ttsMenuItem?.setIcon(R.drawable.ic_stop_black_24dp)
-                ttsMenuItem?.setTitle(R.string.aloud_stop)
-            } else {
-                ttsMenuItem?.setIcon(R.drawable.ic_volume_up)
-                ttsMenuItem?.setTitle(R.string.read_aloud)
-            }
-            ttsMenuItem?.icon?.setTintMutate(primaryTextColor)
-        }
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
-    private fun readAloud() {
+    internal fun readAloud() {
         if (viewModel.tts?.isSpeaking == true) {
             viewModel.tts?.stop()
-            upTtsMenu(false)
+            updateBrowserSpeech(false)
         } else {
             val page = viewModel.page ?: return
             binding.webView.settings.javaScriptEnabled = true
@@ -408,17 +349,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     inner class CustomWebViewClient : WebViewClient() {
 
-        override fun shouldOverrideUrlLoading(
-            view: WebView,
-            request: WebResourceRequest
-        ): Boolean {
-            return shouldOverrideUrlLoading(request.url)
-        }
-
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION", "KotlinRedundantDiagnosticSuppress")
-        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-            return shouldOverrideUrlLoading(Uri.parse(url))
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            shouldOverrideUrlLoading(request.url)
 
         /**
          * 如果有黑名单,黑名单匹配返回空白,
@@ -470,9 +402,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             }
             view.title?.let { title ->
                 if (WebPage.RSS.useTitle(title, url, view.url)) {
-                    updateBrowserTitle(binding.titleBar, title)
+                    updateBrowserTitle(title)
                 } else {
-                    updateBrowserTitle(binding.titleBar, intent.getStringExtra("title"))
+                    updateBrowserTitle(intent.getStringExtra("title"))
                 }
             }
             viewModel.rssSource?.injectJs?.let {

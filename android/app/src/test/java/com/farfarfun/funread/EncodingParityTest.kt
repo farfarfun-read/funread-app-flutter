@@ -46,7 +46,7 @@ class EncodingParityTest {
         )
         modes.forEach { (mode, actions) ->
             assertArrayEquals(actions, pickerActions(mode))
-            if (NativeCore.available) assertArrayEquals(actions, NativeCore.pickerActions(mode))
+            assertArrayEquals(actions, NativeCore.pickerActions(mode))
         }
         val values = listOf("*", "txt", "xml", "TXT", "json", "", "中文", "jpg")
         val mime = mapOf("json" to "application/json", "jpg" to "image/jpeg")
@@ -79,7 +79,7 @@ class EncodingParityTest {
                     else -> FileKind.UNKNOWN
                 }
                 assertEquals(name, expected, AppPattern.fileKind(name))
-                if (NativeCore.available && name.all { it.code in 32..126 }) {
+                if (name.all { it.code in 32..126 }) {
                     assertEquals(name, expected.ordinal, NativeCore.importFileKind(name.toCharArray()))
                 }
             }
@@ -88,7 +88,6 @@ class EncodingParityTest {
 
     @Test
     fun sharedTextUsesTheOriginalWhitespaceAndLowercasePrefixRules() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val parts = listOf("http", "httpx", "https://ci.invalid", "HTTP://ci.invalid", "😀http", "http\uD800", "")
         val pattern = Regex("http.+")
         for (unicode in listOf(false, true)) {
@@ -103,7 +102,6 @@ class EncodingParityTest {
 
     @Test
     fun epubChapterAndFrontMatterMatchOriginalBytes() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val headings = listOf("", "🔒Chapter", "\uD800", "Part  3 / 雪😀", "卷　壹", "a\tb c", "</span>", "{content}")
         val pieces = listOf("", "　", "甲😀", " \t", " \r\n雪", "<IMG src='a'>", "<img x/>", "a<img x>",
             "<img>", "<img  >", "\n\n", "<img\tx>\r\n", "{name}", "{intro}")
@@ -125,7 +123,6 @@ class EncodingParityTest {
 
     @Test
     fun jsUrlOnlyDecodesValuesAndLastDuplicateWins() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val values = listOf("", "雪😀", "a+b", "%2b", "%00", "%E9%9b%AA", "x=y=", "%2520", "x;y", "%26")
         for (key in values) for (first in values) for (last in values) {
             val query = "&&bare&$key=$first&$key=$last&"
@@ -146,7 +143,6 @@ class EncodingParityTest {
 
     @Test
     fun escapeCoversAllUtf16Units() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val input = CharArray(65536) { it.toChar() }
         val expected = buildString {
             for (unit in input) {
@@ -162,7 +158,6 @@ class EncodingParityTest {
 
     @Test
     fun ruleUrlListsDeduplicateAfterResolutionInFirstSeenOrder() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val values = listOf(" next ", "./next", "https://example.invalid/toc/next", "//example.invalid/toc/next",
             "javascript:skip()", " ", null, 12, "Aa", "BB", "\uD800", "\uD801", "雪😀", "a\u0000b", "data:;base64,") +
             List(4096) { "page/" + it % 1023 }
@@ -179,7 +174,6 @@ class EncodingParityTest {
 
     @Test
     fun ruleLinksPreserveDataUrisScriptHandlingAndRelativeResolution() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val base = URL("https://example.invalid/path/start")
         val prefixes = listOf("", "http://", "hTTps://", "httpſ://", "javascript", "Javascript:", "data:", "DATA:")
         val bodies = listOf("", "雪😀", "\uD800", ";base64,", "a;base64,abc", ";BASE64,abc", "../other", "//host")
@@ -204,7 +198,6 @@ class EncodingParityTest {
 
     @Test
     fun sourceUrlAndAlreadyEncodedInputsMatchJava() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val values = listOf("", "x", "abcd", "雪", "😀", "\uD800", "a:88", "[::1]", "a/b", "/q=x", "?a=b")
         for (scheme in listOf("", "http://", "HTTPS://", "hTtPſ://", "//", "file://", "https:/")) {
             for (host in values) for (suffix in values) {
@@ -223,7 +216,6 @@ class EncodingParityTest {
 
     @Test
     fun bookSourceQueryMatchesHutool() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
         val parts = listOf("", "雪", "😀", "𠮷", "%", "%2f", "a b+", "x=YQ==", "#'<>", "\u0000", "&", "~")
         fun checkQuery(query: String) {
@@ -237,7 +229,6 @@ class EncodingParityTest {
 
     @Test
     fun bookSourceFormFields() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         val values = listOf("", " ", "😀雪", "abc", "*-._", "=", "==", "a+b", "%", "%2F", "%ff", "x y", "&")
         for (key in values) for (value in values) for (tail in values) {
             val input = "&&$key=$value&&$tail&"
@@ -259,7 +250,6 @@ class EncodingParityTest {
 
     @Test
     fun base64LineBreaksAndPadding() {
-        org.junit.Assume.assumeTrue(NativeCore.available)
         for (flags in 0..31) {
             val base = if (flags and 8 != 0) java.util.Base64.getUrlEncoder() else java.util.Base64.getEncoder()
             val encoder = if (flags and 1 != 0) base.withoutPadding() else base
@@ -276,7 +266,6 @@ class EncodingParityTest {
 
     @Test
     fun compareWithJavaAndHutool() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
         val inputs = listOf(
             "", " ", "+-*/_~:.%", "😀中文", "\u0000\n", "\uD800", "\uDFFF",
             (0..255).map { it.toChar() }.joinToString("")

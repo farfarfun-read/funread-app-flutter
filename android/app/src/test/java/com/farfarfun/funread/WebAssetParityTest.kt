@@ -31,7 +31,6 @@ import com.farfarfun.funread.web.utils.WebAsset
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -39,7 +38,6 @@ import java.io.File
 class WebAssetParityTest {
     @Test
     fun recordPagesKeepGlobalTimeAndStableTiesAcrossSortOrders() {
-        assumeTrue(NativeCore.available)
         val records = listOf("甲", "乙", "丙").mapIndexed { i, name ->
             mapOf("bookName" to name, "readTime" to if (i == 0) 1000 else 3000,
                 "lastRead" to if (i == 2) 10 else 0, "date" to "today")
@@ -58,7 +56,6 @@ class WebAssetParityTest {
 
     @Test
     fun bookmarksKeepDistinctSingleAndAllBookHeaders() {
-        assumeTrue(NativeCore.available)
         val mark = Bookmark(time = Long.MAX_VALUE, bookName = "雪", bookAuthor = "",
             chapterName = "序", bookText = "雪😀", content = "一\n二")
         val rows = listOf(mark)
@@ -81,7 +78,6 @@ class WebAssetParityTest {
 
     @Test
     fun favoriteSnapshotPreservesSortedGroupsAndNewestFirstRows() {
-        assumeTrue(NativeCore.available)
         val old = Fields("标题", "分组")
         assertEquals(Fields(" 😀 ", "分组"), favoriteFields(old, Fields(" 😀 ", "　")))
         assertEquals(Fields("标题", "A"), favoriteFields(old, Fields("", "A")))
@@ -97,7 +93,6 @@ class WebAssetParityTest {
 
     @Test
     fun webLinksKeepTheOriginalPerPageConfirmationRules() {
-        assumeTrue(NativeCore.available)
         val schemes = listOf(null, "", "http", "https", "jsbridge", "funread", "legado", "yuedu",
             "HTTP", "FunRead", "file", "mailto", "data", "intent", " https", "http\u0000", "雪")
         for (scheme in schemes) {
@@ -115,7 +110,6 @@ class WebAssetParityTest {
 
     @Test
     fun webTitlesDistinguishRssBlankPagesAndSubstringsFromBrowserTitles() {
-        assumeTrue(NativeCore.available)
         val fields = listOf("", " ", "\u00a0\u3000", "about:blank", "雪", "https://雪/😀", "\ud83d", "😀")
         val urls = fields + listOf(null)
         for (title in fields) for (url in urls) for (current in urls) {
@@ -130,7 +124,6 @@ class WebAssetParityTest {
 
     @Test
     fun rssPageStylesAndArticleWhitespaceMatchTemplateIndentation() {
-        assumeTrue(NativeCore.available)
         val lines = listOf("", "\n", "\r", "\r\n", "\r\n\n", "\n  \n", "\n\u00a0\t\u3000", "\n" + " ".repeat(22))
         for (separator in lines) {
             val styles = listOf(null, "", "   ", "img{width:20%}", "a$separator b", "$separator\uD800", "p$separator")
@@ -149,7 +142,6 @@ class WebAssetParityTest {
 
     @Test
     fun singleAndBatchWritesKeepDistinctBlankRulesForBothSourceKinds() {
-        assumeTrue(NativeCore.available)
         val values = listOf("", " ", "\r\n", "\u001c", "\u0085", "\u00a0", "\u200b", "\u3000", "\ud800", "雪😀")
         for (name in values) for (url in values) {
             val book = BookSource(bookSourceName = name, bookSourceUrl = url)
@@ -169,7 +161,6 @@ class WebAssetParityTest {
 
     @Test
     fun webDavUploadsMatchGsonBytesInBothFieldOrders() {
-        assumeTrue(NativeCore.available)
         val positions = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
         val times = listOf(Long.MIN_VALUE, 0L, 1700000000000L, Long.MAX_VALUE)
         val controls = (0..31).map { it.toChar() }.joinToString("")
@@ -196,7 +187,6 @@ class WebAssetParityTest {
 
     @Test
     fun browserAndWebDavProgressMatchGsonIncludingLegacyNumbers() {
-        assumeTrue(NativeCore.available)
         val positions = listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)
         val times = listOf(Long.MIN_VALUE, 0L, 1700000000000L, Long.MAX_VALUE)
         for (index in positions) for (pos in positions) for (time in times) {
@@ -223,7 +213,6 @@ class WebAssetParityTest {
 
     @Test
     fun browserAndRssDismissVideoBeforeHistoryAndFullscreen() {
-        assumeTrue(NativeCore.available)
         val flags = listOf(false, true)
         for (custom in flags) for (back in flags) for (size in listOf(0, 1, 2, 100)) for (full in flags) {
             val expected = when {
@@ -238,7 +227,6 @@ class WebAssetParityTest {
 
     @Test
     fun webViewResultsKeepQuotesInRssAndBackgroundScripts() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "雪😀", "\"", "\"\"", "\r\n", "\b\t", "/", "\\", "\\u00a0", "\u0000", "<&>")
         for (a in parts) for (b in parts) for (c in parts) {
             val json = GSON.toJson(a + b + c)
@@ -255,7 +243,6 @@ class WebAssetParityTest {
 
     @Test
     fun cookieFieldsKeepOrderBlankHandlingAndRepeatedNames() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "=v", "  =", "a=foo", "b=bar", "a===", "a=\t", "b=null",
             "a=\u0000", "a=\u00a0", " = 😀=  ", " 雪 =\u3000a", "x=\uD800", "bad", "x=\r\n ")
         for (a in parts) for (b in parts) for (c in parts) {
@@ -271,7 +258,6 @@ class WebAssetParityTest {
 
     @Test
     fun socketCommandsMatchTheOriginalGsonMap() {
-        assumeTrue(NativeCore.available)
         val fields = listOf("", " ", "{}", "::", "雪😀", "\u0000", "\"\\\n", "https://[::1]/?a=1")
         for (tag in fields) for (key in fields) {
             val payload = GSON.toJson(mapOf("tag" to tag, "key" to key))
@@ -287,8 +273,6 @@ class WebAssetParityTest {
 
     @Test
     fun httpAndWebSocketUseTheOriginalHostPolicy() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
         fun compare(host: String) {
             for (request in listOf(null, host, "reader.example")) {
                 assertEquals(host, originalHostAllowed(host, request),
@@ -304,8 +288,6 @@ class WebAssetParityTest {
 
     @Test
     fun staticFilesAndPathSegments() {
-        if (System.getenv("REQUIRE_RUST_RULES") == "1") assertTrue(NativeCore.available)
-        assumeTrue(NativeCore.available)
         assertEquals("application/wasm", WebAsset.mime("web/flutter/canvaskit/canvaskit.wasm"))
         assertEquals("font/otf", WebAsset.mime("web/flutter/assets/fonts/NotoSansCJKsc-Regular.otf"))
         val root = File("src/main/assets/web")

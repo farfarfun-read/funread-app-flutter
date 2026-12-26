@@ -1,12 +1,8 @@
 package com.farfarfun.funread.model
 
 internal object NativeCore {
-    val available = try {
+    init {
         System.loadLibrary("funread_core")
-        true
-    } catch (_: UnsatisfiedLinkError) {
-        // The API 21 compatibility build ships without the Rust library.
-        false
     }
 
     const val FORM = 0

@@ -1,6 +1,5 @@
 package com.farfarfun.funread.utils.compress
 
-import android.annotation.SuppressLint
 import com.farfarfun.funread.utils.DebugLog
 import com.farfarfun.funread.utils.compress.ZipUtils.zipFile
 import com.farfarfun.funread.utils.printOnDebug
@@ -19,7 +18,6 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-@SuppressLint("ObsoleteSdkInt")
 @Suppress("unused", "MemberVisibilityCanBePrivate")
 object ZipUtils {
 

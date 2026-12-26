@@ -1,9 +1,6 @@
 package com.farfarfun.funread.utils
 
-import android.annotation.SuppressLint
-import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
 import cn.hutool.core.lang.Validator
 import com.farfarfun.funread.constant.AppLog
 import okhttp3.internal.publicsuffix.PublicSuffixDatabase
@@ -20,38 +17,13 @@ object NetworkUtils {
     /**
      * 判断是否联网
      */
-    @SuppressLint("ObsoleteSdkInt")
-    @Suppress("DEPRECATION")
     fun isAvailable(): Boolean {
-        if (Build.VERSION.SDK_INT < 23) {
-            val mWiFiNetworkInfo = connectivityManager.activeNetworkInfo
-            if (mWiFiNetworkInfo != null) {
-                // WIFI
-                return mWiFiNetworkInfo.type == ConnectivityManager.TYPE_WIFI ||
-                        // 移动数据
-                        mWiFiNetworkInfo.type == ConnectivityManager.TYPE_MOBILE ||
-                        // 以太网
-                        mWiFiNetworkInfo.type == ConnectivityManager.TYPE_ETHERNET ||
-                        // VPN
-                        mWiFiNetworkInfo.type == ConnectivityManager.TYPE_VPN
-            }
-        } else {
-            val network = connectivityManager.activeNetwork
-            if (network != null) {
-                val nc = connectivityManager.getNetworkCapabilities(network)
-                if (nc != null) {
-                    // WIFI
-                    return nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                            // 移动数据
-                            nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                            // 以太网
-                            nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-                            // VPN
-                            nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
-            }
-        }
-        return false
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
 
     fun encodedQuery(str: String) = isEncodedField(str, true)

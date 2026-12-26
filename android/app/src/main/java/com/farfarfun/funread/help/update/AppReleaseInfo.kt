@@ -46,11 +46,9 @@ fun selectBestReleaseForAbis(
     supportedAbis: List<String>
 ): AppReleaseInfo? {
     if (releases.isEmpty()) return null
-    if (NativeCore.available) {
-        val assets = Array(releases.size) { releases[it].abi.orEmpty() }
-        val index = NativeCore.releaseIndex(assets, supportedAbis.toTypedArray())
-        releases.getOrNull(index)?.let { return it }
-    }
+    val assets = Array(releases.size) { releases[it].abi.orEmpty() }
+    val index = NativeCore.releaseIndex(assets, supportedAbis.toTypedArray())
+    releases.getOrNull(index)?.let { return it }
     return selectBestReleaseForAbisJvm(releases, supportedAbis)
 }
 
@@ -101,10 +99,8 @@ internal fun isDateStampVersion(version: String): Boolean {
 }
 
 fun compareVersionNames(a: String, b: String): Int {
-    if (NativeCore.available) {
-        val result = NativeCore.releaseVersion(a, b, false)
-        if (result != Int.MIN_VALUE) return result
-    }
+    val result = NativeCore.releaseVersion(a, b, false)
+    if (result != Int.MIN_VALUE) return result
     return compareVersionNamesJvm(a, b)
 }
 
@@ -136,11 +132,9 @@ internal fun compareVersionNamesJvm(a: String, b: String): Int {
  * - Local date-stamp builds (`1.26.112912`) upgrading to real SemVer releases (`1.2.14`)
  */
 fun isNewerReleaseVersion(remoteVersion: String, localVersion: String): Boolean {
-    if (NativeCore.available) {
-        when (NativeCore.releaseVersion(remoteVersion, localVersion, true)) {
-            0 -> return false
-            1 -> return true
-        }
+    when (NativeCore.releaseVersion(remoteVersion, localVersion, true)) {
+        0 -> return false
+        1 -> return true
     }
     return isNewerReleaseVersionJvm(remoteVersion, localVersion)
 }

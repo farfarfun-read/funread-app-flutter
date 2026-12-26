@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import com.farfarfun.funread.R
@@ -21,8 +20,7 @@ internal class DownloadNotification(private val context: Context) {
     private val group = "${context.packageName}.download"
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val active = mutableMapOf<Long, DownloadEvent>()
-    private val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+    private val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
     private fun builder() = NotificationCompat.Builder(context, AppConst.channelIdDownload)
         .setSmallIcon(R.drawable.ic_download)

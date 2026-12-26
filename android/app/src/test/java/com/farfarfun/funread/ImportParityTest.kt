@@ -14,13 +14,11 @@ import com.farfarfun.funread.ui.association.historyAction
 import com.farfarfun.funread.ui.association.legacyImportKind
 import com.farfarfun.funread.ui.association.legacyImportRoute
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ImportParityTest {
     @Test
     fun editorInputsKeepSourceSpecificRoutesAndStopRepeatedLinks() = kotlinx.coroutines.runBlocking {
-        assumeTrue(NativeCore.available)
         for (input in listOf("", "  ", "https://a", "HTTPſ://a", " [] ", "{}", "　{ruleFindUrl}",
             "[{ruleSearchUrl}]", "[", "file:///a", " {雪😀} ", " https://a")) {
             val book = input.startsWith("https://", true)
@@ -68,7 +66,6 @@ class ImportParityTest {
 
     @Test
     fun appendedGroupIsOneUnsplitValueAfterTrimmedUniqueExistingGroups() {
-        assumeTrue(NativeCore.available)
         val parts = listOf("", "a", "a ", " 中文", "\u001C雪\u0085", "😀", "a;b", "\u00a0", "\u3000")
         for (first in parts) for (second in parts) for (separator in listOf(",", ";", "，", "；")) {
             val current = "$first$separator$second$separator$first"
@@ -88,7 +85,6 @@ class ImportParityTest {
 
     @Test
     fun onlineImportHistoryKeepsDistinctLinksAndDeletesEvenWhenCancelled() {
-        assumeTrue(NativeCore.available)
         for (input in listOf("", "{}", "http://a", "HTTPS://雪", "httpſ://a", " https://a", "content://a")) {
             val link = input.startsWith("http://", true) || input.startsWith("https://", true)
             assertEquals(if (link) 1 else 0, historyAction(input, known = false, remove = false))
@@ -100,7 +96,6 @@ class ImportParityTest {
 
     @Test
     fun modernPathsAndLegacyHostsAreCaseSensitive() {
-        assumeTrue(NativeCore.available)
         val hosts = listOf("", "import", "booksource", "rsssource", "replace", "bookSource", "未知")
         val paths = listOf("", "/bookSource", "/rssSource", "/replaceRule", "/textTocRule", "/httpTTS",
             "/dictRule", "/theme", "/readConfig", "/addToBookshelf", "/importonline", "/booksource",
@@ -112,7 +107,6 @@ class ImportParityTest {
 
     @Test
     fun firstMatchingFieldWinsIndependentOfFileOrder() {
-        assumeTrue(NativeCore.available)
         val fields = listOf("bookSourceUrl", "sourceUrl", "pattern", "themeName", "showRule", "name", "rule", "url")
         for (mask in 0 until (1 shl fields.size)) {
             val keys = fields.filterIndexed { i, _ -> mask and (1 shl i) != 0 } + "SourceUrl"

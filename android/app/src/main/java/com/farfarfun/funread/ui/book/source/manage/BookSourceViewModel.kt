@@ -24,12 +24,6 @@ class BookSourceViewModel(application: Application) : SourceManageViewModel(appl
 
     fun reorder(changes: Map<BookSourcePart, Int>) = write { reorderBookSources(changes) }
 
-    // The legacy adapter mutates the displayed objects before ending the drag.
-    fun upOrder(items: List<BookSourcePart>) {
-        val changes = items.associate { it.copy() to it.customOrder }
-        write { reorderBookSources(changes, checkOrder = false) }
-    }
-
     fun enable(enable: Boolean, items: List<BookSourcePart>) = write { enableBookSources(items, enable) }
     fun enableExplore(enable: Boolean, items: List<BookSourcePart>) =
         write { enableBookSources(items, enable, explore = true) }

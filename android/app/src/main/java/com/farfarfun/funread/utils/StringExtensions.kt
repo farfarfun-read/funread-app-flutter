@@ -2,7 +2,6 @@
 
 package com.farfarfun.funread.utils
 
-import android.annotation.SuppressLint
 import android.icu.text.Collator
 import android.icu.util.ULocale
 import android.net.Uri
@@ -13,7 +12,6 @@ import com.farfarfun.funread.constant.AppPattern.dataUriRegex
 import java.io.File
 import java.lang.Character.codePointCount
 import java.lang.Character.offsetByCodePoints
-import java.util.Locale
 import java.util.regex.Pattern
 
 fun String?.safeTrim() = if (this.isNullOrBlank()) null else this.trim()
@@ -94,14 +92,8 @@ fun String.splitNotBlank(regex: Regex, limit: Int = 0): Array<String> = run {
     this.split(regex, limit).map { it.trim() }.filterNot { it.isBlank() }.toTypedArray()
 }
 
-@SuppressLint("ObsoleteSdkInt")
-fun String.cnCompare(other: String): Int {
-    return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-        Collator.getInstance(ULocale.SIMPLIFIED_CHINESE).compare(this, other)
-    } else {
-        java.text.Collator.getInstance(Locale.CHINA).compare(this, other)
-    }
-}
+fun String.cnCompare(other: String): Int =
+    Collator.getInstance(ULocale.SIMPLIFIED_CHINESE).compare(this, other)
 
 /**
  * 字符串所占内存大小

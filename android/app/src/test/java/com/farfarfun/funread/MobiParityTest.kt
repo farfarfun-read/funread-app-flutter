@@ -12,13 +12,11 @@ import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MobiParityTest {
     @Test
     fun indexHeaderBoundsAreCheckedBeforeCopyingTagDefinitions() {
-        assumeTrue(NativeCore.available)
         val header = ByteBuffer.allocate(72)
         header.put("INDX".toByteArray()).putInt(56).putInt(24, 2).putInt(52, 1)
         header.position(56)
@@ -31,7 +29,6 @@ class MobiParityTest {
 
     @Test
     fun indexTagsPreserveOrderAndRepeatedValues() {
-        assumeTrue(NativeCore.available)
         val data = ByteBuffer.allocate(84)
         data.put("INDX".toByteArray()).putInt(20, 76).putInt(24, 2)
         data.position(56)
@@ -49,7 +46,6 @@ class MobiParityTest {
 
     @Test
     fun cncxOffsetsPreserveVariableLengthPrefixes() {
-        assumeTrue(NativeCore.available)
         val bytes = ByteBuffer.allocate(40000)
         val expected = mutableListOf<Int>()
         for (size in listOf(0, 1, 127, 128, 129, 16383, 16384)) {
@@ -66,7 +62,6 @@ class MobiParityTest {
 
     @Test
     fun kf8FragmentsUseByteOffsetsAndCanBeInsertedOutOfOrder() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(500) {
             val size = random.nextInt(1, 100)
@@ -87,7 +82,6 @@ class MobiParityTest {
 
     @Test
     fun recordHeadersMatchByteBufferForBothBookVersions() {
-        assumeTrue(NativeCore.available)
         val reader = MobiReader()
         val random = Random(131)
         for (version in listOf(6, 7, 8, 9)) for (encoding in listOf(65001, 1252)) repeat(100) {
@@ -113,7 +107,6 @@ class MobiParityTest {
 
     @Test
     fun extendedMetadataReadsFromTheRecordSlice() {
-        assumeTrue(NativeCore.available)
         val data = ByteBuffer.allocate(64)
         data.position(19)
         data.put("EXTH".toByteArray()).putInt(34).putInt(2)
@@ -127,7 +120,6 @@ class MobiParityTest {
 
     @Test
     fun kf6RecordSplitsPreserveRegexBytePositions() {
-        assumeTrue(NativeCore.available)
         val tags = listOf("", "<PAGEBREAK>", "< MBP:pagebreak/>", "<\tpagebreak id='99'>",
             "<mbp:pagebreak-x><pagebreak>", "<<PageBreak>", "<pagebrea", "<mbp:pa<pagebreak>")
         for (tag in tags) {
@@ -152,7 +144,6 @@ class MobiParityTest {
 
     @Test
     fun pdbRecordDirectory() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         for (count in listOf(0, 1, 2, 13, 256, 65535)) {
             val bytes = random.nextBytes(count * 8)
@@ -166,7 +157,6 @@ class MobiParityTest {
 
     @Test
     fun compressedRecords() {
-        assumeTrue(NativeCore.available)
         val original = OriginalPalmDoc(4096)
         val decoder = Lz77Decompressor(4096)
         val random = Random(0x4d4f4249)
@@ -184,7 +174,6 @@ class MobiParityTest {
 
     @Test
     fun trailingEntriesAndMultibyteOverlap() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         for (flags in 0..255) for (overlap in 0..3) {
             val content = random.nextBytes(64)

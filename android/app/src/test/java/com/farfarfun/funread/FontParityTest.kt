@@ -4,7 +4,6 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.QueryTTF
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -13,7 +12,6 @@ import kotlin.random.Random
 class FontParityTest {
     @Test
     fun fontFinderOnlyHidesLocalNamesAlreadyInTheSelectedFolder() {
-        assumeTrue(NativeCore.available)
         val names = listOf(".ttf", "山.ttf", "山.ttf", "山.TTF", "雪.OtF", "a.otc", "临时.ttf.bak",
             "a\nb.ttf", "\u0085.otf", "\u2029.Ttf", "🔤.otf", "\uD800.ttf", "雪.OtF")
         val regex = Regex("(?i).*\\.[ot]tf")
@@ -30,7 +28,6 @@ class FontParityTest {
 
     @Test
     fun replacementUsesQueryTtfSpacesAndUtf16() {
-        assumeTrue(NativeCore.available)
         val font = QueryTTF(File("src/main/assets/font/number.ttf").readBytes())
         check(font.unicodeToGlyphId.isNotEmpty())
         for (target in listOf(-1, 0, 0x1f600)) {
@@ -54,7 +51,6 @@ class FontParityTest {
 
     @Test
     fun segmentedCmapMatchesQueryTtf() {
-        assumeTrue(NativeCore.available)
         val random = Random(131)
         repeat(500) {
             val count = random.nextInt(1, 16)

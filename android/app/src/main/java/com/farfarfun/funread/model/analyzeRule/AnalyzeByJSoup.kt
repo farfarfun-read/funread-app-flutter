@@ -279,7 +279,7 @@ class AnalyzeByJSoup(doc: Any) {
         fun getElementsSingle(temp: Element, rule: String): Elements {
 
             val trimmed = rule.trim { it <= ' ' }
-            val specs = if (NativeCore.available && trimmed.isNotEmpty() && trimmed.last() in "0123456789]" &&
+            val specs = if (trimmed.isNotEmpty() && trimmed.last() in "0123456789]" &&
                 split == '.' && indexes.isEmpty() && indexDefault.isEmpty()
             ) NativeCore.selectorSpecs(trimmed.toCharArray())?.takeIf { it.isNotEmpty() } else null
             if (specs == null) {
@@ -307,7 +307,7 @@ class AnalyzeByJSoup(doc: Any) {
                 }
 
             val len = elements.size
-            if (NativeCore.available && len > 0 && (split == '.' || split == '!')) {
+            if (len > 0 && (split == '.' || split == '!')) {
                 val selected = if (specs == null) nativeIndexes(len)
                     else NativeCore.selectorIndexes(len, specs.copyOfRange(2, specs.size), split == '!')
                 if (selected != null) {
