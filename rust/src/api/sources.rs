@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 // GroupList and SourceFilter ordinals. Only RSS treats whitespace as an empty query.
-pub(crate) fn source_filter(list: i32, shortcut: i32, query: &[u16]) -> i32 {
+pub fn source_filter(list: i32, shortcut: i32, query: &[u16]) -> i32 {
     if !(0..=2).contains(&list) || !(0..=6).contains(&shortcut) {
         return -1;
     }
@@ -16,12 +16,12 @@ pub(crate) fn source_filter(list: i32, shortcut: i32, query: &[u16]) -> i32 {
 }
 
 // The home tabs use different whitespace rules from the management screens.
-pub(crate) fn main_source_filter(discovery: bool, query: &[u16]) -> i32 {
+pub fn main_source_filter(discovery: bool, query: &[u16]) -> i32 {
     source_filter(i32::from(discovery), 0, query)
 }
 
 // v1.3.1 uses split("::")[1] only on a nonblank single-feed rule.
-pub(crate) fn rss_target(value: &[u16], rule: bool) -> Vec<i32> {
+pub fn rss_target(value: &[u16], rule: bool) -> Vec<i32> {
     let separator = |s: &[u16]| s.windows(2).position(|pair| pair == [58, 58]);
     let (start, end) = match separator(value) {
         Some(i) if rule => {
@@ -43,7 +43,7 @@ pub(crate) fn rss_target(value: &[u16], rule: bool) -> Vec<i32> {
 }
 
 // Only a live edit may reuse its own key. A new rule or rename needs a free key.
-pub(crate) fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: bool) -> i32 {
+pub fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: bool) -> i32 {
     if editing && !exists {
         1
     } else if occupied && !(editing && same_key) {
@@ -54,7 +54,7 @@ pub(crate) fn rule_write(editing: bool, exists: bool, same_key: bool, occupied: 
 }
 
 // A deeper lookup includes all the preceding steps. A refresh always loads details.
-pub(crate) fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
+pub fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
     match (info, toc, words) {
         (_, _, true) => 3,
         (_, true, _) => 2,
@@ -64,7 +64,7 @@ pub(crate) fn candidate_depth(info: bool, toc: bool, words: bool) -> i32 {
 }
 
 // Replacing a source releases its old rows first. Reject an oversized entry as a whole.
-pub(crate) fn candidate_cache(used: i32, previous: i32, incoming: i32) -> i32 {
+pub fn candidate_cache(used: i32, previous: i32, incoming: i32) -> i32 {
     if !(0..=used).contains(&previous) || incoming <= 0 {
         return -1;
     }
@@ -74,7 +74,7 @@ pub(crate) fn candidate_cache(used: i32, previous: i32, incoming: i32) -> i32 {
         .unwrap_or(-1)
 }
 
-pub(crate) fn candidate_chapter(text: &[u16]) -> i32 {
+pub fn candidate_chapter(text: &[u16]) -> i32 {
     let [91, tail @ ..] = text else { return -1 };
     let mut value = 0i32;
     for (index, &unit) in tail.iter().enumerate() {
@@ -95,12 +95,12 @@ pub(crate) fn candidate_chapter(text: &[u16]) -> i32 {
     -1
 }
 
-pub(crate) fn score(total: i32, previous: i32, next: i32) -> i32 {
+pub fn score(total: i32, previous: i32, next: i32) -> i32 {
     total.wrapping_add(next.wrapping_sub(previous))
 }
 
 // Validation stops at the first disabled stage, unlike candidate discovery.
-pub(crate) fn validation_depth(info: bool, toc: bool, content: bool, source_type: i32) -> i32 {
+pub fn validation_depth(info: bool, toc: bool, content: bool, source_type: i32) -> i32 {
     if !info {
         0
     } else if !toc || source_type == 3 {
@@ -112,7 +112,7 @@ pub(crate) fn validation_depth(info: bool, toc: bool, content: bool, source_type
     }
 }
 
-pub(crate) fn check_time(elapsed: i64, timeout: i64, passed: bool) -> i64 {
+pub fn check_time(elapsed: i64, timeout: i64, passed: bool) -> i64 {
     if passed {
         elapsed
     } else {
@@ -120,7 +120,7 @@ pub(crate) fn check_time(elapsed: i64, timeout: i64, passed: bool) -> i64 {
     }
 }
 
-pub(crate) fn debug_target(input: &[u16]) -> i32 {
+pub fn debug_target(input: &[u16]) -> i32 {
     if super::imports::http_url(input) {
         1
     } else if input.windows(2).any(|pair| pair == [58, 58]) {
@@ -135,7 +135,7 @@ pub(crate) fn debug_target(input: &[u16]) -> i32 {
 }
 
 // Source groups and rule groups share the same separators. SQL LIKE only narrows candidates.
-pub(crate) fn edit_groups(current: &[u16], remove: &[u16], add: &[u16]) -> Vec<u16> {
+pub fn edit_groups(current: &[u16], remove: &[u16], add: &[u16]) -> Vec<u16> {
     use std::collections::HashSet;
     fn names(text: &[u16]) -> impl Iterator<Item = &[u16]> {
         text.split(|&c| matches!(c, 44 | 59 | 0xff0c | 0xff1b))
@@ -155,7 +155,7 @@ pub(crate) fn edit_groups(current: &[u16], remove: &[u16], add: &[u16]) -> Vec<u
         .join(&44)
 }
 
-pub(crate) fn group_ranges(input: &[u16]) -> Vec<i32> {
+pub fn group_ranges(input: &[u16]) -> Vec<i32> {
     let mut offsets = Vec::new();
     let mut start = 0;
     for part in input.split(|unit| matches!(unit, 0x2c | 0x3b | 0xff0c | 0xff1b)) {
@@ -176,7 +176,7 @@ pub(crate) fn group_ranges(input: &[u16]) -> Vec<i32> {
 }
 
 // SourceCheck ordinals. Successful content checks clear both errors in order.
-pub(crate) fn check_groups(stage: i32, search: bool, passed: bool) -> Option<&'static str> {
+pub fn check_groups(stage: i32, search: bool, passed: bool) -> Option<&'static str> {
     let (query, discovery) = match stage {
         0 => ("搜索链接规则为空", "发现规则为空"),
         1 => ("搜索失效", "发现失效"),
@@ -189,7 +189,7 @@ pub(crate) fn check_groups(stage: i32, search: bool, passed: bool) -> Option<&'s
 }
 
 // BookSource hands over deduplicated names in JVM HashSet iteration order.
-pub(crate) fn invalid_groups(input: &[u16]) -> Vec<u16> {
+pub fn invalid_groups(input: &[u16]) -> Vec<u16> {
     let mut result = Vec::new();
     for name in input.split(|&unit| unit == 44) {
         if name.windows(2).any(|w| w == ['失' as u16, '效' as u16])
@@ -204,7 +204,7 @@ pub(crate) fn invalid_groups(input: &[u16]) -> Vec<u16> {
     result
 }
 
-pub(crate) fn source_comment(mut notes: &[u16], error: Option<&[u16]>) -> Vec<u16> {
+pub fn source_comment(mut notes: &[u16], error: Option<&[u16]>) -> Vec<u16> {
     let prefix: Vec<_> = "// Error: ".encode_utf16().collect();
     if let Some(message) = error {
         let mut value = prefix;
@@ -229,7 +229,7 @@ pub(crate) fn source_comment(mut notes: &[u16], error: Option<&[u16]>) -> Vec<u1
     }
 }
 
-pub(crate) fn candidate_order(values: &[i32], details: bool) -> Option<Vec<i32>> {
+pub fn candidate_order(values: &[i32], details: bool) -> Option<Vec<i32>> {
     let (rows, tail) = values.as_chunks::<5>();
     if !tail.is_empty() {
         return None;
@@ -244,7 +244,7 @@ pub(crate) fn candidate_order(values: &[i32], details: bool) -> Option<Vec<i32>>
 }
 
 // BookSourceSort ordinals. The domain grouping is independent of the selected sort.
-pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> Option<Vec<i32>> {
+pub fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> Option<Vec<i32>> {
     let n = values.len();
     if matches!(mode, 1 | 2 | 5 | 7) && keys.len() != n {
         return None;
@@ -268,7 +268,7 @@ pub(crate) fn order(mode: i32, asc: bool, values: &[i64], keys: &[Vec<u8>]) -> O
 }
 
 // Only ungrouped manual ordering follows the stored source order.
-pub(crate) fn source_drag_direction(mode: i32, ascending: bool, by_domain: bool) -> i32 {
+pub fn source_drag_direction(mode: i32, ascending: bool, by_domain: bool) -> i32 {
     match (mode, by_domain, ascending) {
         (0, false, true) => 1,
         (0, false, false) => -1,
@@ -277,7 +277,7 @@ pub(crate) fn source_drag_direction(mode: i32, ascending: bool, by_domain: bool)
 }
 
 // Return new positions in input order, including v1.3.1's inclusive replacement-rule edge.
-pub(crate) fn edge_orders(values: &[i32], edge: i32, top: bool, mode: i32) -> Option<Vec<i32>> {
+pub fn edge_orders(values: &[i32], edge: i32, top: bool, mode: i32) -> Option<Vec<i32>> {
     let count = i32::try_from(values.len()).ok()?;
     let mut indices = (0..values.len()).collect::<Vec<_>>();
     match mode {
@@ -303,7 +303,7 @@ fn has_tie(segment: &[i32]) -> bool {
     segment.windows(2).any(|pair| pair[0] == pair[1])
 }
 
-pub(crate) fn drag(bytes: &[u8]) -> Option<String> {
+pub fn drag(bytes: &[u8]) -> Option<String> {
     let (mut orders, from, to, dir, books, picker, filtered): (
         Vec<i32>,
         usize,
@@ -342,7 +342,7 @@ pub(crate) fn drag(bytes: &[u8]) -> Option<String> {
 // The RSS and replacement managers renumber the entire DAO on the first tie.
 // Return the visible (index, order) overrides from unequal adjacent swaps.
 // None means ordinary drag. An empty override list still triggers renumbering.
-pub(crate) fn filtered_tie_orders(orders: &[i32], from: usize, to: usize) -> Option<Vec<i32>> {
+pub fn filtered_tie_orders(orders: &[i32], from: usize, to: usize) -> Option<Vec<i32>> {
     let start = from.min(to);
     let segment = orders.get(start..=from.max(to))?;
     if !has_tie(segment) {
@@ -369,7 +369,7 @@ pub(crate) fn filtered_tie_orders(orders: &[i32], from: usize, to: usize) -> Opt
 
 // Each DAO row supplies a presence flag and an optional override. All i32 values,
 // including zero and MIN, are valid stored orders.
-pub(crate) fn renumber_orders(rows: &[i32]) -> Option<Vec<i32>> {
+pub fn renumber_orders(rows: &[i32]) -> Option<Vec<i32>> {
     let (rows, tail) = rows.as_chunks::<2>();
     if !tail.is_empty() {
         return None;
@@ -386,7 +386,7 @@ pub(crate) fn renumber_orders(rows: &[i32]) -> Option<Vec<i32>> {
 
 // Return customOrder in the original id order. Equal neighbours trigger
 // RuleSubAdapter.upOrder(), then the moved items are written on drag end.
-pub(crate) fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) -> Option<()> {
+pub fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) -> Option<()> {
     let range = from.min(to)..=from.max(to);
     let segment = orders.get(range.clone())?;
     let renumber = has_tie(segment);
@@ -413,7 +413,7 @@ pub(crate) fn move_orders(orders: &mut [i32], from: usize, to: usize, dir: i32) 
     Some(())
 }
 
-pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<()> {
+pub fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<()> {
     orders.get(from)?;
     orders.get(to)?;
     let mut ids: Vec<_> = (0..orders.len()).collect();
@@ -435,7 +435,7 @@ pub(crate) fn move_books(orders: &mut [i32], from: usize, to: usize) -> Option<(
     Some(())
 }
 
-pub(crate) fn rss_debug_step(empty: bool, articles: bool, description: bool, content: bool) -> i32 {
+pub fn rss_debug_step(empty: bool, articles: bool, description: bool, content: bool) -> i32 {
     if empty {
         0
     } else if !articles || description {

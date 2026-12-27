@@ -66,7 +66,7 @@ impl Rates {
     }
 }
 
-pub(crate) fn source_wait(key: &[u8], rule: Option<&[u8]>, now: i64) -> i32 {
+pub fn source_wait(key: &[u8], rule: Option<&[u8]>, now: i64) -> i32 {
     static RATES: LazyLock<Mutex<Rates>> = LazyLock::new(Mutex::default);
     RATES
         .lock()

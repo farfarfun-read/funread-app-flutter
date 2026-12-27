@@ -121,9 +121,10 @@ fn deleting_one_book_keeps_prefixed_books_and_nonreader_cache() -> Result<()> {
         INSERT INTO caches VALUES('cookie','v',0)")?;
     let urls = ["a%", "a%:second"];
     for url in urls {
-        store
-            .db
-            .execute("INSERT INTO books(bookUrl,origin) VALUES(?,'s')", [url])?;
+        store.db.execute(
+            "INSERT INTO books(bookUrl,origin,name) VALUES(?1,'s',?1)",
+            [url],
+        )?;
         store.db.execute("INSERT INTO chapters(bookUrl,[index],url,baseUrl,title,isVolume,isVip,isPay) VALUES(?,0,'x','','a',0,0,0)",[url])?;
         store.application(
             "cacheText",

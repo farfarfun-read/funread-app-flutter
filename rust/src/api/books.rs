@@ -5,18 +5,18 @@ const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
-pub(crate) const TEMPORARY: i32 = 1 << 10;
-pub(crate) const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
+pub const TEMPORARY: i32 = 1 << 10;
+pub const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum WordCount {
+pub enum WordCount {
     Original,
     Overflow,
     Label(String),
     Scaled(f64, &'static str),
 }
 
-pub(crate) fn word_count(words: i32, raw: Option<&[u8]>) -> WordCount {
+pub fn word_count(words: i32, raw: Option<&[u8]>) -> WordCount {
     let count = if let Some(text) = raw {
         // Validate the entire source before parsing. An oversized number followed
         // by a unit is a literal label, while a bare oversized number must fail.
@@ -43,7 +43,7 @@ pub(crate) fn word_count(words: i32, raw: Option<&[u8]>) -> WordCount {
 }
 
 // Skipped entries still advance the progress counter but consume no delay.
-pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -> i64 {
+pub fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -> i64 {
     if local || same_source {
         -1
     } else {
@@ -52,7 +52,7 @@ pub(crate) fn batch_source_delay(local: bool, same_source: bool, seconds: i32) -
 }
 
 // Room has two unique keys. A REPLACE can delete a different row through either one.
-pub(crate) fn book_target(
+pub fn book_target(
     action: i32,
     previous: Option<&[u8]>,
     url: &[u8],
@@ -80,11 +80,11 @@ pub(crate) fn book_target(
     }
 }
 
-pub(crate) fn refresh_allowed(kind: i32, enabled: bool, local: bool) -> bool {
+pub fn refresh_allowed(kind: i32, enabled: bool, local: bool) -> bool {
     enabled && !local && kind & TEMPORARY == 0
 }
 
-pub(crate) fn directory_write(
+pub fn directory_write(
     previous: (i32, i64),
     current: (i32, i64),
     same: bool,
@@ -105,7 +105,7 @@ pub(crate) fn directory_write(
     0
 }
 
-pub(crate) fn detail_type(current: i32, action: i32) -> i32 {
+pub fn detail_type(current: i32, action: i32) -> i32 {
     match action {
         1 => current | TEMPORARY,
         2 => current & !TEMPORARY,
@@ -113,7 +113,7 @@ pub(crate) fn detail_type(current: i32, action: i32) -> i32 {
     }
 }
 
-pub(crate) fn refresh_type(current: i32, success: bool) -> i32 {
+pub fn refresh_type(current: i32, success: bool) -> i32 {
     if success {
         current & !UPDATE_ERROR
     } else {
@@ -121,7 +121,7 @@ pub(crate) fn refresh_type(current: i32, success: bool) -> i32 {
     }
 }
 
-pub(crate) fn is_local(kind: i32, origin: &str) -> bool {
+pub fn is_local(kind: i32, origin: &str) -> bool {
     if kind == 0 {
         origin == "loc_book" || origin.starts_with("webDav::")
     } else {
@@ -129,7 +129,7 @@ pub(crate) fn is_local(kind: i32, origin: &str) -> bool {
     }
 }
 
-pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
+pub fn update_type(current: i32, enabled: bool) -> i32 {
     if enabled {
         current
     } else {
@@ -137,7 +137,7 @@ pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
     }
 }
 
-pub(crate) fn assign_groups(current: i64, chosen: i64, append: bool) -> i64 {
+pub fn assign_groups(current: i64, chosen: i64, append: bool) -> i64 {
     if append { current | chosen } else { chosen }
 }
 
@@ -150,7 +150,7 @@ fn media(selection: i32) -> i32 {
 }
 
 // Ignore the current source, ask before a media/locality change, otherwise switch directly.
-pub(crate) fn source_choice(current: i32, next: i32, same_url: bool) -> i32 {
+pub fn source_choice(current: i32, next: i32, same_url: bool) -> i32 {
     if same_url {
         0
     } else if (current ^ next) & MEDIA_AND_LOCAL != 0 {
@@ -160,7 +160,7 @@ pub(crate) fn source_choice(current: i32, next: i32, same_url: bool) -> i32 {
     }
 }
 
-pub(crate) fn source_type(kind: i32, restore: bool) -> i32 {
+pub fn source_type(kind: i32, restore: bool) -> i32 {
     match kind {
         3 if restore => WEB_FILE,
         3 => WEB_FILE | TEXT,
@@ -168,19 +168,19 @@ pub(crate) fn source_type(kind: i32, restore: bool) -> i32 {
     }
 }
 
-pub(crate) fn edit(current: i32, local: bool, selection: i32) -> i32 {
+pub fn edit(current: i32, local: bool, selection: i32) -> i32 {
     let retained = current & !(TEXT | AUDIO | IMAGE | LOCAL);
     retained | media(selection) | if local { LOCAL } else { 0 }
 }
 
-pub(crate) fn restore(kind: i32, local: bool) -> i32 {
+pub fn restore(kind: i32, local: bool) -> i32 {
     if kind >= TEXT {
         return kind;
     }
     source_type(kind, true) | if local { LOCAL } else { 0 }
 }
 
-pub(crate) fn reader(kind: i32, manga: bool) -> i32 {
+pub fn reader(kind: i32, manga: bool) -> i32 {
     if kind & AUDIO != 0 {
         1
     } else if manga && kind & IMAGE != 0 && kind & LOCAL == 0 {
@@ -191,7 +191,7 @@ pub(crate) fn reader(kind: i32, manga: bool) -> i32 {
 }
 
 // ExitEvent -> ExitAction. A dismissal must never remove a temporary book.
-pub(crate) fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
+pub fn reader_exit(shelved: bool, ask: bool, event: i32) -> i32 {
     match (event, shelved, ask) {
         (0, true, _) => 1,
         (0, false, true) => 2,

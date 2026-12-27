@@ -1,4 +1,4 @@
-pub(crate) fn cmap(table: &[u8]) -> Option<Vec<i32>> {
+pub fn cmap(table: &[u8]) -> Option<Vec<i32>> {
     let word = |i: usize| {
         let pair = table.get(i..i + 2)?;
         Some(u16::from_be_bytes([pair[0], pair[1]]) as usize)

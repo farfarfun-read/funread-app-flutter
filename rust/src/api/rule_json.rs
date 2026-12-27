@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 type Text = Vec<u16>;
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum Value {
+pub enum Value {
     Null,
     Bool(bool),
     Number(String),
@@ -313,7 +313,7 @@ fn entries(value: Value) -> Option<Vec<(Text, Value)>> {
     Some(rows)
 }
 
-pub(crate) fn rule_fields(input: &[u16]) -> Option<Vec<Option<Text>>> {
+pub fn rule_fields(input: &[u16]) -> Option<Vec<Option<Text>>> {
     let (value, lenient) = read(input)?;
     let mut fields = Vec::new();
     for (name, value) in entries(value)? {
@@ -346,7 +346,7 @@ fn map_numbers(value: &mut Value) {
     }
 }
 
-pub(crate) fn rule_data(input: &[u16], upload: bool) -> Option<Value> {
+pub fn rule_data(input: &[u16], upload: bool) -> Option<Value> {
     let (mut value, _) = read(input)?;
     if upload {
         return Some(Value::Object(entries(value)?));
@@ -360,7 +360,7 @@ pub(crate) fn rule_data(input: &[u16], upload: bool) -> Option<Value> {
     Some(value)
 }
 
-pub(crate) fn editor_data(input: &[u8]) -> Option<String> {
+pub fn editor_data(input: &[u8]) -> Option<String> {
     let text: String = serde_json::from_slice(input).ok()?;
     let Some(value) = rule_data(&text.encode_utf16().collect::<Vec<_>>(), false) else {
         return Some("null".into());
@@ -368,7 +368,7 @@ pub(crate) fn editor_data(input: &[u8]) -> Option<String> {
     Some(encoded(value))
 }
 
-pub(crate) fn clipboard(input: &[u8]) -> Option<String> {
+pub fn clipboard(input: &[u8]) -> Option<String> {
     let text: String = serde_json::from_slice(input).ok()?;
     let Some((Value::Object(rows), _)) = read(&text.encode_utf16().collect::<Vec<_>>()) else {
         return Some("null".into());
@@ -389,7 +389,7 @@ pub(crate) fn clipboard(input: &[u8]) -> Option<String> {
     Some(encoded(Value::Object(fields)))
 }
 
-pub(crate) fn replacement_clipboard(input: &[u8]) -> Option<String> {
+pub fn replacement_clipboard(input: &[u8]) -> Option<String> {
     let text: String = serde_json::from_slice(input).ok()?;
     let Some((Value::Object(rows), _)) = read(&text.encode_utf16().collect::<Vec<_>>()) else {
         return Some("null".into());
@@ -460,7 +460,7 @@ fn integer(value: Value, small: bool) -> Option<Value> {
 }
 
 // Reserve explicit IDs across the entire batch before assigning any missing ones.
-pub(crate) fn numbered_rules(input: &[u16], mut next: i64) -> Option<Text> {
+pub fn numbered_rules(input: &[u16], mut next: i64) -> Option<Text> {
     let (Value::Array(mut rows), _) = read(input)? else {
         return None;
     };
@@ -506,7 +506,7 @@ pub(crate) fn numbered_rules(input: &[u16], mut next: i64) -> Option<Text> {
     Some(out)
 }
 
-pub(crate) fn request_options(input: &[u16]) -> Option<[Value; 13]> {
+pub fn request_options(input: &[u16]) -> Option<[Value; 13]> {
     let (Value::Object(rows), lenient) = read(input)? else {
         return None;
     };

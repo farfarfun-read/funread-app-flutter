@@ -1,13 +1,13 @@
 use serde::Serialize;
 
 #[derive(Serialize)]
-pub(crate) struct Plan {
+pub struct Plan {
     read: bool,
     local: bool,
     excluded: Vec<&'static str>,
 }
 
-pub(crate) fn plan(groups: &[Vec<u8>]) -> Plan {
+pub fn plan(groups: &[Vec<u8>]) -> Plan {
     let ignores = |key: &str| groups.iter().any(|group| group == key.as_bytes());
     let mut excluded = vec![
         "defaultCover",

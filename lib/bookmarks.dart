@@ -151,7 +151,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 ],
               ],
             );
-      if (widget.singleBook) return content;
+      if (widget.singleBook) return Material(type: MaterialType.transparency, child: content);
       return Scaffold(
         appBar: AppBar(
           title: const Text('全部书签'),

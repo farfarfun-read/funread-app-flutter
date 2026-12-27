@@ -1,7 +1,7 @@
 // Active actions are also the state for the next event. Ignore leaves it unchanged.
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
-pub(crate) enum Touch {
+pub enum Touch {
     Ignore,
     Press,
     Clear,
@@ -14,7 +14,7 @@ pub(crate) enum Touch {
     End,
 }
 
-pub(crate) fn touch(
+pub fn touch(
     previous: i32,
     event: i32,
     [dx, dy]: [f32; 2],
@@ -48,14 +48,14 @@ pub(crate) fn touch(
     }
 }
 
-pub(crate) fn drag(delta_x: f32, delta_y: f32, slop_squared: i32) -> bool {
+pub fn drag(delta_x: f32, delta_y: f32, slop_squared: i32) -> bool {
     let x = delta_x as i32;
     let y = delta_y as i32;
     x.wrapping_mul(x).wrapping_add(y.wrapping_mul(y)) > slop_squared
 }
 
 // Zero waits for slop, negative turns back, positive turns forward. Magnitude two cancels.
-pub(crate) fn horizontal_drag(
+pub fn horizontal_drag(
     [sx, sy]: [f32; 2],
     [x, y]: [f32; 2],
     pointers: i32,
@@ -91,7 +91,7 @@ pub(crate) fn horizontal_drag(
 }
 
 // Bits 0 and 1 choose the right and lower edge. None preserves the current corner.
-pub(crate) fn corner([width, height]: [i32; 2], x: f32, y: f32, direction: i32) -> Option<i32> {
+pub fn corner([width, height]: [i32; 2], x: f32, y: f32, direction: i32) -> Option<i32> {
     let half = (width / 2) as f32;
     let (x, y) = match direction {
         0 => (x, y),
@@ -102,7 +102,7 @@ pub(crate) fn corner([width, height]: [i32; 2], x: f32, y: f32, direction: i32) 
     Some(i32::from(x > half) | (i32::from(y > (height / 2) as f32) << 1))
 }
 
-pub(crate) fn curl_y(height: i32, start: f32, y: f32, direction: i32) -> f32 {
+pub fn curl_y(height: i32, start: f32, y: f32, direction: i32) -> f32 {
     let middle = start > (height / 3) as f32;
     if direction == 2 && middle && start < (height / 2) as f32 {
         1.0
@@ -114,7 +114,7 @@ pub(crate) fn curl_y(height: i32, start: f32, y: f32, direction: i32) -> f32 {
 }
 
 // Android Scroller uses the same physical scale for every density, then clips the destination.
-pub(crate) fn fling(y: i32, velocity: i32, height: i32, density: f32, friction: f32) -> [i32; 2] {
+pub fn fling(y: i32, velocity: i32, height: i32, density: f32, friction: f32) -> [i32; 2] {
     let scale = friction * (9.80665_f32 * 39.37 * (density * 160.0) * 0.84);
     if velocity == 0 || scale <= 0.0 || height <= 0 {
         return [0, 0];
@@ -130,7 +130,7 @@ pub(crate) fn fling(y: i32, velocity: i32, height: i32, density: f32, friction: 
     [duration, end.saturating_sub(y)]
 }
 
-pub(crate) fn fling_pixels(time: f32, distance: i32) -> i32 {
+pub fn fling_pixels(time: f32, distance: i32) -> i32 {
     // Sample the platform's cubic fling at each percent before interpolating between samples.
     static POSITIONS: std::sync::LazyLock<[f32; 101]> = std::sync::LazyLock::new(|| {
         let mut left = 0.0_f32;
@@ -166,13 +166,7 @@ pub(crate) fn fling_pixels(time: f32, distance: i32) -> i32 {
     (progress * distance as f32 + 0.5).floor() as i32
 }
 
-pub(crate) fn scroll_offset(
-    forward: bool,
-    full_page: bool,
-    height: i32,
-    top: i32,
-    edge: f32,
-) -> i32 {
+pub fn scroll_offset(forward: bool, full_page: bool, height: i32, top: i32, edge: f32) -> i32 {
     let overlap = (edge as i32).wrapping_sub(top);
     match (forward, full_page) {
         (true, true) => height.wrapping_neg(),
@@ -184,13 +178,7 @@ pub(crate) fn scroll_offset(
 
 // Direction, successful offset, and the offset to hold if the neighbor isn't ready.
 // A backward turn subtracts the newly loaded page height after the host switches pages.
-pub(crate) fn scroll_step(
-    offset: i32,
-    height: f32,
-    viewport: i32,
-    prev: bool,
-    next: bool,
-) -> [i32; 3] {
+pub fn scroll_step(offset: i32, height: f32, viewport: i32, prev: bool, next: bool) -> [i32; 3] {
     if offset > 0 {
         return if prev { [-1, offset, 0] } else { [2, 0, 0] };
     }
@@ -209,7 +197,7 @@ pub(crate) fn scroll_step(
 }
 
 // Current translation, adjacent translation, and shadow origin (-1 when hidden).
-pub(crate) fn turn_layers(width: i32, offset: f32, forward: bool, cover: bool) -> Option<[f32; 3]> {
+pub fn turn_layers(width: i32, offset: f32, forward: bool, cover: bool) -> Option<[f32; 3]> {
     if width <= 0 || !offset.is_finite() || (forward && offset > 0.0) || (!forward && offset < 0.0)
     {
         return None;
@@ -244,7 +232,7 @@ pub(crate) fn turn_layers(width: i32, offset: f32, forward: bool, cover: bool) -
     })
 }
 
-pub(crate) fn turn_duration(speed: i32, size: [i32; 2], delta: [i32; 2]) -> i32 {
+pub fn turn_duration(speed: i32, size: [i32; 2], delta: [i32; 2]) -> i32 {
     let axis = usize::from(delta[0] == 0);
     if size[axis] <= 0 {
         return 0;
@@ -252,7 +240,7 @@ pub(crate) fn turn_duration(speed: i32, size: [i32; 2], delta: [i32; 2]) -> i32 
     speed.wrapping_mul(delta[axis].wrapping_abs()) / size[axis]
 }
 
-pub(crate) fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
+pub fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32) -> [f32; 23] {
     let controls = |x: f32, y: f32| {
         let mx = (x + cx) / 2.0;
         let my = (y + cy) / 2.0;
@@ -304,7 +292,7 @@ pub(crate) fn curl_geometry(width: f32, cx: f32, cy: f32, mut x: f32, mut y: f32
     ]
 }
 
-pub(crate) fn turn_delta(
+pub fn turn_delta(
     [width, height]: [i32; 2],
     start: f32,
     [x, y]: [f32; 2],
@@ -341,7 +329,7 @@ pub(crate) fn turn_delta(
 }
 
 // A drag is anchored at the first move past slop. Taps and keys start near the edge.
-pub(crate) fn turn_frame(
+pub fn turn_frame(
     [width, height]: [i32; 2],
     press: [f32; 2],
     movement: Option<[f32; 4]>,

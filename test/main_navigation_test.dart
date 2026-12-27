@@ -21,7 +21,7 @@ void main() {
           pages: [
             const Center(child: Text('书架内容')),
             const Center(child: Text('发现内容')),
-            TextField(controller: search),
+            Center(child: TextField(controller: search)),
             const Center(child: Text('我的内容')),
           ],
           tabs: [
@@ -37,7 +37,7 @@ void main() {
     await tester.tap(find.text('订阅'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byType(TextField), '读报');
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(const Offset(700, 100), const Offset(-600, 0));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('我的内容'), findsOneWidget);

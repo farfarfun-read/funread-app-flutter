@@ -1,14 +1,16 @@
-mod api;
+//! Native reading library. The rlib exposes format, layout and rule algorithms to Rust.
+//! The mobile application uses only the C entry points. Storage and runtime handles stay private.
+pub mod api;
 #[cfg(target_os = "android")]
 mod archive_reader;
 mod barcode;
-mod charset;
-mod cmap;
+pub mod charset;
+pub mod cmap;
 mod codec;
 mod color;
 mod database;
-mod encoding;
-mod glyphs;
+pub mod encoding;
+pub mod glyphs;
 mod lan;
 mod lan_assets;
 mod lan_bridge;

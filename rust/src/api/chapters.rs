@@ -1,18 +1,18 @@
 use std::collections::HashSet;
 
 // Room orders chapter and bookmark searches by chapter index. Several marks may share an index.
-pub(crate) fn toc_positions(current: i32, indices: &[i32]) -> [i32; 2] {
+pub fn toc_positions(current: i32, indices: &[i32]) -> [i32; 2] {
     let next = indices.partition_point(|&index| index < current);
     let focus = next.min(indices.len().saturating_sub(1));
     [next.saturating_sub(1) as i32, focus as i32]
 }
 
-pub(crate) fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
+pub fn volume_placeholder(url: &[u16], title: &[u16]) -> bool {
     url.starts_with(title)
 }
 
 // Bit 0 publishes the first matching page or an adjacent preview. Bit 1 refreshes scroll without resetting its offset.
-pub(crate) fn layout_update(
+pub fn layout_update(
     offset: i32,
     index: i32,
     start: i32,
@@ -34,7 +34,7 @@ pub(crate) fn layout_update(
 
 // Return the target, position, adjacent preload and whether to refresh immediately.
 // A previous chapter without a layout needs the last-page sentinel until pagination.
-pub(crate) fn chapter_step(
+pub fn chapter_step(
     current: i32,
     total: i32,
     forward: bool,
@@ -58,7 +58,7 @@ pub(crate) fn chapter_step(
 }
 
 // [previous, next, maximum, position, release action]. Missing chapter layout has -1 pages.
-pub(crate) fn reader_seek(
+pub fn reader_seek(
     mode: &str,
     chapter: i32,
     chapters: i32,
@@ -82,7 +82,7 @@ pub(crate) fn reader_seek(
 }
 
 // Empty fields arrive as -1. Only download ranges use one-based chapter numbers.
-pub(crate) fn chapter_options(simulation: bool, start: i32, value: i32, total: i32) -> [i32; 2] {
+pub fn chapter_options(simulation: bool, start: i32, value: i32, total: i32) -> [i32; 2] {
     let first = start.max(0);
     let second = if value < 0 { total } else { value };
     if simulation {
@@ -92,7 +92,7 @@ pub(crate) fn chapter_options(simulation: bool, start: i32, value: i32, total: i
     }
 }
 
-pub(crate) fn cached(
+pub fn cached(
     files: &HashSet<Vec<u8>>,
     volumes: &[u8],
     mut name: impl FnMut(i32) -> Option<Vec<u8>>,
@@ -108,16 +108,16 @@ pub(crate) fn cached(
     Some(indices)
 }
 
-pub(crate) fn cache_end(end: i32, last: i32) -> i32 {
+pub fn cache_end(end: i32, last: i32) -> i32 {
     if end < 0 { last } else { end.min(last) }
 }
 
-pub(crate) fn unread_chapters(total: i32, current: i32) -> i32 {
+pub fn unread_chapters(total: i32, current: i32) -> i32 {
     total.wrapping_sub(current).wrapping_sub(1).max(0)
 }
 
 // Inclusive gaps avoid allocating one JNI element per chapter in a large book.
-pub(crate) fn cache_gaps(mut start: i32, end: i32, running: &mut [i32]) -> Vec<i32> {
+pub fn cache_gaps(mut start: i32, end: i32, running: &mut [i32]) -> Vec<i32> {
     let mut ranges = Vec::new();
     running.sort_unstable();
     for &index in running.iter() {
@@ -138,7 +138,7 @@ pub(crate) fn cache_gaps(mut start: i32, end: i32, running: &mut [i32]) -> Vec<i
     ranges
 }
 
-pub(crate) fn cache_retry(stopped: bool, cancelled: bool, failures: i32) -> bool {
+pub fn cache_retry(stopped: bool, cancelled: bool, failures: i32) -> bool {
     !stopped && (cancelled || failures < 3)
 }
 
@@ -165,7 +165,7 @@ fn period_days(start: (i32, i32, i32), end: (i32, i32, i32)) -> i32 {
     }
 }
 
-pub(crate) fn visible_chapters(
+pub fn visible_chapters(
     total: i32,
     first: i32,
     daily: i32,
@@ -361,7 +361,7 @@ fn title_units(input: &[u16], unicode_spaces: bool) -> impl Iterator<Item = u16>
     })
 }
 
-pub(crate) fn chapter_title(
+pub fn chapter_title(
     input: &[u16],
     unicode_spaces: bool,
     unicode_digits: bool,
@@ -404,7 +404,7 @@ pub(crate) fn chapter_title(
 }
 
 // JsExtensions uses the first (第)(.+?)(章) match and discards the surrounding title.
-pub(crate) fn script_chapter(
+pub fn script_chapter(
     text: &[u16],
     unicode_spaces: bool,
     extra_breaks: bool,
@@ -441,7 +441,7 @@ pub(crate) fn script_chapter(
 }
 
 // A negative count means no matching is needed. An empty window still compares chapter zero.
-pub(crate) fn chapter_window(current: i32, old_size: i32, new_size: i32) -> [i32; 3] {
+pub fn chapter_window(current: i32, old_size: i32, new_size: i32) -> [i32; 3] {
     if current <= 0 || new_size <= 0 {
         return [0, -1, current.max(0)];
     }
@@ -455,7 +455,7 @@ pub(crate) fn chapter_window(current: i32, old_size: i32, new_size: i32) -> [i32
     [start, (end + 1 - start).max(0), current.min(new_size - 1)]
 }
 
-pub(crate) fn match_chapter(
+pub fn match_chapter(
     old: &[u16],
     names: &[Vec<u16>],
     numbers: &[i32],

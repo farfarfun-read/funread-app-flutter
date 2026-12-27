@@ -1,11 +1,11 @@
-pub(crate) fn sample(width: i32, height: i32, target_width: i32, target_height: i32) -> i32 {
+pub fn sample(width: i32, height: i32, target_width: i32, target_height: i32) -> i32 {
     let ratio = |size: i32, target: i32| if target > 0 { size / target } else { 0 };
     ratio(width, target_width)
         .max(ratio(height, target_height))
         .max(1)
 }
 
-pub(crate) fn artwork(
+pub fn artwork(
     width: i32,
     height: i32,
     target_width: i32,
@@ -37,7 +37,7 @@ pub(crate) fn artwork(
     ])
 }
 
-pub(crate) fn thumbnail_sample(width: i32, height: i32, side: i32, pixels: i32) -> i32 {
+pub fn thumbnail_sample(width: i32, height: i32, side: i32, pixels: i32) -> i32 {
     let lower = if pixels > 0 {
         (f64::from(width) * f64::from(height) / f64::from(pixels))
             .sqrt()
@@ -59,7 +59,7 @@ pub(crate) fn thumbnail_sample(width: i32, height: i32, side: i32, pixels: i32) 
     }
 }
 
-pub(crate) fn cache_mb(value: i32) -> i32 {
+pub fn cache_mb(value: i32) -> i32 {
     if (1..=1024).contains(&value) {
         value
     } else {
@@ -67,7 +67,7 @@ pub(crate) fn cache_mb(value: i32) -> i32 {
     }
 }
 
-pub(crate) fn capacity(limit: i32, used: i32, items: i32, incoming: i32) -> i32 {
+pub fn capacity(limit: i32, used: i32, items: i32, incoming: i32) -> i32 {
     let base = if incoming > limit {
         0
     } else if items < 5 && used.saturating_add(incoming) > limit {
@@ -80,7 +80,7 @@ pub(crate) fn capacity(limit: i32, used: i32, items: i32, incoming: i32) -> i32 
 }
 
 // Match Color.rgb's integer packing, including carry when the original bias exceeds 255.
-pub(crate) fn paper_color(samples: &[i32]) -> i32 {
+pub fn paper_color(samples: &[i32]) -> i32 {
     if samples.is_empty() {
         return 0;
     }

@@ -1,61 +1,61 @@
-pub(crate) mod aloud;
-pub(crate) mod archive;
-pub(crate) mod auto_page;
-pub(crate) mod backup;
+pub mod aloud;
+pub mod archive;
+pub mod auto_page;
+pub mod backup;
 mod bookmarks;
-pub(crate) mod books;
-pub(crate) mod cache;
-pub(crate) mod chapters;
+pub mod books;
+pub mod cache;
+pub mod chapters;
 pub(crate) mod chinese;
 pub(crate) mod complete;
-pub(crate) mod content;
+pub mod content;
 pub(crate) mod database;
 mod dav;
-pub(crate) mod epub;
+pub mod epub;
 pub(crate) mod epub_read;
 pub(crate) mod epub_write;
 mod favorites;
 mod feeds;
-pub(crate) mod font;
-pub(crate) mod html;
+pub mod font;
+pub mod html;
 mod html4;
-pub(crate) mod images;
-pub(crate) mod imports;
+pub mod images;
+pub mod imports;
 mod keyboard;
-pub(crate) mod maintenance;
-pub(crate) mod manga;
+pub mod maintenance;
+pub mod manga;
 pub(crate) mod mobi;
-pub(crate) mod network;
-pub(crate) mod page_keys;
-pub(crate) mod page_motion;
-pub(crate) mod pages;
-pub(crate) mod pagination;
-pub(crate) mod paragraph;
-pub(crate) mod preferences;
-pub(crate) mod progress;
+pub mod network;
+pub mod page_keys;
+pub mod page_motion;
+pub mod pages;
+pub mod pagination;
+pub mod paragraph;
+pub mod preferences;
+pub mod progress;
 #[cfg(any(test, target_os = "android"))]
 pub(crate) mod raster;
-pub(crate) mod rate;
-pub(crate) mod reader_settings;
+pub mod rate;
+pub mod reader_settings;
 pub(crate) mod records;
-pub(crate) mod reflow;
-pub(crate) mod rule_json;
-pub(crate) mod rules;
+pub mod reflow;
+pub mod rule_json;
+pub mod rules;
 mod script;
-pub(crate) mod search;
-mod segment;
-pub(crate) mod selection;
-pub(crate) mod shelf;
+pub mod search;
+pub mod segment;
+pub mod selection;
+pub mod shelf;
 mod source_draft;
-pub(crate) mod sources;
+pub mod sources;
 pub(crate) mod svg;
 pub(crate) mod tap;
-pub(crate) mod text_file;
-pub(crate) mod theme;
-pub(crate) mod typography;
+pub mod text_file;
+pub mod theme;
+pub mod typography;
 pub(crate) mod umd;
-pub(crate) mod update;
-pub(crate) mod web;
+pub mod update;
+pub mod web;
 
 use crate::{codec, color};
 
@@ -148,7 +148,7 @@ pub(crate) fn light_theme(argb: u32) -> bool {
     color::luminance(r, g, b) >= 0.5
 }
 
-pub(crate) fn web_dav_root(url: &[u16], directory: &[u16]) -> Vec<u16> {
+pub fn web_dav_root(url: &[u16], directory: &[u16]) -> Vec<u16> {
     let mut root = codec::trim_utf16(url).to_vec();
     if root.is_empty() {
         root.extend("https://dav.jianguoyun.com/dav/".encode_utf16());

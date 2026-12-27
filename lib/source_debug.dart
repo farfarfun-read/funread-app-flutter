@@ -104,13 +104,13 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
       if (text != null && mounted) _submit(text);
     } else if (name == 'clear') {
       ++_run;
-      await _stream?.cancel();
-      if (mounted) {
-        setState(() {
-          _logs.clear();
-          _state['loading'] = false;
-        });
-      }
+      final stream = _stream;
+      _stream = null;
+      setState(() {
+        _logs.clear();
+        _state['loading'] = false;
+      });
+      await stream?.cancel();
     } else {
       _submit(_query.text.isEmpty ? widget.keyword : _query.text, raw: name == 'raw');
     }
@@ -262,11 +262,12 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
         top: false,
         child: Stack(
           children: [
-            ListView.builder(
-              padding: EdgeInsets.zero,
-              itemCount: _logs.length,
-              itemBuilder: (_, i) => _LogEntry(key: ObjectKey(_logs[i]), entry: _logs[i], link: widget.link),
-            ),
+            if (_logs.isNotEmpty)
+              ListView.builder(
+                padding: EdgeInsets.zero,
+                itemCount: _logs.length,
+                itemBuilder: (_, i) => _LogEntry(key: ObjectKey(_logs[i]), entry: _logs[i], link: widget.link),
+              ),
             if (_state['loading'] == true)
               Positioned(
                 top: 6,

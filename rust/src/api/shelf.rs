@@ -1,7 +1,7 @@
 use std::cmp::{Ordering, Reverse};
 
 // Initial position followed by stable page IDs in display order.
-pub(crate) fn main_pages(discovery: bool, rss: bool, home: &[u8]) -> Vec<i32> {
+pub fn main_pages(discovery: bool, rss: bool, home: &[u8]) -> Vec<i32> {
     let mut pages = vec![0, 0];
     if discovery {
         pages.push(1);
@@ -23,11 +23,11 @@ pub(crate) fn main_pages(discovery: bool, rss: bool, home: &[u8]) -> Vec<i32> {
     pages
 }
 
-pub(crate) fn book_urls(input: &[u16]) -> Vec<i32> {
+pub fn book_urls(input: &[u16]) -> Vec<i32> {
     crate::codec::trimmed_ranges(input, 10)
 }
 
-pub(crate) fn shelf_input(text: &[u16]) -> i32 {
+pub fn shelf_input(text: &[u16]) -> i32 {
     let text = crate::codec::trim_utf16(text);
     if super::imports::http_url(text) {
         1
@@ -38,7 +38,7 @@ pub(crate) fn shelf_input(text: &[u16]) -> i32 {
     }
 }
 
-pub(crate) fn shelf_filter(
+pub fn shelf_filter(
     size: i32,
     query: &[u8],
     mut field: impl FnMut(i32) -> Option<Vec<u8>>,
@@ -82,7 +82,7 @@ fn filename(mut a: &[u16], mut b: &[u16]) -> Ordering {
     a.len().cmp(&b.len())
 }
 
-pub(crate) fn file_order(
+pub fn file_order(
     rows: &[[i64; 2]],
     keys: &[Vec<u16>],
     descending: bool,
@@ -115,21 +115,21 @@ pub(crate) fn file_order(
     Some(indices)
 }
 
-pub(crate) fn collated_order(mut keys: Vec<(Vec<u8>, i32)>) -> Vec<i32> {
+pub fn collated_order(mut keys: Vec<(Vec<u8>, i32)>) -> Vec<i32> {
     keys.sort_unstable();
     keys.into_iter().map(|(_, i)| i).collect()
 }
 
-pub(crate) fn unused_group(used: i64) -> i64 {
+pub fn unused_group(used: i64) -> i64 {
     // Keep the sign bit available for v1.3.1's 64th user group.
     !used & used.wrapping_add(1)
 }
 
-pub(crate) fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
+pub fn select_group(mask: i64, id: i64, checked: bool) -> i64 {
     if checked { mask | id } else { mask & !id }
 }
 
-pub(crate) fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {
+pub fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {
     let mut indices: Vec<_> = (0..rows.len() as i32).collect();
     if mode == 3 {
         indices.sort_by_key(|&i| rows[i as usize][2]);
@@ -147,7 +147,7 @@ pub(crate) fn order(rows: &[[i64; 3]], mode: i32) -> Vec<i32> {
 }
 
 // Group style, layout, sort, unread, last update, pending updates, fast scroll.
-pub(crate) fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
+pub fn settings(before: [i32; 7], mut next: [i32; 7]) -> [i32; 8] {
     for (value, limit) in next.iter_mut().zip([2, 5, 6, 2, 2, 2, 2]) {
         if !(0..limit).contains(value) {
             *value = 0;

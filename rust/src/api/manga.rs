@@ -1,5 +1,5 @@
 // IDs are allocated when a chapter arrives. Only the order of the ranges is reading order.
-pub(crate) fn preload(current: i32, previous: i32, ranges: &[[i32; 2]], limit: i32) -> Vec<i32> {
+pub fn preload(current: i32, previous: i32, ranges: &[[i32; 2]], limit: i32) -> Vec<i32> {
     let locate = |id: i32| {
         ranges
             .iter()
@@ -51,7 +51,7 @@ fn preload_uses_reading_order_when_the_previous_chapter_arrives_late() {
     assert!(preload(0, 1, &[], 10).is_empty());
 }
 
-pub(crate) fn pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
+pub fn pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
     if scale < 1.0 {
         return initial_half.saturating_sub(half) as f32;
     }
@@ -70,7 +70,7 @@ fn zoom_out_centers_the_expanded_view_and_zoom_in_bounds_drag() {
     assert_eq!(pan(2.0, 320, 320, -360.0), -320.0);
 }
 
-pub(crate) fn download(bytes: i64, total: i64, complete: bool) -> i32 {
+pub fn download(bytes: i64, total: i64, complete: bool) -> i32 {
     if complete {
         100
     } else if total == -1 {
@@ -80,7 +80,7 @@ pub(crate) fn download(bytes: i64, total: i64, complete: bool) -> i32 {
     }
 }
 
-pub(crate) fn tap(x: f32, y: f32, width: i32, height: i32, disabled: bool) -> i32 {
+pub fn tap(x: f32, y: f32, width: i32, height: i32, disabled: bool) -> i32 {
     match super::tap::tap_zone(x, y, width as f32, height as f32, false) {
         4 => 0,
         6 if !disabled => 1,
@@ -102,7 +102,7 @@ fn disabling_page_taps_keeps_the_center_menu_and_downloads_handle_unknown_sizes(
 
 // Bit positions follow MangaOption. Page/scroll and e-ink/grayscale are exclusive pairs.
 // Do not rewrite unrelated choices when a backup contains both legacy filter flags.
-pub(crate) fn toggle(flags: i32, option: i32) -> i32 {
+pub fn toggle(flags: i32, option: i32) -> i32 {
     match option {
         0..=3 => (flags ^ (1 << option)) & !(1 << (option ^ 1)),
         4..=9 => flags ^ (1 << option),
@@ -126,7 +126,7 @@ fn changing_a_manga_option_preserves_other_modes() {
 }
 
 // Modes are off, timed page turns and continuous scroll. Pausing keeps the requested mode.
-pub(crate) fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
+pub fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
     let [visible, menu, loading, horizontal, no_animation, no_snap] = flags;
     let running = if visible && !menu && !loading && matches!(mode, 1 | 2) {
         mode
@@ -145,7 +145,7 @@ pub(crate) fn motion(mode: i32, flags: [bool; 6], speed: i32) -> [i32; 4] {
 }
 
 // Gray wins when an old backup contains both mutually exclusive flags.
-pub(crate) fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
+pub fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
     match (gray, ink) {
         (true, _) => -2,
         (false, false) => -1,
@@ -153,7 +153,7 @@ pub(crate) fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
     }
 }
 
-pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<String> {
+pub fn presentation(input: &[u8]) -> serde_json::Result<String> {
     let (flags, visible, menu, loading, speed, threshold): (i32, bool, bool, bool, i32, i32) =
         serde_json::from_slice(input)?;
     let enabled = |index: u32| flags & (1 << index) != 0;
@@ -182,7 +182,7 @@ pub(super) fn chapter(bytes: &[u8]) -> Option<String> {
 }
 
 // Header: images only, chapter boundaries, or a single volume title. Then source indices.
-pub(crate) fn chapter_rows(
+pub fn chapter_rows(
     count: i32,
     volume: bool,
     hide_title: bool,
@@ -205,7 +205,7 @@ pub(crate) fn chapter_rows(
     Some(rows)
 }
 
-pub(crate) fn footer(input: &[u8]) -> serde_json::Result<String> {
+pub fn footer(input: &[u8]) -> serde_json::Result<String> {
     let (hidden, labels, numbers): ([bool; 7], [Vec<u16>; 5], [i32; 4]) =
         serde_json::from_slice(input)?;
     let [name, page_label, chapter_label, ratio_label, ratio] = labels;
@@ -240,7 +240,7 @@ fn rounded_edge(value: f32) -> f32 {
     (f64::from(value) + 0.5).floor() as i32 as f32
 }
 
-pub(crate) fn photo_scroll(start: f32, end: f32, extent: f32, delta: f32) -> bool {
+pub fn photo_scroll(start: f32, end: f32, extent: f32, delta: f32) -> bool {
     if end - start <= extent {
         false
     } else if delta < 0.0 {
@@ -252,7 +252,7 @@ pub(crate) fn photo_scroll(start: f32, end: f32, extent: f32, delta: f32) -> boo
     }
 }
 
-pub(crate) fn photo_rotation(degrees: f32) -> f32 {
+pub fn photo_rotation(degrees: f32) -> f32 {
     let angle = (degrees / 90.0) as i32 as f32 * 90.0;
     let remainder = degrees % 90.0;
     if remainder > 45.0 {
@@ -264,7 +264,7 @@ pub(crate) fn photo_rotation(degrees: f32) -> f32 {
     }
 }
 
-pub(crate) fn photo_offset(start: f32, end: f32, extent: f32) -> i32 {
+pub fn photo_offset(start: f32, end: f32, extent: f32) -> i32 {
     let size = end - start;
     if size <= extent {
         let center = (extent - size) / 2.0;
@@ -281,12 +281,12 @@ pub(crate) fn photo_offset(start: f32, end: f32, extent: f32) -> i32 {
     }
 }
 
-pub(crate) fn photo_resistance(overscroll: f32, delta: f32, limit: i32) -> f32 {
+pub fn photo_resistance(overscroll: f32, delta: f32, limit: i32) -> f32 {
     let limit = limit as f32;
     delta * ((overscroll.abs() - limit).abs() / limit)
 }
 
-pub(crate) fn binarize(pixels: &mut [i32], threshold: i32) {
+pub fn binarize(pixels: &mut [i32], threshold: i32) {
     for pixel in pixels {
         let gray = (*pixel >> 16) & 255;
         *pixel = if gray < threshold { -0x1000000 } else { -1 };
@@ -294,7 +294,7 @@ pub(crate) fn binarize(pixels: &mut [i32], threshold: i32) {
 }
 
 // Each filter is a separate pass. Ink tests the red channel of the desaturated frame.
-pub(crate) fn tones(input: &[u8]) -> serde_json::Result<String> {
+pub fn tones(input: &[u8]) -> serde_json::Result<String> {
     let mode: i32 = serde_json::from_slice(input)?;
     let mut layers = Vec::new();
     if mode != -1 {
@@ -322,7 +322,7 @@ pub(crate) fn tones(input: &[u8]) -> serde_json::Result<String> {
     serde_json::to_string(&layers)
 }
 
-pub(crate) fn matrix(input: &[u8]) -> Option<String> {
+pub fn matrix(input: &[u8]) -> Option<String> {
     let matrix = color_matrix(serde_json::from_slice(input).ok()?)?;
     serde_json::to_string(&matrix.map(f64::from)).ok()
 }
@@ -338,7 +338,7 @@ fn color_matrix(channels: [i32; 4]) -> Option<[f32; 20]> {
     Some(matrix)
 }
 
-pub(crate) fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
+pub fn manga_position(previous: i32, index: i32, count: i32, hide_title: bool) -> [i32; 2] {
     if count <= 0 {
         return [0, previous];
     }
@@ -349,7 +349,7 @@ pub(crate) fn manga_position(previous: i32, index: i32, count: i32, hide_title: 
 
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
-pub(crate) enum Load {
+pub enum Load {
     Ignore,
     Previous,
     Current,
@@ -360,7 +360,7 @@ pub(crate) enum Load {
 }
 
 // Image count is unknown until the asynchronous extraction completes.
-pub(crate) fn load(current: i32, index: i32, volume: bool, length: i32, images: i32) -> Load {
+pub fn load(current: i32, index: i32, volume: bool, length: i32, images: i32) -> Load {
     use Load::*;
     let slot = match index.checked_sub(current) {
         Some(-1) => Previous,

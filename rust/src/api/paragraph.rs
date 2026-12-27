@@ -2,7 +2,7 @@ use super::pages::page_break;
 use super::typography::{Paragraph, cluster_ends, line_geometry, zh_lines};
 
 #[derive(Default, Clone, Copy)]
-pub(crate) struct Frame {
+pub struct Frame {
     pub origin: i32,
     pub width: i32,
     pub window: i32,
@@ -48,7 +48,7 @@ fn breaks(
 
 // Seven geometry fields, column count, then (UTF-16 end, left, right) per column.
 // End offsets are relative to this line and include replaced indent characters.
-pub(crate) fn append_line(
+pub fn append_line(
     out: &mut Vec<i32>,
     text: &[u16],
     advances: &[f32],
@@ -88,7 +88,7 @@ pub(crate) fn append_line(
 }
 
 // A paragraph is measured once on the device. Native line ends are optional for Chinese wrapping.
-pub(crate) fn layout(
+pub fn layout(
     text: &[u16],
     advances: &[f32],
     ends: Option<Vec<i32>>,

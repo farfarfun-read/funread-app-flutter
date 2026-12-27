@@ -1,6 +1,6 @@
 use crate::codec::kotlin_space;
 
-pub(crate) fn reverse_chapter_text(input: &[u16]) -> Vec<u16> {
+pub fn reverse_chapter_text(input: &[u16]) -> Vec<u16> {
     let mut output = Vec::with_capacity(input.len());
     let mut end = input.len();
     while end > 0 {
@@ -24,7 +24,7 @@ fn trim_unit(c: u16, before_rules: bool) -> bool {
     kotlin_space(c)
 }
 
-pub(crate) fn rule_flag(input: &[u16], default: bool, fold_long_s: bool) -> bool {
+pub fn rule_flag(input: &[u16], default: bool, fold_long_s: bool) -> bool {
     if input.iter().copied().eq("null".encode_utf16()) {
         return default;
     }
@@ -42,7 +42,7 @@ pub(crate) fn rule_flag(input: &[u16], default: bool, fold_long_s: bool) -> bool
     })
 }
 
-pub(crate) fn ranges(input: &[u16], before_rules: bool) -> Vec<i32> {
+pub fn ranges(input: &[u16], before_rules: bool) -> Vec<i32> {
     let mut offsets = Vec::new();
     let mut start = 0;
     loop {
@@ -74,7 +74,7 @@ fn find_positions(text: &[u16], query: &[u16]) -> Vec<i32> {
     matches_until(text, query, usize::MAX)
 }
 
-pub(crate) fn reader_match(text: &[u16], query: &[u16], hit: usize) -> i32 {
+pub fn reader_match(text: &[u16], query: &[u16], hit: usize) -> i32 {
     if query.is_empty() {
         return 0;
     }
@@ -128,12 +128,12 @@ fn matches_until(text: &[u16], query: &[u16], limit: usize) -> Vec<i32> {
 }
 
 // Android ICU and the JVM differ on non-ASCII whitespace in the original expressions.
-pub(crate) fn regex_space(unit: u16, unicode: bool) -> bool {
+pub fn regex_space(unit: u16, unicode: bool) -> bool {
     matches!(unit, 9..=13 | 32)
         || unicode && char::from_u32(unit.into()).is_some_and(char::is_whitespace)
 }
 
-pub(crate) fn is_punctuation(kind: i32) -> bool {
+pub fn is_punctuation(kind: i32) -> bool {
     // Java Character.DASH_PUNCTUATION through OTHER_PUNCTUATION, plus initial/final quotes.
     matches!(kind, 20..=24 | 29 | 30)
 }
@@ -158,7 +158,7 @@ fn prefix_width(
     Some(if accepted { c.len_utf16() } else { 0 })
 }
 
-pub(crate) fn duplicate_title(
+pub fn duplicate_title(
     text: &[u16],
     book: &[u16],
     title: &[u16],
@@ -205,7 +205,7 @@ pub(crate) fn duplicate_title(
     Some(-1)
 }
 
-pub(crate) fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (bool, &'a [u16]) {
+pub fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (bool, &'a [u16]) {
     let start = matches_until(text, title, 1)
         .first()
         .map_or(0, |&i| i as usize + title.len());
@@ -217,7 +217,7 @@ pub(crate) fn text_body<'a>(text: &'a [u16], title: &[u16], unicode: bool) -> (b
 }
 
 // Half-open UTF-16 ranges of the author prefix, title and author suffix.
-pub(crate) fn file_credits(text: &[u16], extra_breaks: bool) -> Option<[i32; 6]> {
+pub fn file_credits(text: &[u16], extra_breaks: bool) -> Option<[i32; 6]> {
     let line_end = |&c: &u16| regex_line_end(c, extra_breaks);
     let label = ['作' as u16, '者' as u16, '：' as u16];
     let mut start = 0;
@@ -279,16 +279,11 @@ pub(crate) fn file_credits(text: &[u16], extra_breaks: bool) -> Option<[i32; 6]>
     None
 }
 
-pub(crate) fn regex_line_end(c: u16, extra_breaks: bool) -> bool {
+pub fn regex_line_end(c: u16, extra_breaks: bool) -> bool {
     matches!(c, 10 | 13 | 133 | 8232 | 8233) || (extra_breaks && matches!(c, 11 | 12))
 }
 
-pub(crate) fn strip_credit(
-    text: &[u16],
-    author: bool,
-    unicode: bool,
-    extra_breaks: bool,
-) -> Vec<u16> {
+pub fn strip_credit(text: &[u16], author: bool, unicode: bool, extra_breaks: bool) -> Vec<u16> {
     let space = |unit| regex_space(unit, unicode);
     let skip = |mut i: usize| {
         while i < text.len() && space(text[i]) {
@@ -345,7 +340,7 @@ pub(crate) fn strip_credit(
     out
 }
 
-pub(crate) fn merge_dialogue(
+pub fn merge_dialogue(
     mut text: Vec<u16>,
     quotes: &[i32],
     modes: &[i32],
@@ -417,7 +412,7 @@ fn punctuation(input: &[u16], marks: &[u16]) -> Vec<i32> {
     positions
 }
 
-pub(crate) fn split_candidates(input: &[u16], minimum: usize, trigger: usize) -> Vec<i32> {
+pub fn split_candidates(input: &[u16], minimum: usize, trigger: usize) -> Vec<i32> {
     // seekIndexes treats a nonpositive upper bound as the full length.
     let text = if input.len() > 2 {
         &input[..input.len() - 2]
@@ -438,7 +433,7 @@ pub(crate) fn split_candidates(input: &[u16], minimum: usize, trigger: usize) ->
     ends
 }
 
-pub(crate) fn quote(c: &u16) -> bool {
+pub fn quote(c: &u16) -> bool {
     matches!(*c, 0x22 | 0x201c | 0x201d)
 }
 
@@ -465,7 +460,7 @@ fn split_quote(line: &[u16]) -> Option<usize> {
     (!matches!(line[i - 1], 0x2c | 0x3a | 0xff0c | 0xff1a)).then_some(i)
 }
 
-pub(crate) fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
+pub fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
     let mut result = Vec::with_capacity(input.len() + 1);
     let mut lines = input.split(|&c| c == 10);
     let mut depth = 0;
@@ -493,11 +488,7 @@ pub(crate) fn reduce_dialogue(input: &[u16]) -> Vec<u16> {
     result
 }
 
-pub(crate) fn replace_literal(
-    text: &[u16],
-    pattern: &[u16],
-    replacement: &[u16],
-) -> Option<Vec<u16>> {
+pub fn replace_literal(text: &[u16], pattern: &[u16], replacement: &[u16]) -> Option<Vec<u16>> {
     let positions = find_positions(text, pattern);
     let retained = text.len() - positions.len() * pattern.len();
     let size = retained.checked_add(positions.len().checked_mul(replacement.len())?)?;
@@ -516,7 +507,7 @@ pub(crate) fn replace_literal(
     Some(result)
 }
 
-pub(crate) fn apply_literal(
+pub fn apply_literal(
     text: Vec<u16>,
     pattern: &[u16],
     replacement: Vec<u16>,
@@ -534,7 +525,7 @@ pub(crate) fn apply_literal(
     }
 }
 
-pub(crate) fn search_ranges(text: &[u16], query: &[u16]) -> Vec<i32> {
+pub fn search_ranges(text: &[u16], query: &[u16]) -> Vec<i32> {
     let mut ranges = Vec::new();
     for hit in find_positions(text, query) {
         let start = (hit - 20).max(0);

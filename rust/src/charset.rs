@@ -187,7 +187,7 @@ fn single(input: &[u8], map: usize, grams: usize) -> u8 {
     }
 }
 
-pub(crate) fn html_head(bytes: &[u8]) -> Option<&[u8]> {
+pub fn html_head(bytes: &[u8]) -> Option<&[u8]> {
     // Preserve priority of an exact lowercase pair over earlier mixed-case tags.
     for exact in [true, false] {
         let find = |input: &[u8], tag: &[u8]| {
@@ -208,7 +208,7 @@ pub(crate) fn html_head(bytes: &[u8]) -> Option<&[u8]> {
     None
 }
 
-pub(crate) fn script_text(input: &[u8]) -> &'static str {
+pub fn script_text(input: &[u8]) -> &'static str {
     // The source file recognizer samples 8,000 high-bit bytes, skipping ASCII.
     let sample: Vec<u8> = input
         .iter()
@@ -219,7 +219,7 @@ pub(crate) fn script_text(input: &[u8]) -> &'static str {
     detect(&sample)
 }
 
-pub(crate) fn detect(input: &[u8]) -> &'static str {
+pub fn detect(input: &[u8]) -> &'static str {
     use Encoding::*;
     let sample = &input[..input.len().min(8000)];
     let mut best = ("UTF-8", utf8(input));

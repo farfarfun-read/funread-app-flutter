@@ -5,7 +5,7 @@ const CHAPTER_BYTES: usize = 10 * 1024;
 const LONG_CHAPTER: i64 = 100 * 1024;
 
 // Count only separated headings. Carry the last accepted UTF-16 end across matcher batches.
-pub(crate) fn rule_hits(matches: &[i32], mut last: i32) -> Option<[i32; 2]> {
+pub fn rule_hits(matches: &[i32], mut last: i32) -> Option<[i32; 2]> {
     let (pairs, tail) = matches.as_chunks::<2>();
     if !tail.is_empty() || last < 0 {
         return None;
@@ -23,13 +23,13 @@ pub(crate) fn rule_hits(matches: &[i32], mut last: i32) -> Option<[i32; 2]> {
     Some([hits, last])
 }
 
-pub(crate) fn pdf_pages(count: i32, chapter: i32, size: i32) -> Option<[i32; 2]> {
+pub fn pdf_pages(count: i32, chapter: i32, size: i32) -> Option<[i32; 2]> {
     let start = chapter.checked_mul(size)?;
     (size > 0 && (0..count).contains(&start))
         .then(|| [start, start.saturating_add(size).min(count)])
 }
 
-pub(crate) fn valid_umd(offsets: &[i32], titles: i32, size: i32, end: i32) -> bool {
+pub fn valid_umd(offsets: &[i32], titles: i32, size: i32, end: i32) -> bool {
     let Ok(count) = usize::try_from(titles) else {
         return false;
     };
@@ -44,7 +44,7 @@ pub(crate) fn valid_umd(offsets: &[i32], titles: i32, size: i32, end: i32) -> bo
 
 // Signed identifiers preserve href equality without copying the strings across JNI.
 // Negative identifiers mark volume headings. Keep original reading order even after reversal.
-pub(crate) fn document_links(ids: &[i32], mobi: bool) -> Option<Vec<i32>> {
+pub fn document_links(ids: &[i32], mobi: bool) -> Option<Vec<i32>> {
     if ids.contains(&0) || ids.len() > i32::MAX as usize / 2 {
         return None;
     }
@@ -66,7 +66,7 @@ pub(crate) fn document_links(ids: &[i32], mobi: bool) -> Option<Vec<i32>> {
 
 /// The platform regex engine supplies byte and UTF-16 offsets, encoded title size
 /// and whether the body is blank. The two offsets diverge for multibyte text.
-pub(crate) fn heading_plan(
+pub fn heading_plan(
     points: &[i64],
     file_end: i64,
     characters: i64,
@@ -101,7 +101,7 @@ pub(crate) fn heading_plan(
     Some(plan)
 }
 
-pub(crate) fn umd_units(bytes: &[i8], body: bool) -> Option<Vec<u16>> {
+pub fn umd_units(bytes: &[i8], body: bool) -> Option<Vec<u16>> {
     let (pairs, tail) = bytes.as_chunks::<2>();
     if !tail.is_empty() {
         return None;
@@ -120,7 +120,7 @@ pub(crate) fn umd_units(bytes: &[i8], body: bool) -> Option<Vec<u16>> {
     (!high).then_some(units)
 }
 
-pub(crate) fn chapter_ends(bytes: &[u8]) -> Vec<i32> {
+pub fn chapter_ends(bytes: &[u8]) -> Vec<i32> {
     let mut ends = Vec::new();
     let mut start = 0;
     while bytes.len() - start > CHAPTER_BYTES {
@@ -158,7 +158,7 @@ fn prefix(reader: &mut impl Read, buf: &mut [u8]) -> Option<(i64, usize)> {
 
 // The matcher reports the UTF-16 length, then [body before title, start, byte delta,
 // title bytes] per match, followed by a flag for body text after the last match.
-pub(crate) fn matched_chapters(
+pub fn matched_chapters(
     mut reader: impl Read,
     split: bool,
     mut scan: impl FnMut(&[u8]) -> Option<Vec<i32>>,
@@ -225,7 +225,7 @@ pub(crate) fn matched_chapters(
 }
 
 // Each row holds the block number, chapter number within that block, byte bounds and UTF-16 length.
-pub(crate) fn plain_chapters(
+pub fn plain_chapters(
     reader: impl Read,
     start: i64,
     end: i64,

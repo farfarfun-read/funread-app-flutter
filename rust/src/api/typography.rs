@@ -1,5 +1,5 @@
 // The low bit selects whole-line shaping. The remaining bits select no, hairline or ink underline.
-pub(crate) fn line_style(
+pub fn line_style(
     optimize: bool,
     overflow: bool,
     text_only: bool,
@@ -19,7 +19,7 @@ pub(crate) fn line_style(
     (stroke << 1) | i32::from(whole)
 }
 
-pub(crate) fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
+pub fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) -> Vec<i32> {
     let mut ends = Vec::new();
     for (i, (&unit, &advance)) in text.iter().zip(widths).enumerate().skip(1) {
         if advance != 0.0 || (split_joiners && matches!(unit, 8203..=8205 | 8288)) {
@@ -33,7 +33,7 @@ pub(crate) fn cluster_ends(text: &[u16], widths: &[f32], split_joiners: bool) ->
 }
 
 // Extra word and letter spacing, followed by the unshifted right edges.
-pub(crate) fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec<f32> {
+pub fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: f32) -> Vec<f32> {
     let count = spaces.iter().filter(|&&space| space != 0).count();
     let mut edges = Vec::with_capacity(widths.len() + 2);
     let by_word = count > 1;
@@ -56,7 +56,7 @@ pub(crate) fn column_edges(widths: &[f32], spaces: &[u8], mut x: f32, residual: 
 }
 
 // Only overflowing lines append a shift for each affected column.
-pub(crate) fn append_shifts(
+pub fn append_shifts(
     edges: &mut Vec<f32>,
     spaces: &[u8],
     origin: i32,
@@ -95,7 +95,7 @@ fn closing(word: i32) -> bool {
     char::from_u32(word as u32).is_some_and(|ch| "，。：？！、”’）》}】)>],.?!:」；;".contains(ch))
 }
 
-pub(crate) fn zh_lines(
+pub fn zh_lines(
     words: &[i32],
     widths: &[f32],
     width: f32,
@@ -172,7 +172,7 @@ pub(crate) fn zh_lines(
     Some(output)
 }
 
-pub(crate) struct Paragraph {
+pub struct Paragraph {
     pub lines: usize,
     pub height: f32,
     pub spacing: f32,
@@ -202,7 +202,7 @@ enum Alignment {
 
 // Header: start x, indent width and count, word and letter spacing, letter offset, overflow.
 // Each following pair is an absolute column interval, including synthetic indent columns.
-pub(crate) fn line_geometry(
+pub fn line_geometry(
     widths: &[f32],
     spaces: &[u8],
     alignment: i32,

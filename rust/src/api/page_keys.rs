@@ -1,10 +1,10 @@
-pub(crate) fn matches(keys: &[u8], code: i32) -> bool {
+pub fn matches(keys: &[u8], code: i32) -> bool {
     let expected = code.to_string();
     code != 0 && keys.split(|&b| b == b',').any(|s| s == expected.as_bytes())
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct KeyEvent {
+pub struct KeyEvent {
     pub code: i32,
     pub prev: bool,
     pub next: bool,
@@ -18,7 +18,7 @@ pub(crate) struct KeyEvent {
 }
 
 // Signed 1/2 turn immediately/after debounce. 3 consumes a repeat, 4 ends a volume turn.
-pub(crate) fn action(event: KeyEvent) -> i32 {
+pub fn action(event: KeyEvent) -> i32 {
     let scroll = match event.code {
         24 => -1,
         25 => 1,

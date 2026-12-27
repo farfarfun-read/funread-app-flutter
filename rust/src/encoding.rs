@@ -4,12 +4,12 @@ use base64::{Engine, alphabet};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Encoding {
+pub enum Encoding {
     Hex,
     Form,
 }
 
-pub(crate) fn encode(bytes: &[u8], mode: Encoding) -> Vec<u8> {
+pub fn encode(bytes: &[u8], mode: Encoding) -> Vec<u8> {
     let digits = match mode {
         Encoding::Hex => b"0123456789abcdef",
         Encoding::Form => b"0123456789ABCDEF",
@@ -42,7 +42,7 @@ fn hex_pair(hi: u8, lo: u8) -> Option<u8> {
 }
 
 // The script API counts UTF-16 units and pads odd length inputs at the high nibble.
-pub(crate) fn decode(
+pub fn decode(
     hex: &[u16],
     mut decimal: impl FnMut(u16) -> Option<i32>,
 ) -> Result<Vec<u8>, (u16, i32)> {
@@ -78,7 +78,7 @@ pub(crate) fn decode(
     Ok(output)
 }
 
-pub(crate) fn query_value(value: &str) -> Option<String> {
+pub fn query_value(value: &str) -> Option<String> {
     let mut bytes = value.bytes();
     let mut decoded = Vec::with_capacity(value.len());
     while let Some(byte) = bytes.next() {
@@ -93,7 +93,7 @@ pub(crate) fn query_value(value: &str) -> Option<String> {
 }
 
 // URI path components keep plus signs and literal percent signs, unlike form values.
-pub(crate) fn unescape_component(input: &str) -> Option<String> {
+pub fn unescape_component(input: &str) -> Option<String> {
     if !input.contains('%') {
         return None;
     }
@@ -117,14 +117,14 @@ pub(crate) fn unescape_component(input: &str) -> Option<String> {
 const SOURCE_SAFE: &[u8] = b"!$&()*+,-./:;=?@[\\]^_`{|}~";
 const EPUB_SAFE: &[u8] = b"!$&'()*+,-./:;=?@_~";
 
-pub(crate) fn query_safe(unit: u16, epub: bool) -> bool {
+pub fn query_safe(unit: u16, epub: bool) -> bool {
     let safe = if epub { EPUB_SAFE } else { SOURCE_SAFE };
     u8::try_from(unit).is_ok_and(|byte| {
         byte.is_ascii_alphanumeric() || safe.contains(&byte) || (!epub && byte == b'%')
     })
 }
 
-pub(crate) fn query_text(input: &[u16], epub: bool) -> String {
+pub fn query_text(input: &[u16], epub: bool) -> String {
     let mut output = String::with_capacity(input.len());
     let mut high = None;
     for &unit in input {
@@ -157,7 +157,7 @@ fn push_encoded(output: &mut String, c: char) {
     }
 }
 
-pub(crate) fn encoded_field(mut field: &[u8], query: bool) -> bool {
+pub fn encoded_field(mut field: &[u8], query: bool) -> bool {
     let safe: &[u8] = if query { SOURCE_SAFE } else { b"*-._" };
     while let Some((&byte, rest)) = field.split_first() {
         if byte.is_ascii_alphanumeric() || safe.contains(&byte) {
@@ -171,7 +171,7 @@ pub(crate) fn encoded_field(mut field: &[u8], query: bool) -> bool {
     true
 }
 
-pub(crate) fn escape(input: &[u16]) -> String {
+pub fn escape(input: &[u16]) -> String {
     let mut text = String::with_capacity(input.len());
     for &unit in input {
         match unit {
@@ -183,7 +183,7 @@ pub(crate) fn escape(input: &[u16]) -> String {
     text
 }
 
-pub(crate) fn base64_encode(bytes: &[u8], flags: i32) -> Vec<u8> {
+pub fn base64_encode(bytes: &[u8], flags: i32) -> Vec<u8> {
     let encoder = match (flags & 8 != 0, flags & 1 != 0) {
         (false, false) => STANDARD,
         (false, true) => STANDARD_NO_PAD,
@@ -205,7 +205,7 @@ pub(crate) fn base64_encode(bytes: &[u8], flags: i32) -> Vec<u8> {
     wrapped
 }
 
-pub(crate) fn base64_decode(mut text: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
+pub fn base64_decode(mut text: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
     const STANDARD_PAD: GeneralPurpose = GeneralPurpose::new(
         &alphabet::STANDARD,
         PAD.with_decode_allow_trailing_bits(true),

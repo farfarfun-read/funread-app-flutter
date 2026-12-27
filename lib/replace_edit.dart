@@ -201,9 +201,9 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
 
     return ReaderTheme(
       config: config,
-      child: Material(
-        color: Color(config['background']),
-        child: Column(
+      child: Scaffold(
+        backgroundColor: Color(config['background']),
+        body: Column(
           children: [
             SizedBox(
               height: kToolbarHeight + MediaQuery.paddingOf(context).top,

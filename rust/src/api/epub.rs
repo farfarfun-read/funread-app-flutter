@@ -25,7 +25,7 @@ fn paragraphs(text: &str, space: impl Fn(char) -> bool + Copy) -> String {
     html
 }
 
-pub(crate) fn render(model: &str, fields: &[String], unicode: bool) -> Option<String> {
+pub fn render(model: &str, fields: &[String], unicode: bool) -> Option<String> {
     let space = |c: char| c.is_whitespace() && (unicode || c.is_ascii());
     match fields {
         [title, text] => {
@@ -58,7 +58,7 @@ pub(crate) fn render(model: &str, fields: &[String], unicode: bool) -> Option<St
 }
 
 // Only tags contained in one source line participate in TXT and EPUB export.
-pub(crate) fn export_images(text: &[u16]) -> Vec<i32> {
+pub fn export_images(text: &[u16]) -> Vec<i32> {
     let mut result = Vec::new();
     let mut start = 0;
     for (number, line) in text.split(|&u| u == 10).enumerate() {
@@ -72,7 +72,7 @@ pub(crate) fn export_images(text: &[u16]) -> Vec<i32> {
 }
 
 // The first half of each volume is chapter generation, the second half is ZIP writing.
-pub(crate) fn export_progress(
+pub fn export_progress(
     chapters: i32,
     selected: i32,
     completed: i32,
@@ -95,18 +95,18 @@ fn export_range(item: &str) -> Option<(&str, &str)> {
     (digits(start) && digits(end)).then_some((start, end))
 }
 
-pub(crate) fn valid_scope(text: &str) -> bool {
+pub fn valid_scope(text: &str) -> bool {
     text.split(',').all(|item| export_range(item).is_some())
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct ExportPlan {
+pub struct ExportPlan {
     pub(crate) reversed: Vec<i32>,
     pub(crate) chapters: Vec<i32>,
     pub(crate) size: usize,
 }
 
-pub(crate) fn plan(text: &str, count: i32, size: i32) -> Option<ExportPlan> {
+pub fn plan(text: &str, count: i32, size: i32) -> Option<ExportPlan> {
     if size <= 0 || count < 0 {
         return None;
     }

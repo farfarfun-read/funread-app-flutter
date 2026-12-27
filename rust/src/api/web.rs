@@ -1,7 +1,7 @@
 use crate::codec::kotlin_space;
 
 // Keep the wire names intact. A verb mismatch must never invoke a controller.
-pub(crate) fn web_endpoint<'a>(method: &[u8], path: &'a str) -> Option<&'a str> {
+pub fn web_endpoint<'a>(method: &[u8], path: &'a str) -> Option<&'a str> {
     match (method, path) {
         (
             b"GET",
@@ -33,7 +33,7 @@ pub(crate) fn web_endpoint<'a>(method: &[u8], path: &'a str) -> Option<&'a str> 
     }
 }
 
-pub(crate) fn service_command(action: &[u8], running: bool) -> i32 {
+pub fn service_command(action: &[u8], running: bool) -> i32 {
     match action {
         b"stop" => 0,
         b"copyHostAddress" if running => 2,
@@ -42,7 +42,7 @@ pub(crate) fn service_command(action: &[u8], running: bool) -> i32 {
     }
 }
 
-pub(crate) fn debug_frame(state: i32) -> i32 {
+pub fn debug_frame(state: i32) -> i32 {
     match state {
         10 | 20 | 30 | 40 => 0, // raw source, never publish
         -1 | 1000 => 2,         // publish and finish
@@ -51,7 +51,7 @@ pub(crate) fn debug_frame(state: i32) -> i32 {
 }
 
 // Existing installations may store ports above the picker maximum.
-pub(crate) fn service_port(port: i32) -> i32 {
+pub fn service_port(port: i32) -> i32 {
     if (1024..=65530).contains(&port) {
         port
     } else {
@@ -59,7 +59,7 @@ pub(crate) fn service_port(port: i32) -> i32 {
     }
 }
 
-pub(crate) fn web_back(custom: bool, can_go_back: bool, history: i32, fullscreen: bool) -> i32 {
+pub fn web_back(custom: bool, can_go_back: bool, history: i32, fullscreen: bool) -> i32 {
     if custom {
         1
     } else if can_go_back && history > 1 {
@@ -71,7 +71,7 @@ pub(crate) fn web_back(custom: bool, can_go_back: bool, history: i32, fullscreen
     }
 }
 
-pub(crate) fn web_target(scheme: &[u8], page: i32) -> i32 {
+pub fn web_target(scheme: &[u8], page: i32) -> i32 {
     // Pages: login, browser, RSS. Unknown schemes always require user confirmation.
     match (scheme, page) {
         (b"http" | b"https", _) | (b"jsbridge", 2) => 0,
@@ -80,7 +80,7 @@ pub(crate) fn web_target(scheme: &[u8], page: i32) -> i32 {
     }
 }
 
-pub(crate) fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool) -> bool {
+pub fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool) -> bool {
     title != url
         && title != current
         && title.iter().any(|&c| !kotlin_space(c))
@@ -89,7 +89,7 @@ pub(crate) fn page_title(title: &[u16], url: &[u16], current: &[u16], rss: bool)
                 && !url.windows(title.len()).any(|part| part == title)))
 }
 
-pub(crate) fn web_view_string(
+pub fn web_view_string(
     mut text: &[u16],
     trim_quotes: bool,
     mut decimal: impl FnMut(u16) -> Option<u16>,
@@ -171,7 +171,7 @@ pub(crate) fn web_view_string(
     Some(out)
 }
 
-pub(crate) fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
+pub fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
     [name, url].into_iter().all(|field| {
         if batch {
             field.iter().any(|&unit| !kotlin_space(unit))
@@ -181,7 +181,7 @@ pub(crate) fn source_fields(name: &[u16], url: &[u16], batch: bool) -> bool {
     })
 }
 
-pub(crate) fn cookie_ranges(input: &[u16]) -> Vec<i32> {
+pub fn cookie_ranges(input: &[u16]) -> Vec<i32> {
     let mut result = Vec::new();
     let mut keys = std::collections::HashMap::new();
     let mut offset = 0;
@@ -214,7 +214,7 @@ pub(crate) fn cookie_ranges(input: &[u16]) -> Vec<i32> {
     result
 }
 
-pub(crate) fn web_host_allowed(origin: &str, request: &[u8], numeric_only: bool) -> bool {
+pub fn web_host_allowed(origin: &str, request: &[u8], numeric_only: bool) -> bool {
     if numeric_only {
         return lan_address(origin);
     }
@@ -246,7 +246,7 @@ fn lan_address(origin: &str) -> bool {
         )
 }
 
-pub(crate) fn relative_path(input: &[u16]) -> Option<Vec<u16>> {
+pub fn relative_path(input: &[u16]) -> Option<Vec<u16>> {
     let mut path = Vec::with_capacity(input.len());
     for segment in input.split(|c| matches!(c, 47 | 92)) {
         match segment {
@@ -263,7 +263,7 @@ pub(crate) fn relative_path(input: &[u16]) -> Option<Vec<u16>> {
     Some(path)
 }
 
-pub(crate) fn mime_type(extension: &[u8]) -> &'static str {
+pub fn mime_type(extension: &[u8]) -> &'static str {
     match extension {
         b"html" | b"htm" => "text/html; charset=utf-8",
         b"js" | b"mjs" => "text/javascript; charset=utf-8",

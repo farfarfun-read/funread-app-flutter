@@ -13,7 +13,7 @@ fn rows(page: &str, sdk: i32) -> impl Iterator<Item = &'static Value> {
         .filter(move |row| row["minSdk"].as_i64().unwrap_or_default() <= i64::from(sdk))
 }
 
-pub(crate) fn layout(page: &str, sdk: i32) -> Option<String> {
+pub fn layout(page: &str, sdk: i32) -> Option<String> {
     let mut items = rows(page, sdk).cloned().collect::<Vec<_>>();
     if items.is_empty() {
         return None;
@@ -45,7 +45,7 @@ pub(crate) fn layout(page: &str, sdk: i32) -> Option<String> {
     serde_json::to_string(&items).ok()
 }
 
-pub(crate) fn accepts(page: &str, sdk: i32, key: &str, action: &str, choice: &str) -> bool {
+pub fn accepts(page: &str, sdk: i32, key: &str, action: &str, choice: &str) -> bool {
     let Some(row) = rows(page, sdk).find(|r| r["key"] == key) else {
         return false;
     };

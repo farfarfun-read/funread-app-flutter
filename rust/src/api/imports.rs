@@ -2,7 +2,7 @@ use super::content::{regex_line_end, regex_space};
 use crate::codec::trim_utf16;
 use std::collections::HashSet;
 
-pub(crate) fn route(path: &[u8], host: &[u8]) -> &'static str {
+pub fn route(path: &[u8], host: &[u8]) -> &'static str {
     match (path, host) {
         (b"/bookSource", _) | (b"/importonline", b"booksource") => "bookSource",
         (b"/rssSource", _) | (b"/importonline", b"rsssource") => "rssSource",
@@ -17,7 +17,7 @@ pub(crate) fn route(path: &[u8], host: &[u8]) -> &'static str {
     }
 }
 
-pub(crate) fn import_kind(keys: impl Iterator<Item = Option<Vec<u8>>>) -> Option<&'static str> {
+pub fn import_kind(keys: impl Iterator<Item = Option<Vec<u8>>>) -> Option<&'static str> {
     let fields = [
         "bookSourceUrl",
         "sourceUrl",
@@ -47,7 +47,7 @@ pub(crate) fn import_kind(keys: impl Iterator<Item = Option<Vec<u8>>>) -> Option
     })
 }
 
-pub(crate) fn append_group(old: &[u16], group: &[u16]) -> Vec<u16> {
+pub fn append_group(old: &[u16], group: &[u16]) -> Vec<u16> {
     let mut seen = HashSet::new();
     // A newly entered group is one value, even if it contains separators.
     old.split(|&c| matches!(c, 44 | 59 | 0xff0c | 0xff1b))
@@ -59,7 +59,7 @@ pub(crate) fn append_group(old: &[u16], group: &[u16]) -> Vec<u16> {
         .join(&44)
 }
 
-pub(crate) fn picker_type(ext: &[u8]) -> u8 {
+pub fn picker_type(ext: &[u8]) -> u8 {
     match ext {
         b"*" => 1,
         b"txt" | b"xml" => 2,
@@ -67,7 +67,7 @@ pub(crate) fn picker_type(ext: &[u8]) -> u8 {
     }
 }
 
-pub(crate) fn share_has_link(text: &[u16], unicode: bool) -> bool {
+pub fn share_has_link(text: &[u16], unicode: bool) -> bool {
     // The original checks each whitespace-delimited token against http.+, not URL syntax.
     text.split(|&c| regex_space(c, unicode)).any(|word| {
         word.len() > 4
@@ -79,7 +79,7 @@ pub(crate) fn share_has_link(text: &[u16], unicode: bool) -> bool {
 }
 
 // HandleFileContract mode and action IDs also appear in custom Android intents.
-pub(crate) fn picker_actions(mode: i32) -> &'static [i32] {
+pub fn picker_actions(mode: i32) -> &'static [i32] {
     match mode {
         0 => &[0, 10, 112],
         1 => &[1, 11],
@@ -90,13 +90,13 @@ pub(crate) fn picker_actions(mode: i32) -> &'static [i32] {
     }
 }
 
-pub(crate) fn file_name(name: &[u16]) -> bool {
+pub fn file_name(name: &[u16]) -> bool {
     !trim_utf16(name).is_empty()
         && !matches!(name, [46] | [46, 46])
         && !name.iter().any(|c| matches!(c, 0 | 47 | 92))
 }
 
-pub(crate) fn file_kind(name: &[u16], extra_breaks: bool, fold_i: bool) -> i32 {
+pub fn file_kind(name: &[u16], extra_breaks: bool, fold_i: bool) -> i32 {
     let Some(dot) = name.iter().rposition(|&c| c == 46) else {
         return 0;
     };
@@ -122,7 +122,7 @@ pub(crate) fn file_kind(name: &[u16], extra_breaks: bool, fold_i: bool) -> i32 {
 }
 
 // EditorKind and EditorInput ordinals. Only book sources accept links and old rule names.
-pub(crate) fn editor_input(kind: i32, raw: &[u16]) -> i32 {
+pub fn editor_input(kind: i32, raw: &[u16]) -> i32 {
     if kind == 0 && http_url(raw) {
         return 1;
     }
@@ -143,7 +143,7 @@ pub(crate) fn editor_input(kind: i32, raw: &[u16]) -> i32 {
     }
 }
 
-pub(crate) fn http_url(url: &[u16]) -> bool {
+pub fn http_url(url: &[u16]) -> bool {
     let matches = |scheme: &[u8]| {
         url.len() >= scheme.len()
             && url.iter().zip(scheme).all(|(&c, b)| {
@@ -156,7 +156,7 @@ pub(crate) fn http_url(url: &[u16]) -> bool {
 }
 
 // Deleting history must also work for entries from older versions with arbitrary text.
-pub(crate) fn history_action(value: &[u16], known: bool, remove: bool) -> i32 {
+pub fn history_action(value: &[u16], known: bool, remove: bool) -> i32 {
     match (remove, known) {
         (true, true) => -1,
         (false, false) if http_url(value) => 1,

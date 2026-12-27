@@ -131,7 +131,7 @@ fn composite(mut data: &[u8]) -> Option<String> {
     }
 }
 
-pub(crate) fn tables(bytes: &[u8]) -> Option<(Vec<i32>, Vec<Option<String>>)> {
+pub fn tables(bytes: &[u8]) -> Option<(Vec<i32>, Vec<Option<String>>)> {
     let mut tables = HashMap::new();
     for entry in bytes
         .get(12..12 + word(bytes, 4)? * 16)?

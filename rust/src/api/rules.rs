@@ -1,8 +1,8 @@
-pub(crate) fn inline_variable(length: i32) -> bool {
+pub fn inline_variable(length: i32) -> bool {
     (0..10_000).contains(&length)
 }
 
-pub(crate) fn variable_comment(mut text: Vec<u16>, hint: Vec<u16>) -> Vec<u16> {
+pub fn variable_comment(mut text: Vec<u16>, hint: Vec<u16>) -> Vec<u16> {
     if text.iter().copied().all(crate::codec::kotlin_space) {
         return hint;
     }
@@ -11,7 +11,7 @@ pub(crate) fn variable_comment(mut text: Vec<u16>, hint: Vec<u16>) -> Vec<u16> {
     text
 }
 
-pub(crate) fn selector_attributes(
+pub fn selector_attributes(
     count: i32,
     mut value: impl FnMut(i32) -> Option<Vec<u16>>,
 ) -> Option<Vec<i32>> {
@@ -26,7 +26,7 @@ pub(crate) fn selector_attributes(
     Some(indexes)
 }
 
-pub(crate) fn source_script_end(input: &[u16], ignore_case: bool) -> i32 {
+pub fn source_script_end(input: &[u16], ignore_case: bool) -> i32 {
     let [first, j, s, last, ..] = input else {
         return -1;
     };
@@ -44,7 +44,7 @@ pub(crate) fn source_script_end(input: &[u16], ignore_case: bool) -> i32 {
 }
 
 // AnalyzeUrl body kinds. A JSON-shaped value still goes through the original parser.
-pub(crate) fn body_kind(input: &[u16]) -> i32 {
+pub fn body_kind(input: &[u16]) -> i32 {
     let mut visible = input
         .iter()
         .copied()
@@ -58,7 +58,7 @@ pub(crate) fn body_kind(input: &[u16]) -> i32 {
     }
 }
 
-pub(crate) fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
+pub fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     let space = |c| crate::api::content::regex_space(c, unicode);
     for (i, &c) in input.iter().enumerate() {
         if c != u16::from(b',') {
@@ -79,7 +79,7 @@ pub(crate) fn url_options(input: &[u16], unicode: bool) -> Vec<i32> {
     Vec::new()
 }
 
-pub(crate) fn page_url(input: &[u16], page: usize, extra_breaks: bool) -> Option<Vec<u16>> {
+pub fn page_url(input: &[u16], page: usize, extra_breaks: bool) -> Option<Vec<u16>> {
     let mut output = input.to_vec();
     let line_end = |&c: &u16| super::content::regex_line_end(c, extra_breaks);
     // Match the original string but replace all copies in the current result.
@@ -165,7 +165,7 @@ fn delimiters(input: &[u16], mode: i32, code: bool) -> Result<Vec<i32>, usize> {
 }
 
 // The first field names the operator. An unbalanced group returns only its error prefix.
-pub(crate) fn split_rule(input: &[u16], mode: i32, code: bool) -> Vec<Vec<u16>> {
+pub fn split_rule(input: &[u16], mode: i32, code: bool) -> Vec<Vec<u16>> {
     let (start, mode) = if mode == 0 {
         let Some(first) = input.iter().position(|&u| u > 32 && u != 64) else {
             return vec![];
@@ -240,7 +240,7 @@ fn balanced_end(input: &[u16], mut pos: usize, code: bool) -> Option<usize> {
 }
 
 // Discovery truncates at the second "::". RSS keeps the entire URL, including IPv6.
-pub(crate) fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
+pub fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     let mut result = Vec::new();
     let mut start = 0;
     let mut pos = 0;
@@ -280,7 +280,7 @@ pub(crate) fn explore_ranges(input: &[u16], rss: bool) -> Vec<i32> {
     }
 }
 
-pub(crate) fn inner_rules(
+pub fn inner_rules(
     input: &[u16],
     json: bool,
     mut resolve: impl FnMut(&[u16]) -> Option<Vec<u16>>,
@@ -349,7 +349,7 @@ fn put_ranges(input: &[u16]) -> Vec<i32> {
     result
 }
 
-pub(crate) struct RuleTemplate {
+pub struct RuleTemplate {
     pub mode: i32,
     pub text: Vec<u16>,
     pub params: Vec<i32>,
@@ -357,7 +357,7 @@ pub(crate) struct RuleTemplate {
 }
 
 // Mode numbers follow AnalyzeRule.Mode. Offsets for @put refer to the unmodified input.
-pub(crate) fn prepare_rule(
+pub fn prepare_rule(
     input: &[u16],
     mode: i32,
     json: bool,
@@ -417,7 +417,7 @@ fn put_and_replacement_offsets_use_different_stages_of_the_rule() {
     assert!(prepare_rule(&input, -1, false, |_| Some(-1)).is_none());
 }
 
-pub(crate) fn replacement_fields(input: &[u16]) -> Vec<Vec<u16>> {
+pub fn replacement_fields(input: &[u16]) -> Vec<Vec<u16>> {
     let mut fields = Vec::with_capacity(4);
     let mut rest = input;
     loop {
@@ -541,7 +541,7 @@ fn rule_params(input: &[u16], mut digit: impl FnMut(char) -> Option<i32>) -> Opt
 }
 
 // A later script can update a variable used earlier in the same template.
-pub(crate) fn render_rule(
+pub fn render_rule(
     template: &[u16],
     params: &[i32],
     captures: bool,
@@ -569,12 +569,7 @@ pub(crate) fn render_rule(
 const URL_RESULT: [u16; 7] = [64, 114, 101, 115, 117, 108, 116]; // @result
 
 // Each triple is a literal (0), JS (1) or URL template (2), then its UTF-16 bounds.
-pub(crate) fn script_parts(
-    input: &[u16],
-    fold_long_s: bool,
-    url: bool,
-    skip_colon: bool,
-) -> Vec<i32> {
+pub fn script_parts(input: &[u16], fold_long_s: bool, url: bool, skip_colon: bool) -> Vec<i32> {
     let mut parts = Vec::new();
     let literal = |parts: &mut Vec<i32>, mut start: usize, mut end: usize| {
         let space = |c| {
@@ -608,7 +603,7 @@ pub(crate) fn script_parts(
     parts
 }
 
-pub(crate) fn evaluate_url(
+pub fn evaluate_url(
     input: &[u16],
     fold_long_s: bool,
     mut evaluate: impl FnMut(&[u16], &[u16]) -> Option<Vec<u16>>,
@@ -680,7 +675,7 @@ fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<[i32; 3]> {
 // %% stops after the first result group's last row, even when later groups are longer.
 // The host keeps parser objects. Only UTF-16 ranges and result counts cross the boundary.
 // A single nonnegative word means concatenate, otherwise pairs index interleaved rows.
-pub(crate) fn branches(
+pub fn branches(
     input: &[u16],
     code: bool,
     scalar: bool,
@@ -752,7 +747,7 @@ fn selector_number(part: &[u16]) -> Option<i32> {
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum SelectorError {
+pub enum SelectorError {
     Empty,
     MissingPrefix,
     Number,
@@ -762,7 +757,7 @@ pub(crate) enum SelectorError {
 
 // v1.3.1 consumes the suffix from right to left. CSS attributes and dotted
 // class names stay intact unless the scan reaches an index boundary.
-pub(crate) fn selector_specs(rule: &[u16]) -> Result<Vec<i32>, SelectorError> {
+pub fn selector_specs(rule: &[u16]) -> Result<Vec<i32>, SelectorError> {
     use SelectorError::*;
     let bracket = *rule.last().ok_or(Empty)? == 93;
     let mut pos = rule.len() - usize::from(bracket);
@@ -823,11 +818,7 @@ pub(crate) fn selector_specs(rule: &[u16]) -> Result<Vec<i32>, SelectorError> {
     Ok(vec![rule.len() as i32, 32])
 }
 
-pub(crate) fn selector_indexes(
-    len: i32,
-    specs: &[i32],
-    exclude: bool,
-) -> Result<Vec<i32>, SelectorError> {
+pub fn selector_indexes(len: i32, specs: &[i32], exclude: bool) -> Result<Vec<i32>, SelectorError> {
     let (parts, remainder) = specs.as_chunks::<3>();
     if len < 0 || !remainder.is_empty() {
         return Err(SelectorError::Number);
@@ -886,7 +877,7 @@ fn trim_ascii(node: &[u16]) -> &[u16] {
     &node[start..=end]
 }
 
-pub(crate) fn append_text_node(text: &mut Vec<u16>, node: &[u16]) {
+pub fn append_text_node(text: &mut Vec<u16>, node: &[u16]) {
     let trimmed = trim_ascii(node);
     if trimmed.is_empty() {
         return;

@@ -1,5 +1,5 @@
 // Ordinals match AutoPageState and AutoPageEvent on Android.
-pub(crate) fn next_state(state: i32, event: i32) -> i32 {
+pub fn next_state(state: i32, event: i32) -> i32 {
     const STOPPED: i32 = 0;
     const ANIMATING: i32 = 1;
     const PAUSED: i32 = 2;
@@ -17,13 +17,7 @@ pub(crate) fn next_state(state: i32, event: i32) -> i32 {
     }
 }
 
-pub(crate) fn step(
-    motion: &mut [f64; 3],
-    height: i32,
-    seconds: i32,
-    elapsed: i64,
-    scroll: bool,
-) -> bool {
+pub fn step(motion: &mut [f64; 3], height: i32, seconds: i32, elapsed: i64, scroll: bool) -> bool {
     let [fraction, offset, progress] = motion;
     *fraction += height as f64 / (seconds as f64 * 1000.0) * elapsed as f64;
     if *fraction < 1.0 {

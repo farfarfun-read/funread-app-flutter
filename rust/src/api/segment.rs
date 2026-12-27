@@ -146,7 +146,7 @@ fn split_marks(text: &[u16], before_quote: bool) -> Vec<u16> {
     output
 }
 
-pub(crate) fn prepare(source: &[u16], title: &[u16], unicode: bool) -> Option<Vec<u16>> {
+pub fn prepare(source: &[u16], title: &[u16], unicode: bool) -> Option<Vec<u16>> {
     let decoded = replace_literal(source, &[38, 113, 117, 111, 116, 59], &[OPEN])?;
     let text = colons(&decoded, |c| quote(&c) || matches!(c, 39 | 0x2018));
     let joined = join_lines(&separate(&text, unicode, false), title, unicode);
@@ -165,11 +165,11 @@ pub(crate) fn prepare(source: &[u16], title: &[u16], unicode: bool) -> Option<Ve
     Some(output)
 }
 
-pub(crate) fn is_speech_verb(c: u16) -> bool {
+pub fn is_speech_verb(c: u16) -> bool {
     "问说喊唱叫骂道着答".encode_utf16().any(|v| v == c)
 }
 
-pub(crate) fn finish(text: &[u16], unicode: bool) -> Vec<u16> {
+pub fn finish(text: &[u16], unicode: bool) -> Vec<u16> {
     let first = text.iter().position(|&c| !regex_space(c, unicode));
     let Some(first) = first else {
         return Vec::new();

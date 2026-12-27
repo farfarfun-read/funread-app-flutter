@@ -8,7 +8,6 @@ use std::io::{Read, Seek, SeekFrom};
 
 pub(crate) struct Pdb<R> {
     input: R,
-    header: [u8; 78],
     offsets: Vec<u64>,
 }
 
@@ -32,11 +31,7 @@ impl<R: Read + Seek> Pdb<R> {
             previous = offset;
         }
         offsets.push(size);
-        Some(Self {
-            input,
-            header,
-            offsets,
-        })
+        Some(Self { input, offsets })
     }
 
     pub(crate) fn record(&mut self, number: usize) -> Option<Vec<u8>> {
@@ -51,19 +46,6 @@ impl<R: Read + Seek> Pdb<R> {
         let mut bytes = vec![0; len];
         self.input.read_exact(&mut bytes).ok()?;
         Some(bytes)
-    }
-
-    pub(crate) fn count(&self) -> usize {
-        self.offsets.len() - 1
-    }
-
-    pub(crate) fn info(&self) -> Option<Vec<u8>> {
-        serde_json::to_vec(&serde_json::json!({
-            "type": String::from_utf8_lossy(&self.header[60..64]),
-            "creator": String::from_utf8_lossy(&self.header[64..68]),
-            "count": self.count()
-        }))
-        .ok()
     }
 }
 

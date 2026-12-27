@@ -24,6 +24,7 @@ const TABLES: &[&str] = &[
     "rssStars",
     "ruleSubs",
     "keyboardAssists",
+    "httpTTS",
 ];
 const LIMIT: u64 = 128 << 20;
 type Rows = Vec<Vec<Value>>;
@@ -117,7 +118,11 @@ impl Store {
         })
     }
 
-    pub(crate) fn prepare_snapshot(root: PathBuf, path: &str) -> Result<Snapshot> {
+    pub(crate) fn prepare_snapshot(
+        root: PathBuf,
+        path: &str,
+        exclude: &[String],
+    ) -> Result<Snapshot> {
         let path = fs::canonicalize(path)?;
         if path.parent().and_then(Path::parent) != Some(root.canonicalize()?.as_path()) {
             return Err("请先把备份复制到应用目录".into());
@@ -150,6 +155,12 @@ impl Store {
             }
             data.insert(table.to_owned(), rows);
         }
+        let skip = |key: &str| exclude.iter().any(|name| name == key);
+        for (table, rows) in &mut data {
+            if skip(table) || (table == "chapters" && skip("books")) {
+                rows.truncate(1);
+            }
+        }
         let books = &data["books"];
         let url = index(&books[0], "bookUrl")?;
         let origin = index(&books[0], "origin")?;
@@ -160,6 +171,9 @@ impl Store {
         for (id, row) in books.iter().skip(1).enumerate() {
             let old = field(row, url)?;
             if field(row, origin)? != "loc_book" {
+                continue;
+            }
+            if skip("local") {
                 continue;
             }
             let ext = file_type(old)?;
@@ -179,10 +193,22 @@ impl Store {
                 return Err("备份中有重复书籍".into());
             }
         }
+        if skip("local") {
+            let rows = data.get_mut("books").ok_or("缺少图书表")?;
+            let mut i = 0;
+            rows.retain(|row| {
+                i += 1;
+                i == 1 || row.get(origin).and_then(Value::as_str) != Some("loc_book")
+            });
+        }
         Ok(Snapshot {
             data,
             local,
-            settings: metadata["settings"].clone(),
+            settings: if skip("settings") {
+                serde_json::json!({})
+            } else {
+                metadata["settings"].clone()
+            },
         })
     }
 

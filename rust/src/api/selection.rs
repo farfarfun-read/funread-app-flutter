@@ -1,7 +1,7 @@
 use super::pagination::{IMAGE, INLINE, LEFT, number};
 
 // The v1.3.1 popup switches anchors at 500 physical pixels, independent of density.
-pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
+pub fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
     let start = if expanded { top } else { bottom };
     if start > 500 {
         0
@@ -14,7 +14,7 @@ pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
 
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
-pub(crate) enum CursorMove {
+pub enum CursorMove {
     Keep,
     Move,
     Recheck,
@@ -22,12 +22,7 @@ pub(crate) enum CursorMove {
 }
 
 // A crossing must still hold when tested at the opposite handle's edge.
-pub(crate) fn cursor_move(
-    start: bool,
-    from_start: i32,
-    from_end: i32,
-    recheck: bool,
-) -> CursorMove {
+pub fn cursor_move(start: bool, from_start: i32, from_end: i32, recheck: bool) -> CursorMove {
     use CursorMove::*;
     let crossing = if start { from_end > 0 } else { from_start < 0 };
     let same = if start {
@@ -43,7 +38,7 @@ pub(crate) fn cursor_move(
     }
 }
 
-pub(crate) fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -> bool {
+pub fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -> bool {
     let top = line[0] + offset;
     let bottom = line[1] + offset;
     if (top >= start && bottom <= end) || (top <= start && bottom >= end) {
@@ -60,7 +55,7 @@ pub(crate) fn visible_line(line: &[f32; 3], offset: f32, start: f32, end: f32) -
     line[2] != 0.0 || f64::from(visible / (bottom - top)) > 0.6
 }
 
-pub(crate) fn hit_line(bounds: &[f32], x: f32, y: f32, offset: f32, drag: bool, half: i32) -> i32 {
+pub fn hit_line(bounds: &[f32], x: f32, y: f32, offset: f32, drag: bool, half: i32) -> i32 {
     let (lines, rest) = bounds.as_chunks::<5>();
     if !rest.is_empty() {
         return i32::MIN;
@@ -99,7 +94,7 @@ fn column_at(columns: impl ExactSizeIterator<Item = [f32; 2]>, x: f32, drag: boo
 }
 
 #[cfg(not(target_os = "android"))]
-pub(crate) fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
+pub fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
     column_at(bounds.as_chunks::<2>().0.iter().copied(), x, drag)
 }
 
@@ -125,7 +120,7 @@ fn next_line<'a>(rows: &mut &'a [i32]) -> Option<&'a [i32]> {
 
 // Each line contributes its paragraph, chapter start and UTF-16 length. A complemented
 // length includes a trailing newline for search and speech, but not for the spoken text.
-pub(crate) fn line_index(layout: &[i32], output: &mut Vec<i32>) -> Option<()> {
+pub fn line_index(layout: &[i32], output: &mut Vec<i32>) -> Option<()> {
     if layout.is_empty() {
         return Some(());
     }
@@ -152,7 +147,7 @@ fn columns(row: &[i32]) -> &[[i32; 3]] {
 
 // Build the host index while the page is still in Rust. Only image requests need
 // dimensions on Android. The renderer already has all the column coordinates.
-pub(crate) fn page_index(layout: &[i32], image_count: usize) -> Option<Vec<i32>> {
+pub fn page_index(layout: &[i32], image_count: usize) -> Option<Vec<i32>> {
     let (positions, mut rows) = geometry(layout)?;
     let mut index = vec![0; positions.len()];
     for (line, &[_, _, top, _, bottom]) in positions.iter().enumerate() {
@@ -180,7 +175,7 @@ fn decoded(value: i32) -> usize {
 }
 
 // Return the first visible page and line for speech, then both scroll distances.
-pub(crate) fn viewport(
+pub fn viewport(
     pages: &[Vec<i32>],
     offsets: &[f32],
     top: i32,
@@ -223,7 +218,7 @@ pub(crate) fn viewport(
 
 // Report row, column, count and the one-based image index (zero for text).
 // A hit on an empty row stops the page search.
-pub(crate) fn page_hit(
+pub fn page_hit(
     layout: &[i32],
     x: f32,
     y: f32,
@@ -302,7 +297,7 @@ fn cursor_hit(
     None
 }
 
-pub(crate) fn drag_cursor(layout: &[i32], state: &mut [i32; 7], x: f32, y: f32) -> Option<()> {
+pub fn drag_cursor(layout: &[i32], state: &mut [i32; 7], x: f32, y: f32) -> Option<()> {
     let (&[half, header, width], pages) = layout.split_first_chunk::<3>()?;
     let (header, width) = (header as f32, width as f32);
     let [sp, sl, sc, ep, el, ec, edge] = *state;
@@ -384,7 +379,7 @@ fn append_widths(row: &[i32], image_width: i32, widths: &mut Vec<i32>) -> Option
     Some(())
 }
 
-pub(crate) fn column_offset(layout: &[i32], line: i32, column: i32) -> Option<i32> {
+pub fn column_offset(layout: &[i32], line: i32, column: i32) -> Option<i32> {
     let (positions, mut rows) = geometry(layout)?;
     let index = usize::try_from(line)
         .ok()?
@@ -400,7 +395,7 @@ pub(crate) fn column_offset(layout: &[i32], line: i32, column: i32) -> Option<i3
     Some(super::aloud::column_position(parts.get(..end)?))
 }
 
-pub(crate) fn page_word(
+pub fn page_word(
     layout: &[i32],
     text: &[u16],
     [line, column]: [i32; 2],
@@ -492,7 +487,7 @@ fn selection_flag(start: Position, end: Position, pos: Position, length: i32) ->
 }
 
 // Column ends include indentation and inline placeholders, but images contribute no copied text.
-pub(crate) fn selected_text(layout: &[i32], text: &[u16], range: &[i32]) -> Option<Vec<u16>> {
+pub fn selected_text(layout: &[i32], text: &[u16], range: &[i32]) -> Option<Vec<u16>> {
     let &[page, sp, sl, sc, ep, el, ec] = range else {
         return None;
     };
@@ -542,7 +537,7 @@ pub(crate) fn selected_text(layout: &[i32], text: &[u16], range: &[i32]) -> Opti
 }
 
 #[cfg(not(target_os = "android"))]
-pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
+pub fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
     let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
         return None;
     };

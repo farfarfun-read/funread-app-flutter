@@ -12,7 +12,7 @@ fn page_index(starts: &[i32], pos: i32) -> i32 {
     lo as i32 - 1
 }
 
-pub(crate) fn lookup(starts: &[i32], pos: i32, direction: i32, last_end: i32) -> i32 {
+pub fn lookup(starts: &[i32], pos: i32, direction: i32, last_end: i32) -> i32 {
     let mut index = page_index(starts, pos);
     // Pending layout includes the last character boundary. Completed chapters have no cutoff.
     if index == starts.len() as i32 - 1 && pos > last_end {
@@ -30,7 +30,7 @@ pub(crate) fn lookup(starts: &[i32], pos: i32, direction: i32, last_end: i32) ->
 
 // The header carries left-column count and page height. In each row we replace
 // the signed page offset and image flag with the chapter offset and paragraph number.
-pub(crate) fn finish_page(
+pub fn finish_page(
     data: &mut [i32],
     previous: [i32; 3],
     step: f32,
@@ -131,7 +131,7 @@ fn measured_lines_do_not_split_tall_glyphs_or_emit_empty_pages() {
 }
 
 // Action (stay, reset empty page, right column, publish), next x, left column size.
-pub(crate) fn page_break(
+pub fn page_break(
     requested: f32,
     visible: i32,
     double: bool,
@@ -149,7 +149,7 @@ pub(crate) fn page_break(
     }
 }
 
-pub(crate) fn image_frame(
+pub fn image_frame(
     [width, height]: [i32; 2],
     [column, page]: [i32; 2],
     y: f32,
@@ -199,7 +199,7 @@ pub(crate) fn image_frame(
 // Preview can show a loading title while an actual turn still has to wait.
 #[repr(i32)]
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Preview {
+pub enum Preview {
     Loading,
     Current,
     Title,
@@ -208,7 +208,7 @@ pub(crate) enum Preview {
     NextSecond,
 }
 
-pub(crate) fn preview(relative: i32, index: i32, pages: i32, complete: bool) -> Preview {
+pub fn preview(relative: i32, index: i32, pages: i32, complete: bool) -> Preview {
     use Preview::*;
     if pages < 0 {
         return match relative {
@@ -237,7 +237,7 @@ fn has_neighbor(forward: bool, (chapter, count): (i32, i32)) -> bool {
     }
 }
 
-pub(crate) fn available(
+pub fn available(
     relative: i32,
     index: i32,
     pages: i32,
@@ -254,7 +254,7 @@ pub(crate) fn available(
 }
 
 // Return a page index, -1 to stay put, or -2 to cross the chapter boundary.
-pub(crate) fn turn(
+pub fn turn(
     forward: bool,
     index: i32,
     pages: i32,
@@ -285,7 +285,7 @@ pub(crate) fn turn(
     }
 }
 
-pub(crate) fn bounds(
+pub fn bounds(
     width: i32,
     height: i32,
     double: bool,
@@ -314,13 +314,7 @@ pub(crate) fn bounds(
     ]
 }
 
-pub(crate) fn double_page(
-    mode: i32,
-    wide: bool,
-    tablet: bool,
-    animation: i32,
-    current: bool,
-) -> bool {
+pub fn double_page(mode: i32, wide: bool, tablet: bool, animation: i32, current: bool) -> bool {
     match mode {
         0 => false,
         1 => true,
@@ -330,7 +324,7 @@ pub(crate) fn double_page(
     }
 }
 
-pub(crate) fn set_tip(slots: &mut [i32; 6], index: usize, value: i32) {
+pub fn set_tip(slots: &mut [i32; 6], index: usize, value: i32) {
     // A non-empty item may appear only once across both the header and the footer.
     if value != 0 {
         for slot in slots.iter_mut() {
@@ -342,7 +336,7 @@ pub(crate) fn set_tip(slots: &mut [i32; 6], index: usize, value: i32) {
     slots[index] = value;
 }
 
-pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
+pub fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
     for i in 0..6 {
         let tip = data[i];
         if tip != 0 && (!(1..=11).contains(&tip) || data[..i].contains(&tip)) {
@@ -359,7 +353,7 @@ pub(crate) fn tip_layout(data: &mut [i32; 8], hide_status_bar: bool) {
 
 // Header height, body insets, bottom divider, numeral font mask, then six rows.
 // Footer coordinates are relative to the bottom so resizing needs no new font measurement.
-pub(crate) fn tip_frame(
+pub fn tip_frame(
     layout: &[i32; 8],
     previous: i32,
     [normal, baseline, numbers, digits]: [i32; 4],
@@ -418,7 +412,7 @@ pub(crate) fn tip_frame(
     result
 }
 
-pub(crate) fn search_result_index(requested: i32, count: i32) -> i32 {
+pub fn search_result_index(requested: i32, count: i32) -> i32 {
     if count <= 0 {
         -1
     } else {
@@ -441,7 +435,7 @@ pub(super) fn split_page<'a>(pages: &mut &'a [i32]) -> Option<(i32, &'a [[i32; 3
     Some((*size, lines.as_chunks::<3>().0))
 }
 
-pub(crate) fn search_positions(
+pub fn search_positions(
     text: &[u16],
     query: &[u16],
     occurrence: i32,

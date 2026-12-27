@@ -5,21 +5,21 @@ use super::{
     typography::Paragraph,
 };
 
-pub(crate) trait Host {
+pub trait Host {
     fn load_images(&mut self, sources: Vec<Vec<u16>>) -> Option<()>;
     fn measure(&mut self, text: &[u16], title: bool) -> Option<(Vec<f32>, Option<Vec<i32>>)>;
     fn publish(&mut self, text: Vec<u16>, images: Vec<Vec<u16>>, data: &[i32]) -> Option<()>;
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Font {
+pub struct Font {
     pub height: f32,
     pub descent: f32,
     pub size: f32,
     pub chinese: f32,
 }
 
-pub(crate) struct Style {
+pub struct Style {
     pub frame: Frame,
     pub body: Font,
     pub title: Font,
@@ -52,7 +52,7 @@ pub(super) fn number(x: i32) -> f32 {
 }
 
 // System line ends and metrics use the same packed page format as chapter text.
-pub(crate) fn message_page(
+pub fn message_page(
     text: &[u16],
     widths: &[f32],
     lines: &[i32],
@@ -132,7 +132,7 @@ enum Block {
     Body(Vec<u16>, Vec<i32>),
 }
 
-pub(crate) struct Pager {
+pub struct Pager {
     style: Style,
     page: Page,
     previous: Option<[i32; 3]>,

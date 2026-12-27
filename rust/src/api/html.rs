@@ -1,4 +1,4 @@
-pub(crate) fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
+pub fn rss_html(content: &[u16], style: &[u16]) -> Vec<u16> {
     let tag = "<style>";
     if style.is_empty()
         && content
@@ -76,7 +76,7 @@ fn reference(text: &[u16]) -> Option<(usize, u32)> {
     Some((len + 1, u32::from(names[index].1)))
 }
 
-pub(crate) fn unescape_html4(mut text: &[u16]) -> Option<Vec<u16>> {
+pub fn unescape_html4(mut text: &[u16]) -> Option<Vec<u16>> {
     let mut out = Vec::with_capacity(text.len());
     while let Some(i) = text.iter().position(|&unit| unit == 38) {
         out.extend_from_slice(&text[..i]);
@@ -232,7 +232,7 @@ fn indent(text: &[u16], unicode: bool) -> Vec<u16> {
     out
 }
 
-pub(crate) fn format_html(
+pub fn format_html(
     input: &[u16],
     keep_images: bool,
     unicode: bool,
@@ -250,7 +250,7 @@ pub(crate) fn format_html(
     Some(indent(&plain, unicode))
 }
 
-pub(crate) fn image_ranges(text: &[u16]) -> Vec<i32> {
+pub fn image_ranges(text: &[u16]) -> Vec<i32> {
     let img = b"<img".map(u16::from);
     let key = b"src=".map(u16::from);
     let quote = |c: u16| c == u16::from(b'"') || c == u16::from(b'\'');
@@ -292,7 +292,7 @@ pub(crate) fn image_ranges(text: &[u16]) -> Vec<i32> {
     ranges
 }
 
-pub(crate) fn chapter_titles(
+pub fn chapter_titles(
     title: &[u16],
     hidden: bool,
     volume: bool,
@@ -319,7 +319,7 @@ pub(crate) fn chapter_titles(
 }
 
 // The first string is displayed. Subsequent strings are the sources in marker order.
-pub(crate) fn inline_paragraph(mut text: Vec<u16>) -> Vec<Vec<u16>> {
+pub fn inline_paragraph(mut text: Vec<u16>) -> Vec<Vec<u16>> {
     for c in &mut text {
         if *c == '▩' as u16 {
             *c = '▣' as u16;
@@ -343,7 +343,7 @@ pub(crate) fn inline_paragraph(mut text: Vec<u16>) -> Vec<Vec<u16>> {
 
 // The first value carries a pending single-image break into the next paragraph.
 // Remaining triples are (text, start, end), (image, src start, src end), or a break.
-pub(crate) fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> {
+pub fn body_parts(text: &[u16], single: bool, pending: bool) -> Vec<i32> {
     let mut parts = vec![0];
     if single && pending {
         parts.extend([2, 0, 0]);

@@ -4,11 +4,11 @@ use std::fs::File;
 use std::io::{self, ErrorKind, Seek};
 use std::path::Path;
 
-pub(crate) fn background_allowed(argb: u32, night: bool) -> bool {
+pub fn background_allowed(argb: u32, night: bool) -> bool {
     super::light_theme(argb) != night
 }
 
-pub(crate) fn palette(mut colors: [i32; 4], night: bool, ink: bool, fallback: i32) -> [i32; 5] {
+pub fn palette(mut colors: [i32; 4], night: bool, ink: bool, fallback: i32) -> [i32; 5] {
     if ink {
         return [-1, -0x1000000, -1, -1, 0];
     }
@@ -43,7 +43,7 @@ fn background_checks_the_day_night_luminance_boundary() {
 }
 
 // Imports replace the first matching row and retain the order of newly added names.
-pub(crate) fn theme_order(
+pub fn theme_order(
     saved: i32,
     count: i32,
     mut name: impl FnMut(i32) -> Option<Vec<u8>>,
@@ -75,7 +75,7 @@ fn a_bad_name_aborts_the_whole_theme_import() {
 }
 
 // v1.3.1 exports the selected style's indent, divider color, page mode and background.
-pub(crate) fn export_style(selected: &str, shared: &str) -> Option<Vec<u8>> {
+pub fn export_style(selected: &str, shared: &str) -> Option<Vec<u8>> {
     let mut style: Map<String, Value> = serde_json::from_str(selected).ok()?;
     let mut layout: Map<String, Value> = serde_json::from_str(shared).ok()?;
     for key in [
@@ -119,7 +119,7 @@ pub(crate) fn export_style(selected: &str, shared: &str) -> Option<Vec<u8>> {
 }
 
 // The archive is unpacked in a new private folder. Existing device assets always win.
-pub(crate) fn style_assets(json: &str, root: &Path, folder: &Path) -> io::Result<Vec<u8>> {
+pub fn style_assets(json: &str, root: &Path, folder: &Path) -> io::Result<Vec<u8>> {
     let style: Value = serde_json::from_str(json)?;
     let field = |key: &str| {
         style

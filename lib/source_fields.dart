@@ -253,6 +253,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
       inputFormatters: input.mode == 'plain' ? null : const [SourceIndent()],
+      minLines: 1,
       maxLines: widget.speech ? null : 10,
       style: const TextStyle(fontSize: 18),
       decoration: ruleInput(entry.value, Theme.of(context).colorScheme.primary).copyWith(helperText: key),

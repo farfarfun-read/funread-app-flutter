@@ -1,4 +1,4 @@
-pub(crate) fn slider_limits(panel: &str) -> Option<&'static [i32]> {
+pub fn slider_limits(panel: &str) -> Option<&'static [i32]> {
     Some(match panel {
         "readStyle" => &[45, 100, 20, 20],
         "padding" => &[100, 100, 100, 100, 200, 100, 100, 100, 100, 100, 100, 100],
@@ -9,7 +9,7 @@ pub(crate) fn slider_limits(panel: &str) -> Option<&'static [i32]> {
     })
 }
 
-pub(crate) fn number_bounds(key: &str) -> Option<[i32; 2]> {
+pub fn number_bounds(key: &str) -> Option<[i32; 2]> {
     Some(match key {
         "preDownloadNum" | "pageTouchSlop" => [0, 9999],
         "threadCount" => [1, 999],
@@ -21,7 +21,7 @@ pub(crate) fn number_bounds(key: &str) -> Option<[i32; 2]> {
     })
 }
 
-pub(crate) fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
+pub fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
     if !visible || automatic || value == -1 {
         -1.0
     } else {
@@ -29,7 +29,7 @@ pub(crate) fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
     }
 }
 
-pub(crate) fn commands(flags: [bool; 9]) -> Vec<&'static str> {
+pub fn commands(flags: [bool; 9]) -> Vec<&'static str> {
     let [local, txt, epub, shelf, dav, addition, login, vip, paid] = flags;
     let mut items = Vec::new();
     if local {
@@ -85,7 +85,7 @@ pub(crate) fn commands(flags: [bool; 9]) -> Vec<&'static str> {
 }
 
 // Changes without a live action are picked up by the next gesture or command.
-pub(crate) fn change(key: &str) -> &'static str {
+pub fn change(key: &str) -> &'static str {
     match key {
         "readBodyToLh" => "recreate",
         "hideStatusBar" => "statusBar",
@@ -108,7 +108,7 @@ pub(crate) fn change(key: &str) -> &'static str {
 }
 
 // -1 holds the window awake, 0 defers to Android, a positive delay expires in ms.
-pub(crate) fn keep_awake(seconds: i32, system_ms: i32, auto_page: bool) -> i64 {
+pub fn keep_awake(seconds: i32, system_ms: i32, auto_page: bool) -> i64 {
     let requested = i64::from(seconds) * 1000;
     if auto_page || seconds < 0 {
         -1

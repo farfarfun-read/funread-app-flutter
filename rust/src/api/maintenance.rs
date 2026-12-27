@@ -17,7 +17,7 @@ pub(super) fn directory(path: &Path, name: &str) -> io::Result<bool> {
     }
 }
 
-pub(crate) fn scoped_path(root: &Path, name: &str, child: bool) -> Option<std::path::PathBuf> {
+pub fn scoped_path(root: &Path, name: &str, child: bool) -> Option<std::path::PathBuf> {
     if !root.is_absolute()
         || root.parent().is_none()
         || !root.symlink_metadata().ok()?.is_dir()
@@ -47,7 +47,7 @@ pub(crate) fn scoped_path(root: &Path, name: &str, child: bool) -> Option<std::p
     (!child || path != root).then_some(path)
 }
 
-pub(crate) fn writable(dir: &Path) -> io::Result<bool> {
+pub fn writable(dir: &Path) -> io::Result<bool> {
     use std::io::{Read, Write};
     let mut probe = tempfile::Builder::new()
         .prefix("funread-write-")
@@ -61,7 +61,7 @@ pub(crate) fn writable(dir: &Path) -> io::Result<bool> {
     Ok(ok)
 }
 
-pub(crate) fn remove(path: &Path, root: bool) -> io::Result<bool> {
+pub fn remove(path: &Path, root: bool) -> io::Result<bool> {
     if !path.is_absolute()
         || path.file_name().is_none()
         || path.components().any(|c| c == Component::ParentDir)
@@ -100,7 +100,7 @@ pub(crate) fn remove(path: &Path, root: bool) -> io::Result<bool> {
     Ok(changed && ok)
 }
 
-pub(crate) fn clear(web: bool, first: &Path, second: &Path) -> io::Result<()> {
+pub fn clear(web: bool, first: &Path, second: &Path) -> io::Result<()> {
     let (a, b) = if web {
         ("app_webview", "app_hws_webview")
     } else {

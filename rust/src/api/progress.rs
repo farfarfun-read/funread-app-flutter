@@ -6,7 +6,7 @@ pub(crate) use record::BookProgress;
 
 #[repr(i32)]
 #[derive(Debug, PartialEq)]
-pub(crate) enum Action {
+pub enum Action {
     Ignore,
     Upload,
     Equal,
@@ -15,12 +15,7 @@ pub(crate) enum Action {
     Apply,
 }
 
-pub(crate) fn decide(
-    mode: i32,
-    remote: Option<(i32, i32)>,
-    local: (i32, i32),
-    chapters: i32,
-) -> Action {
+pub fn decide(mode: i32, remote: Option<(i32, i32)>, local: (i32, i32), chapters: i32) -> Action {
     use Action::*;
     use Ordering::{Greater, Less};
 
@@ -39,7 +34,7 @@ pub(crate) fn decide(
 }
 
 // The reader passes the TOC sentinel as its limit. Shelf downloads pass the last index.
-pub(crate) fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: bool) -> [i32; 2] {
+pub fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: bool) -> [i32; 2] {
     if forward {
         let end = current.wrapping_add(ahead).min(limit);
         [current.wrapping_add(2), end]
@@ -49,7 +44,7 @@ pub(crate) fn prefetch_bounds(current: i32, limit: i32, ahead: i32, forward: boo
     }
 }
 
-pub(crate) fn reader_directory(local: bool, changed: bool, count: i32, source: bool) -> i32 {
+pub fn reader_directory(local: bool, changed: bool, count: i32, source: bool) -> i32 {
     if local {
         i32::from(changed || count == 0)
     } else if !source {
@@ -59,7 +54,7 @@ pub(crate) fn reader_directory(local: bool, changed: bool, count: i32, source: b
     }
 }
 
-pub(crate) fn reader_sync_mode(shelved: bool, jump: bool, speaking: bool, plus: bool) -> i32 {
+pub fn reader_sync_mode(shelved: bool, jump: bool, speaking: bool, plus: bool) -> i32 {
     if !shelved || jump || speaking {
         -1
     } else {
@@ -67,11 +62,11 @@ pub(crate) fn reader_sync_mode(shelved: bool, jump: bool, speaking: bool, plus: 
     }
 }
 
-pub(crate) fn reader_refresh_due(index: i32, count: i32, checked: i64, now: i64) -> bool {
+pub fn reader_refresh_due(index: i32, count: i32, checked: i64, now: i64) -> bool {
     (0..count).contains(&index) && count - index <= 3 && now.saturating_sub(checked) >= 600_000
 }
 
-pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures: i32) -> i32 {
+pub fn prefetch_action(index: i32, count: i32, downloaded: bool, failures: i32) -> i32 {
     if downloaded || failures >= 3 || index < 0 {
         0
     } else if index > count.wrapping_sub(1) {
@@ -81,13 +76,7 @@ pub(crate) fn prefetch_action(index: i32, count: i32, downloaded: bool, failures
     }
 }
 
-pub(crate) fn reading_label(
-    chapter: i32,
-    total: i32,
-    page: i32,
-    count: i32,
-    formatted: &str,
-) -> &str {
+pub fn reading_label(chapter: i32, total: i32, page: i32, count: i32, formatted: &str) -> &str {
     if total == 0 || (count == 0 && chapter == 0) {
         "0.0%"
     } else if count != 0
@@ -100,7 +89,7 @@ pub(crate) fn reading_label(
     }
 }
 
-pub(crate) fn page_tips(
+pub fn page_tips(
     chapter: i32,
     total: i32,
     page: i32,
@@ -124,7 +113,7 @@ pub(crate) fn page_tips(
     ]
 }
 
-pub(crate) fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
+pub fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> f64 {
     if total == 0 || (count == 0 && chapter == 0) {
         return 0.0;
     }
@@ -137,13 +126,13 @@ pub(crate) fn reading_ratio(chapter: i32, total: i32, page: i32, count: i32) -> 
     f64::from(completed) + f64::from(current) / f64::from(count)
 }
 
-pub(crate) fn same_book(remote: (&[u8], &[u8]), local: (&[u8], &[u8])) -> bool {
+pub fn same_book(remote: (&[u8], &[u8]), local: (&[u8], &[u8])) -> bool {
     remote == local
 }
 
 // Initial layout can update time/title without moving the reader. The live
 // view and its saved book may have different starting positions.
-pub(crate) fn current_request(
+pub fn current_request(
     saved: (i32, i32),
     snapshot: (i32, i32),
     reader: (i32, i32),
@@ -157,7 +146,7 @@ fn valid_position((chapter, position): (i32, i32)) -> bool {
 }
 
 // ProgressWrite ordinal: ignore, update position, look up and refresh the title.
-pub(crate) fn progress_write(previous: i32, next: (i32, i32), refresh: bool) -> i32 {
+pub fn progress_write(previous: i32, next: (i32, i32), refresh: bool) -> i32 {
     if !valid_position(next) {
         0
     } else if refresh || previous != next.0 {
@@ -167,7 +156,7 @@ pub(crate) fn progress_write(previous: i32, next: (i32, i32), refresh: bool) -> 
     }
 }
 
-pub(crate) fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i32 {
+pub fn target(remote: (i32, i32), local: (i32, i32), chapters: i32) -> i32 {
     if !valid_position(remote) || remote.0 >= chapters {
         0
     } else if remote.0 != local.0 {
@@ -189,12 +178,12 @@ fn file_unit(unit: u16) -> u16 {
     }
 }
 
-pub(crate) fn normalize_file_name(name: &[u16]) -> Vec<u16> {
+pub fn normalize_file_name(name: &[u16]) -> Vec<u16> {
     name.iter().copied().map(file_unit).collect()
 }
 
 // A script supplies the complete stem. Only the default stem includes author and volume.
-pub(crate) fn export_file_name(
+pub fn export_file_name(
     mut name: Vec<u16>,
     author: Option<&[u16]>,
     volume: i32,
@@ -215,7 +204,7 @@ pub(crate) fn export_file_name(
     name
 }
 
-pub(crate) fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
+pub fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
     let mut name = Vec::with_capacity(title.len() + author.len() + 6);
     let hex = b"0123456789ABCDEF";
     for unit in title
@@ -239,7 +228,7 @@ pub(crate) fn file_name(title: &[u16], author: &[u16]) -> Vec<u16> {
     name
 }
 
-pub(crate) fn cache_prefix(title: &[u16]) -> Vec<u16> {
+pub fn cache_prefix(title: &[u16]) -> Vec<u16> {
     title
         .iter()
         .copied()
@@ -248,14 +237,14 @@ pub(crate) fn cache_prefix(title: &[u16]) -> Vec<u16> {
         .collect()
 }
 
-pub(crate) fn download_type(raw: &[u16]) -> Vec<u16> {
+pub fn download_type(raw: &[u16]) -> Vec<u16> {
     raw.iter()
         .copied()
         .filter(|&c| matches!(c, 45 | 48..=57 | 65..=90 | 95 | 97..=122))
         .collect()
 }
 
-pub(crate) fn download_name(raw: &[u16]) -> bool {
+pub fn download_name(raw: &[u16]) -> bool {
     let Ok(name) = String::from_utf16(raw) else {
         return false;
     };
@@ -287,7 +276,7 @@ fn valid_component(name: &str) -> bool {
 }
 
 // Android DownloadManager status flags -> DownloadPhase ordinal, percentage (-1 for unknown size).
-pub(crate) fn download_state(status: i32, received: i64, total: i64, cancel: bool) -> [i32; 2] {
+pub fn download_state(status: i32, received: i64, total: i64, cancel: bool) -> [i32; 2] {
     let phase = match status {
         1 | 2 | 4 if cancel => 5,
         1 => 0,
@@ -304,7 +293,7 @@ pub(crate) fn download_state(status: i32, received: i64, total: i64, cancel: boo
     [phase, percent]
 }
 
-pub(crate) fn url_suffix(url: &[u16]) -> Vec<u16> {
+pub fn url_suffix(url: &[u16]) -> Vec<u16> {
     // Preserve the order of the original substring calls, including slashes in queries.
     let tail = url.rsplit(|&c| c == u16::from(b'/')).next().unwrap();
     let path = tail
@@ -317,9 +306,9 @@ pub(crate) fn url_suffix(url: &[u16]) -> Vec<u16> {
     }
 }
 
-pub(crate) type DavRow = (Vec<u16>, i64);
+pub type DavRow = (Vec<u16>, i64);
 
-pub(crate) fn latest_backup(files: &[DavRow]) -> i32 {
+pub fn latest_backup(files: &[DavRow]) -> i32 {
     let prefix: Vec<_> = "backup".encode_utf16().collect();
     // v1.3.1 scans in reverse, so the last matching row wins ties.
     files
@@ -330,7 +319,7 @@ pub(crate) fn latest_backup(files: &[DavRow]) -> i32 {
         .map_or(-1, |(i, _)| i as i32)
 }
 
-pub(crate) fn downloads(files: Vec<DavRow>) -> impl Fn(&[u16], i64) -> bool {
+pub fn downloads(files: Vec<DavRow>) -> impl Fn(&[u16], i64) -> bool {
     let files: HashMap<_, _> = files.into_iter().collect();
     move |key, time| files.get(key).is_some_and(|t| *t > time)
 }

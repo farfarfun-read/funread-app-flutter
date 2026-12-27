@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-pub(crate) fn unique_urls(
+pub fn unique_urls(
     len: i32,
     from_end: bool,
     reverse: bool,
@@ -21,7 +21,7 @@ pub(crate) fn unique_urls(
     Some(indices)
 }
 
-pub(crate) fn scope_names(scope: &[u16]) -> Vec<i32> {
+pub fn scope_names(scope: &[u16]) -> Vec<i32> {
     if let Some(end) = scope.windows(2).position(|pair| pair == [58, 58]) {
         return vec![0, end as i32];
     }
@@ -29,7 +29,7 @@ pub(crate) fn scope_names(scope: &[u16]) -> Vec<i32> {
 }
 
 // JVM modified UTF-8 preserves each UTF-16 unit, including unpaired surrogates.
-pub(crate) struct Row {
+pub struct Row {
     pub name: Vec<u8>,
     pub author: Vec<u8>,
     pub source: Vec<u8>,
@@ -42,7 +42,7 @@ struct Hit<'a> {
     sources: HashSet<&'a [u8]>,
 }
 
-pub(crate) fn merge(key: &[u8], precision: bool, previous: usize, rows: &[Row]) -> Vec<i32> {
+pub fn merge(key: &[u8], precision: bool, previous: usize, rows: &[Row]) -> Vec<i32> {
     let contains = |s: &[u8]| key.is_empty() || s.windows(key.len()).any(|part| part == key);
     let mut positions = HashMap::new();
     let mut results: Vec<Hit> = Vec::new();
@@ -89,7 +89,7 @@ pub(crate) fn merge(key: &[u8], precision: bool, previous: usize, rows: &[Row]) 
     out
 }
 
-pub(crate) fn cover_candidate(
+pub fn cover_candidate(
     name: &[u8],
     author: &[u8],
     title: &[u8],

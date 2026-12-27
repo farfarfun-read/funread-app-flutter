@@ -230,9 +230,9 @@ pub(crate) fn library(input: &[u8]) -> String {
             return write();
         }
         if action == "restore" {
-            let (file,): (String,) = serde_json::from_str(args.get())?;
+            let (file, exclude): (String, Vec<String>) = serde_json::from_str(args.get())?;
             let root = committed(id)?.get(&id).ok_or("书库已关闭")?.backup_root()?;
-            let snapshot = Store::prepare_snapshot(root, &file)?;
+            let snapshot = Store::prepare_snapshot(root, &file, &exclude)?;
             return committed(id)?
                 .get_mut(&id)
                 .ok_or("书库已关闭")?

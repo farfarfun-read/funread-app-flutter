@@ -35,7 +35,7 @@ fn validate(name: &str) -> io::Result<()> {
 }
 
 #[cfg(any(target_os = "android", test))]
-pub(crate) fn member(name: &str) -> io::Result<&str> {
+pub fn member(name: &str) -> io::Result<&str> {
     // Some archives prefix all relative entries with "./".
     let relative = name.trim_start_matches("./").trim_end_matches('/');
     validate(relative)?;
@@ -44,7 +44,7 @@ pub(crate) fn member(name: &str) -> io::Result<&str> {
 
 // Publish only a fully decoded archive. Never open an existing cache file for writing.
 #[cfg(any(target_os = "android", test))]
-pub(crate) fn stage(root: &Path, extract: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+pub fn stage(root: &Path, extract: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let parent = root.parent().ok_or(ErrorKind::InvalidInput)?;
     if !parent.symlink_metadata()?.is_dir() {
         return Err(ErrorKind::PermissionDenied.into());
@@ -70,7 +70,7 @@ pub(crate) fn stage(root: &Path, extract: impl FnOnce(&Path) -> io::Result<()>) 
     Ok(())
 }
 
-pub(crate) fn single(name: &str, data: &[u8]) -> io::Result<Vec<u8>> {
+pub fn single(name: &str, data: &[u8]) -> io::Result<Vec<u8>> {
     validate(name)?;
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     zip.start_file(name, SimpleFileOptions::default())?;
@@ -109,7 +109,7 @@ fn add(zip: &mut ZipWriter<BufWriter<File>>, path: &Path, prefix: &str) -> io::R
 }
 
 // All outputs are staged by the caller. Only optional backup records may be missing.
-pub(crate) fn pack(output: &Path, inputs: Option<&[PathBuf]>) -> io::Result<()> {
+pub fn pack(output: &Path, inputs: Option<&[PathBuf]>) -> io::Result<()> {
     let mut zip = ZipWriter::new(BufWriter::new(File::create_new(output)?));
     if let Some(paths) = inputs {
         for path in paths {
@@ -131,7 +131,7 @@ pub(crate) fn pack(output: &Path, inputs: Option<&[PathBuf]>) -> io::Result<()> 
 }
 
 // Extract only into a new, app-private scratch directory. Never overwrite an existing file.
-pub(crate) fn unpack(
+pub fn unpack(
     input: &Path,
     root: &Path,
     backup: bool,

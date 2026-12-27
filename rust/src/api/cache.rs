@@ -51,7 +51,7 @@ fn header(bytes: &[u8]) -> Option<(usize, i64)> {
     Some((end + 1, start + i64::from(seconds) * 1000))
 }
 
-pub(crate) fn read(root: &Path, key: impl ToString, limit: u64) -> io::Result<Vec<u8>> {
+pub fn read(root: &Path, key: impl ToString, limit: u64) -> io::Result<Vec<u8>> {
     let _lock = CACHE.lock().map_err(|_| ErrorKind::Other)?;
     if !directory(root)? {
         return Err(ErrorKind::NotFound.into());
@@ -111,7 +111,7 @@ fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Resul
     Ok(())
 }
 
-pub(crate) fn identical(
+pub fn identical(
     path: &Path,
     input: &mut impl Read,
     mut check: impl FnMut() -> io::Result<()>,
@@ -133,7 +133,7 @@ pub(crate) fn identical(
 }
 
 // Downloads, extracted illustrations and exports must not replace a good file with a partial read.
-pub(crate) fn publish(
+pub fn publish(
     path: &Path,
     input: &mut impl Read,
     mut check: impl FnMut() -> io::Result<()>,
@@ -144,7 +144,7 @@ pub(crate) fn publish(
     Ok(())
 }
 
-pub(crate) fn stage_file(
+pub fn stage_file(
     path: &Path,
     input: &mut impl Read,
     mut check: impl FnMut() -> io::Result<()>,
@@ -188,7 +188,7 @@ fn regular(path: &Path) -> io::Result<bool> {
 }
 
 // Callers hold the relevant config, chapter or rule lock throughout recovery and publication.
-pub(crate) fn recover(path: &Path) -> io::Result<bool> {
+pub fn recover(path: &Path) -> io::Result<bool> {
     if !path.is_absolute()
         || path.file_name().is_none()
         || path
@@ -212,7 +212,7 @@ pub(crate) fn recover(path: &Path) -> io::Result<bool> {
     Ok(exists)
 }
 
-pub(crate) fn snapshot(path: &Path, data: Option<&[u8]>) -> io::Result<()> {
+pub fn snapshot(path: &Path, data: Option<&[u8]>) -> io::Result<()> {
     let exists = recover(path)?;
     let pending = path.with_added_extension("new");
     if regular(&pending)? {
@@ -246,7 +246,7 @@ pub(crate) fn snapshot(path: &Path, data: Option<&[u8]>) -> io::Result<()> {
     result
 }
 
-pub(crate) fn write(
+pub fn write(
     root: &Path,
     key: impl ToString,
     data: Option<&[u8]>,

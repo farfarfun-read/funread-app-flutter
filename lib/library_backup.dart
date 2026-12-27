@@ -9,11 +9,13 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'file_manager.dart';
 import 'library_offline.dart';
+import 'restore_ignore.dart';
 import 'reading_settings.dart';
 import 'api.dart';
 
 Map<String, dynamic> portableSettings(Map values) => {
   for (final key in [
+    'folders',
     'night',
     'unread',
     'time',
@@ -226,6 +228,37 @@ class BackupScreen extends StatefulWidget {
 }
 
 class _BackupScreenState extends State<BackupScreen> {
+  static const _groups = {
+    '书架与目录': ['books', 'chapters', 'book_groups'],
+    '本地书籍文件和目录': ['local'],
+    '书源与订阅源': ['book_sources', 'rssSources'],
+    '规则、辅助按键和朗读引擎': ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists', 'httpTTS', 'ruleSubs'],
+    '书签与收藏': ['bookmarks', 'rssStars'],
+    '阅读记录': ['readRecord'],
+    '阅读与显示设置': ['settings'],
+  };
+  late final Set<int> _ignored = {
+    if (widget.settings['restoreIgnore'] case final List indices)
+      for (final index in indices.whereType<int>())
+        if (index >= 0 && index < _groups.length) index,
+  };
+  Future<void> _exclusions() => showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    builder: (_) => RestoreIgnorePanel(
+      items: _groups.keys.toList(),
+      initial: List.generate(_groups.length, _ignored.contains),
+      save: (index, value) async {
+        if (value) {
+          _ignored.add(index);
+        } else {
+          _ignored.remove(index);
+        }
+        await widget.onSettings({'restoreIgnore': _ignored.toList()});
+        if (mounted) setState(() {});
+      },
+    ),
+  );
   static const _storage = FlutterSecureStorage();
   static const _key = 'funread.webdav';
   final _address = TextEditingController(text: 'https://dav.jianguoyun.com/dav/');
@@ -272,7 +305,7 @@ class _BackupScreenState extends State<BackupScreen> {
           title: Text(restore ? '合并备份？' : '创建备份？'),
           content: Text(
             restore
-                ? '只导入未占用的记录，保留现有书籍，应用备份中的阅读与显示设置。备份可包含书源脚本，请仅恢复可信文件。'
+                ? '只导入未占用的记录，保留现有书籍，跳过已勾选的忽略项。备份可包含书源脚本，请仅恢复可信文件。'
                 : '包含本地电子书、书源规则与请求头、订阅、收藏、书签、阅读记录和显示设置。备份文件未加密，请妥善保管。',
           ),
           actions: [
@@ -321,7 +354,10 @@ class _BackupScreenState extends State<BackupScreen> {
         await dav.download(remote!, file);
       }
       if (!mounted) return '';
-      final result = await widget.library.restore(file.path);
+      final result = await widget.library.restore(
+        file.path,
+        exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],
+      );
       if (mounted) await widget.onSettings(portableSettings(result['settings'] as Map));
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {
@@ -496,6 +532,7 @@ class _BackupScreenState extends State<BackupScreen> {
             Wrap(
               spacing: 12,
               children: [
+                OutlinedButton(onPressed: _busy ? null : _exclusions, child: Text('恢复忽略 (${_ignored.length})')),
                 for (final action in ['本地备份', '本地恢复'])
                   OutlinedButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],

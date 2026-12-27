@@ -48,7 +48,7 @@ impl Asset {
     }
 }
 
-pub(crate) fn assets(input: &[u8]) -> serde_json::Result<String> {
+pub fn assets(input: &[u8]) -> serde_json::Result<String> {
     let (beta, assets): (bool, Vec<Asset>) = serde_json::from_slice(input)?;
     let variants: Vec<_> = assets.iter().map(|asset| asset.variant(beta)).collect();
     serde_json::to_string(&variants)
@@ -60,7 +60,7 @@ fn tag_core(tag: &[u16]) -> &[u16] {
     tag.strip_prefix(&[b'V' as u16]).unwrap_or(tag)
 }
 
-pub(crate) fn release_name<'a>(tag: &'a [u16], file: &'a [u16]) -> &'a [u16] {
+pub fn release_name<'a>(tag: &'a [u16], file: &'a [u16]) -> &'a [u16] {
     let version = tag_core(tag);
     if version.iter().copied().all(crate::codec::kotlin_space) {
         let file = file.strip_suffix(&[46, 97, 112, 107]).unwrap_or(file);
@@ -153,7 +153,7 @@ fn compare(a: &[u16], b: &[u16], digit: &mut impl FnMut(u16) -> i32) -> i32 {
     }
 }
 
-pub(crate) fn version(
+pub fn version(
     remote: &[u16],
     local: &[u16],
     offer: bool,
@@ -183,7 +183,7 @@ pub(crate) fn version(
     )
 }
 
-pub(crate) fn redirect_tag(location: &[u16]) -> &[u16] {
+pub fn redirect_tag(location: &[u16]) -> &[u16] {
     let path = location.split(|&c| c == 63 || c == 35).next().unwrap();
     let mut parts = path
         .split(|&c| c == 47)
@@ -196,7 +196,7 @@ pub(crate) fn redirect_tag(location: &[u16]) -> &[u16] {
 
 const ABIS: [&str; 5] = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal"];
 
-pub(crate) fn official_order(variants: &[Vec<u8>], created: &[i64]) -> Vec<i32> {
+pub fn official_order(variants: &[Vec<u8>], created: &[i64]) -> Vec<i32> {
     let mut order: Vec<_> = variants
         .iter()
         .zip(created)
@@ -207,7 +207,7 @@ pub(crate) fn official_order(variants: &[Vec<u8>], created: &[i64]) -> Vec<i32> 
     order
 }
 
-pub(crate) fn release_abi(name: &[u16]) -> Option<&'static str> {
+pub fn release_abi(name: &[u16]) -> Option<&'static str> {
     let lower = android_case(&String::from_utf16_lossy(name));
     ABIS.into_iter().find(|&abi| lower.contains(abi))
 }
@@ -221,7 +221,7 @@ fn device_abis(supported: &[Vec<u8>]) -> impl Iterator<Item = String> {
         .map(android_case)
 }
 
-pub(crate) fn preferred_abi(supported: &[Vec<u8>]) -> &'static str {
+pub fn preferred_abi(supported: &[Vec<u8>]) -> &'static str {
     for abi in device_abis(supported) {
         if let Some(&name) = ABIS[..2].iter().find(|&&name| name == abi) {
             return name;
@@ -230,7 +230,7 @@ pub(crate) fn preferred_abi(supported: &[Vec<u8>]) -> &'static str {
     "universal"
 }
 
-pub(crate) fn select(assets: &[Vec<u8>], supported: &[Vec<u8>]) -> Option<i32> {
+pub fn select(assets: &[Vec<u8>], supported: &[Vec<u8>]) -> Option<i32> {
     if assets.is_empty() {
         return None;
     }

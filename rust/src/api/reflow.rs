@@ -2,7 +2,7 @@ use super::content::{merge_dialogue, quote, reduce_dialogue, split_candidates};
 use super::segment::{finish, is_speech_verb, prepare};
 use std::collections::HashSet;
 
-pub(crate) fn sentence_end(c: u16) -> bool {
+pub fn sentence_end(c: u16) -> bool {
     matches!(c, 0xff1f | 0x3002 | 0xff01 | 63 | 33 | 126)
 }
 
@@ -10,7 +10,7 @@ fn dictionary_quote(c: &u16) -> bool {
     quote(c) || *c == 39
 }
 
-pub(crate) fn dictionary(
+pub fn dictionary(
     text: &[u16],
     mut character_type: impl FnMut(char) -> Option<i32>,
 ) -> Option<HashSet<&[u16]>> {
@@ -246,7 +246,7 @@ fn force(
     Some(())
 }
 
-pub(crate) fn reflow(
+pub fn reflow(
     source: &[u16],
     title: &[u16],
     unicode: bool,

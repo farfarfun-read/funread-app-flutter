@@ -80,7 +80,7 @@ class Library {
   Future<List> syncProgress(Map book, String? remote) async =>
       await _call('syncProgress', [book, remote, DateTime.now().millisecondsSinceEpoch]);
   Future<String> backup(Map settings) async => await _call('backup', settings);
-  Future<Map> restore(String path) async => await _call('restore', [path]);
+  Future<Map> restore(String path, {List<String> exclude = const []}) async => await _call('restore', [path, exclude]);
   Future<List<Map>> books() => _read('books');
   Future<List<Map>> groups({bool all = false}) => _read(all ? 'manageGroups' : 'groups');
   Future<List<Map>> search(String text) => _read('find', [text, text]);

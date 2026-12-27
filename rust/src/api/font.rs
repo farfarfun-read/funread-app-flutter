@@ -7,7 +7,7 @@ fn font_name(name: &[u16]) -> bool {
             .any(|c| matches!(c, 10 | 13 | 133 | 8232 | 8233))
 }
 
-pub(crate) fn files(names: &[Vec<u16>], local_start: i32) -> Option<Vec<i32>> {
+pub fn files(names: &[Vec<u16>], local_start: i32) -> Option<Vec<i32>> {
     let (external, _) = names.split_at_checked(local_start.try_into().ok()?)?;
     let shadowed: HashSet<_> = external.iter().collect();
     let mut selected = Vec::new();
@@ -22,14 +22,14 @@ pub(crate) fn files(names: &[Vec<u16>], local_start: i32) -> Option<Vec<i32>> {
     Some(selected)
 }
 
-pub(crate) fn blank(code: i32) -> bool {
+pub fn blank(code: i32) -> bool {
     matches!(
         code,
         9 | 32 | 160 | 0x2002 | 0x2003 | 0x2007 | 0x200a..=0x200d | 0x202f | 0x205f
     )
 }
 
-pub(crate) fn replace_font(
+pub fn replace_font(
     text: &[u16],
     filter: bool,
     missing: i32,

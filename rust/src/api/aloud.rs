@@ -1,5 +1,5 @@
 // AudioStart ordinals. Only a stale request with no pending replacement may stop an idle service.
-pub(crate) fn audio_start(
+pub fn audio_start(
     command: (bool, bool),
     fresh: bool,
     occupied: bool,
@@ -27,7 +27,7 @@ pub(crate) fn audio_start(
 }
 
 // Media3 READY and ENDED callbacks are shared by spoken paragraphs and audio tracks.
-pub(crate) fn playback_event(state: i32, play: bool) -> i32 {
+pub fn playback_event(state: i32, play: bool) -> i32 {
     match state {
         3 if play => 1,
         3 => 2,
@@ -37,7 +37,7 @@ pub(crate) fn playback_event(state: i32, play: bool) -> i32 {
 }
 
 // Status.PLAY and Status.PAUSE take priority over the cached URL.
-pub(crate) fn audio_action(status: i32, ready: bool, navigation: i32) -> i32 {
+pub fn audio_action(status: i32, ready: bool, navigation: i32) -> i32 {
     match status {
         1 => 0,                        // pause
         3 => 1,                        // resume
@@ -47,7 +47,7 @@ pub(crate) fn audio_action(status: i32, ready: bool, navigation: i32) -> i32 {
     }
 }
 
-pub(crate) fn next_audio_mode(mode: i32) -> i32 {
+pub fn next_audio_mode(mode: i32) -> i32 {
     match mode {
         0..=2 => mode + 1,
         _ => 0,
@@ -55,7 +55,7 @@ pub(crate) fn next_audio_mode(mode: i32) -> i32 {
 }
 
 // Player.TIME_UNSET is negative. Do not let its low bits replace a known duration.
-pub(crate) fn audio_millis(value: i64, fallback: i32) -> i32 {
+pub fn audio_millis(value: i64, fallback: i32) -> i32 {
     if value < 0 {
         fallback.max(0)
     } else {
@@ -63,7 +63,7 @@ pub(crate) fn audio_millis(value: i64, fallback: i32) -> i32 {
     }
 }
 
-pub(crate) fn audio_navigation(index: i32, total: i32, position: i32, duration: i32) -> i32 {
+pub fn audio_navigation(index: i32, total: i32, position: i32, duration: i32) -> i32 {
     if !(0..total).contains(&index) {
         return 0;
     }
@@ -72,7 +72,7 @@ pub(crate) fn audio_navigation(index: i32, total: i32, position: i32, duration: 
 }
 
 // AudioPlay.PlayMode order. The device supplies the draw for random play.
-pub(crate) fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 {
+pub fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 {
     if !(0..count).contains(&current) {
         return -1;
     }
@@ -87,7 +87,7 @@ pub(crate) fn next_audio(mode: i32, current: i32, count: i32, draw: i32) -> i32 
 }
 
 // Android KeyEvent media codes, mapped to MediaCommand ordinals.
-pub(crate) fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
+pub fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
     match (action, code, chapters) {
         (0, 88, true) => 1,
         (0, 87, true) => 2,
@@ -99,7 +99,7 @@ pub(crate) fn media_key(action: i32, code: i32, chapters: bool) -> i32 {
 }
 
 // SpeechControl order. Scrolling while paused discards the old speech cursor.
-pub(crate) fn speech_control(running: bool, paused: bool, scroll: bool, moved: bool) -> i32 {
+pub fn speech_control(running: bool, paused: bool, scroll: bool, moved: bool) -> i32 {
     match (running, paused, scroll, moved) {
         (true, false, _, _) => 0,
         (true, true, true, true) | (false, _, true, _) => 3,
@@ -110,7 +110,7 @@ pub(crate) fn speech_control(running: bool, paused: bool, scroll: bool, moved: b
 
 // Dedicated play/pause buttons specify the desired state, including duplicate broadcasts.
 // Audio skips chapters. For text, follow the chapter/paragraph preference.
-pub(crate) fn playback_key(action: i32, key: i32, repeat: i32, chapters: bool, audio: bool) -> i32 {
+pub fn playback_key(action: i32, key: i32, repeat: i32, chapters: bool, audio: bool) -> i32 {
     if action != 0 || repeat != 0 {
         return 0;
     }
@@ -123,7 +123,7 @@ pub(crate) fn playback_key(action: i32, key: i32, repeat: i32, chapters: bool, a
     }
 }
 
-pub(crate) fn audio_seek(position: i64, duration: i32, fallback: i32) -> i32 {
+pub fn audio_seek(position: i64, duration: i32, fallback: i32) -> i32 {
     let value = audio_millis(position, fallback);
     if duration > 0 {
         value.min(duration)
@@ -132,11 +132,11 @@ pub(crate) fn audio_seek(position: i64, duration: i32, fallback: i32) -> i32 {
     }
 }
 
-pub(crate) fn playback_minutes(value: i32) -> i32 {
+pub fn playback_minutes(value: i32) -> i32 {
     value.clamp(0, 180)
 }
 
-pub(crate) fn playback_rate(current: f32, delta: f32) -> f32 {
+pub fn playback_rate(current: f32, delta: f32) -> f32 {
     let value = current + delta;
     if value.is_finite() && value > 0.0 {
         value
@@ -146,7 +146,7 @@ pub(crate) fn playback_rate(current: f32, delta: f32) -> f32 {
 }
 
 // MediaAction order. A running speech service also controls audio.
-pub(crate) fn media_button(
+pub fn media_button(
     tts: i32,
     audio: i32,
     key: bool,
@@ -168,7 +168,7 @@ pub(crate) fn media_button(
 }
 
 // Reuse Android's focus constants as actions. Zero leaves playback untouched.
-pub(crate) fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool) -> i32 {
+pub fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool) -> i32 {
     if ignore {
         return 0;
     }
@@ -181,7 +181,7 @@ pub(crate) fn focus_action(change: i32, paused: bool, resume: bool, ignore: bool
 }
 
 // Matches SpeechRecovery. Playback stops on the fifth error, download on the sixth.
-pub(crate) fn speech_failure(failures: i32, playback: bool, network: bool, next: bool) -> i32 {
+pub fn speech_failure(failures: i32, playback: bool, network: bool, next: bool) -> i32 {
     match (playback, failures) {
         (true, 5..) | (false, 6..) => 0,
         (false, _) if network => 1,
@@ -192,7 +192,7 @@ pub(crate) fn speech_failure(failures: i32, playback: bool, network: bool, next:
 }
 
 // The original reader turns only after speaking past the next page start.
-pub(crate) fn speech_crossing(position: i32, offset: i32, next_page: i32) -> i32 {
+pub fn speech_crossing(position: i32, offset: i32, next_page: i32) -> i32 {
     if offset < 0 || next_page < 0 {
         return -1;
     }
@@ -200,14 +200,14 @@ pub(crate) fn speech_crossing(position: i32, offset: i32, next_page: i32) -> i32
     i32::try_from(first.max(i64::from(offset))).unwrap_or(-1)
 }
 
-pub(crate) fn speech_elapsed(length: i32, elapsed: i64, duration: i64) -> i32 {
+pub fn speech_elapsed(length: i32, elapsed: i64, duration: i64) -> i32 {
     if length <= 0 || duration <= 0 || !(0..=duration).contains(&elapsed) {
         return -1;
     }
     (i128::from(length) * i128::from(elapsed) / i128::from(duration)) as i32
 }
 
-pub(crate) fn speech_step(position: i32, length: i32, offset: i32, forward: bool) -> i32 {
+pub fn speech_step(position: i32, length: i32, offset: i32, forward: bool) -> i32 {
     let start = position.wrapping_sub(offset);
     let step = length.wrapping_add(1);
     if forward {
@@ -218,7 +218,7 @@ pub(crate) fn speech_step(position: i32, length: i32, offset: i32, forward: bool
 }
 
 // TelephonyManager: resume on idle only after a call pause, pause on ringing.
-pub(crate) fn change_speech_on_call(state: i32, paused: bool, pending: bool) -> bool {
+pub fn change_speech_on_call(state: i32, paused: bool, pending: bool) -> bool {
     match state {
         0 => pending,
         1 => !paused,
@@ -226,7 +226,7 @@ pub(crate) fn change_speech_on_call(state: i32, paused: bool, pending: bool) -> 
     }
 }
 
-pub(crate) fn timer_minutes(minutes: i32, add: bool, paused: bool) -> i32 {
+pub fn timer_minutes(minutes: i32, add: bool, paused: bool) -> i32 {
     if !add && paused {
         return minutes;
     }
@@ -238,13 +238,13 @@ pub(crate) fn timer_minutes(minutes: i32, add: bool, paused: bool) -> i32 {
     }
 }
 
-pub(crate) fn finish_page(text: &mut Vec<u16>, split: bool) {
+pub fn finish_page(text: &mut Vec<u16>, split: bool) {
     if split && text.last() != Some(&10) {
         text.push(10);
     }
 }
 
-pub(crate) fn silent_paragraph(types: &[u8]) -> bool {
+pub fn silent_paragraph(types: &[u8]) -> bool {
     // Android Character types 1..=11 are letters, marks and numbers.
     !types.is_empty() && !types.iter().any(|t| (1..=11).contains(t))
 }
@@ -279,7 +279,7 @@ fn tts_never_splits_an_emoji_across_engine_requests() {
     assert_eq!(values, ["a".repeat(3999), "😀".to_owned(), "尾".to_owned()]);
 }
 
-pub(crate) fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
+pub fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
     let mut ranges = Vec::new();
     let mut start = 0;
     for line in text.split(|&c| c == 10) {
@@ -295,7 +295,7 @@ pub(crate) fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
     ranges
 }
 
-pub(crate) fn speech_offset(lengths: impl IntoIterator<Item = i32>, mut position: i32) -> i32 {
+pub fn speech_offset(lengths: impl IntoIterator<Item = i32>, mut position: i32) -> i32 {
     for length in lengths {
         if position <= length {
             break;
@@ -306,7 +306,7 @@ pub(crate) fn speech_offset(lengths: impl IntoIterator<Item = i32>, mut position
 }
 
 // Each span contains the start, first page, inclusive lookup boundary and encoded length.
-pub(crate) fn paragraph_spans(mut pages: &[i32], split: bool) -> Option<Vec<i32>> {
+pub fn paragraph_spans(mut pages: &[i32], split: bool) -> Option<Vec<i32>> {
     let mut spans = Vec::new();
     let mut last = None;
     let mut length = 0i32;
@@ -334,7 +334,7 @@ pub(crate) fn paragraph_spans(mut pages: &[i32], split: bool) -> Option<Vec<i32>
     Some(spans)
 }
 
-pub(crate) fn paragraph_number(spans: &[i32], position: i32) -> i32 {
+pub fn paragraph_number(spans: &[i32], position: i32) -> i32 {
     spans
         .as_chunks::<4>()
         .0
@@ -345,13 +345,13 @@ pub(crate) fn paragraph_number(spans: &[i32], position: i32) -> i32 {
 
 // Each line stores its UTF-16 length, complemented for a paragraph-ending line.
 // Columns following the complete lines contain text lengths, or zero for images.
-pub(crate) fn column_position(parts: &[i32]) -> i32 {
+pub fn column_position(parts: &[i32]) -> i32 {
     parts
         .iter()
         .fold(0i32, |offset, n| offset.wrapping_add(n.wrapping_abs()))
 }
 
-pub(crate) fn highlight(lines: &[[i32; 3]], position: i32) -> [i32; 2] {
+pub fn highlight(lines: &[[i32; 3]], position: i32) -> [i32; 2] {
     let mut first = 0;
     let mut offset = 0;
     for (i, &[_, _, line]) in lines.iter().enumerate() {
@@ -366,7 +366,7 @@ pub(crate) fn highlight(lines: &[[i32; 3]], position: i32) -> [i32; 2] {
     [0, 0]
 }
 
-pub(crate) struct SpeechStart {
+pub struct SpeechStart {
     pub page_index: i32,
     pub page: i32,
     pub start: i32,
@@ -415,7 +415,7 @@ impl SpeechStart {
 }
 
 // Modes match SpeechMove. Entries hold UTF-16 length and flags (silent, page continuation).
-pub(crate) fn advance(
+pub fn advance(
     entries: &[i32],
     mode: i32,
     index: i32,
