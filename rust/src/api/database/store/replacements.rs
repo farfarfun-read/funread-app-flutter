@@ -28,6 +28,24 @@ fn same(a: &Option<String>, b: &Option<String>) -> bool {
 }
 
 impl Replacement {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            name: r.get("name")?,
+            group: r.get("group")?,
+            pattern: r.get("pattern")?,
+            replacement: r.get("replacement")?,
+            scope: r.get("scope")?,
+            scope_title: r.get("scopeTitle")?,
+            scope_content: r.get("scopeContent")?,
+            exclude_scope: r.get("excludeScope")?,
+            is_enabled: r.get("isEnabled")?,
+            is_regex: r.get("isRegex")?,
+            timeout_millisecond: r.get("timeoutMillisecond")?,
+            order: r.get("sortOrder")?,
+        })
+    }
+
     fn same_content(&self, base: &Self) -> bool {
         self.name == base.name
             && self.pattern == base.pattern
@@ -69,25 +87,22 @@ impl Store {
         let mut statement = self
             .db
             .prepare_cached(&self.catalog.queries["ReplaceRule.findById"])?;
-        Ok(statement
-            .query_row([id], |r| {
-                Ok(Replacement {
-                    id,
-                    name: r.get("name")?,
-                    group: r.get("group")?,
-                    pattern: r.get("pattern")?,
-                    replacement: r.get("replacement")?,
-                    scope: r.get("scope")?,
-                    scope_title: r.get("scopeTitle")?,
-                    scope_content: r.get("scopeContent")?,
-                    exclude_scope: r.get("excludeScope")?,
-                    is_enabled: r.get("isEnabled")?,
-                    is_regex: r.get("isRegex")?,
-                    timeout_millisecond: r.get("timeoutMillisecond")?,
-                    order: r.get("sortOrder")?,
-                })
-            })
-            .optional()?)
+        Ok(statement.query_row([id], Replacement::read).optional()?)
+    }
+
+    pub(super) fn replacement_rows(
+        &self,
+        query: &str,
+        ungrouped: bool,
+    ) -> Result<Vec<serde_json::Value>> {
+        let shortcut = if ungrouped { 4 } else { 0 };
+        let (mut stmt, text) =
+            self.source_statement("replace_rules", query.to_owned(), shortcut)?;
+        let params =
+            rusqlite::params_from_iter(std::iter::repeat_n(text.as_str(), stmt.parameter_count()));
+        stmt.query_map(params, Replacement::read)?
+            .map(|row| Ok(serde_json::to_value(row?)?))
+            .collect()
     }
 
     pub(crate) fn replacement(&self, id: i64) -> Result<String> {

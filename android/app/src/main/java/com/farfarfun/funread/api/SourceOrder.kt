@@ -5,8 +5,6 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.RssSource
 
-internal enum class OrderMode { Source, Selection, ReplaceBatch }
-
 internal fun moveBookSelection(rows: List<BookSourcePart>, top: Boolean) {
     appDb.changeRules("moveBooks", rows, top)
 }
@@ -17,16 +15,6 @@ internal fun reorderBookSources(changes: Map<BookSourcePart, Int>) {
 
 internal fun moveRssSources(sources: Array<out RssSource>, top: Boolean) {
     appDb.changeRules("moveRss", sources, top)
-}
-
-internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: OrderMode) {
-    appDb.changeRules("moveReplacements", rules, top, mode.ordinal)
-    ContentRules.invalidate()
-}
-
-internal fun enableReplaceRules(rows: List<ReplaceRule>, enabled: Boolean) {
-    appDb.changeRules("enableReplacements", rows, enabled)
-    ContentRules.invalidate()
 }
 
 internal fun reorderReplaceRules(changes: Map<ReplaceRule, Int>, renumber: Boolean = false) {

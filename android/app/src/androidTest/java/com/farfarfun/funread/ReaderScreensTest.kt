@@ -149,7 +149,7 @@ internal fun expectVisible(vararg expected: String, absent: String? = null) {
     throw AssertionError("Expected ${expected.toList()}, excluded $absent in $actual")
 }
 
-internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolean = false) {
+internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolean = false, last: Boolean = false) {
     fun click(node: AccessibilityNodeInfo, parent: AccessibilityNodeInfo? = null): Boolean {
         val actionable = if (hold) node.isLongClickable else node.isClickable
         val target = if (actionable) node else parent
@@ -161,7 +161,7 @@ internal fun clickLabel(label: String, ignoreCase: Boolean = false, hold: Boolea
             return target.performAction(if (hold) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
+            val child = node.getChild(if (last) node.childCount - i - 1 else i) ?: continue
             if (click(child, target)) return true
         }
         return false

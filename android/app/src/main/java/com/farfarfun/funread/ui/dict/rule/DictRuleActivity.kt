@@ -16,5 +16,5 @@ class DictRuleActivity : BaseActivity<ActivityDictRuleBinding>() {
         }
     }
 
-    class Rules : StoredRulesPane(toc = false)
+    class Rules : StoredRulesPane("dictRules")
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -107,6 +108,72 @@ void main() {
     });
   }
 
+  testWidgets('replacement selections survive a filter and reject a reused signed id', (tester) async {
+    const channel = MethodChannel('funread/rules');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    const id = -9007199254740993;
+    int open(String pattern) => testStore('replace_rules', [
+      [id, 'Rule', 'A', pattern, '', null, false, true, null, false, true, 3000, -2],
+      [-1, 'Other', null, 'b', '', null, false, true, null, true, true, 3000, 1],
+    ]);
+    var store = open('a');
+    final second = open('changed');
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff111111, 'accent': 0xff007744, 'text': 0xff222222,
+          'bottom': 0xffffffff, 'bottomText': 0xff444444, 'disabled': 0xff555555, 'elevation': 1,
+          'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'hint': 'Search',
+          'stored': 'replace_rules', 'overflow': 'Options', 'ruleActions': {0: 'New'},
+          'menu': {0: 'Activate', 2: 'Export', 3: 'Pin'}, 'groupLabel': 'Groups',
+          'groupActions': {6: 'Manage', 7: 'Ungrouped'}, 'groupIcon': pixel,
+          'labels': {'all': r'All %1$d/%2$d', 'clearAll': r'Clear %1$d/%2$d', 'edit': 'Edit',
+            'delete': 'Delete', 'more': 'More', 'enable': 'Enabled', 'clear': 'Clear',
+            'top': 'Top', 'bottom': 'Bottom', 'inverse': 'Inverse', 'main': 'Remove', 'noGroup': 'Ungrouped'},
+        };
+      }
+      if (call.method == 'store') return store;
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+    await waitForRows(tester, 'Rule (A)', 1);
+    await tester.tap(find.text('Rule (A)'));
+    await tester.pump();
+    expect(find.text('All 1/2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Groups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ungrouped'));
+    await tester.pumpAndSettle();
+    await waitForRows(tester, 'All 0/1', 1);
+    expect(find.text('Rule (A)'), findsNothing);
+    await tester.tap(find.byTooltip('Edit'));
+    expect(calls.last.arguments, {'id': '-1'});
+    await tester.enterText(find.byType(TextField), 'group:A');
+    await waitForRows(tester, 'Clear 1/1', 1);
+    await tester.tap(find.byTooltip('More').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin'));
+    await tester.pumpAndSettle();
+    final change = calls.last.arguments['change'] as Map;
+    expect(change['action'], 'top');
+    expect(change['batch'], true);
+    expect(change['rows'].single['id'], id);
+    await tester.tap(find.text('Remove'));
+    expect(calls.last.arguments['change']['action'], 'delete');
+    expect(calls.last.arguments['change']['rows'].single['pattern'], 'a');
+    store = second;
+    unawaited(messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('reload')), (_) {}));
+    await waitForRows(tester, 'All 0/1', 1);
+    expect(find.text('Rule (A)'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('source filter handles typed, dynamic and built-in groups', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -173,21 +240,26 @@ void main() {
     expect(calls.last.arguments, {'item': 7});
   });
 
-  testWidgets('batch menu retains the selection revision it opened with', (tester) async {
+  testWidgets('batch actions apply to the visible revision and only send changed slots', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
+    Map data() => snapshot([
+      for (final name in ['A', 'B', 'C'])
+        {'name': name, 'author': '', 'id': name, 'origin': 'CI', 'groups': 'X', 'selected': false},
+    ]);
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
           'text': 0xff111111, 'secondary': 0xff444444, 'bottom': 0xffffffff,
-          'bottomText': 0xff111111, 'disabled': 0xff777777, 'elevation': 2,
-          'labels': {'inverse': '反选', 'main': '删除', 'more': '更多'},
+          'bottomText': 0xff111111, 'disabled': 0xff777777, 'elevation': 2, 'books': true,
+          'labels': {'inverse': '反选', 'main': '删除', 'more': '更多', 'delete': '移除', 'assign': '组',
+            'all': r'全选（%1$d/%2$d）', 'clearAll': r'取消全选（%1$d/%2$d）'},
           'menu': {23: '启用所选', 41: '停用所选'},
         };
       }
-      if (call.method == 'ready') return snapshot([]);
+      if (call.method == 'ready') return data();
       calls.add(call);
       return null;
     });
@@ -196,29 +268,35 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
     await tester.pumpAndSettle();
-    Future<void> bar(int revision, bool selected) async {
-      await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(MethodCall('bar', {
-          'revision': revision, 'all': selected, 'enabled': selected,
-          'count': selected ? '取消全选（2/2）' : '全选（0/2）',
-        })), null);
-      await tester.pumpAndSettle();
-    }
-    await bar(1, false);
     await tester.tap(find.text('删除'));
     expect(calls, isEmpty);
-    await tester.tap(find.text('全选（0/2）'));
-    expect(calls.single.arguments, {'revision': 1, 'action': 'all'});
-    await bar(2, true);
+    await tester.tap(find.text('全选（0/3）'));
+    await tester.pump();
+    expect(calls.single.arguments, {'revision': 5, 'checked': [0, 1, 2], 'unchecked': []});
     await tester.tap(find.text('反选'));
-    expect(calls.last.arguments, {'revision': 2, 'action': 'inverse'});
+    await tester.pump();
+    expect(calls.last.arguments, {'revision': 5, 'checked': [], 'unchecked': [0, 1, 2]});
+    await tester.tap(find.text('A'));
+    await tester.tap(find.text('C'));
+    await tester.pump();
+    expect(find.text('全选（2/3）'), findsOneWidget);
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('interval', 5)), null);
+    await tester.pump();
+    expect(calls.last.arguments, {'revision': 5, 'checked': [1], 'unchecked': []});
+    expect(find.text('取消全选（3/3）'), findsOneWidget);
+    await tester.tap(find.text('删除'));
+    expect(calls.last.arguments, {'revision': 5, 'action': 'main'});
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await bar(3, false);
+    final before = calls.length;
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(MethodCall('rows', {...data(), 'revision': 6})), null);
+    await tester.pump();
     await tester.tap(find.text('停用所选'));
     await tester.pumpAndSettle();
-    expect(calls.last.method, 'batch');
-    expect(calls.last.arguments, {'revision': 2, 'item': 41});
+    expect(calls, hasLength(before));
+    expect(find.text('全选（0/3）'), findsOneWidget);
   });
 
   for (final select in [true, false]) {
@@ -313,7 +391,7 @@ void main() {
     await tester.tap(find.text('同名').first);
     expect(calls.last.method, 'open');
     await tester.tap(find.text('同名').last);
-    expect(calls.last.arguments, {'ids': ['second'], 'checked': true});
+    expect(calls.last.arguments, {'revision': 5, 'checked': [1], 'unchecked': []});
     await tester.tap(find.text('Group').last);
     expect(calls.last.method, 'assign');
     expect(calls.last.arguments['id'], 'second');
@@ -412,7 +490,8 @@ void main() {
             channel.codec.encodeMethodCall(MethodCall(method, data)), (_) {});
           await tester.pump();
         }
-        await update('selected', ['b']);
+        await tester.tap(find.text('Same').last);
+        await tester.pump();
         expect(tester.widget<Checkbox>(find.byType(Checkbox).at(1)).value, true);
         await update('messages', {'a': ['校验中', true]});
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -463,7 +542,7 @@ void main() {
       if (toc) {
         expect(find.text('第一章'), findsOneWidget);
         await tester.tap(find.text('Same').last);
-        expect(calls.last.arguments, {'ids': ['9223372036854775807'], 'checked': true});
+        expect(calls.last.arguments, {'revision': 5, 'checked': [1], 'unchecked': []});
         for (final option in ['Top', 'Bottom', 'Delete']) {
           await tester.tap(find.byTooltip('More').first);
           await tester.pumpAndSettle();
@@ -477,7 +556,7 @@ void main() {
       final height = tester.getTopLeft(find.text('Rain')).dy - tester.getTopLeft(find.text('雪')).dy;
       expect(height, closeTo(52 + 1 / tester.view.devicePixelRatio, .01));
       await tester.tap(find.text('Rain'));
-      expect(calls.last.arguments, {'ids': ['Rain'], 'checked': false});
+      expect(calls.last.arguments, {'revision': 5, 'checked': [], 'unchecked': [1]});
       await tester.tap(find.byType(Switch).at(1));
       expect(calls.last.arguments, {'id': 'Rain', 'enabled': true});
       await tester.tap(find.byTooltip('Edit').first);
@@ -493,11 +572,11 @@ void main() {
       await tester.pump();
       await gesture.moveTo(tester.getCenter(find.byType(Checkbox).last));
       await tester.pump();
-      expect(calls.last.arguments, {'ids': ['Rain', 'Wind'], 'checked': true});
+      expect(calls.last.arguments, {'revision': 5, 'checked': [1, 2], 'unchecked': []});
       await gesture.moveTo(start);
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(calls.last.arguments, {'ids': ['Wind', 'Rain'], 'checked': false});
+      expect(calls.last.arguments, {'revision': 5, 'checked': [], 'unchecked': [2, 1]});
       tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 2);
       await tester.pumpAndSettle();
       expect(calls.last.method, 'move');

@@ -89,14 +89,6 @@ abstract class BookshelfManageHost :
         }
     }
 
-    override fun selectAll(selectAll: Boolean) {
-        adapter.selectBooks(selectAll)
-    }
-
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
     override fun onClickSelectBarMainAction() {
         selectGroup(groupRequestCode, 0)
     }
@@ -135,7 +127,7 @@ abstract class BookshelfManageHost :
         booksFlowJob?.cancel()
         if (loadedGroup != null && loadedGroup != id) {
             books = emptyList()
-            adapter.selectBooks(false)
+            adapter.clearSelection()
             upBookData()
         }
         loadedGroup = id

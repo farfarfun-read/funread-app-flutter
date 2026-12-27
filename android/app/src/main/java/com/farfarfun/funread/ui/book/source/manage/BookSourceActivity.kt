@@ -39,12 +39,6 @@ class BookSourceActivity : BookSourceHost() {
         panel?.refreshMessages()
     }
 
-    override fun selectAll(selectAll: Boolean) {
-        panel?.selectAll(selectAll)
-    }
-
-    override fun revertSelection() = selectAll(false)
-
     override fun checkSelectedInterval() {
         panel?.selectInterval()
     }

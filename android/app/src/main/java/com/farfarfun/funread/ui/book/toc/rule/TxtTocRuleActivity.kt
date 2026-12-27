@@ -16,5 +16,5 @@ class TxtTocRuleActivity : BaseActivity<ActivityTxtTocRuleBinding>() {
         }
     }
 
-    class Rules : StoredRulesPane(toc = true)
+    class Rules : StoredRulesPane("txtTocRules")
 }

@@ -43,13 +43,13 @@ class ReplaceEditActivity : BaseActivity<FlutterReplaceEditBinding>(), KeyboardT
 
         fun startIntent(
             context: Context,
-            id: Long = -1L,
+            id: Long? = null,
             pattern: String? = null,
             isRegex: Boolean = false,
             scope: String? = null
         ): Intent {
             val intent = Intent(context, ReplaceEditActivity::class.java)
-            if (id != -1L) intent.putExtra("id", id)
+            if (id != null) intent.putExtra("id", id)
             intent.putExtra("pattern", pattern)
             intent.putExtra("isRegex", isRegex)
             intent.putExtra("scope", scope)

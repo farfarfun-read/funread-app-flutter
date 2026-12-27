@@ -56,7 +56,7 @@ class BookGroupRows : RuleListPane<BookGroup>(picker = true) {
             "edit" -> host.edit(row)
             "enable" -> {
                 host.toggle(row, requireNotNull(call.argument<Boolean>("enabled")))
-                if (host.select) refresh(full = true)
+                if (host.select) refresh()
             }
         }
     }

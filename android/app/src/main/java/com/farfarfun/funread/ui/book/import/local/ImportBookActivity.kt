@@ -94,14 +94,6 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         viewModel.deleteDoc(files, adapter::removeSelection)
     }
 
-    override fun selectAll(selectAll: Boolean) {
-        adapter.selectAll(selectAll)
-    }
-
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
         val batch = adapter.selected.toHashSet()

@@ -108,6 +108,12 @@ impl Store {
     }
 
     pub(crate) fn home_sources(&self, page: &str, query: &str) -> Result<HomeSources> {
+        if matches!(page, "replace_rules" | "ungrouped") {
+            return Ok(HomeSources {
+                items: self.replacement_rows(query, page == "ungrouped")?,
+                groups: self.source_groups("replace_rules")?,
+            });
+        }
         let explore = match page {
             "explore" | "picker" => true,
             "rss" => false,
@@ -185,6 +191,17 @@ impl Store {
 
     pub(super) fn filtered_sources(&self, page: &str, input: &[u8]) -> Result<Vec<u8>> {
         let (query, shortcut): (String, i32) = serde_json::from_slice(input)?;
+        let (mut stmt, text) = self.source_statement(page, query, shortcut)?;
+        let params = params_from_iter(std::iter::repeat_n(text.as_str(), stmt.parameter_count()));
+        Self::read_rows(&mut stmt, params, false)
+    }
+
+    pub(super) fn source_statement(
+        &self,
+        page: &str,
+        query: String,
+        shortcut: i32,
+    ) -> Result<(rusqlite::CachedStatement<'_>, String)> {
         let (table, list) = match page {
             "book_sources" | "export" | "scope" => ("BookSource", 0),
             "rssSources" => ("RssSource", 1),
@@ -235,7 +252,7 @@ impl Store {
             .queries
             .get(&format!("{table}.{method}"))
             .ok_or("Invalid source list")?;
-        let mut stmt = self.db.prepare_cached(sql)?;
+        let stmt = self.db.prepare_cached(sql)?;
         let mut text = if filter == 7 {
             query
                 .strip_prefix("group:")
@@ -247,8 +264,7 @@ impl Store {
         if list == 2 && stmt.parameter_count() != 0 {
             text = format!("%{text}%");
         }
-        let params = params_from_iter(std::iter::repeat_n(text.as_str(), stmt.parameter_count()));
-        Self::read_rows(&mut stmt, params, false)
+        Ok((stmt, text))
     }
 
     pub(super) fn source_groups(&self, page: &str) -> Result<Vec<String>> {
@@ -392,6 +408,10 @@ mod tests {
         assert_eq!(count("replace_rules", "group:北", 0)?, 1);
         assert_eq!(count("replace_rules", "empty", 4)?, 1);
         assert!(count("book_sources", "A", 9).is_err());
+        let replacements = s.home_sources("replace_rules", "group:北")?;
+        assert_eq!(replacements.groups, ["东北"]);
+        assert_eq!(replacements.items[0]["name"], "R");
+        assert_eq!(s.home_sources("ungrouped", "none")?.items[0]["id"], 2);
         assert!(s.home_sources("picker", "B")?.items.is_empty());
         assert_eq!(
             s.home_sources("picker", "group:北:雪")?.items,

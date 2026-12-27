@@ -31,7 +31,7 @@ class TxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_toc_regex) {
         dismissAllowingStateLoss()
     }
 
-    class Rules : StoredRulesPane(toc = true, picker = true)
+    class Rules : StoredRulesPane("txtTocRules", picker = true)
 
     interface CallBack {
         fun onTocRegexDialogResult(tocRegex: String) {}

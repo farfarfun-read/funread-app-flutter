@@ -31,6 +31,9 @@ class _RuleListState extends State<RuleListScreen> {
   int _revision = 0;
   bool _reloading = false;
   bool _dirty = false;
+  bool get _replacements => _config?['stored'] == 'replace_rules';
+  final _keptRules = <String, Map>{};
+  String _query = '';
   String? _chosen;
   final _viewport = GlobalKey();
   late Map _snapshot;
@@ -46,6 +49,12 @@ class _RuleListState extends State<RuleListScreen> {
   @override
   void initState() {
     super.initState();
+    _search.addListener(() {
+      if (_replacements && _search.text != _query) {
+        _query = _search.text;
+        _reload();
+      }
+    });
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       if (call.method == 'hint') setState(() => _hint = call.arguments);
@@ -55,15 +64,12 @@ class _RuleListState extends State<RuleListScreen> {
       if (call.method == 'filter') _setQuery(call.arguments);
       if (call.method == 'groupButtons') setState(() => _groupButtons = List<bool>.from(call.arguments));
       if (call.method == 'reload') await _reload();
-      if (call.method == 'bar') setState(() => _selection = call.arguments);
       if (call.method == 'rows') _display(call.arguments);
-      if (call.method == 'selected') {
-        final selected = Set<String>.from(call.arguments);
-        setState(() {
-          for (final row in _rows) {
-            row['selected'] = selected.contains(row['id']);
-          }
-        });
+      if (call.method == 'interval' && _selection != null && call.arguments == _snapshot['revision']) {
+        final first = _rows.indexWhere((row) => row['selected']);
+        if (first < 0) return;
+        final last = _rows.lastIndexWhere((row) => row['selected']);
+        _select(_rows.getRange(first, last + 1), true);
       }
       if (call.method == 'messages') {
         final messages = call.arguments as Map;
@@ -88,7 +94,15 @@ class _RuleListState extends State<RuleListScreen> {
     _first = _last = -1;
     final ids = rows.map((row) => row['id']).toSet();
     _tiles.removeWhere((id, _) => !ids.contains(id));
-    setState(() => _rows = rows);
+    setState(() {
+      _rows = rows;
+      if (_config?['stored'] == null) {
+        for (final (slot, row) in rows.indexed) {
+          row['slot'] = slot;
+        }
+        if (_config?['menu'] != null) _selectionChanged();
+      }
+    });
   }
 
   Future<void> _load() async {
@@ -134,19 +148,32 @@ class _RuleListState extends State<RuleListScreen> {
         _dirty = false;
         final config = _config!;
         final store = await _channel.invokeMethod<int>('store');
-        final rows = await compute(storedRows, (store!, config['stored'] as String));
-        if (!mounted || _dirty) continue;
         final picker = config['picker'] == true;
-        final selected = {for (final row in _rows) if (row['selected']) row['id']};
-        if (picker && _chosen == null && config['hasRegex'] == true) {
-          _chosen = rows.where((row) => row['rule'] == config['regex']).lastOrNull?['id'];
-        }
-        for (final row in rows) {
-          row['selected'] = picker ? row['id'] == _chosen : selected.contains(row['id']);
+        final List<Map> rows;
+        if (_replacements) {
+          final table = _query == config['labels']['noGroup'] ? 'ungrouped' : 'replace_rules';
+          final result = await compute(homeSources, (store!, table, _query));
+          if (!mounted || _dirty) continue;
+          _groups = List<String>.from(result['groups']);
+          rows = [for (final base in result['items']) _replacementRow(base)];
+          if (_query.isEmpty) {
+            final ids = rows.map((row) => row['id']).toSet();
+            _keptRules.removeWhere((id, _) => !ids.contains(id));
+          }
+        } else {
+          rows = await compute(storedRows, (store!, config['stored'] as String));
+          if (!mounted || _dirty) continue;
+          final selected = {for (final row in _rows) if (row['selected']) row['id']};
+          if (picker && _chosen == null && config['hasRegex'] == true) {
+            _chosen = rows.where((row) => row['rule'] == config['regex']).lastOrNull?['id'];
+          }
+          for (final row in rows) {
+            row['selected'] = picker ? row['id'] == _chosen : selected.contains(row['id']);
+          }
         }
         _error = null;
         _display({'rows': rows, 'revision': ++_revision, 'direction': 0, 'books': false,
-          'filtered': false, 'picker': picker});
+          'filtered': _replacements, 'picker': picker});
         _selectionChanged();
       }
     } on Exception catch (e) {
@@ -156,12 +183,36 @@ class _RuleListState extends State<RuleListScreen> {
     }
   }
 
+  Map _replacementRow(Map base) {
+    final id = base['id'].toString();
+    final group = base['group'] as String?;
+    final selected = _keptRules[id];
+    final matches = selected != null && const [
+      'name', 'pattern', 'replacement', 'scope', 'excludeScope', 'scopeTitle',
+      'scopeContent', 'isRegex', 'timeoutMillisecond',
+    ].every((key) => (selected[key] ?? '') == (base[key] ?? ''));
+    return {
+      'id': id, 'order': base['order'], 'base': base, 'selected': matches,
+      'enabled': base['isEnabled'], 'manual': true, 'compact': true,
+      'name': group == null || group.trim().isEmpty ? base['name'] : "${base['name']} ($group)",
+    };
+  }
+
   void _selectionChanged() {
     final config = _config!;
     final selected = _rows.where((row) => row['selected'] == true);
     if (config['picker'] == true) {
       _send('chosen', {'name': selected.firstOrNull?['name']});
       return;
+    }
+    if (_replacements) {
+      for (final row in _rows) {
+        if (row['selected']) {
+          _keptRules[row['id']] = row['base'];
+        } else {
+          _keptRules.remove(row['id']);
+        }
+      }
     }
     final count = selected.length;
     final all = count > 0 && count == _rows.length;
@@ -173,22 +224,30 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   void _batch(int revision, {String? action, int? item}) {
-    if (_config!['stored'] == null) {
-      _send('batch', {'revision': revision, 'action': ?action, 'item': ?item});
-      return;
-    }
     if (_selection?['revision'] != revision) return;
     if (action == 'all' || action == 'inverse') {
-      setState(() {
-        for (final row in _rows) {
-          row['selected'] = action == 'all' ? !_selection!['all'] : !row['selected'];
-        }
-        _selectionChanged();
-      });
+      _select(_rows, action == 'all' ? !_selection!['all'] : null,
+        clear: action == 'all' && _selection!['all'] && _config!['books'] == true);
+      return;
+    }
+    if (_config!['stored'] == null) {
+      _send('batch', {'revision': _snapshot['revision'], 'action': ?action, 'item': ?item});
       return;
     }
     final rows = _rows.where((row) => row['selected'] == true).toList();
     if (rows.isEmpty) return;
+    if (_replacements) {
+      final bases = [for (final row in rows) row['base']];
+      if (item == 2) {
+        _send('export', {'rows': bases});
+      } else {
+        _send('change', {'change': {
+          'action': switch (item) {3 => 'top', 4 => 'bottom', null => 'delete', _ => 'enable'},
+          'rows': bases, 'batch': true, if (item == 0 || item == 1) 'enabled': item == 0,
+        }});
+      }
+      return;
+    }
     if (item == 2) {
       _send('export', {'data': exportRules(rows, _config!['toc'])});
       return;
@@ -204,7 +263,25 @@ class _RuleListState extends State<RuleListScreen> {
 
   Future<void> _send(String method, Map data) async {
     try {
-      if (_config?['stored'] != null) {
+      if (_replacements) {
+        if (method == 'move') {
+          final orders = data['orders'] as Map;
+          data = {'change': {
+            'action': 'move', 'renumber': data['renumber'],
+            'rows': [for (final row in _rows) if (orders.containsKey(row['id']))
+              [row['base']['id'], row['order'], orders[row['id']]]],
+          }};
+          method = 'change';
+        } else if (const {'top', 'bottom', 'enable', 'delete'}.contains(method)) {
+          final row = _rows.where((row) => row['id'] == data['id']).firstOrNull;
+          if (row == null) return;
+          data = {
+            if (method == 'delete') 'name': row['base']['name'],
+            'change': {'action': method, 'rows': [row['base']], if (method == 'enable') 'enabled': data['enabled']},
+          };
+          method = 'change';
+        }
+      } else if (_config?['stored'] != null) {
         if (method == 'choose') {
           _chosen = data['id'];
           setState(() {
@@ -262,17 +339,23 @@ class _RuleListState extends State<RuleListScreen> {
     }
   }
 
-  void _select(Iterable<Map> rows, bool checked) {
-    if (_config!['stored'] != null) {
-      setState(() {
-        for (final row in rows) {
-          row['selected'] = checked;
-        }
-        _selectionChanged();
+  void _select(Iterable<Map> rows, bool? checked, {bool clear = false}) {
+    final added = <int>[], removed = <int>[];
+    setState(() {
+      for (final row in rows) {
+        final next = checked ?? !row['selected'];
+        if (row['selected'] == next) continue;
+        row['selected'] = next;
+        if (row['slot'] != null) (next ? added : removed).add(row['slot']);
+      }
+      if (_config!['menu'] != null) _selectionChanged();
+    });
+    if (_config!['stored'] == null) {
+      _send('select', {
+        'revision': _snapshot['revision'], if (clear) 'clear': true,
+        'checked': Int32List.fromList(added), 'unchecked': Int32List.fromList(removed),
       });
-      return;
     }
-    _send('select', {'ids': rows.map((row) => row['id']).toList(), 'checked': checked});
   }
 
   // ToggleAndReverse restores the first row's old value when sliding back.
@@ -496,12 +579,20 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   Widget _searchHeader(Map config) {
-    void filter(String value) => _send('filter', {'query': value});
+    void filter(String value) {
+      if (!_replacements) _send('filter', {'query': value});
+    }
     void apply(String value) {
       _setQuery(value);
       filter(value);
     }
-    void action(int item) => _send('ruleAction', {'item': item});
+    void action(int item) {
+      if (_replacements && item == 7) {
+        apply(config['labels']['noGroup']);
+      } else {
+        _send('ruleAction', {'item': item});
+      }
+    }
     return AppBar(
       automaticallyImplyLeading: false, titleSpacing: 0,
       leading: BackButton(onPressed: () => _send('back', {})),

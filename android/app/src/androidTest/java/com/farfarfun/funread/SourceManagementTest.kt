@@ -7,7 +7,6 @@ import com.farfarfun.funread.api.SourceValidation
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.api.saveValidation
 import kotlinx.coroutines.runBlocking
-import com.farfarfun.funread.api.exportReplacementRules
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.api.GroupList
 import com.farfarfun.funread.api.changeGroup
@@ -134,8 +133,8 @@ class SourceManagementTest {
             saveReplacementRule(initial, edited)
             val saved = replacementRule(key)
             check(saved.order == -222 && !saved.isEnabled && saved.group == "$group-renamed")
-            check(exportReplacementRules(listOf(saved)).decodeToString() == GSON.toJson(listOf(saved)))
-            check(runCatching { exportReplacementRules(listOf(initial)) }.isFailure)
+            check(appDb.exportReplacements(listOf(saved)).decodeToString() == GSON.toJson(listOf(saved)))
+            check(runCatching { appDb.exportReplacements(listOf(initial)) }.isFailure)
             check(saved.name == "Edited" && saved.scope == null && saved.excludeScope == null)
             check(runCatching { saveReplacementRule(initial, edited.copy(name = "Stale")) }.isFailure)
             check(runCatching { saveReplacementRule(saved, saved.copy(pattern = "[")) }.isFailure)

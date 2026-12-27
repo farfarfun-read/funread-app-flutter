@@ -17,10 +17,6 @@ internal fun rssSourceRows(query: String, shortcut: Int) = appDb.observe("rssSou
     appDb.sources("rssSources", query, shortcut, Row::readRssSource)
 }
 
-internal fun replaceRuleRows(query: String, shortcut: Int) = appDb.observe("replace_rules") {
-    appDb.sources("replace_rules", query, shortcut, Row::readReplaceRule)
-}
-
 internal class SourceRows(val sources: List<BookSourcePart>, val hosts: Map<String, String>)
 
 internal fun sortedBookSourceRows(

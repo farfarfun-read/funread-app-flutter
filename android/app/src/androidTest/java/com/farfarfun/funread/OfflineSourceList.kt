@@ -82,11 +82,11 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             count(0)
             expectVisible("CI-Shelf-1", "Snow 2", "Source 3")
             capture("shelfManage")
-            scenario.onActivity { it.selectAll(true) }
+            clickLabel(context.getString(R.string.select_all_count, 0, 3))
             count(3)
             filter("Snow 2")
             count(1, 1)
-            scenario.onActivity { it.revertSelection() }
+            clickLabel(context.getString(R.string.revert_selection))
             count(0, 1)
             filter("CI-Shelf")
             count(2)
@@ -134,7 +134,10 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             fun saved() = books.map { dao.getBook(it.bookUrl)?.group }
             while (saved() != expected && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
             assertEquals(expected, saved())
-            scenario.onActivity { it.selectAll(false) }
+            count(2)
+            clickLabel(context.getString(R.string.select_all_count, 2, 3))
+            count(3)
+            clickLabel(context.getString(R.string.select_cancel_count, 3, 3))
             count(0)
         }
     } finally {
@@ -353,7 +356,7 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 activity.onMenuItemClick(menu.add(0, R.id.menu_check_selected_interval, 0, ""))
             }
             expectVisible(context.getString(R.string.select_cancel_count, 3, 3))
-            scenario.onActivity { it.revertSelection() }
+            clickLabel(context.getString(R.string.revert_selection))
             expectVisible(context.getString(R.string.select_all_count, 0, 3))
             scenario.onActivity { activity ->
                 val menu = PopupMenu(activity, activity.window.decorView).menu
@@ -699,10 +702,8 @@ internal fun rssListFixture(capture: (String) -> Unit) {
             clickLabel("CI RSS B (南)")
             expectVisible(context.getString(R.string.select_all_count, 1, 2))
             capture("rssList")
-            scenario.onActivity { activity ->
-                val menu = PopupMenu(activity, activity.window.decorView).menu
-                activity.onMenuItemClick(menu.add(0, R.id.menu_enable_selection, 0, ""))
-            }
+            clickLabel(context.getString(R.string.more_menu), last = true)
+            clickLabel(context.getString(R.string.enable_selection))
             val deadline = SystemClock.elapsedRealtime() + 8000
             while (dao.getByKey(second.sourceUrl)?.enabled == false &&
                 SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)
@@ -737,15 +738,13 @@ internal fun replaceListFixture(capture: (String) -> Unit) {
             clickLabel("CI Rule (B)")
             expectVisible(context.getString(R.string.select_all_count, 1, 2))
             capture("replaceList")
-            scenario.onActivity { it.onClickSelectBarMainAction() }
+            clickLabel(context.getString(R.string.delete), last = true)
             expectVisible(context.getString(R.string.sure_del))
             clickLabel(context.getString(R.string.no), ignoreCase = true)
             expectVisible("CI Rule (B)", context.getString(R.string.select_all_count, 1, 2))
             check(dao.findById(second.id) != null)
-            scenario.onActivity { activity ->
-                val menu = PopupMenu(activity, activity.window.decorView).menu
-                activity.onMenuItemClick(menu.add(0, R.id.menu_enable_selection, 0, ""))
-            }
+            clickLabel(context.getString(R.string.more_menu), last = true)
+            clickLabel(context.getString(R.string.enable_selection))
             val deadline = SystemClock.elapsedRealtime() + 8000
             while (dao.findById(second.id)?.isEnabled == false &&
                 SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(80)

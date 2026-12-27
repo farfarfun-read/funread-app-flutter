@@ -103,14 +103,6 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         return super.onCompatOptionsItemSelected(item)
     }
 
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
-    override fun selectAll(selectAll: Boolean) {
-        adapter.selectAll(selectAll)
-    }
-
     @SuppressLint("NotifyDataSetChanged")
     override fun onClickSelectBarMainAction() {
         val batch = adapter.selected.toHashSet()

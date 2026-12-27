@@ -5,7 +5,6 @@ import android.content.Context
 import android.icu.text.Collator
 import com.farfarfun.funread.data.dao.*
 import android.icu.util.ULocale
-import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.model.NativeCore
 import com.google.gson.GsonBuilder
@@ -151,7 +150,7 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun exportRss(rows: List<RssSource>) =
         decodeRows(changeRules("exportRss", false, rows), Row::readRssSource)
 
-    internal fun exportReplacements(rows: List<ReplaceRule>) = transaction {
+    internal fun exportReplacements(rows: List<*>) = transaction {
         request("rules", "exportReplacements", arrayOf(rows))
     }
 

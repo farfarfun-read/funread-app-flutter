@@ -73,15 +73,8 @@ class BookAdapter : RuleListPane<Book>(batchMenu = R.menu.bookshelf_menage_sel,
     fun setDrag(enabled: Boolean) { manual = enabled }
     fun getItems() = rows
     fun setItems(books: List<Book>) = display(books)
-    fun redraw() = refresh(full = true)
+    fun redraw() = refresh()
     fun checkSelectedInterval() = selectInterval()
-    fun revertSelection() = selectAll(false)
-    fun selectBooks(all: Boolean) {
-        if (all) selectAll(true) else {
-            selected.clear()
-            refresh()
-        }
-    }
 
     override fun reorder(changes: Map<Book, Int>) {
         host.reorder(changes.mapKeys { it.key.bookUrl })

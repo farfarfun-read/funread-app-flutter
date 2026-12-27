@@ -21,7 +21,7 @@ abstract class RuleListPane<T>(
     protected open val bookOrder = false
     protected open val renumber: ((Map<T, Int>) -> Unit)? = null
     private var listRevision = 0L
-    protected val selected = mutableSetOf<String>()
+    private val selected = mutableMapOf<String, T>()
     private val initialRows = CompletableDeferred<Unit>()
     protected var ready = false
         private set
@@ -35,8 +35,6 @@ abstract class RuleListPane<T>(
 
     override fun getRenderMode() = RenderMode.surface
     override fun shouldAttachEngineToActivity() = !picker
-    private var revision = 0L
-    private val previousSelections = mutableMapOf<String, T>()
     private fun inflateActions(id: Int) =
         PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(id) }.menu
 
@@ -91,7 +89,8 @@ abstract class RuleListPane<T>(
     override val labels = mapOf(
         "inverse" to R.string.revert_selection, "main" to R.string.delete,
         "enable" to R.string.enable, "edit" to R.string.edit, "more" to R.string.more_menu,
-        "top" to R.string.to_top, "bottom" to R.string.to_bottom
+        "top" to R.string.to_top, "bottom" to R.string.to_bottom,
+        "all" to R.string.select_all_count, "clearAll" to R.string.select_cancel_count
     ) + if (searchHint == 0) emptyMap() else mapOf("clear" to R.string.clear, "group" to R.string.group)
 
     protected fun batchSettings(): Map<String, Any> = with(requireContext()) {
@@ -121,65 +120,36 @@ abstract class RuleListPane<T>(
     fun display(rules: List<T>, sameEntry: ((T, T) -> Boolean)? = null) {
         if (sameEntry != null) {
             // A filter can hide checked rows temporarily. Drop removed ids only for a complete list.
-            if (query.isEmpty()) selected.retainAll(rules.mapTo(hashSetOf(), ::id))
-            previousSelections.keys.retainAll(selected)
-            for (row in rows) if (id(row) in selected) previousSelections[id(row)] = row
+            if (query.isEmpty()) selected.keys.retainAll(rules.mapTo(hashSetOf(), ::id))
             for (row in rules) {
                 val key = id(row)
-                val before = previousSelections.remove(key) ?: continue
-                if (!sameEntry(before, row)) selected.remove(key)
+                val previous = selected[key] ?: continue
+                if (sameEntry(previous, row)) selected[key] = row else selected.remove(key)
             }
         }
         rows = rules
         initialRows.complete(Unit)
-        refresh(full = true)
+        refresh()
     }
+
+    fun clearSelection() = selected.clear()
 
     fun selectInterval() {
-        val first = rows.indexOfFirst { id(it) in selected }
-        if (first < 0) return
-        val last = rows.indexOfLast { id(it) in selected }
-        for (i in first..last) selected.add(id(rows[i]))
-        refresh()
+        if (ready) channel.invokeMethod("interval", listRevision)
     }
 
-    fun selectAll(all: Boolean) {
-        for (row in rows) {
-            val key = id(row)
-            if (all || !selected.remove(key)) selected.add(key)
-        }
-        refresh()
-    }
-
-    protected fun refresh(full: Boolean = false) {
-        val checked = selection
-        revision++
-        if (full) listRevision++
-        if (!ready) return
-        if (batchMenu != 0) sendBar(checked.size)
-        if (full) channel.invokeMethod("rows", snapshot())
-        else channel.invokeMethod("selected", checked.map(::id))
-    }
-
-    private fun sendBar(count: Int) {
-        val all = count > 0 && count == rows.size
-        val label = if (all) R.string.select_cancel_count else R.string.select_all_count
-        channel.invokeMethod("bar", mapOf(
-            "revision" to revision, "enabled" to (count > 0), "all" to all,
-            "count" to getString(label, count, rows.size)
-        ))
+    protected fun refresh() {
+        listRevision++
+        if (ready) channel.invokeMethod("rows", snapshot())
     }
 
     private fun batch(call: MethodCall) {
-        if (batchMenu == 0 || call.argument<Number>("revision")?.toLong() != revision) return
+        if (batchMenu == 0 || call.argument<Number>("revision")?.toLong() != listRevision) return
+        if (selection.isEmpty()) return
         val host = requireActivity() as SelectionActions
-        val count = selection.size
         when (call.argument<String>("action")) {
-            "all" -> host.selectAll(count != rows.size)
-            "inverse" -> if (count > 0) host.revertSelection()
-            "main" -> if (count > 0) host.onClickSelectBarMainAction()
+            "main" -> host.onClickSelectBarMainAction()
             null -> {
-                if (count == 0) return
                 val item = menu.findItem(requireNotNull(call.argument<Int>("item"))) ?: return
                 if (item.isVisible && item.isEnabled) {
                     (host as PopupMenu.OnMenuItemClickListener).onMenuItemClick(item)
@@ -209,7 +179,6 @@ abstract class RuleListPane<T>(
                     channel.invokeMethod("groups", groupNames)
                     channel.invokeMethod("filter", query)
                 }
-                if (batchMenu != 0) sendBar(selection.size)
                 return snapshot()
             }
             "filter" -> if (searchHint != 0) {
@@ -227,11 +196,16 @@ abstract class RuleListPane<T>(
             "move" -> move(call)
             "batch" -> batch(call)
             "select" -> {
-                val ids = requireNotNull(call.argument<List<String>>("ids")).toSet()
-                if (call.argument<Boolean>("checked") == true) {
-                    for (row in rows) if (id(row) in ids) selected.add(id(row))
-                } else selected.removeAll(ids)
-                refresh()
+                if (call.argument<Number>("revision")?.toLong() != listRevision) return null
+                if (call.argument<Boolean>("clear") == true) selected.clear()
+                for (index in requireNotNull(call.argument<IntArray>("checked"))) {
+                    val row = rows.getOrNull(index) ?: continue
+                    selected[id(row)] = row
+                }
+                for (index in requireNotNull(call.argument<IntArray>("unchecked"))) {
+                    val row = rows.getOrNull(index) ?: continue
+                    selected.remove(id(row))
+                }
             }
             else -> {
                 val key = call.argument<String>("id")

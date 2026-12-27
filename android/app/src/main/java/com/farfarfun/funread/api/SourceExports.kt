@@ -8,7 +8,6 @@ import com.google.gson.stream.JsonWriter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.toBookSource
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.writeToOutputStream
@@ -44,9 +43,6 @@ internal fun exportRssSources(directory: File, selection: List<RssSource>): File
     file.outputStream().buffered().use { GSON.writeToOutputStream(it, current) }
     return file
 }
-
-internal fun exportReplacementRules(selection: List<ReplaceRule>): ByteArray =
-    appDb.exportReplacements(selection)
 
 internal fun exportShelf(directory: File, books: List<Book>?): File {
     if (books == null) throw NoStackTraceException("书籍不能为空")
