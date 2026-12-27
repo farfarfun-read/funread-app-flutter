@@ -94,6 +94,36 @@ impl Store {
                 self.remove_sources(&serde_json::to_vec(&(books, &urls))?)?;
                 urls.len()
             }
+            "editSpeech" => {
+                let (id, revision, draft, now): (i64, i64, Value, i64) =
+                    serde_json::from_slice(input)?;
+                let name = draft["name"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or("需要引擎名称")?;
+                let url = draft["url"]
+                    .as_str()
+                    .filter(|s| s.starts_with("https://"))
+                    .ok_or("语音服务需要 HTTPS 地址")?;
+                let count=self.db.execute("UPDATE httpTTS SET name=?,url=?,contentType=?,header=?,jsLib=?,lastUpdateTime=? WHERE id=? AND lastUpdateTime=?",
+                    params![name,url,draft["contentType"].as_str(),draft["header"].as_str(),draft["jsLib"].as_str(),now,id,revision])?;
+                if count != 1 {
+                    return Err("语音服务已变更".into());
+                }
+                count
+            }
+            "deleteSpeech" => {
+                let (id, revision): (i64, i64) = serde_json::from_slice(input)?;
+                let count = self.db.execute(
+                    "DELETE FROM httpTTS WHERE id=? AND lastUpdateTime=?",
+                    (id, revision),
+                )?;
+                if count != 1 {
+                    return Err("语音服务已变更".into());
+                }
+                count
+            }
             "importRules" => {
                 let (kind, rows, time): (String, Vec<Value>, i64) = serde_json::from_slice(input)?;
                 if rows.is_empty() || rows.len() > 5000 {

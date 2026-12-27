@@ -459,6 +459,20 @@ void main() {
     );
   });
 
+  test('speech resumes at a complete character and rejects stale engine edits', () async {
+    expect(narrationSegments('😀雪\n雪\n雪', 1), [(0, '😀雪'), (4, '雪'), (6, '雪')]);
+    final db = await open(await root());
+    const config = {'name': '测试', 'url': 'https://example.org/{{speakText}}'};
+    await db.saveSpeech(null, config);
+    final before = (await db.speechEngines()).single;
+    await db.saveSpeech(before, {...config, 'name': '新名称'});
+    await expectLater(db.deleteSpeech(before), throwsFormatException);
+    final updated = (await db.speechEngines()).single;
+    expect(updated['name'], '新名称');
+    await db.deleteSpeech(updated);
+    expect(await db.speechEngines(), isEmpty);
+  });
+
   test('manga keeps nonadjacent repeats and audio stops at the last chapter', () {
     expect(mangaChapter(['a', 'a', 'b', 'a'], false, false, 99), [
       1,

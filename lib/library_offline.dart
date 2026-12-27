@@ -382,7 +382,7 @@ Future<void> cleanMedia(Library db) async {
   final root = Directory('${db.directoryPath}/media');
   if (!await root.exists()) return;
   final folders = await root.list(followLinks: false).where((dir) => dir is Directory).toList();
-  final live = {..._staging,for (final row in await db.liveMedia()) jsonDecode(row)[0]};
+  final live = {..._staging, for (final row in await db.liveMedia()) jsonDecode(row)[0]};
   for (final dir in folders) {
     final id = dir.uri.pathSegments.where((v) => v.isNotEmpty).last;
     if (_folderName.hasMatch(id) && !live.contains(id) && !_staging.contains(id) && await dir.exists()) {

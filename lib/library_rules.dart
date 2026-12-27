@@ -15,13 +15,17 @@ class LibraryRules extends StatefulWidget {
 }
 
 class _LibraryRulesState extends State<LibraryRules> {
-  static const _tabs = ['替换规则', 'TXT 目录', '词典', '辅助按键'];
+  static const _tabs = ['替换规则', 'TXT 目录', '词典', '辅助按键', '在线朗读'];
   static const _tables = ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists'];
   Library get db => widget.library;
   int _tab = 0;
   late Future<List<Map>> _rows = _load();
 
-  Future<List<Map>> _load() async => _tab == 0 ? (await db.replacements()).cast<Map>() : db.rules(_tables[_tab]);
+  Future<List<Map>> _load() async => _tab == 4
+      ? db.speechEngines()
+      : _tab == 0
+      ? (await db.replacements()).cast<Map>()
+      : db.rules(_tables[_tab]);
 
   void _message(Object text) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$text')));
@@ -101,11 +105,28 @@ class _LibraryRulesState extends State<LibraryRules> {
     }
     final tab = _tab;
     final draft = await _form(_tabs[tab], row, switch (tab) {
+      4 => {
+        'name': '名称',
+        'url': 'HTTPS 语音地址，使用 {{speakText}} 和 {{speakSpeed}}',
+        'contentType': '音频类型',
+        'header': '请求头 JSON',
+        'jsLib': '脚本库',
+      },
       1 => {'name': '名称', 'rule': '章节标题正则表达式', 'example': '示例'},
       2 => {'name': '名称', 'urlRule': '查询地址，使用 {{key}} 作为查词占位符', 'showRule': '显示规则'},
       _ => {'key': '按键文字', 'value': '插入内容'},
     });
     if (draft == null) return;
+    if (tab == 4) {
+      if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map)
+        throw const FormatException('请求头必须为 JSON 对象');
+      await db.saveSpeech(row, {
+        ...draft,
+        'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
+        'header': draft['header'].isEmpty ? null : draft['header'],
+      });
+      return;
+    }
     if (tab == 3) {
       if (draft['key'].trim().isEmpty) throw const FormatException('请填写按键文字');
       await db.editKey({'action': 'save', 'index': ?index, ...draft});
@@ -159,6 +180,8 @@ class _LibraryRulesState extends State<LibraryRules> {
           final bool? enabled = method == 'delete' ? null : row![tab == 0 ? 'isEnabled' : 'enabled'] != true;
           if (tab == 0) {
             await db.changeReplacements([row!], enabled);
+          } else if (tab == 4) {
+            await db.deleteSpeech(row!);
           } else if (tab == 3) {
             await db.editKey({'action': 'delete', 'index': index});
           } else {
@@ -217,7 +240,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                   itemBuilder: (context, i) {
                     final row = rows[i];
                     return ListTile(
-                      leading: _tab == 3
+                      leading: _tab >= 3
                           ? null
                           : Switch(
                               value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
@@ -225,7 +248,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                             ),
                       title: Text(row['name'] ?? row['key']),
                       subtitle: Text(
-                        row[const ['pattern', 'rule', 'urlRule', 'value'][_tab]],
+                        row[const ['pattern', 'rule', 'urlRule', 'value', 'url'][_tab]],
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),

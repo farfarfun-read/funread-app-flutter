@@ -113,6 +113,10 @@ class Library {
     [_sourceSnapshot(rss, row)],
     top,
   ]);
+  Future<void> saveSpeech(Map? old, Map draft) => old == null
+      ? importRules('httpTts', [draft]).then<void>((_) {})
+      : _call('editSpeech', [old['id'], old['lastUpdateTime'], draft, DateTime.now().microsecondsSinceEpoch]);
+  Future<void> deleteSpeech(Map row) => _call('deleteSpeech', [row['id'], row['lastUpdateTime']]);
   Future<List<Map>> speechEngines() => _read('speechEngines');
 
   Future<int> importRules(String kind, List<Map> rows) async => await _call('importRules', [

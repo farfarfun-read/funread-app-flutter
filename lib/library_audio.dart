@@ -32,12 +32,75 @@ Future<_Player> _audio() async {
   }
 }
 
-Future<void> pauseAudio() async {
-  final current = _service;
-  if (current != null) await (await current).pause();
+class Narration {
+  Narration({required this.pause, required this.play, required this.stop, required this.skip});
+  final VoidCallback pause, play, stop;
+  final ValueChanged<int> skip;
+  _Player? _owner;
+  bool _closed = false;
+  bool playing = false;
+  StreamSubscription<void>? _noisy;
+  StreamSubscription<AudioInterruptionEvent>? _focus;
+  AudioSession? _session;
+  Future<void> start() async {
+    final owner = await _audio();
+    if (_closed) return;
+    await owner.stop();
+    if (_closed) return;
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.speech());
+    if (_closed) return;
+    _session = session;
+    _noisy = session.becomingNoisyEventStream.listen((_) {
+      if (playing) pause();
+    });
+    _focus = session.interruptionEventStream.listen((event) {
+      if (event.begin && playing) pause();
+    });
+    _owner = owner;
+    owner.narration = this;
+  }
+
+  Future<void> resume() async {
+    if (_owner == null) await start();
+    if (_closed) return;
+    if (!await _session!.setActive(true)) throw const FormatException('暂时无法获取音频焦点');
+    if (_closed) {
+      await _session!.setActive(false);
+      return;
+    }
+    playing = true;
+    _owner?._notify();
+  }
+
+  void chapter(Map book, Map chapter) {
+    _owner?.mediaItem.add(
+      MediaItem(id: chapter['url'], title: chapter['title'], album: book['name'], artist: book['author']),
+    );
+  }
+
+  void suspend() {
+    playing = false;
+    _owner?._notify();
+    _session?.setActive(false);
+  }
+
+  void close() {
+    _closed = true;
+    _noisy?.cancel();
+    _focus?.cancel();
+    final owner = _owner;
+    _owner = null;
+    if (owner == null || owner.narration != this) return;
+    owner.narration = null;
+    _session?.setActive(false);
+    owner.mediaItem.add(null);
+    owner.playbackState.add(PlaybackState(processingState: AudioProcessingState.idle, playing: false));
+  }
 }
 
 class _Player extends BaseAudioHandler {
+  Narration? narration;
   final player = AudioPlayer();
   final changes = ValueNotifier<int>(0);
   final _random = Random();
@@ -87,6 +150,23 @@ class _Player extends BaseAudioHandler {
   }
 
   void _notify() {
+    final speech = narration;
+    if (speech != null) {
+      playbackState.add(
+        PlaybackState(
+          controls: [
+            MediaControl.skipToPrevious,
+            speech.playing ? MediaControl.pause : MediaControl.play,
+            MediaControl.skipToNext,
+            MediaControl.stop,
+          ],
+          androidCompactActionIndices: const [0, 1, 2],
+          playing: speech.playing,
+          processingState: AudioProcessingState.ready,
+        ),
+      );
+      return;
+    }
     final state = loading
         ? AudioProcessingState.loading
         : switch (player.processingState) {
@@ -117,6 +197,7 @@ class _Player extends BaseAudioHandler {
   }
 
   Future<void> open(Library db, String url, int? requested, int? position) async {
+    narration?.stop();
     if (_ready && _db == db && book!['bookUrl'] == url && requested == null) return;
     await stop();
     final generation = ++_generation;
@@ -203,6 +284,10 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
+    if (narration != null) {
+      narration!.play();
+      return;
+    }
     if (!_ready) return;
     if (player.processingState == ProcessingState.completed) await seek(Duration.zero);
     final generation = _generation;
@@ -218,6 +303,10 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> pause() async {
+    if (narration != null) {
+      narration!.pause();
+      return;
+    }
     await player.pause();
     _save();
     await _writing;
@@ -235,9 +324,23 @@ class _Player extends BaseAudioHandler {
   }
 
   @override
-  Future<void> skipToNext() => select(index + 1);
+  Future<void> skipToNext() async {
+    if (narration != null) {
+      narration!.skip(1);
+    } else {
+      await select(index + 1);
+    }
+  }
+
   @override
-  Future<void> skipToPrevious() => select(index - 1);
+  Future<void> skipToPrevious() async {
+    if (narration != null) {
+      narration!.skip(-1);
+    } else {
+      await select(index - 1);
+    }
+  }
+
   @override
   Future<void> setSpeed(double speed) async {
     await player.setSpeed(speed.clamp(.5, 3).toDouble());
@@ -260,6 +363,7 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    narration?.stop();
     _generation++;
     _save();
     sleep(0);

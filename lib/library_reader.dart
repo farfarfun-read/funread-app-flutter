@@ -14,6 +14,17 @@ import 'library_contents.dart';
 import 'source_reader.dart';
 import 'library_offline.dart';
 
+Iterable<(int, String)> narrationSegments(String text, int position) sync* {
+  var cursor = position.clamp(0, text.length);
+  if (cursor > 0 && cursor < text.length && text.codeUnitAt(cursor) & 0xfc00 == 0xdc00) cursor--;
+  for (final part in utterances(text.substring(cursor))) {
+    final start = text.indexOf(part, cursor);
+    if (start < 0) throw const FormatException('朗读位置已变更');
+    cursor = start + part.length;
+    yield (start, part);
+  }
+}
+
 class _VoiceClip extends StreamAudioSource {
   _VoiceClip(this.data, this.mime);
   final Uint8List data;
@@ -115,6 +126,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map? _engine;
   FlutterTts? _tts;
   int _speech = 0;
+  Narration? _narration;
+  Timer? _sleep;
   bool _speaking = false;
   double _rate = .5;
   bool _active = true;
@@ -144,10 +157,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (_active) {
       _start();
     } else {
-      if (_speaking) {
-        _endSpeech();
-        setState(() {});
-      }
       _stop();
     }
   }
@@ -258,7 +267,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _load(int index, {int position = 0, bool last = false, bool speaking = false}) async {
-    if (!speaking && _speaking) _endSpeech();
+    if (!speaking && _narration != null) _endSpeech();
     if (index < 0 || index >= _chapters.length) {
       _message(index < 0 ? '已经是第一章' : '已经是最后一章');
       return;
@@ -299,6 +308,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _endSpeech() {
+    _sleep?.cancel();
+    _sleep = null;
+    _narration?.close();
+    _narration = null;
+    _pauseVoice();
+  }
+
+  void _pauseVoice() {
     _speech++;
     _speaking = false;
     _cancelVoice?.call();
@@ -312,6 +329,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _chooseEngine() async {
     try {
+      final tts = _tts ??= FlutterTts();
+      final voices = <Map>[];
+      try {
+        final available = await tts.getVoices;
+        if (available is List)
+          voices.addAll(available.whereType<Map>().where((v) => v['name'] is String && v['locale'] is String));
+      } on PlatformException {
+        // Some Android engines only expose their default voice.
+      }
       final engines = await db.speechEngines();
       if (!mounted) return;
       final selected = await showDialog<int>(
@@ -322,6 +348,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             SimpleDialogOption(onPressed: () => Navigator.pop(dialog, -1), child: const Text('系统语音')),
             for (final (index, engine) in engines.indexed)
               SimpleDialogOption(onPressed: () => Navigator.pop(dialog, index), child: Text(engine['name'])),
+            for (final (i, voice) in voices.indexed)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, -i - 2),
+                child: Text("${voice['locale']}  ${voice['name']}"),
+              ),
             if (engines.isEmpty)
               const Padding(padding: EdgeInsets.all(16), child: Text('在「我的」中导入 HTTPS 朗读规则可增加在线语音。')),
           ],
@@ -343,13 +374,51 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (confirmed != true || !mounted) return;
       }
       _endSpeech();
+      if (selected < -1) {
+        final voice = voices[-selected - 2];
+        await tts.setVoice({'name': voice['name'], 'locale': voice['locale']});
+      } else if (selected == -1) {
+        await tts.clearVoice();
+      }
+      if (!mounted) return;
       setState(() => _engine = engine);
     } catch (error) {
       _message('$error');
     }
   }
 
+  void _pauseSpeech() {
+    if (!mounted || !_speaking) return;
+    setState(_pauseVoice);
+    _narration?.suspend();
+  }
+
+  Future<void> _skipSpeech(int direction) async {
+    if (!mounted || _loading || _index + direction < 0 || _index + direction >= _chapters.length) return;
+    final voice = _narration;
+    _pauseSpeech();
+    await _load(_index + direction, speaking: true);
+    if (!mounted || _narration != voice) return;
+    if (_text == null) {
+      setState(_endSpeech);
+      return;
+    }
+    _speak();
+  }
+
+  void _sleepIn(int minutes) {
+    _sleep?.cancel();
+    setState(
+      () => _sleep = minutes == 0
+          ? null
+          : Timer(Duration(minutes: minutes), () {
+              if (mounted) setState(_endSpeech);
+            }),
+    );
+  }
+
   Future<void> _speak() async {
+    if (_loading || _text == null) return;
     if (_speaking) {
       setState(_endSpeech);
       return;
@@ -362,21 +431,35 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _menu = false;
     });
     try {
-      await pauseAudio();
+      final voice = _narration ??= Narration(
+        pause: _pauseSpeech,
+        play: () {
+          if (mounted && !_speaking) _speak();
+        },
+        stop: () {
+          if (mounted) setState(_endSpeech);
+        },
+        skip: _skipSpeech,
+      );
+      await voice.resume();
       if (!mounted || request != _speech) return;
       final engine = _engine;
       final tts = engine == null ? (_tts ??= FlutterTts()) : null;
       await tts?.awaitSpeakCompletion(true);
       while (mounted && request == _speech && _text != null) {
-        if (_layout == null) {
-          await WidgetsBinding.instance.endOfFrame;
-          if (!mounted || request != _speech || _layout == null) break;
-        }
+        voice.chapter(_book, _chapter);
         await tts?.setSpeechRate(_rate);
-        for (final text in utterances(_pageText)) {
+        if (!mounted || request != _speech || _text == null) return;
+        final body = _text!;
+        for (final (start, text) in narrationSegments(body, _display.rendered(_position))) {
           if (!mounted || request != _speech) return;
+          setState(() {
+            _position = _display.original(start);
+            if (_layout != null) _page = _starts.lastIndexWhere((p) => p <= start).clamp(0, _starts.length - 1);
+          });
+          _save();
           if (engine == null) {
-            final ok = await tts!.speak(text, focus: true);
+            final ok = await tts!.speak(text);
             if (!mounted || request != _speech) return;
             if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
           } else {
@@ -396,13 +479,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           }
         }
         if (!mounted || request != _speech) return;
-        if (_page + 1 < _starts.length) {
-          setState(() {
-            _page++;
-            _position = _display.original(_starts[_page]);
-          });
-          _save();
-        } else if (_index + 1 < _chapters.length) {
+        if (_index + 1 < _chapters.length) {
           await _load(_index + 1, speaking: true);
         } else {
           break;
@@ -411,13 +488,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     } catch (error) {
       if (mounted && request == _speech) _message('朗读失败  $error');
     } finally {
-      if (mounted && request == _speech) setState(() => _speaking = false);
+      if (mounted && request == _speech) setState(_endSpeech);
     }
   }
 
   void _turn(int delta) {
     if (_text == null || _layout == null) return;
-    if (_speaking) setState(_endSpeech);
+    if (_narration != null) setState(_endSpeech);
     _direction = delta;
     final next = _page + delta;
     if (next < 0 || next >= _starts.length) {
@@ -479,7 +556,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _settings() async {
-    if (_speaking) setState(_endSpeech);
+    if (_narration != null) setState(_endSpeech);
     final result = await showModalBottomSheet<Map>(
       context: context,
       useSafeArea: true,
@@ -515,7 +592,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       setState(() => _auto = null);
       return;
     }
-    if (_speaking) _endSpeech();
+    if (_narration != null) _endSpeech();
     setState(() => _menu = false);
     _schedule();
   }
@@ -793,6 +870,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             onPressed: _chooseEngine,
                             icon: const Icon(Icons.settings_voice_outlined),
                           ),
+                          if (_narration != null)
+                            PopupMenuButton<int>(
+                              tooltip: '定时停止朗读',
+                              icon: Icon(_sleep == null ? Icons.bedtime_outlined : Icons.bedtime),
+                              onSelected: _sleepIn,
+                              itemBuilder: (_) => [
+                                for (final n in [0, 10, 20, 30, 60, 90, 120])
+                                  PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
+                              ],
+                            ),
                           PopupMenuButton<double>(
                             tooltip: '朗读语速',
                             icon: const Icon(Icons.speed),
